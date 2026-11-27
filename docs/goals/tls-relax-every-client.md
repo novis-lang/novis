@@ -114,7 +114,14 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
 - **A relaxed connection is pooled apart.** The policy joins every client pool's key: the database
   key (`crates/nvs-stdlib/src/db/open.rs:696`, whose doc then drops "and `tls`" from what it leaves
   out), and the LDAP, mail, IMAP and Redis pools. A connection opened under a relaxation never serves
-  one that verifies.
+  one that verifies. LDAP and mail append `CallPolicy::fingerprint` to their block's pool name. Redis
+  carries the policy in `Dial`, which `open_shared` compares before it reuses a core's connection.
+  IMAP never pools a session (`hold_open_connection(None, None, ..)`), so it has no key to split;
+  the rule's "IMAP pool" sentence is stage 5's to correct.
+- **One reader of a block's five TLS keys.** `nvs_db::sql::block_policy` over a `BlockTls` view
+  builds the policy for every block type; `tls_policy_for` is its database caller. `Core\Ldap::open`
+  takes `options: Option<&[Value]>` (the flattened `Ldap\Settings`, TLS keys at `TLS_CA_ARG` = 4);
+  `None` verifies. `nvs_stdlib::Lease::open` takes the `[cache.shared]` block whole.
 - **`Core\Db::Tls` and the `tls` settings key of `Core\Db::open` are removed.** Pre-alpha, so no
   rename help (`changes.json` is the record). `docs/examples/types/Db-Tls/` is deleted. The
   conformance case `tests/conformance/core/db-open-refuses-a-tls-mode-weaker-than-verify-full.nvst`
@@ -209,13 +216,13 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
 
 **Does:** every other client carries a policy.
 
-- [ ] `crates/nvs-ldap/src/conn.rs:350` takes a policy. `crates/nvs-stdlib/src/ldap/mod.rs:280`:
+- [x] `crates/nvs-ldap/src/conn.rs:350` takes a policy. `crates/nvs-stdlib/src/ldap/mod.rs:280`:
   `Settings` carries it, `Core\Ldap::open`'s settings gain the five options with their grant check,
   and the block's keys fill it (`:460`).
-- [ ] `crates/nvs-stdlib/src/mail/smtp.rs:168` and `crates/nvs-stdlib/src/imap/session.rs:157` take
+- [x] `crates/nvs-stdlib/src/mail/smtp.rs:168` and `crates/nvs-stdlib/src/imap/session.rs:157` take
   the block's policy, and the mail and IMAP pool keys include it.
-- [ ] `crates/nvs-stdlib/src/cache/redis.rs:649` takes `[cache.shared]`'s policy.
-- [ ] `crates/nvs-stdlib/src/tls_fix.rs:66`: the hint names `tls_ca_file`, then `tls_pin`.
+- [x] `crates/nvs-stdlib/src/cache/redis.rs:649` takes `[cache.shared]`'s policy.
+- [x] `crates/nvs-stdlib/src/tls_fix.rs:66`: the hint names `tls_ca_file`, then `tls_pin`.
 - [ ] `crates/nvs-cli/tests/client_relax.rs:1`: LDAP, SMTP, IMAP and Redis tests, granted and not.
 
 ### 5. the feature proofs, the help, the reference and the website say so
@@ -243,8 +250,14 @@ names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to 
 
 ### State
 
-Stages 1, 2 and 3 are done; stage 4 is next. The `config`, `db`, `tds` and `db-open` acceptance
-checks are green. Every database target has `tls: CallPolicy`, filled by
+Stages 1, 2 and 3 are done. Stage 4's four code items are done and committed, with clippy green;
+only its tests are left. Every LDAP, SMTP, IMAP and Redis handshake now goes through a block's
+`CallPolicy`, built by `nvs_db::sql::block_policy` (`crates/nvs-db/src/sql.rs`). The wiring for each:
+`ldap/mod.rs`'s `block_policy` and `open` (options at `registry.rs`'s `TLS_CA_ARG`), the `Redial`'s
+`policy`, `mail/mod.rs`'s `relay_trust` and `lease_for`, `imap/mod.rs`'s `mailbox_trust`, and
+`cache.rs`'s `shared_trust`, `Dial::trust` and `Lease::open(&CacheShared)`. The `tls_fix` hint test
+passes (`cargo test --lib tls_fix`). `Core\Ldap::open`'s card has the five keys and the
+`LogicError`. The `config`, `db`, `tds` and `db-open` acceptance checks are green. Every database target has `tls: CallPolicy`, filled by
 `nvs_db::sql::tls_policy_for` (`crates/nvs-db/src/sql.rs:292`). `Core\Db::open` judges its five
 options through `crate::http::judge_trust_at` (`crates/nvs-stdlib/src/http.rs:2955`) with a
 `Relaxing` (`:1600`), and `settings_key` hashes the policy, so memo and pool split on it.
@@ -258,30 +271,28 @@ reuse `Tunnel` on the server side too.
 
 `Core\Db::Tls` and `docs/examples/types/Db-Tls/` are gone. The website data (`core.json`,
 `reference.json`, `questions.json`, `syntax/values/enums.mdx`) and `data/proofs/*.json` still name
-it; that is stage 5's.
-
-The sweep's run `45992349212` is the nightly on `8520fecd83` (checked with `gh run view`). Its
-failures are fixed at HEAD, so a sweep that names it again needs no work.
-
-Expected red until stage 5: the proofs gate and the site checks, for the deleted `Core\Db::Tls`.
+it; that is stage 5's. Sweep run `45992349212` is fixed at HEAD and needs no work.
 
 ### Next
 
-Stage 4, in its items' order; each shares `crates/nvs-config` block types already read by stage 2.
+Stage 4's last item, then stage 4 is done (set its front-matter status once `clients` is green).
 
-- [ ] LDAP: `crates/nvs-ldap/src/conn.rs:350` takes a `CallPolicy`, and
-  `crates/nvs-stdlib/src/ldap/mod.rs:280`'s `Settings` carries one. The block's keys fill it at
-  `:460` (copy `nvs_db::sql::tls_policy_for`'s shape). `Core\Ldap::open` gains the five options and
-  judges them with `judge_trust_at` and a `Relaxing` of its own slots, as `Core\Db::open` does in
-  `crates/nvs-stdlib/src/db/open.rs`. The LDAP pool key hashes the policy.
-- [ ] Mail and IMAP: `crates/nvs-stdlib/src/mail/smtp.rs:168` and
-  `crates/nvs-stdlib/src/imap/session.rs:157` pass the block's policy, and both pool keys include it.
-  The OAuth token fetch (`crates/nvs-stdlib/src/mail/oauth.rs:316`) keeps verifying.
-- [ ] Redis: `crates/nvs-stdlib/src/cache/redis.rs:649` passes `[cache.shared]`'s policy.
-- [ ] `crates/nvs-stdlib/src/tls_fix.rs:66`: the hint names `tls_ca_file`, then `tls_pin`.
-- [ ] `crates/nvs-cli/tests/client_relax.rs:100`: add `Opening::Tls` (TLS from the first byte), then a
-  test per client and relaxation, plus one per client with no grant that fails at boot. The
-  blocks are `client_roots.rs`'s `ldap_block` and its mail and cache blocks. Run
-  `cargo test --test client_relax`.
+- [ ] `crates/nvs-cli/tests/client_relax.rs:100`: add `Opening::Tls` (TLS from the first byte: the
+  `handshake` match at `:196` gets an arm that reads nothing first). Then add one test per client
+  for `tls_pin` and `tls_verify = false` against `self_signed_peer`, plus `tls_verify_host = false`
+  against a `Ca` leaf for another name, written like `block_reaches` at `:386`. The blocks to copy
+  are `crates/nvs-cli/tests/client_roots.rs:196` `ldap_block` (`ldaps://`) and `:278`'s mail block
+  (`tls = "implicit"`). Add a `[cache.shared] url = "rediss://127.0.0.1:<port>"` block with
+  `[capabilities.cache] shared = true` and a `Core\Cache::shared()` call. Add an
+  `ldap_open_tls_options_reach_their_peers` test like `db_open_tls_options_reach_their_peers`
+  (`:483`), using `client_roots.rs:220`'s `ldap_open` with the options appended. Add one test per
+  client with no grant that fails at boot: `settings` grants all four, so pass a settings string
+  without `[capabilities.tls]`. The run prints `E0601` naming the key. IMAP has no `client_roots`
+  block. Write it from `crates/nvs-config/src/tree.rs:1089` `ImapMailbox` with `tls = "implicit"`
+  and `Core\Imap::open`. Run `cargo test --test client_relax` once.
+
+Expect red until stage 5: the proofs gate and the site checks, for the deleted `Core\Db::Tls` and the
+new `Core\Ldap::open` options, and `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s
+"IMAP pool" sentence, which stage 5 corrects (IMAP pools nothing).
 
 ### Backlog
