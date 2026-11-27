@@ -3584,7 +3584,6 @@ pub const ENUMS: &[CoreEnum] = &[
     crate::cldr::PLURAL_CATEGORY,
     crate::script::EXIT_REASON,
     crate::db::DRIVER,
-    crate::db::TLS,
     crate::db::ISOLATION,
     crate::db::COLUMN_TYPE,
     crate::db::ERROR_KIND,

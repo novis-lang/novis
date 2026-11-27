@@ -35,12 +35,19 @@ use super::*;
 /// protocol fields, and `password` is `secret tainted string`. The parameter
 /// as a whole classifies nothing.
 ///
-/// **The merged list is twelve slots long**, which is that rule's ABI: these
-/// ten in order,
+/// **The merged list is sixteen slots long**, which is that rule's ABI: these
+/// fourteen in order,
 /// then the SQLite arm's `path` — `driver`, `timeZone` and `timeout` are
 /// already spoken for — then the trailing bag's `shared`. [`DRIVER_ARG`] and
-/// the eleven consts under it are that list as slot indices, and they are the
+/// the fifteen consts under it are that list as slot indices, and they are the
 /// only place the numbers are written.
+///
+/// **The five TLS keys are `Core\Http\Client`'s, in its order and with its
+/// types**, so `crate::http::judge_trust_at` and `crate::http::trusted_policy`
+/// read them as one run from [`TLS_CA_ARG`]
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `tlsCa` is
+/// unqualified, which refuses a `tainted` value: trust anchors chosen by
+/// whoever is being verified are what this key must not admit.
 pub(super) const SETTINGS: &[&[CoreField]] = &[
     &[
         CoreField {
@@ -87,8 +94,31 @@ pub(super) const SETTINGS: &[&[CoreField]] = &[
             default: None,
         },
         CoreField {
-            name: "tls",
-            ty: CoreTy::Enum(TLS_NAME),
+            name: crate::http::TLS_CA_OPTION,
+            ty: CoreTy::Text(Qual::Neutral),
+            default: Some(Const::Null),
+        },
+        CoreField {
+            name: crate::http::TLS_PIN_OPTION,
+            ty: CoreTy::Union(&[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+            ]),
+            default: Some(Const::Null),
+        },
+        CoreField {
+            name: crate::http::TLS_VERIFY_HOST_OPTION,
+            ty: CoreTy::Bool,
+            default: Some(Const::Bool(true)),
+        },
+        CoreField {
+            name: crate::http::TLS_VERIFY_OPTION,
+            ty: CoreTy::Bool,
+            default: Some(Const::Bool(true)),
+        },
+        CoreField {
+            name: crate::http::TLS_MIN_VERSION_OPTION,
+            ty: CoreTy::Text(Qual::Neutral),
             default: Some(Const::Null),
         },
         CoreField {
@@ -847,68 +877,6 @@ pub(super) const DRIVER_DOC: EnumDoc = EnumDoc {
     ],
 };
 
-/// [`TLS`]'s fully-qualified name, written once for the same reason
-/// [`DRIVER_NAME`] is.
-pub(crate) const TLS_NAME: &str = r"Core\Db::Tls";
-
-/// `Core\Db::Tls` — how much of the server's certificate a TCP connection
-/// checks.
-///
-/// **`VerifyFull` is the default and it is the only mode this runtime
-/// implements**, which is one of the three holes
-/// `rule:core-classes/db-safe-connection-defaults` closes: PHP's `pdo_pgsql`
-/// defaults to `sslmode=prefer` and connects in plaintext whenever the server
-/// says so, and none of that rule's three defaults is configurable to the
-/// unsafe value. The other three cases are declared so that a
-/// program that writes one is refused *at the call*, naming what it asked for
-/// — which is an honest answer, where accepting `Disabled` and quietly
-/// verifying anyway would be a second, silent one. [`settings_tls`] is where
-/// that refusal is worded.
-///
-/// What a deployment *can* change is whose certificates are believed, and that
-/// is a different field: a `tls_ca_file` on the block, or the compiled-in
-/// Mozilla anchor set — [`nvs_db::PgTarget::tls_ca_file`] owns that reading.
-///
-/// **The values are declaration ordinals**, weakest first.
-pub(crate) const TLS: CoreEnum = CoreEnum {
-    name: TLS_NAME,
-    cases: &[
-        ("Disabled", 0),
-        ("Required", 1),
-        ("VerifyCa", 2),
-        ("VerifyFull", 3),
-    ],
-    doc: Some(&TLS_DOC),
-};
-
-/// [`TLS`]'s reference card — `rule:core-api/reference-card`.
-pub(super) const TLS_DOC: EnumDoc = EnumDoc {
-    short: "How much a TCP connection checks the server's identity before it sends credentials. \
-            Every connection uses `VerifyFull`, and it is the default when the settings name no \
-            mode. The three weaker modes throw an error. A connection that checks less than it \
-            promises is a security hole.",
-    cases: &[
-        CaseDoc {
-            name: "Disabled",
-            desc: "No TLS at all. Not allowed: it throws an error.",
-        },
-        CaseDoc {
-            name: "Required",
-            desc: "TLS, but the certificate is not checked. Not allowed: it throws an error.",
-        },
-        CaseDoc {
-            name: "VerifyCa",
-            desc: "The certificate must chain to a trusted root certificate, but its name is not \
-                   checked. Not allowed: it throws an error.",
-        },
-        CaseDoc {
-            name: "VerifyFull",
-            desc: "The certificate must chain to a trusted root certificate and must be issued \
-                   for the host in the settings. This is the default, and the only mode a \
-                   connection uses.",
-        },
-    ],
-};
 
 /// [`ISOLATION`]'s fully-qualified name, written once so the row, the option
 /// that will take it and every message quoting it cannot drift apart.
@@ -2178,10 +2146,38 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
                            a message or a trace.",
                 },
                 ShapeKeyDoc {
-                    key: "tls",
-                    ty: "Tls",
-                    desc: "How much of the certificate is checked. Only `VerifyFull` works, and \
-                           it is the default. The three weaker modes throw an error.",
+                    key: "tlsCa",
+                    ty: "string",
+                    desc: "PEM certificates to trust for this connection, in place of \
+                           `[tls.client] roots`. It needs the `tls.anchors` capability for the \
+                           host.",
+                },
+                ShapeKeyDoc {
+                    key: "tlsPin",
+                    ty: "string|array<string>",
+                    desc: "One or more `sha256//` hashes of the server's public key. A server \
+                           with a matching key is accepted, and its certificate chain is not \
+                           checked. It needs the `tls.pin` capability for the host.",
+                },
+                ShapeKeyDoc {
+                    key: "tlsVerifyHost",
+                    ty: "bool",
+                    desc: "`false` checks the certificate chain, but not the host name in the \
+                           certificate. It needs the `tls.any_name` capability for the host. The \
+                           default is `true`.",
+                },
+                ShapeKeyDoc {
+                    key: "tlsVerify",
+                    ty: "bool",
+                    desc: "`false` checks neither the certificate chain nor the host name. The \
+                           connection is still encrypted. It needs the `tls.insecure` capability \
+                           for the host. The default is `true`.",
+                },
+                ShapeKeyDoc {
+                    key: "tlsMinVersion",
+                    ty: "string",
+                    desc: "The lowest TLS version to accept: `\"1.2\"` or `\"1.3\"`. It can only \
+                           raise `[tls.client] min_version`, so it needs no capability.",
                 },
                 ShapeKeyDoc {
                     key: "timeZone",
@@ -2223,8 +2219,13 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "`db.open` does not grant the host, or the host's address is in a private range \
                    that `net.internal` does not allow. It is also thrown when this build cannot \
-                   open a connection with these settings, or when `tls` names a mode weaker than \
-                   `VerifyFull`.",
+                   open a connection with these settings.",
+        },
+        ErrorDoc {
+            error: "LogicError",
+            desc: "A TLS setting relaxes the certificate check, and its `tls.*` capability does \
+                   not list the host. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
+                   `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
         },
         ErrorDoc {
             error: "IOError",

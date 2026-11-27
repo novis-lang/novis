@@ -1,5 +1,5 @@
 //! Getting a connection: `Core\Db::connect`'s configured block,
-//! `Core\Db::open`'s twelve settings, and the two members that need no
+//! `Core\Db::open`'s sixteen settings, and the two members that need no
 //! connection at all.
 //!
 //! `rule:core-classes/db-capabilities` splits the first two on
@@ -548,9 +548,9 @@ pub(crate) fn open_named(
 }
 
 /// `rule:core-api/shape-flattens-at-the-abi`'s merged field list of [`SETTINGS`], as ABI slots: the server
-/// arm's ten fields in order, then the SQLite arm's `path` — `driver`,
+/// arm's fourteen fields in order, then the SQLite arm's `path` — `driver`,
 /// `timeZone` and `timeout` are already spoken for — then the trailing bag's
-/// `shared`. Twelve, which is what `nvs_core_db_open` declares.
+/// `shared`. Sixteen, which is what `nvs_core_db_open` declares.
 ///
 /// A slot belonging to an arm the caller did not write arrives as `Tag::Null`,
 /// which is why the reads below check the driver first and then look only at
@@ -566,18 +566,19 @@ pub(super) const DATABASE_ARG: usize = 3;
 pub(super) const USER_ARG: usize = 4;
 /// See [`DRIVER_ARG`].
 pub(super) const PASSWORD_ARG: usize = 5;
+/// The first of the five TLS keys, `tlsCa`. The other four follow it in
+/// `Core\Http\Client`'s order, which [`crate::http::Relaxing`] reads.
+pub(super) const TLS_CA_ARG: usize = 6;
 /// See [`DRIVER_ARG`].
-pub(super) const TLS_ARG: usize = 6;
+pub(super) const TIME_ZONE_ARG: usize = 11;
 /// See [`DRIVER_ARG`].
-pub(super) const TIME_ZONE_ARG: usize = 7;
+pub(super) const OPEN_TIMEOUT_ARG: usize = 12;
 /// See [`DRIVER_ARG`].
-pub(super) const OPEN_TIMEOUT_ARG: usize = 8;
+pub(super) const STATEMENT_CACHE_ARG: usize = 13;
 /// See [`DRIVER_ARG`].
-pub(super) const STATEMENT_CACHE_ARG: usize = 9;
+pub(super) const PATH_ARG: usize = 14;
 /// See [`DRIVER_ARG`].
-pub(super) const PATH_ARG: usize = 10;
-/// See [`DRIVER_ARG`].
-pub(super) const OPEN_SHARED_ARG: usize = 11;
+pub(super) const OPEN_SHARED_ARG: usize = 15;
 
 /// The backend a `driver` slot names.
 ///
@@ -600,36 +601,6 @@ pub(super) fn settings_driver(value: &Value) -> Result<nvs_db::Driver, Fault> {
     }
 }
 
-/// What a written `tls` key means, which is either "the only mode there is" or
-/// a refusal naming what was asked for.
-///
-/// # Errors
-///
-/// A thrown `RuntimeError` for any of [`TLS`]'s weaker three. That enum's doc
-/// owns why they are refused rather than honoured; the short of it is that
-/// `rule:core-classes/db-capabilities`'s TLS default is not configurable to the unsafe value, and a
-/// connection that verified more than it was asked to would be a promise made
-/// quietly.
-pub(super) fn settings_tls(value: &Value) -> Result<(), Fault> {
-    let asked = match value.as_int() {
-        None => return Ok(()),
-        Some(3) => return Ok(()),
-        Some(0) => "Disabled",
-        Some(1) => "Required",
-        Some(2) => "VerifyCa",
-        Some(_) => {
-            return Err(Fault::fatal(format!(
-                "{OPEN} expected a `{TLS_NAME}` case for `tls`, got tag {}",
-                value.tag_byte()
-            )));
-        }
-    };
-    Err(Fault::thrown(format!(
-        "{OPEN}: `tls` is `Tls::{asked}`, but every TCP connection uses `Tls::VerifyFull`. \
-         A weaker mode is not allowed. For a private certificate authority, set `tls_ca_file` \
-         in the `[db.<name>]` block. The certificates are then still checked"
-    )))
-}
 
 /// A `uint` slot as its number, or `None` for the [`Const::Null`] an omitting
 /// call site passed.
@@ -689,15 +660,21 @@ pub(super) fn settings_text<'a>(args: &'a [Value], at: usize, key: &str) -> Resu
 /// it — the pool's reset restores the zone rather than re-reading it, as a startup
 /// parameter on PostgreSQL and as `set_session_time_zone` on MySQL — and a
 /// second request that declared a different one would silently be answered in
-/// the first one's. `timeout` and `tls` are deliberately not among them: the
-/// first bounds the act of opening rather than the connection it produces, and
-/// the second has one accepted value, so hashing either would only split a pool
-/// two requests could have shared.
+/// the first one's. **The TLS policy is hashed too**, so a connection opened
+/// under a relaxation never serves a request that verifies
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `timeout` is
+/// deliberately not among them: it bounds the act of opening rather than the
+/// connection it produces, so hashing it would only split a pool two requests
+/// could have shared.
+///
+/// Costs one hash of the policy per open, which for a verifying one is a few
+/// empty fields.
 pub(super) fn settings_key(
     fields: &[&str],
     port: Option<u64>,
     zone: i32,
     statement_cache: Option<u64>,
+    tls: &nvs_host::tls::CallPolicy,
 ) -> String {
     use std::hash::{Hash as _, Hasher as _};
 
@@ -708,6 +685,7 @@ pub(super) fn settings_key(
     port.hash(&mut hasher);
     zone.hash(&mut hasher);
     statement_cache.hash(&mut hasher);
+    tls.hash(&mut hasher);
     format!("\u{0}open:{:016x}", hasher.finish())
 }
 
@@ -733,7 +711,9 @@ pub(super) fn settings_key(
 /// defaulted into agreement: an object writing `5432` and a block leaving the
 /// server's default implicit are two keys and so two pools. That is the hash's
 /// own rule rather than this function's, and what an operator loses by it is
-/// the block's pool bounds on that second pool, never a connection.
+/// the block's pool bounds on that second pool, never a connection. The same
+/// holds for a block's `tls_ca_file`, which a settings object cannot write: its
+/// policy names a bundle, so no `open` hashes to it.
 pub(super) fn block_settings_key(block: &nvs_config::tree::Database) -> Option<String> {
     let driver = nvs_db::Driver::from_config_name(block.driver.as_deref()?)?;
     let zone = nvs_db::sql::time_zone_for(block)?;
@@ -745,6 +725,7 @@ pub(super) fn block_settings_key(block: &nvs_config::tree::Database) -> Option<S
             None,
             zone,
             statement_cache,
+            &nvs_host::tls::CallPolicy::default(),
         ));
     }
     Some(settings_key(
@@ -758,6 +739,7 @@ pub(super) fn block_settings_key(block: &nvs_config::tree::Database) -> Option<S
         block.port.map(u64::from),
         zone,
         statement_cache,
+        &nvs_db::sql::tls_policy_for(block),
     ))
 }
 
@@ -782,7 +764,8 @@ nvs_runtime::nvs_helper! {
     /// that is not an offset — and re-deciding any of it here would be a second
     /// answer to a question `rule:core-classes/db-connection-is-named` has one of. What this body decides is
     /// only what the config path has no equivalent of: the two checks above,
-    /// and the `tls` key, which no block has.
+    /// the grant each TLS key needs, which a block's keys were judged against
+    /// at boot, and `tlsCa`, which no block has.
     ///
     /// **What it spends:** one connection per distinct set of settings a
     /// request opens, and the per-core pool keeps up to `idle` of them per key on this
@@ -800,7 +783,7 @@ nvs_runtime::nvs_helper! {
     /// distinct settings hash*, and an object that differs from the block in any
     /// hashed field — a written `port` where the block left the server's default
     /// implicit — is a second key and so a second pool of that size.
-    fn nvs_core_db_open(ctx, args: [12]) {
+    fn nvs_core_db_open(ctx, args: [16]) {
         let driver = settings_driver(&args[DRIVER_ARG])?;
         // The SQLite arm, whole and taken here: its `path` is the field that
         // says the caller wrote it, and everything below this block is about an
@@ -820,7 +803,6 @@ nvs_runtime::nvs_helper! {
         let password = settings_text(args, PASSWORD_ARG, "password")?;
         let port = settings_uint(&args[PORT_ARG], "port")?;
         let statement_cache = settings_uint(&args[STATEMENT_CACHE_ARG], "statementCache")?;
-        settings_tls(&args[TLS_ARG])?;
         let shared = args[OPEN_SHARED_ARG].as_bool().ok_or_else(|| {
             Fault::fatal(format!(
                 "{OPEN} expected a `bool` for `shared`, got tag {}",
@@ -837,6 +819,11 @@ nvs_runtime::nvs_helper! {
             nvs_config::capability::Scope::Host(host),
             OPEN,
         )?;
+        // Each TLS key against its `[capabilities.tls]` grant for this host,
+        // by `Core\Http\Client`'s own table, before the name is resolved.
+        let tls_slots = crate::http::Relaxing::at(TLS_CA_ARG);
+        crate::http::judge_trust_at(ctx, args, host, OPEN, tls_slots)?;
+        let tls = crate::http::trusted_policy(args, OPEN, tls_slots)?;
         // And that rule's other half — `rule:http-server/allow-url-pins-the-address`'s table, which is what a
         // program-supplied address is subject to and an operator-written one is
         // not. The name is resolved once, here, and the socket below opens to
@@ -864,6 +851,7 @@ nvs_runtime::nvs_helper! {
             port,
             zone,
             statement_cache,
+            &tls,
         );
         if shared && let Some(key) = ctx.memoized_connection(&memo) {
             return Ok(crate::instance::build(
@@ -939,6 +927,7 @@ nvs_runtime::nvs_helper! {
                     nvs_db::Driver::MySql => {
                         let mut target = nvs_db::MySqlTarget::resolve(&block).map_err(refused)?;
                         target.time_zone = zone;
+                        target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::mysql::DEFAULT_PORT));
                         let conn = nvs_db::MySqlConn::connect(address, &target, deadline)
@@ -948,6 +937,7 @@ nvs_runtime::nvs_helper! {
                     nvs_db::Driver::MariaDb => {
                         let mut target = nvs_db::MariaTarget::resolve(&block).map_err(refused)?;
                         target.time_zone = zone;
+                        target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::maria::DEFAULT_PORT));
                         let conn = nvs_db::MariaConn::connect(address, &target, deadline)
@@ -957,6 +947,7 @@ nvs_runtime::nvs_helper! {
                     nvs_db::Driver::Postgres => {
                         let mut target = nvs_db::PgTarget::resolve(&block).map_err(refused)?;
                         target.time_zone = zone;
+                        target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::pg::DEFAULT_PORT));
                         let conn = nvs_db::PgConn::connect(address, &target, deadline)
@@ -966,6 +957,7 @@ nvs_runtime::nvs_helper! {
                     nvs_db::Driver::SqlServer => {
                         let mut target = nvs_db::TdsTarget::resolve(&block).map_err(refused)?;
                         target.time_zone = zone;
+                        target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::tds::DEFAULT_PORT));
                         let conn = nvs_db::TdsConn::connect(address, &target, deadline)
@@ -1097,6 +1089,7 @@ pub(super) fn sqlite_settings(
         None,
         zone,
         statement_cache,
+        &nvs_host::tls::CallPolicy::default(),
     );
     let bounds = crate::db::pool::settings_bounds(ctx, &keyed);
     let memo = if read_only {
@@ -1423,43 +1416,57 @@ mod tests {
     /// assertion, so a field added to the hash without a case here fails it.
     #[test]
     fn every_settings_field_the_pool_keys_on_moves_the_key() {
-        let base = settings_key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(64));
+        let verifying = nvs_host::tls::CallPolicy::default();
+        let key = |fields: &[&str], port, zone, cache| {
+            settings_key(fields, port, zone, cache, &verifying)
+        };
+        let base = key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(64));
         let variants = [
-            settings_key(
+            key(
                 &["other", "u", "d", "p", "postgres"],
                 Some(5432),
                 0,
                 Some(64),
             ),
-            settings_key(
+            key(
                 &["h", "other", "d", "p", "postgres"],
                 Some(5432),
                 0,
                 Some(64),
             ),
-            settings_key(
+            key(
                 &["h", "u", "other", "p", "postgres"],
                 Some(5432),
                 0,
                 Some(64),
             ),
-            settings_key(
+            key(
                 &["h", "u", "d", "other", "postgres"],
                 Some(5432),
                 0,
                 Some(64),
             ),
-            settings_key(&["h", "u", "d", "p", "mysql"], Some(5432), 0, Some(64)),
-            settings_key(&["h", "u", "d", "p", "postgres"], Some(3306), 0, Some(64)),
-            settings_key(&["h", "u", "d", "p", "postgres"], None, 0, Some(64)),
-            settings_key(
+            key(&["h", "u", "d", "p", "mysql"], Some(5432), 0, Some(64)),
+            key(&["h", "u", "d", "p", "postgres"], Some(3306), 0, Some(64)),
+            key(&["h", "u", "d", "p", "postgres"], None, 0, Some(64)),
+            key(
                 &["h", "u", "d", "p", "postgres"],
                 Some(5432),
                 2 * 3600,
                 Some(64),
             ),
-            settings_key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(32)),
-            settings_key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, None),
+            key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(32)),
+            key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, None),
+            settings_key(
+                &["h", "u", "d", "p", "postgres"],
+                Some(5432),
+                0,
+                Some(64),
+                &nvs_host::tls::CallPolicy {
+                    insecure: true,
+                    ..nvs_host::tls::CallPolicy::default()
+                },
+            ),
         ];
         let mut keys: Vec<&str> = variants.iter().map(String::as_str).collect();
         keys.push(&base);
@@ -1468,7 +1475,7 @@ mod tests {
         assert_eq!(keys.len(), variants.len() + 1, "{keys:?}");
         assert_eq!(
             base,
-            settings_key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(64))
+            key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(64))
         );
         // The one property the memo needs of the spelling: a `connect` key is a
         // block's name and a name is a configuration key, so no settings hash
@@ -2029,7 +2036,7 @@ mod tests {
     fn a_sqlite_open_asks_fs_read_before_it_reads_the_path() {
         let mut ctx = Ctx::buffered();
         let absent = "/no-such-directory-here/notes.sqlite";
-        let mut args = [Value::null(); 12];
+        let mut args = [Value::null(); 16];
         args[PATH_ARG] = Value::text(absent);
         args[OPEN_SHARED_ARG] = Value::bool(true);
 

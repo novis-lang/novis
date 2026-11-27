@@ -1577,10 +1577,8 @@ pub(crate) const SOCKET_ARITY: usize = SOCKET_OPTIONS.len() + 1;
 /// [`connection_options`]' argument one layer down.
 #[derive(Clone, Copy)]
 struct Bag {
-    /// The first of the five relaxing TLS keys. The other four are the next
-    /// four slots, because [`connection_options`] emits the group as one run
-    /// and this is the offset that run starts at.
-    relaxing: usize,
+    /// Where the five relaxing TLS keys landed.
+    relaxing: Relaxing,
     /// Where `identity` landed.
     identity: usize,
     /// Where `connectTo` landed.
@@ -1589,40 +1587,53 @@ struct Bag {
     roster: Roster,
 }
 
-/// The relaxing group's five slots, counted off [`Bag::relaxing`] in the order
-/// [`connection_options`] writes them. The order lives there and is read here,
-/// so a key inserted into that run moves every slot at once rather than in as
-/// many places as there are bags.
-impl Bag {
+/// Where the five relaxing TLS keys sit in one member's arguments: `tlsCa`,
+/// `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`, as one run that
+/// starts at the slot this holds.
+///
+/// Every `Core\Http\Client` row and `Core\Db::open` write the five keys as one
+/// run in this order ([`connection_options`], and `Core\Db\Settings`' rows), so
+/// [`judge_trust_at`] and [`trusted_policy`] read them through this alone and
+/// there is one implementation of the grant table, not one per class. A key
+/// inserted into that run moves every slot at once.
+#[derive(Clone, Copy)]
+pub(crate) struct Relaxing(usize);
+
+impl Relaxing {
+    /// The run whose first key, `tlsCa`, is at `first`.
+    pub(crate) const fn at(first: usize) -> Self {
+        Self(first)
+    }
+
     /// `tlsCa`'s slot.
     const fn ca(self) -> usize {
-        self.relaxing
+        self.0
     }
 
     /// `tlsPin`'s slot.
     const fn pin(self) -> usize {
-        self.relaxing + 1
+        self.0 + 1
     }
 
     /// `tlsVerifyHost`'s slot.
     const fn verify_host(self) -> usize {
-        self.relaxing + 2
+        self.0 + 2
     }
 
     /// `tlsVerify`'s slot.
     const fn verify(self) -> usize {
-        self.relaxing + 3
+        self.0 + 3
     }
 
     /// `tlsMinVersion`'s slot.
     const fn min_version(self) -> usize {
-        self.relaxing + 4
+        self.0 + 4
     }
 }
 
 /// [`OPTIONS`]' flattening, which every request row and `openStream` share.
 const REQUEST_BAG: Bag = Bag {
-    relaxing: TLS_CA,
+    relaxing: Relaxing::at(TLS_CA),
     identity: IDENTITY_AT,
     connect_to: CONNECT_TO,
     roster: Roster::Request,
@@ -1631,7 +1642,7 @@ const REQUEST_BAG: Bag = Bag {
 /// [`SOCKET_OPTIONS`]' flattening, which the one row that opens a socket has to
 /// itself.
 const SOCKET_BAG: Bag = Bag {
-    relaxing: SOCKET_TLS_CA,
+    relaxing: Relaxing::at(SOCKET_TLS_CA),
     identity: SOCKET_IDENTITY,
     connect_to: SOCKET_CONNECT_TO,
     roster: Roster::Socket,
@@ -2928,24 +2939,44 @@ fn judge_attempts(args: &[Value], member: &str) -> Result<(), Fault> {
 /// URL that reaches here has already been approved.
 fn judge_trust(ctx: &Ctx, args: &[Value], url: &str, member: &str, bag: Bag) -> Result<(), Fault> {
     let host = judged_host(url, member, bag.roster)?;
+    judge_trust_at(ctx, args, &host, member, bag.relaxing)
+}
+
+/// [`judge_trust`] for a member that already has its host: every relaxing key
+/// at `slots` against its grant for `host`, then the floor.
+///
+/// `Core\Db::open` asks it with the settings' `host`, so a database and an HTTP
+/// call are judged by the same table.
+///
+/// # Errors
+///
+/// A thrown `LogicError` naming the grant, for a key whose host the grant does
+/// not list, and [`judge_floor`]'s.
+pub(crate) fn judge_trust_at(
+    ctx: &Ctx,
+    args: &[Value],
+    host: &str,
+    member: &str,
+    slots: Relaxing,
+) -> Result<(), Fault> {
     for (asked, cap, option) in [
         (
-            !matches!(args[bag.ca()].tag(), Some(Tag::Null)),
+            !matches!(args[slots.ca()].tag(), Some(Tag::Null | Tag::Unset)),
             Cap::TlsAnchors,
             TLS_CA_OPTION,
         ),
         (
-            !matches!(args[bag.pin()].tag(), Some(Tag::Null)),
+            !matches!(args[slots.pin()].tag(), Some(Tag::Null | Tag::Unset)),
             Cap::TlsPin,
             TLS_PIN_OPTION,
         ),
         (
-            args[bag.verify_host()].as_bool() == Some(false),
+            args[slots.verify_host()].as_bool() == Some(false),
             Cap::TlsAnyName,
             TLS_VERIFY_HOST_OPTION,
         ),
         (
-            args[bag.verify()].as_bool() == Some(false),
+            args[slots.verify()].as_bool() == Some(false),
             Cap::TlsInsecure,
             TLS_VERIFY_OPTION,
         ),
@@ -2954,13 +2985,13 @@ fn judge_trust(ctx: &Ctx, args: &[Value], url: &str, member: &str, bag: Bag) -> 
             nvs_runtime::capability::require_as(
                 ctx,
                 cap,
-                Scope::Host(&host),
+                Scope::Host(host),
                 ThrownClass::Logic,
                 &format!("{member}'s `{option}`"),
             )?;
         }
     }
-    judge_floor(ctx, args, member, bag)
+    judge_floor(ctx, args, member, slots)
 }
 
 /// `tlsMinVersion` against `[tls.client] min_version`: the one key of the
@@ -2977,8 +3008,8 @@ fn judge_trust(ctx: &Ctx, args: &[Value], url: &str, member: &str, bag: Bag) -> 
 /// A thrown `LogicError` naming `tlsMinVersion`, for a floor under the
 /// deployment's or outside the two versions. A directive that will not parse is
 /// not an error here, for [`bound_of`]'s reason.
-fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, bag: Bag) -> Result<(), Fault> {
-    let Some(asked) = args[bag.min_version()].as_text() else {
+fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Result<(), Fault> {
+    let Some(asked) = args[slots.min_version()].as_text() else {
         return Ok(());
     };
     let Some(rank) = tls_version_rank(asked) else {
@@ -3040,12 +3071,22 @@ const DEFAULT_MIN_VERSION: &str = nvs_config::defaults::TLS_CLIENT_MIN_VERSION;
 /// A [`Fault::fatal`] for a slot whose tag is not what its key declares, which
 /// the rows' `string`, `bool` and `string|array<string>` rule out from source.
 fn policy_of(args: &[Value], member: &str, bag: Bag) -> Result<CallPolicy, Fault> {
+    trusted_policy(args, member, bag.relaxing)
+}
+
+/// [`policy_of`] over the run at `slots`, which `Core\Db::open` reads its own
+/// five keys through.
+///
+/// # Errors
+///
+/// As [`policy_of`].
+pub(crate) fn trusted_policy(args: &[Value], member: &str, slots: Relaxing) -> Result<CallPolicy, Fault> {
     Ok(CallPolicy {
-        anchors: relaxing_text(args, bag.ca(), TLS_CA_OPTION, member)?,
-        pins: pins_of(args, member, bag)?,
-        any_name: args[bag.verify_host()].as_bool() == Some(false),
-        insecure: args[bag.verify()].as_bool() == Some(false),
-        min_version: relaxing_text(args, bag.min_version(), TLS_MIN_VERSION_OPTION, member)?,
+        anchors: relaxing_text(args, slots.ca(), TLS_CA_OPTION, member)?,
+        pins: pins_of(args, member, slots)?,
+        any_name: args[slots.verify_host()].as_bool() == Some(false),
+        insecure: args[slots.verify()].as_bool() == Some(false),
+        min_version: relaxing_text(args, slots.min_version(), TLS_MIN_VERSION_OPTION, member)?,
         // A call has no block, so no operator bundle; `tlsCa` is its anchors.
         bundle: None,
     })
@@ -3084,8 +3125,8 @@ fn relaxing_text(
 ///
 /// A [`Fault::fatal`] for a slot or an element that is neither text nor an
 /// array of it, which the row's `string|array<string>` rules out from source.
-fn pins_of(args: &[Value], member: &str, bag: Bag) -> Result<Vec<String>, Fault> {
-    let at = bag.pin();
+fn pins_of(args: &[Value], member: &str, slots: Relaxing) -> Result<Vec<String>, Fault> {
+    let at = slots.pin();
     if matches!(args[at].tag(), Some(Tag::Null | Tag::Unset)) {
         return Ok(Vec::new());
     }
@@ -5999,11 +6040,11 @@ mod tests {
             (RETRY_BACKOFF, "retryBackoff"),
             (RETRY_KEY, RETRY_KEY_OPTION),
             (IDENTITY_AT, IDENTITY_OPTION),
-            (REQUEST_BAG.ca(), TLS_CA_OPTION),
-            (REQUEST_BAG.pin(), TLS_PIN_OPTION),
-            (REQUEST_BAG.verify_host(), TLS_VERIFY_HOST_OPTION),
-            (REQUEST_BAG.verify(), TLS_VERIFY_OPTION),
-            (REQUEST_BAG.min_version(), TLS_MIN_VERSION_OPTION),
+            (REQUEST_BAG.relaxing.ca(), TLS_CA_OPTION),
+            (REQUEST_BAG.relaxing.pin(), TLS_PIN_OPTION),
+            (REQUEST_BAG.relaxing.verify_host(), TLS_VERIFY_HOST_OPTION),
+            (REQUEST_BAG.relaxing.verify(), TLS_VERIFY_OPTION),
+            (REQUEST_BAG.relaxing.min_version(), TLS_MIN_VERSION_OPTION),
             (CONNECT_TO, CONNECT_TO_OPTION),
             (REDIRECT_TO_HTTP, REDIRECT_TO_HTTP_OPTION),
         ] {
@@ -6034,11 +6075,11 @@ mod tests {
             (SOCKET_CONNECT_TIMEOUT, "connectTimeout"),
             (SOCKET_HEADERS, "headers"),
             (SOCKET_BAG.identity, IDENTITY_OPTION),
-            (SOCKET_BAG.ca(), TLS_CA_OPTION),
-            (SOCKET_BAG.pin(), TLS_PIN_OPTION),
-            (SOCKET_BAG.verify_host(), TLS_VERIFY_HOST_OPTION),
-            (SOCKET_BAG.verify(), TLS_VERIFY_OPTION),
-            (SOCKET_BAG.min_version(), TLS_MIN_VERSION_OPTION),
+            (SOCKET_BAG.relaxing.ca(), TLS_CA_OPTION),
+            (SOCKET_BAG.relaxing.pin(), TLS_PIN_OPTION),
+            (SOCKET_BAG.relaxing.verify_host(), TLS_VERIFY_HOST_OPTION),
+            (SOCKET_BAG.relaxing.verify(), TLS_VERIFY_OPTION),
+            (SOCKET_BAG.relaxing.min_version(), TLS_MIN_VERSION_OPTION),
             (SOCKET_BAG.connect_to, CONNECT_TO_OPTION),
             (SOCKET_PROTOCOLS, "protocols"),
             (SOCKET_IDLE, "idle"),
@@ -8147,7 +8188,7 @@ mod tests {
         // A written `null` under `json` is the document `null`, which is a body,
         // and this call sends none — the bag's own `Const::NeverWritten`.
         args[JSON] = Value::unset();
-        args[REQUEST_BAG.verify()] = Value::bool(false);
+        args[REQUEST_BAG.relaxing.verify()] = Value::bool(false);
         let refused = super::request(&mut ctx, &args, "get", "GET", 0)
             .expect_err("`tlsVerify: false` under a deployment that granted no `tls.insecure`");
         #[expect(
@@ -8191,16 +8232,16 @@ mod tests {
         let anchors = Value::text("-----BEGIN CERTIFICATE-----");
         let pins = Value::text("sha256//ZDk=");
         for (slot, value, grant, key) in [
-            (REQUEST_BAG.ca(), anchors, "anchors", "tls.anchors"),
-            (REQUEST_BAG.pin(), pins, "pin", "tls.pin"),
+            (REQUEST_BAG.relaxing.ca(), anchors, "anchors", "tls.anchors"),
+            (REQUEST_BAG.relaxing.pin(), pins, "pin", "tls.pin"),
             (
-                REQUEST_BAG.verify_host(),
+                REQUEST_BAG.relaxing.verify_host(),
                 Value::bool(false),
                 "any_name",
                 "tls.any_name",
             ),
             (
-                REQUEST_BAG.verify(),
+                REQUEST_BAG.relaxing.verify(),
                 Value::bool(false),
                 "insecure",
                 "tls.insecure",
@@ -8252,7 +8293,7 @@ mod tests {
         let asked = Value::text("1.2");
         let ancient = Value::text("1.0");
         let mut args = [Value::null(); REQUEST_ARITY];
-        args[REQUEST_BAG.min_version()] = asked;
+        args[REQUEST_BAG.relaxing.min_version()] = asked;
 
         let mut shipped = Ctx::buffered();
         shipped.set_config(granting(REACHABLE));
@@ -8274,7 +8315,7 @@ mod tests {
             "the refusal names the key and the floor it is under: {message}"
         );
 
-        args[REQUEST_BAG.min_version()] = ancient;
+        args[REQUEST_BAG.relaxing.min_version()] = ancient;
         assert!(
             super::judge_trust(&shipped, &args, URL, MEMBER, super::REQUEST_BAG).is_err(),
             "this client implements neither TLS 1.0 nor 1.1, so `1.0` is not a floor to ask for"

@@ -461,6 +461,7 @@ mod tests {
             Some(6432),
             0,
             None,
+            &nvs_host::tls::CallPolicy::default(),
         )
     }
 

@@ -1,0 +1,119 @@
+--TEST--
+Each TLS option of `Core\Db::open` that relaxes the certificate check throws a `LogicError` naming its grant when the grant does not list the host, and an invalid `tlsMinVersion` throws too, all before a connection is made — `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`
+--FILE--
+<?nvs
+// covers: Core\Db::open
+// Each call below asks for one TLS relaxation. This deployment grants `db.open`
+// for the host, but no `[capabilities.tls]` grant lists it, so every call throws.
+try {
+    Core\Db::open({
+        driver: Core\Db\Driver::Postgres,
+        host: "db.example.test",
+        database: "shop",
+        user: "app",
+        password: "hunter2",
+        tlsVerify: false,
+    });
+    echo "tlsVerify: opened", "\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+
+try {
+    Core\Db::open({
+        driver: Core\Db\Driver::MySql,
+        host: "db.example.test",
+        database: "shop",
+        user: "app",
+        password: "hunter2",
+        tlsVerifyHost: false,
+    });
+    echo "tlsVerifyHost: opened", "\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+
+try {
+    Core\Db::open({
+        driver: Core\Db\Driver::SqlServer,
+        host: "db.example.test",
+        database: "shop",
+        user: "app",
+        password: "hunter2",
+        tlsPin: "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    });
+    echo "tlsPin: opened", "\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+
+try {
+    Core\Db::open({
+        driver: Core\Db\Driver::MariaDb,
+        host: "db.example.test",
+        database: "shop",
+        user: "app",
+        password: "hunter2",
+        tlsCa: "-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n",
+    });
+    echo "tlsCa: opened", "\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+
+// `tlsMinVersion` needs no grant, but it must be "1.2" or "1.3".
+try {
+    Core\Db::open({
+        driver: Core\Db\Driver::Postgres,
+        host: "db.example.test",
+        database: "shop",
+        user: "app",
+        password: "hunter2",
+        tlsMinVersion: "1.0",
+    });
+    echo "tlsMinVersion: opened", "\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+
+// `true` is the default and needs no grant. This call gets past the TLS check.
+// The network check then throws, because `net.internal` is empty.
+try {
+    Core\Db::open({
+        driver: Core\Db\Driver::Postgres,
+        host: "127.0.0.1",
+        database: "shop",
+        user: "app",
+        password: "hunter2",
+        tlsVerify: true,
+    });
+    echo "tlsVerify true: opened", "\n";
+} catch (RuntimeError $denied) {
+    echo $denied->message, "\n";
+}
+
+echo "still running", "\n";
+--FILE nvs.toml--
+# `db.open` lists the host. The `tls.insecure` grant lists a different host,
+# so it does not allow `tlsVerify: false` for this one.
+[capabilities.db]
+open = ["db.example.test", "127.0.0.1"]
+
+[capabilities.tls]
+insecure = ["other.example.test"]
+
+[capabilities.net]
+internal = []
+--EXPECT--
+Core\Db::open's `tlsVerify` needs the capability `tls.insecure` for db.example.test, which is not granted
+help: add `insecure = ["db.example.test"]` under `[capabilities.tls]` in nvs.toml
+Core\Db::open's `tlsVerifyHost` needs the capability `tls.any_name` for db.example.test, which is not granted
+help: add `any_name = ["db.example.test"]` under `[capabilities.tls]` in nvs.toml
+Core\Db::open's `tlsPin` needs the capability `tls.pin` for db.example.test, which is not granted
+help: add `pin = ["db.example.test"]` under `[capabilities.tls]` in nvs.toml
+Core\Db::open's `tlsCa` needs the capability `tls.anchors` for db.example.test, which is not granted
+help: add `anchors = ["db.example.test"]` under `[capabilities.tls]` in nvs.toml
+Core\Db::open: `tlsMinVersion` is `"1.2"` or `"1.3"` — this client implements neither TLS 1.0 nor 1.1 — and this call asked for `"1.0"`
+Core\Db::open cannot connect to 127.0.0.1: it is loopback (127.0.0.0/8), which `net.internal` does not except
+help: add `internal = ["127.0.0.1"]` under `[capabilities.net]` in nvs.toml
+still running
