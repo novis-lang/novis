@@ -329,7 +329,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "walk",
             names: &["path"],
-            params: &[CoreTy::Path(Qual::Sink)],
+            // The path is a sink like every other in this class, and `skip` is
+            // the trailing options shape, as `readText`'s `charset` is.
+            params: &[CoreTy::Path(Qual::Sink), CoreTy::Options(WALK_OPTIONS)],
             defaults: &[],
             // `Core\IO\Walk`, an `Iterable<Core\IO\Entry>` that is its own
             // iterator, named because `CoreTy::Iterated` is parameter position
@@ -479,6 +481,22 @@ const READ_TEXT_OPTIONS: &[CoreOption] = &[CoreOption {
     name: "charset",
     ty: CoreTy::Enum(crate::encoding::CHARSET_NAME),
     default: Const::EnumCase(crate::encoding::CHARSET_NAME, "Utf8"),
+}];
+
+/// `Core\IO::walk`'s `{skip?}`: the patterns `Core\Path::matches` compares each
+/// entry's relative path with. A matching entry is left out, and a matching
+/// folder is never opened.
+///
+/// **A pattern may be tainted**, as `matches`' may: it only decides whether an
+/// entry is left out, and it never names a path the walk opens.
+///
+/// **What it spends:** each pattern is parsed once, at the call, and kept for
+/// the walk. One match per entry per pattern, each bounded by the pattern's
+/// length times the path's.
+const WALK_OPTIONS: &[CoreOption] = &[CoreOption {
+    name: "skip",
+    ty: CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+    default: Const::EmptyArray,
 }];
 
 /// `write`'s and `append`'s `string|bytes` content.
@@ -1068,12 +1086,23 @@ const WALK_DOC: MethodDoc = MethodDoc {
             time. `list` reads one folder, and this method reads the whole tree. The walk reads \
             each folder when the loop reaches it, so a large tree needs little memory. A \
             symbolic link is an entry, and the walk never follows it. So the walk always ends.",
-    params: &[ParamDoc {
-        name: "path",
-        desc: "The folder the walk starts at. The call reads it at once. A file throws an \
-               error, as it does for `list`.",
-        shape: &[],
-    }],
+    params: &[
+        ParamDoc {
+            name: "path",
+            desc: "The folder the walk starts at. The call reads it at once. A file throws an \
+                   error, as it does for `list`.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "skip",
+            desc: "Patterns for the entries to leave out, in the syntax of \
+                   `Core\\Path::matches`. Each pattern is compared with the entry's \
+                   `relativePath()`. `['node_modules', '.git']` leaves out both folders, and the \
+                   walk never opens them. `['*.tmp']` leaves out every `.tmp` file. The default \
+                   is `[]`.",
+            shape: &[],
+        },
+    ],
     ret: "A `Core\\IO\\Walk` to use in a `foreach` loop. Each step gives one `Core\\IO\\Entry`. \
           The order is depth-first: a folder, then everything in it, then the next name beside \
           it. The names in one folder come in the order of their bytes, so `B` comes before \
@@ -1082,8 +1111,9 @@ const WALK_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration does not grant `fs.read` for the start folder. The call \
-                   throws this error, before the loop starts.",
+            desc: "The configuration does not grant `fs.read` for the start folder. Or a `skip` \
+                   pattern is not valid, and the message gives the position of the problem. The \
+                   call throws this error, before the loop starts.",
         },
         ErrorDoc {
             error: "IOError",
@@ -4383,6 +4413,9 @@ struct Walker {
     /// The folder the last step gave, with its relative path, read at the next
     /// step. It waits so that a `break` after a folder's entry reads nothing.
     descend: Option<(PathBuf, String)>,
+    /// `skip`'s patterns, parsed at the call. An entry whose relative path
+    /// matches one is never given, and a matching folder is never read.
+    skip: Vec<crate::path::pattern::Pattern>,
 }
 
 impl nvs_runtime::HeldReader for Walker {
@@ -4440,6 +4473,11 @@ fn walk_step(
         } else {
             format!("{}{}{name}", frame.prefix, std::path::MAIN_SEPARATOR)
         };
+        // `Core\Path::matches` splits on both separators, so the native one
+        // the relative path is written with needs no rewrite.
+        if walk.skip.iter().any(|pattern| pattern.matches(&relative)) {
+            continue;
+        }
         // A link is an entry and not a descent: its kind is read without
         // following it.
         if entry.kind == nvs_runtime::capability::Kind::Dir {
@@ -4448,6 +4486,32 @@ fn walk_step(
         return Ok(Some((relative, entry.kind)));
     }
     Ok(None)
+}
+
+/// `walk`'s `skip` option, each pattern parsed once.
+///
+/// # Errors
+///
+/// A thrown `RuntimeError` for a pattern that does not parse, with the message
+/// `Core\Path::matches` gives it. A [`Fault::fatal`] for a value that is not an
+/// `array<string>`, which the row's type rules out.
+fn skip_patterns(value: &Value) -> Result<Vec<crate::path::pattern::Pattern>, Fault> {
+    let array = value.array_ptr().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{WALK_MEMBER} expected {:?} for `skip`, got tag {}",
+            Tag::Array,
+            value.tag_byte()
+        ))
+    })?;
+    let mut patterns = Vec::new();
+    for element in crate::str::Elements::of(array) {
+        let pattern = text(&element, "walk", "a skip pattern")?;
+        patterns.push(
+            crate::path::pattern::Pattern::parse(pattern)
+                .map_err(|err| Fault::thrown(format!("{WALK_MEMBER}(): {err}")))?,
+        );
+    }
+    Ok(patterns)
 }
 
 /// The key in a [`WALK`]'s first slot, `0` once the walk has ended.
@@ -4526,7 +4590,7 @@ pub(crate) fn free_walk(ctx: &mut nvs_runtime::Ctx, object: Value) {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\IO::walk(string $path): Core\IO\Walk` — replacing
+    /// `Core\IO::walk(string $path, { skip?: array<string> }): Core\IO\Walk` — replacing
     /// `RecursiveDirectoryIterator`, `RecursiveIteratorIterator` and the
     /// recursive half of `glob`.
     ///
@@ -4540,10 +4604,14 @@ nvs_runtime::nvs_helper! {
     /// program may not read is left out, so a folder it may not read is
     /// never opened (`rule:core-classes/io-a-listing-shows-what-the-program-may-read`).
     ///
+    /// Each `skip` pattern is parsed here, before the door, so a bad one throws
+    /// at the call as `Core\Path::matches` throws for it.
+    ///
     /// The path is a stack of frames and not recursion, so a tree deep enough
     /// to exhaust the native stack is a slow walk rather than a crash.
-    fn nvs_core_io_walk(ctx, args: [1]) {
+    fn nvs_core_io_walk(ctx, args: [2]) {
         let written = text(&args[0], "walk", "path")?;
+        let skip = skip_patterns(&args[1])?;
         let root = PathBuf::from(written);
         let names = nvs_runtime::capability::read_dir(ctx, &root, WALK_MEMBER)?;
         let key = ctx.hold_open_reader(Box::new(Walker {
@@ -4553,6 +4621,7 @@ nvs_runtime::nvs_helper! {
                 names: names.into_iter(),
             }],
             descend: None,
+            skip,
         }));
         Ok(crate::instance::build(
             &WALK,
@@ -6194,7 +6263,8 @@ mod tests {
     /// entry's relative path, spelled with `/`, in the order the steps gave them, or the message
     /// the refusal left.
     fn walked(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
-        let answer = call_with(nvs_core_io_walk, ctx, &[spelled(path)])?;
+        let skip = Value::array(nvs_runtime::NvsArray::new());
+        let answer = call_around(nvs_core_io_walk, ctx, &[], &[spelled(path)], &[skip])?;
         assert!(
             crate::instance::is_instance(answer, &WALK),
             "`walk` returns its own class"

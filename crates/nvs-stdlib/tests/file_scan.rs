@@ -204,9 +204,7 @@ fn a_written_grant_of_the_app_folder_lists_dot_names() {
 fn a_server_walk_of_the_app_folder_does_not_enter_dot_git() {
     let app = app_folder("file-scan-walk");
     let mut ctx = serving(context(None), &app);
-    let argument = nvs_runtime::Value::text(&app.to_string_lossy());
-    let walked = call(nvs_stdlib::io::nvs_core_io_walk, &mut ctx, argument)
-        .expect("the start folder is readable by default");
+    let walked = walk(&mut ctx, &app).expect("the start folder is readable by default");
     assert_eq!(
         rest(&mut ctx, walked)
             .expect("the walk reads only what the program may read, and does not throw"),
@@ -231,10 +229,8 @@ fn a_start_folder_the_program_may_not_read_still_throws() {
     for folder in [app.join(".git"), outside.to_path_buf()] {
         let listing = listed(&mut ctx, &folder).expect_err("the folder is not granted");
         assert!(listing.contains("fs.read"), "{listing}");
-        let argument = nvs_runtime::Value::text(&folder.to_string_lossy());
-        let walk = call(nvs_stdlib::io::nvs_core_io_walk, &mut ctx, argument)
-            .expect_err("the walk's start folder is not granted");
-        assert!(walk.contains("fs.read"), "{walk}");
+        let refused = walk(&mut ctx, &folder).expect_err("the walk's start folder is not granted");
+        assert!(refused.contains("fs.read"), "{refused}");
     }
 }
 
@@ -493,8 +489,34 @@ struct Seen {
 
 /// `Core\IO::walk(path)` under `ctx`: the walk value, or the message of the call's throw.
 fn walk(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<nvs_runtime::Value, String> {
-    let argument = nvs_runtime::Value::text(&path.to_string_lossy());
-    call(nvs_stdlib::io::nvs_core_io_walk, ctx, argument)
+    walk_with(ctx, path, &[])
+}
+
+/// `Core\IO::walk(path, { skip: skip })` under `ctx`: the walk value, or the message of the
+/// call's throw.
+fn walk_with(
+    ctx: &mut nvs_runtime::Ctx,
+    path: &Path,
+    skip: &[&str],
+) -> Result<nvs_runtime::Value, String> {
+    let mut patterns = nvs_runtime::NvsArray::new();
+    for pattern in skip {
+        patterns.append(nvs_runtime::Value::text(pattern));
+    }
+    let arguments = [
+        nvs_runtime::Value::text(&path.to_string_lossy()),
+        nvs_runtime::Value::array(patterns),
+    ];
+    let answer = nvs_runtime::call(nvs_stdlib::io::nvs_core_io_walk, ctx, &arguments);
+    for argument in arguments {
+        release(argument);
+    }
+    answer.map_err(|status| {
+        assert_eq!(status, nvs_runtime::THROWN, "a refusal here is catchable");
+        ctx.take_pending()
+            .expect("a throw leaves its message on the context")
+            .into_owned()
+    })
 }
 
 /// `member(walk)` for one of the walk's iteration trio, which takes over the reference it is
@@ -849,4 +871,104 @@ fn a_tree_larger_than_the_memory_limit_walks_under_it() {
     }
     assert_eq!(count, FOLDERS * (FILES + 1), "every entry, to the end");
     release(walked);
+}
+
+/// A `skip` pattern leaves out the files it matches, by name at any depth or by a path from the
+/// start folder, and the rest of the walk is unchanged.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn skip_leaves_out_a_matching_file() {
+    let root = nvs_repo::scratch("file-scan-skip-file");
+    std::fs::create_dir_all(root.join("photos")).expect("a folder");
+    for file in ["a.jpg", "b.tmp", "photos/c.jpg", "photos/d.tmp", "photos/e.jpg"] {
+        std::fs::write(root.join(file), b"").expect("a file");
+    }
+    let mut ctx = cli_reading(&root);
+    let walked = walk_with(&mut ctx, &root, &["*.tmp", "photos/e.jpg"]).expect("the start folder");
+    assert_eq!(
+        rest(&mut ctx, walked).expect("the walk ends"),
+        ["a.jpg", "photos", "photos/c.jpg"]
+    );
+    release(walked);
+}
+
+/// A folder that matches a `skip` pattern is never opened. Its listing is larger than the
+/// request's memory limit, so the walk without `skip` stops with the memory `FATAL` when it
+/// reaches it, and the walk with `skip` reads to the end.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn skip_never_opens_a_matching_folder() {
+    /// The request's memory limit.
+    const LIMIT: usize = 256 * 1024;
+    /// Files in the folder `skip` leaves out, each with a long name.
+    const FILES: usize = 2500;
+    let root = nvs_repo::scratch("file-scan-skip-folder");
+    let modules = root.join("node_modules");
+    std::fs::create_dir_all(&modules).expect("a folder");
+    for file in 0..FILES {
+        let file = format!("{file:04}-{}", "m".repeat(120));
+        std::fs::write(modules.join(file), b"").expect("a file");
+    }
+    std::fs::write(root.join("index.nvs"), b"").expect("a file");
+
+    assert!(FILES * 125 > LIMIT, "the folder's names are more than the limit");
+    let mut ctx = cli_everything(Some(LIMIT));
+    let whole = walk(&mut ctx, &root).expect("the start folder fits");
+    let opened = loop {
+        #[expect(
+            unsafe_code,
+            reason = "`advance` takes over one reference, and the test keeps the one it has"
+        )]
+        // SAFETY: `whole` is live, because the test still holds its reference.
+        unsafe {
+            whole.retain();
+        }
+        match nvs_runtime::call(nvs_stdlib::io::nvs_core_io_walk_advance, &mut ctx, &[whole]) {
+            Ok(more) if more.as_bool() == Some(true) => {}
+            Ok(_) => break Ok(()),
+            Err(status) => break Err(status),
+        }
+    };
+    release(whole);
+    assert_eq!(
+        opened,
+        Err(nvs_runtime::FATAL),
+        "the folder's listing is larger than the limit, so reading it stops the request"
+    );
+
+    let mut ctx = cli_everything(Some(LIMIT));
+    let skipped = walk_with(&mut ctx, &root, &["node_modules"]).expect("the start folder fits");
+    assert_eq!(
+        rest(&mut ctx, skipped).expect("the matching folder is never read"),
+        ["index.nvs"]
+    );
+    release(skipped);
+}
+
+/// A `skip` pattern that does not parse throws at the call, with the position `matches` names,
+/// and before the start folder is read.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_bad_skip_pattern_throws_at_the_call() {
+    let root = nvs_repo::scratch("file-scan-skip-bad");
+    let mut ctx = cli_reading(&root);
+    let bad = walk_with(&mut ctx, &root, &["*.jpg", "[abc"]).expect_err("the pattern is bad");
+    assert!(bad.contains("Core\\IO::walk"), "{bad}");
+    assert!(bad.contains("character 1"), "{bad}");
+    assert!(bad.contains("no closing `]`"), "{bad}");
+    let missing = walk_with(&mut ctx, &root.join("missing"), &["a**b"])
+        .expect_err("the pattern is bad");
+    assert!(missing.contains("whole part"), "the pattern is judged first: {missing}");
 }
