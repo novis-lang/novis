@@ -9,7 +9,10 @@
 //! fails, because the peer closes the connection at once, except where [`Opening::PostgresStartup`]
 //! completes PostgreSQL's startup too. A database case is named `db_*`, so the database stage's
 //! check runs those alone. SQL Server is proven beside its handshake, in
-//! `crates/nvs-db/src/tds/prelogin.rs`, and MariaDB shares MySQL's cases.
+//! `crates/nvs-db/src/tds/prelogin.rs`, and MariaDB shares MySQL's cases. Every other case runs
+//! each of [`CLIENTS`] — an `[ldap.<name>]`, a `[mail.<name>]`, an `[imap.<name>]` and a
+//! `[cache.shared]` block — against a peer that speaks TLS from its first byte, and a block key
+//! with no grant fails the boot before any of them connects.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -105,6 +108,9 @@ enum Opening {
     PostgresStartup,
     /// MySQL's greeting offering `CLIENT_SSL`, and then the client's `SSLRequest` packet.
     MySql,
+    /// Nothing: TLS from the first byte, as `ldaps://`, mail's and IMAP's `tls = "implicit"` and
+    /// `rediss://` speak it.
+    Tls,
 }
 
 /// A loopback TLS server. Each connection's outcome arrives on [`Peer::outcome`]: `Ok` for a
@@ -216,6 +222,7 @@ fn handshake(
                 .read_exact(&mut payload)
                 .map_err(|error| format!("a short SSLRequest: {error}"))?;
         }
+        Opening::Tls => {}
     }
     let mut conn =
         rustls::ServerConnection::new(Arc::clone(config)).map_err(|error| error.to_string())?;
@@ -324,6 +331,13 @@ fn scratch(case: &str) -> nvs_repo::Scratch {
 /// `[tls.client]` trusting `ca.pem` alone when `roots` is set, every `[capabilities.tls]` grant for
 /// loopback, and the grants every case needs to reach loopback.
 fn settings(dir: &Path, roots: bool, rest: &str) -> String {
+    let grants = "[capabilities.tls]\nanchors = [\"127.0.0.1\"]\npin = [\"127.0.0.1\"]\n\
+                  any_name = [\"127.0.0.1\"]\ninsecure = [\"127.0.0.1\"]\n\n";
+    reach(dir, roots, &format!("{grants}{rest}"))
+}
+
+/// [`settings`] with no `[capabilities.tls]` grant at all.
+fn reach(dir: &Path, roots: bool, rest: &str) -> String {
     let block = if roots {
         format!(
             "[tls.client]\nroots = ['{}']\n\n",
@@ -333,9 +347,7 @@ fn settings(dir: &Path, roots: bool, rest: &str) -> String {
         String::new()
     };
     format!(
-        "{block}[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n\n\
-         [capabilities.tls]\nanchors = [\"127.0.0.1\"]\npin = [\"127.0.0.1\"]\n\
-         any_name = [\"127.0.0.1\"]\ninsecure = [\"127.0.0.1\"]\n\n{rest}"
+        "{block}[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n\n{rest}"
     )
 }
 
@@ -558,4 +570,240 @@ fn db_a_verifying_open_is_never_served_a_relaxed_connection() {
         "the verifying open was served the relaxed connection: {}",
         ran.out
     );
+}
+
+/// A client other than a database: the block it writes for a peer with the `relax` lines in it,
+/// and the call that opens a connection to it.
+struct Client {
+    /// The block's own prefix, as the boot error names a key: `ldap.corp` for `[ldap.corp]`.
+    prefix: &'static str,
+    block: fn(&Peer, &str) -> String,
+    call: &'static str,
+}
+
+/// LDAP over `ldaps://`, SMTP and IMAP with `tls = "implicit"`, and the shared cache over
+/// `rediss://`.
+const CLIENTS: &[Client] = &[
+    Client {
+        prefix: "ldap.corp",
+        block: ldap_block,
+        call: "echo Core\\Ldap::connect('corp')->whoami();",
+    },
+    Client {
+        prefix: "mail.shop",
+        block: mail_block,
+        call: "Core\\Mail::send('shop', ['anna@example.com'], 'Hello', 'Hello');",
+    },
+    Client {
+        prefix: "imap.inbox",
+        block: imap_block,
+        call: "Core\\Imap::open('inbox');",
+    },
+    Client {
+        prefix: "cache.shared",
+        block: cache_block,
+        call: "Core\\Cache::shared()->get('key');",
+    },
+];
+
+/// An `[ldap.corp]` block at `peer` with the `relax` lines, and its grant.
+fn ldap_block(peer: &Peer, relax: &str) -> String {
+    format!(
+        "[ldap.corp]\nurl = \"ldaps://127.0.0.1:{}\"\nbase = \"DC=example,DC=test\"\n\
+         user = \"CN=Reader,DC=example,DC=test\"\npassword = \"Example-Pw1\"\ntimeout = \"5s\"\n\
+         {relax}\n[capabilities.ldap]\nconnect = [\"corp\"]\n",
+        peer.port()
+    )
+}
+
+/// A `[mail.shop]` relay at `peer` over implicit TLS with the `relax` lines, and its grant.
+fn mail_block(peer: &Peer, relax: &str) -> String {
+    format!(
+        "[mail.shop]\nhost = \"127.0.0.1\"\nport = {}\ntls = \"implicit\"\n\
+         from = \"shop@example.com\"\ntimeout = \"5s\"\n{relax}\n\
+         [capabilities.mail]\nsend = [\"shop\"]\n",
+        peer.port()
+    )
+}
+
+/// An `[imap.inbox]` mailbox at `peer` over implicit TLS with the `relax` lines, and its grant.
+fn imap_block(peer: &Peer, relax: &str) -> String {
+    format!(
+        "[imap.inbox]\nhost = \"127.0.0.1\"\nport = {}\ntls = \"implicit\"\n\
+         user = \"anna@example.com\"\npassword = \"Example-Pw1\"\ntimeout = \"5s\"\n{relax}\n\
+         [capabilities.imap]\nconnect = [\"inbox\"]\n",
+        peer.port()
+    )
+}
+
+/// A `[cache.shared]` store at `peer` over `rediss://` with the `relax` lines, and its grant.
+fn cache_block(peer: &Peer, relax: &str) -> String {
+    format!(
+        "[cache.shared]\nurl = \"rediss://127.0.0.1:{}\"\ntimeout = \"5s\"\n{relax}\n\
+         [capabilities.cache]\nshared = true\n",
+        peer.port()
+    )
+}
+
+/// Runs each of [`CLIENTS`] against a fresh peer from `peer`, with the lines `relax` writes for
+/// that peer, and asserts each handshake completed.
+fn client_reaches(
+    case: &str,
+    peer: impl Fn() -> (Peer, Option<String>),
+    relax: impl Fn(&Peer) -> String,
+) {
+    for client in CLIENTS {
+        let dir = scratch(&format!("{case}-{}", client.prefix));
+        let (peer, ca) = peer();
+        let files: Vec<(&str, &str)> = ca.iter().map(|pem| ("ca.pem", pem.as_str())).collect();
+        let ran = run(
+            &dir,
+            &settings(&dir, ca.is_some(), &(client.block)(&peer, &relax(&peer))),
+            &program(client.call),
+            &files,
+        );
+        completed(
+            &peer,
+            &format!("`[{}]` with `{}`", client.prefix, relax(&peer).trim()),
+            &ran,
+        );
+    }
+}
+
+/// A self-signed peer that speaks TLS from its first byte.
+fn self_signed_tls_peer() -> (Peer, Option<String>) {
+    self_signed_peer(Opening::Tls)
+}
+
+/// Without a relaxation, every client refuses the self-signed peer the cases below reach.
+#[test]
+fn a_verifying_client_refuses_a_self_signed_peer() {
+    for client in CLIENTS {
+        let dir = scratch(&format!("verifying-{}", client.prefix));
+        let peer = Peer::start(self_signed(), Opening::Tls);
+        let ran = run(
+            &dir,
+            &settings(&dir, false, &(client.block)(&peer, "")),
+            &program(client.call),
+            &[],
+        );
+        assert!(
+            peer.next().is_err(),
+            "`[{}]` trusted a self-signed peer: {}",
+            client.prefix,
+            ran.out
+        );
+        assert!(
+            ran.out.contains("failed: "),
+            "the call to `[{}]` did not throw: {}",
+            client.prefix,
+            ran.out
+        );
+    }
+}
+
+/// `tls_pin` on every client block accepts a self-signed peer whose key it names.
+#[test]
+fn a_client_tls_pin_reaches_a_self_signed_peer() {
+    client_reaches("pin", self_signed_tls_peer, |peer| {
+        format!("tls_pin = \"{}\"\n", peer.pin)
+    });
+}
+
+/// `tls_verify = false` on every client block accepts a self-signed peer.
+#[test]
+fn a_client_tls_verify_false_reaches_a_self_signed_peer() {
+    client_reaches("insecure", self_signed_tls_peer, |_| {
+        "tls_verify = false\n".to_owned()
+    });
+}
+
+/// `tls_verify_host = false` on every client block accepts a certificate a trusted CA issued for
+/// another name.
+#[test]
+fn a_client_tls_verify_host_false_reaches_a_peer_named_otherwise() {
+    client_reaches(
+        "any-name",
+        || {
+            let ca = Ca::new("Example Roots CA");
+            let peer = Peer::start(ca.leaf(&["mail.example.com"]), Opening::Tls);
+            (peer, Some(ca.pem))
+        },
+        |_| "tls_verify_host = false\n".to_owned(),
+    );
+}
+
+/// A relaxation key on a client block with no `[capabilities.tls]` grant fails the boot, naming the
+/// key and the grant, so the program never runs.
+#[test]
+fn a_client_relaxation_without_its_grant_fails_at_boot() {
+    for client in CLIENTS {
+        let dir = scratch(&format!("ungranted-{}", client.prefix));
+        let peer = Peer::start(self_signed(), Opening::Tls);
+        let ran = run(
+            &dir,
+            &reach(&dir, false, &(client.block)(&peer, "tls_verify = false\n")),
+            &program(client.call),
+            &[],
+        );
+        let key = format!("`{}.tls_verify`", client.prefix);
+        assert!(
+            ran.out.contains("E0601") && ran.out.contains(&key) && ran.out.contains("tls.insecure"),
+            "`[{}]` did not fail at boot naming {key} and `tls.insecure`: {}",
+            client.prefix,
+            ran.out
+        );
+        assert!(
+            !ran.out.contains("done") && !ran.out.contains("failed: "),
+            "the program ran: {}",
+            ran.out
+        );
+    }
+}
+
+/// Each of `Core\Ldap::open`'s four TLS options reaches a peer the strict check refuses, under its
+/// grant: `tlsCa` a CA no root lists, `tlsPin` and `tlsVerify` a self-signed peer, and
+/// `tlsVerifyHost` a certificate for another name.
+#[test]
+fn ldap_open_tls_options_reach_their_peers() {
+    let dir = scratch("ldap-open");
+    let roots = Ca::new("Example Roots CA");
+    let own = Ca::new("Example Own CA");
+    let anchored = Peer::start(own.leaf(&["127.0.0.1"]), Opening::Tls);
+    let pinned = Peer::start(self_signed(), Opening::Tls);
+    let any_name = Peer::start(roots.leaf(&["ldap.example.com"]), Opening::Tls);
+    let insecure = Peer::start(self_signed(), Opening::Tls);
+    let calls = [
+        (&anchored, format!(", tlsCa: '{}'", own.pem)),
+        (&pinned, format!(", tlsPin: '{}'", pinned.pin)),
+        (&any_name, ", tlsVerifyHost: false".to_owned()),
+        (&insecure, ", tlsVerify: false".to_owned()),
+    ];
+    let body: String = calls
+        .iter()
+        .map(|(peer, relax)| {
+            program(&format!(
+                "echo Core\\Ldap::open({{ url: 'ldaps://127.0.0.1:{}', \
+                 user: 'CN=Reader,DC=example,DC=test', password: 'Example-Pw1', \
+                 timeout: Core\\Time\\Duration::seconds(5){relax} }})->whoami();",
+                peer.port()
+            ))
+            .trim_start_matches("<?nvs\n")
+            .to_owned()
+        })
+        .collect();
+    let ran = run(
+        &dir,
+        &settings(&dir, true, "[capabilities.ldap]\nopen = [\"127.0.0.1\"]\n"),
+        &format!("<?nvs\n{body}"),
+        &[("ca.pem", &roots.pem)],
+    );
+    for (peer, relax) in &calls {
+        let option = relax
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim_start_matches(", ");
+        completed(peer, &format!("`Core\\Ldap::open` with `{option}`"), &ran);
+    }
 }
