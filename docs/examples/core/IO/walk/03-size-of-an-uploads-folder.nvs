@@ -8,11 +8,10 @@ class Uploads
     public static function imageBytes(string $root): uint
     {
         uint $total = 0;
-        foreach (Core\IO::walk($root) as string $entry) {
-            // `$entry` is relative to `$root`, so `Core\Path::join` builds the full path.
-            string $path = Core\Path::join($root, $entry);
-            if (Core\Str::endsWith($entry, '.jpg') && Core\IO::isFile($path)) {
-                $total = $total + Core\IO::size($path);
+        foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
+            // `path()` is the full path of the entry, so `Core\IO::size` can read it.
+            if ($entry->isFile() && Core\Str::endsWith($entry->name(), '.jpg')) {
+                $total = $total + Core\IO::size($entry->path());
             }
         }
         return $total;

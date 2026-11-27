@@ -1,0 +1,69 @@
+--TEST--
+`Core\IO::walk` reads the start folder at the call and every other folder when the loop reaches it, a second loop over the same value goes on where the first stopped, and a directory is an entry as well as somewhere to descend — `rule:core-classes/io-walk-reads-while-the-loop-runs`, `rule:iteration/two-interfaces`
+--FILE--
+<?nvs
+// The bound on both sides first: a directory with nothing in it and a directory
+// whose only content is an empty directory are one entry apart. A member that
+// reported files and descended silently past directories gives 0 for both.
+Core\IO::makeDirectory("hollow");
+Core\IO::makeDirectory("outer/inner");
+
+int $hollow = 0;
+foreach (Core\IO::walk("hollow") as Core\IO\Entry $entry) {
+    $hollow = $hollow + 1;
+}
+
+int $outer = 0;
+string $only = "";
+foreach (Core\IO::walk("outer") as Core\IO\Entry $entry) {
+    $outer = $outer + 1;
+    $only = $entry->name();
+}
+
+echo "hollow: ", $hollow as string, ", outer: ", $outer as string, " (", $only, ")\n";
+
+// The call reads `tree` itself, so a file written into it afterwards is not in
+// this walk. `tree/nested` is read when the loop reaches it, so a file written
+// into it before the loop is in the walk. The order is depth-first, by name.
+Core\IO\Walk $held = Core\IO::walk("tree");
+Core\IO::write("tree/late.txt", "late");
+Core\IO::write("tree/nested/late.txt", "late");
+
+int $first = 0;
+foreach ($held as Core\IO\Entry $entry) {
+    $first = $first + 1;
+    echo "  ", Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, "/"), "\n";
+}
+
+// A walk is a stream. The second loop goes on where the first stopped, which
+// was the end, so it gives nothing. A new call reads the tree again.
+int $second = 0;
+foreach ($held as Core\IO\Entry $entry) {
+    $second = $second + 1;
+}
+
+int $fresh = 0;
+foreach (Core\IO::walk("tree") as Core\IO\Entry $entry) {
+    $fresh = $fresh + 1;
+}
+
+echo "first loop: ", $first as string, ", second loop: ", $second as string,
+     ", a walk taken now: ", $fresh as string, "\n";
+--FILE tree/one.txt--
+one
+--FILE tree/two.txt--
+two
+--FILE tree/nested/three.txt--
+three
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+hollow: 0, outer: 1 (inner)
+  nested
+  nested/late.txt
+  nested/three.txt
+  one.txt
+  two.txt
+first loop: 5, second loop: 0, a walk taken now: 6

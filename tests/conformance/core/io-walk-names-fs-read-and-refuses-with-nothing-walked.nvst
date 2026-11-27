@@ -8,14 +8,14 @@
 // it, and one that asked the door once the loop had started would have handed
 // over an entry before refusing.
 int $walked = 0;
-foreach (Core\IO::walk("open") as string $entry) {
+foreach (Core\IO::walk("open") as Core\IO\Entry $entry) {
     $walked = $walked + 1;
 }
 echo "open: ", $walked as string, "\n";
 
 int $seen = 0;
 try {
-    foreach (Core\IO::walk("shut") as string $entry) {
+    foreach (Core\IO::walk("shut") as Core\IO\Entry $entry) {
         $seen = $seen + 1;
     }
     echo "shut: walked\n";

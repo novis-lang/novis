@@ -2,8 +2,8 @@
 `Core\IO::walk` answers every entry of the tree under `$path`, each as a path relative to it, where `Core\IO::list` answers one directory as bare names — the two agree about the level they share, and the difference between them is counted rather than read off a line — `rule:core-api/shape-rules` R6, `rule:security/capability-check-at-the-door`
 --FILE--
 <?nvs
-// Every assertion below is a count or a sorted rendering, so the case does not
-// depend on the order the walk visits folders in. The separator is normalized on the
+// The walk is depth-first with each folder's entries in name order, so the
+// entries print in the order the walk gives them. The separator is normalized on the
 // way in, because only the *rendering* of a path is platform-dependent
 // (`Core\Path`'s module doc): a case that printed the native one would pass on
 // the WSL leg and fail on the Windows one. `Here::path` returns a literal
@@ -16,12 +16,12 @@ class Here {
 string $dir = Here::path('.');
 string $tree = Here::path('tree');
 array<string> $entries = [];
-foreach (Core\IO::walk("tree") as string $found) {
-    $entries[] = Core\Str::replace($found, Core\Path::SEPARATOR, "/");
+foreach (Core\IO::walk("tree") as Core\IO\Entry $found) {
+    $entries[] = Core\Str::replace($found->relativePath(), Core\Path::SEPARATOR, "/");
 }
 
 echo "walked: ", Core\Arr::count($entries) as string, "\n";
-foreach (Core\Arr::sort($entries) as string $entry) {
+foreach ($entries as string $entry) {
     echo "  ", $entry, "\n";
 }
 

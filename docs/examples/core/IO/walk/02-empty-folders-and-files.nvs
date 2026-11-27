@@ -7,7 +7,7 @@ class Tree
     public static function count(string $path): int
     {
         int $count = 0;
-        foreach (Core\IO::walk($path) as string $entry) {
+        foreach (Core\IO::walk($path) as Core\IO\Entry $entry) {
             $count = $count + 1;
         }
         return $count;

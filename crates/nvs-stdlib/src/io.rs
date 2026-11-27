@@ -2176,7 +2176,9 @@ pub(crate) const ENTRY: CoreClass = CoreClass {
             names: &[],
             params: &[],
             defaults: &[],
-            return_ty: CoreTy::Str,
+            // Not tainted, for `list`'s reason, and the start folder is a
+            // `Qual::Sink` at the call, so it is never tainted either.
+            return_ty: CoreTy::Text(Qual::Neutral),
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_io_entry_path",
             doc: Some(&ENTRY_PATH_DOC),
@@ -2186,7 +2188,7 @@ pub(crate) const ENTRY: CoreClass = CoreClass {
             names: &[],
             params: &[],
             defaults: &[],
-            return_ty: CoreTy::Str,
+            return_ty: CoreTy::Text(Qual::Neutral),
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_io_entry_relative_path",
             doc: Some(&ENTRY_RELATIVE_PATH_DOC),
@@ -2196,7 +2198,7 @@ pub(crate) const ENTRY: CoreClass = CoreClass {
             names: &[],
             params: &[],
             defaults: &[],
-            return_ty: CoreTy::Str,
+            return_ty: CoreTy::Text(Qual::Neutral),
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_io_entry_name",
             doc: Some(&ENTRY_NAME_DOC),

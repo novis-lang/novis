@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a program walks a very deep tree and a very wide tree. It deletes a tree while the
-// result is in use, and it walks paths that are not folders. `walk` must return every entry or
+// Attack: a program walks a very deep tree and a very wide tree. It deletes a folder before the
+// walk reaches it, and it walks paths that are not folders. `walk` must return every entry or
 // throw an `IOError`.
 // hostile: timeout-ms 60000
 
@@ -18,7 +18,7 @@ try {
     }
     Core\IO::makeDirectory($level);
     uint $found = 0;
-    foreach (Core\IO::walk($deep) as string $entry) {
+    foreach (Core\IO::walk($deep) as Core\IO\Entry $entry) {
         $found = $found + 1;
     }
     if ($found != 200) {
@@ -42,7 +42,7 @@ while ($folder < 50) {
     $folder = $folder + 1;
 }
 uint $entries = 0;
-foreach (Core\IO::walk($wide) as string $entry) {
+foreach (Core\IO::walk($wide) as Core\IO\Entry $entry) {
     $entries = $entries + 1;
 }
 if ($entries != 5050) {
@@ -54,7 +54,7 @@ echo 'step 2: done', "\n";
 uint $round = 0;
 while ($round < 100) {
     uint $again = 0;
-    foreach (Core\IO::walk($wide) as string $entry) {
+    foreach (Core\IO::walk($wide) as Core\IO\Entry $entry) {
         $again = $again + 1;
     }
     if ($again != 5050) {
@@ -64,29 +64,40 @@ while ($round < 100) {
 }
 echo 'step 3: done', "\n";
 
-// 4. The tree is deleted while the result of `walk` is in use. The folders were read before
-// the delete, so a second loop over the same result still gives every entry.
-Core\IO\Walk $held = Core\IO::walk($wide);
-foreach ($held as string $entry) {
-    string $filePath = Core\Path::join($wide, $entry);
-    if (Core\IO::isFile($filePath)) {
-        Core\IO::remove($filePath);
+// 4. A folder is deleted before the walk reaches it. The walk reads each folder when it
+// reaches it, so the loop must throw an `IOError` at that folder.
+string $lastFolder = Core\Path::join($wide, 'folder-9');
+bool $vanishedThrew = false;
+uint $seen = 0;
+try {
+    foreach (Core\IO::walk($wide) as Core\IO\Entry $entry) {
+        if ($seen == 0) {
+            foreach (Core\IO::list($lastFolder) as string $name) {
+                Core\IO::remove(Core\Path::join($lastFolder, $name));
+            }
+            Core\IO::removeDirectory($lastFolder);
+        }
+        $seen = $seen + 1;
+    }
+} catch (IOError $vanished) {
+    $vanishedThrew = true;
+}
+if (!$vanishedThrew || $seen >= 5050) {
+    throw new LogicError('a folder deleted during the walk did not throw');
+}
+// The rest of the tree is deleted: every file during the walk, then the folders.
+array<string> $folders = [];
+foreach (Core\IO::walk($wide) as Core\IO\Entry $entry) {
+    if ($entry->isFile()) {
+        Core\IO::remove($entry->path());
+    } else {
+        $folders[] = $entry->path();
     }
 }
-foreach ($held as string $entry) {
-    string $folderPath = Core\Path::join($wide, $entry);
-    if (Core\IO::exists($folderPath)) {
-        Core\IO::removeDirectory($folderPath);
-    }
+foreach ($folders as string $emptied) {
+    Core\IO::removeDirectory($emptied);
 }
 Core\IO::removeDirectory($wide);
-uint $kept = 0;
-foreach ($held as string $entry) {
-    $kept = $kept + 1;
-}
-if ($kept != 5050) {
-    throw new LogicError('a deleted tree changed a result already returned');
-}
 echo 'step 4: done', "\n";
 
 // 5. Paths that are not a folder. Each must throw an `IOError`.
@@ -101,7 +112,7 @@ array<string> $bad = [
 ];
 foreach ($bad as string $badPath) {
     try {
-        foreach (Core\IO::walk($badPath) as string $entry) {
+        foreach (Core\IO::walk($badPath) as Core\IO\Entry $entry) {
         }
         throw new LogicError('a path that is not a folder was walked');
     } catch (IOError $refused) {
@@ -110,7 +121,7 @@ foreach ($bad as string $badPath) {
 // An empty name is not an absolute path, so it throws a `RuntimeError`.
 bool $emptyThrew = false;
 try {
-    foreach (Core\IO::walk('') as string $entry) {
+    foreach (Core\IO::walk('') as Core\IO\Entry $entry) {
     }
 } catch (RuntimeError $relative) {
     $emptyThrew = Core\Str::contains($relative->message, 'needs an absolute path');
