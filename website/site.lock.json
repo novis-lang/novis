@@ -9276,7 +9276,7 @@
     "directive:session": "a93870ba58b10a83"
   },
   "help:directive:tls.client": {
-    "directive:tls.client": "84f59de7381a6f2e"
+    "directive:tls.client": "781b8493efe9e785"
   },
   "help:directive:trace": {
     "directive:trace": "1bd50c8fe75f7424"
@@ -9990,7 +9990,7 @@
     "tools:config/auditing-a-tree": "a3b76a0e8602c9f5"
   },
   "help:tools:config/capabilities": {
-    "tools:config/capabilities": "6c10006d766618e2"
+    "tools:config/capabilities": "d005cbe24b286e96"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
     "tools:config/extension-grants-what-a-component-may-reach": "28edf5cbee8149b9"

@@ -6,15 +6,14 @@ LDAP directories, mail and the shared cache. The grants `tls.anchors`, `tls.pin`
 `tls.any_name` and `tls.insecure` list the hosts where a TLS certificate check may skip a step.
 
 With no `[capabilities]`, a command-line program may use any file, connect to public hosts and
-loopback, and run any program. A server program may read its application folder, except `nvs.toml` and files and folders whose
-name starts with `.`. It may write only in folders from `Core\IO::createTemporaryDirectory`, and connect to public hosts.
+loopback, and run any program. A server program may read its application folder, except `nvs.toml` and names that start with `.`. It may write only in folders that `Core\IO::createTemporaryDirectory` returns, and connect to public hosts.
 Both may start a script from the application folder. Every other capability is denied until you write a grant for it.
 
-A grant is `true` for all, or a list of directories, hosts or names. `false` or `[]` allows nothing.
-A capability you write replaces its whole default.
+A grant is `true` for all, or a list of directories, hosts or block names. `false` or `[]` allows nothing.
+A capability you write replaces its default.
 
-A call without its grant throws a `RuntimeError`. Its message names the method, the capability and
-the argument.
+A call without its grant throws a `RuntimeError` that names the method, the capability and the
+argument.
 
 **Good to know:** paths compare whole folder names, so `data2` is not inside `data`. `fs.read` does
 not allow running a script.
