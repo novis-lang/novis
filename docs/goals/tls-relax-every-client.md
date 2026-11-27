@@ -179,16 +179,25 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
 
 **Does:** every database connection carries a policy, and a program can ask for one.
 
-- [ ] `crates/nvs-db/src/pg.rs:1142`, `crates/nvs-db/src/mysql.rs:342` and
+- [x] `crates/nvs-db/src/pg.rs:1142`, `crates/nvs-db/src/mysql.rs:342` and
   `crates/nvs-db/src/tds/prelogin.rs:442` hand their target's policy to `over_policy`. The targets
   (`crates/nvs-db/src/tds/mod.rs:236` and its pg and MySQL peers) carry a `CallPolicy` in place of
   `tls_ca_file`.
-- [ ] `crates/nvs-stdlib/src/db/registry.rs:89`: the `tls` field and `TLS` enum (`:873`) are removed, and
+  - [x] `nvs_db::sql::tls_policy_for` reads a block's five keys into a `CallPolicy`.
+  - [x] pg, MySQL, MariaDB and TDS targets and peers carry `tls: CallPolicy`.
+  - [x] every test that built a target passes `CallPolicy::bundled`.
+- [x] `crates/nvs-stdlib/src/db/registry.rs:89`: the `tls` field and `TLS` enum (`:873`) are removed, and
   the five option fields are added with HTTP's types. `settings_tls` (`crates/nvs-stdlib/src/db/open.rs:613`)
   is replaced by a grant check that shares `judge_trust`'s table rather than copying it.
-- [ ] `crates/nvs-stdlib/src/db/open.rs:696`: the policy joins the pool key, and its doc says so.
-- [ ] `tests/conformance/core/db-open-tls-options-need-their-host-grant.nvst:1` replaces the old case,
+  - [x] `crate::http::Relaxing` holds the five slots, and `judge_trust_at` and `trusted_policy` read them.
+  - [x] `Core\Db\Settings` takes the five fields, and its card names each grant and the `LogicError`.
+  - [x] `Core\Db::Tls` is gone from the registry and the enum roster.
+- [x] `crates/nvs-stdlib/src/db/open.rs:696`: the policy joins the pool key, and its doc says so.
+  - [x] `settings_key` hashes the policy, and `block_settings_key` hashes the block's.
+  - [x] the key sweep test has a relaxed-policy variant.
+- [x] `tests/conformance/core/db-open-tls-options-need-their-host-grant.nvst:1` replaces the old case,
   and `docs/examples/types/Db-Tls/` is deleted.
+  - [x] the case is green under the `db-open` acceptance command.
 - [ ] `crates/nvs-cli/tests/client_relax.rs:1`: `db_*` tests for PostgreSQL and MySQL under each
   relaxation, and the pool test. `crates/nvs-db/src/tds/prelogin.rs:500`: the SQL Server unit test.
 
@@ -230,36 +239,36 @@ names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to 
 
 ### State
 
-Stages 1 and 2 are done. `NvsTls::over_policy` is the only TLS constructor: `over`, `over_bundle`
-and the unused `over_identity` are gone (`81e1b79d89`). `CallPolicy` has `bundle`
-(`crates/nvs-host/src/tls.rs:1165`), and `CallPolicy::bundled(Option<&Path>)` (`:1194`) is the
-policy of a block that relaxes nothing. Every client passes it today, Redis passes the default. A
-bundle-only policy reuses the bundle's cached config; a relaxing one builds its verifier over the
-bundle's cached store (`anchors_from` now caches a `Bundle` of both). The unit test
-`a_bundle_policy_verifies_against_the_bundle_alone_and_relaxed` proves both.
+Stages 1 and 2 are done; stage 3 has its tests left. Every database target has `tls: CallPolicy`,
+filled by `nvs_db::sql::tls_policy_for` (`crates/nvs-db/src/sql.rs:292`), which copies the block's
+keys unjudged because boot judged them. `Core\Db\Settings` has the five HTTP keys at slots 6–10
+(`TLS_CA_ARG`, `args: [16]`). `Core\Db::open` asks `crate::http::judge_trust_at`
+(`crates/nvs-stdlib/src/http.rs:2955`) after the `db.open` grant, through `Relaxing` (`:1600`),
+then sets `target.tls` from `trusted_policy`. `settings_key` hashes the policy, so memo and pool
+split on it. `judge_trust_at` treats a `Tag::Unset` slot as not asked, as `pins_of` already did.
+The `config` and `db-open` acceptance checks are green.
 
-The config side landed in `845fa3ab4f`. The four keys sit on `Database`, `LdapDirectory`,
-`MailEndpoint`, `ImapMailbox` and `CacheShared` (`tls_pin: Option<Setting>`, the two bools,
-`tls_min_version: Option<String>`). `crates/nvs-config/src/tls_relax.rs` is the boot and reload
-pass (called in `resolve.rs` after `store::validate`): a relaxation needs the global
-`[capabilities.tls]` grant for every host the block reaches, a pin needs the `sha256//` shape, a
-version must be `1.2`/`1.3` and not below `[tls.client] min_version` (`crate::http::tls_version`,
-`client_min_version`), and any of the keys on a block that opens no TLS is refused. All refusals are
-`E0601`. Nothing at run time reads the keys yet. The `config` acceptance check is green.
+`Core\Db::Tls` and `docs/examples/types/Db-Tls/` are gone. The website data (`core.json`,
+`reference.json`, `questions.json`, `syntax/values/enums.mdx`) and `data/proofs/*.json` still name
+it; that is stage 5's.
 
-The acceptance sweep's run `45992349212` is the nightly on `8520fecd83` the last handoff traced: each
-failure is fixed at HEAD, and `79322f0a10` reaches CI at the next full gate's push.
+The sweep's run `45992349212` is the nightly on `8520fecd83` (checked with `gh run view`). Its
+failures are fixed at HEAD, so a sweep that names it again needs no work.
 
-No test is expected to go red from stage 2.
+Expected red until stage 5: the proofs gate and the site checks, for the deleted `Core\Db::Tls`.
 
 ### Next
 
-- [ ] Stage 3, `crates/nvs-db/src/pg.rs:1141`: each database target carries a `CallPolicy` in
-  place of `tls_ca_file`, built from the block's keys: pg (target field `:402`, filled at `:371` and `:770`),
-  `crates/nvs-db/src/mysql.rs:342` (`:499`, `:625`, `:4581`), `crates/nvs-db/src/tds/prelogin.rs:441`
-  (its target in `tds/mod.rs`). nvs-db must not read nvs-config's tree for the pin parse; the pins
-  are already shape-checked at boot. Then `crates/nvs-stdlib/src/db/registry.rs:89` and
-  `crates/nvs-stdlib/src/db/open.rs:613`/`:696` as the stage says, sharing `judge_trust`
-  (`crates/nvs-stdlib/src/http.rs:2929`).
+- [ ] `crates/nvs-cli/tests/client_roots.rs:30`: copy its harness into a new
+  `crates/nvs-cli/tests/client_relax.rs` (`Ca`; `Peer` `:76`, `handshake` `:119`, `run` `:149`,
+  `settings` `:181`). Its PostgreSQL peer answers `SSLRequest` with `S`; MySQL needs a greeting with
+  `CLIENT_SSL` first. One `db_*` test per relaxation on a `[db.<name>]` block with its grant, and
+  one with `Core\Db::open` options. A self-signed peer must complete the handshake. The pool test:
+  a relaxed open and then a verifying open to the same host, and the second must fail its handshake.
+  Run `cargo test --test client_relax db_`.
+- [ ] Then the SQL Server unit test, `crates/nvs-db/src/tds/prelogin.rs:450` (the handshake flight
+  test is at `:576`): `negotiate_tls` with `CallPolicy { insecure: true, .. }`
+  accepts a self-signed server, and with `CallPolicy::default()` refuses it. Run
+  `cargo test --lib tds::prelogin`. Then set stage 3 done, and stage 4 starts.
 
 ### Backlog
