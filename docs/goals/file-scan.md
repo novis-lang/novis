@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/beneath.rs, docs/rules/config/no-configuration-file-is-a-complete-configuration.md, docs/rules/security/writes-open-beneath-a-handle.md]
   - id: 2
     title: "Core\\Path::matches matches a path against one pattern syntax on every platform"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/path.rs, crates/nvs-runtime/src/graphemes.rs, docs/rules/core-api/qualifier-behaviour-is-declared.md]
   - id: 3
     title: "walk reads one folder at a time and gives Core\\IO\\Entry values"
@@ -274,13 +274,13 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
 
 ### 2. Core\Path::matches matches a path against one pattern syntax on every platform
 
-- [ ] `crates/nvs-stdlib/src/path.rs:104`: the `matches` row, its `MethodDoc` with end-user text and
+- [x] `crates/nvs-stdlib/src/path.rs:104`: the `matches` row, its `MethodDoc` with end-user text and
   its helper, per § *`Core\Path::matches`*. The matcher is a set-of-positions simulation over the
   parts `split` gives (`path.rs:170`), with graphemes from `nvs_runtime::graphemes`. It returns its step
   count to the test that bounds it. The new rule `core-classes/path-matches-is-one-pattern-syntax`.
-- [ ] The capability and taint tables that list every `Core` member name it, as `split`'s rows do
+- [x] The capability and taint tables that list every `Core` member name it, as `split`'s rows do
   (the session finds them by `nvs_core_path_split`).
-- [ ] The ten tests of the check `matches` in `crates/nvs-stdlib/tests/file_scan.rs`, then
+- [x] The ten tests of the check `matches` in `crates/nvs-stdlib/tests/file_scan.rs`, then
   `cargo test --test file_scan` once.
 
 ### 3. walk reads one folder at a time and gives Core\IO\Entry values
@@ -359,29 +359,39 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
 
 ### State
 
-Stage 1 is done in one session, and the check `listing` is green: `cargo test --test file_scan`
-runs its five tests. `capability::read_dir` (`crates/nvs-runtime/src/capability.rs`, `pub fn
-read_dir`) sorts by `OsStr::as_encoded_bytes` and keeps an entry only when `allows_at` (the yes/no
-half split out of `allow`) and `reserved_folder` (split out of `data_folder_refusal`) both pass on
-its resolved path. A link is resolved to its target first. Where `holds(FsRead)` is
+Stages 1 and 2 are done, one session each. The checks `listing` and `matches` are green:
+`cargo test --test file_scan` runs its fifteen tests.
+
+The matcher is `crates/nvs-stdlib/src/path/pattern.rs`: a public `Pattern` with `parse`, `matches`
+and `matches_counting`, in its own module so a helper there leaves the other `Core\Path` features'
+proofs alone. Stage 4's `skip` calls `Pattern::parse` once per pattern at the call, `matches` per
+entry, and wraps a `PatternError` as `nvs_core_path_matches` does, with `Fault::thrown`. No Rust
+table needed a row: the one naming `split` (`tests/taint_signatures.rs:230`) lists array returns.
+
+`capability::read_dir` sorts by `OsStr::as_encoded_bytes` and keeps an entry only when `allows_at`
+and `reserved_folder` both pass on its resolved path, a link's target. Where `holds(FsRead)` is
 `Grant::Everything` and `reserved_folders()` is empty, nothing is asked. `walk` is still
 breadth-first, with each folder sorted, until stage 3.
 
-The rule `core-classes/io-a-listing-shows-what-the-program-may-read` is written:
-`docs/rules/core-classes/io-a-listing-shows-what-the-program-may-read.md`, its record
-`data/rules/core-classes/<slug>.json` and its row in `data/rules/core-classes.json`. Records live
-under `data/rules/`, not `docs/rules/` as § *Rules* and stage 5's first item say. Stage 5 writes
-the other three there.
-
-The test `a_written_grant_of_the_app_folder_lists_dot_names` writes the app folder's canonical
-path as the grant root, which is what a written `"."` anchors to in a file. The two `.nvst` cases'
-expected output did not change, since both sort or count. The list case now prints the order
-`list` gives, and both comments say what is true now.
+Two rules are written, each a fragment, a record under `data/rules/core-classes/` and a row in
+`data/rules/core-classes.json`: records live under `data/rules/`, not where § *Rules* says.
+`bun nv rules --render` writes the chapter and `docs/ground-rules.md`.
 
 ### Next
 
-Stage 2 (`Core\Path::matches`) from its first item, then stage 3. A cost guard or a bench count
+Stage 3 from its first item: `WALK` as its own iterator (`crates/nvs-stdlib/src/io.rs:1940`,
+modelled on `Core\Csv\Rows`, `csv.rs:343` and `instance.rs:990`), then `Core\IO\Entry`, then
+stage 4. Expect red until stage 5: the generated reference for `Core\Path` (`docs/reference/core/Path.md`,
+`website/src/data/core.json`, `website/public/llms-full.txt`) does not list `matches` yet, and
+`bun nv proofs --owed --goal file-scan` names `Core\Path::matches`. A cost guard or a bench count
 over `list` or `walk` may go red at the full gate, from the sort: one comparison per pair of names.
 Stage 5's examples that sort a listing are listed there.
 
 ### Backlog
+
+- The nightly run 45992349212 (commit `8520fecd83`) had two jobs cancelled at their time limit:
+  `miri units (nvs-stdlib 1/12)` at 45 minutes and `test / windows-x86_64 (tests 1/3)` at 2 hours.
+  No commit on `main` names either, and the logs do not show which test was slow. Its three failures
+  are fixed on `main`: the Miri mail test by `215257ff46`, the Runs shot by `606701259f` and the
+  aarch64 stack bound by `544711a8fb`. If the next nightly times out the same slices, look for a
+  `HANG:` report and the slowest tests in those slices.
