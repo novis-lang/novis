@@ -15,6 +15,10 @@ symbolic link is an entry, but `walk` does not follow it.
 The order is the same on every system. A folder comes first, then everything inside it, then the
 next entry of the same folder. The entries of one folder are sorted by name.
 
+The `skip` option is a list of patterns, such as `{ skip: ['node_modules', '.git'] }`. They use the
+syntax of `Core\Path::matches`, and each is compared with `relativePath()`. A matching entry is not in
+the result, and `walk` does not read a matching folder.
+
 `walk` reads one folder at a time, while the loop runs. A `break` stops the reading. The second loop
 over the same result goes on where the first loop stopped. Call `walk` again to start from the
 beginning.

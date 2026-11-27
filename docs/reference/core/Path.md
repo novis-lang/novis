@@ -11,6 +11,12 @@ separator or drive is dropped rather than allowed to replace the base. `normaliz
 `..` lexically; neither member makes an untrusted path safe, which is `Core\IO::within`. Absence
 is `null`: `extension` on a name without one, `relativeTo` where no relative path exists.
 
+`matches` checks whether a path matches a pattern, such as `*.jpg` or `src/**/*.nvs`. The pattern
+syntax is the same on every system. A pattern without a `/` is compared with the file name at any
+depth. A pattern with a `/` is compared from the start of the path. `*` matches any text inside one
+folder name, and `**` matches any number of folders. `Core\IO::walk` uses the same syntax in its
+`skip` option.
+
 ```nvs
 <?nvs
 class Show
@@ -30,6 +36,7 @@ echo Show::slash(Core\Path::normalize('/var/www/../log/./app.log')), "\n";
 echo Show::slash(Core\Path::relativeTo('/var/log/app.log', '/var/www') ?? 'none'), "\n";
 echo Core\Str::join(Core\Path::split('etc//hosts/'), ','), ' ', Core\Path::isAbsolute('C:/tmp') ? 'abs' : 'rel', ' ', Core\Path::isAbsolute('tmp') ? 'abs' : 'rel', "\n";
 echo Core\Path::extension('Makefile') ?? 'none', "\n";
+echo Core\Path::matches('*.jpg', 'photos/2024/beach.jpg') ? 'yes' : 'no', ' ', Core\Path::matches('src/*.nvs', 'lib/src/app.nvs') ? 'yes' : 'no', "\n";
 ```
 ```output
 index.php index php
@@ -40,4 +47,5 @@ index.php index php
 ../log/app.log
 etc,hosts abs rel
 none
+yes no
 ```

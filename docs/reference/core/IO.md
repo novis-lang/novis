@@ -20,6 +20,12 @@ start with `.`. It writes only the temporary folders that `Core\IO::createTempor
 `stdinStream` reads the program's standard input in pieces of `bytes`, one piece per step of a
 `foreach` loop.
 
+`list` returns the names in one folder. `walk` gives every file and folder under a folder, one
+`Core\IO\Entry` per step of a `foreach` loop. Both sort the names of a folder by their bytes, so
+the order is the same on every system. Both leave out every file and folder the program may not
+read. So server work does not see `.env`, `.git` or `nvs.toml` unless `nvs.toml` grants them.
+`lines` reads a text file one line per step of a `foreach` loop.
+
 ```toml file=nvs.toml
 [capabilities.fs]
 read = ["."]

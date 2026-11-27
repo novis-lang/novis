@@ -1,6 +1,46 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "features": [
+        "Core\\Path::matches"
+      ],
+      "text": "`Core\\Path::matches($pattern, $path)` checks whether a path matches a pattern such as `*.jpg` or `src/**/*.nvs`. The syntax is the same on every system, and the comparison is case-sensitive. It has `*`, `?`, `**`, sets in brackets such as `[a-z]` and choices in braces such as `{jpg,png}`."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "Core\\IO\\Entry::path",
+        "Core\\IO\\Entry::relativePath",
+        "Core\\IO\\Entry::name",
+        "Core\\IO\\Entry::isFile",
+        "Core\\IO\\Entry::isDirectory",
+        "Core\\IO\\Entry::isLink"
+      ],
+      "text": "`Core\\IO::walk` gives a `Core\\IO\\Entry` for each file and folder. `path()`, `relativePath()` and `name()` give the full path, the path from the start folder and the last part. `isFile()`, `isDirectory()` and `isLink()` tell you what the entry is."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\IO::walk"
+      ],
+      "text": "`Core\\IO::walk` reads one folder at a time while the `foreach` loop runs, and gives a `Core\\IO\\Entry` for each file and folder. The order is the same on every system: a folder, then everything inside it, with names sorted. The option `{ skip: ['node_modules', '.git'] }` leaves out matching entries, and `walk` does not read a matching folder."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\IO::list"
+      ],
+      "text": "`Core\\IO::list` sorts the names by their bytes, so the order is the same on every system. It leaves out every file and folder the program may not read, and `Core\\IO::walk` does the same in every folder. So server work does not see `.env`, `.git` or `nvs.toml` unless `nvs.toml` grants them, for example with `read = [\".\"]`."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\IO::lines"
+      ],
+      "text": "`Core\\IO::lines` reads one line per step of the `foreach` loop, so a file larger than the memory limit can be read. A line that is not valid UTF-8 throws an error inside the loop, at that line. A second loop goes on where the first loop stopped."
+    },
+    {
       "kind": "fixed",
       "features": [
         "lang:types/void-never-self-static"
