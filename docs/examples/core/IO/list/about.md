@@ -1,17 +1,17 @@
 Returns the names of the files and folders inside a folder.
 
 `Core\IO::list` reads one folder and returns an array with one string for each file and folder
-directly inside it. Each string is a bare name, such as `report.pdf`, without the folder path in
-front. Use `Core\Path::join` to build the full path again. The special names `.` and `..` are
-never in the result. `list` does not look inside the folders it finds.
+directly inside it. Each string is a bare name, such as `report.pdf`, without the folder path. Use
+`Core\Path::join` to build the full path again. `.` and `..` are never in the result, and `list`
+does not look inside the folders it finds.
 
-The order of the names is the order the operating system gives, and it can differ between
-systems. Call `Core\Arr::sort` on the result when you need alphabetical order. An empty folder
-returns an empty array.
+The names are sorted by their bytes, and the order is the same on every system. So `B.txt` comes
+before `a.txt`.
 
-`list` throws an `IOError` when the path does not exist, when it is a file, or when the operating
-system does not allow the program to read the folder.
+`list` throws an `IOError` when the path does not exist or is a file.
 
-A program you start from the command line may read any path. On a server, a program may read only
-the files in its application folder, except `nvs.toml` and names that start with `.`. Any other
-path needs the `fs.read` capability. Without it, `list` throws a `RuntimeError`.
+The result never contains a name the program may not read. A program you start from the command
+line sees every name. On a server, a program may read only its application folder, except
+`nvs.toml` and names that start with `.`, such as `.env` and `.git`. These names are not in the
+result. To list them, write `read = ["."]` under `[capabilities.fs]` in `nvs.toml`. Any other
+folder needs the `fs.read` capability. Without it, `list` throws a `RuntimeError`.

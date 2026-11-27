@@ -6,7 +6,7 @@ class Tree
     // The method prints each name. When a name is a folder, the method calls itself for it.
     public static function show(string $dir, string $indent): void
     {
-        foreach (Core\Arr::sort(Core\IO::list($dir)) as string $name) {
+        foreach (Core\IO::list($dir) as string $name) {
             string $path = Core\Path::join($dir, $name);
             if (Core\IO::metadata($path)->isDirectory()) {
                 echo $indent, $name, '/', "\n";

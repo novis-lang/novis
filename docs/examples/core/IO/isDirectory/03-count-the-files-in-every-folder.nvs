@@ -11,7 +11,7 @@ Core\IO::write(Core\Path::join($photos, 'index.txt'), 'x');
 
 // `isDirectory` is `true` for "2025" and "2026", and `false` for "index.txt".
 // This prints "2025: 1 files" and then "2026: 2 files".
-foreach (Core\Arr::sort(Core\IO::list($photos)) as string $name) {
+foreach (Core\IO::list($photos) as string $name) {
     string $path = Core\Path::join($photos, $name);
     if (Core\IO::isDirectory($path)) {
         echo $name, ': ', Core\Arr::count(Core\IO::list($path)), ' files', "\n";

@@ -16,6 +16,6 @@ foreach (Core\IO::list($reports) as string $name) {
 }
 
 // This prints the two new names, "2024-05-31-sales.csv" and "2024-05-31-stock.csv".
-foreach (Core\Arr::sort(Core\IO::list($backups)) as string $name) {
+foreach (Core\IO::list($backups) as string $name) {
     echo $name, "\n";
 }

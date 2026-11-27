@@ -1,0 +1,3 @@
+all: 8
+src
+src/main.js

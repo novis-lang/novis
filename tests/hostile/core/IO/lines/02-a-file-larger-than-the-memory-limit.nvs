@@ -1,0 +1,51 @@
+<?nvs
+// Attack: a program reads a file that is larger than its memory limit. `lines` reads one line
+// at a time, so the loops should finish. Reading the whole file at once should stop the program.
+// hostile: timeout-ms 120000
+// hostile: ends-early 4 FATAL
+
+string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'big.txt');
+
+// 1. The program writes one hundred thousand lines of eighty bytes, one block at a time.
+// The file has eight million bytes. Then the program lowers its memory limit to 2 MiB.
+string $block = Core\Str::repeat(Core\Str::repeat('x', 79) . "\n", 1000);
+Core\IO::write($path, '');
+uint $written = 0;
+while ($written < 100) {
+    Core\IO::append($path, $block);
+    $written = $written + 1;
+}
+echo 'memory: ', Core\Config::set('memory', '2M') ? 'changed' : 'refused', "\n";
+
+// 2. The program reads every line and counts them.
+uint $count = 0;
+foreach (Core\IO::lines($path) as string $line) {
+    $count = $count + 1;
+}
+if ($count != 100000) {
+    throw new LogicError('a line was lost or added');
+}
+echo 'step 2: done', "\n";
+
+// 3. The program stops after ten lines. A second loop over the same value goes on from there.
+// Together they must count every line once.
+Core\IO\Lines $lines = Core\IO::lines($path);
+$count = 0;
+foreach ($lines as string $line) {
+    $count = $count + 1;
+    if ($count == 10) {
+        break;
+    }
+}
+foreach ($lines as string $line) {
+    $count = $count + 1;
+}
+if ($count != 100000) {
+    throw new LogicError('the two loops did not count every line once');
+}
+echo 'step 3: done', "\n";
+
+// 4. `Core\IO::readText` reads the whole file at once. The file does not fit, so this step
+// stops the program at its memory limit.
+echo "step 4\n";
+echo Core\Str::length(Core\IO::readText($path)), "\n";

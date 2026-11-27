@@ -9,9 +9,9 @@ class Uploads
     {
         uint $total = 0;
         foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
-            // `path()` is the full path of the entry, so `Core\IO::size` can read it.
+            // `path()` is the full path of the entry. `Core\IO::metadata` reads its size.
             if ($entry->isFile() && Core\Str::endsWith($entry->name(), '.jpg')) {
-                $total = $total + Core\IO::size($entry->path());
+                $total = $total + Core\IO::metadata($entry->path())->size();
             }
         }
         return $total;

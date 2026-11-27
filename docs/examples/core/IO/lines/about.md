@@ -1,16 +1,17 @@
-Reads a whole text file and returns its lines.
+Reads a text file one line at a time.
 
-`Core\IO::lines` reads the whole file at the path when you call it. You walk the lines with
-`foreach`, one line at a time, from the first to the last. Each line comes without its line break.
+`Core\IO::lines` opens the file when you call it. Each step of a `foreach` loop reads one line, so a
+file larger than the memory limit can be read. Each line comes without its line break. A line ends
+at `\n`, at `\r\n` or at a single `\r`. A line break
+at the end of the file does not add an empty last line.
 
-A line ends at `\n` (Linux and macOS), at `\r\n` (Windows) or at a single `\r` (old Mac). So a
-file from any system reads the same way. An empty line in the middle of the file is kept as an
-empty string. A line break at the very end of the file does not add an empty last line, and an
-empty file has no lines. You can walk the result more than once.
+The result can be read only once. After a `break`, a second loop goes on where the first one
+stopped. Call `lines` again to start from the first line. The file is closed at its last line or
+at an error. After a `break`, it is closed when the program no longer uses the result.
 
-`lines` throws an `IOError` when the file does not exist or cannot be read. It throws an error
-when the file is not valid UTF-8 text, because each line is a `string`.
+`lines` throws an `IOError` when the file does not exist or cannot be opened. A line that is not
+valid UTF-8 text throws an error inside the loop, at that line.
 
-A program you start from the command line may read any path. On a server, a program may read only
-the files in its application folder, except `nvs.toml` and names that start with `.`. Any other
-path needs the `fs.read` capability. Without it, `lines` throws a `RuntimeError`.
+On a server, a program may read only the files in its application folder, except `nvs.toml` and
+names that start with `.`. Any other path needs the `fs.read` capability. Without it, `lines`
+throws a `RuntimeError`.

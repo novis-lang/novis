@@ -15,6 +15,6 @@ foreach (Core\IO::list($dir) as string $name) {
 }
 
 // Only the finished file is left. This prints "invoice-1.pdf".
-foreach (Core\Arr::sort(Core\IO::list($dir)) as string $name) {
+foreach (Core\IO::list($dir) as string $name) {
     echo $name, "\n";
 }

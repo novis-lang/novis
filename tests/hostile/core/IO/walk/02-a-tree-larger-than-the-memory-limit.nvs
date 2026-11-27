@@ -1,0 +1,76 @@
+<?nvs
+// Attack: a program walks a tree whose names together are larger than its memory limit.
+// `walk` reads one folder at a time, so every walk below should finish under the limit.
+// hostile: timeout-ms 120000
+
+string $root = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack');
+string $long = Core\Str::repeat('n', 190);
+
+// 1. The program writes forty folders with five hundred long file names each, and a chain of
+// one hundred folders inside the first one. Then it lowers its memory limit to 2 MiB.
+uint $folder = 0;
+while ($folder < 40) {
+    string $part = Core\Path::join($root, 'part-' . $folder);
+    Core\IO::makeDirectory($part);
+    uint $file = 0;
+    while ($file < 500) {
+        Core\IO::write(Core\Path::join($part, $long . '-' . $file), '');
+        $file = $file + 1;
+    }
+    $folder = $folder + 1;
+}
+string $chain = Core\Path::join($root, 'part-0');
+uint $depth = 0;
+while ($depth < 100) {
+    $chain = Core\Path::join($chain, 'd');
+    $depth = $depth + 1;
+}
+bool $deep = true;
+try {
+    Core\IO::makeDirectory($chain);
+} catch (IOError $tooLong) {
+    // A path this long can be too long for the system. Then the tree has no chain.
+    $deep = false;
+}
+uint $expected = $deep ? 20140 : 20040;
+echo 'memory: ', Core\Config::set('memory', '2M') ? 'changed' : 'refused', "\n";
+
+// 2. The program stops the walk after ten entries. A second loop over the same walk
+// goes on from there. Together they must count every entry once.
+Core\IO\Walk $walk = Core\IO::walk($root);
+uint $seen = 0;
+foreach ($walk as Core\IO\Entry $entry) {
+    $seen = $seen + 1;
+    if ($seen == 10) {
+        break;
+    }
+}
+foreach ($walk as Core\IO\Entry $entry) {
+    $seen = $seen + 1;
+}
+if ($seen != $expected) {
+    throw new LogicError('the two loops did not count every entry once');
+}
+echo 'step 2: done', "\n";
+
+// 3. The program starts fifty walks and stops each one at its first file.
+uint $round = 0;
+while ($round < 50) {
+    foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
+        if ($entry->isFile()) {
+            break;
+        }
+    }
+    $round = $round + 1;
+}
+echo 'step 3: done', "\n";
+
+// 4. The program walks the whole tree again and counts every entry.
+uint $again = 0;
+foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
+    $again = $again + 1;
+}
+if ($again != $expected) {
+    throw new LogicError('a full walk under the limit lost an entry');
+}
+echo 'step 4: done', "\n";

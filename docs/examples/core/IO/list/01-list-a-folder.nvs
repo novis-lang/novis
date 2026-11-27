@@ -5,13 +5,10 @@ string $site = Core\Path::join(Core\IO::createTemporaryDirectory(), 'site');
 Core\IO::makeDirectory(Core\Path::join($site, 'images'));
 Core\IO::write(Core\Path::join($site, 'index.html'), "<h1>Home</h1>\n");
 Core\IO::write(Core\Path::join($site, 'style.css'), "h1 { color: navy; }\n");
+Core\IO::write(Core\Path::join($site, 'README.md'), "# Site\n");
 
-// `list` returns the names in the order the operating system gives.
-// `Core\Arr::sort` puts them in alphabetical order.
-array<string> $names = Core\Arr::sort(Core\IO::list($site));
-
-// This prints "images", "index.html" and "style.css".
-// Each entry is a bare name. The folder path is not part of it.
-foreach ($names as string $name) {
+// Each entry is a bare name. The names are sorted by their bytes, so "R" comes before "i".
+// This prints "README.md", "images", "index.html" and "style.css".
+foreach (Core\IO::list($site) as string $name) {
     echo $name, "\n";
 }

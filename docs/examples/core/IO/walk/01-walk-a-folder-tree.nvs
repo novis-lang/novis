@@ -7,9 +7,10 @@ Core\IO::write(Core\Path::join($site, 'index.html'), "<h1>Home</h1>\n");
 Core\IO::write(Core\Path::join($site, 'images', 'logo.png'), 'png');
 Core\IO::write(Core\Path::join($site, 'images', 'icons', 'cart.svg'), '<svg/>');
 
-// `relativePath()` is the path relative to `$site`. Windows writes `\` between folder names.
-// `Core\Str::replace` changes it to `/`, so the output is the same on every system.
-// A folder comes first, then everything inside it. This prints five paths.
+// The order is the same on every system: a folder, then everything inside it.
+// The names inside one folder are sorted. This prints five paths.
 foreach (Core\IO::walk($site) as Core\IO\Entry $entry) {
-    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+    // `relativePath()` uses `\` on Windows. This line changes it to `/`.
+    string $shown = Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
+    echo $entry->isDirectory() ? 'folder ' : 'file   ', $shown, "\n";
 }

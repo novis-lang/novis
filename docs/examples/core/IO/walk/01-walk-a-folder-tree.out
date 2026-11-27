@@ -1,5 +1,5 @@
-images
-images/icons
-images/icons/cart.svg
-images/logo.png
-index.html
+folder images
+folder images/icons
+file   images/icons/cart.svg
+file   images/logo.png
+file   index.html

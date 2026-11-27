@@ -8,7 +8,7 @@ Core\IO::write(Core\Path::join($dir, 'notes.txt'), "call back on Monday\n");
 
 // One `metadata` call for each name gives both the kind and the size.
 // The folder "thumbnails" is not a file, so it is left out.
-foreach (Core\Arr::sort(Core\IO::list($dir)) as string $name) {
+foreach (Core\IO::list($dir) as string $name) {
     var $info = Core\IO::metadata(Core\Path::join($dir, $name));
     if ($info->isFile()) {
         echo $name, ': ', $info->size(), ' bytes', "\n";

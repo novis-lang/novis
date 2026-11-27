@@ -1,0 +1,23 @@
+<?nvs
+// Shows how the `skip` option leaves folders out of a walk, such as `node_modules` and `.git`.
+
+string $app = Core\Path::join(Core\IO::createTemporaryDirectory(), 'app');
+Core\IO::makeDirectory(Core\Path::join($app, 'src'));
+Core\IO::makeDirectory(Core\Path::join($app, 'node_modules', 'lib'));
+Core\IO::makeDirectory(Core\Path::join($app, '.git', 'objects'));
+Core\IO::write(Core\Path::join($app, 'src', 'main.js'), 'run();');
+Core\IO::write(Core\Path::join($app, 'node_modules', 'lib', 'index.js'), 'lib();');
+Core\IO::write(Core\Path::join($app, '.git', 'HEAD'), 'main');
+
+// Without `skip`, the walk returns all 8 entries. This prints "all: 8".
+uint $all = 0;
+foreach (Core\IO::walk($app) as Core\IO\Entry $entry) {
+    $all = $all + 1;
+}
+echo 'all: ', $all, "\n";
+
+// A pattern without `/` matches a name at any depth. The walk does not open a matching folder.
+// This prints "src" and "src/main.js".
+foreach (Core\IO::walk($app, { skip: ['node_modules', '.git'] }) as Core\IO\Entry $entry) {
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+}

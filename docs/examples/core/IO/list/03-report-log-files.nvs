@@ -3,7 +3,7 @@
 
 class Logs
 {
-    // Returns the names of the files in `$dir` that end with ".log", in alphabetical order.
+    // Returns the names of the files in `$dir` that end with ".log", sorted by name.
     // Folders and other files are left out.
     public static function find(string $dir): array<string>
     {
@@ -13,7 +13,7 @@ class Logs
                 $found[] = $name;
             }
         }
-        return Core\Arr::sort($found);
+        return $found;
     }
 }
 
