@@ -3080,7 +3080,11 @@ fn policy_of(args: &[Value], member: &str, bag: Bag) -> Result<CallPolicy, Fault
 /// # Errors
 ///
 /// As [`policy_of`].
-pub(crate) fn trusted_policy(args: &[Value], member: &str, slots: Relaxing) -> Result<CallPolicy, Fault> {
+pub(crate) fn trusted_policy(
+    args: &[Value],
+    member: &str,
+    slots: Relaxing,
+) -> Result<CallPolicy, Fault> {
     Ok(CallPolicy {
         anchors: relaxing_text(args, slots.ca(), TLS_CA_OPTION, member)?,
         pins: pins_of(args, member, slots)?,

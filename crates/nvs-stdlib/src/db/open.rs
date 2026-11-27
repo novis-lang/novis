@@ -601,7 +601,6 @@ pub(super) fn settings_driver(value: &Value) -> Result<nvs_db::Driver, Fault> {
     }
 }
 
-
 /// A `uint` slot as its number, or `None` for the [`Const::Null`] an omitting
 /// call site passed.
 ///

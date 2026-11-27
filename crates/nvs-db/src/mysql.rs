@@ -337,9 +337,7 @@ pub(crate) fn open_tcp(
     // Whatever is still buffered arrived in the clear and is carried
     // across with the codec: the greeting is the only thing a server
     // may say before the upgrade, and `read_greeting` took it.
-    let wire = plain.upgrade(|tcp| {
-        NvsTls::over_policy(tcp, host, tls, None).map(MyStream::Tls)
-    })?;
+    let wire = plain.upgrade(|tcp| NvsTls::over_policy(tcp, host, tls, None).map(MyStream::Tls))?;
     Ok((wire, greeting))
 }
 

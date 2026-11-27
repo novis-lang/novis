@@ -877,7 +877,6 @@ pub(super) const DRIVER_DOC: EnumDoc = EnumDoc {
     ],
 };
 
-
 /// [`ISOLATION`]'s fully-qualified name, written once so the row, the option
 /// that will take it and every message quoting it cannot drift apart.
 pub(crate) const ISOLATION_NAME: &str = r"Core\Db\Isolation";

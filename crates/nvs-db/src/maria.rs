@@ -382,12 +382,7 @@ impl MariaConn {
                 };
                 tcp.set_deadline(deadline);
 
-                crate::mysql::open_tcp(
-                    Wire::on(&MARIADB, tcp),
-                    address,
-                    target.host,
-                    &target.tls,
-                )?
+                crate::mysql::open_tcp(Wire::on(&MARIADB, tcp), address, target.host, &target.tls)?
             }
             #[cfg(unix)]
             Endpoint::Socket(path) => {
