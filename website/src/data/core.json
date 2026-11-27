@@ -18213,7 +18213,7 @@
           "options": [],
           "returnType": "array<string>",
           "doc": {
-            "shortHtml": "Returns the names of the entries in the directory at <code>$path</code>, as an <code>array&lt;string&gt;</code>. The list never contains <code>.</code> and <code>..</code>. It needs the <code>fs.read</code> capability. The order is the operating system's own, and the list is not sorted. <code>Core\\Arr::sort</code> sorts it.",
+            "shortHtml": "Returns the names of the entries in the directory at <code>$path</code>, as an <code>array&lt;string&gt;</code>. The list never contains <code>.</code> and <code>..</code>. It needs the <code>fs.read</code> capability. The names come in the order of their bytes, so <code>B</code> comes before <code>a</code>. The order is the same on every platform. The list leaves out every file and folder the program may not read.",
             "params": [
               {
                 "name": "path",

@@ -1055,8 +1055,9 @@ const REMOVE_DIR_DOC: MethodDoc = MethodDoc {
 /// `Core\IO::list`'s reference card — `rule:core-api/reference-card`.
 const LIST_DOC: MethodDoc = MethodDoc {
     short: "Returns the names of the entries in the directory at `$path`, as an `array<string>`. \
-            The list never contains `.` and `..`. It needs the `fs.read` capability. The order is \
-            the operating system's own, and the list is not sorted. `Core\\Arr::sort` sorts it.",
+            The list never contains `.` and `..`. It needs the `fs.read` capability. The names \
+            come in the order of their bytes, so `B` comes before `a`. The order is the same on \
+            every platform. The list leaves out every file and folder the program may not read.",
     params: &[ParamDoc {
         name: "path",
         desc: "The directory to read. A file throws an error.",
