@@ -256,7 +256,7 @@ fn server(tls: Tls) -> Server {
         name: "inbox".to_owned(),
         host: "localhost".to_owned(),
         tls,
-        ca_file: None,
+        trust: nvs_host::tls::CallPolicy::default(),
         auth: None,
     }
 }
@@ -281,7 +281,7 @@ fn signed_in(mut fake: Fake) -> (Session, std::thread::JoinHandle<Heard>, nvs_re
     fake.certificate = Some(certificate);
     let (address, thread) = serve(fake);
     let mut block = server(Tls::Implicit);
-    block.ca_file = Some(ca);
+    block.trust.bundle = Some(ca);
     let session = open(address, &block, &password()).expect("the session opens");
     (session, thread, dir)
 }
@@ -319,7 +319,7 @@ fn imap_speaks_tls_from_the_first_byte_on_993() {
     let (_, _dir, ca) = localhost();
     let (address, thread) = serve(Fake::default());
     let mut block = server(Tls::Implicit);
-    block.ca_file = Some(ca);
+    block.trust.bundle = Some(ca);
     let Err(fault) = open(address, &block, &password()) else {
         panic!("a plain-text server was read as a TLS one");
     };
@@ -344,7 +344,7 @@ fn imap_starttls_is_required_and_verified() {
         ..Fake::default()
     });
     let mut block = server(Tls::StartTls);
-    block.ca_file = Some(ca);
+    block.trust.bundle = Some(ca);
     let session = open(address, &block, &password()).expect("the upgraded session");
     let heard = close(session, thread);
     let verbs: Vec<&str> = heard.commands.iter().map(|each| verb_of(each)).collect();
@@ -428,7 +428,7 @@ fn imap_signs_in_with_plain_login_and_xoauth2() {
         ..Fake::default()
     });
     let mut block = server(Tls::Implicit);
-    block.ca_file = Some(ca);
+    block.trust.bundle = Some(ca);
     block.auth = Some(Auth::XOAuth2);
     let token = SignIn::Token {
         user: "ada@example.com".to_owned(),

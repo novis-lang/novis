@@ -20,7 +20,6 @@
 use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::path::PathBuf;
 use std::time::Instant;
 
 use base64::Engine as _;
@@ -67,8 +66,11 @@ pub(super) struct Server {
     pub(super) host: String,
     /// `tls`: `implicit` or `starttls`. `none` never reaches here.
     pub(super) tls: Tls,
-    /// `tls_ca_file`, which replaces the compiled-in anchors for this block.
-    pub(super) ca_file: Option<PathBuf>,
+    /// Whose certificates the session believes: `tls_ca_file` as the bundle
+    /// that replaces the compiled-in anchors for this block, and the block's
+    /// relaxation keys, which boot checked against their grants. A session is
+    /// never pooled, so the policy splits no key.
+    pub(super) trust: CallPolicy,
     /// `auth`, or `None` for `AUTHENTICATE PLAIN` where offered, else `LOGIN`.
     pub(super) auth: Option<Auth>,
 }
@@ -156,7 +158,7 @@ fn handshake(stream: NvsTcp, server: &Server, member: &str) -> Result<NvsTls, Fa
     NvsTls::over_policy(
         stream,
         name,
-        &CallPolicy::bundled(server.ca_file.as_deref()),
+        &server.trust,
         None,
     )
     .map_err(|why| {

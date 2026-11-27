@@ -137,6 +137,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use compose::{Mailbox, address_of, compose};
 use nvs_config::mail::{Auth, Tls};
+use nvs_host::tls::CallPolicy;
 use nvs_runtime::spool::Outcome;
 use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, TraceKind, Value};
 use nvs_syntax::duration;
@@ -699,9 +700,12 @@ struct Endpoint {
     oauth: Option<oauth::Grant>,
     /// `tls`, or its default for the port and the credential.
     tls: Tls,
-    /// `tls_ca_file`, already made absolute and trust-checked by
-    /// [`nvs_config::mail::canonicalize`]. It replaces the compiled-in anchors.
-    ca_file: Option<PathBuf>,
+    /// Whose certificates the relay's session believes: `tls_ca_file`, already
+    /// made absolute and trust-checked by [`nvs_config::mail::canonicalize`], as
+    /// the bundle that replaces the compiled-in anchors, and the block's
+    /// relaxation keys, which boot checked against their grants. It never
+    /// reaches the OAuth token fetch, which is another host.
+    trust: CallPolicy,
     /// `auth`, or `None` for `PLAIN` when offered, else `LOGIN`.
     auth: Option<Auth>,
     /// `return_path`, or `from` — the envelope sender, where bounces go.
@@ -865,11 +869,31 @@ fn endpoint_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Endpoint, Faul
         credential,
         oauth,
         tls,
-        ca_file: configured(ctx, endpoint, "tls_ca_file").map(PathBuf::from),
+        trust: relay_trust(ctx, endpoint),
         auth,
         return_path,
         capture,
     })
+}
+
+/// The TLS policy `[mail.<endpoint>]` describes: its `tls_ca_file` as the
+/// bundle, and its relaxation keys, read from the typed tree.
+fn relay_trust(ctx: &Ctx, endpoint: &str) -> CallPolicy {
+    let mut trust = ctx
+        .config()
+        .and_then(|config| config.snapshot().config.mail.get(endpoint))
+        .map(|block| {
+            nvs_db::sql::block_policy(&nvs_db::sql::BlockTls {
+                ca_file: None,
+                pin: block.tls_pin.as_ref(),
+                verify_host: block.tls_verify_host,
+                verify: block.tls_verify,
+                min_version: block.tls_min_version.as_deref(),
+            })
+        })
+        .unwrap_or_default();
+    trust.bundle = configured(ctx, endpoint, "tls_ca_file").map(PathBuf::from);
+    trust
 }
 
 /// Whether `[mail.<endpoint>] capture = true`, read from the typed tree.
@@ -1324,7 +1348,7 @@ fn send(
         .off_core_deadline()
         .map_or(until, |wall| until.min(wall));
     let address = resolve(&configured, member, lookup_until)?;
-    let lease = lease_for(ctx, endpoint, until, member)?;
+    let lease = lease_for(ctx, endpoint, &configured.trust, until, member)?;
     pool::deliver(
         lease,
         now,
@@ -1342,6 +1366,8 @@ fn send(
 
 /// A slot in `[mail.<name>]`'s pool on this core, under the block's bounds and the configuration
 /// generation that declared it. A block the typed tree does not have is read as `pool = false`.
+/// The key includes the block's TLS policy, so a session opened under a relaxation never serves
+/// one that verifies (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
 ///
 /// # Errors
 ///
@@ -1350,6 +1376,7 @@ fn send(
 fn lease_for(
     ctx: &mut Ctx,
     endpoint: &str,
+    trust: &CallPolicy,
     until: Instant,
     member: &str,
 ) -> Result<nvs_runtime::pool::Lease, Fault> {
@@ -1362,7 +1389,7 @@ fn lease_for(
         .and_then(|snapshot| snapshot.config.mail.get(endpoint))
         .and_then(|block| nvs_config::mail::pool_for(endpoint, block, &none).ok())
         .unwrap_or(nvs_config::db::PoolBounds::OFF);
-    let key = format!("mail:{endpoint}");
+    let key = format!("mail:{endpoint}:{:016x}", trust.fingerprint());
     let ticket = match &snapshot {
         Some(snapshot) => nvs_runtime::pool::Ticket::for_block(snapshot, &key, bounds),
         None => nvs_runtime::pool::Ticket::for_settings(key, bounds),

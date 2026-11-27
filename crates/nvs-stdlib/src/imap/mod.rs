@@ -887,7 +887,7 @@ fn block_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Opened, Fault> {
             name: endpoint.to_owned(),
             host,
             tls,
-            ca_file: read("tls_ca_file").map(PathBuf::from),
+            trust: mailbox_trust(ctx, endpoint, read("tls_ca_file")),
             auth,
         },
         port,
@@ -895,6 +895,30 @@ fn block_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Opened, Fault> {
         password,
         oauth,
     }))
+}
+
+/// The TLS policy `[imap.<endpoint>]` describes: `ca_file` as the bundle, and
+/// the block's relaxation keys, read from the typed tree.
+fn mailbox_trust(
+    ctx: &Ctx,
+    endpoint: &str,
+    ca_file: Option<String>,
+) -> nvs_host::tls::CallPolicy {
+    let mut trust = ctx
+        .config()
+        .and_then(|config| config.snapshot().config.imap.get(endpoint))
+        .map(|block| {
+            nvs_db::sql::block_policy(&nvs_db::sql::BlockTls {
+                ca_file: None,
+                pin: block.tls_pin.as_ref(),
+                verify_host: block.tls_verify_host,
+                verify: block.tls_verify,
+                min_version: block.tls_min_version.as_deref(),
+            })
+        })
+        .unwrap_or_default();
+    trust.bundle = ca_file.map(PathBuf::from);
+    trust
 }
 
 /// `Core\Imap::open`'s body: the key the new session is held under.

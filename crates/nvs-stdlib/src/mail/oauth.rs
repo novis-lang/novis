@@ -539,7 +539,7 @@ mod tests {
         );
         let mut endpoint = block(Tls::StartTls);
         endpoint.name = "oauth-once".to_owned();
-        endpoint.ca_file = Some(ca);
+        endpoint.trust.bundle = Some(ca);
         endpoint.oauth = Some(grant(port, None));
         let mut auth_lines = Vec::new();
         for _ in 0..2 {

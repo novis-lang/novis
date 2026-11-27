@@ -20,7 +20,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use nvs_config::mail::{Auth, Tls};
 use nvs_host::net::NvsTcp;
-use nvs_host::tls::{CallPolicy, NvsTls};
+use nvs_host::tls::NvsTls;
 use nvs_runtime::{Fault, ThrownClass};
 
 use super::Endpoint;
@@ -156,7 +156,9 @@ impl Write for Wire {
 /// `crate::http::transport` states: the address was derived from it and
 /// answers for nothing on its own. A `tls_ca_file` replaces the compiled-in
 /// anchors for this block alone ([`nvs_host::tls`]'s module doc is why it
-/// replaces rather than adds).
+/// replaces rather than adds). The block's relaxation keys reach the session
+/// through the same policy, and boot has already checked each against its
+/// `[capabilities.tls]` grant.
 ///
 /// # Errors
 ///
@@ -164,13 +166,7 @@ impl Write for Wire {
 /// certificate that does not verify.
 fn handshake(stream: NvsTcp, endpoint: &Endpoint, member: &str) -> Result<NvsTls, Fault> {
     let name = endpoint.host.as_str();
-    NvsTls::over_policy(
-        stream,
-        name,
-        &CallPolicy::bundled(endpoint.ca_file.as_deref()),
-        None,
-    )
-    .map_err(|why| {
+    NvsTls::over_policy(stream, name, &endpoint.trust, None).map_err(|why| {
         let block = format!("mail.{}", endpoint.name);
         let fix = crate::tls_fix::Settings::Block {
             block: &block,
@@ -985,7 +981,7 @@ pub(crate) mod tests {
             credential: None,
             oauth: None,
             tls,
-            ca_file: None,
+            trust: nvs_host::tls::CallPolicy::default(),
             auth: None,
             return_path: "noreply@example.com".to_owned(),
             capture: false,
@@ -1301,7 +1297,7 @@ pub(crate) mod tests {
     fn port_465_speaks_tls_from_the_first_byte() {
         let (certificate, _dir, ca) = localhost();
         let mut endpoint = block(Tls::Implicit);
-        endpoint.ca_file = Some(ca);
+        endpoint.trust.bundle = Some(ca);
         let (address, server) = serve(Fake {
             implicit: true,
             certificate: Some(certificate),
@@ -1377,7 +1373,7 @@ pub(crate) mod tests {
         let (certificate, _dir, ca) = localhost();
         let (_other, _other_dir, other_ca) = localhost();
         let mut endpoint = block(Tls::StartTls);
-        endpoint.ca_file = Some(ca);
+        endpoint.trust.bundle = Some(ca);
         let (address, server) = serve(Fake {
             starttls: true,
             certificate: Some(Arc::clone(&certificate)),
@@ -1388,7 +1384,7 @@ pub(crate) mod tests {
         let seen = server.join().expect("the server");
         assert!(seen.contains(&"<body>".to_owned()), "{seen:?}");
 
-        endpoint.ca_file = Some(other_ca);
+        endpoint.trust.bundle = Some(other_ca);
         let (address, server) = serve(Fake {
             starttls: true,
             certificate: Some(certificate),
@@ -1412,7 +1408,7 @@ pub(crate) mod tests {
     fn auth_login_is_used_when_plain_is_not_offered() {
         let (certificate, _dir, ca) = localhost();
         let mut endpoint = block(Tls::Implicit);
-        endpoint.ca_file = Some(ca);
+        endpoint.trust.bundle = Some(ca);
         endpoint.credential = Some(("app".to_owned(), "hunter2".to_owned()));
         let (address, server) = serve(Fake {
             implicit: true,
