@@ -1,0 +1,12 @@
+{
+  "title": "Core\\Path::matches compares a path with one pattern syntax on every platform, and never backtracks",
+  "status": "shipped",
+  "seeAlso": [
+    "core-classes/io-a-listing-shows-what-the-program-may-read",
+    "core-api/qualifier-behaviour-is-declared",
+    "core-classes/regex-syntax"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/tests/file_scan.rs"
+  ]
+}

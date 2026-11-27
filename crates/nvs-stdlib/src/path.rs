@@ -2,7 +2,8 @@
 //!
 //! The registry (`crates/nvs-stdlib/src/registry.rs`, published by `nvs meta --json`) is the
 //! one source of every signature (`rule:core-api/field-wise-precedence`). **No member touches the
-//! disk**, so this module has no dependency at all — not `std::path`, whose
+//! disk**, so this module needs nothing but grapheme segmentation, for [`pattern`]'s
+//! `?` and sets — not `std::path`, whose
 //! `Path`/`PathBuf` are a *host* abstraction that resolves differently on each
 //! target and would drag `OsStr`'s non-UTF-8 question into a type `rule:types/bytes`
 //! guarantees is text. Everything here is `&str` arithmetic. One member reads
@@ -88,6 +89,8 @@
 //! qualifier it removes.
 
 use nvs_runtime::{Fault, HelperResult, NvsArray, Tag, Value};
+
+pub mod pattern;
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreConst, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc,
@@ -196,6 +199,21 @@ pub const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_path_is_absolute",
             doc: Some(&IS_ABSOLUTE_DOC),
+        },
+        // Neutral on both sides: the answer is a `bool`, which carries no byte of either
+        // argument, so a tainted pattern is allowed (`rule:core-classes/path-matches-is-one-pattern-syntax`).
+        CoreMethod {
+            name: "matches",
+            names: &["pattern", "path"],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_path_matches",
+            doc: Some(&MATCHES_DOC),
         },
         CoreMethod {
             name: "relativeTo",
@@ -420,6 +438,42 @@ const IS_ABSOLUTE_DOC: MethodDoc = MethodDoc {
     errors: &[],
 };
 
+/// `Core\Path::matches`'s reference card — `rule:core-api/reference-card`.
+const MATCHES_DOC: MethodDoc = MethodDoc {
+    short: "Checks whether `$path` matches `$pattern`, a pattern with wildcards such as `*.jpg`. \
+            The method works on the text only and never looks at the disk. The result is the \
+            same on every platform.",
+    params: &[
+        ParamDoc {
+            name: "pattern",
+            desc: "The pattern. `*` matches any text inside one part of the path, and `?` matches \
+                   one character. `**` as a whole part matches any number of folders, or none. \
+                   `[abc]` matches one of the listed characters, `[a-z]` one in the range, and \
+                   `[!abc]` one that is not listed. `{jpg,png}` matches one of the words. A \
+                   pattern without a separator is compared with the last part of the path, so \
+                   `*.jpg` matches `photos/2024/a.jpg`. A pattern with a separator is compared \
+                   from the first part, so `src/*.nvs` does not match `lib/src/a.nvs`. A pattern \
+                   that starts with a separator, such as `/build`, matches `build` and not \
+                   `src/build`. To match `*`, `?`, `[` or `{` itself, write it in brackets, such \
+                   as `[*]`.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "path",
+            desc: "The path to check. `/` and `\\` are both separators on every platform. A root \
+                   or drive at the start, such as `/` or `C:\\`, is not compared.",
+            shape: &[],
+        },
+    ],
+    ret: "`true` when the path matches the pattern. Upper and lower case are different, so \
+          `*.jpg` does not match `A.JPG`. `*.{jpg,JPG}` matches both.",
+    errors: &[ErrorDoc {
+        error: "RuntimeError",
+        desc: "The pattern is not valid, for example a `[` without its `]`. The message gives \
+               the position of the problem.",
+    }],
+};
+
 /// `Core\Path::relativeTo`'s reference card — `rule:core-api/reference-card`.
 const RELATIVE_TO_DOC: MethodDoc = MethodDoc {
     short: "Returns the path that leads from the folder `$base` to `$path`. The `.` and `..` \
@@ -547,6 +601,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_path_split" => (nvs_core_path_split as *const ()).cast(),
         "nvs_core_path_normalize" => return Some(nvs_core_path_normalize::entry()),
         "nvs_core_path_is_absolute" => (nvs_core_path_is_absolute as *const ()).cast(),
+        "nvs_core_path_matches" => (nvs_core_path_matches as *const ()).cast(),
         "nvs_core_path_relative_to" => return Some(nvs_core_path_relative_to::entry()),
         "nvs_core_path_from_working_directory" => {
             return Some(nvs_core_path_from_working_directory::entry());
@@ -1139,6 +1194,22 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_path_is_absolute(_ctx, args: [1]) {
         let path = text(&args[0], "isAbsolute", "the path")?;
         Ok(Value::bool(begins_at_root(path)))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Path::matches(string $pattern, string $path): bool` — replacing PHP's
+    /// `fnmatch`, whose answer follows the platform and whose `*` crosses a separator.
+    ///
+    /// The syntax and the bound are [`pattern`]'s. The pattern is parsed on each call, and
+    /// nothing is cached.
+    fn nvs_core_path_matches(_ctx, args: [2]) {
+        let pattern = text(&args[0], "matches", "the pattern")?;
+        let path = text(&args[1], "matches", "the path")?;
+        let parsed = pattern::Pattern::parse(pattern).map_err(|err| {
+            Fault::thrown(format!("Core\\Path::matches(): {err}"))
+        })?;
+        Ok(Value::bool(parsed.matches(path)))
     }
 }
 
