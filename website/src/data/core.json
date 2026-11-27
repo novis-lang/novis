@@ -18217,10 +18217,10 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The directory to read. A file throws an error."
+                "descHtml": "The directory to read. If <code>$path</code> is a file, the call throws an <code>IOError</code>."
               }
             ],
-            "returnHtml": "One <code>string</code> per entry. Each one is a name, not a path. The caller joins it to <code>$path</code>. Use <code>within</code> to make that join safe when the name came from outside the program. The whole list is in memory at once, so use this method for a directory that fits in memory. <code>walk</code> reads the whole tree under a directory.",
+            "returnHtml": "One <code>string</code> per entry. Each one is a name, not a path. To get a path, join the name to <code>$path</code> with <code>Core\\Path::join</code>. If the name came from outside the program, use <code>Core\\IO::within</code> for that join. It throws an error for a name that leads out of the folder. The whole list is in memory at once. <code>walk</code> reads a tree one folder at a time.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -18261,7 +18261,7 @@
           ],
           "returnType": "Core\\IO\\Walk",
           "doc": {
-            "shortHtml": "Returns every file and folder in the tree under <code>$path</code>, one <code>Core\\IO\\Entry</code> at a time. <code>list</code> reads one folder, and this method reads the whole tree. The walk reads each folder when the loop reaches it, so a large tree needs little memory. A symbolic link is an entry, and the walk never follows it. So the walk always ends.",
+            "shortHtml": "Returns every file and folder in the tree under <code>$path</code>, one <code>Core\\IO\\Entry</code> at a time. <code>list</code> reads one folder, and this method reads the whole tree. The walk reads each folder when the loop reaches it, so a large tree needs little memory. A symbolic link is an entry, but the walk does not read what it points to. So a link cannot make the walk run forever.",
             "params": [
               {
                 "name": "path",
@@ -18272,11 +18272,11 @@
                 "descHtml": "Patterns for the entries to leave out, in the syntax of <code>Core\\Path::matches</code>. Each pattern is compared with the entry's <code>relativePath()</code>. <code>['node_modules', '.git']</code> leaves out both folders, and the walk never opens them. <code>['*.tmp']</code> leaves out every <code>.tmp</code> file. The default is <code>[]</code>."
               }
             ],
-            "returnHtml": "A <code>Core\\IO\\Walk</code> to use in a <code>foreach</code> loop. Each step gives one <code>Core\\IO\\Entry</code>. The order is depth-first: a folder, then everything in it, then the next name beside it. The names in one folder come in the order of their bytes, so <code>B</code> comes before <code>a</code>. The walk leaves out every file and folder the program may not read, and it never opens such a folder.",
+            "returnHtml": "A <code>Core\\IO\\Walk</code> to use in a <code>foreach</code> loop. Each step gives one <code>Core\\IO\\Entry</code>. The order is depth-first. Each folder comes first, then everything inside it, and then the next entry of the folder that contains it. The names in one folder come in the order of their bytes, so <code>B</code> comes before <code>a</code>. The walk leaves out every file and folder the program may not read, and it never opens such a folder.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration does not grant <code>fs.read</code> for the start folder. Or a <code>skip</code> pattern is not valid, and the message gives the position of the problem. The call throws this error, before the loop starts."
+                "descHtml": "The configuration does not grant <code>fs.read</code> for the start folder, or a <code>skip</code> pattern is not valid. For a pattern, the message gives the position of the problem. The call throws this error before the loop starts."
               },
               {
                 "error": "IOError",
@@ -18486,18 +18486,18 @@
           "options": [],
           "returnType": "Core\\IO\\Lines",
           "doc": {
-            "shortHtml": "Returns the lines of a file, without their line endings. It opens the file when you call it, and a loop reads one line at a time. The file is split into lines the same way <code>Core\\Str::lines</code> splits a string. It needs the <code>fs.read</code> capability for the path, as <code>read</code> does.",
+            "shortHtml": "Returns the lines of a file, without their line endings. It opens the file when you call it, and a loop reads one line at a time. The file is split into lines the same way <code>Core\\Str::lines</code> splits a string. It needs the <code>fs.read</code> capability for the path, like <code>Core\\IO::read</code>.",
             "params": [
               {
                 "name": "path",
                 "descHtml": "The file to read. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it."
               }
             ],
-            "returnHtml": "A <code>Core\\IO\\Lines</code>. A <code>foreach</code> loop gives the lines in file order. A second loop goes on where the first one stopped. <code>\\n</code>, <code>\\r\\n</code> and a single <code>\\r</code> each end a line. A line ending at the end of the file does not add an empty last line. An empty file has no lines. The file is closed at the end of the loop, or when the program no longer uses the value.",
+            "returnHtml": "A <code>Core\\IO\\Lines</code>. A <code>foreach</code> loop gives the lines in file order. After a <code>break</code>, a second loop continues with the next line. <code>\\n</code>, <code>\\r\\n</code> and a single <code>\\r</code> each end a line. A line ending at the end of the file does not add an empty last line. An empty file has no lines. The file is closed at the end of the loop, or when the program no longer uses the value.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration does not grant <code>fs.read</code> for this path. Inside the loop: a line is not valid UTF-8. The lines before it are already given."
+                "descHtml": "The configuration does not grant <code>fs.read</code> for this path. The loop also throws this error at a line that is not valid UTF-8. The loop has already given every line before it."
               },
               {
                 "error": "IOError",
@@ -18663,7 +18663,7 @@
           "returnType": "string",
           "doc": {
             "shortHtml": "Returns the path of the entry: the folder the walk started at, joined to <code>relativePath()</code>. You can pass it to <code>Core\\IO::readText</code>, <code>Core\\IO::open</code> or <code>Core\\IO::metadata</code>.",
-            "returnHtml": "The start folder as you wrote it, then the relative path, joined as <code>Core\\Path::join</code> joins them. <code>Core\\IO::walk('photos')</code> gives <code>photos/2024/a.jpg</code> for <code>2024/a.jpg</code>, with <code>Core\\Path::SEPARATOR</code> between the parts."
+            "returnHtml": "The start folder as you wrote it, joined to the relative path by the rules of <code>Core\\Path::join</code>. For a walk of <code>photos</code>, the entry <code>2024/a.jpg</code> has the path <code>photos/2024/a.jpg</code>. The parts are separated by <code>Core\\Path::SEPARATOR</code>, which is <code>\\</code> on Windows."
           },
           "slug": "path",
           "url": "/reference/core/io-entry/path/",
@@ -18681,7 +18681,7 @@
           "returnType": "string",
           "doc": {
             "shortHtml": "Returns the path of the entry relative to the folder the walk started at.",
-            "returnHtml": "The folders between the start folder and the entry, then its name, with <code>Core\\Path::SEPARATOR</code> between them, such as <code>2024/a.jpg</code>. An entry directly in the start folder gives its name alone."
+            "returnHtml": "A path such as <code>2024/a.jpg</code>. It has the folders between the start folder and the entry, then the entry's name. They are separated by <code>Core\\Path::SEPARATOR</code>. For an entry directly in the start folder, the result is only its name."
           },
           "slug": "relativepath",
           "url": "/reference/core/io-entry/relativepath/",
@@ -18735,7 +18735,7 @@
           "returnType": "bool",
           "doc": {
             "shortHtml": "Checks whether the entry is a folder. The walk read this from the folder listing, so the call does not read the disk.",
-            "returnHtml": "<code>true</code> for a folder. A symbolic link to a folder gives <code>false</code>, and so does a junction on Windows."
+            "returnHtml": "<code>true</code> for a folder. A symbolic link to a folder gives <code>false</code>. So does a junction, which is a kind of link to a folder on Windows."
           },
           "slug": "isdirectory",
           "url": "/reference/core/io-entry/isdirectory/",
@@ -18752,7 +18752,7 @@
           "options": [],
           "returnType": "bool",
           "doc": {
-            "shortHtml": "Checks whether the entry is a symbolic link, or a junction on Windows. The walk never follows a link, so it never gives the entries behind one.",
+            "shortHtml": "Checks whether the entry is a symbolic link, or a junction on Windows. A junction is a kind of link to a folder. The walk does not read what a link points to.",
             "returnHtml": "<code>true</code> for a link. Then <code>isFile()</code> and <code>isDirectory()</code> both give <code>false</code>."
           },
           "slug": "islink",
@@ -37400,11 +37400,11 @@
             "params": [
               {
                 "name": "pattern",
-                "descHtml": "The pattern. <code>*</code> matches any text inside one part of the path, and <code>?</code> matches one character. <code>**</code> as a whole part matches any number of folders, or none. <code>[abc]</code> matches one of the listed characters, <code>[a-z]</code> one in the range, and <code>[!abc]</code> one that is not listed. <code>{jpg,png}</code> matches one of the words. A pattern without a separator is compared with the last part of the path, so <code>*.jpg</code> matches <code>photos/2024/a.jpg</code>. A pattern with a separator is compared from the first part, so <code>src/*.nvs</code> does not match <code>lib/src/a.nvs</code>. A pattern that starts with a separator, such as <code>/build</code>, matches <code>build</code> and not <code>src/build</code>. To match <code>*</code>, <code>?</code>, <code>[</code> or <code>{</code> itself, write it in brackets, such as <code>[*]</code>."
+                "descHtml": "The pattern. A part is a folder or file name between two separators. <code>*</code> matches any text inside one part, and <code>?</code> matches one character. <code>**</code> alone in a part matches any number of folders, or none. <code>[abc]</code> matches one of the listed characters, <code>[a-z]</code> one in the range, and <code>[!abc]</code> one that is not listed. <code>{jpg,png}</code> matches one of the words. A pattern without a separator is compared with the file name only. So <code>*.jpg</code> matches <code>photos/2024/a.jpg</code>. A pattern with a separator is compared from the first part, so <code>src/*.nvs</code> does not match <code>lib/src/a.nvs</code>. A pattern that starts with a separator, such as <code>/build</code>, matches <code>build</code> and not <code>src/build</code>. To match <code>*</code>, <code>?</code>, <code>[</code> or <code>{</code> itself, write it in brackets, such as <code>[*]</code>."
               },
               {
                 "name": "path",
-                "descHtml": "The path to check. <code>/</code> and <code>\\</code> are both separators on every platform. A root or drive at the start, such as <code>/</code> or <code>C:\\</code>, is not compared."
+                "descHtml": "The path to check. <code>/</code> and <code>\\</code> are both separators on every platform. The method ignores a <code>/</code> or a drive such as <code>C:\\</code> at the start of the path."
               }
             ],
             "returnHtml": "<code>true</code> when the path matches the pattern. Upper and lower case are different, so <code>*.jpg</code> does not match <code>A.JPG</code>. <code>*.{jpg,JPG}</code> matches both.",

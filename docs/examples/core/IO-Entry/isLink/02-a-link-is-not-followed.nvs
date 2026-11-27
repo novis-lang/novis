@@ -7,16 +7,16 @@ string $latest = Core\Path::join($photos, 'latest');
 Core\IO::makeDirectory($year);
 Core\IO::write(Core\Path::join($year, 'forest.jpg'), 'jpg');
 
-// "latest" is a link to the folder "2025". Windows makes it with `mklink /J`,
-// and other systems with `ln -s`.
+// "latest" is a link to the folder "2025". On Windows, `mklink /J` makes a junction,
+// which is a Windows link to a folder. Other systems use `ln -s`.
 if (Core\Path::SEPARATOR == '\\') {
     Core\Process::run('C:\\Windows\\System32\\cmd.exe', ['/C', 'mklink', '/J', $latest, $year]);
 } else {
     Core\Process::run('/bin/ln', ['-s', $year, $latest]);
 }
 
-// "latest" is a link, and it is neither a file nor a folder.
-// The walk does not go into it, so "forest.jpg" is printed only once.
+// For a link, `isFile()` and `isDirectory()` both return `false`, even for a link to a folder.
+// The walk does not go into "latest", so "forest.jpg" is printed only once.
 foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
     string $kind = $entry->isLink() ? 'link' : ($entry->isDirectory() ? 'folder' : 'file');
     echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), ': ', $kind, "\n";

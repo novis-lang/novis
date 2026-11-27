@@ -8,7 +8,7 @@ class Photos
     {
         foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
             if ($entry->isFile() && $entry->name() == $name) {
-                // `return` stops the walk. The folders after this one are not read.
+                // `return` stops the walk. The walk does not read the folders after the folder of this file.
                 return Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
             }
         }

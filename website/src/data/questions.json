@@ -6485,7 +6485,7 @@
   },
   "/reference/core/io/lines/": {
     "feature": "Core\\IO::lines",
-    "hash": "4f1b417021a9e57e",
+    "hash": "9d6228c4afa2bbae",
     "questions": [
       "How do I read a file line by line?",
       "Loop over each line of a text file",
@@ -6497,7 +6497,7 @@
   },
   "/reference/core/io/list/": {
     "feature": "Core\\IO::list",
-    "hash": "77561b60958bfe78",
+    "hash": "d804bdd9cb518013",
     "questions": [
       "How do I list the files in a folder?",
       "Get the names of everything in a directory",
@@ -6650,7 +6650,7 @@
   },
   "/reference/core/io/walk/": {
     "feature": "Core\\IO::walk",
-    "hash": "ef6e0a5a0a8c5c3f",
+    "hash": "a1cc6d4b44224d9d",
     "questions": [
       "How do I list all files in a folder and its subfolders?",
       "Go through a directory tree recursively",
@@ -6707,7 +6707,7 @@
   },
   "/reference/core/io-entry/isdirectory/": {
     "feature": "Core\\IO\\Entry::isDirectory",
-    "hash": "c97e9b6ad2615dbb",
+    "hash": "b4daeb768e2285f6",
     "questions": [
       "How do I list only the subfolders of a folder tree?",
       "Print a folder tree with a slash after each folder",
@@ -6717,7 +6717,7 @@
   },
   "/reference/core/io-entry/isfile/": {
     "feature": "Core\\IO\\Entry::isFile",
-    "hash": "7e17783e0d159270",
+    "hash": "46c1624b2faa2c60",
     "questions": [
       "Only process regular files when walking a folder",
       "Count the files in a directory tree",
@@ -6727,7 +6727,7 @@
   },
   "/reference/core/io-entry/islink/": {
     "feature": "Core\\IO\\Entry::isLink",
-    "hash": "fcb5837d5094ecf7",
+    "hash": "6e6bc2b8a75a1511",
     "questions": [
       "How do I find symbolic links in a folder tree?",
       "Can a symbolic link make a folder walk loop forever?",
@@ -6737,7 +6737,7 @@
   },
   "/reference/core/io-entry/name/": {
     "feature": "Core\\IO\\Entry::name",
-    "hash": "f2c23e75b6344042",
+    "hash": "6d2d08a567808540",
     "questions": [
       "How do I get just the file name while walking folders?",
       "Find a file with a known name anywhere in a tree",
@@ -6747,7 +6747,7 @@
   },
   "/reference/core/io-entry/path/": {
     "feature": "Core\\IO\\Entry::path",
-    "hash": "cfb1d66a6fb4a674",
+    "hash": "1898ce890e295424",
     "questions": [
       "How do I open a file found by a folder walk?",
       "Get the full path of each file in a directory tree",
@@ -6757,7 +6757,7 @@
   },
   "/reference/core/io-entry/relativepath/": {
     "feature": "Core\\IO\\Entry::relativePath",
-    "hash": "38e0417e3b5cef90",
+    "hash": "8947853bd5648dfd",
     "questions": [
       "Paths relative to the starting folder in a tree walk",
       "How do I copy a folder tree with the same subfolders?",
@@ -12185,7 +12185,7 @@
   },
   "/reference/core/path/matches/": {
     "feature": "Core\\Path::matches",
-    "hash": "ecdc7e291b832b29",
+    "hash": "5b3cdd3e26b02a55",
     "questions": [
       "How do I check if a file name matches *.jpg?",
       "Match paths with wildcards like src/**/*.nvs",

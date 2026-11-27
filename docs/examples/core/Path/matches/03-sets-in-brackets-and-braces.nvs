@@ -1,5 +1,5 @@
 <?nvs
-// Shows how to match one of several characters with brackets, and one of several words with braces.
+// Shows how to match one of several characters with brackets `[ ]`, and one of several words with braces `{ }`.
 
 array<string> $files = [
     'report-1.csv',
@@ -24,11 +24,12 @@ foreach ($files as string $file) {
     }
 }
 
-// A special character in brackets matches itself. This prints `yes`.
+// A special character in brackets matches only that character, so `[*]` matches `*`.
+// This prints `yes`.
 echo Core\Path::matches('notes[*].txt', 'notes*.txt') ? 'yes' : 'no', "\n";
 
 // A pattern that is not valid throws a `RuntimeError`. Its message names the position.
-// This prints that character 8, the `[`, has no closing `]`.
+// The `[` is character 8 of the pattern. This prints that it has no closing `]`.
 try {
     Core\Path::matches('report-[0-9.csv', 'report-1.csv');
 } catch (RuntimeError $error) {

@@ -1260,10 +1260,10 @@
     "Core\\IO::isWritable": "e0e4d2db83cd93fc"
   },
   "docs/examples/core/IO/lines/about.md": {
-    "Core\\IO::lines": "15c9494d295ff77d"
+    "Core\\IO::lines": "f9de14deabb5a089"
   },
   "docs/examples/core/IO/list/about.md": {
-    "Core\\IO::list": "390987c57e8e14f7"
+    "Core\\IO::list": "b35dcb39651276cb"
   },
   "docs/examples/core/IO/makeDirectory/about.md": {
     "Core\\IO::makeDirectory": "633f5ca93a536eec"
@@ -1305,7 +1305,7 @@
     "Core\\IO::stdinStream": "aad6a2e52223ffe0"
   },
   "docs/examples/core/IO/walk/about.md": {
-    "Core\\IO::walk": "4be995436a7aeb00"
+    "Core\\IO::walk": "bcccc952b50da621"
   },
   "docs/examples/core/IO/within/about.md": {
     "Core\\IO::within": "36c5a7e769b01296"
@@ -1317,22 +1317,22 @@
     "Core\\IO::writeStream": "2a6a769babc6f63c"
   },
   "docs/examples/core/IO-Entry/isDirectory/about.md": {
-    "Core\\IO\\Entry::isDirectory": "d079c5f3cf8e45cf"
+    "Core\\IO\\Entry::isDirectory": "96fe80d52054df3f"
   },
   "docs/examples/core/IO-Entry/isFile/about.md": {
     "Core\\IO\\Entry::isFile": "445542ec69de3c34"
   },
   "docs/examples/core/IO-Entry/isLink/about.md": {
-    "Core\\IO\\Entry::isLink": "8e483eb997493280"
+    "Core\\IO\\Entry::isLink": "1f040845bd33a601"
   },
   "docs/examples/core/IO-Entry/name/about.md": {
-    "Core\\IO\\Entry::name": "744e909d8f201e4d"
+    "Core\\IO\\Entry::name": "5f985f1c6cdc5b73"
   },
   "docs/examples/core/IO-Entry/path/about.md": {
-    "Core\\IO\\Entry::path": "4f9bfb90c9aaec01"
+    "Core\\IO\\Entry::path": "f1a677354d893084"
   },
   "docs/examples/core/IO-Entry/relativePath/about.md": {
-    "Core\\IO\\Entry::relativePath": "01afe3142503fee1"
+    "Core\\IO\\Entry::relativePath": "7944330eaa177b50"
   },
   "docs/examples/core/IO-File/close/about.md": {
     "Core\\IO\\File::close": "3e9e00b9f537a1e3"
@@ -2205,7 +2205,7 @@
     "Core\\Path::join": "12c714ef8e591279"
   },
   "docs/examples/core/Path/matches/about.md": {
-    "Core\\Path::matches": "d006b24feab6ec4e"
+    "Core\\Path::matches": "d4444d8ace19d8cd"
   },
   "docs/examples/core/Path/normalize/about.md": {
     "Core\\Path::normalize": "bdfbfa082f91392f"
@@ -6465,10 +6465,10 @@
     "Core\\IO::isWritable": "eac8d959db7f7aaf"
   },
   "help:Core\\IO::lines": {
-    "Core\\IO::lines": "0f2a6ad2d654692b"
+    "Core\\IO::lines": "b4aa30b6f9d36e9c"
   },
   "help:Core\\IO::list": {
-    "Core\\IO::list": "54c65be86090896b"
+    "Core\\IO::list": "00b635575749d984"
   },
   "help:Core\\IO::makeDirectory": {
     "Core\\IO::makeDirectory": "33ad69761cbba2a4"
@@ -6510,7 +6510,7 @@
     "Core\\IO::stdinStream": "03789a2f99e5dde2"
   },
   "help:Core\\IO::walk": {
-    "Core\\IO::walk": "6637f2d5e11838fb"
+    "Core\\IO::walk": "4c959f9bcbfa3c43"
   },
   "help:Core\\IO::within": {
     "Core\\IO::within": "1f42573c6c7e5ee3"
@@ -6522,22 +6522,22 @@
     "Core\\IO::writeStream": "c466a00aa297337e"
   },
   "help:Core\\IO\\Entry::isDirectory": {
-    "Core\\IO\\Entry::isDirectory": "0700a310a52f0e09"
+    "Core\\IO\\Entry::isDirectory": "b9032f7e53ff14d7"
   },
   "help:Core\\IO\\Entry::isFile": {
-    "Core\\IO\\Entry::isFile": "0a841d3849104a75"
+    "Core\\IO\\Entry::isFile": "4c9abc3a9b52106a"
   },
   "help:Core\\IO\\Entry::isLink": {
-    "Core\\IO\\Entry::isLink": "fc312c67b68f7cdc"
+    "Core\\IO\\Entry::isLink": "a2d376f227343f2f"
   },
   "help:Core\\IO\\Entry::name": {
-    "Core\\IO\\Entry::name": "95510c9affcc7823"
+    "Core\\IO\\Entry::name": "3d6caf44a30264cb"
   },
   "help:Core\\IO\\Entry::path": {
-    "Core\\IO\\Entry::path": "9f186dc5e2792aef"
+    "Core\\IO\\Entry::path": "0397487c8da2b4bf"
   },
   "help:Core\\IO\\Entry::relativePath": {
-    "Core\\IO\\Entry::relativePath": "231030e32be87cde"
+    "Core\\IO\\Entry::relativePath": "bd5c371943905302"
   },
   "help:Core\\IO\\File::close": {
     "Core\\IO\\File::close": "0ca5a05808a330b1"
@@ -7440,7 +7440,7 @@
     "Core\\Path::join": "43e6fac68290d6ea"
   },
   "help:Core\\Path::matches": {
-    "Core\\Path::matches": "1d7612f248ed9ef3"
+    "Core\\Path::matches": "cf257f5aec7cd023"
   },
   "help:Core\\Path::normalize": {
     "Core\\Path::normalize": "c2e2e8a06eb6996e"

@@ -1,13 +1,13 @@
 <?nvs
-// Attack: a program walks a deep tree and folders with names that look like path parts.
-// No relative path may start with a separator or lead out of the start folder.
+// Attack: a program walks a deep tree and folders with names made of dots.
+// No relative path may start with a separator or point outside the start folder.
 // hostile: timeout-ms 60000
 
 string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-relative');
 string $sep = Core\Path::SEPARATOR;
 
-// 1. A tree forty folders deep. Each relative path must be one part longer
-// than the one before, and must stay inside the start folder.
+// 1. The walk lists a tree of 40 folders, each inside the one before.
+// Each relative path must have one more folder name than the one before it.
 string $level = $dir;
 uint $depth = 0;
 while ($depth < 40) {
@@ -23,14 +23,15 @@ try {
         if (Core\Arr::count(Core\Str::split($relative, $sep)) != $parts || Core\Str::startsWith($relative, $sep)) {
             throw new LogicError('a relative path has the wrong parts');
         }
+        // `Core\IO::within` joins the two paths and throws an error if the result is outside `$dir`.
         Core\IO::within($dir, $relative);
     }
 } catch (IOError $tooLong) {
-    // A path this long can be too long for the system. Then a step throws an `IOError`.
+    // The path can be too long for the system. Then `makeDirectory` or the walk throws an `IOError`.
 }
 echo 'step 1: done', "\n";
 
-// 2. Names made of dots. None of them may become a `..` that leaves the folder.
+// 2. The walk lists folders with names such as "..a" and "a..b". No relative path may point outside the folder.
 string $dots = Core\Path::join($dir, 'dots');
 array<string> $names = ['..a', '...a', 'a..b', '.. a', '...'];
 foreach ($names as string $name) {
@@ -38,13 +39,13 @@ foreach ($names as string $name) {
         Core\IO::makeDirectory(Core\Path::join($dots, $name));
         Core\IO::write(Core\Path::join($dots, $name, 'inside.txt'), 'x');
     } catch (RuntimeError $notAllowed) {
-        // A name that ends in a dot is not allowed. It throws, and it is left out of the attack.
+        // A name that ends in a dot, such as "...", is not allowed. The program skips it.
     } catch (IOError $notAllowedHere) {
-        // Some systems do not allow a name. That name is left out of the attack.
+        // Some systems do not allow other names. The program skips them.
     }
 }
 foreach (Core\IO::walk($dots) as Core\IO\Entry $entry) {
-    // `within` throws a `RuntimeError` for a path that leads out of the folder.
+    // `Core\IO::within` throws a `RuntimeError` for a path that points outside the folder.
     Core\IO::within($dots, $entry->relativePath());
     if (Core\Str::startsWith($entry->relativePath(), $sep)) {
         throw new LogicError('a relative path starts with a separator');

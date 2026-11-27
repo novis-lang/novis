@@ -5,8 +5,8 @@
 
 class Links
 {
-    // Makes `$link` a link to the folder `$target`. Windows makes a junction, which needs no
-    // special right. If the program may not start another program, nothing is made.
+    // `make` creates `$link` as a link to the folder `$target`. On Windows it creates a junction,
+    // which any user may create. If the program may not start other programs, it creates no link.
     public static function make(string $target, string $link): void
     {
         try {
@@ -28,14 +28,13 @@ Core\IO::makeDirectory($outside);
 Core\IO::write(Core\Path::join($tree, '2024', 'beach.jpg'), 'x');
 Core\IO::write(Core\Path::join($outside, 'secret.txt'), 'x');
 
-// 1. A link to the start folder, a link out of the tree, and a link to a folder that does not exist.
+// 1. The program creates a link to the start folder, a link outside the tree, and a link to nothing.
 Links::make($tree, Core\Path::join($tree, 'loop'));
 Links::make($outside, Core\Path::join($tree, 'away'));
 Links::make(Core\Path::join($root, 'missing'), Core\Path::join($tree, 'nowhere'));
 echo 'step 1: done', "\n";
 
-// 2. The walk must end, and every entry must be exactly one kind.
-// No entry may come from behind a link, so "secret.txt" and a second "beach.jpg" must not appear.
+// 2. The walk tries to follow the links. It must end, and "secret.txt" and a second "beach.jpg" must not appear.
 uint $entries = 0;
 foreach (Core\IO::walk($tree) as Core\IO\Entry $entry) {
     $entries = $entries + 1;
@@ -51,7 +50,7 @@ foreach (Core\IO::walk($tree) as Core\IO\Entry $entry) {
 }
 echo 'step 2: done', "\n";
 
-// 3. Fifty links to the start folder, walked twenty times. Each walk must give every link once.
+// 3. The tree gets 50 more links to the start folder, and it is walked 20 times. No walk may go into a link.
 uint $i = 0;
 while ($i < 50) {
     Links::make($tree, Core\Path::join($tree, 'again-' . $i));

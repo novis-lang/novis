@@ -16,7 +16,7 @@ foreach (Core\IO::walk($app) as Core\IO\Entry $entry) {
 }
 echo 'all: ', $all, "\n";
 
-// A pattern without `/` matches a name at any depth. The walk does not open a matching folder.
+// A pattern without `/` matches a name in any folder. `walk` does not read inside a matching folder.
 // This prints "src" and "src/main.js".
 foreach (Core\IO::walk($app, { skip: ['node_modules', '.git'] }) as Core\IO\Entry $entry) {
     echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";

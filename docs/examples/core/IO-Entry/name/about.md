@@ -1,7 +1,8 @@
 Returns the name of a file or folder that `Core\IO::walk` found, without the folders above it.
 
 The name is the last part of `relativePath()`. For `2024/beach.jpg`, the name is `beach.jpg`. For a
-folder, it is the folder's own name, such as `2024`. The name never contains a separator.
+folder, it is the folder's own name, such as `2024`. The name never contains a separator, which is
+the `/` or `\` between folder names.
 
 Use the name to check a file's extension, or to find a file with a known name anywhere in a tree.
 Use `path()` to open the file, because the name alone does not say which folder it is in.

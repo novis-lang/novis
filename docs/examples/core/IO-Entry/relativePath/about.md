@@ -1,8 +1,8 @@
 Returns the path of a file or folder relative to the folder that `Core\IO::walk` started at.
 
-For the file `photos/2024/beach.jpg`, a walk of `photos` gives `2024/beach.jpg`. An entry directly
-in the start folder gives its name alone. The path never starts with a separator, so you can join
-it to another folder with `Core\Path::join`.
+For the file `photos/2024/beach.jpg`, a walk of `photos` gives `2024/beach.jpg`. For an entry
+directly in the start folder, `relativePath()` returns only its name. The path never starts with a
+separator, so you can join it to another folder with `Core\Path::join`.
 
 The folder names are separated by `Core\Path::SEPARATOR`. That is `\` on Windows and `/` on other
 systems. To show the same text on every system, replace it with `/` using `Core\Str::replace`.

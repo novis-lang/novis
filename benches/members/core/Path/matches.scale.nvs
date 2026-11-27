@@ -13,7 +13,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < 64) {
-            // The name has no `b`, so the pattern does not match, after every position is tried.
+            // The pattern ends in `b`, and the path has no `b`. So `matches` tries every position and returns `false`.
             if (Core\Path::matches('photos/**/*a*a*a*a*b', $path)) {
                 $total = $total + 1;
             }

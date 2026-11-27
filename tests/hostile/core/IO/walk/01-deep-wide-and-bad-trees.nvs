@@ -7,7 +7,7 @@
 string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack');
 
 // 1. A tree two hundred folders deep. Every folder must be in the result, once.
-// A path this long can be too long for the system. Then the step throws an `IOError`.
+// Some systems do not allow a path this long. On those systems, the step throws an `IOError`.
 try {
     string $deep = Core\Path::join($dir, 'deep');
     string $level = $deep;
@@ -28,7 +28,8 @@ try {
 }
 echo 'step 1: done', "\n";
 
-// 2. Fifty folders with one hundred files each. Every entry must be in the result: 5050 in all.
+// 2. Fifty folders with one hundred files each. The walk must return 5050 entries.
+// That is 50 folders and 5000 files.
 string $wide = Core\Path::join($dir, 'wide');
 uint $folder = 0;
 while ($folder < 50) {
@@ -50,7 +51,7 @@ if ($entries != 5050) {
 }
 echo 'step 2: done', "\n";
 
-// 3. The same tree walked one hundred times. Each result is new and has every entry.
+// 3. The program walks the same tree one hundred times. Each walk must return all 5050 entries.
 uint $round = 0;
 while ($round < 100) {
     uint $again = 0;
@@ -85,7 +86,8 @@ try {
 if (!$vanishedThrew || $seen >= 5050) {
     throw new LogicError('a folder deleted during the walk did not throw');
 }
-// The rest of the tree is deleted: every file during the walk, then the folders.
+// Then the program deletes the rest of the tree. It deletes each file during a walk,
+// and the folders after the walk.
 array<string> $folders = [];
 foreach (Core\IO::walk($wide) as Core\IO\Entry $entry) {
     if ($entry->isFile()) {
@@ -118,7 +120,7 @@ foreach ($bad as string $badPath) {
     } catch (IOError $refused) {
     }
 }
-// An empty name is not an absolute path, so it throws a `RuntimeError`.
+// An empty path must throw a `RuntimeError`. `walk` needs an absolute path, and `''` is not one.
 bool $emptyThrew = false;
 try {
     foreach (Core\IO::walk('') as Core\IO\Entry $entry) {

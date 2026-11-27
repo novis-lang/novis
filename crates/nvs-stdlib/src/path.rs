@@ -447,12 +447,13 @@ const MATCHES_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "pattern",
-            desc: "The pattern. `*` matches any text inside one part of the path, and `?` matches \
-                   one character. `**` as a whole part matches any number of folders, or none. \
+            desc: "The pattern. A part is a folder or file name between two separators. `*` \
+                   matches any text inside one part, and `?` matches one character. `**` alone \
+                   in a part matches any number of folders, or none. \
                    `[abc]` matches one of the listed characters, `[a-z]` one in the range, and \
                    `[!abc]` one that is not listed. `{jpg,png}` matches one of the words. A \
-                   pattern without a separator is compared with the last part of the path, so \
-                   `*.jpg` matches `photos/2024/a.jpg`. A pattern with a separator is compared \
+                   pattern without a separator is compared with the file name only. So `*.jpg` \
+                   matches `photos/2024/a.jpg`. A pattern with a separator is compared \
                    from the first part, so `src/*.nvs` does not match `lib/src/a.nvs`. A pattern \
                    that starts with a separator, such as `/build`, matches `build` and not \
                    `src/build`. To match `*`, `?`, `[` or `{` itself, write it in brackets, such \
@@ -461,8 +462,8 @@ const MATCHES_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "path",
-            desc: "The path to check. `/` and `\\` are both separators on every platform. A root \
-                   or drive at the start, such as `/` or `C:\\`, is not compared.",
+            desc: "The path to check. `/` and `\\` are both separators on every platform. The \
+                   method ignores a `/` or a drive such as `C:\\` at the start of the path.",
             shape: &[],
         },
     ],

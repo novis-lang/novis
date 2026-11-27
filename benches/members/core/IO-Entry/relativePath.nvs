@@ -1,5 +1,5 @@
 <?nvs
-// Gets the path of a walked entry relative to the start folder, as a program does when it copies a tree into a backup folder.
+// Gets the path of an entry from the start folder, as a backup program does when it copies a tree.
 // bench: iterations 1024
 // bench: complexity constant
 
@@ -10,7 +10,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The entry in each round depends on the round before, so no round can be left out.
+            // Each step of the loop uses the result of the step before. So every step must run.
             if ($entries[($total % 3) as int]->relativePath() != '') {
                 $total = $total + 1;
             }

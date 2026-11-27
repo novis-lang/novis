@@ -1,12 +1,12 @@
 <?nvs
-// Attack: a program reads a file that is larger than its memory limit. `lines` reads one line
-// at a time, so the loops should finish. Reading the whole file at once should stop the program.
+// Attack: a program reads a file that is larger than its memory limit. The loops over `lines`
+// should finish, and reading the whole file at once should stop the program.
 // hostile: timeout-ms 120000
 // hostile: ends-early 4 FATAL
 
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'big.txt');
 
-// 1. The program writes one hundred thousand lines of eighty bytes, one block at a time.
+// 1. The program writes one hundred thousand lines of eighty bytes. It adds 1000 lines at a time.
 // The file has eight million bytes. Then the program lowers its memory limit to 2 MiB.
 string $block = Core\Str::repeat(Core\Str::repeat('x', 79) . "\n", 1000);
 Core\IO::write($path, '');
@@ -27,8 +27,8 @@ if ($count != 100000) {
 }
 echo 'step 2: done', "\n";
 
-// 3. The program stops after ten lines. A second loop over the same value goes on from there.
-// Together they must count every line once.
+// 3. The first loop stops after ten lines. The second loop uses the same value and reads the
+// other lines. The two loops together must count 100000 lines.
 Core\IO\Lines $lines = Core\IO::lines($path);
 $count = 0;
 foreach ($lines as string $line) {

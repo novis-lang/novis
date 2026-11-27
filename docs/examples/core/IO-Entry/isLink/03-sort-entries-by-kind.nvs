@@ -3,7 +3,8 @@
 
 class Backup
 {
-    // Returns what the backup does with the entry. A link is checked first.
+    // `action` returns what the backup does with the entry. A link is not a file or a folder,
+    // so the method checks for a link first.
     public static function action(Core\IO\Entry $entry): string
     {
         if ($entry->isLink()) {
@@ -15,7 +16,7 @@ class Backup
         if ($entry->isFile()) {
             return 'copy the file';
         }
-        // A device or a named pipe is none of the three kinds.
+        // A device or a named pipe is not a link, a folder or a file.
         return 'skip';
     }
 }

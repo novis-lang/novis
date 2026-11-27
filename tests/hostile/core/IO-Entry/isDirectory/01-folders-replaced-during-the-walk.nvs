@@ -1,11 +1,11 @@
 <?nvs
 // Attack: a program replaces a folder with a file before the walk goes into it.
-// `isDirectory()` must keep the kind the walk read, and the walk must throw an `IOError` and not crash.
+// `isDirectory()` should still return `true`. The walk should throw an `IOError` and not crash.
 // hostile: timeout-ms 60000
 
 string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-is-directory');
 
-// 1. Two hundred empty folders. Each one is a folder, and no entry is two kinds at once.
+// 1. The walk lists 200 empty folders. Only `isDirectory()` may return `true` for each one.
 uint $i = 0;
 while ($i < 200) {
     Core\IO::makeDirectory(Core\Path::join($dir, 'folder-' . $i));
@@ -23,8 +23,8 @@ if ($folders != 200) {
 }
 echo 'step 1: done', "\n";
 
-// 2. A folder becomes a file as soon as the walk gives it, 100 times. The entry must still say folder.
-// The walk then tries to read it as a folder and throws an `IOError`, which is caught.
+// 2. The program deletes each folder the walk gives and writes a file with the same name, 100 times.
+// `isDirectory()` must still return `true`. The walk then throws an `IOError`, which is caught.
 uint $round = 0;
 while ($round < 100) {
     string $tree = Core\Path::join($dir, 'round-' . $round);

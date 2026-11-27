@@ -1,5 +1,5 @@
 <?nvs
-// Checks whether a walked entry is a folder, as a program does when it makes the folders of a backup.
+// Checks whether an entry from `Core\IO::walk` is a folder, as a program does when it makes the folders of a backup.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: complexity constant
@@ -11,8 +11,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The entry in each round depends on the round before, so no round can be left out.
-            // 4 and 1 are both 1 more than a multiple of 3, so every entry is used in turn.
+            // Each step of the loop uses the result of the step before. So every step must run.
+            // The total grows by 4 or by 1. Either way, `$total % 3` goes up by one, so the loop uses the three entries in turn.
             if ($entries[($total % 3) as int]->isDirectory()) {
                 $total = $total + 4;
             } else {

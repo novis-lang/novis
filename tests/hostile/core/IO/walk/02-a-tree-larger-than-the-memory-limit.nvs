@@ -1,13 +1,13 @@
 <?nvs
-// Attack: a program walks a tree whose names together are larger than its memory limit.
+// Attack: a program walks a tree whose file names need more memory than its limit allows.
 // `walk` reads one folder at a time, so every walk below should finish under the limit.
 // hostile: timeout-ms 120000
 
 string $root = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack');
 string $long = Core\Str::repeat('n', 190);
 
-// 1. The program writes forty folders with five hundred long file names each, and a chain of
-// one hundred folders inside the first one. Then it lowers its memory limit to 2 MiB.
+// 1. The program writes forty folders of five hundred long file names, and one hundred folders
+// nested in the first one. Then it lowers its memory limit to 2 MiB.
 uint $folder = 0;
 while ($folder < 40) {
     string $part = Core\Path::join($root, 'part-' . $folder);
@@ -29,14 +29,15 @@ bool $deep = true;
 try {
     Core\IO::makeDirectory($chain);
 } catch (IOError $tooLong) {
-    // A path this long can be too long for the system. Then the tree has no chain.
+    // Some systems do not allow a path this long. Then the tree has none of the hundred
+    // folders, and the walks expect 100 fewer entries.
     $deep = false;
 }
 uint $expected = $deep ? 20140 : 20040;
 echo 'memory: ', Core\Config::set('memory', '2M') ? 'changed' : 'refused', "\n";
 
-// 2. The program stops the walk after ten entries. A second loop over the same walk
-// goes on from there. Together they must count every entry once.
+// 2. The first loop stops after ten entries. The second loop uses the same walk and reads the
+// other entries. The two loops together must count every entry once.
 Core\IO\Walk $walk = Core\IO::walk($root);
 uint $seen = 0;
 foreach ($walk as Core\IO\Entry $entry) {
@@ -53,7 +54,8 @@ if ($seen != $expected) {
 }
 echo 'step 2: done', "\n";
 
-// 3. The program starts fifty walks and stops each one at its first file.
+// 3. The program starts fifty walks and stops each one at its first file. A stopped walk must
+// free its memory. If it did not, fifty of them would not fit under the limit.
 uint $round = 0;
 while ($round < 50) {
     foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {

@@ -11,12 +11,14 @@ echo Core\Path::matches($pattern, $name) ? 'yes' : 'no', "\n";
 // 2. The same name ends with `b`, so the pattern matches.
 echo Core\Path::matches($pattern, $name . 'b') ? 'yes' : 'no', "\n";
 
-// 3. Many `**` parts are matched against a path with many folders and no match at the end.
+// 3. A pattern with one hundred `**/a/` parts is matched against a path with 5000 folders.
+// The path ends with `c`, and the pattern needs `b`, so it does not match.
 string $deep = Core\Str::repeat('**/a/', 100) . 'b';
 string $path = Core\Str::repeat('a/', 5000) . 'c';
 echo Core\Path::matches($deep, $path) ? 'yes' : 'no', "\n";
 
-// 4. A brace set with many alternatives full of `*` is matched against a long name.
+// 4. A choice in braces, such as `{a,b}`, has 201 choices here, and each choice has `*`.
+// The pattern is matched against the long name.
 string $braces = '{' . Core\Str::repeat('*a*,', 200) . '*b}';
 echo Core\Path::matches($braces, $name) ? 'yes' : 'no', "\n";
 
@@ -42,7 +44,7 @@ foreach ($bad as string $one) {
     }
 }
 
-// 7. A pattern that is not valid, after 1 MiB of text.
+// 7. The pattern has 1 MiB of text and then a `[` that is not closed. It throws a `RuntimeError`.
 try {
     Core\Path::matches(Core\Str::repeat('x', 1048576) . '[', 'x');
 } catch (RuntimeError $error) {

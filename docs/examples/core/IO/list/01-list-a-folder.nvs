@@ -7,7 +7,7 @@ Core\IO::write(Core\Path::join($site, 'index.html'), "<h1>Home</h1>\n");
 Core\IO::write(Core\Path::join($site, 'style.css'), "h1 { color: navy; }\n");
 Core\IO::write(Core\Path::join($site, 'README.md'), "# Site\n");
 
-// Each entry is a bare name. The names are sorted by their bytes, so "R" comes before "i".
+// Each entry is only a name. The names are sorted by their bytes, so uppercase letters come first.
 // This prints "README.md", "images", "index.html" and "style.css".
 foreach (Core\IO::list($site) as string $name) {
     echo $name, "\n";

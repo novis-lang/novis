@@ -17,10 +17,11 @@ foreach ($files as string $file) {
     }
 }
 
-// `**` can also be between two parts. This prints `yes`.
+// A part is a folder or file name between two `/`. `**` can also be between two parts.
+// This prints `yes`.
 echo Core\Path::matches('src/**/*.map', 'src/build/maps/app.js.map') ? 'yes' : 'no', "\n";
 
-// A leading `/` compares a one-part pattern with the first part only.
+// `/build` matches `build` at the start of the path, and not `src/build`.
 // This prints `yes`, then `no`.
 echo Core\Path::matches('/build', 'build') ? 'yes' : 'no', "\n";
 echo Core\Path::matches('/build', 'src/build') ? 'yes' : 'no', "\n";

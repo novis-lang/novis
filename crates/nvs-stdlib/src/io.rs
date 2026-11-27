@@ -1060,13 +1060,13 @@ const LIST_DOC: MethodDoc = MethodDoc {
             every platform. The list leaves out every file and folder the program may not read.",
     params: &[ParamDoc {
         name: "path",
-        desc: "The directory to read. A file throws an error.",
+        desc: "The directory to read. If `$path` is a file, the call throws an `IOError`.",
         shape: &[],
     }],
-    ret: "One `string` per entry. Each one is a name, not a path. The caller joins it to `$path`. \
-          Use `within` to make that join safe when the name came from outside the program. The \
-          whole list is in memory at once, so use this method for a directory that fits in \
-          memory. `walk` reads the whole tree under a directory.",
+    ret: "One `string` per entry. Each one is a name, not a path. To get a path, join the name \
+          to `$path` with `Core\\Path::join`. If the name came from outside the program, use \
+          `Core\\IO::within` for that join. It throws an error for a name that leads out of the \
+          folder. The whole list is in memory at once. `walk` reads a tree one folder at a time.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -1086,7 +1086,8 @@ const WALK_DOC: MethodDoc = MethodDoc {
     short: "Returns every file and folder in the tree under `$path`, one `Core\\IO\\Entry` at a \
             time. `list` reads one folder, and this method reads the whole tree. The walk reads \
             each folder when the loop reaches it, so a large tree needs little memory. A \
-            symbolic link is an entry, and the walk never follows it. So the walk always ends.",
+            symbolic link is an entry, but the walk does not read what it points to. So a link \
+            cannot make the walk run forever.",
     params: &[
         ParamDoc {
             name: "path",
@@ -1105,16 +1106,17 @@ const WALK_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "A `Core\\IO\\Walk` to use in a `foreach` loop. Each step gives one `Core\\IO\\Entry`. \
-          The order is depth-first: a folder, then everything in it, then the next name beside \
-          it. The names in one folder come in the order of their bytes, so `B` comes before \
+          The order is depth-first. Each folder comes first, then everything inside it, and \
+          then the next entry of the folder that contains it. The names in one folder come in \
+          the order of their bytes, so `B` comes before \
           `a`. The walk leaves out every file and folder the program may not read, and it never \
           opens such a folder.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration does not grant `fs.read` for the start folder. Or a `skip` \
-                   pattern is not valid, and the message gives the position of the problem. The \
-                   call throws this error, before the loop starts.",
+            desc: "The configuration does not grant `fs.read` for the start folder, or a `skip` \
+                   pattern is not valid. For a pattern, the message gives the position of the \
+                   problem. The call throws this error before the loop starts.",
         },
         ErrorDoc {
             error: "IOError",
@@ -1267,22 +1269,23 @@ const LINES_DOC: MethodDoc = MethodDoc {
     short: "Returns the lines of a file, without their line endings. It opens the file when \
             you call it, and a loop reads one line at a time. The file is split into lines the \
             same way `Core\\Str::lines` splits a string. It needs the `fs.read` capability for \
-            the path, as `read` does.",
+            the path, like `Core\\IO::read`.",
     params: &[ParamDoc {
         name: "path",
         desc: "The file to read. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it.",
         shape: &[],
     }],
-    ret: "A `Core\\IO\\Lines`. A `foreach` loop gives the lines in file order. A second loop \
-          goes on where the first one stopped. `\\n`, `\\r\\n` and a single `\\r` each end a \
+    ret: "A `Core\\IO\\Lines`. A `foreach` loop gives the lines in file order. After a `break`, \
+          a second loop continues with the next line. `\\n`, `\\r\\n` and a single `\\r` each end a \
           line. A line ending at the end of the file does not add an empty last line. An \
           empty file has no lines. The file is closed at the end of the loop, or when the \
           program no longer uses the value.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration does not grant `fs.read` for this path. Inside the loop: a \
-                   line is not valid UTF-8. The lines before it are already given.",
+            desc: "The configuration does not grant `fs.read` for this path. The loop also throws \
+                   this error at a line that is not valid UTF-8. The loop has already given every \
+                   line before it.",
         },
         ErrorDoc {
             error: "IOError",
@@ -2133,9 +2136,10 @@ const ENTRY_PATH_DOC: MethodDoc = MethodDoc {
             `relativePath()`. You can pass it to `Core\\IO::readText`, `Core\\IO::open` or \
             `Core\\IO::metadata`.",
     params: &[],
-    ret: "The start folder as you wrote it, then the relative path, joined as \
-          `Core\\Path::join` joins them. `Core\\IO::walk('photos')` gives `photos/2024/a.jpg` \
-          for `2024/a.jpg`, with `Core\\Path::SEPARATOR` between the parts.",
+    ret: "The start folder as you wrote it, joined to the relative path by the rules of \
+          `Core\\Path::join`. For a walk of `photos`, the entry `2024/a.jpg` has the path \
+          `photos/2024/a.jpg`. The parts are separated by `Core\\Path::SEPARATOR`, which is `\\` \
+          on Windows.",
     errors: &[],
 };
 
@@ -2143,9 +2147,9 @@ const ENTRY_PATH_DOC: MethodDoc = MethodDoc {
 const ENTRY_RELATIVE_PATH_DOC: MethodDoc = MethodDoc {
     short: "Returns the path of the entry relative to the folder the walk started at.",
     params: &[],
-    ret: "The folders between the start folder and the entry, then its name, with \
-          `Core\\Path::SEPARATOR` between them, such as `2024/a.jpg`. An entry directly in the \
-          start folder gives its name alone.",
+    ret: "A path such as `2024/a.jpg`. It has the folders between the start folder and the \
+          entry, then the entry's name. They are separated by `Core\\Path::SEPARATOR`. For an \
+          entry directly in the start folder, the result is only its name.",
     errors: &[],
 };
 
@@ -2172,15 +2176,15 @@ const ENTRY_IS_DIRECTORY_DOC: MethodDoc = MethodDoc {
     short: "Checks whether the entry is a folder. The walk read this from the folder listing, so \
             the call does not read the disk.",
     params: &[],
-    ret: "`true` for a folder. A symbolic link to a folder gives `false`, and so does a junction \
-          on Windows.",
+    ret: "`true` for a folder. A symbolic link to a folder gives `false`. So does a junction, \
+          which is a kind of link to a folder on Windows.",
     errors: &[],
 };
 
 /// `$entry->isLink()`'s reference card — `rule:core-api/reference-card`.
 const ENTRY_IS_LINK_DOC: MethodDoc = MethodDoc {
-    short: "Checks whether the entry is a symbolic link, or a junction on Windows. The walk \
-            never follows a link, so it never gives the entries behind one.",
+    short: "Checks whether the entry is a symbolic link, or a junction on Windows. A junction is \
+            a kind of link to a folder. The walk does not read what a link points to.",
     params: &[],
     ret: "`true` for a link. Then `isFile()` and `isDirectory()` both give `false`.",
     errors: &[],

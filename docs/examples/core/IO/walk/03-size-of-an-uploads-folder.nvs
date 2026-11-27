@@ -3,7 +3,7 @@
 
 class Uploads
 {
-    // Returns the total size in bytes of the ".jpg" files anywhere under `$root`.
+    // This function returns the total size in bytes of the ".jpg" files anywhere under `$root`.
     // Folders and other files are left out.
     public static function imageBytes(string $root): uint
     {

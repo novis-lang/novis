@@ -6,8 +6,8 @@ Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
 Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
 Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
 
-// `Core\Path::join` builds the same path from the two parts.
-// This prints "same" for each of the three entries.
+// The loop compares `path()` with the start folder joined to `relativePath()`.
+// They are equal, so this prints "same" for each of the three entries.
 foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
     string $joined = Core\Path::join($photos, $entry->relativePath());
     string $shown = Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
@@ -15,7 +15,7 @@ foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
 }
 
 // The full path starts with the start folder, exactly as you wrote it.
-// Here the start folder has a `..` in it, so this prints "true".
+// The start folder here ends in `..`. The path of "notes.txt" starts with it, so this prints "true".
 string $start = Core\Path::join($photos, '2024', '..');
 foreach (Core\IO::walk($start) as Core\IO\Entry $entry) {
     if ($entry->name() == 'notes.txt') {

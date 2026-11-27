@@ -10,7 +10,7 @@ Core\IO::makeDirectory($backup);
 Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
 Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
 
-// A folder comes before the files in it, so each folder is made before its files are copied.
+// `walk` always gives a folder before the entries inside it. So the loop creates each folder before it copies the files.
 // The relative path is the same in both trees.
 foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
     string $target = Core\Path::join($backup, $entry->relativePath());

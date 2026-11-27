@@ -15,9 +15,9 @@ foreach ($names as string $name) {
     try {
         Core\IO::write(Core\Path::join($odd, $name), 'x');
     } catch (RuntimeError $notAllowed) {
-        // A name that ends in a dot is not allowed. It throws, and it is left out of the attack.
+        // A name that ends in a dot, such as "...", is not allowed. The program skips it.
     } catch (IOError $notAllowedHere) {
-        // Some systems do not allow a name. That name is left out of the attack.
+        // Some systems do not allow other names from the list. The program skips them.
     }
 }
 foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
@@ -28,7 +28,7 @@ foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
 }
 echo 'step 1: done', "\n";
 
-// 2. Three thousand files in one folder. Every name must be one the program wrote.
+// 2. The walk lists 3000 files in one folder. Each name must start with "photo-" and equal its relative path.
 string $many = Core\Path::join($dir, 'many');
 Core\IO::makeDirectory($many);
 uint $i = 0;
