@@ -2096,11 +2096,12 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
 /// because this is the one parameter that is a written shape rather than a
 /// value: [`SETTINGS`]' merged key list, in the order the ABI flattens it.
 pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
-    short: "Opens a connection to a server that the program names itself. Use it when a \
-            `[db.<name>]` block does not work. Examples are a customer whose database is stored \
-            as a row in another database, or an admin tool where a person types a host. It \
-            needs the `db.open` capability for that host. The address is fully checked against \
-            the blocked address ranges. This check is stricter than for `connect`.",
+    short: "Opens a connection to a database server that the program names at run time. Use it \
+            when the server is not known before the program runs, so no `[db.<name>]` block can \
+            name it. Examples are a customer database whose address is a row in another \
+            database, or an admin tool where a person types a host. It needs the `db.open` \
+            capability for that host. A host with a private address also needs a \
+            `net.internal` grant.",
     params: &[
         ParamDoc {
             name: "settings",
@@ -2215,7 +2216,7 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "A `Core\\Db\\Connection`. It is closed when the request ends. Two calls with the same \
-          value in every setting return the same object, unless `shared` is `false`.",
+          settings return the same object. With `shared: false`, each call returns a new one.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -2225,15 +2226,17 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "A TLS setting relaxes the certificate check, and its `tls.*` capability does \
-                   not list the host. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
+            desc: "A TLS setting makes the certificate check less strict, and its grant does not \
+                   list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, \
+                   `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs \
+                   `tls.insecure`. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
                    `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "The host name does not resolve, or the connection, the TLS handshake or the \
-                   login failed. It is also thrown when this CPU core already uses its `max` \
-                   connections with these settings and none became free in time.",
+                   login failed. It is also thrown when the connection pool for \
+                   these settings is full and no connection became free in time.",
         },
     ],
 };

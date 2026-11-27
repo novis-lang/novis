@@ -5,7 +5,7 @@ description: How to declare an enum, convert a case to and from a number, and us
 ---
 import FeatureSection from '@components/FeatureSection.astro'
 
-An enum is a type with a fixed list of named cases. Each case is a whole number.
+An enum is a type with a fixed list of named cases. Each case has a name and a whole number.
 
 <FeatureSection examples="lang/enums/declaring-an-enum" heading="Declaring an enum" id="declaring-an-enum" />
 
@@ -45,4 +45,4 @@ Many `Core` methods take an enum from `Core`, such as `Core\Arr::Order`, `Core\R
   the other cases.
 - Do put a method that reads the case in the enum body. `$this` is the case.
 - Don't try to store a value in a case. An enum has no properties. Use a class for state.
-- Do declare an enum inside the class that uses it. Write `Status`, not `OrderStatus`.
+- Do give an enum inside a class a short name, such as `Status`. The class name already says what it is for.

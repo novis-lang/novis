@@ -48,8 +48,8 @@ wall_time=unset
 # The blocks the binary accepts
 
 Every directive is written in a block. The root table has no directives. The table below lists
-every block the parser accepts. Any other block that contains a setting is the error `E0601`. An unknown block with no
-setting under it gives the warning `W1024`, and Novis ignores it.
+every block the parser accepts. Any other block with a setting in it stops the load with the error `E0601`. An unknown block
+with no setting in it gives the warning `W1024`, and Novis ignores the block.
 
 | Block | Contains |
 |---|---|
@@ -61,17 +61,35 @@ setting under it gives the warning `W1024`, and Novis ignores it.
 | `[cache.memory]`, `[cache.shared]` | `Core\Cache`'s two caches: `max_size`, `fill_wait`; `url`, `timeout`. The compiled-artifact cache is not here. It is `[opcache]`'s `file_cache_dir` (the `nvs` command chapter) |
 | `[db.<name>]` | `driver`, `path`, `host`, `port`, `user`, `password`, `password_file`, `database`, `tls_ca_file`, `statement_cache`, `time_zone`, `slow_query`, `journal_mode`, `pool` |
 | `[db.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the connection pool's bounds, written as a table. `pool = false` turns the pool off |
-| `[db] pool` | `pool = false` written in `[db]` itself, not in a `[db.<name>]` block. It turns pooling off for every connection this process opens. This includes a connection that `Core\Db::open` describes itself, with no block. Bounds are not written here. They go in the block they size |
-| `[mail.<name>]` | an SMTP server a program sends mail through. The server and the sender: `host`, `port`, `from`, `from_name` (the sender's display name), `return_path` (the address that bounces go to) and `timeout`. The sign-in: `user`, `password`, `password_file` and `auth` (`plain`, `login` or `xoauth2`). `tls` is `implicit`, `starttls` or `none`. The default is `implicit` on port 465. On another port it is `starttls` when the block has a credential, and `none` otherwise. `tls_ca_file` names your own certificate authority. For `xoauth2`: `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_client_secret_file`, `oauth_scope`, `oauth_refresh_token`, `oauth_refresh_token_file`. To sign each message: `dkim_selector`, `dkim_key_file`, `dkim_domain`. `capture` keeps each message and sends nothing. `pool` sets the kept connections |
+| `[db] pool` | `pool = false` in `[db]` turns the pool off for every database connection, also for `Core\Db::open`. The pool's bounds go in `[db.<name>.pool]` |
+| `[mail.<name>]` | an SMTP server a program sends mail through. Its keys are listed below this table |
 | `[mail.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the bounds of the block's kept connections, as `[db.<name>.pool]` has them. `pool = false` opens a new connection for every message |
-| `[imap.<name>]` | a mailbox that `Core\Imap::open` reads over IMAP (the protocol a program uses to read a mailbox on a server). The server: `host`, `port` (default 993) and `timeout` (default `30s`). The sign-in: `user`, `password`, `password_file` and `auth` (`plain`, `login` or `xoauth2`). `tls` is `implicit`, the default, or `starttls`. There is no `none`. `tls_ca_file` works as in `[mail.<name>]`. For `xoauth2`, as in `[mail.<name>]`: `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_client_secret_file`, `oauth_scope`, `oauth_refresh_token`, `oauth_refresh_token_file`. `directory` reads a folder of `.eml` files on disk instead of a server. Each subfolder is a mail folder, and each `<uid>.eml` file is a message. A `directory` block needs no other key, and it does not allow one |
+| `[imap.<name>]` | a mailbox that `Core\Imap::open` reads over IMAP, or a folder of `.eml` files. Its keys are listed below this table |
+| `[ldap.<name>]` | a directory that `Core\Ldap::connect` opens: `url` (one URL or a list), `base`, `user`, `password`, `password_file`, `tls` (`"required"`, the default, or `"none"`), `timeout` and `pool` |
 | `[log]` | `handler`, `handler_reserve_memory`, `handler_reserve_time`, `target`, `max_size`, `keep`, `format`, `level`, `access`, `client_ip` |
-| `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It decides what a pattern with lookaround or a backreference does. Under `"warn"`, such a `Core\Regex::compile` literal compiles with a warning. Under `"deny"`, the literal does not compile, and such a pattern built at run time throws a `RuntimeError`. A program cannot change this setting |
+| `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It sets what happens to a pattern with lookaround or a backreference. Under `"warn"`, such a `Core\Regex::compile` literal compiles with a warning. Under `"deny"`, such a literal does not compile. A pattern built at run time throws a `RuntimeError`. A program cannot change this setting |
 | `[http]` | `[http.errors] detail`; `[http.headers]`; `[http.cors]`; `[http.cookies]`; `[http.client]` |
+| `[tls.client]` | `roots`, `min_version`: the certificates every TLS client trusts, and the lowest TLS version |
 | `[server]`, `[[server.mount]]` | the web server's listen addresses, timeouts and mounts |
 | `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | their named directives |
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
 | `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. A key it does not list, or a block no loaded extension uses, stops the server from starting |
+
+A `[mail.<name>]` block has these keys:
+
+- The server and the sender: `host`, `port`, `from`, `from_name` (the name the receiver sees), `return_path` (the address that bounced mail goes to) and `timeout`.
+- The sign-in: `user`, `password`, `password_file` and `auth`. `auth` is `plain`, `login` or `xoauth2`.
+- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not.
+- For `xoauth2`: `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_client_secret_file`, `oauth_scope`, `oauth_refresh_token` and `oauth_refresh_token_file`.
+- To sign each message with DKIM: `dkim_selector`, `dkim_key_file` and `dkim_domain`.
+- `capture = true` keeps each message and sends nothing. `pool` sets the bounds of the kept connections, as `[mail.<name>.pool]` in the table above.
+
+An `[imap.<name>]` block has these keys:
+
+- The server: `host`, `port` and `timeout`. The default port is 993, and the default timeout is `30s`.
+- The sign-in and the `xoauth2` keys are the same as in `[mail.<name>]`.
+- `tls` is `implicit`, the default, or `starttls`. A connection without TLS is not allowed.
+- `directory` reads `.eml` files from a folder on disk, and no server is used. Each subfolder is a mail folder, and each `<uid>.eml` file is a message. A block with `directory` has no other key.
 
 Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block
 also takes these TLS keys. Each one changes how the server's certificate is checked:
@@ -84,9 +102,10 @@ also takes these TLS keys. Each one changes how the server's certificate is chec
 | `tls_verify = false` | checks neither the chain nor the host name. The connection is still encrypted | `tls.insecure` |
 | `tls_min_version` | the lowest TLS version, `"1.2"` or `"1.3"`. It cannot be lower than `[tls.client] min_version` | none |
 
-A key whose host is not in its grant stops the server from starting, with `E0601`. The error names
+If the grant does not list the block's host, the server does not start. The error `E0601` names
 the key and the grant. With `tls_verify = false`, another machine on the network can pretend to be
-the server. It can then read what is sent, and with SQL Server also the password.
+the server. It can then read the queries and the results. SQL Server sends the password in a form
+that is easy to decode, so that machine can also read the password.
 
 Every accepted key is stored, reported by `nvs config dump`, and readable from a program with
 `Core\Config::get`.
@@ -232,18 +251,18 @@ starts with `.` (such as `.env`). It may write only in the directories `Core\IO:
 
 Outbound connections have a default too. Every run may connect to any public host. A loopback
 address (`127.0.0.1`, `::1`) is allowed on a command-line run, and in server work when the
-configuration sets `[mode] default = "development"`. Every other private address needs a line.
+configuration sets `[mode] default = "development"`. Every other private address needs a grant: its address or range in `[capabilities.net] internal`.
 
 A command-line run may start any program. A bare name such as `git` is looked up on `PATH`. Server
-work starts no program without a line. In `exec = ["git"]` the name is looked up on `PATH` when the
-configuration loads, and a name that is not found stops the load. Write a folder with a slash,
-`"bin/"`, so it is not read as a program name.
+work starts a program only when `[capabilities.process] exec` lists it. In `exec = ["git"]` the name is looked up on `PATH` when the
+configuration loads. If the name is not found, the configuration does not load. To list a folder,
+end it with a slash, such as `"bin/"`. Without the slash, Novis reads it as a program name.
 
 Every run may spawn a script inside its app folder, except below a folder whose name starts with `.`
-or a directory `Core\IO::createTemporaryDirectory` made. A script anywhere else needs a `script.spawn` line.
+or a directory `Core\IO::createTemporaryDirectory` made. A script anywhere else needs a `script.spawn` grant.
 
-Every run may read environment variables. A package may read them only when its `[grants]` line
-lists `"env"`.
+Every run may read environment variables. A package may read them only when its `[grants]` list
+contains `"env"`.
 
 Every other capability is **denied** until you write a grant for it. A grant is a key under
 `[capabilities]`. A key you write replaces its default, so `false` and an empty list both deny.
@@ -257,18 +276,23 @@ This table is the complete list of capabilities:
 | `net.connect` | outbound connections | the hosts reachable |
 | `net.listen` | binding an endpoint | the `address:port` endpoints the program may bind. Each one must match exactly. A `net.connect` grant does not allow binding |
 | `net.local` | connecting to or binding a socket path | the paths or directories reachable. `net.connect` and `net.local` are separate grants |
+| `net.internal` | connecting to a private or loopback address | the addresses or CIDR ranges reachable. It is written as `internal` under `[capabilities.net]` |
+| `net.connect_to` | a call that names the host's address itself with `connectTo` | the hosts |
+| `net.downgrade` | following a redirect from `https` to `http` | the hosts |
 | `process.exec` | starting a subprocess | the programs runnable |
 | `debug.trace`, `debug.profile` | writing a trace or a profile | where it may be written |
 | `db.connect`, `db.open` | opening a `[db.<name>]` block; a program-supplied database address | the block names; the hosts |
 | `db.schema` | changing tables with `Core\Db\Schema::applySafe` and `applyIncludingRisky` | the block names |
+| `ldap.connect`, `ldap.open` | opening an `[ldap.<name>]` block; a program-supplied directory URL | the block names; the hosts |
+| `ldap.cleartext` | an LDAP login without TLS, with `tls = "none"` | the hosts |
 | `mail.send` | sending through a `[mail.<name>]` block | the block names |
 | `imap.connect` | opening an `[imap.<name>]` block with `Core\Imap::open` | the block names |
 | `cache.shared` | the store that `[cache.shared] url` names, used by `Core\Cache::shared()` and `Core\RateLimit::consume` | `true` or `false`: a deployment has one shared store |
-| `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict: a call's own certificates, a public key hash, no host name check, no check at all. See the TLS keys under the blocks above | the hosts |
+| `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict: a call's own certificates, a public key hash, no host name check, no check at all, in this order. The same grants apply to the TLS keys of a client block | the hosts |
 | `queue.purge` | removing a queue's rows with `Core\Queue::delete` and `purge` | the queue names |
 | `env` | reading environment variables with `Core\Env::get`, `secret` and `all`, and `Core\Config::secret` | `true` or `false`; write `env = true` under `[capabilities]` |
 
-Every capability in the table is accepted in `nvs.toml`, even one that no method checks yet.
+`nvs.toml` accepts every capability in this table.
 
 A grant is a list or `true` or `false`. A dotted key is the same as a nested block:
 
@@ -304,7 +328,7 @@ echo Core\Str::trim(Core\IO::read('data/greeting.txt')), "\n";
 try {
     Core\IO::write('data/out.txt', 'x');
 } catch (RuntimeError $denied) {
-    // The message goes on with the full path of the file. This prints the part before it.
+    // The message ends with the full path of the file. This prints the part before the path.
     echo Core\Str::before($denied->message, ' for '), "\n";
 }
 

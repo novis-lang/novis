@@ -741,7 +741,7 @@
     "Core\\Db::inList": "612153d701c6d671"
   },
   "docs/examples/core/Db/open/about.md": {
-    "Core\\Db::open": "a08876184d1b6c4d"
+    "Core\\Db::open": "0e44c40fe039b944"
   },
   "docs/examples/core/Db/quoteIdentifier/about.md": {
     "Core\\Db::quoteIdentifier": "b515d34df0a32330"
@@ -1431,7 +1431,7 @@
     "Core\\Ldap::connect": "317c04af7831ab57"
   },
   "docs/examples/core/Ldap/open/about.md": {
-    "Core\\Ldap::open": "a8b05260372778df"
+    "Core\\Ldap::open": "48f5dc904a115356"
   },
   "docs/examples/core/Ldap-Ad/bitAnd/about.md": {
     "Core\\Ldap\\Ad::bitAnd": "1f90b8d7fe753a8d"
@@ -4782,7 +4782,7 @@
     "tools:config/auditing-a-tree": "95ddaac3736f3ed7"
   },
   "docs/examples/tools/config/capabilities/about.md": {
-    "tools:config/capabilities": "18c18ce8560f0f39"
+    "tools:config/capabilities": "77caeebe8fc8c09b"
   },
   "docs/examples/tools/config/extension-grants-what-a-component-may-reach/about.md": {
     "tools:config/extension-grants-what-a-component-may-reach": "6766bfedb46ee9ce"
@@ -4806,7 +4806,7 @@
     "tools:config/secrets-from-files": "b2004798e5593546"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "1bb2be2b3f4e08c2"
+    "tools:config/the-blocks-the-binary-accepts": "dbc6392b0a45a6a6"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -9990,7 +9990,7 @@
     "tools:config/auditing-a-tree": "a3b76a0e8602c9f5"
   },
   "help:tools:config/capabilities": {
-    "tools:config/capabilities": "c8e534715a0cc7e3"
+    "tools:config/capabilities": "6c10006d766618e2"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
     "tools:config/extension-grants-what-a-component-may-reach": "28edf5cbee8149b9"
@@ -10014,7 +10014,7 @@
     "tools:config/secrets-from-files": "8d9c51696d507d8b"
   },
   "help:tools:config/the-blocks-the-binary-accepts": {
-    "tools:config/the-blocks-the-binary-accepts": "bc22c9cba4deffd3"
+    "tools:config/the-blocks-the-binary-accepts": "30440d54701268b4"
   },
   "help:tools:config/the-file-and-where-it-is-read-from": {
     "tools:config/the-file-and-where-it-is-read-from": "4367a39699478f7b"

@@ -279,9 +279,9 @@ const CONNECT_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Ldap::open`'s reference card — `rule:core-api/reference-card`.
 const OPEN_DOC: MethodDoc = MethodDoc {
-    short: "Opens a directory at a URL the program gives. Needs the `ldap.open` capability for \
-            the URL's host. The host's address is also checked against the addresses no \
-            program may reach, such as private networks.",
+    short: "Opens an LDAP directory, such as Active Directory, at a URL the program gives. It \
+            needs the `ldap.open` capability for the URL's host. A host with a private address \
+            also needs a `net.internal` grant.",
     params: &[ParamDoc {
         name: "settings",
         desc: "The directory to open and the account to log in with.",
@@ -364,19 +364,21 @@ const OPEN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "`url` is not an `ldap://` or `ldaps://` URL, `ldap.open` does not grant its \
-                   host, or the host's address is one no program may reach.",
+                   host, or the host's address is in a private range that `net.internal` does not allow.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "A TLS setting relaxes the certificate check, and its `tls.*` capability does \
-                   not list the host. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
+            desc: "A TLS setting makes the certificate check less strict, and its grant does not \
+                   list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, \
+                   `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs \
+                   `tls.insecure`. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
                    `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
         },
         ErrorDoc {
             error: "Core\\Ldap\\LdapError",
-            desc: "The server did not respond, the connection is not encrypted and the host may \
-                   not use plain text, or the server did not accept the user and password. \
-                   `$kind` says why.",
+            desc: "The server did not respond, or the server did not accept the user and password. \
+                   It is also thrown for `tls: Core\\Ldap::Tls::None` when `ldap.cleartext` does \
+                   not list the host. The error's `kind` property says which case it is.",
         },
     ],
 };

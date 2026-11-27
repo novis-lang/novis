@@ -8446,7 +8446,7 @@
           ],
           "returnType": "Core\\Db\\Connection",
           "doc": {
-            "shortHtml": "Opens a connection to a server that the program names itself. Use it when a <code>[db.&lt;name&gt;]</code> block does not work. Examples are a customer whose database is stored as a row in another database, or an admin tool where a person types a host. It needs the <code>db.open</code> capability for that host. The address is fully checked against the blocked address ranges. This check is stricter than for <code>connect</code>.",
+            "shortHtml": "Opens a connection to a database server that the program names at run time. Use it when the server is not known before the program runs, so no <code>[db.&lt;name&gt;]</code> block can name it. Examples are a customer database whose address is a row in another database, or an admin tool where a person types a host. It needs the <code>db.open</code> capability for that host. A host with a private address also needs a <code>net.internal</code> grant.",
             "params": [
               {
                 "name": "settings",
@@ -8534,7 +8534,7 @@
                 "descHtml": "Whether this call may return the connection that an earlier call opened with the same settings. <code>false</code> opens a separate connection."
               }
             ],
-            "returnHtml": "A <code>Core\\Db\\Connection</code>. It is closed when the request ends. Two calls with the same value in every setting return the same object, unless <code>shared</code> is <code>false</code>.",
+            "returnHtml": "A <code>Core\\Db\\Connection</code>. It is closed when the request ends. Two calls with the same settings return the same object. With <code>shared: false</code>, each call returns a new one.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -8542,11 +8542,11 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "A TLS setting relaxes the certificate check, and its <code>tls.*</code> capability does not list the host. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
+                "descHtml": "A TLS setting makes the certificate check less strict, and its grant does not list the host. <code>tlsCa</code> needs <code>tls.anchors</code>, <code>tlsPin</code> needs <code>tls.pin</code>, <code>tlsVerifyHost: false</code> needs <code>tls.any_name</code> and <code>tlsVerify: false</code> needs <code>tls.insecure</code>. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
               },
               {
                 "error": "IOError",
-                "descHtml": "The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when this CPU core already uses its <code>max</code> connections with these settings and none became free in time."
+                "descHtml": "The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time."
               }
             ]
           },
@@ -20630,7 +20630,7 @@
           "options": [],
           "returnType": "Core\\Ldap\\Connection",
           "doc": {
-            "shortHtml": "Opens a directory at a URL the program gives. Needs the <code>ldap.open</code> capability for the URL's host. The host's address is also checked against the addresses no program may reach, such as private networks.",
+            "shortHtml": "Opens an LDAP directory, such as Active Directory, at a URL the program gives. It needs the <code>ldap.open</code> capability for the URL's host. A host with a private address also needs a <code>net.internal</code> grant.",
             "params": [
               {
                 "name": "settings",
@@ -20698,15 +20698,15 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>url</code> is not an <code>ldap://</code> or <code>ldaps://</code> URL, <code>ldap.open</code> does not grant its host, or the host's address is one no program may reach."
+                "descHtml": "<code>url</code> is not an <code>ldap://</code> or <code>ldaps://</code> URL, <code>ldap.open</code> does not grant its host, or the host's address is in a private range that <code>net.internal</code> does not allow."
               },
               {
                 "error": "LogicError",
-                "descHtml": "A TLS setting relaxes the certificate check, and its <code>tls.*</code> capability does not list the host. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
+                "descHtml": "A TLS setting makes the certificate check less strict, and its grant does not list the host. <code>tlsCa</code> needs <code>tls.anchors</code>, <code>tlsPin</code> needs <code>tls.pin</code>, <code>tlsVerifyHost: false</code> needs <code>tls.any_name</code> and <code>tlsVerify: false</code> needs <code>tls.insecure</code>. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
               },
               {
                 "error": "Core\\Ldap\\LdapError",
-                "descHtml": "The server did not respond, the connection is not encrypted and the host may not use plain text, or the server did not accept the user and password. <code>$kind</code> says why."
+                "descHtml": "The server did not respond, or the server did not accept the user and password. It is also thrown for <code>tls: Core\\Ldap::Tls::None</code> when <code>ldap.cleartext</code> does not list the host. The error's <code>kind</code> property says which case it is."
               }
             ]
           },
