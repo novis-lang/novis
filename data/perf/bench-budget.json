@@ -1,5 +1,5 @@
 {
-  "total": 331638879,
+  "total": 331663307,
   "benches": {
     "benches/members/core/Arr/all.nvs": 1542,
     "benches/members/core/Arr/any.nvs": 1542,
@@ -331,6 +331,12 @@
     "benches/members/core/Http-TlsInfo/version.nvs": 4102,
     "benches/members/core/Http/allowUrl.nvs": 1286,
     "benches/members/core/Http/methodName.nvs": 774,
+    "benches/members/core/IO-Entry/isDirectory.nvs": 5137,
+    "benches/members/core/IO-Entry/isFile.nvs": 5137,
+    "benches/members/core/IO-Entry/isLink.nvs": 5137,
+    "benches/members/core/IO-Entry/name.nvs": 1297,
+    "benches/members/core/IO-Entry/path.nvs": 1297,
+    "benches/members/core/IO-Entry/relativePath.nvs": 5137,
     "benches/members/core/IO-File/close.nvs": 1294,
     "benches/members/core/IO-File/flush.nvs": 1032,
     "benches/members/core/IO-File/lock.nvs": 1543,
@@ -620,6 +626,7 @@
     "benches/members/core/Path/fromWorkingDirectory.nvs": 774,
     "benches/members/core/Path/isAbsolute.nvs": 5126,
     "benches/members/core/Path/join.nvs": 774,
+    "benches/members/core/Path/matches.nvs": 1286,
     "benches/members/core/Path/normalize.nvs": 1542,
     "benches/members/core/Path/relativeTo.nvs": 2054,
     "benches/members/core/Path/split.nvs": 774,
