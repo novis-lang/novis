@@ -2,7 +2,7 @@
 
 `fs.read` and `fs.write` are for files. `script.spawn` starts a script, and `process.exec` starts a
 program. `net.connect`, `net.listen` and `net.local` are for the network. Others cover databases,
-mail and the shared cache.
+mail, the shared cache and a TLS certificate check that is less strict.
 
 With no `[capabilities]`, a command-line program may use any file, connect to public hosts and
 loopback, and run any program. A server program may read its application folder, except `nvs.toml` and names that start

@@ -334,7 +334,7 @@
   },
   "/guides/how-to-use/receiving-mail/": {
     "feature": "guides/how-to-use/receiving-mail.mdx",
-    "hash": "21a1e5e17a96cf33",
+    "hash": "f99d6d11fa8561b8",
     "questions": [
       "Read new emails from a mailbox over IMAP in my app",
       "Find out which of my sent emails bounced and why",
@@ -357,7 +357,7 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "86b5580a761111b7",
+    "hash": "7fc971c28ce26c7a",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
@@ -1649,7 +1649,7 @@
   },
   "/reference/config/cache/": {
     "feature": "directive:cache.shared",
-    "hash": "1bee4452026ff007",
+    "hash": "bcacacd34bfc4d9b",
     "questions": [
       "How do I connect the cache to a Redis server?",
       "Share cached data across every server in a deployment",
@@ -1661,14 +1661,14 @@
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "e8933c601e74eabe",
+    "hash": "b5b1cb973289908c",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
       "Let a script connect only to certain hosts",
       "Allow running another program or starting a subprocess",
       "Which permissions does a program have by default?",
-      "Allow my program to open an IMAP mailbox"
+      "Allow turning off the TLS certificate check for one host"
     ]
   },
   "/reference/config/debug/": {
@@ -1937,12 +1937,12 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "5b72013202afd398",
+    "hash": "3580a3c81812d368",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
       "Sign outgoing mail with DKIM in the configuration file",
-      "Turn on TLS and OAuth login for an SMTP server",
+      "Pin the public key of a database or mail server",
       "What does error E0601 mean in my configuration?",
       "Which keys does an IMAP mailbox section accept?"
     ]
@@ -1960,10 +1960,10 @@
   },
   "/reference/config/tls/": {
     "feature": "directive:tls.client",
-    "hash": "8a36cb18f31612a0",
+    "hash": "5768718d3e9124cf",
     "questions": [
       "Trust my company's own certificate authority for every outgoing connection",
-      "Connect to an internal LDAP or database server with a private certificate",
+      "Connect to an internal LDAP, mail or database server with a private certificate",
       "Require TLS 1.3 for all outgoing connections",
       "Decrypt my own HTTPS traffic in Wireshark",
       "Fix an unknown issuer error when connecting to a server"
@@ -4234,13 +4234,13 @@
   },
   "/reference/core/db/open/": {
     "feature": "Core\\Db::open",
-    "hash": "e68f95e12400f504",
+    "hash": "4dd11b43b1d554c8",
     "questions": [
       "How do I connect to a database with host and password?",
       "Open a SQLite database file",
       "Connect to a database chosen at runtime",
       "Database connection for each customer or tenant",
-      "Connect to PostgreSQL with my own settings",
+      "Connect to a database server with a self-signed certificate",
       "Do I need a permission to open a SQLite file?"
     ]
   },
@@ -7246,13 +7246,14 @@
   },
   "/reference/core/ldap/open/": {
     "feature": "Core\\Ldap::open",
-    "hash": "85a4061dab01c100",
+    "hash": "c3f3715969a91dcd",
     "questions": [
       "How do I connect to an LDAP server at a given URL?",
       "Connect to a directory that each customer sets up",
       "Open an encrypted LDAPS connection with a user and password",
       "Why can my program not connect to a private address?",
-      "Why does an empty password or a zero byte in it throw an error?"
+      "Why does an empty password or a zero byte in it throw an error?",
+      "Trust a private certificate for my LDAP server"
     ]
   },
   "/reference/core/ldap-ad/": {
@@ -18844,17 +18845,6 @@
       "Read the reason of a rolled back transaction"
     ]
   },
-  "/reference/types/db-tls/": {
-    "feature": "Core\\Db::Tls",
-    "hash": "aff06856b18fd147",
-    "questions": [
-      "Does my database connection check the server certificate?",
-      "How do I connect to a database with TLS?",
-      "Can I turn off certificate checks for a database connection?",
-      "Use my own certificate authority file for a database server",
-      "Why does a weaker TLS mode for the database throw an error?"
-    ]
-  },
   "/reference/types/deprecatederror/": {
     "feature": "Core\\DeprecatedError",
     "hash": "4fb563b50d79335e",
@@ -20462,7 +20452,7 @@
   },
   "/syntax/values/enums/": {
     "feature": "syntax/values/enums.mdx",
-    "hash": "d7e69bd18d9bd7fa",
+    "hash": "d267fa40fa2961ce",
     "questions": [
       "How do I declare an enum in Novis?",
       "Convert an enum case to its number and back",

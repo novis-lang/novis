@@ -607,7 +607,7 @@ fn a_limit_and_deadline_options_shape_is_the_only_spelling() {
 ///
 /// Both arms' own literals are asserted beside it, because a refusal written
 /// one condition too wide takes them with it: they are the two forms
-/// `tests/conformance/core/db-open-refuses-a-tls-mode-weaker-than-verify-full.nvst`
+/// `tests/conformance/core/db-settings-are-checked-against-the-one-arm-they-select.nvst`
 /// runs, and neither may cost a diagnostic here.
 #[test]
 fn a_host_on_a_sqlite_settings_object_is_a_compile_error() {

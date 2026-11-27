@@ -73,6 +73,21 @@ setting under it gives the warning `W1024`, and Novis ignores it.
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
 | `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. A key it does not list, or a block no loaded extension uses, stops the server from starting |
 
+Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block
+also takes these TLS keys. Each one changes how the server's certificate is checked:
+
+| Key | Does | Needs this grant for the host |
+|---|---|---|
+| `tls_ca_file` | trusts the certificates in this PEM file, in place of `[tls.client] roots`. `[cache.shared]` does not have it | none |
+| `tls_pin` | accepts a server whose public key has this `sha256//` hash. It is a string or a list | `tls.pin` |
+| `tls_verify_host = false` | checks the certificate chain, but not the host name | `tls.any_name` |
+| `tls_verify = false` | checks neither the chain nor the host name. The connection is still encrypted | `tls.insecure` |
+| `tls_min_version` | the lowest TLS version, `"1.2"` or `"1.3"`. It cannot be lower than `[tls.client] min_version` | none |
+
+A key whose host is not in its grant stops the server from starting, with `E0601`. The error names
+the key and the grant. With `tls_verify = false`, another machine on the network can pretend to be
+the server. It can then read what is sent, and with SQL Server also the password.
+
 Every accepted key is stored, reported by `nvs config dump`, and readable from a program with
 `Core\Config::get`.
 
@@ -249,6 +264,7 @@ This table is the complete list of capabilities:
 | `mail.send` | sending through a `[mail.<name>]` block | the block names |
 | `imap.connect` | opening an `[imap.<name>]` block with `Core\Imap::open` | the block names |
 | `cache.shared` | the store that `[cache.shared] url` names, used by `Core\Cache::shared()` and `Core\RateLimit::consume` | `true` or `false`: a deployment has one shared store |
+| `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict: a call's own certificates, a public key hash, no host name check, no check at all. See the TLS keys under the blocks above | the hosts |
 | `queue.purge` | removing a queue's rows with `Core\Queue::delete` and `purge` | the queue names |
 | `env` | reading environment variables with `Core\Env::get`, `secret` and `all`, and `Core\Config::secret` | `true` or `false`; write `env = true` under `[capabilities]` |
 

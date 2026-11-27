@@ -1713,19 +1713,6 @@
     },
     {
       "area": "types",
-      "slug": "db-tls",
-      "url": "/reference/types/db-tls/",
-      "title": "Core\\Db::Tls",
-      "group": "Enums",
-      "intro": {
-        "id": "Core\\Db::Tls",
-        "title": "Core\\Db::Tls",
-        "examples": "types/Db-Tls"
-      },
-      "keys": []
-    },
-    {
-      "area": "types",
       "slug": "db-column-type",
       "url": "/reference/types/db-column-type/",
       "title": "Core\\Db\\Column::Type",

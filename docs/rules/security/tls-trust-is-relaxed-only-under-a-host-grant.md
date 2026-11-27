@@ -37,8 +37,9 @@ does hold that key; what is skipped is only the question of whose key it is. The
 a client still cannot hand in a session — it hands in a policy value the module builds one from, through
 the one door every client uses. **That policy is part of every client pool's key**: the HTTP pool
 (`rule:http-server/an-outbound-connection-is-pooled-per-core-and-stays-pinned`), the database pool, and
-the LDAP, mail, IMAP and Redis pools. A connection opened under `tls_verify = false` never serves one
-that verifies.
+the LDAP, mail and Redis pools. A connection opened under `tls_verify = false` never serves one that
+verifies. IMAP pools no session, so it has no key to split: each `[imap.<name>]` open is a new session
+under its block's own policy.
 
 A relaxation is always an encrypted session. Plaintext stays where each client's own rule puts it:
 `rule:core-classes/db-safe-connection-defaults` refuses it for a database off loopback, LDAP keeps its

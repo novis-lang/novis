@@ -55725,7 +55725,7 @@ Keywords: connect, open, inList, quoteIdentifier
 | Member | Signature |
 |---|---|
 | [`Core\Db::connect`](#core-core-db-connect) | `connect(string $name, { shared?: bool, timeout?: Core\Time\Duration }): Core\Db\Connection` |
-| [`Core\Db::open`](#core-core-db-open) | `open({ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tls?: Core\Db::Tls, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection` |
+| [`Core\Db::open`](#core-core-db-open) | `open({ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection` |
 | [`Core\Db::inList`](#core-core-db-inlist) | `inList(array<mixed> $values): Core\Db\InList` |
 | [`Core\Db::quoteIdentifier`](#core-core-db-quoteidentifier) | `quoteIdentifier(string $name): string` |
 
@@ -55752,19 +55752,19 @@ Opens the database connection that a `[db.<name>]` block of `nvs.toml` describes
 #### `Core\Db::open`
 
 ```nvs skip
-Core\Db::open({ driver: Core\Db\Driver::MySql|Core\Db\Driver::MariaDb|Core\Db\Driver::Postgres|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tls?: Core\Db::Tls, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection
+Core\Db::open({ driver: Core\Db\Driver::MySql|Core\Db\Driver::MariaDb|Core\Db\Driver::Postgres|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection
 ```
 
 Opens a connection to a server that the program names itself. Use it when a `[db.<name>]` block does not work. Examples are a customer whose database is stored as a row in another database, or an admin tool where a person types a host. It needs the `db.open` capability for that host. The address is fully checked against the blocked address ranges. This check is stricter than for `connect`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$settings` | `{ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tls?: Core\Db::Tls, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration }` | All settings of the connection. The object has one of two shapes, and `driver` selects the shape. Four of the five databases need a host, and SQLite needs a file path. Keys: `driver` (Driver) Which database this is. It selects which of the two shapes the rest of the object must have.; `host` (string) The server to connect to. Its certificate is checked against this name. It cannot be `tainted`, and no check can remove that, because no check on a string proves that a host is safe for a password.; `port` (uint) The port to connect to. Without it, the driver's default is used: 5432 for PostgreSQL, and 3306 for MySQL and MariaDB.; `database` (tainted string) The database or schema to use. It may be `tainted`, because it is sent as a separate value and never read as SQL.; `user` (tainted string) The role to log in as. It may be `tainted` for the same reason.; `password` (secret tainted string) The role's password. It is `secret`, so it cannot reach a log line, a message or a trace.; `tls` (Tls) How much of the certificate is checked. Only `VerifyFull` works, and it is the default. The three weaker modes throw an error.; `timeZone` (Core\Time\Zone) The time zone for reading a column that has no time zone. The server is also told to use it. The default is UTC.; `timeout` (Core\Time\Duration) How long opening the connection may take, including the DNS lookup and TLS.; `statementCache` (uint) How many prepared statements this connection may keep on the server. `0` turns the cache off.; `path` (string) The SQLite file, used in place of a host. It cannot be `tainted`, and it also needs the `fs.read` and `fs.write` capabilities. |
+| `$settings` | `{ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration }` | All settings of the connection. The object has one of two shapes, and `driver` selects the shape. Four of the five databases need a host, and SQLite needs a file path. Keys: `driver` (Driver) Which database this is. It selects which of the two shapes the rest of the object must have.; `host` (string) The server to connect to. Its certificate is checked against this name. It cannot be `tainted`, and no check can remove that, because no check on a string proves that a host is safe for a password.; `port` (uint) The port to connect to. Without it, the driver's default is used: 5432 for PostgreSQL, and 3306 for MySQL and MariaDB.; `database` (tainted string) The database or schema to use. It may be `tainted`, because it is sent as a separate value and never read as SQL.; `user` (tainted string) The role to log in as. It may be `tainted` for the same reason.; `password` (secret tainted string) The role's password. It is `secret`, so it cannot reach a log line, a message or a trace.; `tlsCa` (string) PEM certificates to trust for this connection, in place of `[tls.client] roots`. It needs the `tls.anchors` capability for the host.; `tlsPin` (string\|array<string>) One or more `sha256//` hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the `tls.pin` capability for the host.; `tlsVerifyHost` (bool) `false` checks the certificate chain, but not the host name in the certificate. It needs the `tls.any_name` capability for the host. The default is `true`.; `tlsVerify` (bool) `false` checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read every query and row. With SQL Server, it can also read the password. Use a real certificate and `tlsCa` where you can. It needs the `tls.insecure` capability for the host. The default is `true`.; `tlsMinVersion` (string) The lowest TLS version to accept: `"1.2"` or `"1.3"`. It can only raise `[tls.client] min_version`, so it needs no capability.; `timeZone` (Core\Time\Zone) The time zone for reading a column that has no time zone. The server is also told to use it. The default is UTC.; `timeout` (Core\Time\Duration) How long opening the connection may take, including the DNS lookup and TLS.; `statementCache` (uint) How many prepared statements this connection may keep on the server. `0` turns the cache off.; `path` (string) The SQLite file, used in place of a host. It cannot be `tainted`, and it also needs the `fs.read` and `fs.write` capabilities. |
 | `{ shared: … }` | `bool` (default `true`) | Whether this call may return the connection that an earlier call opened with the same settings. `false` opens a separate connection. |
 
 **Returns** `Core\Db\Connection` — A `Core\Db\Connection`. It is closed when the request ends. Two calls with the same value in every setting return the same object, unless `shared` is `false`.
 
-**Throws** `RuntimeError` — `db.open` does not grant the host, or the host's address is in a private range that `net.internal` does not allow. It is also thrown when this build cannot open a connection with these settings, or when `tls` names a mode weaker than `VerifyFull`.; `IOError` — The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when this CPU core already uses its `max` connections with these settings and none became free in time.
+**Throws** `RuntimeError` — `db.open` does not grant the host, or the host's address is in a private range that `net.internal` does not allow. It is also thrown when this build cannot open a connection with these settings.; `LogicError` — A TLS setting relaxes the certificate check, and its `tls.*` capability does not list the host. It is also thrown when `tlsMinVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `IOError` — The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when this CPU core already uses its `max` connections with these settings and none became free in time.
 
 <a id="core-core-db-inlist"></a>
 #### `Core\Db::inList`
@@ -56908,7 +56908,7 @@ Keywords: connect, open
 | Member | Signature |
 |---|---|
 | [`Core\Ldap::connect`](#core-core-ldap-connect) | `connect(string $name): Core\Ldap\Connection` |
-| [`Core\Ldap::open`](#core-core-ldap-open) | `open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string } $settings): Core\Ldap\Connection` |
+| [`Core\Ldap::open`](#core-core-ldap-open) | `open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string } $settings): Core\Ldap\Connection` |
 
 <a id="core-core-ldap-connect"></a>
 #### `Core\Ldap::connect`
@@ -56931,18 +56931,18 @@ Opens the directory named by an `[ldap.<name>]` block in `nvs.toml`. A second ca
 #### `Core\Ldap::open`
 
 ```nvs skip
-Core\Ldap::open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn|string } $settings): Core\Ldap\Connection
+Core\Ldap::open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn|string } $settings): Core\Ldap\Connection
 ```
 
 Opens a directory at a URL the program gives. Needs the `ldap.open` capability for the URL's host. The host's address is also checked against the addresses no program may reach, such as private networks.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$settings` | `{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string }` | The directory to open and the account to log in with. Keys: `url` (string) One `ldaps://` or `ldap://` URL. It cannot be `tainted`, because the password is sent to this host.; `user` (tainted string) The account to log in as, as a DN, `user@example.test` or `EXAMPLE\user`. Left out, the connection does not log in.; `password` (secret tainted string) The account's password. An empty password throws before anything is sent. A password with a zero byte (`\x00`) throws before it is sent.; `tls` (Tls) `Tls::Required`, the default, encrypts the connection. `Tls::None` sends everything as plain text, and needs the host in `[capabilities.ldap] cleartext`.; `timeout` (Duration) How long one operation may take. Left out, it is 30 seconds.; `base` (Dn\|string) The DN a search starts from when it does not give its own `base`. Text cannot be `tainted`. |
+| `$settings` | `{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string }` | The directory to open and the account to log in with. Keys: `url` (string) One `ldaps://` or `ldap://` URL. It cannot be `tainted`, because the password is sent to this host.; `user` (tainted string) The account to log in as, as a DN, `user@example.test` or `EXAMPLE\user`. Left out, the connection does not log in.; `password` (secret tainted string) The account's password. An empty password throws before anything is sent. A password with a zero byte (`\x00`) throws before it is sent.; `tls` (Tls) `Tls::Required`, the default, encrypts the connection. `Tls::None` sends everything as plain text, and needs the host in `[capabilities.ldap] cleartext`.; `tlsCa` (string) PEM certificates to trust for this connection, in place of `[tls.client] roots`. It needs the `tls.anchors` capability for the host.; `tlsPin` (string\|array<string>) One or more `sha256//` hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the `tls.pin` capability for the host.; `tlsVerifyHost` (bool) `false` checks the certificate chain, but not the host name in the certificate. It needs the `tls.any_name` capability for the host. The default is `true`.; `tlsVerify` (bool) `false` checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read the password. Use a real certificate and `tlsCa` where you can. It needs the `tls.insecure` capability for the host. The default is `true`.; `tlsMinVersion` (string) The lowest TLS version to accept: `"1.2"` or `"1.3"`. It can only raise `[tls.client] min_version`, so it needs no capability.; `timeout` (Duration) How long one operation may take. Left out, it is 30 seconds.; `base` (Dn\|string) The DN a search starts from when it does not give its own `base`. Text cannot be `tainted`. |
 
 **Returns** `Core\Ldap\Connection` — A `Core\Ldap\Connection`. It is closed when the request ends.
 
-**Throws** `RuntimeError` — `url` is not an `ldap://` or `ldaps://` URL, `ldap.open` does not grant its host, or the host's address is one no program may reach.; `Core\Ldap\LdapError` — The server did not respond, the connection is not encrypted and the host may not use plain text, or the server did not accept the user and password. `$kind` says why.
+**Throws** `RuntimeError` — `url` is not an `ldap://` or `ldaps://` URL, `ldap.open` does not grant its host, or the host's address is one no program may reach.; `LogicError` — A TLS setting relaxes the certificate check, and its `tls.*` capability does not list the host. It is also thrown when `tlsMinVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `Core\Ldap\LdapError` — The server did not respond, the connection is not encrypted and the host may not use plain text, or the server did not accept the user and password. `$kind` says why.
 
 <a id="core-core-ldap-connection"></a>
 ### `Core\Ldap\Connection`
@@ -63033,18 +63033,6 @@ Which database a connection uses. It is the first field of the settings object t
 | `Core\Db\Driver::Sqlite` | SQLite. It uses a file named by `path`, and no host. |
 | `Core\Db\Driver::SqlServer` | Microsoft SQL Server, over TDS. |
 
-<a id="enum-core-db-tls"></a>
-#### `Core\Db::Tls`
-
-How much a TCP connection checks the server's identity before it sends credentials. Every connection uses `VerifyFull`, and it is the default when the settings name no mode. The three weaker modes throw an error. A connection that checks less than it promises is a security hole.
-
-| Case | Meaning |
-|---|---|
-| `Core\Db::Tls::Disabled` | No TLS at all. Not allowed: it throws an error. |
-| `Core\Db::Tls::Required` | TLS, but the certificate is not checked. Not allowed: it throws an error. |
-| `Core\Db::Tls::VerifyCa` | The certificate must chain to a trusted root certificate, but its name is not checked. Not allowed: it throws an error. |
-| `Core\Db::Tls::VerifyFull` | The certificate must chain to a trusted root certificate and must be issued for the host in the settings. This is the default, and the only mode a connection uses. |
-
 <a id="enum-core-db-isolation"></a>
 #### `Core\Db\Isolation`
 
@@ -65692,6 +65680,21 @@ setting under it gives the warning `W1024`, and Novis ignores it.
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
 | `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. A key it does not list, or a block no loaded extension uses, stops the server from starting |
 
+Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block
+also takes these TLS keys. Each one changes how the server's certificate is checked:
+
+| Key | Does | Needs this grant for the host |
+|---|---|---|
+| `tls_ca_file` | trusts the certificates in this PEM file, in place of `[tls.client] roots`. `[cache.shared]` does not have it | none |
+| `tls_pin` | accepts a server whose public key has this `sha256//` hash. It is a string or a list | `tls.pin` |
+| `tls_verify_host = false` | checks the certificate chain, but not the host name | `tls.any_name` |
+| `tls_verify = false` | checks neither the chain nor the host name. The connection is still encrypted | `tls.insecure` |
+| `tls_min_version` | the lowest TLS version, `"1.2"` or `"1.3"`. It cannot be lower than `[tls.client] min_version` | none |
+
+A key whose host is not in its grant stops the server from starting, with `E0601`. The error names
+the key and the grant. With `tls_verify = false`, another machine on the network can pretend to be
+the server. It can then read what is sent, and with SQL Server also the password.
+
 Every accepted key is stored, reported by `nvs config dump`, and readable from a program with
 `Core\Config::get`.
 
@@ -65867,6 +65870,7 @@ This table is the complete list of capabilities:
 | `mail.send` | sending through a `[mail.<name>]` block | the block names |
 | `imap.connect` | opening an `[imap.<name>]` block with `Core\Imap::open` | the block names |
 | `cache.shared` | the store that `[cache.shared] url` names, used by `Core\Cache::shared()` and `Core\RateLimit::consume` | `true` or `false`: a deployment has one shared store |
+| `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict: a call's own certificates, a public key hash, no host name check, no check at all. See the TLS keys under the blocks above | the hosts |
 | `queue.purge` | removing a queue's rows with `Core\Queue::delete` and `purge` | the queue names |
 | `env` | reading environment variables with `Core\Env::get`, `secret` and `all`, and `Core\Config::secret` | `true` or `false`; write `env = true` under `[capabilities]` |
 

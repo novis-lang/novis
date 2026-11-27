@@ -335,8 +335,10 @@ const OPEN_DOC: MethodDoc = MethodDoc {
                 key: "tlsVerify",
                 ty: "bool",
                 desc: "`false` checks neither the certificate chain nor the host name. The \
-                       connection is still encrypted. It needs the `tls.insecure` capability \
-                       for the host. The default is `true`.",
+                       connection is still encrypted. Another machine on the network can still \
+                       pretend to be the server and read the password. Use a real certificate \
+                       and `tlsCa` where you can. It needs the `tls.insecure` capability for the \
+                       host. The default is `true`.",
             },
             ShapeKeyDoc {
                 key: "tlsMinVersion",

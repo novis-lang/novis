@@ -1053,12 +1053,10 @@
 #fill_wait = "5s"                     # default
 
 [cache.shared]
-# Where the coherent tier lives: `redis://host[:port]`, `rediss://host[:port]` for the same store
-# reached through this process's one outbound TLS client, or `unix:/path/to.sock` for a store on
-# this machine. Absent, there is no shared tier and `Core\Cache::shared()` throws saying so, rather
-# than answering a store that would behave like the local one. TLS is the scheme and never a key
-# here, because it says which transport this is rather than carrying a value over one; a private CA
-# goes in `[tls.client] roots`, which every outbound TLS connection trusts.
+# The address of the shared store: `redis://host[:port]`, `rediss://host[:port]` for the same store
+# over TLS, or `unix:/path/to.sock` for a store on this machine. Without it, there is no shared
+# store, and `Core\Cache::shared()` throws an error that says so. The scheme `rediss://` turns TLS
+# on. This block has no `tls_ca_file`: a private certificate authority goes in `[tls.client] roots`.
 #url = "redis://127.0.0.1:6379"       # example
 # The next three keys relax the certificate check of a `rediss://` store, as in `[db.<name>]`.
 # Each one needs a `[capabilities.tls]` grant that names the host in `url`.

@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "kind": "removed",
+      "features": [
+        "Core\\Db::Tls"
+      ],
+      "text": "`Core\\Db::Tls` and the `tls` setting of `Core\\Db::open` are removed. A connection to a database server is always encrypted, and its certificate is checked.",
+      "instead": "Leave out `tls`. To change the certificate check, use `tlsCa`, `tlsPin`, `tlsVerifyHost: false` or `tlsVerify: false`, and grant the host in `[capabilities.tls]`."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Db::open"
+      ],
+      "text": "`Core\\Db::open` takes the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. Each setting that makes the check less strict needs the host in its `[capabilities.tls]` grant, or it throws a `LogicError`. A `[db.<name>]` block takes the same keys as `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version`."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Ldap::open"
+      ],
+      "text": "`Core\\Ldap::open` takes the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. Each setting that makes the check less strict needs the host in its `[capabilities.tls]` grant, or it throws a `LogicError`. The `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` blocks take the same keys in snake case, such as `tls_verify`."
+    },
+    {
       "kind": "new",
       "features": [
         "Core\\Path::matches"

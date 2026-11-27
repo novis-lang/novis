@@ -7,6 +7,10 @@ contains it. A container often passes a password in that way. `database` is the 
 that the values use. `timeout` limits the connect and each command, so a store that stops responding
 cannot block a request.
 
+A `rediss://` address uses TLS, and the store's certificate is checked. `tls_pin`, `tls_verify_host`
+and `tls_verify` make that check less strict. Each one needs the host in its `[capabilities.tls]`
+grant.
+
 A program also needs the capability `cache.shared` before it can use the store.
 
 **Good to know:** you can change this block while the server runs. The next request uses the new store,

@@ -7,6 +7,6 @@
     "types/bytes"
   ],
   "guardedBy": [
-    "tests/conformance/core/db-open-refuses-a-tls-mode-weaker-than-verify-full.nvst"
+    "tests/conformance/core/db-open-tls-options-need-their-host-grant.nvst"
   ]
 }

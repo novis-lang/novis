@@ -6,7 +6,7 @@
     "directive:cache.memory": "4b5066072aec5bce"
   },
   "docs/examples/config/cache-shared/about.md": {
-    "directive:cache.shared": "7e8634f91603de78"
+    "directive:cache.shared": "f7560072475cb870"
   },
   "docs/examples/config/capabilities/about.md": {
     "directive:capabilities": "6fa0e81fed79e5f8"
@@ -741,7 +741,7 @@
     "Core\\Db::inList": "612153d701c6d671"
   },
   "docs/examples/core/Db/open/about.md": {
-    "Core\\Db::open": "e21bdda16250871b"
+    "Core\\Db::open": "b31894b09f4f5b7c"
   },
   "docs/examples/core/Db/quoteIdentifier/about.md": {
     "Core\\Db::quoteIdentifier": "b515d34df0a32330"
@@ -1431,7 +1431,7 @@
     "Core\\Ldap::connect": "317c04af7831ab57"
   },
   "docs/examples/core/Ldap/open/about.md": {
-    "Core\\Ldap::open": "6dd9e7bc0c024bdb"
+    "Core\\Ldap::open": "55e26653d4b76664"
   },
   "docs/examples/core/Ldap-Ad/bitAnd/about.md": {
     "Core\\Ldap\\Ad::bitAnd": "1f90b8d7fe753a8d"
@@ -1740,7 +1740,7 @@
     "Core\\Mail::preview": "baa376a07b25dc36"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "5578867d4e35142d"
+    "Core\\Mail::send": "7aa576503c7de60a"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -4782,7 +4782,7 @@
     "tools:config/auditing-a-tree": "95ddaac3736f3ed7"
   },
   "docs/examples/tools/config/capabilities/about.md": {
-    "tools:config/capabilities": "d5292ad5b8887756"
+    "tools:config/capabilities": "18c18ce8560f0f39"
   },
   "docs/examples/tools/config/extension-grants-what-a-component-may-reach/about.md": {
     "tools:config/extension-grants-what-a-component-may-reach": "6766bfedb46ee9ce"
@@ -4806,7 +4806,7 @@
     "tools:config/secrets-from-files": "b2004798e5593546"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "1201e7999294d303"
+    "tools:config/the-blocks-the-binary-accepts": "1bb2be2b3f4e08c2"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -5292,7 +5292,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "95aa8cf9c941c9e2",
-    "Core\\Mail::send": "53aedb225427d211",
+    "Core\\Mail::send": "44ff60d78893907b",
     "Core\\Mail\\Address::of": "81ba636cbe9ada69",
     "Core\\Mail\\Attachment::fromBytes": "2dd19be1a24d3613",
     "Core\\Mail\\Attachment::fromFile": "c39ff3973c744fb3",
@@ -5901,7 +5901,7 @@
     "Core\\Db::inList": "fc77a113b06aa80e"
   },
   "help:Core\\Db::open": {
-    "Core\\Db::open": "d19000f1d763e751"
+    "Core\\Db::open": "4c0e7ba70cea3cbb"
   },
   "help:Core\\Db::quoteIdentifier": {
     "Core\\Db::quoteIdentifier": "f490588873a9bbb4"
@@ -6636,7 +6636,7 @@
     "Core\\Ldap::connect": "ea6a935c758c8155"
   },
   "help:Core\\Ldap::open": {
-    "Core\\Ldap::open": "148111380898f720"
+    "Core\\Ldap::open": "ab8b035a08cfa914"
   },
   "help:Core\\Ldap::Tls": {
     "Core\\Ldap::Tls": "40946eac81b07075"
@@ -6963,7 +6963,7 @@
     "Core\\Mail::preview": "e73ada0d956f5d7e"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "6cbb26d8907f0e6a"
+    "Core\\Mail::send": "25ced11f14122219"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
@@ -9084,7 +9084,7 @@
     "directive:cache.memory": "48580e22a72af834"
   },
   "help:directive:cache.shared": {
-    "directive:cache.shared": "7c09dbfd794f52f9"
+    "directive:cache.shared": "833353a5422d475e"
   },
   "help:directive:capabilities": {
     "directive:capabilities": "35edd9dd3d845d4e"
@@ -9276,7 +9276,7 @@
     "directive:session": "a93870ba58b10a83"
   },
   "help:directive:tls.client": {
-    "directive:tls.client": "16d980c45a0adc06"
+    "directive:tls.client": "c00d3d0e176667ed"
   },
   "help:directive:trace": {
     "directive:trace": "1bd50c8fe75f7424"
@@ -9990,7 +9990,7 @@
     "tools:config/auditing-a-tree": "a3b76a0e8602c9f5"
   },
   "help:tools:config/capabilities": {
-    "tools:config/capabilities": "ca93e57b5e5ffdf8"
+    "tools:config/capabilities": "5ad1512b1a06c041"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
     "tools:config/extension-grants-what-a-component-may-reach": "28edf5cbee8149b9"

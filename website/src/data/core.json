@@ -8356,17 +8356,7 @@
       "id": "Db",
       "name": "Core\\Db",
       "summary": "Opens a connection to a database. The name of a connection in the server's configuration is enough, or the program can give the settings itself.",
-      "enums": [
-        {
-          "name": "Tls",
-          "cases": [],
-          "raw": "Tls",
-          "doc": {
-            "shortHtml": "How much a TCP connection checks the server's identity before it sends credentials. Every connection uses <code>VerifyFull</code>, and it is the default when the settings name no mode. The three weaker modes throw an error. A connection that checks less than it promises is a security hole.",
-            "cases": []
-          }
-        }
-      ],
+      "enums": [],
       "types": [],
       "constants": [],
       "properties": [],
@@ -8437,12 +8427,12 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "open({ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tls?: Core\\Db::Tls, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration } $settings, { shared?: bool }): Core\\Db\\Connection",
+          "signature": "open({ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration } $settings, { shared?: bool }): Core\\Db\\Connection",
           "params": [
             {
               "kind": "param",
               "name": "settings",
-              "type": "{ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tls?: Core\\Db::Tls, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration }",
+              "type": "{ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration }",
               "default": null,
               "optional": false,
               "variadic": false
@@ -8493,9 +8483,29 @@
                     "descHtml": "The role's password. It is <code>secret</code>, so it cannot reach a log line, a message or a trace."
                   },
                   {
-                    "key": "tls",
-                    "type": "Tls",
-                    "descHtml": "How much of the certificate is checked. Only <code>VerifyFull</code> works, and it is the default. The three weaker modes throw an error."
+                    "key": "tlsCa",
+                    "type": "string",
+                    "descHtml": "PEM certificates to trust for this connection, in place of <code>[tls.client] roots</code>. It needs the <code>tls.anchors</code> capability for the host."
+                  },
+                  {
+                    "key": "tlsPin",
+                    "type": "string|array<string>",
+                    "descHtml": "One or more <code>sha256//</code> hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the <code>tls.pin</code> capability for the host."
+                  },
+                  {
+                    "key": "tlsVerifyHost",
+                    "type": "bool",
+                    "descHtml": "<code>false</code> checks the certificate chain, but not the host name in the certificate. It needs the <code>tls.any_name</code> capability for the host. The default is <code>true</code>."
+                  },
+                  {
+                    "key": "tlsVerify",
+                    "type": "bool",
+                    "descHtml": "<code>false</code> checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read every query and row. With SQL Server, it can also read the password. Use a real certificate and <code>tlsCa</code> where you can. It needs the <code>tls.insecure</code> capability for the host. The default is <code>true</code>."
+                  },
+                  {
+                    "key": "tlsMinVersion",
+                    "type": "string",
+                    "descHtml": "The lowest TLS version to accept: <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It can only raise <code>[tls.client] min_version</code>, so it needs no capability."
                   },
                   {
                     "key": "timeZone",
@@ -8528,7 +8538,11 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>db.open</code> does not grant the host, or the host's address is in a private range that <code>net.internal</code> does not allow. It is also thrown when this build cannot open a connection with these settings, or when <code>tls</code> names a mode weaker than <code>VerifyFull</code>."
+                "descHtml": "<code>db.open</code> does not grant the host, or the host's address is in a private range that <code>net.internal</code> does not allow. It is also thrown when this build cannot open a connection with these settings."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "A TLS setting relaxes the certificate check, and its <code>tls.*</code> capability does not list the host. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
               },
               {
                 "error": "IOError",
@@ -20602,12 +20616,12 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string } $settings): Core\\Ldap\\Connection",
+          "signature": "open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string } $settings): Core\\Ldap\\Connection",
           "params": [
             {
               "kind": "param",
               "name": "settings",
-              "type": "{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string }",
+              "type": "{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string }",
               "default": null,
               "optional": false,
               "variadic": false
@@ -20643,6 +20657,31 @@
                     "descHtml": "<code>Tls::Required</code>, the default, encrypts the connection. <code>Tls::None</code> sends everything as plain text, and needs the host in <code>[capabilities.ldap] cleartext</code>."
                   },
                   {
+                    "key": "tlsCa",
+                    "type": "string",
+                    "descHtml": "PEM certificates to trust for this connection, in place of <code>[tls.client] roots</code>. It needs the <code>tls.anchors</code> capability for the host."
+                  },
+                  {
+                    "key": "tlsPin",
+                    "type": "string|array<string>",
+                    "descHtml": "One or more <code>sha256//</code> hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the <code>tls.pin</code> capability for the host."
+                  },
+                  {
+                    "key": "tlsVerifyHost",
+                    "type": "bool",
+                    "descHtml": "<code>false</code> checks the certificate chain, but not the host name in the certificate. It needs the <code>tls.any_name</code> capability for the host. The default is <code>true</code>."
+                  },
+                  {
+                    "key": "tlsVerify",
+                    "type": "bool",
+                    "descHtml": "<code>false</code> checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read the password. Use a real certificate and <code>tlsCa</code> where you can. It needs the <code>tls.insecure</code> capability for the host. The default is <code>true</code>."
+                  },
+                  {
+                    "key": "tlsMinVersion",
+                    "type": "string",
+                    "descHtml": "The lowest TLS version to accept: <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It can only raise <code>[tls.client] min_version</code>, so it needs no capability."
+                  },
+                  {
                     "key": "timeout",
                     "type": "Duration",
                     "descHtml": "How long one operation may take. Left out, it is 30 seconds."
@@ -20660,6 +20699,10 @@
               {
                 "error": "RuntimeError",
                 "descHtml": "<code>url</code> is not an <code>ldap://</code> or <code>ldaps://</code> URL, <code>ldap.open</code> does not grant its host, or the host's address is one no program may reach."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "A TLS setting relaxes the certificate check, and its <code>tls.*</code> capability does not list the host. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
               },
               {
                 "error": "Core\\Ldap\\LdapError",
