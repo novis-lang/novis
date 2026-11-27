@@ -6410,13 +6410,14 @@
   },
   "/reference/core/io/copy/": {
     "feature": "Core\\IO::copy",
-    "hash": "46cc8436d94463f7",
+    "hash": "7b71bd7cd46d01a9",
     "questions": [
       "How do I copy a file?",
       "Make a duplicate of a file with a new name",
       "Copy a file and replace the destination if it exists",
       "Why does copying a file onto itself throw an error?",
-      "Back up a file before changing it"
+      "Back up a file before changing it",
+      "Why can my server not copy a file into its app folder?"
     ]
   },
   "/reference/core/io/createtemporarydirectory/": {
@@ -6442,22 +6443,24 @@
   },
   "/reference/core/io/isdirectory/": {
     "feature": "Core\\IO::isDirectory",
-    "hash": "495fef4e7a433340",
+    "hash": "550df9d84c43b8ba",
     "questions": [
       "How do I check if a path is a folder?",
       "Is this path a directory or a file?",
       "Check that a directory exists before listing it",
-      "Does a symbolic link to a folder count as a directory?"
+      "Does a symbolic link to a folder count as a directory?",
+      "Does checking a missing folder throw an error?"
     ]
   },
   "/reference/core/io/isfile/": {
     "feature": "Core\\IO::isFile",
-    "hash": "a7b85071225d71f7",
+    "hash": "ab951f079a7eb6c7",
     "questions": [
       "How do I check if a path is a regular file?",
       "Make sure a path is a file and not a folder",
       "Check that a file exists and is not a directory",
-      "Test whether something at a path is a normal file"
+      "Test whether something at a path is a normal file",
+      "Is a folder named report.pdf a file?"
     ]
   },
   "/reference/core/io/isreadable/": {
@@ -6482,25 +6485,25 @@
   },
   "/reference/core/io/lines/": {
     "feature": "Core\\IO::lines",
-    "hash": "6067b947d5bdc5a9",
+    "hash": "4f1b417021a9e57e",
     "questions": [
       "How do I read a file line by line?",
       "Loop over each line of a text file",
       "Read lines without the line break characters",
-      "Read a text file with Windows or Linux line endings",
-      "Get all lines of a file with foreach",
+      "Read a log file bigger than memory line by line",
+      "Continue reading lines after a break in the loop",
       "Why does reading lines fail for a file that is not UTF-8?"
     ]
   },
   "/reference/core/io/list/": {
     "feature": "Core\\IO::list",
-    "hash": "c38e48913e44319c",
+    "hash": "77561b60958bfe78",
     "questions": [
       "How do I list the files in a folder?",
       "Get the names of everything in a directory",
       "Show the contents of one folder",
-      "List directory entries in alphabetical order",
-      "Read folder contents without the dot entries",
+      "In which order does listing a folder return names?",
+      "Why is .env missing when my server lists a folder?",
       "Can my web server list folders outside its app folder?"
     ]
   },
@@ -6516,12 +6519,13 @@
   },
   "/reference/core/io/metadata/": {
     "feature": "Core\\IO::metadata",
-    "hash": "35c3ca55eb9c7cbd",
+    "hash": "202fb44dca4eb652",
     "questions": [
       "Get file size, change time and type in one call",
       "How do I read the metadata of a file?",
       "Get information about a file or folder",
-      "Check several file details with only one system call"
+      "Check several file details with only one system call",
+      "What happens when I get file details for a missing path?"
     ]
   },
   "/reference/core/io/modifiedat/": {
@@ -6593,12 +6597,13 @@
   },
   "/reference/core/io/remove/": {
     "feature": "Core\\IO::remove",
-    "hash": "1a62c5417298d732",
+    "hash": "b26e14ed4d94d090",
     "questions": [
       "How do I delete a file?",
       "Remove one file from the disk",
       "What happens when I delete a file that does not exist?",
-      "Delete a file and know it was really removed"
+      "Delete a file and know it was really removed",
+      "Why can my server not delete a file?"
     ]
   },
   "/reference/core/io/removedirectory/": {
@@ -6645,13 +6650,14 @@
   },
   "/reference/core/io/walk/": {
     "feature": "Core\\IO::walk",
-    "hash": "a8c50c1a97978b2e",
+    "hash": "ef6e0a5a0a8c5c3f",
     "questions": [
       "How do I list all files in a folder and its subfolders?",
       "Go through a directory tree recursively",
-      "Find every file under a folder",
-      "Loop over all nested files and folders",
-      "Search a project folder for files"
+      "Leave out node_modules and .git when walking a folder",
+      "Walk a large folder tree without loading it all into memory",
+      "Does walking a folder follow symbolic links?",
+      "In which order are files given when walking a tree?"
     ]
   },
   "/reference/core/io/within/": {
@@ -6687,6 +6693,76 @@
       "Limit the maximum size of a file being written",
       "Avoid half-written files when a write fails",
       "Which folders may a server program stream a file into?"
+    ]
+  },
+  "/reference/core/io-entry/": {
+    "feature": "Core\\IO\\Entry",
+    "hash": "ac85e9fd6b44c48a",
+    "questions": [
+      "What do I get for each file when walking a folder?",
+      "Find the name, path and type of each file in a tree",
+      "How do I get the size of a file found by a folder walk?",
+      "Methods of a file or folder found while walking a directory"
+    ]
+  },
+  "/reference/core/io-entry/isdirectory/": {
+    "feature": "Core\\IO\\Entry::isDirectory",
+    "hash": "c97e9b6ad2615dbb",
+    "questions": [
+      "How do I list only the subfolders of a folder tree?",
+      "Print a folder tree with a slash after each folder",
+      "Are empty folders included when walking a directory?",
+      "Is a symbolic link to a folder counted as a folder in a walk?"
+    ]
+  },
+  "/reference/core/io-entry/isfile/": {
+    "feature": "Core\\IO\\Entry::isFile",
+    "hash": "7e17783e0d159270",
+    "questions": [
+      "Only process regular files when walking a folder",
+      "Count the files in a directory tree",
+      "How do I tell files from folders in a tree walk?",
+      "Does a walk entry still say file after the file is replaced?"
+    ]
+  },
+  "/reference/core/io-entry/islink/": {
+    "feature": "Core\\IO\\Entry::isLink",
+    "hash": "fcb5837d5094ecf7",
+    "questions": [
+      "How do I find symbolic links in a folder tree?",
+      "Can a symbolic link make a folder walk loop forever?",
+      "Detect Windows junctions while walking a directory",
+      "Read what a symbolic link points to during a walk"
+    ]
+  },
+  "/reference/core/io-entry/name/": {
+    "feature": "Core\\IO\\Entry::name",
+    "hash": "f2c23e75b6344042",
+    "questions": [
+      "How do I get just the file name while walking folders?",
+      "Find a file with a known name anywhere in a tree",
+      "Check the extension of each file in a folder tree",
+      "Print the names of all files under a folder"
+    ]
+  },
+  "/reference/core/io-entry/path/": {
+    "feature": "Core\\IO\\Entry::path",
+    "hash": "cfb1d66a6fb4a674",
+    "questions": [
+      "How do I open a file found by a folder walk?",
+      "Get the full path of each file in a directory tree",
+      "Read every file under a folder",
+      "Copy every photo of one year into an archive folder"
+    ]
+  },
+  "/reference/core/io-entry/relativepath/": {
+    "feature": "Core\\IO\\Entry::relativePath",
+    "hash": "38e0417e3b5cef90",
+    "questions": [
+      "Paths relative to the starting folder in a tree walk",
+      "How do I copy a folder tree with the same subfolders?",
+      "Show paths with forward slashes on Windows too",
+      "Get the path of a file inside the folder I walked"
     ]
   },
   "/reference/core/io-file/": {
@@ -6804,12 +6880,13 @@
   },
   "/reference/core/io-lines/": {
     "feature": "Core\\IO\\Lines",
-    "hash": "c3bcb06e75006ef4",
+    "hash": "eec9249a932678fb",
     "questions": [
       "What does reading the lines of a file return?",
       "Type of the value I loop over for file lines",
       "Get one line at a time as a string in a foreach loop",
-      "Can I loop over the lines of a file twice?"
+      "Can I loop over the lines of a file twice?",
+      "Start reading the lines again from the first line"
     ]
   },
   "/reference/core/io-metadata/": {
@@ -6825,21 +6902,21 @@
   },
   "/reference/core/io-metadata/isdirectory/": {
     "feature": "Core\\IO\\Metadata::isDirectory",
-    "hash": "04dd294cabeacbeb",
+    "hash": "224d4e4c47f46c47",
     "questions": [
       "Does the file information I already read describe a folder?",
       "Is this path a directory?",
-      "Skip folders when listing paths",
+      "Why does old file information still say it is a folder?",
       "Test if a name points to a directory and not a file"
     ]
   },
   "/reference/core/io-metadata/isfile/": {
     "feature": "Core\\IO\\Metadata::isFile",
-    "hash": "fa9ac18acdc5d1da",
+    "hash": "a775c671d233a702",
     "questions": [
       "Does the file information I already read describe a regular file?",
       "Is this path a normal file and not a folder?",
-      "Only process regular files in a folder",
+      "Check the file type of a path with its metadata",
       "Why is a named pipe neither a file nor a folder?"
     ]
   },
@@ -6877,11 +6954,11 @@
   },
   "/reference/core/io-walk/": {
     "feature": "Core\\IO\\Walk",
-    "hash": "cf607ff730c37050",
+    "hash": "5c0758e4391bf7af",
     "questions": [
       "What type does walking a directory tree return?",
       "Loop over every path under a folder with foreach",
-      "Paths relative to the starting folder in a tree walk",
+      "Stop a folder walk and continue it in a second loop",
       "Iterate the result of a recursive folder walk"
     ]
   },
@@ -12047,12 +12124,13 @@
   },
   "/reference/core/path/": {
     "feature": "Core\\Path",
-    "hash": "c53b8304f0d27b04",
+    "hash": "a9ce22702e4efa4f",
     "questions": [
       "How do I work with file paths as text?",
       "Build and take apart file and folder paths",
       "Handle Windows and Linux path separators the same way",
-      "Path functions that do not read the disk"
+      "Path functions that do not read the disk",
+      "Check a file name against a wildcard pattern"
     ]
   },
   "/reference/core/path/extension/": {
@@ -12103,6 +12181,18 @@
       "How do I combine a base folder with a user file name?",
       "Build the path of a customer's upload",
       "Add path parts without double slashes"
+    ]
+  },
+  "/reference/core/path/matches/": {
+    "feature": "Core\\Path::matches",
+    "hash": "ecdc7e291b832b29",
+    "questions": [
+      "How do I check if a file name matches *.jpg?",
+      "Match paths with wildcards like src/**/*.nvs",
+      "Match one of several file extensions with braces",
+      "Is wildcard matching case-sensitive?",
+      "Match a literal star or question mark in a pattern",
+      "Test a path against a glob pattern without the disk"
     ]
   },
   "/reference/core/path/normalize/": {
