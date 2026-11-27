@@ -2,9 +2,8 @@
 `Core\IO::walk` answers every entry of the tree under `$path`, each as a path relative to it, where `Core\IO::list` answers one directory as bare names — the two agree about the level they share, and the difference between them is counted rather than read off a line — `rule:core-api/shape-rules` R6, `rule:security/capability-check-at-the-door`
 --FILE--
 <?nvs
-// Nothing here may depend on the order the operating system reports entries in,
-// so every assertion below is a count or a sorted rendering -- `list`'s own case
-// makes the same choice for the same reason. The separator is normalized on the
+// Every assertion below is a count or a sorted rendering, so the case does not
+// depend on the order the walk visits folders in. The separator is normalized on the
 // way in, because only the *rendering* of a path is platform-dependent
 // (`Core\Path`'s module doc): a case that printed the native one would pass on
 // the WSL leg and fail on the Windows one. `Here::path` returns a literal

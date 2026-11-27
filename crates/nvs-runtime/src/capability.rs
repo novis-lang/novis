@@ -308,14 +308,20 @@ fn reserved_folders() -> &'static [(PathBuf, &'static str)] {
 /// the grant check makes. A door that resolved the path already ([`allow`]) passes its result
 /// and resolves nothing again.
 fn data_folder_refusal(at: &Path, shown: &Path, member: &str) -> Option<String> {
-    let (_, name) = reserved_folders()
-        .iter()
-        .find(|(folder, _)| at.starts_with(folder))?;
+    let name = reserved_folder(at)?;
     Some(format!(
         "{member} cannot use the path {}: it is inside the `{name}/` folder of the Novis data \
          folder. No program can use this folder, whatever its grants say.",
         shown.display()
     ))
+}
+
+/// The name of the folder of [`reserved_folders`] that contains the resolved path `at`, or `None`.
+fn reserved_folder(at: &Path) -> Option<&'static str> {
+    reserved_folders()
+        .iter()
+        .find(|(folder, _)| at.starts_with(folder))
+        .map(|(_, name)| *name)
 }
 
 /// `rule:security/capability-question-is-grant-and-scope`'s question as a `bool`, with no message
@@ -939,15 +945,7 @@ fn allow(
         return Err(io_failure(member, path, &err));
     };
     for &cap in caps {
-        let allowed = ctx.grants_allow(cap)
-            && ctx.config().is_some_and(|config| {
-                config
-                    .authority()
-                    .with_temporary(ctx.temporary_dirs())
-                    .allows_resolved(cap, &at)
-            })
-            || (cap == Cap::FsRead && ctx.grants_allow(cap) && ctx.owns_file(&at));
-        if !allowed {
+        if !allows_at(ctx, cap, &at) {
             return Err(Fault::thrown(denial(cap, Scope::Path(path), member)));
         }
     }
@@ -955,6 +953,19 @@ fn allow(
         return Err(Fault::thrown(message));
     }
     Ok(at)
+}
+
+/// [`allow`]'s grant question for one capability on the resolved path `at`, with no message: the
+/// grant, this context's temporary folders, and for `fs.read` the program's own files. It does not
+/// ask [`reserved_folder`]. [`read_dir`] asks this for each entry it lists.
+fn allows_at(ctx: &Ctx, cap: Cap, at: &Path) -> bool {
+    ctx.grants_allow(cap)
+        && (ctx.config().is_some_and(|config| {
+            config
+                .authority()
+                .with_temporary(ctx.temporary_dirs())
+                .allows_resolved(cap, at)
+        }) || (cap == Cap::FsRead && ctx.owns_file(at)))
 }
 
 /// The write door: `bytes` become the whole content of `path`, once [`Cap::FsWrite`] has been
@@ -1338,25 +1349,30 @@ pub fn canonicalize(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fau
 /// The enumeration door: what the directory at `path` holds, once [`Cap::FsRead`] has been shown
 /// to cover the directory itself.
 ///
-/// The grant is asked about the directory and about nothing under it, because reading a directory
-/// is one read of one path — its entries are its content, exactly as a file's octets are its
-/// content. A name the listing hands back is a *second* path, and every other door still asks about
-/// that one, so `fs.read` over a root lets a program learn what is in the root and buys it nothing
-/// else.
+/// `rule:core-classes/io-a-listing-shows-what-the-program-may-read`: the listing is sorted by the
+/// bytes of each name, and it leaves out every entry the read door would refuse.
 ///
-/// This is the enumeration [`exists`] is careful about, arriving as a door of its own rather than
-/// as a widening of one: `exists` answers about a path the caller already named, and this answers
-/// about paths it could not name yet. Which is why the check is over the directory and never over
-/// an ancestor of it — a program granted one disk's root cannot list the one beside it.
+/// The directory itself goes through [`resolve`], so a directory the program may not read throws
+/// here, where a scan starts. Each entry is then asked [`allows_at`]'s question and
+/// [`reserved_folder`]'s, without a message, on its resolved path: the directory joined to the
+/// name, or for a link the link's target, as the read door would resolve it. An entry either
+/// denies is not in the result, so a server's default grant lists no `.env`, `.git` or `nvs.toml`
+/// and a walk never opens a folder it could not read. Where `fs.read` is every path and this
+/// process has no data folder, no entry is asked anything: the check costs nothing where unused.
 ///
-/// The directory is resolved once by [`resolve`] and listed by [`crate::beneath::list`]
-/// (`rule:security/writes-open-beneath-a-handle`), so a folder replaced by a link after the check
-/// fails the listing. Each entry's kind is read without following a link.
+/// The sort compares the encoded bytes of each name, which are its UTF-8 bytes wherever the name
+/// is valid Unicode, so the order is the same on every platform: no locale and no case folding.
+/// It runs here, once per folder, so every caller gets it.
 ///
-/// **Memory:** the whole listing, read at once, one name and one kind per entry, until the caller
-/// drops it. Every caller collects the names anyway. Each entry is asked of the request's memory
-/// ceiling before it is made, so a folder with more entries than the request can hold stops at the
-/// first one that does not fit.
+/// The directory is listed by [`crate::beneath::list`] (`rule:security/writes-open-beneath-a-handle`),
+/// so a folder replaced by a link after the check fails the listing. Each entry's kind is read
+/// without following a link.
+///
+/// **What it spends:** O(n log n) name comparisons per folder, beside its one listing. On a scoped
+/// grant, one grant comparison per entry and one resolution per link. **Memory:** the whole
+/// listing, one name and one kind per entry, until the caller drops it. Each entry is asked of the
+/// request's memory ceiling before it is made, so a folder with more entries than the request can
+/// hold stops at the first one that does not fit.
 ///
 /// # Errors
 ///
@@ -1367,7 +1383,7 @@ pub fn canonicalize(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fau
 pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Fault> {
     let at = resolve(ctx, path, &[Cap::FsRead], member)?;
     nvs_footprint::dir(path);
-    crate::beneath::list(&at).map_err(|err| {
+    let mut entries = crate::beneath::list(&at).map_err(|err| {
         if err
             .get_ref()
             .is_some_and(|why| why.is::<crate::beneath::ListingRefused>())
@@ -1377,7 +1393,30 @@ pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Faul
         } else {
             io_failure(member, path, &err)
         }
-    })
+    })?;
+    let everything = ctx.config().is_some_and(|config| {
+        matches!(
+            config.authority().holds(Cap::FsRead),
+            nvs_config::capability::Grant::Everything
+        )
+    });
+    if !everything || !reserved_folders().is_empty() {
+        entries.retain(|entry| {
+            let joined = at.join(&entry.name);
+            let target = if entry.kind == Kind::Link {
+                nvs_config::capability::resolved(&joined, &nvs_config::resolve::Disk)
+            } else {
+                Some(joined)
+            };
+            target.is_some_and(|target| {
+                (everything || allows_at(ctx, Cap::FsRead, &target))
+                    && reserved_folder(&target).is_none()
+            })
+        });
+    }
+    // The names in one folder are distinct, so an unstable sort gives one order.
+    entries.sort_unstable_by(|a, b| a.name.as_encoded_bytes().cmp(b.name.as_encoded_bytes()));
+    Ok(entries)
 }
 
 /// The unlink door: `path` stops existing, once [`Cap::FsWrite`] has been shown to cover it.

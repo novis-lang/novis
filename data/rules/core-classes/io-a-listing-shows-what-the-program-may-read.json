@@ -1,0 +1,12 @@
+{
+  "title": "A folder listing is sorted by the bytes of each name, and leaves out every entry the program may not read",
+  "status": "shipped",
+  "seeAlso": [
+    "security/capability-check-at-the-door",
+    "security/writes-open-beneath-a-handle",
+    "config/no-configuration-file-is-a-complete-configuration"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/tests/file_scan.rs"
+  ]
+}

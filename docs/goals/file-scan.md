@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/io.rs, crates/nvs-runtime/src/capability.rs, cra
 stages:
   - id: 1
     title: "list and walk return names in byte order and leave out what the program may not read"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/beneath.rs, docs/rules/config/no-configuration-file-is-a-complete-configuration.md, docs/rules/security/writes-open-beneath-a-handle.md]
   - id: 2
     title: "Core\\Path::matches matches a path against one pattern syntax on every platform"
@@ -257,18 +257,18 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
 
 ### 1. list and walk return names in byte order and leave out what the program may not read
 
-- [ ] `crates/nvs-runtime/src/capability.rs:1367`: `read_dir` sorts the entries by the bytes of the
+- [x] `crates/nvs-runtime/src/capability.rs:1367`: `read_dir` sorts the entries by the bytes of the
   name and leaves out each entry the read door would deny, with no check where the grant is every
   path. Its doc comment says so, with what it spends. The new rule `core-classes/io-a-listing-shows-what-the-program-may-read`.
-- [ ] `crates/nvs-runtime/src/capability.rs:924`: the yes/no half of `allow` is callable without
+- [x] `crates/nvs-runtime/src/capability.rs:924`: the yes/no half of `allow` is callable without
   building a denial, per § *A listing leaves out*.
-- [ ] `crates/nvs-stdlib/src/io.rs:4116` and `:4148`: the doc comments of `list` and `walk` say
+- [x] `crates/nvs-stdlib/src/io.rs:4116` and `:4148`: the doc comments of `list` and `walk` say
   "sorted" and "left out", and nothing else in their bodies changes in this stage.
-- [ ] `crates/nvs-stdlib/tests/file_scan.rs:1` (new, its contexts built like `ctx_with` in
+- [x] `crates/nvs-stdlib/tests/file_scan.rs:1` (new, its contexts built like `ctx_with` in
   `crates/nvs-stdlib/tests/capability.rs:150`; the server default grant needs the server run kind,
   found where `nvs_config` writes that default): the five tests of the check `listing`, then
   `cargo test --test file_scan` once.
-- [ ] Tests that assert the old order are updated: `io.rs:5648` and `:5716`, and the cases
+- [x] Tests that assert the old order are updated: `io.rs:5648` and `:5716`, and the cases
   `tests/conformance/core/io-list-hands-back-bare-names-and-neither-of-scandirs-two.nvst` and
   `io-walk-answers-the-tree-where-list-answers-one-directory.nvst` if their expected order changes.
 
@@ -359,13 +359,29 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
 
 ### State
 
-Written by an interactive session on 2026-11-26 after the user agreed to the proposal. Nothing is
-built. Every anchor was read on that day. One claim is read from the rule and not yet run: that a
-written `read = ["."]` lists dot names on a server. Stage 1's test settles it.
+Stage 1 is done in one session, and the check `listing` is green: `cargo test --test file_scan`
+runs its five tests. `capability::read_dir` (`crates/nvs-runtime/src/capability.rs`, `pub fn
+read_dir`) sorts by `OsStr::as_encoded_bytes` and keeps an entry only when `allows_at` (the yes/no
+half split out of `allow`) and `reserved_folder` (split out of `data_folder_refusal`) both pass on
+its resolved path. A link is resolved to its target first. Where `holds(FsRead)` is
+`Grant::Everything` and `reserved_folders()` is empty, nothing is asked. `walk` is still
+breadth-first, with each folder sorted, until stage 3.
+
+The rule `core-classes/io-a-listing-shows-what-the-program-may-read` is written:
+`docs/rules/core-classes/io-a-listing-shows-what-the-program-may-read.md`, its record
+`data/rules/core-classes/<slug>.json` and its row in `data/rules/core-classes.json`. Records live
+under `data/rules/`, not `docs/rules/` as § *Rules* and stage 5's first item say. Stage 5 writes
+the other three there.
+
+The test `a_written_grant_of_the_app_folder_lists_dot_names` writes the app folder's canonical
+path as the grant root, which is what a written `"."` anchors to in a file. The two `.nvst` cases'
+expected output did not change, since both sort or count. The list case now prints the order
+`list` gives, and both comments say what is true now.
 
 ### Next
 
-Stage 1 from its first item. Stage 2 can run beside it as a side goal. The check `listing` is red
-until `crates/nvs-stdlib/tests/file_scan.rs` exists with its five tests.
+Stage 2 (`Core\Path::matches`) from its first item, then stage 3. A cost guard or a bench count
+over `list` or `walk` may go red at the full gate, from the sort: one comparison per pair of names.
+Stage 5's examples that sort a listing are listed there.
 
 ### Backlog

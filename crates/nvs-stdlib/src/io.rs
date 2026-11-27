@@ -4111,8 +4111,10 @@ nvs_runtime::nvs_helper! {
     /// listing that answered whole paths would read as though the composition
     /// had already been checked.
     ///
-    /// Nothing is sorted. The operating system's order is what a directory
-    /// has, and `Core\Arr::sort` is one call for the caller who needs another.
+    /// **The names are sorted by their bytes, and an entry the program may
+    /// not read is left out.** Both are the door's, so `walk` and every other
+    /// listing get them too:
+    /// `rule:core-classes/io-a-listing-shows-what-the-program-may-read`.
     fn nvs_core_io_list(ctx, args: [1]) {
         const MEMBER: &str = "Core\\IO::list";
 
@@ -4140,6 +4142,10 @@ nvs_runtime::nvs_helper! {
     /// are this member's alone — a tree rather than a directory, a relative
     /// path rather than a bare name, a link that is an entry and not a
     /// descent, and a capability asked per directory.
+    ///
+    /// Each directory's names come sorted by their bytes, and an entry the
+    /// program may not read is left out, so a folder it may not read is
+    /// never opened (`rule:core-classes/io-a-listing-shows-what-the-program-may-read`).
     ///
     /// The frontier is a queue and not recursion, so a tree deep enough to
     /// exhaust the native stack is a slow answer rather than a crash. It holds
@@ -5612,11 +5618,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `Core\IO::list(path)` under `ctx`, answering the names it returned, sorted, or the
+    /// `Core\IO::list(path)` under `ctx`, answering the names it returned in its order, or the
     /// message the refusal left.
     fn listed(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
         let answer = call_with(nvs_core_io_list, ctx, &[spelled(path)])?;
-        let mut names: Vec<String> =
+        let names: Vec<String> =
             crate::str::Elements::of(answer.array_ptr().expect("`list` returns an array"))
                 .map(|name| {
                     name.as_text()
@@ -5631,7 +5637,6 @@ mod tests {
         unsafe {
             answer.release();
         }
-        names.sort();
         Ok(names)
     }
 
@@ -5724,10 +5729,8 @@ mod tests {
 
         let mut ctx = reading("1MiB");
         let entries = walked(&mut ctx, &root).expect("a granted tree answers");
-        let mut sorted = entries.clone();
-        sorted.sort();
         assert_eq!(
-            sorted,
+            entries,
             [
                 "a.txt",
                 "empty",
@@ -5736,14 +5739,8 @@ mod tests {
                 "sub/deep",
                 "sub/deep/c.txt"
             ],
-            "every entry once, relative to the root, a folder included"
-        );
-        let depth = |entry: &String| entry.matches('/').count();
-        assert!(
-            entries
-                .windows(2)
-                .all(|pair| depth(&pair[0]) <= depth(&pair[1])),
-            "a folder's entries come before the entries beneath it: {entries:?}"
+            "every entry once, relative to the root, a folder's entries in name order before \
+             the entries beneath it"
         );
         assert_eq!(
             walked(&mut ctx, &root.join("empty")).expect("an empty folder answers"),

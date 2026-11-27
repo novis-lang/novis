@@ -11,6 +11,7 @@
     "core-classes/process-spawn",
     "core-classes/process-refuses-a-shell-target",
     "core-classes/io-write-stream",
+    "core-classes/io-a-listing-shows-what-the-program-may-read",
     "core-classes/temporary-directory-sweep",
     "core-classes/temporary-directory-orphan-sweep",
     "core-classes/regex-two-tiers",
