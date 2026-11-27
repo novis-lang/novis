@@ -855,6 +855,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `Str` and `Bytes`. In `mail-receive` stage 1, `Core\Mail\Attachment::bytes()` was untainted this
   way. A return type is `CoreTy::Str` or `CoreTy::Bytes`, and a conformance case that binds it to a
   plain variable pins the taint. See `crates/nvs-stdlib/src/registry.rs` `has_plain_text`.
+- **The reverse: a `CoreTy::Str` return with `TextOrigin::Unmarked` is `tainted string`.** A
+  reader whose text is not tainted, such as a listed name, returns `CoreTy::Text(Qual::Neutral)`,
+  as `Core\IO::list`'s row does. In `file-scan` stage 3, `Core\IO\Entry::path()` was `Str`, and
+  `Core\IO::size($entry->path())` did not compile in the first example that used it. Run one
+  example that passes a new member's string to a path sink before you commit the class. See
+  `crates/nvs-stdlib/src/registry.rs` `TextOrigin`.
 - **A new `Core\Str` member needs its symbol in `str.rs`'s `address` match as well as its
   `CoreMethod` row.** The unit test calls the helper directly and passes, but every program then
   panics at registry build ("registers `…` with no implementation address"), so a suite run shows

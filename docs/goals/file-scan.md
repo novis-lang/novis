@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/path.rs, crates/nvs-runtime/src/graphemes.rs, docs/rules/core-api/qualifier-behaviour-is-declared.md]
   - id: 3
     title: "walk reads one folder at a time and gives Core\\IO\\Entry values"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/csv.rs, crates/nvs-stdlib/src/instance.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/cursor.rs]
   - id: 4
     title: "walk takes a skip list, and lines reads its file while the loop runs"
@@ -292,14 +292,14 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
 
 ### 3. walk reads one folder at a time and gives Core\IO\Entry values
 
-- [ ] `crates/nvs-stdlib/src/io.rs:1940`: `WALK` becomes its own iterator with the trio's symbols
+- [x] `crates/nvs-stdlib/src/io.rs:1940`: `WALK` becomes its own iterator with the trio's symbols
   and slots for the start folder and the stack of sorted listings. `ENTRY` (`Core\IO\Entry`) is a
   new class with its six members and end-user docs. The `WALK` doc comment is rewritten whole.
   The new rule `core-classes/io-walk-reads-while-the-loop-runs`.
   - [x] `WALK` is its own iterator: slots `walker`, `root`, `entry`, and the trio's symbols.
   - [x] `ENTRY` with its six members, its card and each member's `MethodDoc`.
   - [x] The `WALK` doc comment and `WALK_DOC` are rewritten whole.
-  - [ ] The rule fragment, its record under `data/rules/core-classes/`, its row in
+  - [x] The rule fragment, its record under `data/rules/core-classes/`, its row in
     `data/rules/core-classes.json`, then `bun nv rules --render`. The code already cites it.
 - [x] `crates/nvs-stdlib/src/io.rs:4148` and `:4189`: `nvs_core_io_walk` reads the start folder
   through the door, and `iterate`, `advance` and `current` walk depth-first, reading each folder
@@ -308,7 +308,7 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
   the element type of `WALK_NAME` is `CoreTy::Instance` of `Core\IO\Entry`. `registry.rs:7775`
   `HANDLES`, `crates/nvs-stdlib/src/instance.rs:312` and `:884` (the trio, as `:990` lists `Csv\Rows`'),
   and `crates/nvs-stdlib/src/classes.rs:33` name the new class.
-- [ ] Every caller of `walk` gives up its string entries: `docs/examples/core/IO/walk/01-walk-a-folder-tree.nvs`,
+- [x] Every caller of `walk` gives up its string entries: `docs/examples/core/IO/walk/01-walk-a-folder-tree.nvs`,
   `02-empty-folders-and-files.nvs` and `03-size-of-an-uploads-folder.nvs`, `benches/members/core/IO/walk.nvs`
   and `walk.scale.nvs`, `tests/hostile/core/IO/walk/01-deep-wide-and-bad-trees.nvs`,
   `docs/reference/core/IO-Walk.md`, and the three `tests/conformance/core/io-walk-*.nvst` cases. The
@@ -316,19 +316,22 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
   for the new rule that a second loop goes on where the first stopped, because the rule changed.
   The Rust test `io.rs:5716` asserts the depth-first order.
   - [x] The Rust test, now `core_io_walk_is_depth_first_in_name_order_and_refuses_a_file`.
-  - [ ] The three examples under `docs/examples/core/IO/walk/`, and their expected output.
-  - [ ] `benches/members/core/IO/walk.nvs` and `walk.scale.nvs`.
-  - [ ] `tests/hostile/core/IO/walk/01-deep-wide-and-bad-trees.nvs`.
-  - [ ] `docs/reference/core/IO-Walk.md`, and the three conformance cases with the one rename.
+  - [x] The three examples under `docs/examples/core/IO/walk/`, and their expected output.
+  - [x] `benches/members/core/IO/walk.nvs` and `walk.scale.nvs`.
+  - [x] `tests/hostile/core/IO/walk/01-deep-wide-and-bad-trees.nvs`.
+  - [x] `docs/reference/core/IO-Walk.md`, and the three conformance cases with the one rename.
 - [x] The eight tests of the check `walk` in `crates/nvs-stdlib/tests/file_scan.rs`. The link test
   makes a symbolic link on Unix and a junction on Windows, and runs in WSL with `bun nv linux-test`
   too. Then `cargo test --test file_scan` once.
 
 ### 4. walk takes a skip list, and lines reads its file while the loop runs
 
-- [ ] `crates/nvs-stdlib/src/io.rs:331` and `:477`: the `walk` row takes `CoreTy::Options` with
+- [x] `crates/nvs-stdlib/src/io.rs:331` and `:477`: the `walk` row takes `CoreTy::Options` with
   `skip`, and `nvs_core_io_walk` parses each pattern at the call with stage 2's matcher and leaves
   out each match without opening it.
+  - [x] `WALK_OPTIONS` and the row's second parameter, with `skip`'s `ParamDoc` in `WALK_DOC`.
+  - [x] `skip_patterns` parses at the call, and `walk_step` leaves out each match.
+  - [x] The Rust callers pass an empty `skip`: `file_scan.rs` `walk_with` and `io.rs` `walked`.
 - [ ] `crates/nvs-stdlib/src/io.rs:1875` and `:2444`: `LINES` becomes its own iterator over an open
   file and one buffer, per § *`lines` reads while the loop runs*. `nvs_core_io_lines_iterate`
   (`:2479`) and `held_strings` (`:2502`) go once nothing reads them. The `LINES` doc comment is
@@ -339,6 +342,9 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
 - [ ] The eight tests of the check `skip-and-lines` in `crates/nvs-stdlib/tests/file_scan.rs`. The
   `skip_never_opens_a_matching_folder` folder has more entries than the test's memory limit, so
   opening it would throw on every platform. Then `cargo test --test file_scan` once.
+  - [x] The three `skip` tests.
+  - [ ] The five `lines` tests.
+  - [ ] `cargo test --test file_scan` once.
 
 ### 5. the rules, the reference, the examples, the feature proofs and the website say so
 
@@ -376,45 +382,48 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
 
 ### State
 
-Stages 1 and 2 are done, one session each. Stage 3 has had one session. The checks `listing`,
-`matches` and `walk` are green: `cargo test --test file_scan` runs its twenty-three tests, on
-Windows and in WSL with `bun nv linux-test --test file_scan`. `bun nv names --check` is green.
+Stages 1 to 3 are done. Stage 4 has had one session. The checks `listing`, `matches` and `walk`
+are green, and `skip-and-lines` has its three `skip` tests: `cargo test --test file_scan` runs 26
+tests green on Windows, not yet in WSL. `names --check` and `rules --check` are green.
 
-Stage 3's code is committed (`6c4c8d3b09`). `Core\IO\Walk` (`io.rs` `WALK`, slots `walker`,
-`root`, `entry`) keeps a `Walker` with one `Frame` per folder on the current path. `walk_step`
-reads the folder the previous step gave before it gives the next entry, so a `break` reads no
-further folder. `Core\IO\Entry` (`io.rs` `ENTRY`, slots `root`, `relative`, `kind`) keeps the
-kind as an `int` (`KIND_FILE` and the others). `path()` joins with
-`crates/nvs-stdlib/src/path/joined.rs`, a module of its own beside `pattern.rs` for the same
-proofs reason. The Novis-side tests drive the trio as a `foreach` does (`file_scan.rs` `next`,
-`rest`). A junction on Windows comes from `cmd /C mklink /J` and lists as `Kind::Link`.
+`skip` is in (`0c582809d1`): `WALK_OPTIONS`, `skip_patterns` (parsed before the door), and
+`Walker::skip`, read in `walk_step`. The Rust walk helper takes two arguments, so `file_scan.rs`
+`walk_with` and `io.rs` `walked` pass an empty array. Every caller of `walk` reads
+`Core\IO\Entry` (`36f3ce6d49`). That commit also makes `Entry`'s string methods
+`CoreTy::Text(Qual::Neutral)`, because a `CoreTy::Str` row is `tainted string`. The rule
+`io-walk-reads-while-the-loop-runs` is in (`5216f07c17`).
 
-The matcher is `crates/nvs-stdlib/src/path/pattern.rs`. Stage 4's `skip` calls `Pattern::parse`
-once per pattern at the call, `matches` per entry, and wraps a `PatternError` as
-`nvs_core_path_matches` does, with `Fault::thrown`. `capability::read_dir` sorts and filters every
-listing, and asks nothing where the grant is every path.
-
-Two rules are written, each a fragment, a record under `data/rules/core-classes/` and a row in
-`data/rules/core-classes.json`: records live under `data/rules/`, not where § *Rules* says.
-`bun nv rules --render` writes the chapter and `docs/ground-rules.md`.
+`Core\IO\Walk` (`io.rs` `WALK`) keeps a `Walker` with one `Frame` per folder on the current path.
+`Core\IO\Entry` (`ENTRY`) keeps the kind as an `int`. The matcher is
+`crates/nvs-stdlib/src/path/pattern.rs`. Rule records live under `data/rules/`, and
+`bun nv rules --render` writes the chapter. `target/debug/nvs.exe test <case>` runs a `.nvst` with
+its `--FILE` sections. `bun nv try` does not, and it uses the release binary.
 
 ### Next
 
-Stage 3's two open items, then stage 4:
-- The rule `core-classes/io-walk-reads-while-the-loop-runs`: copy the shape of
-  `docs/rules/core-classes/io-a-listing-shows-what-the-program-may-read.md`, its record under
-  `data/rules/core-classes/` and its row in `data/rules/core-classes.json`. Its decisions are
-  § *`walk` reads while the loop runs* and § *A walk stays in the task that started it*. Then
-  `bun nv rules --render`. `io.rs` already cites it, so `bun nv rules --check` is red until then.
-- The callers of `walk` that still use a `string` entry: each `foreach (Core\IO::walk(...) as $p)`
-  now gets a `Core\IO\Entry`, so `$p` becomes `$p->relativePath()`, or `$p->path()` where the code
-  joined it to the start folder. Files: the item's list. `grep -rln "IO::walk" docs/examples
-  benches tests/hostile tests/conformance docs/reference` finds them. They are a batch of similar
-  files, so one writing subagent can take them, and the session checks each with
-  `target/debug/nvs.exe run`. Expect red until then: the three `tests/conformance/core/io-walk-*.nvst`
-  cases, the three walk examples, the walk benches and the walk attack.
+Stage 4's `lines` items, in one session:
+- `LINES` (`io.rs:1961`, `LINES_NAME` `:1906`) becomes its own iterator, as `WALK` is: a held
+  reader with one open file and a 64 KiB buffer, filed with `ctx.hold_open_reader`, freed by a
+  `FREES_STATE` hook as `free_walk` is, and a `HOST_HANDLE_CLASSES` entry. Copy `WALK`'s wiring:
+  `instance.rs:312` and `:884`, `registry.rs` `HANDLES`, and `walk_advance`. `nvs_core_io_lines`
+  (`:2698`, `args: [3]`) opens the file through the door with the own-file rule it uses today.
+  `nvs_core_io_lines_iterate` (`:2733`), `LINES_ITERATE_SYMBOL` (`:1911`) and `held_strings`
+  (`:2754`) go once nothing reads them. Split with `crate::str::line_pieces`, and keep a `\r` at
+  the buffer's end until the next read. The `LINES` doc comment is rewritten whole.
+- The rule `core-classes/io-lines-reads-while-the-loop-runs`, the shape of
+  `docs/rules/core-classes/io-walk-reads-while-the-loop-runs.md`, then `bun nv rules --render`.
+- The old reading's tests: `io.rs` near the `lines` unit tests (a bad byte now throws at its
+  line), and the cases `tests/conformance/core/io-lines-walks-a-file-forward-and-walks-it-again.nvst`
+  and `io-lines-asks-the-door-read-asks-before-it-splits-anything.nvst`, each renamed for the new
+  rule. Run each with `target/debug/nvs.exe test <case>`.
+- The five `lines` tests of the check `skip-and-lines` in `file_scan.rs`. A memory overrun is
+  `nvs_runtime::FATAL` and not a throw, so a test that expects it drives `advance` itself, as
+  `skip_never_opens_a_matching_folder` does: the `trio` helper asserts `THROWN`. Then
+  `cargo test --test file_scan` once, and `bun nv linux-test --test file_scan` once.
 
-Expect red until stage 5: the generated reference for `Core\Path` (`docs/reference/core/Path.md`,
+Expect red until stage 5: `docs/examples/core/IO/walk/about.md` still says each entry is a
+`string` and that the order is the operating system's. Stage 5 rewrites it with the other
+about.md files. The generated reference for `Core\Path` (`docs/reference/core/Path.md`,
 `website/src/data/core.json`, `website/public/llms-full.txt`) does not list `matches` yet, and
 `bun nv proofs --owed --goal file-scan` names `Core\Path::matches`. A cost guard or a bench count
 over `list` or `walk` may go red at the full gate, from the sort: one comparison per pair of names.
