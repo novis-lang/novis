@@ -38,14 +38,18 @@ The `[capabilities.mail]` block allows the program to use the block. Without it,
   own certificate authority, which is the service that signs your server certificates. Use it for a
   mail server inside your company. Without `tls_ca_file`, Novis uses the certificate authorities in
   `[tls.client] roots`.
-- `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
-  strict. Each one works only for a host in its `[capabilities.tls]` grant. Use them only for a test
-  server, and prefer `tls_ca_file`.
+- Three keys make the certificate check less strict. `tls_pin` accepts a server whose public key has
+  this `sha256//` hash. `tls_verify_host = false` checks the certificate, but not the host name in
+  it. `tls_verify = false` checks nothing. Use them only for a test server, and prefer
+  `tls_ca_file`.
+- Each of these three keys also needs a grant: the host must be in a list under
+  `[capabilities.tls]`. `tls_pin` needs `pin`, `tls_verify_host` needs `any_name`, and `tls_verify`
+  needs `insecure`. Without the grant, the server does not start.
 - `auth` is `plain`, `login` or `xoauth2`. The default is `plain` when the server offers it.
   Otherwise the default is `login`.
 
-Novis checks the certificate of the mail server, unless one of these keys and its grant say
-otherwise. Read every key in
+Novis checks the certificate of the mail server. Only the three keys above and their grants change
+that. Read every key in
 [Reference: configuration](/reference/config/the-blocks-the-binary-accepts/).
 
 ## Sending a message

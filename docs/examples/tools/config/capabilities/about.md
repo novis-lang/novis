@@ -2,12 +2,13 @@
 
 `fs.read` and `fs.write` are for files. `script.spawn` starts a script, and `process.exec` starts a
 program. `net.connect`, `net.listen` and `net.local` are for the network. Others cover databases,
-mail, the shared cache and a TLS certificate check that is less strict.
+mail and the shared cache. The `tls` grants list the hosts whose certificate check may be less
+strict.
 
 With no `[capabilities]`, a command-line program may use any file, connect to public hosts and
 loopback, and run any program. A server program may read its application folder, except `nvs.toml` and names that start
 with `.`. It may write only in folders from `Core\IO::createTemporaryDirectory`, and connect to public hosts.
-Both may start a script from that folder. Other capabilities need a grant.
+Both may start a script from the application folder. Other capabilities need a grant.
 
 A grant is `true` for all, or a list of directories, hosts or names. `false` or `[]` allows nothing.
 A key you write replaces its default.

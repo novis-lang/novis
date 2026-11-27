@@ -8,8 +8,8 @@ that the values use. `timeout` limits the connect and each command, so a store t
 cannot block a request.
 
 A `rediss://` address uses TLS, and the store's certificate is checked. `tls_pin`, `tls_verify_host`
-and `tls_verify` make that check less strict. Each one needs the host in its `[capabilities.tls]`
-grant.
+and `tls_verify` make that check less strict. Each one needs the host in a list under
+`[capabilities.tls]`: `pin`, `any_name` or `insecure`. Without it, the server does not start.
 
 A program also needs the capability `cache.shared` before it can use the store.
 

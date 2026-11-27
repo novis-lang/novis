@@ -39,8 +39,11 @@ another mailbox.
 
 - `tls` is `implicit` or `starttls`. With `starttls`, the connection starts without encryption and
   is encrypted before the sign-in. There is no `none`, so a password is never sent unencrypted.
-- `tls_ca_file` is a PEM file with the certificate of your own certificate authority. It works as
-  in a `[mail.<name>]` block. So do `tls_pin`, `tls_verify_host` and `tls_verify`.
+- `tls_ca_file` is a PEM file with the certificate of your own certificate authority (the service
+  that signs your server certificates).
+- `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
+  strict, and each one needs the host in a `[capabilities.tls]` grant.
+  [Sending mail](/guides/how-to-use/sending-mail/) explains each of these keys.
 - `auth = "xoauth2"` signs in with an OAuth token instead of a password. The keys
   `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_scope` and
   `oauth_refresh_token` work as in a `[mail.<name>]` block.

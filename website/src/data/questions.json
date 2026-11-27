@@ -334,7 +334,7 @@
   },
   "/guides/how-to-use/receiving-mail/": {
     "feature": "guides/how-to-use/receiving-mail.mdx",
-    "hash": "f99d6d11fa8561b8",
+    "hash": "779b4bfb5aa9c0fa",
     "questions": [
       "Read new emails from a mailbox over IMAP in my app",
       "Find out which of my sent emails bounced and why",
@@ -357,7 +357,7 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "7fc971c28ce26c7a",
+    "hash": "6502ae1442a43d03",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
@@ -1649,7 +1649,7 @@
   },
   "/reference/config/cache/": {
     "feature": "directive:cache.shared",
-    "hash": "bcacacd34bfc4d9b",
+    "hash": "3ec92a8890859776",
     "questions": [
       "How do I connect the cache to a Redis server?",
       "Share cached data across every server in a deployment",
@@ -1661,7 +1661,7 @@
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "b5b1cb973289908c",
+    "hash": "bac27de7f16ad665",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
@@ -1960,7 +1960,7 @@
   },
   "/reference/config/tls/": {
     "feature": "directive:tls.client",
-    "hash": "5768718d3e9124cf",
+    "hash": "bcb38ea2db68548f",
     "questions": [
       "Trust my company's own certificate authority for every outgoing connection",
       "Connect to an internal LDAP, mail or database server with a private certificate",
@@ -4234,7 +4234,7 @@
   },
   "/reference/core/db/open/": {
     "feature": "Core\\Db::open",
-    "hash": "4dd11b43b1d554c8",
+    "hash": "6f7294b5a881e17c",
     "questions": [
       "How do I connect to a database with host and password?",
       "Open a SQLite database file",
@@ -7246,7 +7246,7 @@
   },
   "/reference/core/ldap/open/": {
     "feature": "Core\\Ldap::open",
-    "hash": "c3f3715969a91dcd",
+    "hash": "5f74b7b3ba1e44b2",
     "questions": [
       "How do I connect to an LDAP server at a given URL?",
       "Connect to a directory that each customer sets up",

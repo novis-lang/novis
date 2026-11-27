@@ -1,8 +1,14 @@
-The server's certificate is checked. Four settings change that check, as they do for
-`Core\Http\Client`. `tlsCa` trusts the PEM certificates you give. `tlsPin` accepts a server whose
-public key has one of the hashes you give. `tlsVerifyHost: false` does not check the host name.
-`tlsVerify: false` checks nothing. Each one works only for a host in its `[capabilities.tls]` list.
-Otherwise it throws a `LogicError` before anything is sent.
+When the connection uses TLS, the server's certificate is checked. Four settings change that check.
+`Core\Http\Client` has the same four settings.
+
+- `tlsCa` trusts the PEM certificates you give. PEM is the text format of a certificate file.
+- `tlsPin` accepts a server whose public key has one of the `sha256//` hashes you give.
+- `tlsVerifyHost: false` checks the certificate, but not the host name in it.
+- `tlsVerify: false` checks nothing.
+
+Each setting needs a grant for the host, under `[capabilities.tls]` in `nvs.toml`. `tlsCa` needs
+`anchors`, `tlsPin` needs `pin`, `tlsVerifyHost` needs `any_name`, and `tlsVerify` needs `insecure`.
+Without the grant, the call throws a `LogicError`, and nothing is sent.
 
 `tlsVerify: false` is still encrypted, but another machine on the network can pretend to be the
 server and read the password. Give the server a real certificate, and use `tlsCa` for a private one.

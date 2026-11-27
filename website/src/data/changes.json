@@ -13,14 +13,14 @@
       "features": [
         "Core\\Db::open"
       ],
-      "text": "`Core\\Db::open` takes the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. Each setting that makes the check less strict needs the host in its `[capabilities.tls]` grant, or it throws a `LogicError`. A `[db.<name>]` block takes the same keys as `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version`."
+      "text": "`Core\\Db::open` has the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. A setting that makes the certificate check less strict needs the host in a list under `[capabilities.tls]`, or the call throws a `LogicError`. A `[db.<name>]` block has the keys `tls_ca_file`, `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version` for the same settings."
     },
     {
       "kind": "changed",
       "features": [
         "Core\\Ldap::open"
       ],
-      "text": "`Core\\Ldap::open` takes the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. Each setting that makes the check less strict needs the host in its `[capabilities.tls]` grant, or it throws a `LogicError`. The `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` blocks take the same keys in snake case, such as `tls_verify`."
+      "text": "`Core\\Ldap::open` has the TLS settings of `Core\\Http\\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. A setting that makes the certificate check less strict needs the host in a list under `[capabilities.tls]`, or the call throws a `LogicError`. The `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` blocks have the same keys as a `[db.<name>]` block, such as `tls_verify`."
     },
     {
       "kind": "new",
