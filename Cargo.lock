@@ -4529,7 +4529,9 @@ dependencies = [
  "nvs-repo",
  "nvs-runtime",
  "postgres-protocol",
+ "rcgen",
  "rusqlite",
+ "rustls",
  "serde_json",
  "sha2 0.11.1",
 ]

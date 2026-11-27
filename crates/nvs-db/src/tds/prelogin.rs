@@ -655,4 +655,98 @@ mod tests {
         let mut clean = Tunnel::wrapping(Script::silent());
         assert_eq!(clean.read(&mut [0; 16]).expect("a clean close"), 0);
     }
+
+    /// A loopback SQL Server peer with a self-signed certificate for `127.0.0.1`. It answers one
+    /// PRELOGIN with `Required`, completes a TLS handshake inside PRELOGIN packets, and reports
+    /// whether the handshake completed.
+    fn self_signed_server() -> (
+        std::net::SocketAddr,
+        std::sync::mpsc::Receiver<Result<(), String>>,
+    ) {
+        use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+        use std::sync::Arc;
+
+        let issued = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()])
+            .expect("the certificate is issued");
+        let config = Arc::new(
+            rustls::ServerConfig::builder_with_provider(Arc::new(
+                rustls::crypto::ring::default_provider(),
+            ))
+            .with_safe_default_protocol_versions()
+            .expect("the provider speaks the default versions")
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![issued.cert.der().clone()],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(issued.signing_key.serialize_der())),
+            )
+            .expect("the certificate and its key match"),
+        );
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
+        let addr = listener
+            .local_addr()
+            .expect("a bound socket has an address");
+        let (sender, outcome) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let served = (|| -> Result<(), String> {
+                let (mut stream, _) = listener.accept().map_err(|e| e.to_string())?;
+                stream
+                    .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+                    .map_err(|e| e.to_string())?;
+                let mut header = [0_u8; HEADER];
+                stream.read_exact(&mut header).map_err(|e| e.to_string())?;
+                let len = usize::from(u16::from_be_bytes([header[2], header[3]]));
+                let mut body = vec![0_u8; len.saturating_sub(HEADER)];
+                stream.read_exact(&mut body).map_err(|e| e.to_string())?;
+                stream
+                    .write_all(&prelogin_answer(Encryption::Required.byte()))
+                    .map_err(|e| e.to_string())?;
+                let mut tunnel = Tunnel::wrapping(stream);
+                let mut conn = rustls::ServerConnection::new(config).map_err(|e| e.to_string())?;
+                while conn.is_handshaking() {
+                    conn.complete_io(&mut tunnel)
+                        .map_err(|e| format!("the handshake failed: {e}"))?;
+                }
+                Ok(())
+            })();
+            drop(sender.send(served));
+        });
+        (addr, outcome)
+    }
+
+    /// [`negotiate_tls`] against [`self_signed_server`] under `policy`: what the client
+    /// returned, and what the server reported.
+    fn negotiate_with_self_signed(policy: &CallPolicy) -> (io::Result<()>, Result<(), String>) {
+        let (addr, outcome) = self_signed_server();
+        let stream = std::net::TcpStream::connect(addr).expect("the peer accepts");
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+            .expect("a read timeout is set");
+        let client = negotiate_tls(Wire::new(stream), "127.0.0.1", policy).map(drop);
+        let server = outcome
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap_or_else(|_| Err("the peer never reported".to_owned()));
+        (client, server)
+    }
+
+    #[test]
+    fn a_relaxed_policy_completes_the_tunnelled_handshake_with_a_self_signed_server() {
+        let relaxed = CallPolicy {
+            insecure: true,
+            ..CallPolicy::default()
+        };
+        let (client, server) = negotiate_with_self_signed(&relaxed);
+        client.expect("`tls_verify = false` accepts a self-signed server");
+        server.expect("the server completed its handshake");
+    }
+
+    #[test]
+    fn the_default_policy_refuses_a_self_signed_server_in_the_tunnelled_handshake() {
+        let (client, server) = negotiate_with_self_signed(&CallPolicy::default());
+        let refused = client.expect_err("a self-signed server does not verify");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData, "{refused}");
+        assert!(
+            server.is_err(),
+            "the server completed a handshake the client refused"
+        );
+    }
 }
