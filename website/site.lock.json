@@ -1239,7 +1239,7 @@
     "Core\\IO::canonicalize": "fea8f9247733e119"
   },
   "docs/examples/core/IO/copy/about.md": {
-    "Core\\IO::copy": "0df7f087f0bf2655"
+    "Core\\IO::copy": "3745415ddb45e538"
   },
   "docs/examples/core/IO/createTemporaryDirectory/about.md": {
     "Core\\IO::createTemporaryDirectory": "a627f24f2df22a93"
@@ -1248,10 +1248,10 @@
     "Core\\IO::exists": "264f3a13a5e61345"
   },
   "docs/examples/core/IO/isDirectory/about.md": {
-    "Core\\IO::isDirectory": "eb045d04c354ce4f"
+    "Core\\IO::isDirectory": "5c7477f7bbfa0f64"
   },
   "docs/examples/core/IO/isFile/about.md": {
-    "Core\\IO::isFile": "43df9ed0f07772fc"
+    "Core\\IO::isFile": "83e4fc0bb4bc7d55"
   },
   "docs/examples/core/IO/isReadable/about.md": {
     "Core\\IO::isReadable": "369f085f8f27c4b6"
@@ -1260,16 +1260,16 @@
     "Core\\IO::isWritable": "e0e4d2db83cd93fc"
   },
   "docs/examples/core/IO/lines/about.md": {
-    "Core\\IO::lines": "2b245e77df7764f7"
+    "Core\\IO::lines": "15c9494d295ff77d"
   },
   "docs/examples/core/IO/list/about.md": {
-    "Core\\IO::list": "782e31404fe8e220"
+    "Core\\IO::list": "390987c57e8e14f7"
   },
   "docs/examples/core/IO/makeDirectory/about.md": {
     "Core\\IO::makeDirectory": "633f5ca93a536eec"
   },
   "docs/examples/core/IO/metadata/about.md": {
-    "Core\\IO::metadata": "8b447fe044700b90"
+    "Core\\IO::metadata": "85a22f413738252a"
   },
   "docs/examples/core/IO/modifiedAt/about.md": {
     "Core\\IO::modifiedAt": "d8bf038131229235"
@@ -1290,7 +1290,7 @@
     "Core\\IO::readText": "60831637e08b9498"
   },
   "docs/examples/core/IO/remove/about.md": {
-    "Core\\IO::remove": "aaa81e661f1b45f7"
+    "Core\\IO::remove": "87da040d5a183606"
   },
   "docs/examples/core/IO/removeDirectory/about.md": {
     "Core\\IO::removeDirectory": "b8db63bd4a4de0c4"
@@ -1305,7 +1305,7 @@
     "Core\\IO::stdinStream": "aad6a2e52223ffe0"
   },
   "docs/examples/core/IO/walk/about.md": {
-    "Core\\IO::walk": "4d1afd5ca53c1388"
+    "Core\\IO::walk": "4be995436a7aeb00"
   },
   "docs/examples/core/IO/within/about.md": {
     "Core\\IO::within": "36c5a7e769b01296"
@@ -1315,6 +1315,24 @@
   },
   "docs/examples/core/IO/writeStream/about.md": {
     "Core\\IO::writeStream": "2a6a769babc6f63c"
+  },
+  "docs/examples/core/IO-Entry/isDirectory/about.md": {
+    "Core\\IO\\Entry::isDirectory": "d079c5f3cf8e45cf"
+  },
+  "docs/examples/core/IO-Entry/isFile/about.md": {
+    "Core\\IO\\Entry::isFile": "445542ec69de3c34"
+  },
+  "docs/examples/core/IO-Entry/isLink/about.md": {
+    "Core\\IO\\Entry::isLink": "8e483eb997493280"
+  },
+  "docs/examples/core/IO-Entry/name/about.md": {
+    "Core\\IO\\Entry::name": "744e909d8f201e4d"
+  },
+  "docs/examples/core/IO-Entry/path/about.md": {
+    "Core\\IO\\Entry::path": "4f9bfb90c9aaec01"
+  },
+  "docs/examples/core/IO-Entry/relativePath/about.md": {
+    "Core\\IO\\Entry::relativePath": "01afe3142503fee1"
   },
   "docs/examples/core/IO-File/close/about.md": {
     "Core\\IO\\File::close": "3e9e00b9f537a1e3"
@@ -1347,10 +1365,10 @@
     "Core\\IO\\File::write": "cd1ccd7f61061579"
   },
   "docs/examples/core/IO-Metadata/isDirectory/about.md": {
-    "Core\\IO\\Metadata::isDirectory": "20bd463412e7f491"
+    "Core\\IO\\Metadata::isDirectory": "e2bba58b228291de"
   },
   "docs/examples/core/IO-Metadata/isFile/about.md": {
-    "Core\\IO\\Metadata::isFile": "8850dc4ff367e3a1"
+    "Core\\IO\\Metadata::isFile": "24539eb3f0ceff41"
   },
   "docs/examples/core/IO-Metadata/modifiedAt/about.md": {
     "Core\\IO\\Metadata::modifiedAt": "70d4f88ede72552d"
@@ -2185,6 +2203,9 @@
   },
   "docs/examples/core/Path/join/about.md": {
     "Core\\Path::join": "12c714ef8e591279"
+  },
+  "docs/examples/core/Path/matches/about.md": {
+    "Core\\Path::matches": "d006b24feab6ec4e"
   },
   "docs/examples/core/Path/normalize/about.md": {
     "Core\\Path::normalize": "bdfbfa082f91392f"
@@ -4896,7 +4917,7 @@
     "tools:server/mounts-which-file-answers-a-request": "cdb3be28bc91fa9e"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "c70da3f16e807720"
+    "tools:server/nvs-reload": "fa00df49d0149946"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
     "tools:server/nvs-serve": "e77bad0426c52981"
@@ -6420,7 +6441,7 @@
     "Core\\IO::canonicalize": "4250e49fcf37afb2"
   },
   "help:Core\\IO::copy": {
-    "Core\\IO::copy": "6b967c6656bae724"
+    "Core\\IO::copy": "ce1f0fcab6351331"
   },
   "help:Core\\IO::createTemporaryDirectory": {
     "Core\\IO::createTemporaryDirectory": "e8ca53244eb8433b"
@@ -6432,10 +6453,10 @@
     "Core\\IO::FileMode": "3bc65d917d717c34"
   },
   "help:Core\\IO::isDirectory": {
-    "Core\\IO::isDirectory": "c64ea381fb40472b"
+    "Core\\IO::isDirectory": "1e692a0b3c17ac59"
   },
   "help:Core\\IO::isFile": {
-    "Core\\IO::isFile": "ddb45b8e356a7cbd"
+    "Core\\IO::isFile": "f522b95886617f0a"
   },
   "help:Core\\IO::isReadable": {
     "Core\\IO::isReadable": "e978b0c911b61c86"
@@ -6444,16 +6465,16 @@
     "Core\\IO::isWritable": "eac8d959db7f7aaf"
   },
   "help:Core\\IO::lines": {
-    "Core\\IO::lines": "7890040409a9afa0"
+    "Core\\IO::lines": "0f2a6ad2d654692b"
   },
   "help:Core\\IO::list": {
-    "Core\\IO::list": "91d75454a70f3ea0"
+    "Core\\IO::list": "54c65be86090896b"
   },
   "help:Core\\IO::makeDirectory": {
     "Core\\IO::makeDirectory": "33ad69761cbba2a4"
   },
   "help:Core\\IO::metadata": {
-    "Core\\IO::metadata": "b78fac9546e68adb"
+    "Core\\IO::metadata": "2e06f986d54fe12f"
   },
   "help:Core\\IO::modifiedAt": {
     "Core\\IO::modifiedAt": "f1adb25ff9a4c3e0"
@@ -6474,7 +6495,7 @@
     "Core\\IO::readText": "06009cc5ee25b3f9"
   },
   "help:Core\\IO::remove": {
-    "Core\\IO::remove": "f6cd2c9a1ed88923"
+    "Core\\IO::remove": "f1e9ccbd3467dff3"
   },
   "help:Core\\IO::removeDirectory": {
     "Core\\IO::removeDirectory": "3e30175021be5654"
@@ -6489,7 +6510,7 @@
     "Core\\IO::stdinStream": "03789a2f99e5dde2"
   },
   "help:Core\\IO::walk": {
-    "Core\\IO::walk": "2c4c85d7140dca5a"
+    "Core\\IO::walk": "6637f2d5e11838fb"
   },
   "help:Core\\IO::within": {
     "Core\\IO::within": "1f42573c6c7e5ee3"
@@ -6499,6 +6520,24 @@
   },
   "help:Core\\IO::writeStream": {
     "Core\\IO::writeStream": "c466a00aa297337e"
+  },
+  "help:Core\\IO\\Entry::isDirectory": {
+    "Core\\IO\\Entry::isDirectory": "0700a310a52f0e09"
+  },
+  "help:Core\\IO\\Entry::isFile": {
+    "Core\\IO\\Entry::isFile": "0a841d3849104a75"
+  },
+  "help:Core\\IO\\Entry::isLink": {
+    "Core\\IO\\Entry::isLink": "fc312c67b68f7cdc"
+  },
+  "help:Core\\IO\\Entry::name": {
+    "Core\\IO\\Entry::name": "95510c9affcc7823"
+  },
+  "help:Core\\IO\\Entry::path": {
+    "Core\\IO\\Entry::path": "9f186dc5e2792aef"
+  },
+  "help:Core\\IO\\Entry::relativePath": {
+    "Core\\IO\\Entry::relativePath": "231030e32be87cde"
   },
   "help:Core\\IO\\File::close": {
     "Core\\IO\\File::close": "0ca5a05808a330b1"
@@ -6531,10 +6570,10 @@
     "Core\\IO\\File::write": "81eeea0a3e50ca26"
   },
   "help:Core\\IO\\Metadata::isDirectory": {
-    "Core\\IO\\Metadata::isDirectory": "554efccf3d2a21ae"
+    "Core\\IO\\Metadata::isDirectory": "935b0e09cb8a7843"
   },
   "help:Core\\IO\\Metadata::isFile": {
-    "Core\\IO\\Metadata::isFile": "b78b1da05a3964d5"
+    "Core\\IO\\Metadata::isFile": "9050950df36659e6"
   },
   "help:Core\\IO\\Metadata::modifiedAt": {
     "Core\\IO\\Metadata::modifiedAt": "21da5754dc78aae5"
@@ -7399,6 +7438,9 @@
   },
   "help:Core\\Path::join": {
     "Core\\Path::join": "43e6fac68290d6ea"
+  },
+  "help:Core\\Path::matches": {
+    "Core\\Path::matches": "1d7612f248ed9ef3"
   },
   "help:Core\\Path::normalize": {
     "Core\\Path::normalize": "c2e2e8a06eb6996e"
@@ -10083,7 +10125,7 @@
     "tools:server/mounts-which-file-answers-a-request": "641769e3c81982fa"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "399a0a1fd8323707"
+    "tools:server/nvs-reload": "00baf4049c188237"
   },
   "help:tools:server/nvs-serve": {
     "tools:server/nvs-serve": "3082ff8d2a7a7d02"
