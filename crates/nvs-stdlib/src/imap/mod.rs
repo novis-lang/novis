@@ -899,11 +899,7 @@ fn block_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Opened, Fault> {
 
 /// The TLS policy `[imap.<endpoint>]` describes: `ca_file` as the bundle, and
 /// the block's relaxation keys, read from the typed tree.
-fn mailbox_trust(
-    ctx: &Ctx,
-    endpoint: &str,
-    ca_file: Option<String>,
-) -> nvs_host::tls::CallPolicy {
+fn mailbox_trust(ctx: &Ctx, endpoint: &str, ca_file: Option<String>) -> nvs_host::tls::CallPolicy {
     let mut trust = ctx
         .config()
         .and_then(|config| config.snapshot().config.imap.get(endpoint))

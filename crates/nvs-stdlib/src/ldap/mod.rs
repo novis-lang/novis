@@ -684,7 +684,7 @@ pub fn authenticate(ctx: &mut Ctx, key: u64, login: &str, password: &str) -> Res
                 &redial.policy,
                 redial.cleartext,
             )
-                .map_err(|error| login_fault(AUTHENTICATE, &error))?
+            .map_err(|error| login_fault(AUTHENTICATE, &error))?
         }
         (None, Some(name)) => {
             let snapshot = ctx
@@ -711,7 +711,15 @@ pub fn authenticate(ctx: &mut Ctx, key: u64, login: &str, password: &str) -> Res
                 base: None,
             };
             let policy = block_policy(block);
-            walk(ctx, AUTHENTICATE, &name, block, &settings, &policy, login_fault)?
+            walk(
+                ctx,
+                AUTHENTICATE,
+                &name,
+                block,
+                &settings,
+                &policy,
+                login_fault,
+            )?
         }
         // Unreachable: `connect` files the pool and `open` the redial on
         // every connection either one holds.
