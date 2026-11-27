@@ -16,11 +16,22 @@ try {
 }
 $file->close();
 
+// `Core\IO\Lines` reads its open file while the loop runs, so it holds a key
+// too, and is refused the same way.
+try {
+    Core\Serialize::encode(Core\IO::lines('./data/note.txt'));
+    echo "encoded the lines of an open file\n";
+} catch (LogicError $refused) {
+    echo $refused->message, "\n";
+}
+
 // The refusal is a mark on the class and never the shape of a slot: a key is a
 // `uint` like every other number, and a value that is nothing but its own state
-// crosses like any other. `Core\IO\Lines` holds the lines themselves.
-Core\Serialize::encode(Core\IO::lines('./data/note.txt'));
-echo "a walk holding its own lines crosses\n";
+// crosses like any other. A `Core\IO\Entry` holds its paths and its kind.
+foreach (Core\IO::walk('./data') as Core\IO\Entry $entry) {
+    Core\Serialize::encode($entry);
+    echo "an entry holding its own paths crosses\n";
+}
 --FILE nvs.toml--
 [capabilities.fs]
 read = ["./data"]
@@ -29,4 +40,5 @@ one
 two
 --EXPECT--
 Core\Serialize::encode(): a Core\IO\File holds a handle onto something this side of the boundary opened, so it has no meaning on the other side of a copy boundary — pass what identifies the resource and open it there
-a walk holding its own lines crosses
+Core\Serialize::encode(): a Core\IO\Lines holds a handle onto something this side of the boundary opened, so it has no meaning on the other side of a copy boundary — pass what identifies the resource and open it there
+an entry holding its own paths crosses

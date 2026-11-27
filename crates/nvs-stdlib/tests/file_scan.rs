@@ -13,7 +13,12 @@
 //! read at the step after the one that gave it, a missing start throws at the call and a failing
 //! folder inside the loop, a second loop goes on where the first stopped, and a tree larger than
 //! the memory limit walks under it. Those cases drive the walk's `advance()` and `current()` as a
-//! `foreach` does.
+//! `foreach` does. Its `skip` cases follow: a matching entry is left out, a matching folder is
+//! never opened, and a bad pattern throws at the call.
+//!
+//! `rule:core-classes/io-lines-reads-while-the-loop-runs`'s claims end it: `lines` opens its file
+//! at the call, reads it while the loop runs, closes it at the end and after a `break`, reads a file
+//! larger than the memory limit under it, and throws at the line that is not UTF-8.
 //!
 //! Each case builds a tree in a scratch folder of its own and a context the way
 //! `tests/capability.rs` builds one. A server case marks the context's run as server work and sets
@@ -919,7 +924,7 @@ fn skip_never_opens_a_matching_folder() {
     }
     std::fs::write(root.join("index.nvs"), b"").expect("a file");
 
-    assert!(FILES * 125 > LIMIT, "the folder's names are more than the limit");
+    const { assert!(FILES * 125 > LIMIT, "the folder's names are more than the limit") };
     let mut ctx = cli_everything(Some(LIMIT));
     let whole = walk(&mut ctx, &root).expect("the start folder fits");
     let opened = loop {
@@ -971,4 +976,183 @@ fn a_bad_skip_pattern_throws_at_the_call() {
     let missing = walk_with(&mut ctx, &root.join("missing"), &["a**b"])
         .expect_err("the pattern is bad");
     assert!(missing.contains("whole part"), "the pattern is judged first: {missing}");
+}
+
+/// `Core\IO::lines(path)` under `ctx`: the lines value, or the message of the call's throw.
+fn lines(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<nvs_runtime::Value, String> {
+    let arguments = [
+        nvs_runtime::Value::int(0),
+        nvs_runtime::Value::text(&path.to_string_lossy()),
+        nvs_runtime::Value::int(0),
+    ];
+    let answer = nvs_runtime::call(nvs_stdlib::io::nvs_core_io_lines, ctx, &arguments);
+    release(arguments[1]);
+    answer.map_err(|status| {
+        assert_eq!(status, nvs_runtime::THROWN, "a refusal here is catchable");
+        ctx.take_pending()
+            .expect("a throw leaves its message on the context")
+            .into_owned()
+    })
+}
+
+/// One `advance()` of `lines` and, when it gave a line, `current()`: the line, `None` at the
+/// end, or the message of a throw.
+fn line(ctx: &mut nvs_runtime::Ctx, lines: nvs_runtime::Value) -> Result<Option<String>, String> {
+    let more = trio(nvs_stdlib::io::nvs_core_io_lines_advance, ctx, lines)?;
+    if more.as_bool() != Some(true) {
+        return Ok(None);
+    }
+    let current = trio(nvs_stdlib::io::nvs_core_io_lines_current, ctx, lines)?;
+    let text = current.as_text().expect("a line is a string").to_owned();
+    release(current);
+    Ok(Some(text))
+}
+
+/// Whether the file of `lines` is still open on `ctx`.
+fn is_open(ctx: &mut nvs_runtime::Ctx, key: u64) -> bool {
+    key != 0 && ctx.open_reader_mut(key).is_some()
+}
+
+/// `path`, with `text` added at its end.
+fn append(path: &Path, text: &str) {
+    use std::io::Write as _;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .expect("the case appends to its file");
+}
+
+/// The call opens the file, so a missing file throws at the call and names the member. A file
+/// that is there is open once the call returns, before any line is read.
+// covers: Core\IO::lines
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn lines_opens_the_file_at_the_call_and_a_missing_file_throws_there() {
+    let root = nvs_repo::scratch("file-scan-lines-open");
+    let mut ctx = cli_reading(&root);
+    let missing = lines(&mut ctx, &root.join("missing.txt")).expect_err("there is no file");
+    assert!(missing.contains("Core\\IO::lines"), "{missing}");
+
+    let path = root.join("notes.txt");
+    std::fs::write(&path, b"one\n").expect("a file");
+    let opened = lines(&mut ctx, &path).expect("the file is there");
+    let key = nvs_stdlib::io::lines_reader_key(opened);
+    assert!(is_open(&mut ctx, key), "the call opened the file");
+    ctx.enter(|| release(opened));
+}
+
+/// Each step reads the file up to the next line ending. A line added to the file after the call,
+/// and after the first step, is still given.
+// covers: Core\IO::lines
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn lines_reads_the_file_while_the_loop_runs() {
+    let root = nvs_repo::scratch("file-scan-lines-read");
+    let path = root.join("log.txt");
+    std::fs::write(&path, b"a\n").expect("a file");
+    let mut ctx = cli_reading(&root);
+    let read = lines(&mut ctx, &path).expect("the file is there");
+    append(&path, "b\r");
+    assert_eq!(line(&mut ctx, read), Ok(Some("a".to_owned())));
+    // The `\r` ends the bytes read so far, so the step waits for the next read.
+    append(&path, "\nc\n");
+    assert_eq!(line(&mut ctx, read), Ok(Some("b".to_owned())));
+    assert_eq!(line(&mut ctx, read), Ok(Some("c".to_owned())));
+    assert_eq!(line(&mut ctx, read), Ok(None));
+    ctx.enter(|| release(read));
+}
+
+/// The file closes at the end of the loop, and when the program lets go of the value after a
+/// `break`. A second loop after the end gives nothing.
+// covers: Core\IO::lines
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn lines_closes_the_file_when_the_loop_ends_or_breaks() {
+    let root = nvs_repo::scratch("file-scan-lines-close");
+    let path = root.join("list.txt");
+    std::fs::write(&path, b"one\ntwo\nthree\n").expect("a file");
+    let mut ctx = cli_reading(&root);
+
+    let whole = lines(&mut ctx, &path).expect("the file is there");
+    let key = nvs_stdlib::io::lines_reader_key(whole);
+    let mut read = Vec::new();
+    while let Some(text) = line(&mut ctx, whole).expect("each line is text") {
+        read.push(text);
+    }
+    assert_eq!(read, ["one", "two", "three"]);
+    assert!(!is_open(&mut ctx, key), "the end of the loop closed the file");
+    assert_eq!(line(&mut ctx, whole), Ok(None), "a second loop gives nothing");
+    ctx.enter(|| release(whole));
+
+    let broken = lines(&mut ctx, &path).expect("the file is there");
+    let key = nvs_stdlib::io::lines_reader_key(broken);
+    assert_eq!(line(&mut ctx, broken), Ok(Some("one".to_owned())));
+    assert!(is_open(&mut ctx, key), "the loop has not ended");
+    ctx.enter(|| release(broken));
+    assert!(!is_open(&mut ctx, key), "letting go of the value closed the file");
+}
+
+/// A file larger than the request's memory limit reads to the end, one line at a time, because
+/// only the buffer and the current line are held.
+// covers: Core\IO::lines
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_file_larger_than_the_memory_limit_reads_line_by_line_under_it() {
+    /// The request's memory limit.
+    const LIMIT: usize = 256 * 1024;
+    /// Lines in the file, each 100 bytes with its ending.
+    const LINES: usize = 10_000;
+    let root = nvs_repo::scratch("file-scan-lines-large");
+    let path = root.join("big.txt");
+    let row = format!("{}\n", "x".repeat(99));
+    std::fs::write(&path, row.repeat(LINES)).expect("a file");
+    assert!(LINES * row.len() > 2 * LIMIT, "the file is larger than the limit");
+
+    let mut ctx = cli_everything(Some(LIMIT));
+    let read = lines(&mut ctx, &path).expect("the file is there");
+    let mut count = 0usize;
+    while let Some(text) = line(&mut ctx, read).expect("each line fits the limit") {
+        assert_eq!(text.len(), 99);
+        count += 1;
+    }
+    assert_eq!(count, LINES, "every line, to the end");
+    ctx.enter(|| release(read));
+}
+
+/// The lines before a byte that is not UTF-8 are given. The step that reaches it throws, and
+/// the message names the byte where that line starts to be wrong. The file is closed after it.
+// covers: Core\IO::lines
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_line_that_is_not_utf8_throws_at_that_line() {
+    let root = nvs_repo::scratch("file-scan-lines-bad");
+    let path = root.join("mixed.txt");
+    std::fs::write(&path, b"one\ntwo\nth\xffree\nfour\n").expect("a file");
+    let mut ctx = cli_reading(&root);
+    let read = lines(&mut ctx, &path).expect("the file is there");
+    let key = nvs_stdlib::io::lines_reader_key(read);
+    assert_eq!(line(&mut ctx, read), Ok(Some("one".to_owned())));
+    assert_eq!(line(&mut ctx, read), Ok(Some("two".to_owned())));
+    let bad = line(&mut ctx, read).expect_err("the third line is not text");
+    assert!(bad.contains("not valid UTF-8 from byte 10"), "{bad}");
+    assert!(bad.contains("Core\\IO::lines"), "{bad}");
+    assert!(!is_open(&mut ctx, key), "the throw closed the file");
+    assert_eq!(line(&mut ctx, read), Ok(None));
+    ctx.enter(|| release(read));
 }

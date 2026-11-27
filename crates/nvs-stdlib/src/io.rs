@@ -54,12 +54,12 @@
 //! U+FFFD in it. PHP's pair is `file_get_contents` plus a hand-written
 //! `mb_convert_encoding`, and the failure is the half it leaves out.
 //!
-//! **`lines` is that same read split by `Core\Str::lines`' own rule**, and
-//! answers [`LINES`] — the class whose docs own the one decision this member
-//! rests on, that the lines are held and not streamed off the open file. Three
-//! members, one door, one buffer: what differs between them is what happens to
-//! the octets afterwards, which is the shape this class keeps rather than
-//! growing a reader per question.
+//! **`lines` is that same door split by `Core\Str::lines`' own rule**, and
+//! answers [`LINES`], whose docs own the one decision this member rests on:
+//! the file is opened at the call and read one line per step while the loop
+//! runs. The three members share the door and the split; what differs between
+//! them is when the octets are read and what happens to them afterwards, which
+//! is the shape this class keeps rather than growing a reader per question.
 
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -1263,28 +1263,31 @@ const READ_TEXT_DOC: MethodDoc = MethodDoc {
 
 /// `Core\IO::lines`'s reference card — `rule:core-api/reference-card`.
 const LINES_DOC: MethodDoc = MethodDoc {
-    short: "Returns every line of a file, without its line ending. It reads the whole file when \
-            you call it. The file is split into lines the same way `Core\\Str::lines` splits a \
-            string. It needs the `fs.read` capability for the path, as `read` does.",
+    short: "Returns the lines of a file, without their line endings. It opens the file when \
+            you call it, and a loop reads one line at a time. The file is split into lines the \
+            same way `Core\\Str::lines` splits a string. It needs the `fs.read` capability for \
+            the path, as `read` does.",
     params: &[ParamDoc {
         name: "path",
         desc: "The file to read. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it.",
         shape: &[],
     }],
-    ret: "An `Iterable<string>`. A `foreach` loop gives the lines in file order, and you can loop \
-          over it again as often as you like. `\\n`, `\\r\\n` and a single `\\r` each end a line. \
-          A line ending at the end of the file does not add an empty last line. An empty file \
-          has no lines.",
+    ret: "A `Core\\IO\\Lines`. A `foreach` loop gives the lines in file order. A second loop \
+          goes on where the first one stopped. `\\n`, `\\r\\n` and a single `\\r` each end a \
+          line. A line ending at the end of the file does not add an empty last line. An \
+          empty file has no lines. The file is closed at the end of the loop, or when the \
+          program no longer uses the value.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration does not grant `fs.read` for this path, or the file is not \
-                   valid UTF-8.",
+            desc: "The configuration does not grant `fs.read` for this path. Inside the loop: a \
+                   line is not valid UTF-8. The lines before it are already given.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "The capability allowed the call, but the operating system did not. The file \
-                   does not exist, is a directory, or could not be read.",
+                   does not exist or could not be opened. Inside the loop: the file could not be \
+                   read, or it is a directory.",
         },
     ],
 };
@@ -1905,65 +1908,74 @@ const FILE_CLOSE_DOC: MethodDoc = MethodDoc {
 /// `Core\IO::lines`'s answer, as [`CoreTy::Instance`] spells it.
 pub(crate) const LINES_NAME: &str = r"Core\IO\Lines";
 
-/// The symbol behind `Iterable<string>::iterate()`, reached by name through
-/// this class's method table rather than as a registered member — see
-/// [`crate::cursor`] and [`crate::instance`]'s dispatch roster.
+/// The symbols behind this class's `iterate()`, `advance()` and `current()`,
+/// reached by name through [`crate::instance`]'s dispatch roster, as
+/// [`WALK`]'s three are.
 pub(crate) const LINES_ITERATE_SYMBOL: &str = "nvs_core_io_lines_iterate";
+/// See [`LINES_ITERATE_SYMBOL`].
+pub(crate) const LINES_ADVANCE_SYMBOL: &str = "nvs_core_io_lines_advance";
+/// See [`LINES_ITERATE_SYMBOL`].
+pub(crate) const LINES_CURRENT_SYMBOL: &str = "nvs_core_io_lines_current";
 
-/// [`LINES`]'s one slot: the lines themselves, as an `array<string>`.
-const LINES_SLOT: usize = 0;
+/// [`LINES`]'s first slot: the key [`nvs_runtime::Ctx::hold_open_reader`]
+/// filed the [`LineReader`] under, and `0` once the file is closed.
+const LINES_READER_AT: usize = 0;
+/// [`LINES`]'s second slot: the line the last `advance()` gave, `null` before
+/// the first step and after the last.
+const LINES_LINE_AT: usize = 1;
+
+/// The size of [`LineReader`]'s buffer, and of each read from the file.
+const LINES_CHUNK: usize = 64 * 1024;
 
 /// `Core\IO\Lines`'s class card — `rule:core-api/reference-card`.
 const LINES_CARD: ClassDoc = ClassDoc {
-    short: "The lines of a file, which `Core\\IO::lines` returns. The whole file is already \
-            read. A `foreach` loop over it gives one line at a time, as a string.",
+    short: "The lines of a file, which `Core\\IO::lines` returns. Use it in a `foreach` loop. \
+            Each step reads the file up to the next line ending and gives that line as a \
+            string. A second loop over the same value goes on where the first one stopped.",
 };
 
-/// The class `lines` answers with — its `Iterable<string>`, given the name the
-/// registry needs to write it.
+/// The class `lines` answers with: a walk over the lines of an open file,
+/// giving one `string` per step.
 ///
-/// # Decision: the lines are read and held, not streamed off the open file
+/// # Decision: the lines are read while the loop runs
 ///
-/// `lines` is [`slurp`] plus [`crate::str::line_pieces`], exactly as `readText`
-/// is `slurp` plus a decode: the door, the buffer and the ceiling are `read`'s,
-/// and the split is `Core\Str::lines`' own so that the two members cannot come
-/// to disagree about what a line is. **What it spends:** the file's octets once
-/// more, as one `string` per line plus the list holding them, for as long as
-/// the program holds the value — charged to the request that asked, and bounded
-/// by the request's memory limit like `read`'s single buffer.
+/// `rule:core-classes/io-lines-reads-while-the-loop-runs` is the home. The
+/// call opens the file through the door, so a missing or denied file throws at
+/// the call. Each `advance()` reads the file through one buffer up to the next
+/// line ending. The split is [`crate::str::line_pieces`], so a line is what
+/// `Core\Str::lines` says it is. A `\r` at the end of the buffer waits for the
+/// next read, so `\r\n` is one ending. Each line is checked to be UTF-8, and a
+/// line that is not throws at that step, inside the loop.
 ///
-/// The alternative — a cursor over the open handle, reading a line at a time —
-/// is what `fgets` is, and it is still not this member: [`FILE`] is now the
-/// machinery an earlier version of this paragraph said did not exist, so a
-/// `readLine` over an open handle is a signature away, but `lines` keeps
-/// answering a walk that can be taken twice and cannot fail halfway. Those are
-/// different promises, and a program that wants the streaming one asks `open`
-/// for it. `AGENTS.md`'s ordering is what makes holding the octets acceptable:
-/// footprint is last, and simplicity is bought with it.
+/// **This class is its own iterator**, as [`WALK`] is: `iterate()` gives the
+/// receiver back, so a second loop goes on where the first stopped, and after
+/// the end it gives nothing. The open file is a [`LineReader`] filed on the
+/// request. It is dropped, and the file closed, at the end of the file, at a
+/// failure, and by the object's `free` hook when the program lets go of the
+/// value after a `break` or a throw. So the value never crosses to another
+/// task: the key means nothing in another request's table.
 ///
-/// **The type is still `Iterable<string>` and not `array<string>`**, because
-/// what the signature promises a caller is a forward walk and nothing more — no
-/// count, no index, no second meaning for a key. That is the surface a
-/// streaming implementation would land behind unchanged.
+/// **What it spends:** one open file and one 64 KiB buffer per value until it
+/// closes, plus the line being read. A line longer than the buffer grows it,
+/// and each growth is asked of the request's memory limit, so one line is
+/// bounded as a whole file read by `read` is.
 ///
 /// # Why it has no members
 ///
-/// Everything it does is `iterate()`, which is dispatched by name through
-/// [`crate::instance`]'s roster rather than registered — so it is a *handle* in
-/// the sense `registry`'s `a_class_with_slots_has_instance_members_and_the_reverse`
-/// names, beside `Core\Script\Handle`: its slot is read, just not through a
-/// member of its own.
+/// Everything it does is the iteration trio, dispatched by name — so it is a
+/// *handle* in the sense `registry`'s
+/// `a_class_with_slots_has_instance_members_and_the_reverse` names.
 ///
-/// What `Core\IO::lines` answers with, and the whole of its
-/// `Iterable<string>` — a name for the walk, with no member on it. Its own
-/// docs say why it holds the lines rather than streaming them.
+/// What `Core\IO::lines` answers with: the lines of a file, read while the
+/// loop runs, as a name a return type can write. Its own docs say why it
+/// carries the iteration trio itself.
 // rank: 150
 pub(crate) const LINES: CoreClass = CoreClass {
     name: LINES_NAME,
     doc: Some(&LINES_CARD),
     methods: &[],
     instance: &[],
-    slots: &["lines"],
+    slots: &["reader", "line"],
     constants: &[],
 };
 
@@ -2491,6 +2503,8 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_io_file_lock" => (nvs_core_io_file_lock as *const ()).cast(),
         "nvs_core_io_file_close" => (nvs_core_io_file_close as *const ()).cast(),
         LINES_ITERATE_SYMBOL => (nvs_core_io_lines_iterate as *const ()).cast(),
+        LINES_ADVANCE_SYMBOL => (nvs_core_io_lines_advance as *const ()).cast(),
+        LINES_CURRENT_SYMBOL => (nvs_core_io_lines_current as *const ()).cast(),
         WALK_ITERATE_SYMBOL => (nvs_core_io_walk_iterate as *const ()).cast(),
         WALK_ADVANCE_SYMBOL => (nvs_core_io_walk_advance as *const ()).cast(),
         WALK_CURRENT_SYMBOL => (nvs_core_io_walk_current as *const ()).cast(),
@@ -2679,13 +2693,14 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\IO::lines(string $path): Iterable<string>` — replacing `file()`
-    /// and the `while (fgets(…))` loop.
+    /// `Core\IO::lines(string $path): Core\IO\Lines` — replacing `file()` and
+    /// the `while (fgets(…))` loop.
     ///
-    /// [`slurp`] and then [`crate::str::lines_array`], which is the whole
-    /// member. [`LINES`]'s own docs own the decision it rests on — the lines
-    /// are held rather than streamed — and why the answer is still spelled
-    /// `Iterable<string>`.
+    /// The door opens the file here, with the own-file rule [`slurp`] uses, so
+    /// a missing or denied file throws at the call. Nothing is read yet: each
+    /// `advance()` reads to the next line ending ([`lines_step`]). [`LINES`]'s
+    /// own docs own the decisions, and
+    /// `rule:core-classes/io-lines-reads-while-the-loop-runs` is their home.
     ///
     /// **No decode**, deliberately: this is `read`'s treatment of a file's
     /// octets and not `readText`'s, so a caller who knows what charset the
@@ -2700,76 +2715,309 @@ nvs_runtime::nvs_helper! {
             ctx,
             args[2],
             nvs_runtime::TraceKind::File,
-            "Core\\IO::lines",
+            LINES_MEMBER,
             args[1].as_text(),
             |ctx| {
                 let path = Path::new(text(&args[1], "lines", "path")?);
-                let raw =
-                    ctx.with_own_file(own_word(args), |ctx| slurp(ctx, path, "Core\\IO::lines"))?;
-                // The whole file is checked before any line is built, so a refusal
-                // leaves no half-filled array to release. No case can reach this:
-                // a conformance case runs with no `fs.read` grant, so
-                // `core_io_read_and_lines_refuse_a_file_that_is_not_utf8` asserts it.
-                std::str::from_utf8(&raw)
-                    .map_err(|err| not_text("Core\\IO::lines", err.valid_up_to(), READ_HINT))?;
-                let out = crate::str::lines_array(&raw, "Core\\IO::lines")?;
-                Ok(crate::instance::build(&LINES, [Value::array(out)]))
+                let file = ctx.with_own_file(own_word(args), |ctx| {
+                    nvs_runtime::capability::open_read(ctx, path, LINES_MEMBER)
+                })?;
+                let key = ctx.hold_open_reader(Box::new(LineReader {
+                    file,
+                    path: path.to_path_buf(),
+                    buffer: Vec::new(),
+                    start: 0,
+                    offset: 0,
+                    ended: false,
+                }));
+                Ok(crate::instance::build(
+                    &LINES,
+                    [Value::uint(key), Value::null()],
+                ))
             },
         )
     }
 }
 
-nvs_runtime::nvs_helper! {
-    /// `Iterable<string>::iterate(): Iterator<string>` — a cursor over the
-    /// lines this value is already holding.
-    ///
-    /// Not a registered member: it is reached by name through this class's
-    /// method table, so its receiver is **transferred** rather than borrowed —
-    /// [`crate::cursor`]'s module docs own both halves of that. The cursor
-    /// shares the list rather than copying it, because nothing can change it:
-    /// [`LINES`] has no member at all, let alone a mutating one, so the
-    /// snapshot every other `iterate()` has to take was taken once already
-    /// when `lines` built the value.
-    fn nvs_core_io_lines_iterate(_ctx, args: [1]) {
-        let cursor = held_strings(args[0], &LINES, LINES_SLOT, nvs_runtime::sequence::ITERATE)
-            .map(crate::cursor::over);
-        crate::cursor::consume(args[0]);
-        cursor
+/// The member every message of a [`LINES`] walk names.
+const LINES_MEMBER: &str = "Core\\IO::lines";
+
+/// The state of one `Core\IO::lines`, filed on the request under the key in
+/// [`LINES`]'s first slot. Dropping it closes the file.
+///
+/// **What it spends:** one open file and one buffer of [`LINES_CHUNK`] bytes,
+/// or more while one line is longer than that.
+#[derive(Debug)]
+struct LineReader {
+    /// The file, open for reading.
+    file: nvs_runtime::capability::File,
+    /// The path as the program wrote it, for the message of a failed read.
+    path: PathBuf,
+    /// The bytes read and not given yet, from [`Self::start`].
+    buffer: Vec<u8>,
+    /// Where the next line starts in [`Self::buffer`].
+    start: usize,
+    /// The file offset of [`Self::buffer`]'s first byte, for the message of a
+    /// line that is not UTF-8.
+    offset: usize,
+    /// Whether the file has no more bytes.
+    ended: bool,
+}
+
+impl nvs_runtime::HeldReader for LineReader {
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
     }
 }
 
-/// The `array<string>` a [`LINES`] receiver holds, **retained** — the caller
-/// takes over the reference this answers with.
-///
-/// `class` and `slot` name the receiver's class and the slot the list is in,
-/// and the message names the class it was handed.
+/// Why a [`LineReader`] step stopped without a line. The reader is borrowed
+/// from the request while it reads, so the request builds the error after.
+enum LinesStop {
+    /// The line being read is longer than this many bytes, past the
+    /// request's one-read limit.
+    Over(usize),
+    /// The buffer cannot grow inside the request's memory limit.
+    Memory,
+    /// Any other failure, already built.
+    Failed(Fault),
+}
+
+impl LineReader {
+    /// The next line's length and the length of its ending, or `None` where
+    /// the bytes held do not end a line yet and the file has more.
+    ///
+    /// The split is [`crate::str::line_pieces`]'s. A piece that runs to the
+    /// end of the bytes held is not a line until the file has ended, and a
+    /// `\r` at that end waits too, because a `\n` may follow it.
+    fn split(&self) -> Option<(usize, usize)> {
+        let held = &self.buffer[self.start..];
+        let line = crate::str::line_pieces(held).next()?.len();
+        match held.get(line) {
+            None if self.ended => Some((line, 0)),
+            None => None,
+            Some(b'\r') if line + 1 == held.len() && !self.ended => None,
+            Some(b'\r') if held.get(line + 1) == Some(&b'\n') => Some((line, 2)),
+            Some(_) => Some((line, 1)),
+        }
+    }
+
+    /// Reads the next bytes of the file onto the end of the buffer, after it
+    /// moves the bytes not given yet to its start. `limit` is the request's
+    /// one-read limit, `0` for none.
+    ///
+    /// # Errors
+    ///
+    /// [`LinesStop::Over`] where the line being read is already `limit` bytes
+    /// long, [`LinesStop::Memory`] where the buffer cannot grow, and an
+    /// `IOError` where the read fails.
+    fn fill(&mut self, limit: usize) -> Result<(), LinesStop> {
+        self.buffer.drain(..self.start);
+        self.offset += self.start;
+        self.start = 0;
+        let held = self.buffer.len();
+        if held + LINES_CHUNK > self.buffer.capacity() {
+            if limit != 0 && held >= limit {
+                return Err(LinesStop::Over(held.saturating_add(1)));
+            }
+            if !nvs_runtime::budget::affords(LINES_CHUNK) {
+                return Err(LinesStop::Memory);
+            }
+        }
+        self.buffer.resize(held + LINES_CHUNK, 0);
+        let read = loop {
+            match self.file.read(&mut self.buffer[held..]) {
+                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+                read => break read,
+            }
+        };
+        self.buffer.truncate(held + *read.as_ref().unwrap_or(&0));
+        let read = read.map_err(|err| {
+            LinesStop::Failed(nvs_runtime::capability::io_failure(
+                LINES_MEMBER,
+                &self.path,
+                &err,
+            ))
+        })?;
+        self.ended = read == 0;
+        Ok(())
+    }
+
+    /// The next line as a `string`, or `None` at the end of the file.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::fill`]'s, and a thrown error for a line that is not UTF-8,
+    /// naming its offset in the file.
+    fn next_line(&mut self, limit: usize) -> Result<Option<Value>, LinesStop> {
+        loop {
+            if let Some((line, ending)) = self.split() {
+                let bytes = &self.buffer[self.start..self.start + line];
+                let text = std::str::from_utf8(bytes).map_err(|err| {
+                    let at = self.offset + self.start + err.valid_up_to();
+                    LinesStop::Failed(not_text(LINES_MEMBER, at, READ_HINT))
+                })?;
+                let value = Value::text(text);
+                self.start += line + ending;
+                return Ok(Some(value));
+            }
+            if self.ended {
+                return Ok(None);
+            }
+            self.fill(limit)?;
+        }
+    }
+}
+
+/// The key in a [`LINES`]'s first slot, `0` once the file is closed.
 ///
 /// # Errors
 ///
-/// A `Fault::fatal` if the receiver is not one of that class's instances, on
-/// the same reading as [`text`]: the signature was checked at compile time and
-/// the slot is written by the member that built the value and by nothing else,
-/// so either mismatch is a bug in this crate rather than something a program
-/// can reach.
-fn held_strings(
-    value: Value,
-    class: &'static CoreClass,
-    slot: usize,
-    member: &str,
-) -> Result<NvsArray, Fault> {
-    let receiver = crate::instance::receiver(value, class, member)?;
-    let held = crate::instance::slot(receiver, slot);
-    let ptr = held.array_ptr().ok_or_else(|| {
-        Fault::fatal(format!(
-            "{}::{member} expected {:?} in its `{}` slot, got tag {}",
-            class.name,
-            Tag::Array,
-            class.slots[slot],
-            held.tag_byte()
-        ))
-    })?;
-    let borrowed = crate::arr::borrowed(ptr);
-    Ok((*borrowed).clone())
+/// A [`Fault::fatal`] for a receiver that is not a [`LINES`], which compiled
+/// code cannot produce.
+fn lines_key(receiver: *mut nvs_runtime::ObjHeader, member: &str) -> Result<u64, Fault> {
+    crate::instance::slot(receiver, LINES_READER_AT)
+        .as_uint()
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{LINES_NAME}::{member} expected {:?} in its `{}` slot",
+                Tag::Uint,
+                LINES.slots[LINES_READER_AT]
+            ))
+        })
+}
+
+/// The next line of the file `key` names, or `None` at its end.
+///
+/// # Errors
+///
+/// [`LineReader::next_line`]'s, built here: a thrown error for a line past the
+/// one-read limit, as `read` throws for a file past it, and the memory
+/// `FATAL`. A [`Fault::fatal`] where nothing is filed under `key`, which only
+/// a bug in this module can cause.
+fn lines_step(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<Option<Value>, Fault> {
+    let limit = ctx.intake_limit();
+    let step = ctx
+        .open_reader_mut(key)
+        .and_then(|held| held.as_any_mut().downcast_mut::<LineReader>())
+        .ok_or_else(|| Fault::fatal(format!("{LINES_NAME} has no file filed under key {key}")))?
+        .next_line(limit);
+    let over_memory = |ctx: &nvs_runtime::Ctx| {
+        ctx.memory_breach().unwrap_or_else(|| {
+            Fault::fatal(format!(
+                "{LINES_MEMBER}: the line does not fit in the request's memory limit"
+            ))
+        })
+    };
+    step.map_err(|stop| match stop {
+        LinesStop::Over(bytes) => ctx
+            .intake_breach(LINES_MEMBER, bytes)
+            .unwrap_or_else(|| over_memory(ctx)),
+        LinesStop::Memory => over_memory(ctx),
+        LinesStop::Failed(fault) => fault,
+    })
+}
+
+/// One `advance()` of the lines `value`: the next line into the second slot
+/// and `true`, or `false` at the end, where the file is closed.
+///
+/// # Errors
+///
+/// [`lines_step`]'s. A failure closes the file as the end does, so a later
+/// loop over the same value gives nothing.
+fn lines_advance(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
+    let member = nvs_runtime::sequence::ADVANCE;
+    let receiver = crate::instance::receiver(value, &LINES, member)?;
+    let key = lines_key(receiver, member)?;
+    if key == 0 {
+        return Ok(Value::bool(false));
+    }
+    match lines_step(ctx, key) {
+        Ok(Some(line)) => {
+            // `set_slot` releases the line the previous step gave, unless the
+            // loop body still has it.
+            crate::instance::set_slot(receiver, LINES_LINE_AT, line);
+            Ok(Value::bool(true))
+        }
+        ended => {
+            drop(ctx.take_open_reader(key));
+            crate::instance::set_slot(receiver, LINES_READER_AT, Value::uint(0));
+            crate::instance::set_slot(receiver, LINES_LINE_AT, Value::null());
+            ended.map(|_| Value::bool(false))
+        }
+    }
+}
+
+/// The object's `free` hook (`crate::instance`'s `FREES_STATE`): closes the
+/// file of a [`LINES`] the program let go of before its end, after a `break`
+/// or a throw. The key is `0` once the file is closed, and then nothing is
+/// filed.
+pub(crate) fn free_lines(ctx: &mut nvs_runtime::Ctx, object: Value) {
+    let Some(receiver) = object.obj_ptr() else {
+        return;
+    };
+    if let Some(key) = crate::instance::slot(receiver, LINES_READER_AT).as_uint()
+        && key != 0
+    {
+        drop(ctx.take_open_reader(key));
+    }
+}
+
+/// The key a `Core\IO::lines` value's file is filed under on the request, or
+/// `0` once the file is closed. A test reads it to check that the file closes:
+/// [`nvs_runtime::Ctx::open_reader_mut`] gives `None` for a closed one.
+#[doc(hidden)]
+#[must_use]
+pub fn lines_reader_key(value: Value) -> u64 {
+    value
+        .obj_ptr()
+        .and_then(|receiver| crate::instance::slot(receiver, LINES_READER_AT).as_uint())
+        .unwrap_or(0)
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterable<string>::iterate(): Iterator<string>` — the lines themselves,
+    /// because the next line has not been read when the value is named.
+    ///
+    /// Not a registered member: it is reached by name through this class's
+    /// method table, so its receiver is **transferred** rather than borrowed,
+    /// and handing that reference straight back out is what makes a second
+    /// loop go on where the first stopped.
+    fn nvs_core_io_lines_iterate(_ctx, args: [1]) {
+        crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::ITERATE)?;
+        Ok(args[0])
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterator<string>::advance(): bool` — reads to the next line ending, and
+    /// answers `false` at the end of the file.
+    fn nvs_core_io_lines_advance(ctx, args: [1]) {
+        let stepped = lines_advance(ctx, args[0]);
+        crate::cursor::consume(args[0]);
+        stepped
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterator<string>::current(): string` — the line the last `advance()`
+    /// gave, with a reference of its own.
+    fn nvs_core_io_lines_current(_ctx, args: [1]) {
+        let read = crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::CURRENT)
+            .map(|receiver| {
+                let held = crate::instance::slot(receiver, LINES_LINE_AT);
+                #[expect(
+                    unsafe_code,
+                    reason = "the slot keeps its reference until the next `advance`, so the \
+                              value handed back needs one of its own"
+                )]
+                unsafe {
+                    held.retain();
+                }
+                held
+            });
+        crate::cursor::consume(args[0]);
+        read
+    }
 }
 
 nvs_runtime::nvs_helper! {
@@ -5204,9 +5452,11 @@ mod tests {
     }
 
     /// A file that is not UTF-8 is refused by every reader that answers a
-    /// `string`, whole and line by line, because a `string` is well-formed
-    /// UTF-8 by `NvsStr`'s own invariant. The same file with its one bad byte
-    /// removed reads, so the refusal is about the octets and not the file.
+    /// `string`, because a `string` is well-formed UTF-8 by `NvsStr`'s own
+    /// invariant. `read` throws at the call, and `lines` throws inside the loop
+    /// at the line with the bad byte, naming its offset. The same file with its
+    /// one bad byte removed reads, so the refusal is about the octets and not
+    /// the file.
     #[cfg_attr(
         miri,
         ignore = "opens a file with `openat`, which Miri does not emulate"
@@ -5219,19 +5469,10 @@ mod tests {
         let refused = read_under(&mut ctx, &path).expect_err("`read` of a file that is not text");
         assert!(refused.contains("not valid UTF-8"), "{refused}");
 
-        let args = [
-            Value::int(0),
-            Value::text(&path.to_string_lossy()),
-            Value::int(0),
-        ];
-        let answered = nvs_runtime::call(nvs_core_io_lines, &mut ctx, &args);
-        assert!(answered.is_err(), "`lines` of a file that is not text");
-        let refused = ctx.take_pending().expect("the refusal is a thrown error");
-        assert!(refused.contains("not valid UTF-8"), "{refused}");
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[0].release();
-        }
+        // `lines` opens the file at the call and throws inside the loop, at the line with the
+        // bad byte, which starts at byte 3.
+        let refused = lined(&mut ctx, &path).expect_err("`lines` of a file that is not text");
+        assert!(refused.contains("not valid UTF-8 from byte 3"), "{refused}");
 
         std::fs::write(&path, b"ok\n\n").expect("the same file without the byte");
         assert_eq!(read_under(&mut ctx, &path), Ok(4));
@@ -6577,18 +6818,40 @@ mod tests {
         }
     }
 
-    /// `Core\IO::lines(path)` under `ctx`, answering the lines of the `Iterable<string>` it
-    /// returned, in file order, or the message the refusal left.
+    /// `Core\IO::lines(path)` under `ctx`, read to the end through its `advance()` and
+    /// `current()`: the lines in file order, or the message of the call's throw or of a throw
+    /// inside the loop.
     fn lined(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
         let answer = call_sited_read(nvs_core_io_lines, ctx, &[spelled(path)])?;
         assert!(
             crate::instance::is_instance(answer, &LINES),
             "`lines` returns its own class"
         );
-        let held = crate::instance::slot(answer.obj_ptr().expect("an instance"), 0);
-        let lines = crate::str::Elements::of(held.array_ptr().expect("the lines are an array"))
-            .map(|line| line.as_text().expect("a line is a string").to_owned())
-            .collect();
+        let mut lines = Vec::new();
+        let ended = loop {
+            #[expect(unsafe_code, reason = "each call below takes over one reference")]
+            unsafe {
+                answer.retain();
+            }
+            let stepped = nvs_runtime::call(nvs_core_io_lines_advance, ctx, &[answer])
+                .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
+            match stepped {
+                Ok(more) if more.as_bool() == Some(true) => {}
+                Ok(_) => break Ok(()),
+                Err(message) => break Err(message.unwrap_or_default()),
+            }
+            #[expect(unsafe_code, reason = "`current` takes over one reference")]
+            unsafe {
+                answer.retain();
+            }
+            let line = nvs_runtime::call(nvs_core_io_lines_current, ctx, &[answer])
+                .expect("a step that gave `true` has a line");
+            lines.push(line.as_text().expect("a line is a string").to_owned());
+            #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
+            unsafe {
+                line.release();
+            }
+        };
         #[expect(
             unsafe_code,
             reason = "the case owns the one reference `lines` returned"
@@ -6596,7 +6859,7 @@ mod tests {
         unsafe {
             answer.release();
         }
-        Ok(lines)
+        ended.map(|()| lines)
     }
 
     /// `Core\IO::lines` splits on `\n`, `\r\n` and a lone `\r`, keeps an empty line in the
@@ -7789,14 +8052,8 @@ mod tests {
             "{whole}"
         );
 
-        let args = [Value::int(0), Value::text(spelled(&path)), Value::int(0)];
-        assert!(nvs_runtime::call(nvs_core_io_lines, &mut ctx, &args).is_err());
-        let lines = ctx.take_pending().expect("the refusal is a thrown error");
+        let lines = lined(&mut ctx, &path).expect_err("`lines` of a file that is not text");
         assert!(lines.contains("Core\\IO::readBytes"), "{lines}");
-        #[expect(unsafe_code, reason = "the list holds the one reference it built")]
-        unsafe {
-            args[1].release();
-        }
 
         let mut ctx = handling();
         let handle = handle_on(&mut ctx, &path);

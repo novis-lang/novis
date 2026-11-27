@@ -166,6 +166,9 @@ const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
     // `Core\IO::walk`'s walk, whose first slot is the key its folder stack is
     // filed under.
     &crate::io::WALK,
+    // `Core\IO::lines`' lines, whose first slot is the key their open file is
+    // filed under.
+    &crate::io::LINES,
     &crate::csv::ROWS,
     // The two JSON walks, whose first slot is the key their suspended reader
     // or writer is filed under.
@@ -217,6 +220,7 @@ const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] =
     &[
         (&crate::markdown::LIVE, crate::markdown::free_live),
         (&crate::io::WALK, crate::io::free_walk),
+        (&crate::io::LINES, crate::io::free_lines),
     ];
 
 /// What one [`SLOT_TYPES`] row says about a `Core` class's slots.
@@ -312,10 +316,7 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
         &crate::regex::PATTERN,
         Slots::Typed(&[CoreTy::Str, CoreTy::Int]),
     ),
-    (
-        &crate::io::LINES,
-        Slots::Typed(&[CoreTy::Array(&CoreTy::Str)]),
-    ),
+    (&crate::io::LINES, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::STDIN_STREAM, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::WALK, Slots::NotReadBack(RUNNING_STATE)),
     // `walk_advance` fills all three: the start folder, the relative path and
@@ -902,9 +903,15 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
             (sequence::CURRENT, crate::channel::CURRENT_SYMBOL),
         ],
     ),
+    // `Core\IO::lines`' lines, their own iterator for the walk's reason: the
+    // next line is not read until the loop reaches it.
     (
         crate::io::LINES_NAME,
-        &[(sequence::ITERATE, crate::io::LINES_ITERATE_SYMBOL)],
+        &[
+            (sequence::ITERATE, crate::io::LINES_ITERATE_SYMBOL),
+            (sequence::ADVANCE, crate::io::LINES_ADVANCE_SYMBOL),
+            (sequence::CURRENT, crate::io::LINES_CURRENT_SYMBOL),
+        ],
     ),
     // `Core\IO::walk`'s walk, its own iterator for `Core\Csv\Rows`' reason
     // below: a folder is not read until the walk reaches it.

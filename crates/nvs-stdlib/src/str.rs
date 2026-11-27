@@ -2612,8 +2612,8 @@ pub(crate) fn line_pieces(subject: &[u8]) -> impl Iterator<Item = &[u8]> {
     })
 }
 
-/// `subject`'s lines as a list of strings, for `Core\Str::lines` and
-/// `Core\IO::lines`, with `member` the qualified name either one reports.
+/// `subject`'s lines as a list of strings, for `Core\Str::lines`, with
+/// `member` the qualified name it reports.
 ///
 /// **The list is paid for before it is built.** Its lines are counted first
 /// and the whole entry storage goes through `nvs_runtime::affordable` and
