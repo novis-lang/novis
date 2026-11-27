@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/core-classes/db-safe-connection-defaults.md, docs/rules/security/the-client-trust-roots-are-the-operators.md, docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md, docs/agent/doc-style.md]
   - id: 2
     title: "one door into the TLS client, and nvs.toml reads the relaxation keys on every client block"
-    status: open
+    status: done
     context: [crates/nvs-config/src/tree.rs, crates/nvs-config/src/db.rs, crates/nvs-config/src/ldap.rs, crates/nvs-config/src/mail.rs, crates/nvs-config/src/imap.rs, crates/nvs-config/src/default.toml]
   - id: 3
     title: "the database drivers and Core\\Db::open take the policy, and Core\\Db::Tls is gone"
@@ -161,18 +161,19 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
 
 **Does:** the host seam and the configuration every later stage reads.
 
-- [ ] `crates/nvs-host/src/tls.rs:1172`: `CallPolicy` gains `bundle`, `config_for` reads it, and
+- [x] `crates/nvs-host/src/tls.rs:1172`: `CallPolicy` gains `bundle`, `config_for` reads it, and
   `over` (`:224`) and `over_bundle` (`:241`) are removed. Every caller passes a policy, the default
   where it has nothing to relax, so the tree builds with no behaviour change.
-- [ ] `crates/nvs-config/src/tree.rs:1189`: `tls_pin`, `tls_verify_host`, `tls_verify` and
+- [x] `crates/nvs-config/src/tree.rs:1189`: `tls_pin`, `tls_verify_host`, `tls_verify` and
   `tls_min_version` on `Database`, and the same on the LDAP (`:970`), mail (`:1017`), IMAP (`:1078`)
   and `[cache.shared]` structs.
-- [ ] `crates/nvs-config/src/capability.rs:875`: at boot and reload, each block key is checked against
+- [x] `crates/nvs-config/src/capability.rs:875`: at boot and reload, each block key is checked against
   its grant for the block's host, and fails naming the key and the grant. A pin is checked for the
   `sha256//<base64>` shape at boot. A `tls_min_version` below `[tls.client] min_version` fails.
-- [ ] `crates/nvs-config/src/default.toml:808`: each block documents the keys beside its `tls_ca_file`,
+  The check landed in its own pass, `crates/nvs-config/src/tls_relax.rs`.
+- [x] `crates/nvs-config/src/default.toml:808`: each block documents the keys beside its `tls_ca_file`,
   and `[capabilities.tls]` (`:235`) says its grants reach every client.
-- [ ] `crates/nvs-config/tests/tls_relax.rs:1`: every key on every block, granted and not granted.
+- [x] `crates/nvs-config/tests/tls_relax.rs:1`: every key on every block, granted and not granted.
 
 ### 3. the database drivers and Core\Db::open take the policy, and Core\Db::Tls is gone
 
@@ -229,28 +230,36 @@ names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to 
 
 ### State
 
-Stage 1 is done. The rules now say what the goal builds. `tls-trust-is-relaxed-only-under-a-host-grant`
-lists every client, the option and block key side by side, the boot check, the policy in every pool
-key, the plaintext and OAuth limits, and the database cost. `one-tls-client` names `over_policy` as the
-one door. `db-safe-connection-defaults` names no TLS mode. `the-client-trust-roots-are-the-operators`
-now says `Db::open` and `Ldap::open` take `tlsCa`, and names the hint order (`tls_ca_file`, `tls_pin`,
-never `tls_verify`). Its old Declined entry "a per-call CA for `Ldap::open` and `Db::open`" is gone.
-The enum table's `Core\Db::Tls` row is now `Core\Mail\Message::Kind`. `bun nv rules --render` and
-`--check` are green.
+Stages 1 and 2 are done. `NvsTls::over_policy` is the only TLS constructor: `over`, `over_bundle`
+and the unused `over_identity` are gone (`81e1b79d89`). `CallPolicy` has `bundle`
+(`crates/nvs-host/src/tls.rs:1165`), and `CallPolicy::bundled(Option<&Path>)` (`:1194`) is the
+policy of a block that relaxes nothing. Every client passes it today, Redis passes the default. A
+bundle-only policy reuses the bundle's cached config; a relaxing one builds its verifier over the
+bundle's cached store (`anchors_from` now caches a `Bundle` of both). The unit test
+`a_bundle_policy_verifies_against_the_bundle_alone_and_relaxed` proves both.
 
-The acceptance sweep's nightly failures were all fixed at HEAD before this session. The nightly ran
-on `8520fecd83`. The aarch64 stack bound is fixed by `544711a8fb`, the Runs shot by `606701259f`,
-and both mail Miri timeouts by `215257ff46`. The Windows `reload_outcomes` pipe hang is fixed by
-`79322f0a10`, which is not pushed yet and reaches CI at the next full gate's push.
+The config side landed in `845fa3ab4f`. The four keys sit on `Database`, `LdapDirectory`,
+`MailEndpoint`, `ImapMailbox` and `CacheShared` (`tls_pin: Option<Setting>`, the two bools,
+`tls_min_version: Option<String>`). `crates/nvs-config/src/tls_relax.rs` is the boot and reload
+pass (called in `resolve.rs` after `store::validate`): a relaxation needs the global
+`[capabilities.tls]` grant for every host the block reaches, a pin needs the `sha256//` shape, a
+version must be `1.2`/`1.3` and not below `[tls.client] min_version` (`crate::http::tls_version`,
+`client_min_version`), and any of the keys on a block that opens no TLS is refused. All refusals are
+`E0601`. Nothing at run time reads the keys yet. The `config` acceptance check is green.
 
-No test is expected to go red from stage 1. Stage 2 removes `NvsTls::over` and `over_bundle`, so
-every caller must change in the same slice.
+The acceptance sweep's run `45992349212` is the nightly on `8520fecd83` the last handoff traced: each
+failure is fixed at HEAD, and `79322f0a10` reaches CI at the next full gate's push.
+
+No test is expected to go red from stage 2.
 
 ### Next
 
-- [ ] Stage 2: `crates/nvs-host/src/tls.rs:1172`, `crates/nvs-config/src/tree.rs:1189`,
-  `crates/nvs-config/src/capability.rs:875`, `crates/nvs-config/src/default.toml:808`. Find every
-  caller of `over` and `over_bundle` with `bun nv peek --locate` first. Then update the module doc of
-  `tls.rs`, which still names `over_bundle` (in § *The trust anchors are compiled in*).
+- [ ] Stage 3, `crates/nvs-db/src/pg.rs:1141`: each database target carries a `CallPolicy` in
+  place of `tls_ca_file`, built from the block's keys: pg (target field `:402`, filled at `:371` and `:770`),
+  `crates/nvs-db/src/mysql.rs:342` (`:499`, `:625`, `:4581`), `crates/nvs-db/src/tds/prelogin.rs:441`
+  (its target in `tds/mod.rs`). nvs-db must not read nvs-config's tree for the pin parse; the pins
+  are already shape-checked at boot. Then `crates/nvs-stdlib/src/db/registry.rs:89` and
+  `crates/nvs-stdlib/src/db/open.rs:613`/`:696` as the stage says, sharing `judge_trust`
+  (`crates/nvs-stdlib/src/http.rs:2929`).
 
 ### Backlog
