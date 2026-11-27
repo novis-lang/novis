@@ -8,6 +8,13 @@
 //! naming its position, and that a hostile pattern's work is bounded by the pattern times the
 //! path. Those cases touch no disk.
 //!
+//! `rule:core-classes/io-walk-reads-while-the-loop-runs`'s claims close it: a walk is depth-first
+//! in name order, an entry knows its paths, name and kind, a link is never entered, a folder is
+//! read at the step after the one that gave it, a missing start throws at the call and a failing
+//! folder inside the loop, a second loop goes on where the first stopped, and a tree larger than
+//! the memory limit walks under it. Those cases drive the walk's `advance()` and `current()` as a
+//! `foreach` does.
+//!
 //! Each case builds a tree in a scratch folder of its own and a context the way
 //! `tests/capability.rs` builds one. A server case marks the context's run as server work and sets
 //! its app folder, which is what the default grant reads.
@@ -198,25 +205,15 @@ fn a_server_walk_of_the_app_folder_does_not_enter_dot_git() {
     let app = app_folder("file-scan-walk");
     let mut ctx = serving(context(None), &app);
     let argument = nvs_runtime::Value::text(&app.to_string_lossy());
-    let walk = call(nvs_stdlib::io::nvs_core_io_walk, &mut ctx, argument)
-        .expect("the walk reads only what the program may read, and does not throw");
-    release(walk);
-    // The same walk through the door, one folder at a time, so its folders can be named.
-    let mut folders = vec![app.to_path_buf()];
-    let mut seen = Vec::new();
-    while let Some(folder) = folders.pop() {
-        for entry in nvs_runtime::capability::read_dir(&ctx, &folder, "Core\\IO::walk")
-            .expect("every folder the listing gave is readable")
-        {
-            let path = folder.join(&entry.name);
-            seen.push(entry.name.to_string_lossy().into_owned());
-            if entry.kind == nvs_runtime::capability::Kind::Dir {
-                folders.push(path);
-            }
-        }
-    }
-    seen.sort();
-    assert_eq!(seen, ["index.nvs", "main.nvs", "src"], "no `.git` entry");
+    let walked = call(nvs_stdlib::io::nvs_core_io_walk, &mut ctx, argument)
+        .expect("the start folder is readable by default");
+    assert_eq!(
+        rest(&mut ctx, walked)
+            .expect("the walk reads only what the program may read, and does not throw"),
+        ["index.nvs", "src", "src/main.nvs"],
+        "no `.git` entry"
+    );
+    release(walked);
 }
 
 /// A start folder the program may not read throws a `RuntimeError` naming `fs.read`, for `list`
@@ -479,4 +476,377 @@ fn a_hostile_pattern_takes_steps_bounded_by_pattern_times_path() {
     let small = parts(15, 150);
     let large = parts(30, 300);
     assert!(large <= small * 9 / 2, "{small} grew to {large}");
+}
+
+/// One entry a walk gave, read through its six members.
+#[derive(Debug, PartialEq, Eq)]
+struct Seen {
+    /// `path()`, spelled with `/`.
+    path: String,
+    /// `relativePath()`, spelled with `/`.
+    relative: String,
+    /// `name()`.
+    name: String,
+    /// `isFile()`, `isDirectory()` and `isLink()`, in that order.
+    kind: [bool; 3],
+}
+
+/// `Core\IO::walk(path)` under `ctx`: the walk value, or the message of the call's throw.
+fn walk(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<nvs_runtime::Value, String> {
+    let argument = nvs_runtime::Value::text(&path.to_string_lossy());
+    call(nvs_stdlib::io::nvs_core_io_walk, ctx, argument)
+}
+
+/// `member(walk)` for one of the walk's iteration trio, which takes over the reference it is
+/// handed, as a virtual call does. The test keeps its own.
+fn trio(
+    member: nvs_runtime::NvsFn,
+    ctx: &mut nvs_runtime::Ctx,
+    walk: nvs_runtime::Value,
+) -> Result<nvs_runtime::Value, String> {
+    #[expect(
+        unsafe_code,
+        reason = "the member takes over one reference, and the test keeps the one it has"
+    )]
+    // SAFETY: `walk` is live, because the test still holds its reference.
+    unsafe {
+        walk.retain();
+    }
+    nvs_runtime::call(member, ctx, &[walk]).map_err(|status| {
+        assert_eq!(status, nvs_runtime::THROWN, "a failure here is catchable");
+        ctx.take_pending()
+            .expect("a throw leaves its message on the context")
+            .into_owned()
+    })
+}
+
+/// One `advance()` and, when it gave an entry, `current()`: the entry, `None` at the end, or the
+/// message of a throw.
+fn next(
+    ctx: &mut nvs_runtime::Ctx,
+    walk: nvs_runtime::Value,
+) -> Result<Option<nvs_runtime::Value>, String> {
+    let more = trio(nvs_stdlib::io::nvs_core_io_walk_advance, ctx, walk)?;
+    if more.as_bool() != Some(true) {
+        return Ok(None);
+    }
+    trio(nvs_stdlib::io::nvs_core_io_walk_current, ctx, walk).map(Some)
+}
+
+/// The `string` an entry member returns.
+fn entry_text(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: nvs_runtime::Value) -> String {
+    let answer = nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
+    let text = answer
+        .as_text()
+        .expect("the member returns a string")
+        .replace('\\', "/");
+    release(answer);
+    text
+}
+
+/// The `bool` an entry member returns.
+fn entry_bool(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: nvs_runtime::Value) -> bool {
+    let answer = nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
+    answer.as_bool().expect("the member returns a bool")
+}
+
+/// `entry` read through its six members, and released.
+fn seen(ctx: &mut nvs_runtime::Ctx, entry: nvs_runtime::Value) -> Seen {
+    use nvs_stdlib::io;
+    let read = Seen {
+        path: entry_text(io::nvs_core_io_entry_path, ctx, entry),
+        relative: entry_text(io::nvs_core_io_entry_relative_path, ctx, entry),
+        name: entry_text(io::nvs_core_io_entry_name, ctx, entry),
+        kind: [
+            entry_bool(io::nvs_core_io_entry_is_file, ctx, entry),
+            entry_bool(io::nvs_core_io_entry_is_directory, ctx, entry),
+            entry_bool(io::nvs_core_io_entry_is_link, ctx, entry),
+        ],
+    };
+    release(entry);
+    read
+}
+
+/// Every relative path the rest of `walk` gives, or the message of a throw inside the loop.
+fn rest(ctx: &mut nvs_runtime::Ctx, walk: nvs_runtime::Value) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    while let Some(entry) = next(ctx, walk)? {
+        out.push(seen(ctx, entry).relative);
+    }
+    Ok(out)
+}
+
+/// A CLI context granting `fs.read` everywhere, under a memory limit of `bytes`, or of the
+/// default when `None`.
+fn cli_everything(bytes: Option<usize>) -> nvs_runtime::Ctx {
+    let mut ctx = context(None);
+    if let Some(bytes) = bytes {
+        ctx.set_memory_limit(bytes);
+    }
+    ctx
+}
+
+/// The walk gives an entry, then everything under it if it is a folder, then its next sibling.
+/// The siblings of each folder come in the order of their bytes.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_walk_is_depth_first_in_name_order() {
+    let root = nvs_repo::scratch("file-scan-depth");
+    std::fs::create_dir_all(root.join("a").join("deep")).expect("a tree");
+    std::fs::create_dir_all(root.join("B")).expect("a folder");
+    std::fs::write(root.join("a").join("deep").join("x.txt"), b"").expect("a deep file");
+    std::fs::write(root.join("a").join("1.txt"), b"").expect("a file");
+    std::fs::write(root.join("B").join("b.txt"), b"").expect("a file");
+    std::fs::write(root.join("z.txt"), b"").expect("a last file");
+    let mut ctx = cli_reading(&root);
+    let walked = walk(&mut ctx, &root).expect("a granted folder walks");
+    assert_eq!(
+        rest(&mut ctx, walked).expect("every folder reads"),
+        ["B", "B/b.txt", "a", "a/1.txt", "a/deep", "a/deep/x.txt", "z.txt"],
+        "depth-first, each folder's names in byte order"
+    );
+    release(walked);
+}
+
+/// An entry's `path()` is the start folder as written joined to its `relativePath()`, its
+/// `name()` is the last part, and its kind comes from the listing.
+// covers: Core\IO\Entry::path, Core\IO\Entry::relativePath, Core\IO\Entry::name, Core\IO\Entry::isFile, Core\IO\Entry::isDirectory, Core\IO\Entry::isLink
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn an_entry_knows_its_paths_name_and_kind() {
+    let root = nvs_repo::scratch("file-scan-entry");
+    std::fs::create_dir_all(root.join("2024")).expect("a folder");
+    std::fs::write(root.join("2024").join("a.jpg"), b"").expect("a photo");
+    let mut ctx = cli_reading(&root);
+    let walked = walk(&mut ctx, &root).expect("a granted folder walks");
+    let start = root.to_string_lossy().replace('\\', "/");
+    let folder = next(&mut ctx, walked)
+        .expect("the folder reads")
+        .expect("a first entry");
+    assert_eq!(
+        seen(&mut ctx, folder),
+        Seen {
+            path: format!("{start}/2024"),
+            relative: "2024".to_owned(),
+            name: "2024".to_owned(),
+            kind: [false, true, false],
+        }
+    );
+    let photo = next(&mut ctx, walked)
+        .expect("the folder reads")
+        .expect("a second entry");
+    assert_eq!(
+        seen(&mut ctx, photo),
+        Seen {
+            path: format!("{start}/2024/a.jpg"),
+            relative: "2024/a.jpg".to_owned(),
+            name: "a.jpg".to_owned(),
+            kind: [true, false, false],
+        }
+    );
+    assert!(
+        matches!(next(&mut ctx, walked), Ok(None)),
+        "two entries in all"
+    );
+    release(walked);
+}
+
+/// Makes `link` a symbolic link to the folder `target` on Unix, and a junction on Windows, which
+/// needs no privilege.
+fn link_folder(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).expect("a symbolic link");
+    #[cfg(windows)]
+    {
+        let made = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(link)
+            .arg(target)
+            .output()
+            .expect("`mklink` runs");
+        assert!(made.status.success(), "{made:?}");
+    }
+}
+
+/// A link to a folder, a symbolic link on Unix and a junction on Windows, is an entry with
+/// `isLink()`, neither a file nor a folder, and the walk never gives what is behind it.
+// covers: Core\IO::walk, Core\IO\Entry::isLink
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_link_is_an_entry_with_is_link_and_is_never_entered() {
+    let root = nvs_repo::scratch("file-scan-link");
+    std::fs::create_dir_all(root.join("real")).expect("a folder");
+    std::fs::write(root.join("real").join("inside.txt"), b"").expect("a file in it");
+    link_folder(&root.join("real"), &root.join("view"));
+    let mut ctx = cli_reading(&root);
+    let walked = walk(&mut ctx, &root).expect("a granted folder walks");
+    let mut entries = Vec::new();
+    while let Some(entry) = next(&mut ctx, walked).expect("every folder reads") {
+        let read = seen(&mut ctx, entry);
+        entries.push((read.relative, read.kind));
+    }
+    assert_eq!(
+        entries,
+        [
+            ("real".to_owned(), [false, true, false]),
+            ("real/inside.txt".to_owned(), [true, false, false]),
+            ("view".to_owned(), [false, false, true]),
+        ],
+        "the link is one entry, and nothing under it is given"
+    );
+    release(walked);
+}
+
+/// The walk reads a folder at the step after the one that gave it. So a folder that is gone
+/// after its entry was given breaks nothing when the program stops there.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_break_reads_no_further_folder() {
+    let root = nvs_repo::scratch("file-scan-break");
+    std::fs::create_dir_all(root.join("a")).expect("a folder");
+    std::fs::write(root.join("a").join("x.txt"), b"").expect("a file in it");
+    let mut ctx = cli_reading(&root);
+    let walked = walk(&mut ctx, &root).expect("a granted folder walks");
+    let first = next(&mut ctx, walked)
+        .expect("the start folder was read at the call")
+        .expect("a first entry");
+    assert_eq!(seen(&mut ctx, first).relative, "a");
+    std::fs::remove_dir_all(root.join("a")).expect("the folder is removed");
+    // The program stops here. Freeing the walk reads nothing and throws nothing.
+    release(walked);
+    assert_eq!(ctx.take_pending(), None, "nothing was thrown");
+}
+
+/// A start folder that is not there throws at the call, before any loop.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_missing_start_folder_throws_at_the_call() {
+    let root = nvs_repo::scratch("file-scan-missing");
+    let mut ctx = cli_reading(&root);
+    let missing = walk(&mut ctx, &root.join("missing")).expect_err("nothing to walk");
+    assert!(missing.contains("Core\\IO::walk"), "{missing}");
+    let file = root.join("file.txt");
+    std::fs::write(&file, b"").expect("a file");
+    let not_a_folder = walk(&mut ctx, &file).expect_err("a file is not a folder");
+    assert!(not_a_folder.contains("Core\\IO::walk"), "{not_a_folder}");
+}
+
+/// A folder that cannot be read when the walk reaches it throws at that step, inside the loop.
+/// After the throw the walk gives nothing more.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_folder_that_fails_mid_walk_throws_inside_the_loop() {
+    let root = nvs_repo::scratch("file-scan-fails");
+    std::fs::create_dir_all(root.join("a")).expect("a folder");
+    std::fs::write(root.join("b.txt"), b"").expect("a file after it");
+    let mut ctx = cli_reading(&root);
+    let walked = walk(&mut ctx, &root).expect("a granted folder walks");
+    let first = next(&mut ctx, walked)
+        .expect("the start folder was read at the call")
+        .expect("a first entry");
+    assert_eq!(seen(&mut ctx, first).relative, "a");
+    std::fs::remove_dir_all(root.join("a")).expect("the folder is removed");
+    let thrown = next(&mut ctx, walked).expect_err("the folder is gone when the walk reaches it");
+    assert!(thrown.contains("Core\\IO::walk"), "{thrown}");
+    assert!(
+        matches!(next(&mut ctx, walked), Ok(None)),
+        "a failed walk gives nothing more"
+    );
+    release(walked);
+}
+
+/// `iterate()` gives the walk itself, so a second loop goes on where the first stopped. After the
+/// end, a loop gives nothing.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_second_loop_goes_on_where_the_first_stopped() {
+    let root = nvs_repo::scratch("file-scan-twice");
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        std::fs::write(root.join(name), b"").expect("a file");
+    }
+    let mut ctx = cli_reading(&root);
+    let walked = walk(&mut ctx, &root).expect("a granted folder walks");
+    let loop_over = |ctx: &mut nvs_runtime::Ctx| {
+        let cursor = trio(nvs_stdlib::io::nvs_core_io_walk_iterate, ctx, walked)
+            .expect("`iterate` never throws");
+        assert_eq!(cursor.bits(), walked.bits(), "the walk is its own iterator");
+        release(cursor);
+    };
+    loop_over(&mut ctx);
+    let first = next(&mut ctx, walked)
+        .expect("nothing to read")
+        .expect("a first entry");
+    assert_eq!(seen(&mut ctx, first).relative, "a.txt");
+    // A `break`, and a second loop over the same value.
+    loop_over(&mut ctx);
+    assert_eq!(rest(&mut ctx, walked), Ok(vec!["b.txt".to_owned(), "c.txt".to_owned()]));
+    loop_over(&mut ctx);
+    assert_eq!(rest(&mut ctx, walked), Ok(Vec::new()), "the walk has ended");
+    release(walked);
+}
+
+/// A tree whose relative paths alone are more than the request's memory limit walks to its end
+/// under that limit, because the walk keeps only the listings on its current path.
+// covers: Core\IO::walk
+#[cfg_attr(
+    miri,
+    ignore = "reaches a file through `openat`, which Miri does not emulate"
+)]
+#[test]
+fn a_tree_larger_than_the_memory_limit_walks_under_it() {
+    /// The request's memory limit.
+    const LIMIT: usize = 256 * 1024;
+    /// Folders, and files in each.
+    const FOLDERS: usize = 32;
+    const FILES: usize = 100;
+    let root = nvs_repo::scratch("file-scan-large");
+    let mut paths = 0usize;
+    for folder in 0..FOLDERS {
+        let folder = format!("{folder:03}-{}", "f".repeat(40));
+        std::fs::create_dir_all(root.join(&folder)).expect("a folder");
+        paths += folder.len();
+        for file in 0..FILES {
+            let file = format!("{file:03}-{}", "n".repeat(96));
+            std::fs::write(root.join(&folder).join(&file), b"").expect("a file");
+            paths += folder.len() + 1 + file.len();
+        }
+    }
+    assert!(paths > LIMIT, "the relative paths, {paths} bytes, are more than the limit");
+    let mut ctx = cli_everything(Some(LIMIT));
+    let walked = walk(&mut ctx, &root).expect("the start folder fits");
+    let mut count = 0usize;
+    while let Some(entry) = next(&mut ctx, walked).expect("each folder fits the limit") {
+        release(entry);
+        count += 1;
+    }
+    assert_eq!(count, FOLDERS * (FILES + 1), "every entry, to the end");
+    release(walked);
 }

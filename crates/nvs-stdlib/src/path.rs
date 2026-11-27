@@ -90,6 +90,7 @@
 
 use nvs_runtime::{Fault, HelperResult, NvsArray, Tag, Value};
 
+pub(crate) mod joined;
 pub mod pattern;
 
 use crate::registry::{

@@ -31,6 +31,7 @@ pub const CLASSES: &[CoreClass] = &[
     crate::io::LINES,
     crate::io::STDIN_STREAM,
     crate::io::WALK,
+    crate::io::ENTRY,
     crate::io::FILE,
     crate::io::METADATA,
     crate::process::CLASS,

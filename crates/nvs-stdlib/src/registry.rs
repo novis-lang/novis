@@ -4522,9 +4522,12 @@ pub const ITERABLES: &[(&str, &CoreTy)] = &[
     // receiver's own type variables: `Core\IO::lines` answers a walk over the
     // lines of a file, and a line is a `string` whatever the file was.
     (crate::io::LINES_NAME, &CoreTy::Str),
-    // And the second, for the same reason: an entry of a walked tree is a
-    // `string` whatever the tree held.
-    (crate::io::WALK_NAME, &CoreTy::Str),
+    // And a walked tree gives one `Core\IO\Entry` per step, whatever the
+    // tree held.
+    (
+        crate::io::WALK_NAME,
+        &CoreTy::Instance(crate::io::ENTRY_NAME),
+    ),
     // `Core\IO::stdinStream`'s chunks, `tainted` as `stdin`'s text is: the
     // bytes are whatever the invoker piped in.
     (crate::io::STDIN_STREAM_NAME, &CoreTy::TaintedBytes),

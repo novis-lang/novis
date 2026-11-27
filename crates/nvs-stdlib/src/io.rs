@@ -61,7 +61,6 @@
 //! the octets afterwards, which is the shape this class keeps rather than
 //! growing a reader per question.
 
-use std::collections::VecDeque;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
@@ -332,12 +331,14 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             names: &["path"],
             params: &[CoreTy::Path(Qual::Sink)],
             defaults: &[],
-            // `Iterable<string>` spelled the way `lines` above spells one — a
-            // named class, because `CoreTy::Iterated` is parameter position
+            // `Core\IO\Walk`, an `Iterable<Core\IO\Entry>` that is its own
+            // iterator, named because `CoreTy::Iterated` is parameter position
             // only. [`WALK`]'s own docs are the home of why this is a second
             // *question* rather than a second spelling of `list`'s: that row
             // reads one directory and this one reads the tree under it, which
-            // is the only reading of the two that `rule:core-api/shape-rules` R6 admits.
+            // is the only reading of the two that `rule:core-api/shape-rules`
+            // R6 admits. An entry's strings are not tainted, for `list`'s
+            // reason above.
             return_ty: CoreTy::Instance(WALK_NAME),
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_io_walk",
@@ -1063,33 +1064,33 @@ const LIST_DOC: MethodDoc = MethodDoc {
 
 /// `Core\IO::walk`'s reference card — `rule:core-api/reference-card`.
 const WALK_DOC: MethodDoc = MethodDoc {
-    short: "Returns every entry in the tree under `$path`, as an `Iterable<string>` of paths \
-            relative to `$path`. `list` reads one directory, and this method reads the whole tree. \
-            It needs the `fs.read` capability for **every** directory it enters, including the \
-            first one. A symbolic link is returned as an entry and is never followed, so the walk \
-            always ends.",
+    short: "Returns every file and folder in the tree under `$path`, one `Core\\IO\\Entry` at a \
+            time. `list` reads one folder, and this method reads the whole tree. The walk reads \
+            each folder when the loop reaches it, so a large tree needs little memory. A \
+            symbolic link is an entry, and the walk never follows it. So the walk always ends.",
     params: &[ParamDoc {
         name: "path",
-        desc: "The directory the walk starts at. A file throws an error, as it does for `list`.",
+        desc: "The folder the walk starts at. The call reads it at once. A file throws an \
+               error, as it does for `list`.",
         shape: &[],
     }],
-    ret: "One `string` per entry anywhere under `$path`. Each one is a path *relative to* `$path`, \
-          written with `Core\\Path::SEPARATOR`. The caller joins it to `$path`, and `within` makes \
-          that join safe. The entries directly in a directory come before the entries of its \
-          subdirectories. Within \
-          one directory, the order is the operating system's own.",
+    ret: "A `Core\\IO\\Walk` to use in a `foreach` loop. Each step gives one `Core\\IO\\Entry`. \
+          The order is depth-first: a folder, then everything in it, then the next name beside \
+          it. The names in one folder come in the order of their bytes, so `B` comes before \
+          `a`. The walk leaves out every file and folder the program may not read, and it never \
+          opens such a folder.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration does not grant `fs.read` for a directory the walk tried to \
-                   read. The message names the directory where the walk stopped. That is the \
-                   start directory, unless the capability covers only part of the tree.",
+            desc: "The configuration does not grant `fs.read` for the start folder. The call \
+                   throws this error, before the loop starts.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "The capability allowed the call, but the operating system did not. Nothing is \
-                   at the path, it is not a directory, or a directory inside the walk could not \
-                   be read to the end.",
+                   at the path, or it is not a folder, and the call throws. A folder inside the \
+                   tree that cannot be read throws this error in the loop, at the step that \
+                   reaches it.",
         },
     ],
 };
@@ -1939,20 +1940,34 @@ pub(crate) const LINES: CoreClass = CoreClass {
 /// `Core\IO::walk`'s answer, as [`CoreTy::Instance`] spells it.
 pub(crate) const WALK_NAME: &str = r"Core\IO\Walk";
 
-/// The symbol behind this class's `iterate()`, reached by name exactly as
-/// [`LINES_ITERATE_SYMBOL`] is.
+/// The symbols behind this class's `iterate()`, `advance()` and `current()`,
+/// reached by name through [`crate::instance`]'s dispatch roster, as
+/// `Core\Csv\Rows`' three are.
 pub(crate) const WALK_ITERATE_SYMBOL: &str = "nvs_core_io_walk_iterate";
+/// See [`WALK_ITERATE_SYMBOL`].
+pub(crate) const WALK_ADVANCE_SYMBOL: &str = "nvs_core_io_walk_advance";
+/// See [`WALK_ITERATE_SYMBOL`].
+pub(crate) const WALK_CURRENT_SYMBOL: &str = "nvs_core_io_walk_current";
 
-/// [`WALK`]'s one slot: the entries themselves, as an `array<string>`.
-const WALK_SLOT: usize = 0;
+/// [`WALK`]'s first slot: the key [`nvs_runtime::Ctx::hold_open_reader`] filed
+/// the walk's [`Walker`] under, and `0` once the walk has ended.
+const WALK_WALKER_AT: usize = 0;
+/// [`WALK`]'s second slot: the start folder as the program wrote it, the one
+/// `string` every [`ENTRY`] of this walk shares.
+const WALK_ROOT_AT: usize = 1;
+/// [`WALK`]'s third slot: the [`ENTRY`] the last `advance()` gave, `null`
+/// before the first step and after the last.
+const WALK_ENTRY_AT: usize = 2;
 
 /// `Core\IO\Walk`'s class card — `rule:core-api/reference-card`.
 const WALK_CARD: ClassDoc = ClassDoc {
-    short: "Every file and directory under a directory, which `Core\\IO::walk` returns. Use it in \
-            a `foreach` loop to get each path, relative to the directory you started from.",
+    short: "Every file and folder under a folder, which `Core\\IO::walk` returns. Use it in a \
+            `foreach` loop. Each step reads what it needs and gives one `Core\\IO\\Entry`. A \
+            second loop over the same value goes on where the first one stopped.",
 };
 
-/// The class `walk` answers with — the second `Iterable<string>` in `Core\IO`.
+/// The class `walk` answers with — `Core\IO`'s walk over a tree, giving one
+/// [`ENTRY`] per step.
 ///
 /// # Decision: a tree, where `list` is a directory
 ///
@@ -1966,11 +1981,11 @@ const WALK_CARD: ClassDoc = ClassDoc {
 /// the pair replaces, `RecursiveDirectoryIterator` and the rest of the
 /// `DirectoryIterator` family included, rather than `scandir` twice.
 ///
-/// **An entry is a path relative to the root, not a bare name.** `list`'s
-/// bare name is unambiguous because there is one directory; here there is a
-/// tree, and a name alone could not say which of two `config.toml`s it found.
-/// The join back onto the root is still the caller's own step for the reason
-/// [`nvs_core_io_list`] gives, and `within` is still the member for it.
+/// **An entry is a [`ENTRY`], not a bare name.** `list`'s bare name is
+/// unambiguous because there is one directory; here there is a tree, and a
+/// name alone could not say which of two `config.toml`s it found. So an entry
+/// carries its path relative to the root, its name, its kind as the listing
+/// read it, and the root it joins onto for `path()`.
 ///
 /// **A symbolic link is an entry and is never descended into.** `std::fs`'s
 /// `DirEntry::file_type` reports the link rather than what it points at, which
@@ -1982,43 +1997,242 @@ const WALK_CARD: ClassDoc = ClassDoc {
 /// tree.
 ///
 /// **Every directory the walk enters goes through the door**, rather than the
-/// root alone standing for all of them. With today's path grants that cannot
-/// refuse partway — `nvs_config`'s `Scope::Path` is a canonicalized prefix
-/// match, so a granted root implies everything under it — and the check is per
-/// directory anyway, because the door is where a `read_dir` is authorized and
-/// a member that authorized one syscall on the strength of having authorized a
-/// different one would be encoding that prefix rule into `Core\IO`. What it
-/// spends is one capability check per directory, which is a string comparison
-/// beside a `readdir` syscall.
+/// root alone standing for all of them, because the door is where a
+/// `read_dir` is authorized. [`nvs_runtime::capability::read_dir`] also leaves
+/// out each entry the program may not read, so a folder the grant does not
+/// cover is never reached
+/// (`rule:core-classes/io-a-listing-shows-what-the-program-may-read`).
 ///
-/// # Decision: the entries are held, not streamed
+/// # Decision: the walk reads while the loop runs
 ///
-/// The same decision [`LINES`] makes and the same reasoning, over a bigger
-/// subject: the walk is taken whole when the member is called, so the value
-/// can be walked twice and cannot fail halfway through a `foreach`. **What it
-/// spends** is one `string` per entry in the tree plus the list holding them,
-/// for as long as the program holds the value — charged to the request that
-/// asked and bounded by its memory limit. That is a larger bill than `lines`'
-/// and it is the same trade: `AGENTS.md`'s ordering puts footprint last, and a
-/// streaming implementation lands behind `Iterable<string>` unchanged if a
-/// tree that does not fit ever turns up.
+/// `rule:core-classes/io-walk-reads-while-the-loop-runs` is the home. The call
+/// reads the start folder through the door, so a missing, denied or non-folder
+/// start throws at the call. Each `advance()` gives the next entry, depth
+/// first: an entry, then everything under it if it is a folder, then its next
+/// sibling. A folder is read whole, sorted and filtered at the `advance()`
+/// after the one that gave it, so a `break` reads no further folder, and its
+/// handle is closed before that step returns. A folder that fails to read
+/// throws at that step, inside the loop.
+///
+/// **This class is its own iterator**, as `Core\Csv\Rows` is: `iterate()`
+/// gives the receiver back, so a second loop goes on where the first stopped,
+/// and after the end the walk gives nothing. The state is a [`Walker`] filed on
+/// the request, and the object's `free` hook drops it when the program lets go
+/// of the value after a `break` or a throw. So the walk never crosses to
+/// another task: the key means nothing in another request's table.
+///
+/// **What it spends:** the listings of the folders on the current path, each
+/// asked of the request's memory limit as the door asks of every listing. That
+/// is O(depth × folder size), where a walk held whole was O(tree), plus one
+/// [`ENTRY`] per step while the program keeps it.
 ///
 /// # Why it has no members
 ///
-/// [`LINES`]'s answer, for [`LINES`]'s reason: everything it does is
-/// `iterate()`, dispatched by name through [`crate::instance`]'s roster.
+/// Everything it does is the iteration trio, dispatched by name — so it is a
+/// *handle* in the sense `registry`'s
+/// `a_class_with_slots_has_instance_members_and_the_reverse` names.
 ///
-/// What `Core\IO::walk` answers with — the same shape as `LINES` above and
-/// the other of `Core\IO`'s two `Iterable<string>`s. Its own docs say why a
-/// tree is a different question from `list`'s directory rather than a second
-/// spelling of it.
+/// What `Core\IO::walk` answers with: a walk over a tree that reads each
+/// folder when the loop reaches it, as a name a return type can write. Its
+/// own docs say why a tree is a different question from `list`'s directory,
+/// and why it carries the iteration trio itself.
 // rank: 160
 pub(crate) const WALK: CoreClass = CoreClass {
     name: WALK_NAME,
     doc: Some(&WALK_CARD),
     methods: &[],
     instance: &[],
-    slots: &["entries"],
+    slots: &["walker", "root", "entry"],
+    constants: &[],
+};
+
+/// One step of a `Core\IO::walk`, as [`CoreTy::Instance`] spells it.
+pub(crate) const ENTRY_NAME: &str = r"Core\IO\Entry";
+
+/// [`ENTRY`]'s first slot: the walk's start folder, as the program wrote it.
+const ENTRY_ROOT_AT: usize = 0;
+/// [`ENTRY`]'s second slot: the path relative to the start folder, written
+/// with `Core\Path::SEPARATOR`.
+const ENTRY_RELATIVE_AT: usize = 1;
+/// [`ENTRY`]'s third slot: the kind the listing read, as [`kind_code`] writes
+/// it.
+const ENTRY_KIND_AT: usize = 2;
+
+/// [`ENTRY_KIND_AT`]'s value for a regular file.
+const KIND_FILE: i64 = 0;
+/// [`ENTRY_KIND_AT`]'s value for a folder.
+const KIND_DIR: i64 = 1;
+/// [`ENTRY_KIND_AT`]'s value for a symbolic link, or a junction on Windows.
+const KIND_LINK: i64 = 2;
+/// [`ENTRY_KIND_AT`]'s value for a device, a socket or a pipe.
+const KIND_OTHER: i64 = 3;
+
+/// The `int` an [`ENTRY`] keeps for `kind`.
+const fn kind_code(kind: nvs_runtime::capability::Kind) -> i64 {
+    match kind {
+        nvs_runtime::capability::Kind::File => KIND_FILE,
+        nvs_runtime::capability::Kind::Dir => KIND_DIR,
+        nvs_runtime::capability::Kind::Link => KIND_LINK,
+        nvs_runtime::capability::Kind::Other => KIND_OTHER,
+    }
+}
+
+/// `Core\IO\Entry`'s class card — `rule:core-api/reference-card`.
+const ENTRY_CARD: ClassDoc = ClassDoc {
+    short: "One file or folder that `Core\\IO::walk` found. It has the entry's path, its name \
+            and its kind. For the size or the time it was changed, call \
+            `Core\\IO::metadata($entry->path())`.",
+};
+
+/// `$entry->path()`'s reference card — `rule:core-api/reference-card`.
+const ENTRY_PATH_DOC: MethodDoc = MethodDoc {
+    short: "Returns the path of the entry: the folder the walk started at, joined to \
+            `relativePath()`. You can pass it to `Core\\IO::readText`, `Core\\IO::open` or \
+            `Core\\IO::metadata`.",
+    params: &[],
+    ret: "The start folder as you wrote it, then the relative path, joined as \
+          `Core\\Path::join` joins them. `Core\\IO::walk('photos')` gives `photos/2024/a.jpg` \
+          for `2024/a.jpg`, with `Core\\Path::SEPARATOR` between the parts.",
+    errors: &[],
+};
+
+/// `$entry->relativePath()`'s reference card — `rule:core-api/reference-card`.
+const ENTRY_RELATIVE_PATH_DOC: MethodDoc = MethodDoc {
+    short: "Returns the path of the entry relative to the folder the walk started at.",
+    params: &[],
+    ret: "The folders between the start folder and the entry, then its name, with \
+          `Core\\Path::SEPARATOR` between them, such as `2024/a.jpg`. An entry directly in the \
+          start folder gives its name alone.",
+    errors: &[],
+};
+
+/// `$entry->name()`'s reference card — `rule:core-api/reference-card`.
+const ENTRY_NAME_DOC: MethodDoc = MethodDoc {
+    short: "Returns the name of the entry, without any folder.",
+    params: &[],
+    ret: "The last part of `relativePath()`. For `2024/a.jpg`, the result is `a.jpg`.",
+    errors: &[],
+};
+
+/// `$entry->isFile()`'s reference card — `rule:core-api/reference-card`.
+const ENTRY_IS_FILE_DOC: MethodDoc = MethodDoc {
+    short: "Checks whether the entry is a regular file. The walk read this from the folder \
+            listing, so the call does not read the disk.",
+    params: &[],
+    ret: "`true` for a regular file. A folder, a symbolic link, a device, a socket and a pipe \
+          give `false`.",
+    errors: &[],
+};
+
+/// `$entry->isDirectory()`'s reference card — `rule:core-api/reference-card`.
+const ENTRY_IS_DIRECTORY_DOC: MethodDoc = MethodDoc {
+    short: "Checks whether the entry is a folder. The walk read this from the folder listing, so \
+            the call does not read the disk.",
+    params: &[],
+    ret: "`true` for a folder. A symbolic link to a folder gives `false`, and so does a junction \
+          on Windows.",
+    errors: &[],
+};
+
+/// `$entry->isLink()`'s reference card — `rule:core-api/reference-card`.
+const ENTRY_IS_LINK_DOC: MethodDoc = MethodDoc {
+    short: "Checks whether the entry is a symbolic link, or a junction on Windows. The walk \
+            never follows a link, so it never gives the entries behind one.",
+    params: &[],
+    ret: "`true` for a link. Then `isFile()` and `isDirectory()` both give `false`.",
+    errors: &[],
+};
+
+/// The value each step of `Core\IO::walk` gives: one name the folder listing
+/// read, with where it is and what it is.
+///
+/// # Decision: the kind comes from the listing, and nothing else is on it
+///
+/// `isFile()`, `isDirectory()` and `isLink()` read the kind the folder listing
+/// gave (`nvs_runtime::capability::Kind`), with no `stat`, and a link is
+/// neither a file nor a folder. Size and modified time are not on it: on Linux
+/// they need a `stat` per entry and on Windows the listing has them, so the
+/// cost would differ by platform. A program asks `Core\IO::metadata` for them.
+///
+/// **The strings are not tainted**, for the reason `list`'s row gives: an
+/// entry name is what the operating system reported for a folder this program
+/// named and was granted.
+///
+/// **What it spends:** one object per entry while the program keeps it — a
+/// reference on the walk's shared start folder, the relative path and the
+/// kind. `path()` and `name()` build their strings when called.
+///
+/// What each step of `Core\IO::walk` gives: an entry's path, name and kind,
+/// read from the folder listing. Its own docs say why size and time are not
+/// on it.
+// rank: 165
+pub(crate) const ENTRY: CoreClass = CoreClass {
+    name: ENTRY_NAME,
+    doc: Some(&ENTRY_CARD),
+    methods: &[],
+    instance: &[
+        CoreMethod {
+            name: "path",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_io_entry_path",
+            doc: Some(&ENTRY_PATH_DOC),
+        },
+        CoreMethod {
+            name: "relativePath",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_io_entry_relative_path",
+            doc: Some(&ENTRY_RELATIVE_PATH_DOC),
+        },
+        CoreMethod {
+            name: "name",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_io_entry_name",
+            doc: Some(&ENTRY_NAME_DOC),
+        },
+        CoreMethod {
+            name: "isFile",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_io_entry_is_file",
+            doc: Some(&ENTRY_IS_FILE_DOC),
+        },
+        CoreMethod {
+            name: "isDirectory",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_io_entry_is_directory",
+            doc: Some(&ENTRY_IS_DIRECTORY_DOC),
+        },
+        CoreMethod {
+            name: "isLink",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_io_entry_is_link",
+            doc: Some(&ENTRY_IS_LINK_DOC),
+        },
+    ],
+    slots: &["root", "relative", "kind"],
     constants: &[],
 };
 
@@ -2246,6 +2460,14 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_io_file_close" => (nvs_core_io_file_close as *const ()).cast(),
         LINES_ITERATE_SYMBOL => (nvs_core_io_lines_iterate as *const ()).cast(),
         WALK_ITERATE_SYMBOL => (nvs_core_io_walk_iterate as *const ()).cast(),
+        WALK_ADVANCE_SYMBOL => (nvs_core_io_walk_advance as *const ()).cast(),
+        WALK_CURRENT_SYMBOL => (nvs_core_io_walk_current as *const ()).cast(),
+        "nvs_core_io_entry_path" => (nvs_core_io_entry_path as *const ()).cast(),
+        "nvs_core_io_entry_relative_path" => (nvs_core_io_entry_relative_path as *const ()).cast(),
+        "nvs_core_io_entry_name" => (nvs_core_io_entry_name as *const ()).cast(),
+        "nvs_core_io_entry_is_file" => (nvs_core_io_entry_is_file as *const ()).cast(),
+        "nvs_core_io_entry_is_directory" => (nvs_core_io_entry_is_directory as *const ()).cast(),
+        "nvs_core_io_entry_is_link" => (nvs_core_io_entry_is_link as *const ()).cast(),
         _ => return None,
     }))
 }
@@ -2484,13 +2706,11 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The `array<string>` a [`LINES`] or [`WALK`] receiver holds, **retained** —
-/// the caller takes over the reference this answers with.
+/// The `array<string>` a [`LINES`] receiver holds, **retained** — the caller
+/// takes over the reference this answers with.
 ///
-/// One function for both because the two classes are one shape: a slot holding
-/// the walk that was taken when the member was called, read by an `iterate()`
-/// that is reached by name. `class` and `slot` are what tell them apart, and
-/// the message names the class it was handed.
+/// `class` and `slot` name the receiver's class and the slot the list is in,
+/// and the message names the class it was handed.
 ///
 /// # Errors
 ///
@@ -4131,72 +4351,360 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-nvs_runtime::nvs_helper! {
-    /// `Core\IO::walk(string $path): Iterable<string>` — replacing
-    /// `RecursiveDirectoryIterator`, `RecursiveIteratorIterator` and the
-    /// recursive half of `glob`.
-    ///
-    /// [`nvs_core_io_list`] over one directory, and then over every directory
-    /// it found: the door, the entry names and the treatment of `.` and `..`
-    /// are all that member's. [`WALK`]'s own docs own the four decisions that
-    /// are this member's alone — a tree rather than a directory, a relative
-    /// path rather than a bare name, a link that is an entry and not a
-    /// descent, and a capability asked per directory.
-    ///
-    /// Each directory's names come sorted by their bytes, and an entry the
-    /// program may not read is left out, so a folder it may not read is
-    /// never opened (`rule:core-classes/io-a-listing-shows-what-the-program-may-read`).
-    ///
-    /// The frontier is a queue and not recursion, so a tree deep enough to
-    /// exhaust the native stack is a slow answer rather than a crash. It holds
-    /// one entry per directory *not yet read*, which is bounded by the tree's
-    /// width and not by the count this member is building.
-    fn nvs_core_io_walk(ctx, args: [1]) {
-        const MEMBER: &str = "Core\\IO::walk";
+/// The member every refusal of the walk names.
+const WALK_MEMBER: &str = "Core\\IO::walk";
 
-        let root = Path::new(text(&args[0], "walk", "path")?);
-        let mut found = NvsArray::new();
-        // `(directory, its path relative to the root)`. The root's own prefix
-        // is empty, which is what makes every entry below it relative to the
-        // path the caller named.
-        let mut frontier: VecDeque<(PathBuf, PathBuf)> =
-            VecDeque::from([(root.to_path_buf(), PathBuf::new())]);
-        while let Some((directory, prefix)) = frontier.pop_front() {
-            let entries = nvs_runtime::capability::read_dir(ctx, &directory, MEMBER)?;
-            for entry in entries {
-                // A link is an entry and not a descent: its kind is read
-                // without following it.
-                let descend = entry.kind == nvs_runtime::capability::Kind::Dir;
-                let relative = prefix.join(&entry.name);
-                // Lossy only where a name is not UTF-8, exactly as `list` is.
-                found.append(Value::text(&relative.to_string_lossy()));
-                if descend {
-                    frontier.push_back((directory.join(&entry.name), relative));
-                }
-            }
-            // A refused growth of `found` leaves it as it was, so the walk
-            // stops at the directory where it happened and lists no more.
-            if let Some(over) = ctx.memory_breach() {
-                return Err(over);
-            }
+/// One folder on the walk's current path: where it is, the path of it
+/// relative to the start folder, and the names of it not given yet.
+#[derive(Debug)]
+struct Frame {
+    /// The folder, the start folder as the program wrote it joined to the
+    /// names below it.
+    folder: PathBuf,
+    /// The folder's path relative to the start folder, empty for the start
+    /// folder itself.
+    prefix: String,
+    /// The sorted, filtered listing, from the next name on.
+    names: std::vec::IntoIter<nvs_runtime::capability::Entry>,
+}
+
+/// The state of one `Core\IO::walk`, filed on the request under the key in
+/// [`WALK`]'s first slot.
+///
+/// **What it spends:** one [`Frame`] per folder on the current path, each the
+/// rest of that folder's listing. The door asked the request's memory limit
+/// for each listing as it read it.
+#[derive(Debug)]
+struct Walker {
+    /// The folders on the current path, the start folder first.
+    frames: Vec<Frame>,
+    /// The folder the last step gave, with its relative path, read at the next
+    /// step. It waits so that a `break` after a folder's entry reads nothing.
+    descend: Option<(PathBuf, String)>,
+}
+
+impl nvs_runtime::HeldReader for Walker {
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+/// The [`Walker`] `key` names on `ctx`.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] where nothing of this type is filed under `key`, which
+/// only a bug in this module can cause: the key is written by
+/// [`nvs_core_io_walk`] and cleared, never reused, at the walk's end.
+fn walker(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut Walker, Fault> {
+    ctx.open_reader_mut(key)
+        .and_then(|held| held.as_any_mut().downcast_mut::<Walker>())
+        .ok_or_else(|| Fault::fatal(format!("{WALK_NAME} has no walk filed under key {key}")))
+}
+
+/// The next entry of the walk `key` names, as its relative path and kind, or
+/// `None` at the end of the tree.
+///
+/// A folder the previous step gave is read first, through the door, so a
+/// folder is read at the step after the one that gave it, and a `break`
+/// between the two reads nothing.
+///
+/// # Errors
+///
+/// The door's, for a folder the walk reaches and cannot read: an `IOError`,
+/// or the memory `FATAL` when its listing does not fit the request's limit.
+fn walk_step(
+    ctx: &mut nvs_runtime::Ctx,
+    key: u64,
+) -> Result<Option<(String, nvs_runtime::capability::Kind)>, Fault> {
+    if let Some((folder, prefix)) = walker(ctx, key)?.descend.take() {
+        let names = nvs_runtime::capability::read_dir(ctx, &folder, WALK_MEMBER)?;
+        walker(ctx, key)?.frames.push(Frame {
+            folder,
+            prefix,
+            names: names.into_iter(),
+        });
+    }
+    let walk = walker(ctx, key)?;
+    while let Some(frame) = walk.frames.last_mut() {
+        let Some(entry) = frame.names.next() else {
+            walk.frames.pop();
+            continue;
+        };
+        // Lossy only where a name is not UTF-8, exactly as `list` is.
+        let name = entry.name.to_string_lossy();
+        let relative = if frame.prefix.is_empty() {
+            name.into_owned()
+        } else {
+            format!("{}{}{name}", frame.prefix, std::path::MAIN_SEPARATOR)
+        };
+        // A link is an entry and not a descent: its kind is read without
+        // following it.
+        if entry.kind == nvs_runtime::capability::Kind::Dir {
+            walk.descend = Some((frame.folder.join(&entry.name), relative.clone()));
         }
-        Ok(crate::instance::build(&WALK, [Value::array(found)]))
+        return Ok(Some((relative, entry.kind)));
+    }
+    Ok(None)
+}
+
+/// The key in a [`WALK`]'s first slot, `0` once the walk has ended.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] for a receiver that is not a walk, which compiled code
+/// cannot produce.
+fn walk_key(receiver: *mut nvs_runtime::ObjHeader, member: &str) -> Result<u64, Fault> {
+    crate::instance::slot(receiver, WALK_WALKER_AT)
+        .as_uint()
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{WALK_NAME}::{member} expected {:?} in its `{}` slot",
+                Tag::Uint,
+                WALK.slots[WALK_WALKER_AT]
+            ))
+        })
+}
+
+/// One `advance()` of the walk `value`: the next [`ENTRY`] into the third
+/// slot and `true`, or `false` at the end, where the walk's state is dropped.
+///
+/// # Errors
+///
+/// [`walk_step`]'s. A failure ends the walk as the end does, so a later loop
+/// over the same value gives nothing.
+fn walk_advance(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
+    let member = nvs_runtime::sequence::ADVANCE;
+    let receiver = crate::instance::receiver(value, &WALK, member)?;
+    let key = walk_key(receiver, member)?;
+    if key == 0 {
+        return Ok(Value::bool(false));
+    }
+    match walk_step(ctx, key) {
+        Ok(Some((relative, kind))) => {
+            let root = crate::instance::slot(receiver, WALK_ROOT_AT);
+            #[expect(
+                unsafe_code,
+                reason = "the walk's slot keeps its reference to the start folder, so the \
+                          entry that shares it needs one of its own"
+            )]
+            unsafe {
+                root.retain();
+            }
+            let entry = crate::instance::build(
+                &ENTRY,
+                [root, Value::text(&relative), Value::int(kind_code(kind))],
+            );
+            // `set_slot` releases the entry the previous step gave, unless the
+            // loop body still has it.
+            crate::instance::set_slot(receiver, WALK_ENTRY_AT, entry);
+            Ok(Value::bool(true))
+        }
+        ended => {
+            drop(ctx.take_open_reader(key));
+            crate::instance::set_slot(receiver, WALK_WALKER_AT, Value::uint(0));
+            crate::instance::set_slot(receiver, WALK_ENTRY_AT, Value::null());
+            ended.map(|_| Value::bool(false))
+        }
+    }
+}
+
+/// The object's `free` hook (`crate::instance`'s `FREES_STATE`): drops the
+/// state of a walk the program let go of before its end, after a `break` or
+/// a throw. The key is `0` once the walk has ended, and then nothing is filed.
+pub(crate) fn free_walk(ctx: &mut nvs_runtime::Ctx, object: Value) {
+    let Some(receiver) = object.obj_ptr() else {
+        return;
+    };
+    if let Some(key) = crate::instance::slot(receiver, WALK_WALKER_AT).as_uint()
+        && key != 0
+    {
+        drop(ctx.take_open_reader(key));
     }
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Iterable<string>::iterate(): Iterator<string>` — a cursor over the
-    /// entries this value is already holding.
+    /// `Core\IO::walk(string $path): Core\IO\Walk` — replacing
+    /// `RecursiveDirectoryIterator`, `RecursiveIteratorIterator` and the
+    /// recursive half of `glob`.
     ///
-    /// [`nvs_core_io_lines_iterate`]'s body over [`WALK`]'s slot, and that
-    /// member's doc comment owns both halves of the convention it keeps: the
-    /// receiver is transferred rather than borrowed, and the cursor shares the
-    /// list because no member can change it.
+    /// [`nvs_core_io_list`]'s door over the start folder, read here so that a
+    /// missing, denied or non-folder start throws at the call. Every folder
+    /// under it is read by the `advance()` that reaches it ([`walk_step`]).
+    /// [`WALK`]'s own docs own the decisions that are this member's alone,
+    /// and `rule:core-classes/io-walk-reads-while-the-loop-runs` is their home.
+    ///
+    /// Each folder's names come sorted by their bytes, and an entry the
+    /// program may not read is left out, so a folder it may not read is
+    /// never opened (`rule:core-classes/io-a-listing-shows-what-the-program-may-read`).
+    ///
+    /// The path is a stack of frames and not recursion, so a tree deep enough
+    /// to exhaust the native stack is a slow walk rather than a crash.
+    fn nvs_core_io_walk(ctx, args: [1]) {
+        let written = text(&args[0], "walk", "path")?;
+        let root = PathBuf::from(written);
+        let names = nvs_runtime::capability::read_dir(ctx, &root, WALK_MEMBER)?;
+        let key = ctx.hold_open_reader(Box::new(Walker {
+            frames: vec![Frame {
+                folder: root,
+                prefix: String::new(),
+                names: names.into_iter(),
+            }],
+            descend: None,
+        }));
+        Ok(crate::instance::build(
+            &WALK,
+            [Value::uint(key), Value::text(written), Value::null()],
+        ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterable<Core\IO\Entry>::iterate(): Iterator<Core\IO\Entry>` — the
+    /// walk itself, because the next folder has not been read when the walk is
+    /// named.
+    ///
+    /// Not a registered member: it is reached by name through this class's
+    /// method table, so its receiver is **transferred** rather than borrowed,
+    /// and handing that reference straight back out is what makes a second
+    /// loop go on where the first stopped.
     fn nvs_core_io_walk_iterate(_ctx, args: [1]) {
-        let cursor = held_strings(args[0], &WALK, WALK_SLOT, nvs_runtime::sequence::ITERATE)
-            .map(crate::cursor::over);
+        crate::instance::receiver(args[0], &WALK, nvs_runtime::sequence::ITERATE)?;
+        Ok(args[0])
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterator<Core\IO\Entry>::advance(): bool` — gives the next entry,
+    /// reading the folder the previous step gave first, and answers `false`
+    /// at the end of the tree.
+    fn nvs_core_io_walk_advance(ctx, args: [1]) {
+        let stepped = walk_advance(ctx, args[0]);
         crate::cursor::consume(args[0]);
-        cursor
+        stepped
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterator<Core\IO\Entry>::current(): Core\IO\Entry` — the entry the
+    /// last `advance()` gave, with a reference of its own.
+    fn nvs_core_io_walk_current(_ctx, args: [1]) {
+        let read = crate::instance::receiver(args[0], &WALK, nvs_runtime::sequence::CURRENT)
+            .map(|receiver| {
+                let held = crate::instance::slot(receiver, WALK_ENTRY_AT);
+                #[expect(
+                    unsafe_code,
+                    reason = "the slot keeps its reference until the next `advance`, so the \
+                              value handed back needs one of its own"
+                )]
+                unsafe {
+                    held.retain();
+                }
+                held
+            });
+        crate::cursor::consume(args[0]);
+        read
+    }
+}
+
+/// One of an [`ENTRY`]'s slots, as the receiver keeps it, with no reference
+/// of its own: it is read while the receiver is live and never handed out.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] for a receiver that is not an entry, which compiled
+/// code cannot produce.
+fn entry_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault> {
+    let object = crate::instance::receiver(args[0], &ENTRY, member)?;
+    Ok(crate::instance::slot(object, index))
+}
+
+/// The text of one of an [`ENTRY`]'s `string` slots, `index`, handed to
+/// `read` while the receiver keeps it, so nothing is copied.
+///
+/// # Errors
+///
+/// [`entry_slot`]'s, and a [`Fault::fatal`] for a slot that is not a
+/// `string`, which only this module writes.
+fn entry_text<R>(
+    args: &[Value],
+    index: usize,
+    member: &str,
+    read: impl FnOnce(&str) -> R,
+) -> Result<R, Fault> {
+    let held = entry_slot(args, index, member)?;
+    held.as_text().map(read).ok_or_else(|| {
+        Fault::fatal(format!(
+            "{ENTRY_NAME}::{member} expected {:?} in its `{}` slot",
+            Tag::Str,
+            ENTRY.slots[index]
+        ))
+    })
+}
+
+/// Whether an [`ENTRY`]'s kind is `kind`.
+///
+/// # Errors
+///
+/// [`entry_slot`]'s.
+fn entry_is(args: &[Value], kind: i64, member: &str) -> Result<Value, Fault> {
+    let held = entry_slot(args, ENTRY_KIND_AT, member)?;
+    Ok(Value::bool(held.as_int() == Some(kind)))
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$entry->path(): string` — the start folder joined to the relative
+    /// path, by `Core\Path::join`'s rules.
+    fn nvs_core_io_entry_path(_ctx, args: [1]) {
+        entry_text(args, ENTRY_ROOT_AT, "path", |root| {
+            entry_text(args, ENTRY_RELATIVE_AT, "path", |relative| {
+                Value::text(&crate::path::joined::join(root, relative))
+            })
+        })?
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$entry->relativePath(): string` — the path relative to the start
+    /// folder, as the walk built it.
+    fn nvs_core_io_entry_relative_path(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &ENTRY, ENTRY_RELATIVE_AT, "relativePath")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$entry->name(): string` — the last part of the relative path.
+    fn nvs_core_io_entry_name(_ctx, args: [1]) {
+        entry_text(args, ENTRY_RELATIVE_AT, "name", |relative| {
+            Value::text(
+                relative
+                    .rsplit(std::path::MAIN_SEPARATOR)
+                    .next()
+                    .unwrap_or(relative),
+            )
+        })
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$entry->isFile(): bool` — whether the listing read a regular file.
+    fn nvs_core_io_entry_is_file(_ctx, args: [1]) {
+        entry_is(args, KIND_FILE, "isFile")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$entry->isDirectory(): bool` — whether the listing read a folder.
+    fn nvs_core_io_entry_is_directory(_ctx, args: [1]) {
+        entry_is(args, KIND_DIR, "isDirectory")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$entry->isLink(): bool` — whether the listing read a symbolic link, or
+    /// a junction on Windows.
+    fn nvs_core_io_entry_is_link(_ctx, args: [1]) {
+        entry_is(args, KIND_LINK, "isLink")
     }
 }
 
@@ -5680,24 +6188,48 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `Core\IO::walk(path)` under `ctx`, answering the entries of the `Iterable<string>` it
-    /// returned in the order it holds them, each spelled with `/`, or the message the refusal
-    /// left.
+    /// `Core\IO::walk(path)` under `ctx`, driven as a `foreach` drives it, answering each
+    /// entry's relative path, spelled with `/`, in the order the steps gave them, or the message
+    /// the refusal left.
     fn walked(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
         let answer = call_with(nvs_core_io_walk, ctx, &[spelled(path)])?;
         assert!(
             crate::instance::is_instance(answer, &WALK),
             "`walk` returns its own class"
         );
-        let held = crate::instance::slot(answer.obj_ptr().expect("an instance"), WALK_SLOT);
-        let entries = crate::str::Elements::of(held.array_ptr().expect("the entries are an array"))
-            .map(|entry| {
-                entry
-                    .as_text()
-                    .expect("an entry is a string")
-                    .replace(std::path::MAIN_SEPARATOR, "/")
-            })
-            .collect();
+        let mut entries = Vec::new();
+        loop {
+            // The trio takes over one reference per call, as a virtual call does.
+            #[expect(unsafe_code, reason = "each call below takes over one reference")]
+            unsafe {
+                answer.retain();
+            }
+            let stepped = nvs_runtime::call(nvs_core_io_walk_advance, ctx, &[answer])
+                .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
+            match stepped {
+                Ok(more) if more.as_bool() == Some(true) => {}
+                Ok(_) => break,
+                Err(message) => {
+                    #[expect(unsafe_code, reason = "the case owns the reference `walk` returned")]
+                    unsafe {
+                        answer.release();
+                    }
+                    return Err(message.unwrap_or_default());
+                }
+            }
+            #[expect(unsafe_code, reason = "`current` takes over one reference")]
+            unsafe {
+                answer.retain();
+            }
+            let entry = nvs_runtime::call(nvs_core_io_walk_current, ctx, &[answer])
+                .expect("a step that gave `true` has an entry");
+            let relative = call_with_value(nvs_core_io_entry_relative_path, ctx, entry);
+            entries.push(relative.replace(std::path::MAIN_SEPARATOR, "/"));
+            #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
+            unsafe {
+                entry.release();
+            }
+        }
         #[expect(
             unsafe_code,
             reason = "the case owns the one reference `walk` returned"
@@ -5708,17 +6240,28 @@ mod tests {
         Ok(entries)
     }
 
-    /// `Core\IO::walk` returns every file and folder under the root as a path relative to it,
-    /// and every entry of a folder comes before any entry beneath it. An empty folder walks to
-    /// nothing, a file and a missing name throw naming the member, and a context granting
-    /// `fs.write` alone throws naming `fs.read`.
+    /// The `string` `member` returns for the borrowed receiver `entry`.
+    fn call_with_value(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: Value) -> String {
+        let answer = nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
+        let text = answer.as_text().expect("the member returns a string").to_owned();
+        #[expect(unsafe_code, reason = "the member returned a reference of its own")]
+        unsafe {
+            answer.release();
+        }
+        text
+    }
+
+    /// `Core\IO::walk` gives every file and folder under the root as a path relative to it,
+    /// depth-first: a folder, then everything under it, then its next sibling, with siblings in
+    /// name order. An empty folder walks to nothing, a file and a missing name throw at the call
+    /// naming the member, and a context granting `fs.write` alone throws naming `fs.read`.
     // covers: Core\IO::walk
     #[cfg_attr(
         miri,
         ignore = "reaches a file through `openat`, which Miri does not emulate"
     )]
     #[test]
-    fn core_io_walk_returns_relative_paths_level_by_level_and_refuses_a_file() {
+    fn core_io_walk_is_depth_first_in_name_order_and_refuses_a_file() {
         let (_dir, root) = scratch("walk");
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("sub").join("deep")).expect("a tree to walk");
@@ -5739,8 +6282,21 @@ mod tests {
                 "sub/deep",
                 "sub/deep/c.txt"
             ],
-            "every entry once, relative to the root, a folder's entries in name order before \
-             the entries beneath it"
+            "every entry once, relative to the root, depth-first in name order"
+        );
+        std::fs::write(root.join("z.txt"), b"x").expect("a file after the folder");
+        assert_eq!(
+            walked(&mut ctx, &root.join("sub")).expect("a granted tree answers"),
+            ["b.txt", "deep", "deep/c.txt"],
+            "a folder's entries come before its next sibling"
+        );
+        assert_eq!(
+            walked(&mut ctx, &root)
+                .expect("a granted tree answers")
+                .last()
+                .map(String::as_str),
+            Some("z.txt"),
+            "the sibling after a folder comes after everything under it"
         );
         assert_eq!(
             walked(&mut ctx, &root.join("empty")).expect("an empty folder answers"),

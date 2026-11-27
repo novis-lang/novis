@@ -163,6 +163,9 @@ const INTERNAL_CLASSES: &[&CoreClass] = &[&crate::cursor::CLASS, &crate::cursor:
 /// `hold_*` call adds its line here.
 const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
     &crate::io::FILE,
+    // `Core\IO::walk`'s walk, whose first slot is the key its folder stack is
+    // filed under.
+    &crate::io::WALK,
     &crate::csv::ROWS,
     // The two JSON walks, whose first slot is the key their suspended reader
     // or writer is filed under.
@@ -211,7 +214,10 @@ const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
 /// another object, or a connection a later `Core\Db` call finds again, does
 /// not belong. Every class here is a [`HOST_HANDLE_CLASSES`] entry too.
 const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] =
-    &[(&crate::markdown::LIVE, crate::markdown::free_live)];
+    &[
+        (&crate::markdown::LIVE, crate::markdown::free_live),
+        (&crate::io::WALK, crate::io::free_walk),
+    ];
 
 /// What one [`SLOT_TYPES`] row says about a `Core` class's slots.
 enum Slots {
@@ -311,9 +317,12 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
         Slots::Typed(&[CoreTy::Array(&CoreTy::Str)]),
     ),
     (&crate::io::STDIN_STREAM, Slots::NotReadBack(RUNNING_STATE)),
+    (&crate::io::WALK, Slots::NotReadBack(RUNNING_STATE)),
+    // `walk_advance` fills all three: the start folder, the relative path and
+    // the kind's `int`, which every member reads only by comparing.
     (
-        &crate::io::WALK,
-        Slots::Typed(&[CoreTy::Array(&CoreTy::Str)]),
+        &crate::io::ENTRY,
+        Slots::Typed(&[CoreTy::Str, CoreTy::Str, CoreTy::Int]),
     ),
     (
         &crate::io::METADATA,
@@ -897,9 +906,15 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
         crate::io::LINES_NAME,
         &[(sequence::ITERATE, crate::io::LINES_ITERATE_SYMBOL)],
     ),
+    // `Core\IO::walk`'s walk, its own iterator for `Core\Csv\Rows`' reason
+    // below: a folder is not read until the walk reaches it.
     (
         crate::io::WALK_NAME,
-        &[(sequence::ITERATE, crate::io::WALK_ITERATE_SYMBOL)],
+        &[
+            (sequence::ITERATE, crate::io::WALK_ITERATE_SYMBOL),
+            (sequence::ADVANCE, crate::io::WALK_ADVANCE_SYMBOL),
+            (sequence::CURRENT, crate::io::WALK_CURRENT_SYMBOL),
+        ],
     ),
     (
         crate::db::ROWS_NAME,
