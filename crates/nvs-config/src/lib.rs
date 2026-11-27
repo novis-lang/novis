@@ -106,6 +106,7 @@ pub mod settable;
 pub mod settings;
 pub mod snapshot;
 pub mod store;
+pub mod tls_relax;
 pub mod tree;
 pub mod trust;
 pub mod value;

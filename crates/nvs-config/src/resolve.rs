@@ -730,6 +730,11 @@ pub fn resolve(
     // is not waiting for this project, so the key is refused where it was written rather than read
     // as loopback TCP by something that could not tell an operator it had.
     crate::store::validate(&resolved.config, &origins)?;
+    // `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s block keys, after every
+    // client block's own check and after the `[capabilities]` and `[tls.client]` the merge settled:
+    // a relaxation is judged against the grant for each host the block connects to, and both are
+    // static, so a reload is refused here exactly as a boot is.
+    crate::tls_relax::validate(&resolved.config, &origins)?;
     // `rule:config/cache-shared-is-the-grant-over-the-configured-store`'s pair, beside the store
     // question above and after the `[capabilities]` the merge settled: a `[cache.shared] url` with
     // no `cache.shared` grant names a store nothing may open, which is knowable here and otherwise

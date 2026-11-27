@@ -972,6 +972,14 @@ pub struct LdapDirectory {
     /// [`Database::tls_ca_file`]'s footing: it replaces `[tls.client] roots` and is trust-checked
     /// at boot.
     pub tls_ca_file: Option<String>,
+    /// [`Database::tls_pin`]'s key, granted per URL host.
+    pub tls_pin: Option<Setting>,
+    /// [`Database::tls_verify_host`]'s key, granted per URL host.
+    pub tls_verify_host: Option<bool>,
+    /// [`Database::tls_verify`]'s key, granted per URL host.
+    pub tls_verify: Option<bool>,
+    /// [`Database::tls_min_version`]'s key, for this block.
+    pub tls_min_version: Option<String>,
     /// How long one operation may take, connect and bind included. A duration, finite, with a default.
     pub timeout: Option<Setting>,
     /// `[ldap.<name>.pool]`'s bounds or `pool = false`, read as a `[db]` block's [`Pool`] is.
@@ -1019,6 +1027,14 @@ pub struct MailEndpoint {
     /// [`Database::tls_ca_file`]'s footing: it replaces `[tls.client] roots` and is trust-checked
     /// at boot.
     pub tls_ca_file: Option<String>,
+    /// [`Database::tls_pin`]'s key, for the relay's host. It never reaches the OAuth token fetch.
+    pub tls_pin: Option<Setting>,
+    /// [`Database::tls_verify_host`]'s key, for the relay's host.
+    pub tls_verify_host: Option<bool>,
+    /// [`Database::tls_verify`]'s key, for the relay's host.
+    pub tls_verify: Option<bool>,
+    /// [`Database::tls_min_version`]'s key, for this block.
+    pub tls_min_version: Option<String>,
     /// `"plain"`, `"login"` or `"xoauth2"`, the mechanism the credential is sent with. Unset:
     /// `PLAIN` when the relay offers it, else `LOGIN`. `xoauth2` signs `user` in with a token the
     /// `oauth_*` keys fetch, and takes no password.
@@ -1080,6 +1096,14 @@ pub struct ImapMailbox {
     /// The PEM file of trust anchors the server's certificate is verified against, on
     /// [`Database::tls_ca_file`]'s footing.
     pub tls_ca_file: Option<String>,
+    /// [`Database::tls_pin`]'s key, for the server's host.
+    pub tls_pin: Option<Setting>,
+    /// [`Database::tls_verify_host`]'s key, for the server's host.
+    pub tls_verify_host: Option<bool>,
+    /// [`Database::tls_verify`]'s key, for the server's host.
+    pub tls_verify: Option<bool>,
+    /// [`Database::tls_min_version`]'s key, for this block.
+    pub tls_min_version: Option<String>,
     /// The mailbox's user. Every block that reads a server signs in.
     pub user: Option<String>,
     /// Its password, sent with `AUTHENTICATE PLAIN` or `LOGIN`, and only over TLS.
@@ -1221,6 +1245,19 @@ pub struct Database {
     /// trust-checks it at boot rather than at connect time, and a bundle another account can write
     /// is a boot refusal.
     pub tls_ca_file: Option<String>,
+    /// One `sha256//<base64>` public-key pin or a list of them, accepted with no chain built
+    /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). Needs `[capabilities.tls]
+    /// pin` to name [`Self::host`]; [`mod@crate::tls_relax`] judges this key and the three below.
+    pub tls_pin: Option<Setting>,
+    /// `false` checks the chain and skips the name, under `[capabilities.tls] any_name`. `true`
+    /// changes nothing.
+    pub tls_verify_host: Option<bool>,
+    /// `false` checks neither chain nor name, under `[capabilities.tls] insecure`. `true` changes
+    /// nothing.
+    pub tls_verify: Option<bool>,
+    /// The version floor this block speaks over, `"1.2"` or `"1.3"`, never below
+    /// `[tls.client] min_version`. It only tightens, so it needs no grant.
+    pub tls_min_version: Option<String>,
     /// How many server-side prepared statements one connection keeps alive (`rule:core-classes/db-one-api`).
     ///
     /// Unset is the driver's own default rather than a number written here, because the size that
@@ -1635,6 +1672,14 @@ pub struct CacheShared {
     /// `Core\Cache::shared()` throws saying so rather than answering a store that would behave like
     /// the memory one.
     pub url: Option<String>,
+    /// [`Database::tls_pin`]'s key, for a `rediss://` store's host.
+    pub tls_pin: Option<Setting>,
+    /// [`Database::tls_verify_host`]'s key, for a `rediss://` store's host.
+    pub tls_verify_host: Option<bool>,
+    /// [`Database::tls_verify`]'s key, for a `rediss://` store's host.
+    pub tls_verify: Option<bool>,
+    /// [`Database::tls_min_version`]'s key, for a `rediss://` store.
+    pub tls_min_version: Option<String>,
     /// The credential the store is behind, sent as `AUTH` ahead of any command on every connection
     /// a core opens — `nvs_stdlib::cache`'s `Dial` is where the whole of it is applied, including
     /// on the reconnect after a dropped socket. Omitted, nothing is sent and the connect costs no

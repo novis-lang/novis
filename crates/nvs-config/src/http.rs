@@ -540,7 +540,7 @@ fn tls(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(), Diagno
         )));
     }
     if let Some(written) = tls.min_version.as_deref()
-        && !matches!(written, "1.2" | "1.3")
+        && tls_version(written).is_none()
     {
         return Err(Diagnostic::error(
             code::E_TLS_MIN_VERSION,
@@ -587,6 +587,27 @@ fn mode(config: &Config) -> &str {
 /// The `[tls.client]` block as the merge left it.
 fn written_tls(config: &Config) -> Option<&TlsClient> {
     config.tls.as_ref().and_then(|tls| tls.client.as_ref())
+}
+
+/// A TLS version floor as a number to compare, `12` or `13`, and `None` for a spelling the client
+/// cannot speak. The one list of spellings: `[tls.client] min_version` and every block's
+/// `tls_min_version` ([`mod@crate::tls_relax`]) are read through it.
+#[must_use]
+pub fn tls_version(written: &str) -> Option<u8> {
+    match written {
+        "1.2" => Some(12),
+        "1.3" => Some(13),
+        _ => None,
+    }
+}
+
+/// The `[tls.client] min_version` floor in force: the written one, or
+/// [`crate::defaults::TLS_CLIENT_MIN_VERSION`].
+#[must_use]
+pub fn client_min_version(config: &Config) -> &str {
+    written_tls(config)
+        .and_then(|tls| tls.min_version.as_deref())
+        .unwrap_or(crate::defaults::TLS_CLIENT_MIN_VERSION)
 }
 
 /// The `[http.client.proxy]` block, where a tree wrote one. An absent block is no proxy.

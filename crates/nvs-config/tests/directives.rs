@@ -873,7 +873,7 @@ fn both_memory_tier_keys_are_not_settable_at_reload_and_no_blanket_cache_row_ans
 /// naming or reaching it is the operator's and applies at reload.
 ///
 /// Not settable because where a fleet's coherent state lives is not a decision one request may make
-/// for the rest — and because four of the five keys are how that store is *reached*, so a request
+/// for the rest — and because almost every key is how that store is *reached*, so a request
 /// able to write them would be re-pointing a credential as well as an address. `Reload` because a
 /// request dials the store its own snapshot names, and the schedule ticker opens its fleet lease
 /// again when the block moves (`rule:config/reloadability-is-its-own-field`).
@@ -883,7 +883,17 @@ fn every_shared_tier_key_is_not_settable_and_applied_at_reload() {
     let keys = keys_in("cache.shared");
     assert_eq!(
         keys.iter().map(String::as_str).collect::<Vec<_>>(),
-        ["url", "password", "password_file", "database", "timeout"],
+        [
+            "url",
+            "tls_pin",
+            "tls_verify_host",
+            "tls_verify",
+            "tls_min_version",
+            "password",
+            "password_file",
+            "database",
+            "timeout"
+        ],
         "`[cache.shared]` accepts {keys:?}, and the one row governs whatever the block holds: a \
          key added to it joins this census in the commit that adds it",
     );
