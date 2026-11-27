@@ -164,7 +164,13 @@ impl Write for Wire {
 /// certificate that does not verify.
 fn handshake(stream: NvsTcp, endpoint: &Endpoint, member: &str) -> Result<NvsTls, Fault> {
     let name = endpoint.host.as_str();
-    NvsTls::over_policy(stream, name, &CallPolicy::bundled(endpoint.ca_file.as_deref()), None).map_err(|why| {
+    NvsTls::over_policy(
+        stream,
+        name,
+        &CallPolicy::bundled(endpoint.ca_file.as_deref()),
+        None,
+    )
+    .map_err(|why| {
         let block = format!("mail.{}", endpoint.name);
         let fix = crate::tls_fix::Settings::Block {
             block: &block,

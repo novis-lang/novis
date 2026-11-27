@@ -314,7 +314,8 @@ fn fetch(
     stream.set_deadline(Some(until));
     // The relay's relaxations never reach this host: only its bundle does.
     let policy = CallPolicy::bundled(anchors().as_deref());
-    let mut tls = NvsTls::over_policy(stream, server, &policy, None).map_err(|why| failed(&format!("the TLS handshake did not complete ({why})")))?;
+    let mut tls = NvsTls::over_policy(stream, server, &policy, None)
+        .map_err(|why| failed(&format!("the TLS handshake did not complete ({why})")))?;
     tls.write_all(request_of(grant).as_bytes())
         .and_then(|()| tls.flush())
         .map_err(|why| failed(&why.to_string()))?;

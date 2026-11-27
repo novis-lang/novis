@@ -346,9 +346,9 @@ impl Connection {
         } = self;
         let wire = match wire {
             Wire::Plain(tcp) => Wire::Secured(
-                NvsTls::over_policy(tcp, &url.host, &CallPolicy::bundled(ca_file), None).map_err(|why| {
-                    Error::from_io(&format!("the TLS handshake with `{}`", url.host), &why)
-                })?,
+                NvsTls::over_policy(tcp, &url.host, &CallPolicy::bundled(ca_file), None).map_err(
+                    |why| Error::from_io(&format!("the TLS handshake with `{}`", url.host), &why),
+                )?,
             ),
             secured @ Wire::Secured(_) => secured,
         };
