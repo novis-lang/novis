@@ -67,9 +67,10 @@ Conventions the whole file uses:
 | [`Core\Bytes`](#core-core-bytes) | octet buffers — read, search, compare, build and lay out as a wire format with `pack`/`unpack` |
 | [`Core\Path`](#core-core-path) | path text taken apart and put together — file name, parent, extension, join, normalize, relative paths — without touching the filesystem |
 | [`Core\IO`](#core-core-io) | whole-file read and write on paths the configuration has granted |
-| [`Core\IO\Lines`](#core-core-io-lines) | the lines of a text file, which `Core\IO::lines` returns. You read them with a `foreach` loop |
+| [`Core\IO\Lines`](#core-core-io-lines) | the lines of a text file, which `Core\IO::lines` returns. You read them one at a time with a `foreach` loop |
 | [`Core\IO\StdinStream`](#core-core-io-stdinstream) | the program's standard input, read in pieces. `Core\IO::stdinStream` returns it. You read it with a `foreach` loop |
-| [`Core\IO\Walk`](#core-core-io-walk) | every file and folder under a folder, which `Core\IO::walk` returns. You read the paths with a `foreach` loop |
+| [`Core\IO\Walk`](#core-core-io-walk) | every file and folder under a folder, which `Core\IO::walk` returns one at a time. You read the entries with a `foreach` loop |
+| [`Core\IO\Entry`](#core-core-io-entry) | one file or folder that `Core\IO::walk` gives, with its path, its name and its kind |
 | [`Core\IO\File`](#core-core-io-file) |  |
 | [`Core\IO\Metadata`](#core-core-io-metadata) |  |
 | [`Core\Process`](#core-core-process) |  |
@@ -38470,7 +38471,7 @@ Reads `$b` back with `$format`, using the codes of `pack` in reverse. So `unpack
 <a id="core-core-path"></a>
 ### `Core\Path`
 
-Keywords: path, file name, file extension, directory name, parent directory, join paths, path separator, absolute path, relative path, normalize, .., fileName, parent, extension, withExtension, join, split, normalize, isAbsolute, relativeTo, fromWorkingDirectory, thisFile, thisDirectory
+Keywords: path, file name, file extension, directory name, parent directory, join paths, path separator, absolute path, relative path, normalize, .., fileName, parent, extension, withExtension, join, split, normalize, isAbsolute, matches, relativeTo, fromWorkingDirectory, thisFile, thisDirectory
 
 `Core\Path` is string algebra over path text: no member reads the disk, so nothing here needs a
 capability, follows a symlink or checks that a file exists — that is `Core\IO`. Both `/` and `\`
@@ -38479,6 +38480,12 @@ are accepted on every platform, and a member that answers a path renders it with
 separator or drive is dropped rather than allowed to replace the base. `normalize` resolves `.` and
 `..` lexically; neither member makes an untrusted path safe, which is `Core\IO::within`. Absence
 is `null`: `extension` on a name without one, `relativeTo` where no relative path exists.
+
+`matches` checks whether a path matches a pattern, such as `*.jpg` or `src/**/*.nvs`. The pattern
+syntax is the same on every system. A pattern without a `/` is compared with the file name at any
+depth. A pattern with a `/` is compared from the start of the path. `*` matches any text inside one
+folder name, and `**` matches any number of folders. `Core\IO::walk` uses the same syntax in its
+`skip` option.
 
 ```nvs
 <?nvs
@@ -38499,6 +38506,7 @@ echo Show::slash(Core\Path::normalize('/var/www/../log/./app.log')), "\n";
 echo Show::slash(Core\Path::relativeTo('/var/log/app.log', '/var/www') ?? 'none'), "\n";
 echo Core\Str::join(Core\Path::split('etc//hosts/'), ','), ' ', Core\Path::isAbsolute('C:/tmp') ? 'abs' : 'rel', ' ', Core\Path::isAbsolute('tmp') ? 'abs' : 'rel', "\n";
 echo Core\Path::extension('Makefile') ?? 'none', "\n";
+echo Core\Path::matches('*.jpg', 'photos/2024/beach.jpg') ? 'yes' : 'no', ' ', Core\Path::matches('src/*.nvs', 'lib/src/app.nvs') ? 'yes' : 'no', "\n";
 ```
 ```output
 index.php index php
@@ -38509,6 +38517,7 @@ index.php index php
 ../log/app.log
 etc,hosts abs rel
 none
+yes no
 ```
 
 | Member | Signature |
@@ -38521,6 +38530,7 @@ none
 | [`Core\Path::split`](#core-core-path-split) | `split(string $path): array<string>` |
 | [`Core\Path::normalize`](#core-core-path-normalize) | `normalize(string $path): string` |
 | [`Core\Path::isAbsolute`](#core-core-path-isabsolute) | `isAbsolute(string $path): bool` |
+| [`Core\Path::matches`](#core-core-path-matches) | `matches(string $pattern, string $path): bool` |
 | [`Core\Path::relativeTo`](#core-core-path-relativeto) | `relativeTo(string $path, string $base): ?string` |
 | [`Core\Path::fromWorkingDirectory`](#core-core-path-fromworkingdirectory) | `fromWorkingDirectory(string $path): string` |
 | [`Core\Path::thisFile`](#core-core-path-thisfile) | `thisFile(): string` |
@@ -38653,6 +38663,24 @@ Checks whether `$path` starts at a root. A root is a separator, a drive followed
 
 **Returns** `bool` — `true` for `/tmp`, `\tmp`, `C:/log` and `\\server\share`. `false` for a relative path such as `logs/app.log`, for `C:log`, and for the empty string.
 
+<a id="core-core-path-matches"></a>
+#### `Core\Path::matches`
+
+```nvs skip
+Core\Path::matches(string $pattern, string $path): bool
+```
+
+Checks whether `$path` matches `$pattern`, a pattern with wildcards such as `*.jpg`. The method works on the text only and never looks at the disk. The result is the same on every platform.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$pattern` | `string` (neutral) | The pattern. `*` matches any text inside one part of the path, and `?` matches one character. `**` as a whole part matches any number of folders, or none. `[abc]` matches one of the listed characters, `[a-z]` one in the range, and `[!abc]` one that is not listed. `{jpg,png}` matches one of the words. A pattern without a separator is compared with the last part of the path, so `*.jpg` matches `photos/2024/a.jpg`. A pattern with a separator is compared from the first part, so `src/*.nvs` does not match `lib/src/a.nvs`. A pattern that starts with a separator, such as `/build`, matches `build` and not `src/build`. To match `*`, `?`, `[` or `{` itself, write it in brackets, such as `[*]`. |
+| `$path` | `string` (neutral) | The path to check. `/` and `\` are both separators on every platform. A root or drive at the start, such as `/` or `C:\`, is not compared. |
+
+**Returns** `bool` — `true` when the path matches the pattern. Upper and lower case are different, so `*.jpg` does not match `A.JPG`. `*.{jpg,JPG}` matches both.
+
+**Throws** `RuntimeError` — The pattern is not valid, for example a `[` without its `]`. The message gives the position of the problem.
+
 <a id="core-core-path-relativeto"></a>
 #### `Core\Path::relativeTo`
 
@@ -38738,6 +38766,12 @@ start with `.`. It writes only the temporary folders that `Core\IO::createTempor
 `stdinStream` reads the program's standard input in pieces of `bytes`, one piece per step of a
 `foreach` loop.
 
+`list` returns the names in one folder. `walk` gives every file and folder under a folder, one
+`Core\IO\Entry` per step of a `foreach` loop. Both sort the names of a folder by their bytes, so
+the order is the same on every system. Both leave out every file and folder the program may not
+read. So server work does not see `.env`, `.git` or `nvs.toml` unless `nvs.toml` grants them.
+`lines` reads a text file one line per step of a `foreach` loop.
+
 ```toml file=nvs.toml
 [capabilities.fs]
 read = ["."]
@@ -38796,7 +38830,7 @@ outside: refused
 | [`Core\IO::makeDirectory`](#core-core-io-makedirectory) | `makeDirectory(string $path): void` |
 | [`Core\IO::removeDirectory`](#core-core-io-removedirectory) | `removeDirectory(string $path): void` |
 | [`Core\IO::list`](#core-core-io-list) | `list(string $path): array<string>` |
-| [`Core\IO::walk`](#core-core-io-walk) | `walk(string $path): Core\IO\Walk` |
+| [`Core\IO::walk`](#core-core-io-walk) | `walk(string $path, { skip?: array<string> }): Core\IO\Walk` |
 | [`Core\IO::createTemporaryDirectory`](#core-core-io-createtemporarydirectory) | `createTemporaryDirectory(): string` |
 | [`Core\IO::canonicalize`](#core-core-io-canonicalize) | `canonicalize(string $path): string` |
 | [`Core\IO::within`](#core-core-io-within) | `within(string $base, string $path): string` |
@@ -39140,18 +39174,19 @@ Returns the names of the entries in the directory at `$path`, as an `array<strin
 #### `Core\IO::walk`
 
 ```nvs skip
-Core\IO::walk(string $path): Core\IO\Walk
+Core\IO::walk(string $path, { skip?: array<string> }): Core\IO\Walk
 ```
 
-Returns every entry in the tree under `$path`, as an `Iterable<string>` of paths relative to `$path`. `list` reads one directory, and this method reads the whole tree. It needs the `fs.read` capability for **every** directory it enters, including the first one. A symbolic link is returned as an entry and is never followed, so the walk always ends.
+Returns every file and folder in the tree under `$path`, one `Core\IO\Entry` at a time. `list` reads one folder, and this method reads the whole tree. The walk reads each folder when the loop reaches it, so a large tree needs little memory. A symbolic link is an entry, and the walk never follows it. So the walk always ends.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The directory the walk starts at. A file throws an error, as it does for `list`. |
+| `$path` | `string` (sink) | The folder the walk starts at. The call reads it at once. A file throws an error, as it does for `list`. |
+| `{ skip: … }` | `array<string>` (default `[]`) | Patterns for the entries to leave out, in the syntax of `Core\Path::matches`. Each pattern is compared with the entry's `relativePath()`. `['node_modules', '.git']` leaves out both folders, and the walk never opens them. `['*.tmp']` leaves out every `.tmp` file. The default is `[]`. |
 
-**Returns** `Core\IO\Walk` — One `string` per entry anywhere under `$path`. Each one is a path *relative to* `$path`, written with `Core\Path::SEPARATOR`. The caller joins it to `$path`, and `within` makes that join safe. The entries directly in a directory come before the entries of its subdirectories. Within one directory, the order is the operating system's own.
+**Returns** `Core\IO\Walk` — A `Core\IO\Walk` to use in a `foreach` loop. Each step gives one `Core\IO\Entry`. The order is depth-first: a folder, then everything in it, then the next name beside it. The names in one folder come in the order of their bytes, so `B` comes before `a`. The walk leaves out every file and folder the program may not read, and it never opens such a folder.
 
-**Throws** `RuntimeError` — The configuration does not grant `fs.read` for a directory the walk tried to read. The message names the directory where the walk stopped. That is the start directory, unless the capability covers only part of the tree.; `IOError` — The capability allowed the call, but the operating system did not. Nothing is at the path, it is not a directory, or a directory inside the walk could not be read to the end.
+**Throws** `RuntimeError` — The configuration does not grant `fs.read` for the start folder. Or a `skip` pattern is not valid, and the message gives the position of the problem. The call throws this error, before the loop starts.; `IOError` — The capability allowed the call, but the operating system did not. Nothing is at the path, or it is not a folder, and the call throws. A folder inside the tree that cannot be read throws this error in the loop, at the step that reaches it.
 
 <a id="core-core-io-createtemporarydirectory"></a>
 #### `Core\IO::createTemporaryDirectory`
@@ -39226,15 +39261,15 @@ Returns the whole content of a file, converted from the charset it is written in
 Core\IO::lines(string $path): Core\IO\Lines
 ```
 
-Returns every line of a file, without its line ending. It reads the whole file when you call it. The file is split into lines the same way `Core\Str::lines` splits a string. It needs the `fs.read` capability for the path, as `read` does.
+Returns the lines of a file, without their line endings. It opens the file when you call it, and a loop reads one line at a time. The file is split into lines the same way `Core\Str::lines` splits a string. It needs the `fs.read` capability for the path, as `read` does.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$path` | `string` (sink) | The file to read. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. |
 
-**Returns** `Core\IO\Lines` — An `Iterable<string>`. A `foreach` loop gives the lines in file order, and you can loop over it again as often as you like. `\n`, `\r\n` and a single `\r` each end a line. A line ending at the end of the file does not add an empty last line. An empty file has no lines.
+**Returns** `Core\IO\Lines` — A `Core\IO\Lines`. A `foreach` loop gives the lines in file order. A second loop goes on where the first one stopped. `\n`, `\r\n` and a single `\r` each end a line. A line ending at the end of the file does not add an empty last line. An empty file has no lines. The file is closed at the end of the loop, or when the program no longer uses the value.
 
-**Throws** `RuntimeError` — The configuration does not grant `fs.read` for this path, or the file is not valid UTF-8.; `IOError` — The capability allowed the call, but the operating system did not. The file does not exist, is a directory, or could not be read.
+**Throws** `RuntimeError` — The configuration does not grant `fs.read` for this path. Inside the loop: a line is not valid UTF-8. The lines before it are already given.; `IOError` — The capability allowed the call, but the operating system did not. The file does not exist or could not be opened. Inside the loop: the file could not be read, or it is a directory.
 
 <a id="core-core-io-open"></a>
 #### `Core\IO::open`
@@ -39283,22 +39318,23 @@ Reads the program's standard input in pieces, as bytes. Use it in a `foreach` lo
 <a id="core-core-io-lines"></a>
 ### `Core\IO\Lines`
 
-Keywords: read lines, read a file line by line, lines of a file, text file, line endings, line break, iterate lines,
+Keywords: read lines, read a file line by line, lines of a file, text file, line endings, line break, iterate lines, large file,
 
-`Core\IO\Lines` contains the lines of a text file. `Core\IO::lines` returns it. The class has no
+`Core\IO\Lines` gives the lines of a text file. `Core\IO::lines` returns it. The class has no
 methods. You read it with a `foreach` loop.
 
 Each item is a `string` with one line, without its line break. A line ends at `\n`, `\r\n` or a single
 `\r`. An empty line in the middle of the file is an empty string. A line break at the end of the file
 does not add an empty last line.
 
-`Core\IO::lines` reads the whole file and closes it before it returns. A change to the file after
-that does not change the result. You can loop over the result as often as you like. Each loop starts
-at the first line again.
+`Core\IO::lines` opens the file when you call it. The loop reads the file one line at a time, so a
+file larger than the memory limit can be read. A `break` stops the reading. The file is closed at the
+end of the file, or when your program no longer uses the result. A second loop over the same result
+goes on where the first loop stopped. Call `Core\IO::lines` again to start from the first line.
 
-`Core\IO::lines` throws an `IOError` when the file does not exist or cannot be read. It throws a
-`RuntimeError` when the file is not valid UTF-8 text, or when the program may not read the path. The
-loop itself does not throw an error.
+`Core\IO::lines` throws an `IOError` when the file does not exist or cannot be opened. It throws a
+`RuntimeError` when the program may not read the path. A line that is not valid UTF-8 text throws a
+`RuntimeError` inside the loop, when the loop reaches that line. The lines before it are already read.
 
 ```txt file=todo.txt
 buy milk
@@ -39313,19 +39349,20 @@ uint $number = 0;
 foreach ($lines as string $line) {
     $number = $number + 1;
     echo $number, ': ', $line, "\n";
+    if ($number == 2) {
+        break;
+    }
 }
 
-// A second loop starts at the first line again.
+// The second loop goes on with the third line.
 foreach ($lines as string $line) {
-    echo Core\Str::length($line), ' ';
+    echo 'later: ', $line, "\n";
 }
-echo "\n";
 ```
 ```output
 1: buy milk
 2: call the bank
-3: water the plants
-8 13 16
+later: water the plants
 ```
 
 | Member | Signature |
@@ -39362,21 +39399,29 @@ echo 'bytes: ', $total, "\n";
 
 Keywords: walk a folder, list files recursively, folder tree, directory tree, sub-folders, find files, recursive directory listing,
 
-`Core\IO\Walk` contains every file and folder under one folder, including the ones in its
-sub-folders. `Core\IO::walk` returns it. The class has no methods. You read it with a `foreach` loop.
+`Core\IO\Walk` gives every file and folder under one folder, including the ones in its sub-folders.
+`Core\IO::walk` returns it. You read it with a `foreach` loop. Each item is a `Core\IO\Entry`.
 
-Each item is a `string` path relative to the folder you started from, such as `images/logo.svg`. On
-Windows, the folder names are separated by `\`. `Core\Path::SEPARATOR` is the separator of the system
-the program runs on. `Core\Path::join` puts the starting folder in front again. A symbolic link is an
-item, but `walk` does not follow it.
+`$entry->relativePath()` is the path relative to the folder you started from, such as
+`images/logo.svg`. On Windows, the folder names are separated by `\`. `Core\Path::SEPARATOR` is the
+separator of the system the program runs on. `$entry->path()` is the full path, ready for
+`Core\IO::readText`. `isFile()`, `isDirectory()` and `isLink()` tell you what the entry is. A
+symbolic link is an entry, but `walk` does not follow it.
 
-The items of one folder come before the items of the folders inside it. Inside one folder, the order
-is the order the operating system gives. Sort the paths if you need a fixed order.
+The order is the same on every system. A folder comes first, then everything inside it, then the
+next entry of the same folder. The entries of one folder are sorted by name.
 
-`Core\IO::walk` reads the whole tree before it returns. A file written after that is not in the
-result. You can loop over the result as often as you like. `walk` throws an `IOError` when the path
-does not exist, when it is a file, or when a folder cannot be read. It throws a `RuntimeError` when
-the program may not read a folder. The loop itself does not throw an error.
+The `skip` option is a list of patterns, such as `{ skip: ['node_modules', '.git'] }`. They use the
+syntax of `Core\Path::matches`, and each is compared with `relativePath()`. A matching entry is not in
+the result, and `walk` does not read a matching folder.
+
+`walk` reads one folder at a time, while the loop runs. A `break` stops the reading. The second loop
+over the same result goes on where the first loop stopped. Call `walk` again to start from the
+beginning.
+
+`walk` throws an `IOError` when the path does not exist or is a file. It throws a `RuntimeError` when
+the program may not read the folder. A folder inside the tree that cannot be read throws an `IOError`
+in the loop, when the walk reaches it. An entry the program may not read is not in the result.
 
 ```txt file=site/index.html
 <h1>Home</h1>
@@ -39389,15 +39434,9 @@ the program may not read a folder. The loop itself does not throw an error.
 ```
 ```nvs
 <?nvs
-array<string> $paths = [];
-foreach (Core\IO::walk('site') as string $entry) {
+foreach (Core\IO::walk('site') as Core\IO\Entry $entry) {
     // This changes `\` to `/`, so the output is the same on every system.
-    $paths[] = Core\Str::replace($entry, Core\Path::SEPARATOR, '/');
-}
-
-// The folders are items too. This prints five paths in alphabetical order.
-foreach (Core\Arr::sort($paths) as string $path) {
-    echo $path, "\n";
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
 }
 ```
 ```output
@@ -39410,6 +39449,122 @@ index.html
 
 | Member | Signature |
 |---|---|
+
+<a id="core-core-io-entry"></a>
+### `Core\IO\Entry`
+
+Keywords: walk entry, file entry, directory entry, folder entry, is file, is directory, symbolic link, relative path, file name, path, relativePath, name, isFile, isDirectory, isLink
+
+`Core\IO\Entry` is one file or folder that `Core\IO::walk` gives in its `foreach` loop. You do not
+create one yourself.
+
+`path()` is the folder you gave `walk`, joined to the entry. You can pass it to `Core\IO::readText`,
+`Core\IO::open` or `Core\IO::metadata`. `relativePath()` is the path from that folder, such as
+`images/logo.svg`. On Windows, its folder names are separated by `\`. `name()` is the last part of
+the path, such as `logo.svg`.
+
+`isFile()`, `isDirectory()` and `isLink()` tell you what the entry is. A symbolic link, or a junction
+on Windows, is a link: `isLink()` is `true` and the other two are `false`. A device, socket or pipe is
+none of the three. To get the size or the time of the last change, call
+`Core\IO::metadata($entry->path())`.
+
+You can keep an entry after the loop, and pass it to another task.
+
+```txt file=photos/beach.jpg
+jpg
+```
+```txt file=photos/2024/city.jpg
+jpg
+```
+```nvs
+<?nvs
+foreach (Core\IO::walk('photos') as Core\IO\Entry $entry) {
+    string $kind = $entry->isDirectory() ? 'folder' : 'file';
+    // This changes `\` to `/`, so the output is the same on every system.
+    string $path = Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
+    echo $kind, ' ', $entry->name(), ' ', $path, "\n";
+}
+```
+```output
+folder 2024 2024
+file city.jpg 2024/city.jpg
+file beach.jpg beach.jpg
+```
+
+| Member | Signature |
+|---|---|
+| [`Core\IO\Entry->path`](#core-core-io-entry-path) | `path(): string` |
+| [`Core\IO\Entry->relativePath`](#core-core-io-entry-relativepath) | `relativePath(): string` |
+| [`Core\IO\Entry->name`](#core-core-io-entry-name) | `name(): string` |
+| [`Core\IO\Entry->isFile`](#core-core-io-entry-isfile) | `isFile(): bool` |
+| [`Core\IO\Entry->isDirectory`](#core-core-io-entry-isdirectory) | `isDirectory(): bool` |
+| [`Core\IO\Entry->isLink`](#core-core-io-entry-islink) | `isLink(): bool` |
+
+<a id="core-core-io-entry-path"></a>
+#### `Core\IO\Entry->path`
+
+```nvs skip
+$entry->path(): string
+```
+
+Returns the path of the entry: the folder the walk started at, joined to `relativePath()`. You can pass it to `Core\IO::readText`, `Core\IO::open` or `Core\IO::metadata`.
+
+**Returns** `string` — The start folder as you wrote it, then the relative path, joined as `Core\Path::join` joins them. `Core\IO::walk('photos')` gives `photos/2024/a.jpg` for `2024/a.jpg`, with `Core\Path::SEPARATOR` between the parts.
+
+<a id="core-core-io-entry-relativepath"></a>
+#### `Core\IO\Entry->relativePath`
+
+```nvs skip
+$entry->relativePath(): string
+```
+
+Returns the path of the entry relative to the folder the walk started at.
+
+**Returns** `string` — The folders between the start folder and the entry, then its name, with `Core\Path::SEPARATOR` between them, such as `2024/a.jpg`. An entry directly in the start folder gives its name alone.
+
+<a id="core-core-io-entry-name"></a>
+#### `Core\IO\Entry->name`
+
+```nvs skip
+$entry->name(): string
+```
+
+Returns the name of the entry, without any folder.
+
+**Returns** `string` — The last part of `relativePath()`. For `2024/a.jpg`, the result is `a.jpg`.
+
+<a id="core-core-io-entry-isfile"></a>
+#### `Core\IO\Entry->isFile`
+
+```nvs skip
+$entry->isFile(): bool
+```
+
+Checks whether the entry is a regular file. The walk read this from the folder listing, so the call does not read the disk.
+
+**Returns** `bool` — `true` for a regular file. A folder, a symbolic link, a device, a socket and a pipe give `false`.
+
+<a id="core-core-io-entry-isdirectory"></a>
+#### `Core\IO\Entry->isDirectory`
+
+```nvs skip
+$entry->isDirectory(): bool
+```
+
+Checks whether the entry is a folder. The walk read this from the folder listing, so the call does not read the disk.
+
+**Returns** `bool` — `true` for a folder. A symbolic link to a folder gives `false`, and so does a junction on Windows.
+
+<a id="core-core-io-entry-islink"></a>
+#### `Core\IO\Entry->isLink`
+
+```nvs skip
+$entry->isLink(): bool
+```
+
+Checks whether the entry is a symbolic link, or a junction on Windows. The walk never follows a link, so it never gives the entries behind one.
+
+**Returns** `bool` — `true` for a link. Then `isFile()` and `isDirectory()` both give `false`.
 
 <a id="core-core-io-file"></a>
 ### `Core\IO\File`

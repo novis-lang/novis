@@ -18242,7 +18242,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "walk(string $path): Core\\IO\\Walk",
+          "signature": "walk(string $path, { skip?: array<string> }): Core\\IO\\Walk",
           "params": [
             {
               "kind": "param",
@@ -18253,25 +18253,34 @@
               "variadic": false
             }
           ],
-          "options": [],
+          "options": [
+            {
+              "name": "skip",
+              "type": "array<string>"
+            }
+          ],
           "returnType": "Core\\IO\\Walk",
           "doc": {
-            "shortHtml": "Returns every entry in the tree under <code>$path</code>, as an <code>Iterable&lt;string&gt;</code> of paths relative to <code>$path</code>. <code>list</code> reads one directory, and this method reads the whole tree. It needs the <code>fs.read</code> capability for <strong>every</strong> directory it enters, including the first one. A symbolic link is returned as an entry and is never followed, so the walk always ends.",
+            "shortHtml": "Returns every file and folder in the tree under <code>$path</code>, one <code>Core\\IO\\Entry</code> at a time. <code>list</code> reads one folder, and this method reads the whole tree. The walk reads each folder when the loop reaches it, so a large tree needs little memory. A symbolic link is an entry, and the walk never follows it. So the walk always ends.",
             "params": [
               {
                 "name": "path",
-                "descHtml": "The directory the walk starts at. A file throws an error, as it does for <code>list</code>."
+                "descHtml": "The folder the walk starts at. The call reads it at once. A file throws an error, as it does for <code>list</code>."
+              },
+              {
+                "name": "skip",
+                "descHtml": "Patterns for the entries to leave out, in the syntax of <code>Core\\Path::matches</code>. Each pattern is compared with the entry's <code>relativePath()</code>. <code>['node_modules', '.git']</code> leaves out both folders, and the walk never opens them. <code>['*.tmp']</code> leaves out every <code>.tmp</code> file. The default is <code>[]</code>."
               }
             ],
-            "returnHtml": "One <code>string</code> per entry anywhere under <code>$path</code>. Each one is a path <em>relative to</em> <code>$path</code>, written with <code>Core\\Path::SEPARATOR</code>. The caller joins it to <code>$path</code>, and <code>within</code> makes that join safe. The entries directly in a directory come before the entries of its subdirectories. Within one directory, the order is the operating system's own.",
+            "returnHtml": "A <code>Core\\IO\\Walk</code> to use in a <code>foreach</code> loop. Each step gives one <code>Core\\IO\\Entry</code>. The order is depth-first: a folder, then everything in it, then the next name beside it. The names in one folder come in the order of their bytes, so <code>B</code> comes before <code>a</code>. The walk leaves out every file and folder the program may not read, and it never opens such a folder.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration does not grant <code>fs.read</code> for a directory the walk tried to read. The message names the directory where the walk stopped. That is the start directory, unless the capability covers only part of the tree."
+                "descHtml": "The configuration does not grant <code>fs.read</code> for the start folder. Or a <code>skip</code> pattern is not valid, and the message gives the position of the problem. The call throws this error, before the loop starts."
               },
               {
                 "error": "IOError",
-                "descHtml": "The capability allowed the call, but the operating system did not. Nothing is at the path, it is not a directory, or a directory inside the walk could not be read to the end."
+                "descHtml": "The capability allowed the call, but the operating system did not. Nothing is at the path, or it is not a folder, and the call throws. A folder inside the tree that cannot be read throws this error in the loop, at the step that reaches it."
               }
             ]
           },
@@ -18477,22 +18486,22 @@
           "options": [],
           "returnType": "Core\\IO\\Lines",
           "doc": {
-            "shortHtml": "Returns every line of a file, without its line ending. It reads the whole file when you call it. The file is split into lines the same way <code>Core\\Str::lines</code> splits a string. It needs the <code>fs.read</code> capability for the path, as <code>read</code> does.",
+            "shortHtml": "Returns the lines of a file, without their line endings. It opens the file when you call it, and a loop reads one line at a time. The file is split into lines the same way <code>Core\\Str::lines</code> splits a string. It needs the <code>fs.read</code> capability for the path, as <code>read</code> does.",
             "params": [
               {
                 "name": "path",
                 "descHtml": "The file to read. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it."
               }
             ],
-            "returnHtml": "An <code>Iterable&lt;string&gt;</code>. A <code>foreach</code> loop gives the lines in file order, and you can loop over it again as often as you like. <code>\\n</code>, <code>\\r\\n</code> and a single <code>\\r</code> each end a line. A line ending at the end of the file does not add an empty last line. An empty file has no lines.",
+            "returnHtml": "A <code>Core\\IO\\Lines</code>. A <code>foreach</code> loop gives the lines in file order. A second loop goes on where the first one stopped. <code>\\n</code>, <code>\\r\\n</code> and a single <code>\\r</code> each end a line. A line ending at the end of the file does not add an empty last line. An empty file has no lines. The file is closed at the end of the loop, or when the program no longer uses the value.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration does not grant <code>fs.read</code> for this path, or the file is not valid UTF-8."
+                "descHtml": "The configuration does not grant <code>fs.read</code> for this path. Inside the loop: a line is not valid UTF-8. The lines before it are already given."
               },
               {
                 "error": "IOError",
-                "descHtml": "The capability allowed the call, but the operating system did not. The file does not exist, is a directory, or could not be read."
+                "descHtml": "The capability allowed the call, but the operating system did not. The file does not exist or could not be opened. Inside the loop: the file could not be read, or it is a directory."
               }
             ]
           },
@@ -18612,7 +18621,7 @@
       "url": "/reference/core/io/",
       "summaryBlocks": [
         {
-          "html": "<p>Reads, writes, copies and lists files and directories. Each method needs the <code>fs.read</code> or <code>fs.write</code> capability for its path, and throws an error instead of returning <code>false</code>. <code>open</code> gives a <code>Core\\IO\\File</code> to read or write part of a file.</p>\n<p><code>Core\\IO</code> reads or replaces a whole file. <code>read</code> reads it as text. <code>readBytes</code> reads a file that is not text, such as an image, as <code>bytes</code>. <code>write</code> and <code>append</code> take a <code>string</code> or <code>bytes</code>. Every call first checks a capability. The path must be inside a folder that <code>nvs.toml</code> grants as <code>fs.read</code> or <code>fs.write</code>. A read grant does not allow writing. A path the configuration does not grant throws a <code>RuntimeError</code> that names the capability. Your program can catch it and continue. A path the configuration allows but the operating system does not throws an <code>IOError</code>. Examples are a missing file and a directory. The check follows the path through its deepest folder that exists. Write a new file's path from such a folder, as <code>./out.txt</code> and not <code>out.txt</code>. Otherwise the check finds it not granted.</p>\n<p>When <code>nvs.toml</code> does not set <code>fs.read</code> or <code>fs.write</code>, a program started from the command line reads and writes any path. Server work reads its application folder, except <code>nvs.toml</code> and names that start with <code>.</code>. It writes only the temporary folders that <code>Core\\IO::createTemporaryDirectory</code> made for it.</p>\n<p><code>stdinStream</code> reads the program's standard input in pieces of <code>bytes</code>, one piece per step of a <code>foreach</code> loop.</p>"
+          "html": "<p>Reads, writes, copies and lists files and directories. Each method needs the <code>fs.read</code> or <code>fs.write</code> capability for its path, and throws an error instead of returning <code>false</code>. <code>open</code> gives a <code>Core\\IO\\File</code> to read or write part of a file.</p>\n<p><code>Core\\IO</code> reads or replaces a whole file. <code>read</code> reads it as text. <code>readBytes</code> reads a file that is not text, such as an image, as <code>bytes</code>. <code>write</code> and <code>append</code> take a <code>string</code> or <code>bytes</code>. Every call first checks a capability. The path must be inside a folder that <code>nvs.toml</code> grants as <code>fs.read</code> or <code>fs.write</code>. A read grant does not allow writing. A path the configuration does not grant throws a <code>RuntimeError</code> that names the capability. Your program can catch it and continue. A path the configuration allows but the operating system does not throws an <code>IOError</code>. Examples are a missing file and a directory. The check follows the path through its deepest folder that exists. Write a new file's path from such a folder, as <code>./out.txt</code> and not <code>out.txt</code>. Otherwise the check finds it not granted.</p>\n<p>When <code>nvs.toml</code> does not set <code>fs.read</code> or <code>fs.write</code>, a program started from the command line reads and writes any path. Server work reads its application folder, except <code>nvs.toml</code> and names that start with <code>.</code>. It writes only the temporary folders that <code>Core\\IO::createTemporaryDirectory</code> made for it.</p>\n<p><code>stdinStream</code> reads the program's standard input in pieces of <code>bytes</code>, one piece per step of a <code>foreach</code> loop.</p>\n<p><code>list</code> returns the names in one folder. <code>walk</code> gives every file and folder under a folder, one <code>Core\\IO\\Entry</code> per step of a <code>foreach</code> loop. Both sort the names of a folder by their bytes, so the order is the same on every system. Both leave out every file and folder the program may not read. So server work does not see <code>.env</code>, <code>.git</code> or <code>nvs.toml</code> unless <code>nvs.toml</code> grants them. <code>lines</code> reads a text file one line per step of a <code>foreach</code> loop.</p>"
         },
         {
           "code": "[capabilities.fs]\nread = [\".\"]\nwrite = [\".\"]",
@@ -18628,6 +18637,149 @@
         },
         {
           "code": "11 bytes\nalpha\nbeta\ngamma\nmissing: no such file\noutside: refused",
+          "lang": "output"
+        }
+      ],
+      "returnedBy": []
+    },
+    {
+      "id": "IO.Entry",
+      "name": "Core\\IO\\Entry",
+      "summary": "One file or folder that `Core\\IO::walk` found. It has the entry's path, its name and its kind. For the size or the time it was changed, call `Core\\IO::metadata($entry->path())`.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "IO.Entry.path",
+          "name": "path",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "path(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the path of the entry: the folder the walk started at, joined to <code>relativePath()</code>. You can pass it to <code>Core\\IO::readText</code>, <code>Core\\IO::open</code> or <code>Core\\IO::metadata</code>.",
+            "returnHtml": "The start folder as you wrote it, then the relative path, joined as <code>Core\\Path::join</code> joins them. <code>Core\\IO::walk('photos')</code> gives <code>photos/2024/a.jpg</code> for <code>2024/a.jpg</code>, with <code>Core\\Path::SEPARATOR</code> between the parts."
+          },
+          "slug": "path",
+          "url": "/reference/core/io-entry/path/",
+          "examples": "core/IO-Entry/path"
+        },
+        {
+          "id": "IO.Entry.relativePath",
+          "name": "relativePath",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "relativePath(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the path of the entry relative to the folder the walk started at.",
+            "returnHtml": "The folders between the start folder and the entry, then its name, with <code>Core\\Path::SEPARATOR</code> between them, such as <code>2024/a.jpg</code>. An entry directly in the start folder gives its name alone."
+          },
+          "slug": "relativepath",
+          "url": "/reference/core/io-entry/relativepath/",
+          "examples": "core/IO-Entry/relativePath"
+        },
+        {
+          "id": "IO.Entry.name",
+          "name": "name",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "name(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the name of the entry, without any folder.",
+            "returnHtml": "The last part of <code>relativePath()</code>. For <code>2024/a.jpg</code>, the result is <code>a.jpg</code>."
+          },
+          "slug": "name",
+          "url": "/reference/core/io-entry/name/",
+          "examples": "core/IO-Entry/name"
+        },
+        {
+          "id": "IO.Entry.isFile",
+          "name": "isFile",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "isFile(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether the entry is a regular file. The walk read this from the folder listing, so the call does not read the disk.",
+            "returnHtml": "<code>true</code> for a regular file. A folder, a symbolic link, a device, a socket and a pipe give <code>false</code>."
+          },
+          "slug": "isfile",
+          "url": "/reference/core/io-entry/isfile/",
+          "examples": "core/IO-Entry/isFile"
+        },
+        {
+          "id": "IO.Entry.isDirectory",
+          "name": "isDirectory",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "isDirectory(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether the entry is a folder. The walk read this from the folder listing, so the call does not read the disk.",
+            "returnHtml": "<code>true</code> for a folder. A symbolic link to a folder gives <code>false</code>, and so does a junction on Windows."
+          },
+          "slug": "isdirectory",
+          "url": "/reference/core/io-entry/isdirectory/",
+          "examples": "core/IO-Entry/isDirectory"
+        },
+        {
+          "id": "IO.Entry.isLink",
+          "name": "isLink",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "isLink(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether the entry is a symbolic link, or a junction on Windows. The walk never follows a link, so it never gives the entries behind one.",
+            "returnHtml": "<code>true</code> for a link. Then <code>isFile()</code> and <code>isDirectory()</code> both give <code>false</code>."
+          },
+          "slug": "islink",
+          "url": "/reference/core/io-entry/islink/",
+          "examples": "core/IO-Entry/isLink"
+        }
+      ],
+      "slug": "io-entry",
+      "url": "/reference/core/io-entry/",
+      "summaryBlocks": [
+        {
+          "html": "<p>One file or folder that <code>Core\\IO::walk</code> found. It has the entry's path, its name and its kind. For the size or the time it was changed, call <code>Core\\IO::metadata($entry-&gt;path())</code>.</p>\n<p><code>Core\\IO\\Entry</code> is one file or folder that <code>Core\\IO::walk</code> gives in its <code>foreach</code> loop. You do not create one yourself.</p>\n<p><code>path()</code> is the folder you gave <code>walk</code>, joined to the entry. You can pass it to <code>Core\\IO::readText</code>, <code>Core\\IO::open</code> or <code>Core\\IO::metadata</code>. <code>relativePath()</code> is the path from that folder, such as <code>images/logo.svg</code>. On Windows, its folder names are separated by <code>\\</code>. <code>name()</code> is the last part of the path, such as <code>logo.svg</code>.</p>\n<p><code>isFile()</code>, <code>isDirectory()</code> and <code>isLink()</code> tell you what the entry is. A symbolic link, or a junction on Windows, is a link: <code>isLink()</code> is <code>true</code> and the other two are <code>false</code>. A device, socket or pipe is none of the three. To get the size or the time of the last change, call <code>Core\\IO::metadata($entry-&gt;path())</code>.</p>\n<p>You can keep an entry after the loop, and pass it to another task.</p>"
+        },
+        {
+          "code": "jpg",
+          "lang": "txt"
+        },
+        {
+          "code": "jpg",
+          "lang": "txt"
+        },
+        {
+          "code": "<?nvs\nforeach (Core\\IO::walk('photos') as Core\\IO\\Entry $entry) {\n    string $kind = $entry->isDirectory() ? 'folder' : 'file';\n    // This changes `\\` to `/`, so the output is the same on every system.\n    string $path = Core\\Str::replace($entry->relativePath(), Core\\Path::SEPARATOR, '/');\n    echo $kind, ' ', $entry->name(), ' ', $path, \"\\n\";\n}",
+          "lang": "nvs"
+        },
+        {
+          "code": "folder 2024 2024\nfile city.jpg 2024/city.jpg\nfile beach.jpg beach.jpg",
           "lang": "output"
         }
       ],
@@ -19019,7 +19171,7 @@
     {
       "id": "IO.Lines",
       "name": "Core\\IO\\Lines",
-      "summary": "The lines of a file, which `Core\\IO::lines` returns. The whole file is already read. A `foreach` loop over it gives one line at a time, as a string.",
+      "summary": "The lines of a file, which `Core\\IO::lines` returns. Use it in a `foreach` loop. Each step reads the file up to the next line ending and gives that line as a string. A second loop over the same value goes on where the first one stopped.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -19029,18 +19181,18 @@
       "url": "/reference/core/io-lines/",
       "summaryBlocks": [
         {
-          "html": "<p>The lines of a file, which <code>Core\\IO::lines</code> returns. The whole file is already read. A <code>foreach</code> loop over it gives one line at a time, as a string.</p>\n<p><code>Core\\IO\\Lines</code> contains the lines of a text file. <code>Core\\IO::lines</code> returns it. The class has no methods. You read it with a <code>foreach</code> loop.</p>\n<p>Each item is a <code>string</code> with one line, without its line break. A line ends at <code>\\n</code>, <code>\\r\\n</code> or a single <code>\\r</code>. An empty line in the middle of the file is an empty string. A line break at the end of the file does not add an empty last line.</p>\n<p><code>Core\\IO::lines</code> reads the whole file and closes it before it returns. A change to the file after that does not change the result. You can loop over the result as often as you like. Each loop starts at the first line again.</p>\n<p><code>Core\\IO::lines</code> throws an <code>IOError</code> when the file does not exist or cannot be read. It throws a <code>RuntimeError</code> when the file is not valid UTF-8 text, or when the program may not read the path. The loop itself does not throw an error.</p>"
+          "html": "<p>The lines of a file, which <code>Core\\IO::lines</code> returns. Use it in a <code>foreach</code> loop. Each step reads the file up to the next line ending and gives that line as a string. A second loop over the same value goes on where the first one stopped.</p>\n<p><code>Core\\IO\\Lines</code> gives the lines of a text file. <code>Core\\IO::lines</code> returns it. The class has no methods. You read it with a <code>foreach</code> loop.</p>\n<p>Each item is a <code>string</code> with one line, without its line break. A line ends at <code>\\n</code>, <code>\\r\\n</code> or a single <code>\\r</code>. An empty line in the middle of the file is an empty string. A line break at the end of the file does not add an empty last line.</p>\n<p><code>Core\\IO::lines</code> opens the file when you call it. The loop reads the file one line at a time, so a file larger than the memory limit can be read. A <code>break</code> stops the reading. The file is closed at the end of the file, or when your program no longer uses the result. A second loop over the same result goes on where the first loop stopped. Call <code>Core\\IO::lines</code> again to start from the first line.</p>\n<p><code>Core\\IO::lines</code> throws an <code>IOError</code> when the file does not exist or cannot be opened. It throws a <code>RuntimeError</code> when the program may not read the path. A line that is not valid UTF-8 text throws a <code>RuntimeError</code> inside the loop, when the loop reaches that line. The lines before it are already read.</p>"
         },
         {
           "code": "buy milk\ncall the bank\nwater the plants",
           "lang": "txt"
         },
         {
-          "code": "<?nvs\nvar $lines = Core\\IO::lines('todo.txt');\n\nuint $number = 0;\nforeach ($lines as string $line) {\n    $number = $number + 1;\n    echo $number, ': ', $line, \"\\n\";\n}\n\n// A second loop starts at the first line again.\nforeach ($lines as string $line) {\n    echo Core\\Str::length($line), ' ';\n}\necho \"\\n\";",
+          "code": "<?nvs\nvar $lines = Core\\IO::lines('todo.txt');\n\nuint $number = 0;\nforeach ($lines as string $line) {\n    $number = $number + 1;\n    echo $number, ': ', $line, \"\\n\";\n    if ($number == 2) {\n        break;\n    }\n}\n\n// The second loop goes on with the third line.\nforeach ($lines as string $line) {\n    echo 'later: ', $line, \"\\n\";\n}",
           "lang": "nvs"
         },
         {
-          "code": "1: buy milk\n2: call the bank\n3: water the plants\n8 13 16",
+          "code": "1: buy milk\n2: call the bank\nlater: water the plants",
           "lang": "output"
         }
       ],
@@ -19177,7 +19329,7 @@
     {
       "id": "IO.Walk",
       "name": "Core\\IO\\Walk",
-      "summary": "Every file and directory under a directory, which `Core\\IO::walk` returns. Use it in a `foreach` loop to get each path, relative to the directory you started from.",
+      "summary": "Every file and folder under a folder, which `Core\\IO::walk` returns. Use it in a `foreach` loop. Each step reads what it needs and gives one `Core\\IO\\Entry`. A second loop over the same value goes on where the first one stopped.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -19187,7 +19339,7 @@
       "url": "/reference/core/io-walk/",
       "summaryBlocks": [
         {
-          "html": "<p>Every file and directory under a directory, which <code>Core\\IO::walk</code> returns. Use it in a <code>foreach</code> loop to get each path, relative to the directory you started from.</p>\n<p><code>Core\\IO\\Walk</code> contains every file and folder under one folder, including the ones in its sub-folders. <code>Core\\IO::walk</code> returns it. The class has no methods. You read it with a <code>foreach</code> loop.</p>\n<p>Each item is a <code>string</code> path relative to the folder you started from, such as <code>images/logo.svg</code>. On Windows, the folder names are separated by <code>\\</code>. <code>Core\\Path::SEPARATOR</code> is the separator of the system the program runs on. <code>Core\\Path::join</code> puts the starting folder in front again. A symbolic link is an item, but <code>walk</code> does not follow it.</p>\n<p>The items of one folder come before the items of the folders inside it. Inside one folder, the order is the order the operating system gives. Sort the paths if you need a fixed order.</p>\n<p><code>Core\\IO::walk</code> reads the whole tree before it returns. A file written after that is not in the result. You can loop over the result as often as you like. <code>walk</code> throws an <code>IOError</code> when the path does not exist, when it is a file, or when a folder cannot be read. It throws a <code>RuntimeError</code> when the program may not read a folder. The loop itself does not throw an error.</p>"
+          "html": "<p>Every file and folder under a folder, which <code>Core\\IO::walk</code> returns. Use it in a <code>foreach</code> loop. Each step reads what it needs and gives one <code>Core\\IO\\Entry</code>. A second loop over the same value goes on where the first one stopped.</p>\n<p><code>Core\\IO\\Walk</code> gives every file and folder under one folder, including the ones in its sub-folders. <code>Core\\IO::walk</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\IO\\Entry</code>.</p>\n<p><code>$entry-&gt;relativePath()</code> is the path relative to the folder you started from, such as <code>images/logo.svg</code>. On Windows, the folder names are separated by <code>\\</code>. <code>Core\\Path::SEPARATOR</code> is the separator of the system the program runs on. <code>$entry-&gt;path()</code> is the full path, ready for <code>Core\\IO::readText</code>. <code>isFile()</code>, <code>isDirectory()</code> and <code>isLink()</code> tell you what the entry is. A symbolic link is an entry, but <code>walk</code> does not follow it.</p>\n<p>The order is the same on every system. A folder comes first, then everything inside it, then the next entry of the same folder. The entries of one folder are sorted by name.</p>\n<p>The <code>skip</code> option is a list of patterns, such as <code>{ skip: ['node_modules', '.git'] }</code>. They use the syntax of <code>Core\\Path::matches</code>, and each is compared with <code>relativePath()</code>. A matching entry is not in the result, and <code>walk</code> does not read a matching folder.</p>\n<p><code>walk</code> reads one folder at a time, while the loop runs. A <code>break</code> stops the reading. The second loop over the same result goes on where the first loop stopped. Call <code>walk</code> again to start from the beginning.</p>\n<p><code>walk</code> throws an <code>IOError</code> when the path does not exist or is a file. It throws a <code>RuntimeError</code> when the program may not read the folder. A folder inside the tree that cannot be read throws an <code>IOError</code> in the loop, when the walk reaches it. An entry the program may not read is not in the result.</p>"
         },
         {
           "code": "<h1>Home</h1>",
@@ -19202,7 +19354,7 @@
           "lang": "txt"
         },
         {
-          "code": "<?nvs\narray<string> $paths = [];\nforeach (Core\\IO::walk('site') as string $entry) {\n    // This changes `\\` to `/`, so the output is the same on every system.\n    $paths[] = Core\\Str::replace($entry, Core\\Path::SEPARATOR, '/');\n}\n\n// The folders are items too. This prints five paths in alphabetical order.\nforeach (Core\\Arr::sort($paths) as string $path) {\n    echo $path, \"\\n\";\n}",
+          "code": "<?nvs\nforeach (Core\\IO::walk('site') as Core\\IO\\Entry $entry) {\n    // This changes `\\` to `/`, so the output is the same on every system.\n    echo Core\\Str::replace($entry->relativePath(), Core\\Path::SEPARATOR, '/'), \"\\n\";\n}",
           "lang": "nvs"
         },
         {
@@ -37217,6 +37369,57 @@
           "examples": "core/Path/isAbsolute"
         },
         {
+          "id": "Path.matches",
+          "name": "matches",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "matches(string $pattern, string $path): bool",
+          "params": [
+            {
+              "kind": "param",
+              "name": "pattern",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether <code>$path</code> matches <code>$pattern</code>, a pattern with wildcards such as <code>*.jpg</code>. The method works on the text only and never looks at the disk. The result is the same on every platform.",
+            "params": [
+              {
+                "name": "pattern",
+                "descHtml": "The pattern. <code>*</code> matches any text inside one part of the path, and <code>?</code> matches one character. <code>**</code> as a whole part matches any number of folders, or none. <code>[abc]</code> matches one of the listed characters, <code>[a-z]</code> one in the range, and <code>[!abc]</code> one that is not listed. <code>{jpg,png}</code> matches one of the words. A pattern without a separator is compared with the last part of the path, so <code>*.jpg</code> matches <code>photos/2024/a.jpg</code>. A pattern with a separator is compared from the first part, so <code>src/*.nvs</code> does not match <code>lib/src/a.nvs</code>. A pattern that starts with a separator, such as <code>/build</code>, matches <code>build</code> and not <code>src/build</code>. To match <code>*</code>, <code>?</code>, <code>[</code> or <code>{</code> itself, write it in brackets, such as <code>[*]</code>."
+              },
+              {
+                "name": "path",
+                "descHtml": "The path to check. <code>/</code> and <code>\\</code> are both separators on every platform. A root or drive at the start, such as <code>/</code> or <code>C:\\</code>, is not compared."
+              }
+            ],
+            "returnHtml": "<code>true</code> when the path matches the pattern. Upper and lower case are different, so <code>*.jpg</code> does not match <code>A.JPG</code>. <code>*.{jpg,JPG}</code> matches both.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The pattern is not valid, for example a <code>[</code> without its <code>]</code>. The message gives the position of the problem."
+              }
+            ]
+          },
+          "slug": "matches",
+          "url": "/reference/core/path/matches/",
+          "examples": "core/Path/matches"
+        },
+        {
           "id": "Path.relativeTo",
           "name": "relativeTo",
           "static": true,
@@ -37368,14 +37571,14 @@
       "url": "/reference/core/path/",
       "summaryBlocks": [
         {
-          "html": "<p>Reads and builds file paths as text. It never touches the disk. Every method accepts <code>/</code> and <code>\\</code> as separators on every platform, and writes <code>Path::SEPARATOR</code>.</p>\n<p><code>Core\\Path</code> is string algebra over path text: no member reads the disk, so nothing here needs a capability, follows a symlink or checks that a file exists — that is <code>Core\\IO</code>. Both <code>/</code> and <code>\\</code> are accepted on every platform, and a member that answers a path renders it with <code>Core\\Path::SEPARATOR</code> — <code>\\</code> on Windows, <code>/</code> elsewhere. <code>join</code> only appends: a segment's own leading separator or drive is dropped rather than allowed to replace the base. <code>normalize</code> resolves <code>.</code> and <code>..</code> lexically; neither member makes an untrusted path safe, which is <code>Core\\IO::within</code>. Absence is <code>null</code>: <code>extension</code> on a name without one, <code>relativeTo</code> where no relative path exists.</p>"
+          "html": "<p>Reads and builds file paths as text. It never touches the disk. Every method accepts <code>/</code> and <code>\\</code> as separators on every platform, and writes <code>Path::SEPARATOR</code>.</p>\n<p><code>Core\\Path</code> is string algebra over path text: no member reads the disk, so nothing here needs a capability, follows a symlink or checks that a file exists — that is <code>Core\\IO</code>. Both <code>/</code> and <code>\\</code> are accepted on every platform, and a member that answers a path renders it with <code>Core\\Path::SEPARATOR</code> — <code>\\</code> on Windows, <code>/</code> elsewhere. <code>join</code> only appends: a segment's own leading separator or drive is dropped rather than allowed to replace the base. <code>normalize</code> resolves <code>.</code> and <code>..</code> lexically; neither member makes an untrusted path safe, which is <code>Core\\IO::within</code>. Absence is <code>null</code>: <code>extension</code> on a name without one, <code>relativeTo</code> where no relative path exists.</p>\n<p><code>matches</code> checks whether a path matches a pattern, such as <code>*.jpg</code> or <code>src/**/*.nvs</code>. The pattern syntax is the same on every system. A pattern without a <code>/</code> is compared with the file name at any depth. A pattern with a <code>/</code> is compared from the start of the path. <code>*</code> matches any text inside one folder name, and <code>**</code> matches any number of folders. <code>Core\\IO::walk</code> uses the same syntax in its <code>skip</code> option.</p>"
         },
         {
-          "code": "<?nvs\nclass Show\n{\n    // A rendered path carries the platform's separator; print it as `/` either way.\n    public static function slash(string $p): string\n    {\n        return Core\\Str::replace($p, Core\\Path::SEPARATOR, '/');\n    }\n}\nstring $p = '/var/www/html/index.php';\necho Core\\Path::fileName($p), ' ', Core\\Path::fileName($p, { withoutExtension: true }), ' ', Core\\Path::extension($p) ?? 'none', \"\\n\";\necho Show::slash(Core\\Path::parent($p)), ' ', Show::slash(Core\\Path::parent($p, { levels: 2 })), \"\\n\";\necho Show::slash(Core\\Path::withExtension($p, 'html')), \"\\n\";\necho Show::slash(Core\\Path::join('/var/www', 'html', '/index.php')), \"\\n\";\necho Show::slash(Core\\Path::normalize('/var/www/../log/./app.log')), \"\\n\";\necho Show::slash(Core\\Path::relativeTo('/var/log/app.log', '/var/www') ?? 'none'), \"\\n\";\necho Core\\Str::join(Core\\Path::split('etc//hosts/'), ','), ' ', Core\\Path::isAbsolute('C:/tmp') ? 'abs' : 'rel', ' ', Core\\Path::isAbsolute('tmp') ? 'abs' : 'rel', \"\\n\";\necho Core\\Path::extension('Makefile') ?? 'none', \"\\n\";",
+          "code": "<?nvs\nclass Show\n{\n    // A rendered path carries the platform's separator; print it as `/` either way.\n    public static function slash(string $p): string\n    {\n        return Core\\Str::replace($p, Core\\Path::SEPARATOR, '/');\n    }\n}\nstring $p = '/var/www/html/index.php';\necho Core\\Path::fileName($p), ' ', Core\\Path::fileName($p, { withoutExtension: true }), ' ', Core\\Path::extension($p) ?? 'none', \"\\n\";\necho Show::slash(Core\\Path::parent($p)), ' ', Show::slash(Core\\Path::parent($p, { levels: 2 })), \"\\n\";\necho Show::slash(Core\\Path::withExtension($p, 'html')), \"\\n\";\necho Show::slash(Core\\Path::join('/var/www', 'html', '/index.php')), \"\\n\";\necho Show::slash(Core\\Path::normalize('/var/www/../log/./app.log')), \"\\n\";\necho Show::slash(Core\\Path::relativeTo('/var/log/app.log', '/var/www') ?? 'none'), \"\\n\";\necho Core\\Str::join(Core\\Path::split('etc//hosts/'), ','), ' ', Core\\Path::isAbsolute('C:/tmp') ? 'abs' : 'rel', ' ', Core\\Path::isAbsolute('tmp') ? 'abs' : 'rel', \"\\n\";\necho Core\\Path::extension('Makefile') ?? 'none', \"\\n\";\necho Core\\Path::matches('*.jpg', 'photos/2024/beach.jpg') ? 'yes' : 'no', ' ', Core\\Path::matches('src/*.nvs', 'lib/src/app.nvs') ? 'yes' : 'no', \"\\n\";",
           "lang": "nvs"
         },
         {
-          "code": "index.php index php\n/var/www/html /var/www\n/var/www/html/index.html\n/var/www/html/index.php\n/var/log/app.log\n../log/app.log\netc,hosts abs rel\nnone",
+          "code": "index.php index php\n/var/www/html /var/www\n/var/www/html/index.html\n/var/www/html/index.php\n/var/log/app.log\n../log/app.log\netc,hosts abs rel\nnone\nyes no",
           "lang": "output"
         }
       ],
