@@ -51,7 +51,6 @@
 
 use std::cell::Cell;
 use std::io;
-use std::path::Path;
 use std::time::Instant;
 
 #[cfg(unix)]
@@ -227,12 +226,9 @@ pub struct MariaTarget<'a> {
     pub password: &'a str,
     /// The schema to select on connect.
     pub database: &'a str,
-    /// The PEM bundle whose anchors this server's certificate is verified
-    /// against, or `[tls.client] roots` where the block names none.
-    ///
-    /// Not a way to turn verification off — `rule:core-classes/db-capabilities` has no spelling for
-    /// that.
-    pub tls_ca_file: Option<&'a Path>,
+    /// How this server's certificate is verified, as [`crate::PgTarget::tls`]
+    /// says for the other driver.
+    pub tls: nvs_host::tls::CallPolicy,
     /// `rule:core-classes/db-column-types`'s declared zone, as a whole number of seconds east of UTC.
     pub time_zone: i32,
     /// `rule:core-classes/db-one-api`'s `statement_cache`, read off the block by the same reader
@@ -315,7 +311,7 @@ impl<'a> MariaTarget<'a> {
             database,
             // Absolute and trust-checked by `nvs_config::db` before the block
             // reached here.
-            tls_ca_file: block.tls_ca_file.as_deref().map(Path::new),
+            tls: crate::sql::tls_policy_for(block),
             time_zone,
             statement_cache: statement_cache_for(block),
         })
@@ -390,7 +386,7 @@ impl MariaConn {
                     Wire::on(&MARIADB, tcp),
                     address,
                     target.host,
-                    target.tls_ca_file,
+                    &target.tls,
                 )?
             }
             #[cfg(unix)]
@@ -451,7 +447,7 @@ impl MariaConn {
                 target.user,
                 target.password,
                 target.database,
-                target.tls_ca_file,
+                &target.tls,
                 greeting.connection_id,
             ),
         })
@@ -485,7 +481,7 @@ impl MariaConn {
                     user: &peer.user,
                     password: &peer.password,
                     database: &peer.database,
-                    tls_ca_file: peer.tls_ca_file.as_deref(),
+                    tls: peer.tls.clone(),
                     time_zone: 0,
                     statement_cache: 1,
                 };

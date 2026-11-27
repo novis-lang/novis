@@ -96,7 +96,6 @@ use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
 use std::ops::Range;
-use std::path::Path;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -227,13 +226,13 @@ pub struct TdsTarget<'a> {
     /// state no `[db.<name>]` block records and the pool's key
     /// (`rule:security/db-pool-reset-is-a-boundary`) does not cover.
     pub database: &'a str,
-    /// The PEM bundle whose anchors this server's certificate is verified
-    /// against, or `[tls.client] roots` where the block names none.
+    /// How this server's certificate is verified, as [`crate::PgTarget::tls`]
+    /// says for the other driver.
     ///
-    /// Not a way to turn verification off —
-    /// `rule:core-classes/db-safe-connection-defaults` has no spelling for
-    /// that. What it changes is *whose* certificates are believed.
-    pub tls_ca_file: Option<&'a Path>,
+    /// A relaxation costs more here than on any other driver: LOGIN7 sends the
+    /// password inside TLS with only a reversible scramble, so a session whose
+    /// peer is not verified gives the password to whoever answered.
+    pub tls: CallPolicy,
     /// The zone a `datetime2` or `datetime` off this connection is read in, as
     /// a whole number of seconds east of UTC.
     ///
@@ -338,7 +337,7 @@ impl<'a> TdsTarget<'a> {
             // Absolute and trust-checked by `nvs_config::db` before the block
             // reached here, so there is nothing for this resolver to decide:
             // written or not written is the whole of it.
-            tls_ca_file: block.tls_ca_file.as_deref().map(Path::new),
+            tls: crate::sql::tls_policy_for(block),
             time_zone,
             statement_cache: statement_cache_for(block),
         })
@@ -384,7 +383,7 @@ impl TdsConn {
     ///
     /// [`prelogin`]'s `InvalidData` for a server that would leave the session
     /// in plaintext, [`negotiate_tls`]'s for a certificate that does not verify
-    /// against `target.tls_ca_file`'s anchors, [`login`]'s for the login the
+    /// under `target.tls`, [`login`]'s for the login the
     /// server refused, `TimedOut` when the deadline passes, and whatever the
     /// socket itself reported.
     pub fn connect(
@@ -400,7 +399,7 @@ impl TdsConn {
         };
         tcp.set_deadline(deadline);
 
-        let mut wire = negotiate_tls(Wire::new(tcp), target.host, target.tls_ca_file)?;
+        let mut wire = negotiate_tls(Wire::new(tcp), target.host, &target.tls)?;
         let ack = login(&mut wire, target)?;
         // Lifted for [`crate::PgConn::connect`]'s reason, which is the same on every
         // driver that files the handshake clock on its own socket.
@@ -743,7 +742,7 @@ mod tests {
         assert_eq!(target.password, "hunter2");
         assert_eq!(target.database, "novis_test");
         assert_eq!(target.time_zone, 2 * 3600);
-        assert!(target.tls_ca_file.is_none());
+        assert_eq!(target.tls, nvs_host::tls::CallPolicy::default());
         assert_eq!(
             target.statement_cache,
             crate::sql::DEFAULT_STATEMENT_CACHE,

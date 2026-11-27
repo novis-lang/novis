@@ -122,7 +122,6 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::io::{self, Read, Write};
-use std::path::Path;
 use std::time::Instant;
 
 use bytes::BytesMut;
@@ -208,16 +207,17 @@ pub struct PgTarget<'a> {
     pub password: &'a str,
     /// The database to attach to.
     pub database: &'a str,
-    /// The PEM bundle whose anchors this server's certificate is verified
-    /// against, or `[tls.client] roots` where the block names none.
+    /// How this server's certificate is verified: the block's `tls_ca_file` as
+    /// the bundle, and any relaxation the block or the program asked for
+    /// ([`crate::sql::tls_policy_for`]).
     ///
-    /// `rule:core-classes/db-safe-connection-defaults` has no spelling for
-    /// turning verification off and this is not one: what it changes is *whose*
-    /// certificates are believed, never whether they are checked. The path
-    /// arrives absolute and already inside `rule:config/ownership-is-the-trust-boundary`'s trust boundary —
-    /// `nvs_config::db` resolves it at boot — so the connect path opens it and
-    /// asks nothing further about it.
-    pub tls_ca_file: Option<&'a Path>,
+    /// Every relaxation on it was granted before it reached here
+    /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`), and none
+    /// of them turns the session off: a connection that leaves the machine is
+    /// always TLS (`rule:core-classes/db-safe-connection-defaults`). The bundle
+    /// path arrives absolute and already inside
+    /// `rule:config/ownership-is-the-trust-boundary`'s trust boundary.
+    pub tls: CallPolicy,
     /// The zone a zone-less `TIMESTAMP` column is read in, as a whole number
     /// of seconds east of UTC.
     ///
@@ -368,7 +368,7 @@ impl<'a> PgTarget<'a> {
             // Absolute and trust-checked by `nvs_config::db` before the block
             // reached here, so there is nothing for this resolver to decide:
             // written or not written is the whole of it.
-            tls_ca_file: block.tls_ca_file.as_deref().map(Path::new),
+            tls: crate::sql::tls_policy_for(block),
             time_zone,
             statement_cache: statement_cache_for(block),
         })
@@ -399,7 +399,7 @@ pub struct CancelKey {
 pub(crate) struct Peer {
     endpoint: Endpoint,
     host: String,
-    tls_ca_file: Option<std::path::PathBuf>,
+    tls: CallPolicy,
 }
 
 /// The socket underneath a PostgreSQL connection: TLS over TCP, or a
@@ -767,7 +767,7 @@ impl PgConn {
         let peer = Peer {
             endpoint: endpoint.into(),
             host: target.host.to_owned(),
-            tls_ca_file: target.tls_ca_file.map(Path::to_path_buf),
+            tls: target.tls.clone(),
         };
         let mut wire = Wire::new(open_stream(&peer, deadline)?);
         let startup = authenticate(&mut wire, target)?;
@@ -1138,9 +1138,8 @@ fn open_stream(peer: &Peer, deadline: Option<Instant>) -> io::Result<PgStream> {
             if !request_tls(&mut tcp, loopback)? {
                 return Ok(PgStream::Loopback(tcp));
             }
-            let policy = CallPolicy::bundled(peer.tls_ca_file.as_deref());
             Ok(PgStream::Tls(NvsTls::over_policy(
-                tcp, &peer.host, &policy, None,
+                tcp, &peer.host, &peer.tls, None,
             )?))
         }
         // Nothing is upgraded on this arm, so no `SSLRequest` goes out:
@@ -4301,7 +4300,7 @@ mod tests {
             database: "novis_test",
             // These cases drive the exchange over a recorded peer rather than a
             // socket, so no handshake runs and the anchors are never consulted.
-            tls_ca_file: None,
+            tls: nvs_host::tls::CallPolicy::default(),
             // Deliberately not UTC: a zone this driver sends is visible in the
             // startup message only when it is not the default of every field
             // around it.

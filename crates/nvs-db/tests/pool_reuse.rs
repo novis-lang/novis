@@ -156,7 +156,7 @@ fn open(server: &Server) -> PgConn {
         database: &server.database,
         // The anchor the harness exported for this run — `matrix`'s module doc
         // owns why it is in the required group rather than beside it.
-        tls_ca_file: Some(server.ca.as_path()),
+        tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
         time_zone: 0,
         statement_cache: 8,
     };
@@ -172,7 +172,7 @@ fn mysql_open(server: &Server) -> MySqlConn {
         user: &server.user,
         password: &server.password,
         database: &server.database,
-        tls_ca_file: Some(server.ca.as_path()),
+        tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
         time_zone: 0,
         statement_cache: 8,
     };
@@ -190,7 +190,7 @@ fn mariadb_open(server: &Server) -> MariaConn {
         user: &server.user,
         password: &server.password,
         database: &server.database,
-        tls_ca_file: Some(server.ca.as_path()),
+        tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
         time_zone: 0,
         statement_cache: 8,
     };
@@ -438,7 +438,7 @@ fn mssql_open(server: &Server) -> TdsConn {
         user: &server.user,
         password: &server.password,
         database: &server.database,
-        tls_ca_file: Some(server.ca.as_path()),
+        tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
         time_zone: 0,
         statement_cache: 8,
     };

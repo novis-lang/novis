@@ -420,8 +420,8 @@ impl<S: Read + Write> Write for Tunnel<S> {
 /// can reach it without a socket and a certificate — the shape `crate::pg`'s
 /// sequencing already takes, for the same reason.
 ///
-/// `host` is the name the certificate is checked against and `bundle` the
-/// anchors to check it against, both straight off [`TdsTarget`].
+/// `host` is the name the certificate is checked against and `policy` how it
+/// is checked, both straight off [`TdsTarget`].
 ///
 /// # Errors
 ///
@@ -431,14 +431,14 @@ impl<S: Read + Write> Write for Tunnel<S> {
 pub fn negotiate_tls<S: Read + Write>(
     mut plain: Wire<S>,
     host: &str,
-    bundle: Option<&Path>,
+    policy: &CallPolicy,
 ) -> io::Result<Wire<NvsTls<Tunnel<S>>>> {
     prelogin(&mut plain)?;
 
     plain.upgrade(|stream| {
         let tunnel = Tunnel::wrapping(stream);
         let end = tunnel.end();
-        let session = NvsTls::over_policy(tunnel, host, &CallPolicy::bundled(bundle), None)?;
+        let session = NvsTls::over_policy(tunnel, host, policy, None)?;
         // Only now: every record above was a payload, and every record below is
         // the socket's own.
         end.handshake_done();

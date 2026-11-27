@@ -123,7 +123,7 @@ fn over_wire(driver: Driver, server: &Server) -> Connection {
                         user: &server.user,
                         password: &server.password,
                         database: &server.database,
-                        tls_ca_file: Some(server.ca.as_path()),
+                        tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
                         time_zone: 0,
                         statement_cache: 8,
                     },

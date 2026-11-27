@@ -150,7 +150,6 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::io::{self, Read, Write};
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -317,7 +316,7 @@ pub(crate) fn open_tcp(
     mut plain: Wire<NvsTcp>,
     address: std::net::SocketAddr,
     host: &str,
-    tls_ca_file: Option<&std::path::Path>,
+    tls: &CallPolicy,
 ) -> io::Result<(Wire, Greeting)> {
     let loopback = address.ip().to_canonical().is_loopback();
     let required = if loopback {
@@ -339,7 +338,7 @@ pub(crate) fn open_tcp(
     // across with the codec: the greeting is the only thing a server
     // may say before the upgrade, and `read_greeting` took it.
     let wire = plain.upgrade(|tcp| {
-        NvsTls::over_policy(tcp, host, &CallPolicy::bundled(tls_ca_file), None).map(MyStream::Tls)
+        NvsTls::over_policy(tcp, host, tls, None).map(MyStream::Tls)
     })?;
     Ok((wire, greeting))
 }
@@ -490,12 +489,9 @@ pub struct MySqlTarget<'a> {
     pub password: &'a str,
     /// The schema to select on connect.
     pub database: &'a str,
-    /// The PEM bundle whose anchors this server's certificate is verified
-    /// against, or `[tls.client] roots` where the block names none.
-    ///
-    /// Not a way to turn verification off — `rule:core-classes/db-capabilities` has no spelling for
-    /// that. What it changes is *whose* certificates are believed.
-    pub tls_ca_file: Option<&'a Path>,
+    /// How this server's certificate is verified, as [`crate::PgTarget::tls`]
+    /// says for the other driver.
+    pub tls: CallPolicy,
     /// The zone a `DATETIME` or `TIMESTAMP` off this connection is read in, as
     /// a whole number of seconds east of UTC.
     ///
@@ -621,7 +617,7 @@ impl<'a> MySqlTarget<'a> {
             // Absolute and trust-checked by `nvs_config::db` before the block
             // reached here, so there is nothing for this resolver to decide:
             // written or not written is the whole of it.
-            tls_ca_file: block.tls_ca_file.as_deref().map(Path::new),
+            tls: crate::sql::tls_policy_for(block),
             time_zone,
             statement_cache: statement_cache_for(block),
         })
@@ -1894,7 +1890,7 @@ impl MySqlConn {
                 };
                 tcp.set_deadline(deadline);
 
-                open_tcp(Wire::new(tcp), address, target.host, target.tls_ca_file)?
+                open_tcp(Wire::new(tcp), address, target.host, &target.tls)?
             }
             #[cfg(unix)]
             Endpoint::Socket(path) => {
@@ -1959,7 +1955,7 @@ impl MySqlConn {
                 target.user,
                 target.password,
                 target.database,
-                target.tls_ca_file,
+                &target.tls,
                 greeting.connection_id,
             ),
         })
@@ -4576,8 +4572,9 @@ pub(crate) struct Peer {
     /// [`reset_session`] selects again. Empty for a connection that logged in
     /// with none.
     pub(crate) database: String,
-    /// The bundle the certificate was checked against, if the block named one.
-    pub(crate) tls_ca_file: Option<std::path::PathBuf>,
+    /// The policy the certificate was checked under, which the `KILL QUERY`
+    /// connection is checked under too.
+    pub(crate) tls: CallPolicy,
     /// The server's id for the connection, off its greeting.
     pub(crate) connection_id: u32,
 }
@@ -4590,7 +4587,7 @@ impl Peer {
         user: &str,
         password: &str,
         database: &str,
-        tls_ca_file: Option<&Path>,
+        tls: &CallPolicy,
         connection_id: u32,
     ) -> Peer {
         Peer {
@@ -4599,7 +4596,7 @@ impl Peer {
             user: user.to_owned(),
             password: password.to_owned(),
             database: database.to_owned(),
-            tls_ca_file: tls_ca_file.map(Path::to_path_buf),
+            tls: tls.clone(),
             connection_id,
         }
     }
@@ -4612,7 +4609,7 @@ impl Peer {
             user: &self.user,
             password: &self.password,
             database: &self.database,
-            tls_ca_file: self.tls_ca_file.as_deref(),
+            tls: self.tls.clone(),
             time_zone: 0,
             statement_cache: 1,
         }
@@ -5011,7 +5008,7 @@ mod tests {
             user: "novis",
             password: PASSWORD,
             database: "shop",
-            tls_ca_file: None,
+            tls: nvs_host::tls::CallPolicy::default(),
             time_zone: 0,
             statement_cache: crate::sql::DEFAULT_STATEMENT_CACHE,
         }
@@ -5248,7 +5245,8 @@ mod tests {
             accepted
         });
         let tcp = super::NvsTcp::connect(address).expect("the driver dials");
-        let (wire, greeting) = super::open_tcp(Wire::new(tcp), address, "localhost", None)
+        let none = nvs_host::tls::CallPolicy::default();
+        let (wire, greeting) = super::open_tcp(Wire::new(tcp), address, "localhost", &none)
             .expect("a loopback server with no TLS is a connection");
         drop(server.join().expect("the fake server runs to completion"));
 
@@ -5491,7 +5489,7 @@ mod tests {
                 "app",
                 PASSWORD,
                 "shop",
-                None,
+                &nvs_host::tls::CallPolicy::default(),
                 7,
             )
         );
@@ -6720,7 +6718,7 @@ mod tests {
         assert_eq!(target.password, "hunter2");
         assert_eq!(target.database, "novis_test");
         assert_eq!(target.time_zone, 2 * 3600);
-        assert!(target.tls_ca_file.is_none());
+        assert_eq!(target.tls, nvs_host::tls::CallPolicy::default());
         assert_eq!(
             target.statement_cache,
             crate::sql::DEFAULT_STATEMENT_CACHE,
@@ -6938,7 +6936,7 @@ mod tests {
                     user: "novis",
                     password: PASSWORD,
                     database: "shop",
-                    tls_ca_file: None,
+                    tls: nvs_host::tls::CallPolicy::default(),
                     time_zone: 0,
                     statement_cache: crate::sql::DEFAULT_STATEMENT_CACHE,
                 }

@@ -272,6 +272,41 @@ pub fn statement_cache_for(block: &Database) -> usize {
         })
 }
 
+/// The TLS policy a `[db.<name>]` block's keys describe: its `tls_ca_file` as
+/// the bundle, and its four relaxation keys
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+///
+/// Beside [`time_zone_for`] for the same reason [`statement_cache_for`] is:
+/// one block's fields, read the same way for every driver. Nothing is judged
+/// here. `nvs_config::tls_relax` has already refused, at boot, a relaxation
+/// whose host the grant does not list, a pin of the wrong shape and a version
+/// below the floor, so this only copies what the block wrote. A program's
+/// `Core\Db::open` builds a block of its own and its grant is asked by the
+/// caller before it reaches here.
+///
+/// `true` for either switch is the default and relaxes nothing.
+///
+/// Costs one copy of the bundle path and the pins per resolve, which is once
+/// per connection opened.
+#[must_use]
+pub fn tls_policy_for(block: &Database) -> nvs_host::tls::CallPolicy {
+    use nvs_config::tree::Setting;
+
+    let pins = match &block.tls_pin {
+        Some(Setting::Text(pin)) => vec![pin.clone()],
+        Some(Setting::List(pins)) => pins.clone(),
+        _ => Vec::new(),
+    };
+    nvs_host::tls::CallPolicy {
+        anchors: None,
+        pins,
+        any_name: block.tls_verify_host == Some(false),
+        insecure: block.tls_verify == Some(false),
+        min_version: block.tls_min_version.clone(),
+        bundle: block.tls_ca_file.as_deref().map(std::path::PathBuf::from),
+    }
+}
+
 /// `rule:core-classes/db-one-api`'s per-connection LRU of
 /// server-side prepared statements.
 ///

@@ -271,7 +271,7 @@ fn connect_within(leg: &Leg, password: &str, deadline: Instant) -> io::Result<Pg
         user: &leg.user,
         password,
         database: &leg.database,
-        tls_ca_file: leg.ca.as_deref(),
+        tls: nvs_host::tls::CallPolicy::bundled(leg.ca.as_deref()),
         time_zone: 0,
         statement_cache: 8,
     };
@@ -365,7 +365,7 @@ fn mysql_connect_within(leg: &Leg, password: &str, deadline: Instant) -> io::Res
         user: &leg.user,
         password,
         database: &leg.database,
-        tls_ca_file: leg.ca.as_deref(),
+        tls: nvs_host::tls::CallPolicy::bundled(leg.ca.as_deref()),
         time_zone: 0,
         statement_cache: 8,
     };
@@ -487,7 +487,7 @@ fn mariadb_connect_within(
         user: &leg.user,
         password,
         database: &leg.database,
-        tls_ca_file: leg.ca.as_deref(),
+        tls: nvs_host::tls::CallPolicy::bundled(leg.ca.as_deref()),
         time_zone,
         statement_cache: 8,
     };
@@ -562,7 +562,7 @@ fn mssql_connect_within(server: &Server, password: &str, deadline: Instant) -> i
         user: &server.user,
         password,
         database: &server.database,
-        tls_ca_file: Some(server.ca.as_path()),
+        tls: nvs_host::tls::CallPolicy::bundled(Some(server.ca.as_path())),
         time_zone: 0,
         statement_cache: 8,
     };
