@@ -672,6 +672,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A fake Windows pipe server whose client closes at once never ends its `accept` thread.** In
+  `file-scan` stage 1, the nightly's Windows shard hung two hours on a `nvs reload` case: the
+  client checked the pid and closed before the thread reached `ConnectNamedPipe`, which then saw
+  `ERROR_NO_DATA` and waited for a next client. A case the client never talks to binds the
+  endpoint and starts no thread. See `crates/nvs-cli/tests/reload_outcomes.rs`.
 - **A development server's log prints a record's message and none of its fields.** In
   `incremental-reload` stage 5, a test read `checked=` off a `program reloaded` line and found
   only `[info] program reloaded`. Write `[log] format = "json"` beside `mode = "development"`
