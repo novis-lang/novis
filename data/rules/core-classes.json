@@ -12,6 +12,7 @@
     "core-classes/process-refuses-a-shell-target",
     "core-classes/io-write-stream",
     "core-classes/io-a-listing-shows-what-the-program-may-read",
+    "core-classes/io-walk-reads-while-the-loop-runs",
     "core-classes/path-matches-is-one-pattern-syntax",
     "core-classes/temporary-directory-sweep",
     "core-classes/temporary-directory-orphan-sweep",

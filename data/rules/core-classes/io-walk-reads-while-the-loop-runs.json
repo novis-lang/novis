@@ -1,0 +1,11 @@
+{
+  "title": "Core\\IO::walk reads one folder per step while the loop runs, depth-first in name order, and gives Core\\IO\\Entry values",
+  "status": "shipped",
+  "seeAlso": [
+    "core-classes/io-a-listing-shows-what-the-program-may-read",
+    "security/capability-check-at-the-door"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/tests/file_scan.rs"
+  ]
+}
