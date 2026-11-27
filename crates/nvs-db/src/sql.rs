@@ -290,9 +290,41 @@ pub fn statement_cache_for(block: &Database) -> usize {
 /// per connection opened.
 #[must_use]
 pub fn tls_policy_for(block: &Database) -> nvs_host::tls::CallPolicy {
+    block_policy(&BlockTls {
+        ca_file: block.tls_ca_file.as_deref(),
+        pin: block.tls_pin.as_ref(),
+        verify_host: block.tls_verify_host,
+        verify: block.tls_verify,
+        min_version: block.tls_min_version.as_deref(),
+    })
+}
+
+/// The five TLS keys one client block wrote, borrowed from whichever block type
+/// holds them: `[db]`, `[ldap]`, `[mail]`, `[imap]` or `[cache.shared]`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BlockTls<'a> {
+    /// `tls_ca_file`, already made absolute and trust-checked at boot.
+    pub ca_file: Option<&'a str>,
+    /// `tls_pin`, one pin or a list.
+    pub pin: Option<&'a nvs_config::tree::Setting>,
+    /// `tls_verify_host`.
+    pub verify_host: Option<bool>,
+    /// `tls_verify`.
+    pub verify: Option<bool>,
+    /// `tls_min_version`.
+    pub min_version: Option<&'a str>,
+}
+
+/// The policy any client block's five TLS keys describe, read the one way
+/// [`tls_policy_for`] reads a database block's. LDAP, mail, IMAP and the
+/// shared cache call it with their own block's keys, so no client has a second
+/// reading of what `tls_verify = false` means. As there, nothing is judged:
+/// `nvs_config::tls_relax` refused at boot what its grant does not allow.
+#[must_use]
+pub fn block_policy(keys: &BlockTls<'_>) -> nvs_host::tls::CallPolicy {
     use nvs_config::tree::Setting;
 
-    let pins = match &block.tls_pin {
+    let pins = match keys.pin {
         Some(Setting::Text(pin)) => vec![pin.clone()],
         Some(Setting::List(pins)) => pins.clone(),
         _ => Vec::new(),
@@ -300,10 +332,10 @@ pub fn tls_policy_for(block: &Database) -> nvs_host::tls::CallPolicy {
     nvs_host::tls::CallPolicy {
         anchors: None,
         pins,
-        any_name: block.tls_verify_host == Some(false),
-        insecure: block.tls_verify == Some(false),
-        min_version: block.tls_min_version.clone(),
-        bundle: block.tls_ca_file.as_deref().map(std::path::PathBuf::from),
+        any_name: keys.verify_host == Some(false),
+        insecure: keys.verify == Some(false),
+        min_version: keys.min_version.map(str::to_owned),
+        bundle: keys.ca_file.map(std::path::PathBuf::from),
     }
 }
 

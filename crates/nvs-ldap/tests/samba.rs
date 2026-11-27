@@ -74,11 +74,12 @@ fn open(
     ca: Option<&std::path::Path>,
 ) -> Result<Connection, nvs_ldap::Error> {
     let url = Url::parse(url).expect("a test URL parses");
+    let policy = nvs_host::tls::CallPolicy::bundled(ca);
     Connection::open(&Endpoint {
         address: SocketAddr::from((Ipv4Addr::LOCALHOST, url.port)),
         url: &url,
         tls,
-        ca_file: ca,
+        policy: &policy,
         cleartext_granted: granted,
         deadline: Some(Instant::now() + Duration::from_secs(10)),
     })

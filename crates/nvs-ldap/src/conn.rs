@@ -64,7 +64,6 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
-use std::path::Path;
 use std::time::Instant;
 
 use nvs_host::net::NvsTcp;
@@ -170,9 +169,10 @@ pub struct Endpoint<'a> {
     pub address: SocketAddr,
     /// What the block or `Ldap\Settings` said about TLS.
     pub tls: Tls,
-    /// The PEM bundle the server's certificate is checked against, in place
-    /// of the compiled-in anchors.
-    pub ca_file: Option<&'a Path>,
+    /// Whose certificates the session believes: the block's `tls_ca_file` as
+    /// its bundle, and any relaxation the caller has already judged against
+    /// its `[capabilities.tls]` grant. The default policy verifies.
+    pub policy: &'a CallPolicy,
     /// Whether `url.host` is on `[capabilities.ldap] cleartext`.
     pub cleartext_granted: bool,
     /// When the connect, the TLS handshake and the StartTLS exchange must be
@@ -292,10 +292,10 @@ impl Connection {
             paging: 0,
         };
         let mut connection = match (url.scheme, endpoint.tls) {
-            (Scheme::Ldaps, _) => connection.secured(url, endpoint.ca_file)?,
+            (Scheme::Ldaps, _) => connection.secured(url, endpoint.policy)?,
             (Scheme::Ldap, Tls::Required) => {
                 connection.start_tls()?;
-                connection.secured(url, endpoint.ca_file)?
+                connection.secured(url, endpoint.policy)?
             }
             (Scheme::Ldap, Tls::None) => connection,
         };
@@ -334,7 +334,7 @@ impl Connection {
     ///
     /// Taken by value because [`NvsTls::over_policy`] takes the socket by value, which
     /// is what leaves no plaintext stream behind once the session is secured.
-    fn secured(self, url: &Url, ca_file: Option<&Path>) -> Result<Self, Error> {
+    fn secured(self, url: &Url, policy: &CallPolicy) -> Result<Self, Error> {
         let Self {
             wire,
             inbox,
@@ -346,7 +346,7 @@ impl Connection {
         } = self;
         let wire = match wire {
             Wire::Plain(tcp) => Wire::Secured(
-                NvsTls::over_policy(tcp, &url.host, &CallPolicy::bundled(ca_file), None).map_err(
+                NvsTls::over_policy(tcp, &url.host, policy, None).map_err(
                     |why| Error::from_io(&format!("the TLS handshake with `{}`", url.host), &why),
                 )?,
             ),

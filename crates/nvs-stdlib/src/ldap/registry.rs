@@ -107,7 +107,13 @@ pub(super) const FLAGS_MUST_CHANGE_AT: usize = 2;
 /// `rule:core-classes/db-capabilities` makes `Db\Settings.host` one, `user`
 /// accepts `tainted` as a length-framed protocol field, and `password` is
 /// `secret tainted string`. The ABI flattens the shape to one slot per field
-/// in this order, and [`URL_ARG`] and the five consts after it are those slots.
+/// in this order, and [`URL_ARG`] and the consts after it are those slots.
+///
+/// **The five TLS keys are `Core\Http\Client`'s, in its order and with its
+/// types**, as `Core\Db\Settings` has them, so `crate::http::judge_trust_at`
+/// and `crate::http::trusted_policy` read them as one run from [`TLS_CA_ARG`]
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `tlsCa` is
+/// unqualified, which refuses a `tainted` value.
 pub(super) const SETTINGS: &[&[CoreField]] = &[&[
     CoreField {
         name: "url",
@@ -132,6 +138,34 @@ pub(super) const SETTINGS: &[&[CoreField]] = &[&[
         default: Some(Const::Null),
     },
     CoreField {
+        name: crate::http::TLS_CA_OPTION,
+        ty: CoreTy::Text(Qual::Neutral),
+        default: Some(Const::Null),
+    },
+    CoreField {
+        name: crate::http::TLS_PIN_OPTION,
+        ty: CoreTy::Union(&[
+            CoreTy::Text(Qual::Neutral),
+            CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+        ]),
+        default: Some(Const::Null),
+    },
+    CoreField {
+        name: crate::http::TLS_VERIFY_HOST_OPTION,
+        ty: CoreTy::Bool,
+        default: Some(Const::Bool(true)),
+    },
+    CoreField {
+        name: crate::http::TLS_VERIFY_OPTION,
+        ty: CoreTy::Bool,
+        default: Some(Const::Bool(true)),
+    },
+    CoreField {
+        name: crate::http::TLS_MIN_VERSION_OPTION,
+        ty: CoreTy::Text(Qual::Neutral),
+        default: Some(Const::Null),
+    },
+    CoreField {
         name: "timeout",
         ty: CoreTy::Instance(crate::time::DURATION_NAME),
         default: Some(Const::Null),
@@ -153,10 +187,13 @@ pub(super) const USER_ARG: usize = 1;
 pub(super) const PASSWORD_ARG: usize = 2;
 /// [`SETTINGS`]' `tls` slot.
 pub(super) const TLS_ARG: usize = 3;
+/// The first of the five TLS keys, `tlsCa`. The other four follow it in
+/// `Core\Http\Client`'s order, which [`crate::http::Relaxing`] reads.
+pub(super) const TLS_CA_ARG: usize = 4;
 /// [`SETTINGS`]' `timeout` slot.
-pub(super) const TIMEOUT_ARG: usize = 4;
+pub(super) const TIMEOUT_ARG: usize = 9;
 /// [`SETTINGS`]' `base` slot.
-pub(super) const BASE_ARG: usize = 5;
+pub(super) const BASE_ARG: usize = 10;
 
 /// `Core\Ldap`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
@@ -275,6 +312,39 @@ const OPEN_DOC: MethodDoc = MethodDoc {
                        cleartext`.",
             },
             ShapeKeyDoc {
+                key: "tlsCa",
+                ty: "string",
+                desc: "PEM certificates to trust for this connection, in place of \
+                       `[tls.client] roots`. It needs the `tls.anchors` capability for the host.",
+            },
+            ShapeKeyDoc {
+                key: "tlsPin",
+                ty: "string|array<string>",
+                desc: "One or more `sha256//` hashes of the server's public key. A server with a \
+                       matching key is accepted, and its certificate chain is not checked. It \
+                       needs the `tls.pin` capability for the host.",
+            },
+            ShapeKeyDoc {
+                key: "tlsVerifyHost",
+                ty: "bool",
+                desc: "`false` checks the certificate chain, but not the host name in the \
+                       certificate. It needs the `tls.any_name` capability for the host. The \
+                       default is `true`.",
+            },
+            ShapeKeyDoc {
+                key: "tlsVerify",
+                ty: "bool",
+                desc: "`false` checks neither the certificate chain nor the host name. The \
+                       connection is still encrypted. It needs the `tls.insecure` capability \
+                       for the host. The default is `true`.",
+            },
+            ShapeKeyDoc {
+                key: "tlsMinVersion",
+                ty: "string",
+                desc: "The lowest TLS version to accept: `\"1.2\"` or `\"1.3\"`. It can only \
+                       raise `[tls.client] min_version`, so it needs no capability.",
+            },
+            ShapeKeyDoc {
                 key: "timeout",
                 ty: "Duration",
                 desc: "How long one operation may take. Left out, it is 30 seconds.",
@@ -293,6 +363,12 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "`url` is not an `ldap://` or `ldaps://` URL, `ldap.open` does not grant its \
                    host, or the host's address is one no program may reach.",
+        },
+        ErrorDoc {
+            error: "LogicError",
+            desc: "A TLS setting relaxes the certificate check, and its `tls.*` capability does \
+                   not list the host. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
+                   `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
         },
         ErrorDoc {
             error: "Core\\Ldap\\LdapError",

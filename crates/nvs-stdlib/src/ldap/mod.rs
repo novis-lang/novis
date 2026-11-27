@@ -92,12 +92,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nvs_config::Cap;
 use nvs_config::capability::Scope;
+use nvs_host::tls::CallPolicy;
 use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, Value};
 
 mod dn;
@@ -175,13 +175,14 @@ pub struct Held {
 }
 
 /// Where [`open`] dialled a connection: the URL, the one address its host was
-/// pinned to, and how it encrypts.
+/// pinned to, how it encrypts, and the TLS policy its options were judged to.
 #[derive(Clone, Debug)]
 struct Redial {
     url: nvs_ldap::Url,
     address: SocketAddr,
     tls: nvs_config::ldap::Tls,
     cleartext: bool,
+    policy: CallPolicy,
 }
 
 thread_local! {
@@ -286,8 +287,6 @@ pub struct Settings<'a> {
     pub password: &'a [u8],
     /// `Required`, or `None` for a host on `[capabilities.ldap] cleartext`.
     pub tls: nvs_config::ldap::Tls,
-    /// The trust anchor the server's certificate is checked against, or the default set.
-    pub tls_ca_file: Option<&'a Path>,
     /// How long one operation may take, or `None` for [`nvs_config::ldap::DEFAULT_TIMEOUT`].
     pub timeout: Option<Duration>,
     /// Where a search that names no base starts, or `None` for none.
@@ -382,7 +381,20 @@ fn cleartext_granted(ctx: &Ctx, tls: nvs_config::ldap::Tls, host: &str) -> bool 
         && nvs_runtime::capability::granted(ctx, Cap::LdapCleartext, Scope::Host(host))
 }
 
-/// Dials `url` at `address` and binds as `user`, or not at all for an anonymous session.
+/// The TLS policy an `[ldap.<name>]` block's keys describe: its `tls_ca_file`
+/// as the bundle, and the relaxations boot already checked against their grants.
+fn block_policy(block: &nvs_config::tree::LdapDirectory) -> CallPolicy {
+    nvs_db::sql::block_policy(&nvs_db::sql::BlockTls {
+        ca_file: block.tls_ca_file.as_deref(),
+        pin: block.tls_pin.as_ref(),
+        verify_host: block.tls_verify_host,
+        verify: block.tls_verify,
+        min_version: block.tls_min_version.as_deref(),
+    })
+}
+
+/// Dials `url` at `address` under `policy` and binds as `user`, or not at all
+/// for an anonymous session.
 ///
 /// The connect ends at the settings' `timeout`. The scheduler ends its park at
 /// the request's wall deadline if that comes first (`rule:errors/on-limit`).
@@ -390,6 +402,7 @@ fn dial(
     url: &nvs_ldap::Url,
     address: SocketAddr,
     settings: &Settings<'_>,
+    policy: &CallPolicy,
     cleartext: bool,
 ) -> Result<Held, nvs_ldap::Error> {
     let timeout = settings
@@ -399,7 +412,7 @@ fn dial(
         url,
         address,
         tls: wire_tls(settings.tls),
-        ca_file: settings.tls_ca_file,
+        policy,
         cleartext_granted: cleartext,
         deadline: Some(Instant::now() + timeout),
     })?;
@@ -457,12 +470,16 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
         user: block.user.as_deref(),
         password: block.password.as_deref().unwrap_or_default().as_bytes(),
         tls: nvs_config::ldap::tls_of(block),
-        tls_ca_file: block.tls_ca_file.as_deref().map(Path::new),
         timeout: Some(timeout),
         base: block.base.as_deref(),
     };
+    let policy = block_policy(block);
 
-    let ticket = nvs_runtime::pool::Ticket::for_block(&snapshot, &memo, bounds);
+    // The policy joins the pool's key, so a connection opened under a
+    // relaxation never serves one that verifies
+    // (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+    let pool_name = format!("{memo}:{:016x}", policy.fingerprint());
+    let ticket = nvs_runtime::pool::Ticket::for_block(&snapshot, &pool_name, bounds);
     let pool = (name.to_owned(), ticket.key.clone());
     let max = bounds.max;
     let full = |waited: &str| {
@@ -487,7 +504,7 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
     };
     let mut held = match pooled {
         Some(warm) => *warm,
-        None => walk(ctx, CONNECT, name, block, &settings, fault_of)?,
+        None => walk(ctx, CONNECT, name, block, &settings, &policy, fault_of)?,
     };
     // A search the last request left unread holds no page the server is
     // still sending, or the connection would not have been pooled, and its id
@@ -498,15 +515,16 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
     Ok(ctx.hold_open_connection(Some(memo), Some(lease), Box::new(held)))
 }
 
-/// Tries the block's URLs in order and returns the first connection that
-/// opened and bound, for `member`. A bind the server refused becomes
-/// `refused`'s fault.
+/// Tries the block's URLs in order under the block's `policy` and returns the
+/// first connection that opened and bound, for `member`. A bind the server
+/// refused becomes `refused`'s fault.
 fn walk(
     ctx: &Ctx,
     member: &str,
     name: &str,
     block: &nvs_config::tree::LdapDirectory,
     settings: &Settings<'_>,
+    policy: &CallPolicy,
     refused: fn(&str, &nvs_ldap::Error) -> Fault,
 ) -> Result<Held, Fault> {
     let mut last = None;
@@ -537,7 +555,7 @@ fn walk(
         }
         let cleartext = cleartext_granted(ctx, settings.tls, &url.host);
         for address in addresses {
-            match dial(&url, address, settings, cleartext) {
+            match dial(&url, address, settings, policy, cleartext) {
                 Ok(held) => return Ok(held),
                 Err(error) if refused_the_bind(&error) => return Err(refused(member, &error)),
                 Err(error) => {
@@ -571,26 +589,43 @@ fn walk(
 /// `Core\Ldap::open`'s body: dials the one URL `settings` names and returns the
 /// key the connection is held under for the rest of the request.
 ///
-/// The host is asked of `ldap.open` before anything is resolved, and the
-/// address it resolves to is asked of `rule:security/net-address-policy`. The
-/// socket opens to exactly that address.
+/// The host is asked of `ldap.open` before anything is resolved. Then each of
+/// the five TLS keys in `options`, the flattened `Ldap\Settings`, is asked of
+/// its `[capabilities.tls]` grant for that host, by `Core\Http\Client`'s own
+/// table (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+/// `None` is a caller with no such keys, and its connection verifies. The
+/// address the host resolves to is asked of `rule:security/net-address-policy`,
+/// and the socket opens to exactly that address.
 ///
 /// # Errors
 ///
 /// A `RuntimeError` for a URL that does not parse, a host outside `ldap.open`,
-/// an address the policy denies, and every refusal the server makes. An
-/// `IOError` for a server that does not answer.
-pub fn open(ctx: &mut Ctx, settings: &Settings<'_>) -> Result<u64, Fault> {
+/// an address the policy denies, and every refusal the server makes. A
+/// `LogicError` for a TLS key whose grant does not list the host. An `IOError`
+/// for a server that does not answer.
+pub fn open(
+    ctx: &mut Ctx,
+    settings: &Settings<'_>,
+    options: Option<&[Value]>,
+) -> Result<u64, Fault> {
     let url = nvs_ldap::Url::parse(settings.url).ok_or_else(|| {
         Fault::thrown(format!(
             "{OPEN}: `url` is not an `ldap://` or `ldaps://` URL"
         ))
     })?;
     nvs_runtime::capability::require(ctx, Cap::LdapOpen, Scope::Host(&url.host), OPEN)?;
+    let policy = match options {
+        Some(options) => {
+            let tls_slots = crate::http::Relaxing::at(TLS_CA_ARG);
+            crate::http::judge_trust_at(ctx, options, &url.host, OPEN, tls_slots)?;
+            crate::http::trusted_policy(options, OPEN, tls_slots)?
+        }
+        None => CallPolicy::default(),
+    };
     let pinned = nvs_runtime::capability::pinned_address(ctx, &url.host, OPEN)?;
     let cleartext = cleartext_granted(ctx, settings.tls, &url.host);
     let address = SocketAddr::new(pinned, url.port);
-    let mut held = dial(&url, address, settings, cleartext)
+    let mut held = dial(&url, address, settings, &policy, cleartext)
         .map_err(|error| dial_fault(OPEN, &error, &url.host, crate::tls_fix::Settings::Program))?;
     held.base = settings.base.map(str::to_owned);
     held.redial = Some(Redial {
@@ -598,6 +633,7 @@ pub fn open(ctx: &mut Ctx, settings: &Settings<'_>) -> Result<u64, Fault> {
         address,
         tls: settings.tls,
         cleartext,
+        policy,
     });
     Ok(ctx.hold_open_connection(None, None, Box::new(held)))
 }
@@ -638,11 +674,16 @@ pub fn authenticate(ctx: &mut Ctx, key: u64, login: &str, password: &str) -> Res
                 user: Some(login),
                 password: password.as_bytes(),
                 tls: redial.tls,
-                tls_ca_file: None,
                 timeout: Some(timeout),
                 base: None,
             };
-            dial(&redial.url, redial.address, &settings, redial.cleartext)
+            dial(
+                &redial.url,
+                redial.address,
+                &settings,
+                &redial.policy,
+                redial.cleartext,
+            )
                 .map_err(|error| login_fault(AUTHENTICATE, &error))?
         }
         (None, Some(name)) => {
@@ -666,11 +707,11 @@ pub fn authenticate(ctx: &mut Ctx, key: u64, login: &str, password: &str) -> Res
                 user: Some(login),
                 password: password.as_bytes(),
                 tls: nvs_config::ldap::tls_of(block),
-                tls_ca_file: block.tls_ca_file.as_deref().map(Path::new),
                 timeout: Some(timeout),
                 base: None,
             };
-            walk(ctx, AUTHENTICATE, &name, block, &settings, login_fault)?
+            let policy = block_policy(block);
+            walk(ctx, AUTHENTICATE, &name, block, &settings, &policy, login_fault)?
         }
         // Unreachable: `connect` files the pool and `open` the redial on
         // every connection either one holds.
@@ -1022,8 +1063,8 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `Core\Ldap::open(Ldap\Settings $settings): Ldap\Connection` — [`open`]
-    /// for a Novis program, over the six slots [`SETTINGS`] flattens to.
-    fn nvs_core_ldap_open(ctx, args: [6]) {
+    /// for a Novis program, over the eleven slots [`SETTINGS`] flattens to.
+    fn nvs_core_ldap_open(ctx, args: [11]) {
         // Unreachable from source: `url` is a required `string` field.
         let url = settings_text(args, URL_ARG, "url")?.unwrap_or_default();
         let user = settings_text(args, USER_ARG, "user")?;
@@ -1034,11 +1075,10 @@ nvs_runtime::nvs_helper! {
             user,
             password: password.as_bytes(),
             tls: settings_tls(&args[TLS_ARG])?,
-            tls_ca_file: None,
             timeout: settings_timeout(args)?,
             base: base.as_deref(),
         };
-        let key = open(ctx, &settings)?;
+        let key = open(ctx, &settings, Some(args))?;
         Ok(connection(key))
     }
 }

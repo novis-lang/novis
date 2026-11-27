@@ -1198,6 +1198,22 @@ impl CallPolicy {
         }
     }
 
+    /// A hash of every field, for a client pool's key. Two policies that differ
+    /// in any field hash apart, so a connection opened under a relaxation is
+    /// never drawn for one that verifies
+    /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+    ///
+    /// Costs one hash of the fields per pool lookup, which for a verifying
+    /// policy is a few empty fields.
+    #[must_use]
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut hasher);
+        hasher.finish()
+    }
+
     /// Whether this policy names nothing but, at most, a block's bundle — the
     /// case a cached configuration answers with no session built per call.
     fn names_only_the_bundle(&self) -> bool {

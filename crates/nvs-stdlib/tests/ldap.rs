@@ -232,13 +232,12 @@ fn open_needs_the_ldap_open_grant_and_passes_the_address_policy() {
         user: Some(ADMIN),
         password: PASSWORD.as_bytes(),
         tls: nvs_config::ldap::Tls::Required,
-        tls_ca_file: None,
         timeout: Some(Duration::from_secs(5)),
         base: None,
     };
 
     let ungranted = snapshot(Vec::new(), CapLdap::default());
-    let refused = ldap::open(&mut ctx_over(&ungranted), &settings)
+    let refused = ldap::open(&mut ctx_over(&ungranted), &settings, None)
         .expect_err("no `ldap.open` grant, so no connection");
     assert!(
         refused.message().contains("`ldap.open`") && refused.message().contains("127.0.0.1"),
@@ -266,7 +265,7 @@ fn open_needs_the_ldap_open_grant_and_passes_the_address_policy() {
         },
         ..nvs_config::Snapshot::default()
     });
-    let denied = ldap::open(&mut ctx_over(&granted), &settings)
+    let denied = ldap::open(&mut ctx_over(&granted), &settings, None)
         .expect_err("a granted host at a denied address does not open");
     assert!(
         denied.message().contains("net.internal"),
@@ -280,6 +279,7 @@ fn open_needs_the_ldap_open_grant_and_passes_the_address_policy() {
             url: "https://127.0.0.1",
             ..settings
         },
+        None,
     )
     .expect_err("only `ldap://` and `ldaps://` are URLs `open` dials");
     assert!(
