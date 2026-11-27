@@ -3290,29 +3290,35 @@ entry under `requests`.
 `rule:security/one-tls-client`
 
 There is one TLS client in the tree, with one answer to "whose certificates do you believe" and one
-place a configured anchor bundle plugs into. A driver that needs a handshake tunnelled inside its own
-framing reaches that client over a **generic transport** — an ordinary read/write adapter — rather
+door into it: `NvsTls::over_policy`, which takes a connected transport and a policy value. Every client
+uses that door — HTTP, the database drivers, LDAP, SMTP, IMAP and Redis — and there is no other
+constructor, so no client can skip the policy. A driver that needs a handshake tunnelled inside its own
+framing reaches the same door over a **generic transport** — an ordinary read/write adapter — rather
 than building a second session of its own.
 
 A second TLS session inside a driver crate would be a second answer to a question already decided at
 length, and the failure mode is not a compile error: it is one client verifying peers strictly and
 another not. Verification is strict by default, and relaxed only where a `capabilities.tls` grant names
-the host and the call asks for it ([`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant)) — which
-a caller reaches by handing in a policy value the module builds a session from, never a session of its
-own. The plaintext phase of a connection is only ever the upgrade request itself.
+the host and the connection asks for it ([`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant)).
+The policy value carries everything a connection may change about trust: a block's anchor bundle, the
+call's own anchors, its pins, the two verification switches and the version floor. The default policy
+verifies against `[tls.client] roots`. A client with nothing to relax passes the default, so the one
+door is also the strict one. The plaintext phase of a connection is only ever the upgrade request itself.
 
 What does not generalise is what belongs to the socket rather than to the session — the deadline and
 the peer address — so there is still one clock, on the thing that waits.
 
 The client's transport defaults to the plain TCP stream, so the bare type name the HTTP and mail
 clients use keeps its meaning with no second name to keep in step. Two shapes reach it: an in-band
-upgrade over the same socket (PostgreSQL's `SSLRequest`, MySQL and MariaDB's `CLIENT_SSL` flag), and
-SQL Server's handshake tunnelled inside TDS `PRELOGIN` packets, where the bytes the session produces
-are not the bytes on the socket.
+upgrade over the same socket (PostgreSQL's `SSLRequest`, MySQL and MariaDB's `CLIENT_SSL` flag, SMTP's
+and IMAP's `STARTTLS`), and SQL Server's handshake tunnelled inside TDS `PRELOGIN` packets, where the
+bytes the session produces are not the bytes on the socket.
 
 **Declined:**
 - **A second `rustls` session inside the database crate for TDS.** Two answers to the trust-anchor
   question, one of which nobody would remember to update.
+- **A constructor per need beside the policy one, such as a bundle-only door.** A client that took the
+  narrower door could not be relaxed, and could not be audited by reading one call either.
 
 <sub>See also [`security/db-pool-reset-is-a-boundary`](security.md#security-db-pool-reset-is-a-boundary), [`security/the-policy-lives-in-the-capability`](security.md#security-the-policy-lives-in-the-capability), [`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant), [`core-classes/db-safe-connection-defaults`](core-classes.md#core-classes-db-safe-connection-defaults), [`core-classes/db-crate-boundary`](core-classes.md#core-classes-db-crate-boundary).</sub>
 
@@ -3322,35 +3328,74 @@ are not the bytes on the socket.
 
 `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`
 
-Certificate verification on an outbound call is strict by default and is relaxed only when two
-independent things agree: a `[capabilities.tls]` grant names the host, and the call itself asks. Four
-options, four grants:
+Certificate verification on an outbound TLS connection is strict by default and is relaxed only when two
+independent things agree: a `[capabilities.tls]` grant names the host, and the connection itself asks.
+This holds for **every outbound TLS client, the same way**: `Core\Http\Client`; `Core\Db::open` and
+each `[db.<name>]` block over PostgreSQL, MySQL, MariaDB and SQL Server; `Core\Ldap::open` and each
+`[ldap.<name>]` block; each `[mail.<name>]` relay; each `[imap.<name>]` block; and the shared cache's
+`[cache.shared]` over `rediss://`. Four relaxations, four grants, and one name for each on each side:
 
-| Option | Grant | Does |
-|---|---|---|
-| `tlsCa: string` | `tls.anchors` | trusts exactly the PEM certificates given, for this call, in place of `[tls.client] roots` |
-| `tlsPin: string\|array<string>` | `tls.pin` | accepts a peer whose SubjectPublicKeyInfo hashes to one of the `sha256//<base64>` values, with no chain |
-| `tlsVerifyHost: false` | `tls.any_name` | builds and checks the chain, and skips only the name |
-| `tlsVerify: false` | `tls.insecure` | checks neither |
+| Program option | Block key | Grant | Does |
+|---|---|---|---|
+| `tlsCa: string` | `tls_ca_file` (no grant) | `tls.anchors` | trusts exactly the PEM certificates given, for this connection, in place of `[tls.client] roots` |
+| `tlsPin: string\|array<string>` | `tls_pin` (a string or a list) | `tls.pin` | accepts a peer whose SubjectPublicKeyInfo hashes to one of the `sha256//<base64>` values, with no chain |
+| `tlsVerifyHost: false` | `tls_verify_host = false` | `tls.any_name` | builds and checks the chain, and skips only the name |
+| `tlsVerify: false` | `tls_verify = false` | `tls.insecure` | checks neither |
+
+A program option is a field of the call's or the open's settings: `Core\Http\Client`'s request
+options, `Core\Db::open`'s and `Core\Ldap::open`'s settings. A block key is the operator's, in the
+block that names the endpoint. A block's `tls_ca_file` is the one key with no grant, because it is the
+operator's own file, resolved and trust-checked at boot ([`security/the-client-trust-roots-are-the-operators`](security.md#security-the-client-trust-roots-are-the-operators)),
+and it only ever replaces one trust set with another. `tls_verify = true` and `tls_verify_host = true`
+are accepted and change nothing.
 
 **No grant has a `true` spelling.** Each is a list of hosts, matched as `net.connect` matches them, for
 `net.internal`'s reason: what a deployment relaxed stays legible host by host in review, where a boolean
-is one line nobody reads again. The grant and the option are both owed — a grant changes nothing about a
-call that does not ask, and an option whose host the grant does not list throws before a connection is
-made, naming the grant, asked of the request's own configuration snapshot per
-[`security/capability-question-is-grant-and-scope`](security.md#security-capability-question-is-grant-and-scope). Two halves because each answers a different
-party's question: the deployment says *where* this may happen, the code says *here*.
+is one line nobody reads again. The grant and the relaxation are both owed, and a grant changes nothing
+about a connection that does not ask. Two halves because each answers a different party's question: the
+deployment says *where* this may happen, the code or the block says *here*.
+
+**Each side is checked at the earliest point it can be.** A program option whose host the grant does
+not list throws a `LogicError` naming the grant, before a connection is made, asked of the request's own
+configuration snapshot per [`security/capability-question-is-grant-and-scope`](security.md#security-capability-question-is-grant-and-scope). A block key whose
+host the grant does not list fails the boot, and a reload, naming the key and the grant: the block and
+the grant are both static configuration, so nothing waits for the first connection to find it.
 
 A relaxed session still checks the handshake signature against the key the peer presented, so the peer
 does hold that key; what is skipped is only the question of whose key it is. The verifiers plug into
 `rustls`'s custom-verifier seam inside `nvs_host::tls`, so [`security/one-tls-client`](security.md#security-one-tls-client) still holds and
-a caller still cannot hand in a session — it hands in a policy value the module builds one from, and that
-policy is part of the pool key
-([`http-server/an-outbound-connection-is-pooled-per-core-and-stays-pinned`](http-server.md#http-server-an-outbound-connection-is-pooled-per-core-and-stays-pinned)), so a connection opened
-under `tlsVerify: false` never serves a call that verifies. `tlsMinVersion: "1.3"` needs no grant,
-because it can only tighten, and a value under `[tls.client] min_version` throws a `LogicError`
-rather than being raised silently. And the boot prints every relaxed grant, every start, one line per grant and
-host: a weakening nobody is reminded of outlives the incident it was added for.
+a client still cannot hand in a session — it hands in a policy value the module builds one from, through
+the one door every client uses. **That policy is part of every client pool's key**: the HTTP pool
+([`http-server/an-outbound-connection-is-pooled-per-core-and-stays-pinned`](http-server.md#http-server-an-outbound-connection-is-pooled-per-core-and-stays-pinned)), the database pool, and
+the LDAP, mail, IMAP and Redis pools. A connection opened under `tls_verify = false` never serves one
+that verifies.
+
+A relaxation is always an encrypted session. Plaintext stays where each client's own rule puts it:
+[`core-classes/db-safe-connection-defaults`](core-classes.md#core-classes-db-safe-connection-defaults) refuses it for a database off loopback, LDAP keeps its
+cleartext grant and mail its `tls = "none"`. `Core\Ldap::Tls` picks LDAP's transport (`required`,
+`starttls`, `none`), not its trust, and is not a relaxation. A relay's relaxation does not reach the
+OAuth token endpoint it fetches a token from: that is another host, and it keeps verifying with the
+block's `tls_ca_file`.
+
+`tlsMinVersion: "1.3"` and `tls_min_version = "1.3"` need no grant, because they can only tighten, and
+a value under `[tls.client] min_version` throws a `LogicError` at the call, and fails the boot in a
+block, rather than being raised silently. And the boot prints every relaxed grant, every start, one
+line per grant and host: a weakening nobody is reminded of outlives the incident it was added for.
+
+**What `tls_verify = false` costs on a database is said where a user reads it.** SQL Server's login
+sends the password inside TLS under a reversible scramble, so an unverified session gives it to a
+man-in-the-middle. PostgreSQL's SCRAM keeps the password, but every query and row is readable. The
+reference and the feature's `about.md` say so, and recommend a real certificate with `tls_ca_file`.
+
+**What it spends:** one policy value per pool key, a few words, and a pool of its own per distinct
+relaxation in use. A deployment that relaxes nothing pays nothing.
+
+**Declined:**
+- **A database-only spelling of trust, such as an enum of `sslmode` values on `Core\Db::open`.** Two
+  ways to write one relaxation drift apart, and one of them ends up weaker than its name says.
+- **A relaxation key with no grant behind it, for the operator's own blocks.** The block and the
+  program are written by different hands as often as not, and a grant is the one line a security
+  review reads for every client at once.
 
 <sub>See also [`security/one-tls-client`](security.md#security-one-tls-client), [`security/capability-question-is-grant-and-scope`](security.md#security-capability-question-is-grant-and-scope), [`security/the-client-trust-roots-are-the-operators`](security.md#security-the-client-trust-roots-are-the-operators), [`http-server/an-outbound-connection-is-pooled-per-core-and-stays-pinned`](http-server.md#http-server-an-outbound-connection-is-pooled-per-core-and-stays-pinned), [`http-server/a-reply-reports-its-tls-session`](http-server.md#http-server-a-reply-reports-its-tls-session).</sub>
 
@@ -3373,19 +3418,22 @@ shares ([`security/one-tls-client`](security.md#security-one-tls-client)):
 
 The block is every outbound client's, not HTTP's: `Core\Http\Client`, `Core\Mail` and each
 `[mail.<name>]` block, `Core\Ldap::open` and each `[ldap.<name>]` block, `Core\Db::open` and each
-`[db.<name>]` block over PostgreSQL, MySQL and SQL Server, and the shared cache over `rediss://`. Each
-of them reaches `NvsTls::over`, which hands the handshake this one configuration. A user who looked for
+`[db.<name>]` block over PostgreSQL, MySQL, MariaDB and SQL Server, each `[imap.<name>]` block, and
+the shared cache over `rediss://`. Each of them reaches `NvsTls::over_policy`, which hands the
+handshake this one configuration. A user who looked for
 a program-wide CA setting under LDAP did not find it under an HTTP name, which is why the block is
 named for TLS.
 
 A block's own `tls_ca_file` **replaces** `roots` for that block, never adds to it, as `anchors_from` in
 `nvs_host::tls` argues; every `tls_ca_file` doc says its default is `[tls.client] roots`. A program's
-own call widens trust only through [`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant), and
-`Ldap::open` and `Db::open` take no per-call CA at all.
+own connection widens trust only through [`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant),
+whose `tlsCa` option `Core\Http\Client`, `Core\Db::open` and `Core\Ldap::open` all take under the
+`tls.anchors` grant.
 
 A handshake that fails for a reason a setting fixes says which one, worded once in
 `crates/nvs-stdlib/src/tls_fix.rs` for every client. A certificate from an unknown issuer names the
-block's `tls_ca_file` and `[tls.client] roots`, or `roots` alone where there is no block or the block
+block's `tls_ca_file` and `[tls.client] roots`, then the block's `tls_pin`, and never `tls_verify`,
+because a hint must not steer a reader to the widest relaxation. It names `roots` alone where there is no block or the block
 has no CA file (the shared cache). A certificate for another name lists the names it is for and names
 the setting that holds the address, never a CA setting, because no CA fixes a name. An HTTP call that
 named its own CAs with `tlsCa` gets no `roots` hint, because `roots` does not apply to it. Every other
@@ -3401,13 +3449,11 @@ configuration mistake a warning improves — the process must not start with it.
 own* call's verification only through [`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant), and
 never through any of these three keys.
 
-- **Memory:** per process, the `roots` files, parsed once beside or in place of the bundled set. A call
-  naming any per-call TLS option builds its own client configuration and frees it with the call, so that
-  cost is O(in-flight). A hint costs one check of the error, on a handshake that already failed.
+- **Memory:** per process, the `roots` files, parsed once beside or in place of the bundled set. A connection
+  naming any TLS relaxation builds its own client configuration and frees it with the connection, so
+  that cost is O(in-flight). A hint costs one check of the error, on a handshake that already failed.
 
 **Declined:**
-- **A per-call CA for `Ldap::open` and `Db::open`.** HTTP's `tlsCa` under a `tls.anchors` grant is the
-  shape it would take, and no report needs it; `[tls.client] roots` covers the company CA.
 - **Keeping `[http.client.tls]` as a second name.** Pre-alpha, so it is an unknown key like any other.
 
 <sub>See also [`security/one-tls-client`](security.md#security-one-tls-client), [`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant), [`config/set-changes-only-listed-keys`](config.md#config-set-changes-only-listed-keys), [`http-server/an-unsafe-or-unbounded-default-is-a-defect`](http-server.md#http-server-an-unsafe-or-unbounded-default-is-a-defect).</sub>

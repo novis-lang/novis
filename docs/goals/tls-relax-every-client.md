@@ -6,7 +6,7 @@ context: [crates/nvs-host/src/tls.rs, docs/rules/security/tls-trust-is-relaxed-o
 stages:
   - id: 1
     title: the rules say every outbound TLS client takes the same relaxations
-    status: open
+    status: done
     context: [docs/rules/core-classes/db-safe-connection-defaults.md, docs/rules/security/the-client-trust-roots-are-the-operators.md, docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md, docs/agent/doc-style.md]
   - id: 2
     title: "one door into the TLS client, and nvs.toml reads the relaxation keys on every client block"
@@ -147,14 +147,14 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
 
 **Does:** the rule fragments say what this goal builds, before the code.
 
-- [ ] `docs/rules/security/tls-trust-is-relaxed-only-under-a-host-grant.md:1`: every outbound TLS
+- [x] `docs/rules/security/tls-trust-is-relaxed-only-under-a-host-grant.md:1`: every outbound TLS
   client, the block keys beside the program options, the boot check of a block key against its grant,
   and the policy in every pool key. Declined: a database-only spelling (`Core\Db::Tls`), because two
   ways to write one relaxation drift apart.
-- [ ] `docs/rules/core-classes/db-safe-connection-defaults.md:5`: TLS is verified by default and relaxed
+- [x] `docs/rules/core-classes/db-safe-connection-defaults.md:5`: TLS is verified by default and relaxed
   only under the security rule. Nothing names a weaker mode any more. The plaintext decline stays.
-- [ ] `docs/rules/security/one-tls-client.md:8`: one door, `over_policy`, for every client.
-- [ ] `docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md:42`: replace the `Core\Db::Tls`
+- [x] `docs/rules/security/one-tls-client.md:8`: one door, `over_policy`, for every client.
+- [x] `docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md:42`: replace the `Core\Db::Tls`
   example row with another nested Core enum.
 
 ### 2. one door into the TLS client, and nvs.toml reads the relaxation keys on every client block
@@ -229,12 +229,28 @@ names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to 
 
 ### State
 
-Not started. The rules come first (stage 1).
+Stage 1 is done. The rules now say what the goal builds. `tls-trust-is-relaxed-only-under-a-host-grant`
+lists every client, the option and block key side by side, the boot check, the policy in every pool
+key, the plaintext and OAuth limits, and the database cost. `one-tls-client` names `over_policy` as the
+one door. `db-safe-connection-defaults` names no TLS mode. `the-client-trust-roots-are-the-operators`
+now says `Db::open` and `Ldap::open` take `tlsCa`, and names the hint order (`tls_ca_file`, `tls_pin`,
+never `tls_verify`). Its old Declined entry "a per-call CA for `Ldap::open` and `Db::open`" is gone.
+The enum table's `Core\Db::Tls` row is now `Core\Mail\Message::Kind`. `bun nv rules --render` and
+`--check` are green.
+
+The acceptance sweep's nightly failures were all fixed at HEAD before this session. The nightly ran
+on `8520fecd83`. The aarch64 stack bound is fixed by `544711a8fb`, the Runs shot by `606701259f`,
+and both mail Miri timeouts by `215257ff46`. The Windows `reload_outcomes` pipe hang is fixed by
+`79322f0a10`, which is not pushed yet and reaches CI at the next full gate's push.
+
+No test is expected to go red from stage 1. Stage 2 removes `NvsTls::over` and `over_bundle`, so
+every caller must change in the same slice.
 
 ### Next
 
-- [ ] Stage 1: `docs/rules/security/tls-trust-is-relaxed-only-under-a-host-grant.md:1`,
-  `docs/rules/core-classes/db-safe-connection-defaults.md:5`, `docs/rules/security/one-tls-client.md:8`,
-  `docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md:42`.
+- [ ] Stage 2: `crates/nvs-host/src/tls.rs:1172`, `crates/nvs-config/src/tree.rs:1189`,
+  `crates/nvs-config/src/capability.rs:875`, `crates/nvs-config/src/default.toml:808`. Find every
+  caller of `over` and `over_bundle` with `bun nv peek --locate` first. Then update the module doc of
+  `tls.rs`, which still names `over_bundle` (in § *The trust anchors are compiled in*).
 
 ### Backlog

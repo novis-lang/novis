@@ -191,7 +191,7 @@ The `Core` enums that move:
 | `Core\IO\FileMode` | `Core\IO::FileMode` |
 | `Core\Cldr\PluralCategory` | `Core\Cldr::PluralCategory` |
 | `Core\Script\ExitReason` | `Core\Script\ExitReport::Reason` |
-| `Core\Db\Tls` | `Core\Db::Tls` |
+| `Core\Mail\Kind` | `Core\Mail\Message::Kind` |
 | `Core\Db\ErrorKind` | `Core\Db\DbError::Kind` |
 | `Core\Db\ColumnType` | `Core\Db\Column::Type` |
 | `Core\Db\Plan\Grade` | `Core\Db\Plan\Step::Grade` |
