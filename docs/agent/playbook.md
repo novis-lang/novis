@@ -535,6 +535,9 @@ session the bullets it ranks highest for the live goal, and names how many more 
   workspace's settings, so it rewrites lines CI's `cargo fmt --all --check` accepts. `cargo fmt
   --all --check` is the check CI runs, and it found `fuzz.rs` and `segments.rs` unformatted after
   sessions that ran only clippy. `until: gone tools/nv/cmd/ci.ts:cargo", "fmt`
+  Run it in the stage that writes the Rust, not at the close. In `file-scan` stage 6, a late
+  `cargo fmt` of `path.rs` made all 13 `Core\Path` members owe perf again, and six website stamps
+  went stale.
 - **A source edited while `bun nv bench-compare` builds its image can be skipped by the next image
   build.** The image's `target` is a cache mount, and cargo judges a crate fresh by mtime. A build that
   started before the edit compiles the old source into an artifact newer than the edited file, so the

@@ -22,11 +22,11 @@ stages:
     context: [crates/nvs-stdlib/src/path.rs, crates/nvs-stdlib/src/str.rs, docs/rules/core-api/options-bag.md]
   - id: 5
     title: "the rules, the reference, the examples, the feature proofs and the website say so"
-    status: open
+    status: done
     context: [docs/reference/core/IO.md, docs/reference/core/IO-Walk.md, docs/reference/core/Path.md, website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: listing
@@ -376,49 +376,36 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
   An example that sorted only to fix the order drops that sort.
 - [x] The feature proofs `bun nv proofs --owed --goal file-scan` names: about.md, three examples,
   the bench, the attack, the Novis and Rust tests and the help text for each.
-- [ ] `website/src/data/changes.json:1`: the five entries of § *Website*, then `bun nv site --check stale`,
+- [x] `website/src/data/changes.json:1`: the five entries of § *Website*, then `bun nv site --check stale`,
   `changes` and `review` green.
-- [ ] `bun nv proofs --owed --goal file-scan` names nothing.
+- [x] `bun nv proofs --owed --goal file-scan` names nothing.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done. Stage 5 used one session, and four of its six items are ticked:
-- The four rule fragments say what § *Rules* says.
-- The reference intros are updated: `docs/reference/core/IO-Entry.md` is new, and `IO-Lines.md`,
-  `IO-Walk.md` (`skip`), `IO.md` and `Path.md` (`matches`) are changed. `bun nv reference --only
-  core/IO` and `--only core/Path` are green.
-- Every proof is written:
-  - `docs/examples/core/Path/matches/`, `docs/examples/core/IO-Entry/<member>/` and the rewritten
-    `IO/walk`, `list` and `lines` about.md files, each with its examples.
-  - The attacks under `tests/hostile/core/Path/matches/`, `IO-Entry/*/`, `IO/walk/02-…` and
-    `IO/lines/02-…`.
-  - The benches `benches/members/core/Path/matches*.nvs` and `IO-Entry/*.nvs`.
-  - Three new cases `tests/conformance/core/io-entry-*.nvst`.
-- `bun nv proofs --run` is green for each group. `IO/walk/02-skip-folders.nvs` is new.
-- The `Core\IO::list` card in `io.rs` `LIST_DOC` no longer names the operating system's order.
-- Perf is recorded for every member of `Core\IO`, `Core\IO\Entry`, `Core\IO\File`,
-  `Core\IO\Metadata` and `Core\Path`. `data/perf/bench-budget.json` has the seven new benches.
-- On the website, `changes.json` has the five entries. `site --check changes`, `stale` and
-  `questions` are green, and `core.json` and `llms-full.txt` are rendered again.
-- `tests/hostile/core/IO-Entry` has its grant in a root `nvs.toml` block. `isLink/` also has its
-  own `nvs.toml`, because the attack starts `ln` or `cmd.exe`.
+Every stage is done. Stage 5 used two sessions and stage 6 used one. `bun nv close --goal
+file-scan` is green.
+- The four rule fragments, the reference intros and `IO-Entry.md` say what § *Rules* says.
+- Every feature proof is written: examples, attacks, benches, three `io-entry-*.nvst` cases and
+  the help cards. `proofs --owed --goal file-scan` names nothing.
+- The newcomer review covered 66 texts in five reader batches, and every finding is fixed in the
+  text. `site --check stale`, `changes`, `review` and `questions` are green.
+- At the close, `cargo test --test file_scan` passed 31 tests and the three cases passed with
+  `nvs test`. Build, clippy and rustfmt are green.
+- `cargo fmt --all` at the close made the perf of the 13 `CorePath` members stale. It is
+  recorded again.
 
 ### Next
 
-1. Finish stage 5 with the newcomer review: `prose.md` § *A newcomer reads it*, then
-   `bun nv site --check review` green. `bun nv proofs --owed --goal file-scan` now names only
-   `reviewed`, for the about.md files of `Core\Path::matches`, `Core\IO::list`, `walk` and `lines`
-   and the six `Core\IO\Entry` members. Run `bun nv site --review` to get the keys. Then set stage 5
-   to `done`.
-2. Stage 6 is a close and not a full gate. Run the build and clippy, `cargo test --test file_scan`,
-   the three `io-entry-*.nvst` cases by name, and `bun nv close --goal file-scan`.
+1. Nothing. The goal is reached, and the driver runs its acceptance checks and retires it. This
+   goal is not a full gate, so it joins the chain's `ungated:` list, and the next full gate runs
+   `looper verify` over it.
 
 Tests that may go red:
 - A cost guard or a bench count over `list`, `walk` or `lines`: the sort is one comparison per pair
