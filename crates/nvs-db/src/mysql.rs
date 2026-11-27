@@ -176,7 +176,7 @@ use nvs_config::tree::Database;
 use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Decimal, NotDecimal, NvsStr, Tag, Value};
 
 use crate::conn::{
@@ -338,9 +338,8 @@ pub(crate) fn open_tcp(
     // Whatever is still buffered arrived in the clear and is carried
     // across with the codec: the greeting is the only thing a server
     // may say before the upgrade, and `read_greeting` took it.
-    let wire = plain.upgrade(|tcp| match tls_ca_file {
-        Some(bundle) => NvsTls::over_bundle(tcp, host, bundle).map(MyStream::Tls),
-        None => NvsTls::over(tcp, host).map(MyStream::Tls),
+    let wire = plain.upgrade(|tcp| {
+        NvsTls::over_policy(tcp, host, &CallPolicy::bundled(tls_ca_file), None).map(MyStream::Tls)
     })?;
     Ok((wire, greeting))
 }

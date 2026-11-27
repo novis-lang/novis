@@ -39,7 +39,7 @@ use imap_codec::imap_types::search::SearchKey;
 use imap_codec::{CommandCodec, GreetingCodec, ResponseCodec};
 use nvs_config::mail::{Auth, Tls};
 use nvs_host::net::NvsTcp;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Fault, ThrownClass};
 
 /// The most bytes a response's lines may take, beside its literals: 8 MiB.
@@ -153,11 +153,7 @@ fn io(message: String) -> Fault {
 /// A TLS session over `stream`, verified against `host` and the block's `tls_ca_file`.
 fn handshake(stream: NvsTcp, server: &Server, member: &str) -> Result<NvsTls, Fault> {
     let name = server.host.as_str();
-    match &server.ca_file {
-        Some(bundle) => NvsTls::over_bundle(stream, name, bundle),
-        None => NvsTls::over(stream, name),
-    }
-    .map_err(|why| {
+    NvsTls::over_policy(stream, name, &CallPolicy::bundled(server.ca_file.as_deref()), None).map_err(|why| {
         let block = format!("imap.{}", server.name);
         let fix = crate::tls_fix::Settings::Block {
             block: &block,

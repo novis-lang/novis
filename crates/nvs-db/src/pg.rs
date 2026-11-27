@@ -21,7 +21,7 @@
 //!    so is the exact behaviour that rule exists to remove. On a loopback
 //!    address `N` continues in the clear, because those bytes never leave the
 //!    machine.
-//! 2. **The handshake**, `NvsTls::over` on the same `NvsTcp`. One TLS client in
+//! 2. **The handshake**, `NvsTls::over_policy` on the same `NvsTcp`. One TLS client in
 //!    this tree, one answer to whose certificates it believes (`rule:security/one-tls-client`).
 //! 3. **SASL**, and only SASL. A server that asks for a cleartext or an MD5
 //!    password is refused rather than answered: those are the two exchanges
@@ -131,7 +131,7 @@ use nvs_config::tree::Database;
 use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Decimal, NotDecimal, NvsArray, NvsStr, Tag, Value};
 use postgres_protocol::authentication::sasl::{ChannelBinding, ScramSha256};
 use postgres_protocol::message::{backend, frontend};
@@ -1138,10 +1138,10 @@ fn open_stream(peer: &Peer, deadline: Option<Instant>) -> io::Result<PgStream> {
             if !request_tls(&mut tcp, loopback)? {
                 return Ok(PgStream::Loopback(tcp));
             }
-            Ok(PgStream::Tls(match &peer.tls_ca_file {
-                Some(bundle) => NvsTls::over_bundle(tcp, &peer.host, bundle)?,
-                None => NvsTls::over(tcp, &peer.host)?,
-            }))
+            let policy = CallPolicy::bundled(peer.tls_ca_file.as_deref());
+            Ok(PgStream::Tls(NvsTls::over_policy(
+                tcp, &peer.host, &policy, None,
+            )?))
         }
         // Nothing is upgraded on this arm, so no `SSLRequest` goes out:
         // asking for TLS over a socket that never leaves the machine would

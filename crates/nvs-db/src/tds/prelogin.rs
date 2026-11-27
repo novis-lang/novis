@@ -438,10 +438,7 @@ pub fn negotiate_tls<S: Read + Write>(
     plain.upgrade(|stream| {
         let tunnel = Tunnel::wrapping(stream);
         let end = tunnel.end();
-        let session = match bundle {
-            Some(bundle) => NvsTls::over_bundle(tunnel, host, bundle),
-            None => NvsTls::over(tunnel, host),
-        }?;
+        let session = NvsTls::over_policy(tunnel, host, &CallPolicy::bundled(bundle), None)?;
         // Only now: every record above was a payload, and every record below is
         // the socket's own.
         end.handshake_done();

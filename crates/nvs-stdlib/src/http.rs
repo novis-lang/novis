@@ -3046,6 +3046,8 @@ fn policy_of(args: &[Value], member: &str, bag: Bag) -> Result<CallPolicy, Fault
         any_name: args[bag.verify_host()].as_bool() == Some(false),
         insecure: args[bag.verify()].as_bool() == Some(false),
         min_version: relaxing_text(args, bag.min_version(), TLS_MIN_VERSION_OPTION, member)?,
+        // A call has no block, so no operator bundle; `tlsCa` is its anchors.
+        bundle: None,
     })
 }
 

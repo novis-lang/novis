@@ -161,7 +161,7 @@
 //! still owes is recorded in its own module's `# Known gaps`.
 //!
 //! **The anchor seam `rule:security/one-tls-client` anticipated exists**, so a handshake against
-//! `tests/db/compose.yaml`'s PostgreSQL completes: `NvsTls::over_bundle`
+//! `tests/db/compose.yaml`'s PostgreSQL completes: `NvsTls::over_policy`
 //! verifies against a named PEM bundle alone, `[db.<name>] tls_ca_file` is
 //! where a program names one, and [`matrix`]'s `NVS_DB_MATRIX_CA` is where
 //! this crate's own cases get theirs. **Every server there serves one**, some

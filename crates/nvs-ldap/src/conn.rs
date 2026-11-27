@@ -68,7 +68,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use nvs_host::net::NvsTcp;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 
 use crate::ber;
 use crate::dn::Dn;
@@ -332,7 +332,7 @@ impl Connection {
 
     /// The same connection as a TLS session to `url.host`.
     ///
-    /// Taken by value because [`NvsTls::over`] takes the socket by value, which
+    /// Taken by value because [`NvsTls::over_policy`] takes the socket by value, which
     /// is what leaves no plaintext stream behind once the session is secured.
     fn secured(self, url: &Url, ca_file: Option<&Path>) -> Result<Self, Error> {
         let Self {
@@ -346,11 +346,7 @@ impl Connection {
         } = self;
         let wire = match wire {
             Wire::Plain(tcp) => Wire::Secured(
-                match ca_file {
-                    Some(bundle) => NvsTls::over_bundle(tcp, &url.host, bundle),
-                    None => NvsTls::over(tcp, &url.host),
-                }
-                .map_err(|why| {
+                NvsTls::over_policy(tcp, &url.host, &CallPolicy::bundled(ca_file), None).map_err(|why| {
                     Error::from_io(&format!("the TLS handshake with `{}`", url.host), &why)
                 })?,
             ),

@@ -6,7 +6,7 @@
 //! `a_rustls_session_streams_over_it_unmodified` proves that for TLS. What
 //! makes the promise usable is a **client**, and a client is a
 //! session plus an answer to "whose certificates do you believe". This module
-//! is those two things and nothing else: [`NvsTls::over`] takes a connected
+//! is those two things and nothing else: [`NvsTls::over_policy`] takes a connected
 //! stream, completes a handshake on it, and hands back a plaintext
 //! `Read`/`Write` that parks exactly like the stream underneath it.
 //!
@@ -44,7 +44,7 @@
 //!
 //! The deadline works the same way and for the same reason: it lives on the
 //! [`NvsTcp`] ([`NvsTcp::set_deadline`]), so a caller bounds a handshake by
-//! setting it *before* [`NvsTls::over`] and bounds the exchange after it by
+//! setting it *before* [`NvsTls::over_policy`] and bounds the exchange after it by
 //! [`NvsTls::set_deadline`]. One clock, on the thing that waits, rather than a
 //! second budget this layer would have to keep agreeing with.
 //!
@@ -77,8 +77,8 @@
 //! who writes it in `nvs.toml`. There are two spellings, and they mean opposite
 //! things on purpose:
 //!
-//! - **One endpoint's bundle**, `[db.<name>] tls_ca_file`, reaches
-//!   [`NvsTls::over_bundle`] and **replaces** the compiled-in set for that
+//! - **One endpoint's bundle**, a client block's `tls_ca_file`, reaches
+//!   [`NvsTls::over_policy`] as [`CallPolicy::bundle`] and **replaces** the compiled-in set for that
 //!   endpoint rather than adding to it — [`anchors_from`] argues that, and it is
 //!   the reading every other client an operator has configured already has.
 //! - **The whole process's list**, `[tls.client] roots`, reaches
@@ -171,7 +171,7 @@ use crate::net::NvsTcp;
 /// A TLS client session over the parking stream: plaintext in, plaintext out,
 /// and every wait underneath it hands the core back.
 ///
-/// Built by [`NvsTls::over`] from a stream that is already connected, because
+/// Built by [`NvsTls::over_policy`] from a stream that is already connected, because
 /// where to connect is `rule:http-server/allow-url-pins-the-address`'s
 /// pinned address and not a name this layer would re-resolve. The name passed
 /// in is what the certificate is checked against, and it is the name the caller
@@ -191,8 +191,8 @@ impl<T: Read + Write + std::fmt::Debug> std::fmt::Debug for NvsTls<T> {
 }
 
 impl<T: Read + Write> NvsTls<T> {
-    /// Completes a TLS handshake over `stream`, verifying the peer against the
-    /// compiled-in anchors, and hands back the plaintext stream.
+    /// Completes a TLS handshake over `stream`, verifying the peer as `policy`
+    /// says, and hands back the plaintext stream.
     ///
     /// `name` is the DNS name or IP address the certificate must be valid for.
     /// The handshake runs under whatever deadline `stream` already carries, so
@@ -214,72 +214,37 @@ impl<T: Read + Write> NvsTls<T> {
     /// second answer to a question this module has already decided at length
     /// (`rule:security/one-tls-client`).
     ///
-    /// # Errors
+    /// **This is the one door** (`rule:security/one-tls-client`). A
+    /// [`CallPolicy`] and never a session: what a caller may say is *which* of
+    /// `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s four
+    /// relaxations it wants, and which anchor bundle its block names, and every
+    /// verifier that answers one is built here. A client with nothing to relax
+    /// passes [`CallPolicy::default`] and gets the process's own configuration,
+    /// so the one door is also the strict one, and no client can skip the policy
+    /// by taking a narrower constructor.
     ///
-    /// `InvalidInput` when `name` is neither a DNS name nor an IP address,
-    /// `InvalidData` when the peer's certificate does not verify against the
-    /// anchors or the handshake is otherwise refused, `TimedOut` when the
-    /// stream's deadline passed mid-handshake, and whatever the socket itself
-    /// reported. `UnexpectedEof` when the peer went away mid-handshake.
-    pub fn over(stream: T, name: &str) -> io::Result<Self> {
-        upgraded(stream, name, anchors())
-    }
-
-    /// [`over`](Self::over), against the anchors an operator named instead of
-    /// the compiled-in set.
+    /// A policy's `bundle` is a PEM file already resolved and trust-checked by
+    /// whoever read the configuration. This opens the path it is given and asks
+    /// no questions about where it came from, which keeps
+    /// `rule:security/capability-question-is-grant-and-scope`'s door on the
+    /// config reader rather than here.
     ///
-    /// `bundle` is a PEM file of certificates, already resolved and
-    /// trust-checked by whoever read the configuration — this function opens
-    /// the path it is given and asks no questions about where it came from,
-    /// which is what keeps `rule:security/capability-question-is-grant-and-scope`'s door on the config reader rather than
-    /// here. `nvs_config::db` is that reader today.
-    ///
-    /// # Errors
-    ///
-    /// [`over`](Self::over)'s, plus `NotFound`/`InvalidData` for a bundle that
-    /// cannot be opened or holds no certificate.
-    pub fn over_bundle(stream: T, name: &str, bundle: &Path) -> io::Result<Self> {
-        upgraded(stream, name, anchors_from(bundle)?)
-    }
-
-    /// [`over`](Self::over), presenting `identity` when the server asks the
-    /// client for a certificate.
-    ///
-    /// Presenting is the server's decision: a handshake that carries no
-    /// `CertificateRequest` sends nothing, so the same call is a plain session
-    /// against a server that does not want one. The anchors are still the
-    /// compiled-in set — an identity says who *this* end is and changes nothing
-    /// about whom this end believes.
+    /// `identity` is presented when the server asks the client for a
+    /// certificate, under a relaxed session just as under a strict one, because
+    /// the two answer different questions: trusting a private CA and proving who
+    /// is calling it are the two halves of mutual TLS. Presenting is the
+    /// server's decision, so a handshake that carries no `CertificateRequest`
+    /// sends nothing.
     ///
     /// # Errors
     ///
-    /// [`over`](Self::over)'s. The chain and the key were parsed and matched
-    /// when the identity was read, so nothing about them can fail here.
-    pub fn over_identity(stream: T, name: &str, identity: &NvsIdentity) -> io::Result<Self> {
-        Self::over_policy(stream, name, &CallPolicy::default(), Some(identity))
-    }
-
-    /// [`over`](Self::over), under the relaxations one call asked for and a
-    /// `[capabilities.tls]` grant already allows for the host it is calling.
-    ///
-    /// A [`CallPolicy`] and never a session: what a caller may say is *which*
-    /// of `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s four
-    /// relaxations it wants, and every verifier that
-    /// answers one is built here (`rule:security/one-tls-client`). A default
-    /// policy asks for nothing, so this is also the plain door for a caller
-    /// holding a policy it has not looked at — that call gets the process's own
-    /// configuration, the same `Arc` [`over`](Self::over) uses.
-    ///
-    /// `identity` is presented under the relaxed session just as it is under a
-    /// strict one, because the two answer different questions: trusting a
-    /// private CA and proving who is calling it are the two halves of mutual
-    /// TLS, and a call may well write both options.
-    ///
-    /// # Errors
-    ///
-    /// [`over`](Self::over)'s, plus `InvalidData` for `anchors` text that holds
-    /// no certificate and `InvalidInput` for a pin that is not `sha256//` and
-    /// the base64 of a 32-byte hash.
+    /// `InvalidInput` when `name` is neither a DNS name nor an IP address, or a
+    /// pin is not `sha256//` and the base64 of a 32-byte hash. `InvalidData`
+    /// when the peer's certificate does not verify, the handshake is otherwise
+    /// refused, or `anchors` text holds no certificate. `NotFound`/`InvalidData`
+    /// for a bundle that cannot be opened or holds no certificate. `TimedOut`
+    /// when the stream's deadline passed mid-handshake, `UnexpectedEof` when the
+    /// peer went away mid-handshake, and whatever the socket itself reported.
     pub fn over_policy(
         stream: T,
         name: &str,
@@ -1014,7 +979,7 @@ impl<T: Read + Write> Write for NvsTls<T> {
 /// caller-supplied configuration rather than the compiled-in one.
 ///
 /// Private, even though an operator *can* name a bundle:
-/// [`NvsTls::over_bundle`] is that door and it takes a path, so the only
+/// [`CallPolicy::bundle`] is that door and it takes a path, so the only
 /// configurations this module will build are the compiled-in set and a file
 /// `nvs_config` resolved. A caller handing in its own `ClientConfig` is a
 /// program choosing anchors, which this module's docs § *The trust anchors are
@@ -1190,6 +1155,14 @@ pub struct CallPolicy {
     /// because it can only tighten, and a value below `[tls.client]
     /// min_version` is refused before it reaches here.
     pub min_version: Option<String>,
+    /// A block's `tls_ca_file` — the operator's PEM bundle for this endpoint,
+    /// trusted *in place of* the configured anchors. A path rather than text,
+    /// because `nvs_config` resolved and trust-checked it at boot and it is
+    /// parsed once per path ([`anchors_from`]). It needs no grant: it replaces
+    /// one operator-chosen trust set with another and skips no check. Where a
+    /// call also hands in `anchors`, those win, because they are the narrower
+    /// statement about this one connection.
+    pub bundle: Option<PathBuf>,
 }
 
 impl CallPolicy {
@@ -1211,6 +1184,24 @@ impl CallPolicy {
     #[must_use]
     pub fn verifies(&self) -> bool {
         self.pins.is_empty() && !self.any_name && !self.insecure
+    }
+
+    /// The policy of a block that relaxes nothing: its `tls_ca_file` where it
+    /// wrote one, and otherwise the default.
+    ///
+    /// Costs one path copy per handshake, beside a handshake's own round trips.
+    #[must_use]
+    pub fn bundled(bundle: Option<&Path>) -> Self {
+        Self {
+            bundle: bundle.map(Path::to_path_buf),
+            ..Self::default()
+        }
+    }
+
+    /// Whether this policy names nothing but, at most, a block's bundle — the
+    /// case a cached configuration answers with no session built per call.
+    fn names_only_the_bundle(&self) -> bool {
+        self.anchors.is_none() && self.min_version.is_none() && self.verifies()
     }
 }
 
@@ -1275,7 +1266,7 @@ impl Client {
 }
 
 /// Builds the process's one outbound client from `policy` and installs it, so
-/// every [`NvsTls::over`] after this verifies against it.
+/// every [`NvsTls::over_policy`] after this verifies against it.
 ///
 /// The boot's call, made before any request runs. A reload builds a
 /// [`Client`] and hands it to [`install`] instead.
@@ -1500,8 +1491,13 @@ fn root_store() -> Arc<RootCertStore> {
 /// constant. The map is O(distinct bundles the configuration names), which is
 /// O(1) in requests served — a path is only ever inserted from a value
 /// `nvs_config` resolved at boot.
-fn anchors_from(path: &Path) -> io::Result<Arc<ClientConfig>> {
-    static BUNDLES: OnceLock<Mutex<HashMap<PathBuf, Arc<ClientConfig>>>> = OnceLock::new();
+///
+/// The parsed store is cached beside the configuration, because a policy that
+/// names a bundle and also relaxes the name or raises the floor builds its own
+/// session over the same anchors, and re-reading the file for it would be the
+/// per-handshake parse this cache exists to avoid.
+fn anchors_from(path: &Path) -> io::Result<Bundle> {
+    static BUNDLES: OnceLock<Mutex<HashMap<PathBuf, Bundle>>> = OnceLock::new();
     let cache = BUNDLES.get_or_init(|| Mutex::new(HashMap::new()));
 
     if let Some(hit) = cache
@@ -1509,18 +1505,41 @@ fn anchors_from(path: &Path) -> io::Result<Arc<ClientConfig>> {
         .expect("the anchor bundle cache was poisoned")
         .get(path)
     {
-        return Ok(Arc::clone(hit));
+        return Ok(hit.clone());
     }
 
     let mut roots = RootCertStore::empty();
     read_anchors(path, &mut roots)?;
 
-    let config = Arc::new(config_over(roots));
+    let roots = Arc::new(roots);
+    let bundle = Bundle {
+        config: Arc::new(config_over(Arc::clone(&roots))),
+        roots,
+    };
     cache
         .lock()
         .expect("the anchor bundle cache was poisoned")
-        .insert(path.to_path_buf(), Arc::clone(&config));
-    Ok(config)
+        .insert(path.to_path_buf(), bundle.clone());
+    Ok(bundle)
+}
+
+/// One operator-named bundle, parsed: its anchors, and the strict
+/// configuration over them.
+#[derive(Clone)]
+struct Bundle {
+    /// What a session that relaxes something builds its own verifier over.
+    roots: Arc<RootCertStore>,
+    /// The strict session a policy naming only this bundle runs under.
+    config: Arc<ClientConfig>,
+}
+
+impl std::fmt::Debug for Bundle {
+    /// The anchor count alone: a `ClientConfig` has no `Debug` worth printing.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Bundle")
+            .field("anchors", &self.roots.roots.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// A client configuration over `roots`, on the one provider this build has.
@@ -1534,8 +1553,9 @@ fn config_over(roots: impl Into<Arc<RootCertStore>>) -> ClientConfig {
 }
 
 /// The configuration one call runs under: the process's own where the call
-/// named none of [`CallPolicy`]'s keys, and a session built for this call where
-/// it named any.
+/// named none of [`CallPolicy`]'s keys, its bundle's cached one where it named
+/// only a bundle, and a session built for this call where it named anything
+/// else.
 ///
 /// **Built per call and released with it, never cached per policy.** A pin or a
 /// PEM blob comes from the program rather than from the configuration, so a
@@ -1557,8 +1577,14 @@ fn config_for(
     policy: &CallPolicy,
     identity: Option<&NvsIdentity>,
 ) -> io::Result<Arc<ClientConfig>> {
-    if policy == &CallPolicy::default() {
-        return Ok(identity.map_or_else(anchors, |held| Arc::clone(&held.config)));
+    if policy.names_only_the_bundle() {
+        match (policy.bundle.as_deref(), identity) {
+            (None, None) => return Ok(anchors()),
+            (None, Some(held)) => return Ok(Arc::clone(&held.config)),
+            (Some(path), None) => return Ok(anchors_from(path)?.config),
+            // A bundle and an identity together build their own session below.
+            (Some(_), Some(_)) => {}
+        }
     }
     let min_version = policy.min_version.as_deref();
     let session = match relaxing(policy)? {
@@ -1613,11 +1639,12 @@ fn relaxing(policy: &CallPolicy) -> io::Result<Option<Arc<dyn ServerCertVerifier
 }
 
 /// The anchor set this call builds a chain against: the certificates it handed
-/// in, and the process's own where it handed none.
+/// in, else its block's bundle, else the process's own.
 fn asked_anchors(policy: &CallPolicy) -> io::Result<Arc<RootCertStore>> {
-    match policy.anchors.as_deref() {
-        Some(pem) => Ok(Arc::new(anchors_of(pem)?)),
-        None => Ok(configured_store()),
+    match (policy.anchors.as_deref(), policy.bundle.as_deref()) {
+        (Some(pem), _) => Ok(Arc::new(anchors_of(pem)?)),
+        (None, Some(path)) => Ok(anchors_from(path)?.roots),
+        (None, None) => Ok(configured_store()),
     }
 }
 
@@ -1949,7 +1976,7 @@ mod tests {
         let first = anchors_from(&path).expect("the bundle was refused");
         let second = anchors_from(&path).expect("the bundle was refused on the second call");
         assert!(
-            Arc::ptr_eq(&first, &second),
+            Arc::ptr_eq(&first.config, &second.config) && Arc::ptr_eq(&first.roots, &second.roots),
             "the bundle was parsed a second time for the same path"
         );
         std::fs::remove_file(&path).ok();
@@ -2137,7 +2164,7 @@ mod tests {
     /// The anchors are load-bearing, not decoration: the same certificate the
     /// test above trusts explicitly is refused by the compiled-in set.
     ///
-    /// Off a core deliberately — this asserts what [`NvsTls::over`] does, and
+    /// Off a core deliberately — this asserts what [`NvsTls::over_policy`] does, and
     /// [`NvsTcp`]'s blocking path is the same `Read` and `Write` underneath.
     #[test]
     fn a_self_signed_certificate_is_refused_by_the_compiled_in_anchors() {
@@ -2164,7 +2191,8 @@ mod tests {
         });
 
         let sock = NvsTcp::connect(addr).expect("the connect failed");
-        let refused = NvsTls::over(sock, "localhost").expect_err("an untrusted peer was accepted");
+        let refused = NvsTls::over_policy(sock, "localhost", &CallPolicy::default(), None)
+            .expect_err("an untrusted peer was accepted");
         joined.join().expect("the peer thread panicked");
         assert_eq!(
             refused.kind(),
@@ -2433,8 +2461,8 @@ mod tests {
 
         let mut sock = NvsTcp::connect(addr).expect("the connect failed");
         sock.set_deadline(Some(Instant::now() + Duration::from_millis(50)));
-        let expired =
-            NvsTls::over(sock, "localhost").expect_err("a mute peer completed a handshake");
+        let expired = NvsTls::over_policy(sock, "localhost", &CallPolicy::default(), None)
+            .expect_err("a mute peer completed a handshake");
         joined.join().expect("the peer thread panicked");
         assert_eq!(
             expired.kind(),
@@ -2646,6 +2674,40 @@ mod tests {
             io::ErrorKind::InvalidData,
             "an untrusted chain came back as {refused}"
         );
+    }
+
+    /// A block's bundle reaches the handshake through the one door: alone it
+    /// is a strict session over the bundle, and beside `tlsVerifyHost: false`
+    /// the chain is still built against the bundle and not the process's set.
+    #[test]
+    fn a_bundle_policy_verifies_against_the_bundle_alone_and_relaxed() {
+        let (cert, key, pem, _) = named();
+        let (_dir, path) = scratch("bundle-policy");
+        std::fs::write(&path, pem).expect("the bundle could not be written");
+        let bundled = CallPolicy::bundled(Some(&path));
+        assert!(bundled.verifies(), "a bundle alone relaxed a check");
+
+        let (addr, joined) = peer(cert.clone(), key.clone_key());
+        let heard = relaxed(addr, "localhost", &bundled).expect("the bundle's peer was refused");
+        joined.join().expect("the peer thread panicked");
+        assert_eq!(heard, "pong\n");
+
+        let (addr, hung_up) = peer(cert.clone(), key.clone_key());
+        let refused = relaxed(addr, "elsewhere.invalid", &bundled)
+            .expect_err("a strict bundle session skipped the name");
+        drop(hung_up.join());
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData, "{refused}");
+
+        let skipping = CallPolicy {
+            any_name: true,
+            ..bundled
+        };
+        let (addr, joined) = peer(cert, key);
+        let heard =
+            relaxed(addr, "elsewhere.invalid", &skipping).expect("the bundle was not the anchors");
+        joined.join().expect("the peer thread panicked");
+        assert_eq!(heard, "pong\n");
+        std::fs::remove_file(&path).ok();
     }
 
     /// `tlsVerify: false` is `-k`: neither the chain nor the name is asked

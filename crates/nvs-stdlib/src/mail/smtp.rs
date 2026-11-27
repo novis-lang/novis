@@ -20,7 +20,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use nvs_config::mail::{Auth, Tls};
 use nvs_host::net::NvsTcp;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Fault, ThrownClass};
 
 use super::Endpoint;
@@ -106,7 +106,7 @@ impl std::fmt::Debug for Session {
 ///
 /// An enum rather than a boxed trait object because there are two variants and
 /// there will not be a third, and because the upgrade *consumes* the socket:
-/// [`NvsTls::over`] takes an [`NvsTcp`] by value, which is what leaves nobody
+/// [`NvsTls::over_policy`] takes an [`NvsTcp`] by value, which is what leaves nobody
 /// holding a plaintext stream to an endpoint that has been secured.
 ///
 /// `Secured` is about a kilobyte wider than `Plain` — `rustls`'s session state
@@ -164,11 +164,7 @@ impl Write for Wire {
 /// certificate that does not verify.
 fn handshake(stream: NvsTcp, endpoint: &Endpoint, member: &str) -> Result<NvsTls, Fault> {
     let name = endpoint.host.as_str();
-    match &endpoint.ca_file {
-        Some(bundle) => NvsTls::over_bundle(stream, name, bundle),
-        None => NvsTls::over(stream, name),
-    }
-    .map_err(|why| {
+    NvsTls::over_policy(stream, name, &CallPolicy::bundled(endpoint.ca_file.as_deref()), None).map_err(|why| {
         let block = format!("mail.{}", endpoint.name);
         let fix = crate::tls_fix::Settings::Block {
             block: &block,

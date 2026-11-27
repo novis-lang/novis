@@ -93,7 +93,7 @@ use std::time::{Duration, Instant};
 use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 
 use super::{Dial, Target};
 
@@ -623,7 +623,7 @@ impl Transport {
     ///
     /// The TLS arm is that same connect and then a handshake, and it asks for no
     /// relaxation: verification against the compiled-in anchors is
-    /// [`NvsTls::over`]'s only behaviour, and
+    /// [`NvsTls::over_policy`]'s only behaviour, and
     /// `rule:security/tls-trust-is-relaxed-only-under-a-host-grant` puts every
     /// weakening behind a grant proved at a call site with a host, which a store
     /// an operator configured is not.
@@ -646,7 +646,8 @@ impl Transport {
             Target::Tls { address, name } => {
                 let mut stream = NvsTcp::connect_timeout(*address, timeout)?;
                 stream.set_deadline(Some(Instant::now() + timeout));
-                NvsTls::over(stream, name).map(|session| Self::Tls(Box::new(session)))
+                NvsTls::over_policy(stream, name, &CallPolicy::default(), None)
+                    .map(|session| Self::Tls(Box::new(session)))
             }
             #[cfg(unix)]
             Target::Socket(path) => NvsUnix::connect_timeout(path, timeout).map(Self::Unix),

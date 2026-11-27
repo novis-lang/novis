@@ -80,7 +80,7 @@ pub struct Server {
     /// `NVS_DB_MATRIX_DATABASE`.
     pub database: String,
     /// `NVS_DB_MATRIX_CA`: the PEM bundle holding the certificate that vouches
-    /// for this server, which is what `NvsTls::over_bundle` is handed. Required
+    /// for this server, which is the bundle `NvsTls::over_policy` is handed. Required
     /// rather than optional, for the reason this module's doc gives.
     pub ca: PathBuf,
 }

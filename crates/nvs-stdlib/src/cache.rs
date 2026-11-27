@@ -4552,7 +4552,7 @@ pub(crate) mod tests {
     ///
     /// The bracketed address is here because the brackets belong to the URL's
     /// grammar: a name handed to the session with them still on is neither a DNS
-    /// name nor an IP address, and `NvsTls::over` refuses it with an
+    /// name nor an IP address, and `NvsTls::over_policy` refuses it with an
     /// `InvalidInput` that reads like a bug in this client.
     #[test]
     fn a_rediss_url_carries_the_name_its_certificate_is_checked_against() {

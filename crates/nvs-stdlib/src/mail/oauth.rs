@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use nvs_config::mail::TokenUrl;
 use nvs_host::net::NvsTcp;
-use nvs_host::tls::NvsTls;
+use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Ctx, Fault, ThrownClass};
 
 use super::configured_in;
@@ -312,11 +312,9 @@ fn fetch(
     let mut stream =
         NvsTcp::connect_racing(&addresses, budget).map_err(|why| failed(&why.to_string()))?;
     stream.set_deadline(Some(until));
-    let mut tls = match anchors() {
-        Some(bundle) => NvsTls::over_bundle(stream, server, &bundle),
-        None => NvsTls::over(stream, server),
-    }
-    .map_err(|why| failed(&format!("the TLS handshake did not complete ({why})")))?;
+    // The relay's relaxations never reach this host: only its bundle does.
+    let policy = CallPolicy::bundled(anchors().as_deref());
+    let mut tls = NvsTls::over_policy(stream, server, &policy, None).map_err(|why| failed(&format!("the TLS handshake did not complete ({why})")))?;
     tls.write_all(request_of(grant).as_bytes())
         .and_then(|()| tls.flush())
         .map_err(|why| failed(&why.to_string()))?;
