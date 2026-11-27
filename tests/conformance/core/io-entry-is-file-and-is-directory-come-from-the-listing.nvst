@@ -1,0 +1,54 @@
+--TEST--
+`Core\IO\Entry::isFile` and `Core\IO\Entry::isDirectory` are the kind the folder listing read, with exactly one of the three kinds true for a file or a folder and none read again later: a file swapped for a folder after the listing is still a file and is not entered, an empty folder is a folder, and a folder swapped for a file after the listing is still a folder, so the walk throws `IOError` when it tries to enter it — `rule:core-classes/io-walk-reads-while-the-loop-runs`
+--FILE--
+<?nvs
+// covers: Core\IO\Entry::isFile
+// covers: Core\IO\Entry::isDirectory
+string $photos = Core\Path::join(Core\Path::thisDirectory(), "photos");
+string $sep = Core\Path::SEPARATOR;
+Core\IO::makeDirectory(Core\Path::join($photos, "empty"));
+
+// `notes.txt` is listed as a file at the call, then becomes a folder with a file in it.
+// The entry still says file, so the walk does not enter it.
+Core\IO\Walk $walk = Core\IO::walk($photos);
+Core\IO::remove(Core\Path::join($photos, "notes.txt"));
+Core\IO::makeDirectory(Core\Path::join($photos, "notes.txt"));
+Core\IO::write(Core\Path::join($photos, "notes.txt", "inside.txt"), "inside");
+foreach ($walk as Core\IO\Entry $entry) {
+    int $kinds = ($entry->isFile() ? 1 : 0) + ($entry->isDirectory() ? 1 : 0) + ($entry->isLink() ? 1 : 0);
+    echo Core\Str::replace($entry->relativePath(), $sep, "/"), ": ",
+         $entry->isFile() ? "file" : "", $entry->isDirectory() ? "folder" : "",
+         " (", $kinds as string, " kind)\n";
+}
+
+// `empty` is listed as a folder. It becomes a file before the walk reaches it.
+// The entry still says folder, so the walk tries to read it as one and throws.
+Core\IO\Walk $second = Core\IO::walk($photos);
+Core\IO::removeDirectory(Core\Path::join($photos, "empty"));
+Core\IO::write(Core\Path::join($photos, "empty"), "now a file");
+try {
+    foreach ($second as Core\IO\Entry $entry) {
+        if ($entry->name() == "empty") {
+            echo "empty: ", $entry->isDirectory() ? "folder" : "not a folder",
+                 ", ", $entry->isFile() ? "file" : "not a file", "\n";
+        }
+    }
+    echo "the walk ended\n";
+} catch (IOError $e) {
+    echo "the walk threw IOError when it reached the folder\n";
+}
+--FILE photos/2024/beach.jpg--
+beach
+--FILE photos/notes.txt--
+notes
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+2024: folder (1 kind)
+2024/beach.jpg: file (1 kind)
+empty: folder (1 kind)
+notes.txt: file (1 kind)
+empty: folder, not a file
+the walk threw IOError when it reached the folder

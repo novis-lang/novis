@@ -1,0 +1,35 @@
+<?nvs
+// Checks whether a walked entry is a folder, as a program does when it makes the folders of a backup.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(array<Core\IO\Entry> $entries, uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The entry in each round depends on the round before, so no round can be left out.
+            // 4 and 1 are both 1 more than a multiple of 3, so every entry is used in turn.
+            if ($entries[($total % 3) as int]->isDirectory()) {
+                $total = $total + 4;
+            } else {
+                $total = $total + 1;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'x');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'x');
+array<Core\IO\Entry> $entries = [];
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    $entries[] = $entry;
+}
+echo Bench::run($entries, 1024), "\n";

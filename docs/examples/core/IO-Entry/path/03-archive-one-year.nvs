@@ -1,0 +1,25 @@
+<?nvs
+// Shows how a program copies every photo from one year into an archive folder.
+
+string $root = Core\IO::createTemporaryDirectory();
+string $photos = Core\Path::join($root, 'photos');
+string $archive = Core\Path::join($root, 'archive');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024', 'summer'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::makeDirectory($archive);
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'summer', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+
+// The walk starts at the "2024" folder, so it finds only the photos of that year.
+// `path()` is where each photo is now, and `Core\IO::copy` copies it from there.
+foreach (Core\IO::walk(Core\Path::join($photos, '2024')) as Core\IO\Entry $entry) {
+    if ($entry->isFile()) {
+        Core\IO::copy($entry->path(), Core\Path::join($archive, $entry->name()));
+    }
+}
+
+// This prints "beach.jpg" and "city.jpg".
+foreach (Core\Arr::sort(Core\IO::list($archive)) as string $name) {
+    echo $name, "\n";
+}

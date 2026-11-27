@@ -1,0 +1,31 @@
+<?nvs
+// Shows how a backup program decides what to do with each entry of a folder tree.
+
+class Backup
+{
+    // Returns what the backup does with the entry. A link is checked first.
+    public static function action(Core\IO\Entry $entry): string
+    {
+        if ($entry->isLink()) {
+            return 'skip the link';
+        }
+        if ($entry->isDirectory()) {
+            return 'make the folder';
+        }
+        if ($entry->isFile()) {
+            return 'copy the file';
+        }
+        // A device or a named pipe is none of the three kinds.
+        return 'skip';
+    }
+}
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+
+// This tree has no links. This prints "make the folder" for "2024"
+// and "copy the file" for "beach.jpg".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    echo $entry->name(), ': ', Backup::action($entry), "\n";
+}

@@ -1,0 +1,20 @@
+<?nvs
+// Shows that the relative path starts at the folder you give to `Core\IO::walk`.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024', 'summer'));
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'summer', 'beach.jpg'), 'jpg');
+
+// A walk of "photos" finds the beach photo at "2024/summer/beach.jpg".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    if ($entry->name() == 'beach.jpg') {
+        echo 'from photos: ', Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+    }
+}
+
+// A walk of "photos/2024" finds the same photo at "summer/beach.jpg".
+// "city.jpg" is directly in the start folder, so its relative path is its name.
+foreach (Core\IO::walk(Core\Path::join($photos, '2024')) as Core\IO\Entry $entry) {
+    echo 'from 2024: ', Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+}

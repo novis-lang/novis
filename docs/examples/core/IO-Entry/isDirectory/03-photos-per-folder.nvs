@@ -1,0 +1,23 @@
+<?nvs
+// Shows how a program counts the photos in each folder of a photo collection.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+
+// `path()` of a folder is a full path, so `Core\IO::list` can read the names in it.
+// This prints "photos in 2024: 2" and "photos in 2025: 1".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    if ($entry->isDirectory()) {
+        int $count = 0;
+        foreach (Core\IO::list($entry->path()) as string $name) {
+            if (Core\Str::endsWith($name, '.jpg')) {
+                $count = $count + 1;
+            }
+        }
+        echo 'photos in ', $entry->name(), ': ', $count, "\n";
+    }
+}

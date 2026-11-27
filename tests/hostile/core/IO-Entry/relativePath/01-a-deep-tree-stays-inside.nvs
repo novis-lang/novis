@@ -1,0 +1,53 @@
+<?nvs
+// Attack: a program walks a deep tree and folders with names that look like path parts.
+// No relative path may start with a separator or lead out of the start folder.
+// hostile: timeout-ms 60000
+
+string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-relative');
+string $sep = Core\Path::SEPARATOR;
+
+// 1. A tree forty folders deep. Each relative path must be one part longer
+// than the one before, and must stay inside the start folder.
+string $level = $dir;
+uint $depth = 0;
+while ($depth < 40) {
+    $level = Core\Path::join($level, 'd');
+    $depth = $depth + 1;
+}
+try {
+    Core\IO::makeDirectory($level);
+    uint $parts = 0;
+    foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+        $parts = $parts + 1;
+        string $relative = $entry->relativePath();
+        if (Core\Arr::count(Core\Str::split($relative, $sep)) != $parts || Core\Str::startsWith($relative, $sep)) {
+            throw new LogicError('a relative path has the wrong parts');
+        }
+        Core\IO::within($dir, $relative);
+    }
+} catch (IOError $tooLong) {
+    // A path this long can be too long for the system. Then a step throws an `IOError`.
+}
+echo 'step 1: done', "\n";
+
+// 2. Names made of dots. None of them may become a `..` that leaves the folder.
+string $dots = Core\Path::join($dir, 'dots');
+array<string> $names = ['..a', '...a', 'a..b', '.. a', '...'];
+foreach ($names as string $name) {
+    try {
+        Core\IO::makeDirectory(Core\Path::join($dots, $name));
+        Core\IO::write(Core\Path::join($dots, $name, 'inside.txt'), 'x');
+    } catch (RuntimeError $notAllowed) {
+        // A name that ends in a dot is not allowed. It throws, and it is left out of the attack.
+    } catch (IOError $notAllowedHere) {
+        // Some systems do not allow a name. That name is left out of the attack.
+    }
+}
+foreach (Core\IO::walk($dots) as Core\IO\Entry $entry) {
+    // `within` throws a `RuntimeError` for a path that leads out of the folder.
+    Core\IO::within($dots, $entry->relativePath());
+    if (Core\Str::startsWith($entry->relativePath(), $sep)) {
+        throw new LogicError('a relative path starts with a separator');
+    }
+}
+echo 'step 2: done', "\n";

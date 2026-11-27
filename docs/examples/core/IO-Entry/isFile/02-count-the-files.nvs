@@ -1,0 +1,21 @@
+<?nvs
+// Shows how to count only the files in a folder tree.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025', 'empty'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+
+int $files = 0;
+int $entries = 0;
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    $entries = $entries + 1;
+    if ($entry->isFile()) {
+        $files = $files + 1;
+    }
+}
+
+// The tree has six entries. Three of them are folders, so this prints "3 files in 6 entries".
+echo $files, ' files in ', $entries, ' entries', "\n";

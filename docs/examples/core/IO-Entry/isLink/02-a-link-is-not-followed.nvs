@@ -1,0 +1,23 @@
+<?nvs
+// Shows that `Core\IO::walk` gives a link as one entry and does not go into it.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+string $year = Core\Path::join($photos, '2025');
+string $latest = Core\Path::join($photos, 'latest');
+Core\IO::makeDirectory($year);
+Core\IO::write(Core\Path::join($year, 'forest.jpg'), 'jpg');
+
+// "latest" is a link to the folder "2025". Windows makes it with `mklink /J`,
+// and other systems with `ln -s`.
+if (Core\Path::SEPARATOR == '\\') {
+    Core\Process::run('C:\\Windows\\System32\\cmd.exe', ['/C', 'mklink', '/J', $latest, $year]);
+} else {
+    Core\Process::run('/bin/ln', ['-s', $year, $latest]);
+}
+
+// "latest" is a link, and it is neither a file nor a folder.
+// The walk does not go into it, so "forest.jpg" is printed only once.
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    string $kind = $entry->isLink() ? 'link' : ($entry->isDirectory() ? 'folder' : 'file');
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), ': ', $kind, "\n";
+}

@@ -1,0 +1,17 @@
+<?nvs
+// Shows how to print a folder tree with each name indented below its folder.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024', 'summer'));
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'summer', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
+
+echo 'photos/', "\n";
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    // Each folder above the entry adds two spaces.
+    uint $depth = Core\Arr::count(Core\Str::split($entry->relativePath(), Core\Path::SEPARATOR));
+    string $indent = Core\Str::repeat('  ', $depth);
+    // A folder name gets a `/` after it.
+    echo $indent, $entry->name(), $entry->isDirectory() ? '/' : '', "\n";
+}

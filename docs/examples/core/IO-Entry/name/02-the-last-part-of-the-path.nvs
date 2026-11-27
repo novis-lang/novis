@@ -1,0 +1,13 @@
+<?nvs
+// Shows that `name()` is the last part of `relativePath()`.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024', 'summer'));
+Core\IO::write(Core\Path::join($photos, '2024', 'summer', 'beach.jpg'), 'jpg');
+
+// Each line shows the relative path, then the name.
+// The last line is "2024/summer/beach.jpg -> beach.jpg".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    string $relative = Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
+    echo $relative, ' -> ', $entry->name(), "\n";
+}

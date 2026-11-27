@@ -1,0 +1,12 @@
+<?nvs
+// Shows that regular files and folders are not links.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
+
+// This tree has no links, so this prints "false" for each of the three entries.
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    echo $entry->name(), ': ', $entry->isLink() ? 'true' : 'false', "\n";
+}

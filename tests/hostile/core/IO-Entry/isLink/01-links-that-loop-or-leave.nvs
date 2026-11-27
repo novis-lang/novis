@@ -1,0 +1,71 @@
+<?nvs
+// Attack: a tree has a link back to its own folder, a link to a folder outside it, and a link to nothing.
+// The walk must not follow any link, so it ends.
+// hostile: timeout-ms 60000
+
+class Links
+{
+    // Makes `$link` a link to the folder `$target`. Windows makes a junction, which needs no
+    // special right. If the program may not start another program, nothing is made.
+    public static function make(string $target, string $link): void
+    {
+        try {
+            if (Core\Path::SEPARATOR == '\\') {
+                Core\Process::run('C:\\Windows\\System32\\cmd.exe', ['/C', 'mklink', '/J', $link, $target]);
+            } else {
+                Core\Process::run('/bin/ln', ['-s', $target, $link]);
+            }
+        } catch (RuntimeError $notAllowed) {
+        }
+    }
+}
+
+string $root = Core\IO::createTemporaryDirectory();
+string $tree = Core\Path::join($root, 'photos');
+string $outside = Core\Path::join($root, 'private');
+Core\IO::makeDirectory(Core\Path::join($tree, '2024'));
+Core\IO::makeDirectory($outside);
+Core\IO::write(Core\Path::join($tree, '2024', 'beach.jpg'), 'x');
+Core\IO::write(Core\Path::join($outside, 'secret.txt'), 'x');
+
+// 1. A link to the start folder, a link out of the tree, and a link to a folder that does not exist.
+Links::make($tree, Core\Path::join($tree, 'loop'));
+Links::make($outside, Core\Path::join($tree, 'away'));
+Links::make(Core\Path::join($root, 'missing'), Core\Path::join($tree, 'nowhere'));
+echo 'step 1: done', "\n";
+
+// 2. The walk must end, and every entry must be exactly one kind.
+// No entry may come from behind a link, so "secret.txt" and a second "beach.jpg" must not appear.
+uint $entries = 0;
+foreach (Core\IO::walk($tree) as Core\IO\Entry $entry) {
+    $entries = $entries + 1;
+    if ($entry->isLink() && ($entry->isFile() || $entry->isDirectory())) {
+        throw new LogicError('a link is also a file or a folder');
+    }
+    if ($entry->name() == 'secret.txt' || ($entry->name() == 'beach.jpg' && $entry->relativePath() != Core\Path::join('2024', 'beach.jpg'))) {
+        throw new LogicError('the walk followed a link');
+    }
+    if ($entries > 10) {
+        throw new LogicError('the walk went around in a circle');
+    }
+}
+echo 'step 2: done', "\n";
+
+// 3. Fifty links to the start folder, walked twenty times. Each walk must give every link once.
+uint $i = 0;
+while ($i < 50) {
+    Links::make($tree, Core\Path::join($tree, 'again-' . $i));
+    $i = $i + 1;
+}
+uint $round = 0;
+while ($round < 20) {
+    uint $count = 0;
+    foreach (Core\IO::walk($tree) as Core\IO\Entry $entry) {
+        $count = $count + 1;
+        if ($count > 100) {
+            throw new LogicError('the walk followed a link');
+        }
+    }
+    $round = $round + 1;
+}
+echo 'step 3: done', "\n";

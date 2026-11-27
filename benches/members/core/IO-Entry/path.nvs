@@ -1,0 +1,31 @@
+<?nvs
+// Gets the full path of a walked entry, as a program does before it opens each file it found.
+// bench: iterations 256
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(array<Core\IO\Entry> $entries, uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The entry in each round depends on the round before, so no round can be left out.
+            if ($entries[($total % 3) as int]->path() != '') {
+                $total = $total + 1;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'x');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'x');
+array<Core\IO\Entry> $entries = [];
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    $entries[] = $entry;
+}
+echo Bench::run($entries, 256), "\n";

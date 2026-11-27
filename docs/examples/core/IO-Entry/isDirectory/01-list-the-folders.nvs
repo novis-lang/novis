@@ -1,0 +1,16 @@
+<?nvs
+// Shows how to find only the folders in a folder tree.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024', 'summer'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::write(Core\Path::join($photos, '2024', 'summer', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
+
+// "2025" is empty, and it is still a folder. The files are left out.
+// This prints "2024", "2024/summer" and "2025".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    if ($entry->isDirectory()) {
+        echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+    }
+}

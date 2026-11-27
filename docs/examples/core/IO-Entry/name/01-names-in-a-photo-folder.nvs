@@ -1,0 +1,13 @@
+<?nvs
+// Shows the name of each file and folder that `Core\IO::walk` finds.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
+
+// A folder's name is printed too. This prints "2024", "beach.jpg", "city.jpg" and "notes.txt".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    echo $entry->name(), "\n";
+}

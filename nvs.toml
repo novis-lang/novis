@@ -381,6 +381,15 @@ root = "tests/hostile/core/IO-Metadata"
 read = true
 write = true
 
+# `Core\IO\Entry`'s attacks build their own folder trees in a temporary folder. The `isLink` one
+# also starts `ln` or `cmd.exe`, so its folder carries an `nvs.toml` of its own.
+[[app]]
+root = "tests/hostile/core/IO-Entry"
+
+[app.capabilities.fs]
+read = true
+write = true
+
 # `Core\Db::open`'s and `Core\Db::inList`'s proof programs open a database the program itself
 # names, and each opens SQLite at `:memory:`: that keeps them container-free and their output the
 # same on Windows, under WSL and under valgrind. `:memory:` needs no grant on any run kind

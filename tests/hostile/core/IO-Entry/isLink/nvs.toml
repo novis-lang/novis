@@ -1,0 +1,5 @@
+# The attack makes its own folder tree in a temporary folder, so it may read and write files.
+# It also starts `ln` or `cmd.exe` to make the links, so it may start any program.
+[capabilities.fs]
+read = true
+write = true

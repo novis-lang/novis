@@ -1,0 +1,18 @@
+<?nvs
+// Shows how to read each text file that `Core\IO::walk` finds, using its full path.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.txt'), "A day at the sea\n");
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.txt'), "A walk in the forest\n");
+
+// `path()` is the full path of the entry, so `Core\IO::readText` can open it.
+// This prints the text of the two ".txt" files.
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    if ($entry->isFile() && Core\Str::endsWith($entry->name(), '.txt')) {
+        echo $entry->name(), ': ', Core\IO::readText($entry->path());
+    }
+}

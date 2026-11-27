@@ -1,0 +1,46 @@
+--TEST--
+`Core\IO\Entry::relativePath` is every part below the start folder, joined with `Core\Path::SEPARATOR` and never starting with one, and `Core\IO\Entry::name` is its last part: an entry directly in the start folder has the two equal, a name with dots, spaces or non-ASCII letters comes back byte for byte, and walking a sub-folder makes the paths relative to it — `rule:core-classes/io-walk-reads-while-the-loop-runs`
+--FILE--
+<?nvs
+// covers: Core\IO\Entry::relativePath
+// covers: Core\IO\Entry::name
+string $photos = Core\Path::join(Core\Path::thisDirectory(), "photos");
+string $sep = Core\Path::SEPARATOR;
+
+// Each line is the relative path with `/`, the name, and whether the name is the last part.
+// An entry in the start folder has no separator, so its relative path is its name.
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    string $relative = $entry->relativePath();
+    array<string> $parts = Core\Str::split($relative, $sep);
+    string $last = $parts[Core\Arr::count($parts) - 1];
+    echo Core\Str::replace($relative, $sep, "/"), " | ", $entry->name(), " | ",
+         $last == $entry->name() ? "last part" : "not the last part",
+         Core\Str::startsWith($relative, $sep) ? ", starts with a separator" : "", "\n";
+}
+
+// Walking a sub-folder makes it the start. Its entries are relative to it, so the
+// folder's own name is not in them.
+foreach (Core\IO::walk(Core\Path::join($photos, "2024 summer")) as Core\IO\Entry $entry) {
+    echo "below 2024 summer: ", Core\Str::replace($entry->relativePath(), $sep, "/"), "\n";
+}
+--FILE photos/2024 summer/beach.jpg--
+beach
+--FILE photos/2024 summer/trip/café.jpg--
+cafe
+--FILE photos/..notes.txt--
+notes
+--FILE photos/a.b.c--
+abc
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+--EXPECT--
+..notes.txt | ..notes.txt | last part
+2024 summer | 2024 summer | last part
+2024 summer/beach.jpg | beach.jpg | last part
+2024 summer/trip | trip | last part
+2024 summer/trip/café.jpg | café.jpg | last part
+a.b.c | a.b.c | last part
+below 2024 summer: beach.jpg
+below 2024 summer: trip
+below 2024 summer: trip/café.jpg

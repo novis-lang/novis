@@ -1,0 +1,27 @@
+<?nvs
+// Shows how a program copies a folder tree into a backup folder and keeps its sub-folders.
+
+string $root = Core\IO::createTemporaryDirectory();
+string $photos = Core\Path::join($root, 'photos');
+string $backup = Core\Path::join($root, 'backup');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::makeDirectory($backup);
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+
+// A folder comes before the files in it, so each folder is made before its files are copied.
+// The relative path is the same in both trees.
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    string $target = Core\Path::join($backup, $entry->relativePath());
+    if ($entry->isDirectory()) {
+        Core\IO::makeDirectory($target);
+    } else {
+        Core\IO::copy($entry->path(), $target);
+    }
+}
+
+// This prints the four entries of the backup folder.
+foreach (Core\IO::walk($backup) as Core\IO\Entry $entry) {
+    echo 'backup/', Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+}

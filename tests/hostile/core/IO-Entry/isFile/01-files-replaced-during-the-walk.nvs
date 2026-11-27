@@ -1,0 +1,43 @@
+<?nvs
+// Attack: a program replaces each file with a folder while the walk runs.
+// `isFile()` must keep the kind the walk read, and the walk must not crash or go into the new folders.
+// hostile: timeout-ms 60000
+
+string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-is-file');
+Core\IO::makeDirectory($dir);
+
+// 1. Five hundred files. Each one becomes a folder with a file in it, after the walk listed it.
+// The entry must still say file, and the walk must not find the files in the new folders.
+uint $i = 0;
+while ($i < 500) {
+    Core\IO::write(Core\Path::join($dir, 'file-' . $i), 'x');
+    $i = $i + 1;
+}
+uint $files = 0;
+uint $other = 0;
+foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+    if ($entry->isFile() && !$entry->isDirectory() && !$entry->isLink()) {
+        $files = $files + 1;
+        Core\IO::remove($entry->path());
+        Core\IO::makeDirectory($entry->path());
+        Core\IO::write(Core\Path::join($entry->path(), 'inside'), 'x');
+    } else {
+        $other = $other + 1;
+    }
+}
+if ($files != 500 || $other != 0) {
+    throw new LogicError('isFile returned the wrong kind');
+}
+echo 'step 1: done', "\n";
+
+// 2. Each entry is now a folder. Reading it as a file must throw an `IOError`, which is caught.
+foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+    if ($entry->isFile()) {
+        continue;
+    }
+    try {
+        Core\IO::readText($entry->path());
+    } catch (IOError $isAFolder) {
+    }
+}
+echo 'step 2: done', "\n";

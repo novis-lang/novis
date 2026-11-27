@@ -1,0 +1,44 @@
+<?nvs
+// Attack: a program replaces a folder with a file before the walk goes into it.
+// `isDirectory()` must keep the kind the walk read, and the walk must throw an `IOError` and not crash.
+// hostile: timeout-ms 60000
+
+string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-is-directory');
+
+// 1. Two hundred empty folders. Each one is a folder, and no entry is two kinds at once.
+uint $i = 0;
+while ($i < 200) {
+    Core\IO::makeDirectory(Core\Path::join($dir, 'folder-' . $i));
+    $i = $i + 1;
+}
+uint $folders = 0;
+foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+    if (!$entry->isDirectory() || $entry->isFile() || $entry->isLink()) {
+        throw new LogicError('isDirectory returned the wrong kind');
+    }
+    $folders = $folders + 1;
+}
+if ($folders != 200) {
+    throw new LogicError('a folder is missing');
+}
+echo 'step 1: done', "\n";
+
+// 2. A folder becomes a file as soon as the walk gives it, 100 times. The entry must still say folder.
+// The walk then tries to read it as a folder and throws an `IOError`, which is caught.
+uint $round = 0;
+while ($round < 100) {
+    string $tree = Core\Path::join($dir, 'round-' . $round);
+    Core\IO::makeDirectory(Core\Path::join($tree, 'album'));
+    try {
+        foreach (Core\IO::walk($tree) as Core\IO\Entry $entry) {
+            if (!$entry->isDirectory()) {
+                throw new LogicError('the entry lost its kind');
+            }
+            Core\IO::removeDirectory($entry->path());
+            Core\IO::write($entry->path(), 'now a file');
+        }
+    } catch (IOError $notAFolder) {
+    }
+    $round = $round + 1;
+}
+echo 'step 2: done', "\n";

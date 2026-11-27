@@ -1,0 +1,29 @@
+<?nvs
+// Shows how a program finds a file with a known name somewhere in a folder tree.
+
+class Photos
+{
+    // Returns the relative path of the first file named `$name`, or `null` if there is none.
+    public static function find(string $root, string $name): ?string
+    {
+        foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
+            if ($entry->isFile() && $entry->name() == $name) {
+                // `return` stops the walk. The folders after this one are not read.
+                return Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
+            }
+        }
+        return null;
+    }
+}
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+
+// This prints "found: 2025/forest.jpg".
+echo 'found: ', Photos::find($photos, 'forest.jpg') ?? 'nothing', "\n";
+
+// No file has this name, so the result is `null`. This prints "found: nothing".
+echo 'found: ', Photos::find($photos, 'mountain.jpg') ?? 'nothing', "\n";

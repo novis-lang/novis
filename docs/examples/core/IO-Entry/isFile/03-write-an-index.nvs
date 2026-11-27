@@ -1,0 +1,23 @@
+<?nvs
+// Shows how a program writes an index file with one line for each photo in a folder tree.
+
+string $root = Core\IO::createTemporaryDirectory();
+string $photos = Core\Path::join($root, 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), '0123456789');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), '01234');
+
+// Each line has the relative path and the size in bytes. The folders are left out.
+string $index = '';
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    if ($entry->isFile()) {
+        string $relative = Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/');
+        $index = $index . $relative . ' ' . Core\IO::size($entry->path()) . "\n";
+    }
+}
+string $indexFile = Core\Path::join($root, 'index.txt');
+Core\IO::write($indexFile, $index);
+
+// This prints "2024/beach.jpg 10" and "2025/forest.jpg 5".
+echo Core\IO::readText($indexFile);

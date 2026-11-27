@@ -1,0 +1,49 @@
+<?nvs
+// Attack: a program walks a folder with thousands of entries and names that look like paths.
+// Each name must be the last part of its relative path, with no separator in it.
+// hostile: timeout-ms 60000
+
+string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-name');
+Core\IO::makeDirectory($dir);
+string $sep = Core\Path::SEPARATOR;
+
+// 1. Names with dots, spaces, accents and an emoji, one level down.
+string $odd = Core\Path::join($dir, 'odd');
+Core\IO::makeDirectory($odd);
+array<string> $names = ['...', '.hidden', ' leading space', 'a.b.c.d', 'ünïcödé', '🙂', 'NUL.txt'];
+foreach ($names as string $name) {
+    try {
+        Core\IO::write(Core\Path::join($odd, $name), 'x');
+    } catch (RuntimeError $notAllowed) {
+        // A name that ends in a dot is not allowed. It throws, and it is left out of the attack.
+    } catch (IOError $notAllowedHere) {
+        // Some systems do not allow a name. That name is left out of the attack.
+    }
+}
+foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+    array<string> $parts = Core\Str::split($entry->relativePath(), $sep);
+    if ($parts[Core\Arr::count($parts) - 1] != $entry->name() || Core\Str::contains($entry->name(), $sep)) {
+        throw new LogicError('name() is not the last part of the path');
+    }
+}
+echo 'step 1: done', "\n";
+
+// 2. Three thousand files in one folder. Every name must be one the program wrote.
+string $many = Core\Path::join($dir, 'many');
+Core\IO::makeDirectory($many);
+uint $i = 0;
+while ($i < 3000) {
+    Core\IO::write(Core\Path::join($many, 'photo-' . $i . '.jpg'), 'x');
+    $i = $i + 1;
+}
+uint $found = 0;
+foreach (Core\IO::walk($many) as Core\IO\Entry $entry) {
+    if (!Core\Str::startsWith($entry->name(), 'photo-') || $entry->name() != $entry->relativePath()) {
+        throw new LogicError('a name in the folder is wrong');
+    }
+    $found = $found + 1;
+}
+if ($found != 3000) {
+    throw new LogicError('a file is missing');
+}
+echo 'step 2: done', "\n";

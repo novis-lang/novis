@@ -1,0 +1,16 @@
+<?nvs
+// Shows the path of each entry relative to the folder that `Core\IO::walk` started at.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::makeDirectory(Core\Path::join($photos, '2025'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2024', 'city.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, '2025', 'forest.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
+
+// Windows writes `\` between folder names. `Core\Str::replace` changes it to `/`,
+// so the output is the same on every system. This prints six paths.
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, '/'), "\n";
+}

@@ -1,0 +1,53 @@
+--TEST--
+`Core\IO\Entry::path` is the start folder as the program wrote it, joined to `relativePath()` by `Core\Path::join`'s rules, and it opens the very entry the listing read: a `..` in the start folder stays in every path, a trailing separator is not doubled, and `path()` reads the same bytes the fixture wrote — `rule:core-classes/io-walk-reads-while-the-loop-runs`
+--FILE--
+<?nvs
+// covers: Core\IO\Entry::path
+// Each path must be the start folder joined to the relative path,
+// and reading it must give the text of the fixture.
+string $photos = Core\Path::join(Core\Path::thisDirectory(), "photos");
+
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    string $joined = Core\Path::join($photos, $entry->relativePath());
+    string $kind = $entry->isFile() ? Core\IO::readText($entry->path()) : "(folder)\n";
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, "/"), ": ",
+         $entry->path() == $joined ? "joined" : "differs", ", ", $kind;
+}
+
+// A `..` in the start folder is kept, as the program wrote it. The path still
+// opens the file, because the join does not resolve anything.
+string $around = Core\Path::join($photos, "2024", "..");
+foreach (Core\IO::walk($around) as Core\IO\Entry $entry) {
+    if ($entry->name() == "notes.txt") {
+        echo "with ..: ", Core\Str::startsWith($entry->path(), $around) ? "kept" : "resolved",
+             ", ", Core\IO::readText($entry->path());
+    }
+}
+
+// A start folder that ends with the separator gives the same paths as one that
+// does not. The join writes one separator between the parts, never two.
+int $same = 0;
+int $total = 0;
+foreach (Core\IO::walk($photos . Core\Path::SEPARATOR) as Core\IO\Entry $entry) {
+    $total = $total + 1;
+    if ($entry->path() == Core\Path::join($photos, $entry->relativePath())) {
+        $same = $same + 1;
+    }
+}
+echo "trailing separator: ", $same as string, " of ", $total as string, " joined once\n";
+--FILE photos/2024/beach.jpg--
+beach
+--FILE photos/2024/city.jpg--
+city
+--FILE photos/notes.txt--
+notes
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+--EXPECT--
+2024: joined, (folder)
+2024/beach.jpg: joined, beach
+2024/city.jpg: joined, city
+notes.txt: joined, notes
+with ..: kept, notes
+trailing separator: 4 of 4 joined once

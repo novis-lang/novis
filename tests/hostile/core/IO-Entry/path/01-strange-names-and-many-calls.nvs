@@ -1,0 +1,59 @@
+<?nvs
+// Attack: a program walks files with strange names and calls `path()` many times on each entry.
+// Every path must open the same file the walk found, and memory must stay bounded.
+// hostile: timeout-ms 60000
+
+string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack-entry-path');
+Core\IO::makeDirectory($dir);
+
+// 1. Names with spaces, dots, accents, an emoji and a very long name.
+// Reading each path must give back the text that was written under that name.
+array<string> $names = [
+    'two  spaces.txt',
+    '..starts-with-dots',
+    'ends-with-dot.',
+    'café.txt',
+    '📷.txt',
+    Core\Str::repeat('a', 200),
+];
+foreach ($names as string $name) {
+    try {
+        Core\IO::write(Core\Path::join($dir, $name), $name);
+    } catch (RuntimeError $notAllowed) {
+        // A name that ends in a dot is not allowed. It throws, and it is left out of the attack.
+    } catch (IOError $notAllowedHere) {
+        // Some systems do not allow a name. That name is left out of the attack.
+    }
+}
+foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+    if (Core\IO::readText($entry->path()) != $entry->name()) {
+        throw new LogicError('path() opened a different file');
+    }
+}
+echo 'step 1: done', "\n";
+
+// 2. `path()` builds a new string on each call. 100000 calls on one entry must not
+// keep the old strings.
+foreach (Core\IO::walk($dir) as Core\IO\Entry $entry) {
+    uint $i = 0;
+    uint $length = 0;
+    while ($i < 100000) {
+        $length = $length + Core\Str::length($entry->path());
+        $i = $i + 1;
+    }
+    if ($length == 0) {
+        throw new LogicError('path() returned nothing');
+    }
+    break;
+}
+echo 'step 2: done', "\n";
+
+// 3. A start folder with `..` parts and a trailing separator. Every path must still
+// open its file.
+string $start = Core\Path::join($dir, '..', 'attack-entry-path') . Core\Path::SEPARATOR;
+foreach (Core\IO::walk($start) as Core\IO\Entry $entry) {
+    if (Core\IO::readText($entry->path()) != $entry->name()) {
+        throw new LogicError('path() with a .. start opened a different file');
+    }
+}
+echo 'step 3: done', "\n";

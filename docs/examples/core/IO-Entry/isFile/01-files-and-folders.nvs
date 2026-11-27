@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to tell the files from the folders that `Core\IO::walk` finds.
+
+string $photos = Core\Path::join(Core\IO::createTemporaryDirectory(), 'photos');
+Core\IO::makeDirectory(Core\Path::join($photos, '2024'));
+Core\IO::write(Core\Path::join($photos, '2024', 'beach.jpg'), 'jpg');
+Core\IO::write(Core\Path::join($photos, 'notes.txt'), 'notes');
+
+// "2024" is a folder, so `isFile()` returns `false` for it.
+// This prints "2024: folder", "beach.jpg: file" and "notes.txt: file".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    echo $entry->name(), ': ', $entry->isFile() ? 'file' : 'folder', "\n";
+}
