@@ -361,20 +361,20 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
 `list/`, `lines/` and theirs. Each brief names AGENTS.md § *Text an end user reads* and
 § *Feature proofs* above. Neither builds.
 
-- [ ] `docs/rules/core-classes/` four new fragments and their rows in `docs/rules/core-classes.json`,
+- [x] `docs/rules/core-classes/` four new fragments and their rows in `docs/rules/core-classes.json`,
   per § *Rules*, then `bun nv rules`.
-- [ ] `docs/examples/core/IO/walk/about.md`, `list/about.md` and `lines/about.md` are rewritten for
+- [x] `docs/examples/core/IO/walk/about.md`, `list/about.md` and `lines/about.md` are rewritten for
   the new behaviour, including how a server lists dot names. `docs/reference/core/IO.md`,
   `IO-Walk.md`, `IO-Lines.md` and `Path.md` are updated, and `docs/reference/core/IO-Entry.md` is
   new, shaped like `IO-Walk.md`.
-- [ ] The other examples that call `list` or `lines` are rerun, and each whose output changed with
+- [x] The other examples that call `list` or `lines` are rerun, and each whose output changed with
   the order is regenerated: `docs/examples/core/IO-Metadata/isDirectory/03-print-a-folder-tree.nvs`,
   `IO-Metadata/isFile/03-copy-only-the-files.nvs`, `IO-Metadata/modifiedAt/03-find-the-newest-backup.nvs`,
   `IO/copy/03-a-dated-backup-of-each-report.nvs`, `IO/isDirectory/03-count-the-files-in-every-folder.nvs`,
   `IO/isFile/03-read-only-the-files-in-a-folder.nvs`, `IO/metadata/03-list-a-folder-with-sizes.nvs`,
   `IO/remove/03-clean-up-unfinished-downloads.nvs` and `IO/removeDirectory/03-delete-a-folder-and-everything-in-it.nvs`.
   An example that sorted only to fix the order drops that sort.
-- [ ] The feature proofs `bun nv proofs --owed --goal file-scan` names: about.md, three examples,
+- [x] The feature proofs `bun nv proofs --owed --goal file-scan` names: about.md, three examples,
   the bench, the attack, the Novis and Rust tests and the help text for each.
 - [ ] `website/src/data/changes.json:1`: the five entries of § *Website*, then `bun nv site --check stale`,
   `changes` and `review` green.
@@ -389,48 +389,41 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
 
 ### State
 
-Stages 1 to 4 are done. The checks `listing`, `matches`, `walk` and `skip-and-lines` are green:
-`cargo test --test file_scan` runs 31 tests green on Windows and in WSL. `names --check`,
-`rules --check` and `cargo clippy --all-targets -- -D warnings` are green. Stage 5 has not started.
-
-`lines` reads while the loop runs. `io.rs` `LineReader` holds the open file, a buffer of
-`LINES_CHUNK` (64 KiB), the start of the next line and the file offset. `LineReader::split` takes
-the first piece of `crate::str::line_pieces` and holds a piece that ends the buffer, or a `\r` at
-its end, until the next `fill`. `fill` asks `ctx.intake_limit()` and `budget::affords` before it
-grows the buffer. The reader is borrowed from the request while it reads, so it gives a
-`LinesStop` and `lines_step` builds the fault. `lines_advance` and `free_lines` copy the walk's.
-`lines_reader_key` is a `#[doc(hidden)] pub fn` so `file_scan.rs` can check the file is closed
-with `ctx.open_reader_mut(key)`. A test frees a value with `ctx.enter(|| release(v))`, so the
-`free` hook finds the context.
-
-`Core\IO\Lines` is now a host handle, so `Core\Serialize::encode` throws for it.
-`serialize-refuses-an-object-holding-a-host-handle.nvst` now shows that, and an `Entry` crossing.
-The two `lines` cases are renamed to `io-lines-reads-while-the-loop-runs-and-a-second-loop-goes-on`
-and `io-lines-asks-the-door-at-the-call-before-it-reads-a-line`. The `lines` attack loops in its
-steps 4 and 5. `bun nv proofs --run --id 'Core\IO::lines' --nvs target/debug/nvs.exe` runs the
-three examples, the attack and the bench green.
+Stages 1 to 4 are done. Stage 5 used one session, and four of its six items are ticked:
+- The four rule fragments say what § *Rules* says.
+- The reference intros are updated: `docs/reference/core/IO-Entry.md` is new, and `IO-Lines.md`,
+  `IO-Walk.md` (`skip`), `IO.md` and `Path.md` (`matches`) are changed. `bun nv reference --only
+  core/IO` and `--only core/Path` are green.
+- Every proof is written:
+  - `docs/examples/core/Path/matches/`, `docs/examples/core/IO-Entry/<member>/` and the rewritten
+    `IO/walk`, `list` and `lines` about.md files, each with its examples.
+  - The attacks under `tests/hostile/core/Path/matches/`, `IO-Entry/*/`, `IO/walk/02-…` and
+    `IO/lines/02-…`.
+  - The benches `benches/members/core/Path/matches*.nvs` and `IO-Entry/*.nvs`.
+  - Three new cases `tests/conformance/core/io-entry-*.nvst`.
+- `bun nv proofs --run` is green for each group. `IO/walk/02-skip-folders.nvs` is new.
+- The `Core\IO::list` card in `io.rs` `LIST_DOC` no longer names the operating system's order.
+- Perf is recorded for every member of `Core\IO`, `Core\IO\Entry`, `Core\IO\File`,
+  `Core\IO\Metadata` and `Core\Path`. `data/perf/bench-budget.json` has the seven new benches.
+- On the website, `changes.json` has the five entries. `site --check changes`, `stale` and
+  `questions` are green, and `core.json` and `llms-full.txt` are rendered again.
+- `tests/hostile/core/IO-Entry` has its grant in a root `nvs.toml` block. `isLink/` also has its
+  own `nvs.toml`, because the attack starts `ln` or `cmd.exe`.
 
 ### Next
 
-Stage 5, in one or two sessions, per its `**Split:**` line. Three of the four rule fragments are
-in (`io-a-listing-shows-what-the-program-may-read`, `io-walk-reads-while-the-loop-runs`,
-`io-lines-reads-while-the-loop-runs`), and `path-matches-is-one-pattern-syntax` too, so its first
-item only needs a check that all four say what § *Rules* says. Then:
-- The about.md files of `walk`, `list` and `lines`, and the generated reference: `Core\Path`
-  does not list `matches` yet, and `LINES_CARD` and `LINES_DOC` changed, so `IO-Lines.md` and
-  `IO.md` are stale.
-- The two writing subagents for the examples, attacks and benches. `lines/about.md` must say a
-  second loop goes on where the first stopped and that a bad line throws inside the loop.
-- `bun nv proofs --owed --goal file-scan --limit 0`: it names `Core\Path::matches`, the `Entry`
-  members, and `perf` for about 60 `Core\IO` and `Core\Path` features, because `io.rs` and
-  `path.rs` changed. `Core\Str` is not on it.
+1. Finish stage 5 with the newcomer review: `prose.md` § *A newcomer reads it*, then
+   `bun nv site --check review` green. `bun nv proofs --owed --goal file-scan` now names only
+   `reviewed`, for the about.md files of `Core\Path::matches`, `Core\IO::list`, `walk` and `lines`
+   and the six `Core\IO\Entry` members. Run `bun nv site --review` to get the keys. Then set stage 5
+   to `done`.
+2. Stage 6 is a close and not a full gate. Run the build and clippy, `cargo test --test file_scan`,
+   the three `io-entry-*.nvst` cases by name, and `bun nv close --goal file-scan`.
 
-Expect red until stage 5: `docs/examples/core/IO/walk/about.md` still says each entry is a
-`string` and that the order is the operating system's, and `lines/about.md` still says the call
-reads the whole file. The generated reference for `Core\Path` (`docs/reference/core/Path.md`,
-`website/src/data/core.json`, `website/public/llms-full.txt`) does not list `matches` yet. A cost
-guard or a bench count over `list`, `walk` or `lines` may go red at the full gate: the sort is one
-comparison per pair of names, and `lines` now reads in 64 KiB steps.
+Tests that may go red:
+- A cost guard or a bench count over `list`, `walk` or `lines`: the sort is one comparison per pair
+  of names, and `lines` reads in 64 KiB steps.
+- The perf growth of `Core\IO\Entry::isLink` and `relativePath` was recorded as `unclear`.
 
 ### Backlog
 
@@ -441,4 +434,14 @@ comparison per pair of names, and `lines` now reads in 64 KiB steps.
   aarch64 stack bound by `544711a8fb`. The sweep named this run again after stages 2 and 3, and
   `gh run view 45992349212 --json headSha` still gives `8520fecd83`, so nothing new failed. If
   the next nightly times out the same slices, look for a
-  `HANG:` report and the slowest tests in those slices.
+  `HANG:` report and the slowest tests in those slices. The sweep named the same run again before
+  stage 5, and the run's commit was still `8520fecd83`.
+- **The attack where a server lists `.env` and `.git` under the default grant is not written.**
+  The root `nvs.toml` gives `tests/hostile/core/IO` the grant `fs.read = true`. No written key
+  restores the default grant, because `read = []` denies the whole folder. The Rust test
+  `a_server_listing_leaves_out_dot_names_and_nvs_toml_under_the_default_grant` proves the
+  behaviour. An attack needs a way to unset an inherited key, or a case that runs outside
+  `tests/hostile`.
+- `bun nv scaling --budget` with the debug binary names 55 benches over budget outside this goal,
+  for example `novis/Spreadsheet-*`. Its `--write` rewrote 287 rows that are not this goal's, so
+  that write was reverted, and only this goal's seven rows were added by hand.
