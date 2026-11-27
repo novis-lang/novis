@@ -148,6 +148,13 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
   `crates/nvs-cli/tests/client_relax.rs`. `file-transfer`, next on the chain, builds its FTPS client on
   `over_policy` and gives its block the same keys.
 
+- **The blocks and `[capabilities.tls]` get no `changes.json` entry of their own.** `site --check
+  changes` refuses an entry for a feature whose behaviour hash has not moved, and the config ids did
+  not move. The `Core\Db::open` and `Core\Ldap::open` entries name every block and its keys instead.
+- **Each `open`'s TLS options are explained in a `details.md`.** The `about.md` bound is 200 words,
+  and `Core\Db::open`'s reached 304 with them. `docs/examples/core/{Db,Ldap}/open/details.md` say
+  what each option skips, which `[capabilities.tls]` key it needs, and the password warning.
+
 ## Stages
 
 ### 1. the rules say every outbound TLS client takes the same relaxations
@@ -232,11 +239,11 @@ The user's call: **one relaxation set for every outbound TLS client**, gated by 
 **Split:** an `Explore` subagent first lists every website page, `about.md`, example and help text that
 names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to one writing subagent.
 
-- [ ] Every page that subagent lists is rewritten, reread and stamped (`bun nv site --stamp`).
+- [x] Every page that subagent lists is rewritten, reread and stamped (`bun nv site --stamp`).
   `website/src/content/docs/syntax/values/enums.mdx:3` drops `Core\Db::Tls` from `covers`.
-- [ ] `Core\Db::open` and `Core\Ldap::open`'s `about.md` and help cards gain the options, with the
+- [x] `Core\Db::open` and `Core\Ldap::open`'s `about.md` and help cards gain the options, with the
   password warning from the standing decisions.
-- [ ] `website/src/data/changes.json:1`: `removed` `Core\Db::Tls`, `changed` `Core\Db::open`, `changed`
+- [x] `website/src/data/changes.json:1`: `removed` `Core\Db::Tls`, `changed` `Core\Db::open`, `changed`
   `Core\Ldap::open`, and `changed` for each block and for `[capabilities.tls]`.
 - [ ] `bun nv proofs --owed --goal tls-relax-every-client` names nothing.
 
@@ -250,44 +257,40 @@ names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to 
 
 ### State
 
-Stages 1 to 4 are done, and the `clients` check is green (`cargo test --test client_relax`, 12
-tests). `client_relax.rs` has `Opening::Tls` and a `CLIENTS` table (`[ldap.corp]`, `[mail.shop]`,
-`[imap.inbox]`, `[cache.shared]`), each relaxation run over all four, a verifying client refusing a
-self-signed peer, an ungranted block failing the boot with `E0601`, and
-`ldap_open_tls_options_reach_their_peers`. Every LDAP, SMTP, IMAP and Redis handshake goes through a block's
-`CallPolicy`, built by `nvs_db::sql::block_policy` (`crates/nvs-db/src/sql.rs`). The wiring for each:
-`ldap/mod.rs`'s `block_policy` and `open` (options at `registry.rs`'s `TLS_CA_ARG`), the `Redial`'s
-`policy`, `mail/mod.rs`'s `relay_trust` and `lease_for`, `imap/mod.rs`'s `mailbox_trust`, and
-`cache.rs`'s `shared_trust`, `Dial::trust` and `Lease::open(&CacheShared)`. The `tls_fix` hint test
-passes (`cargo test --lib tls_fix`). `Core\Ldap::open`'s card has the five keys and the
-`LogicError`. The `config`, `db`, `tds` and `db-open` acceptance checks are green. Every database target has `tls: CallPolicy`, filled by
-`nvs_db::sql::tls_policy_for` (`crates/nvs-db/src/sql.rs:292`). `Core\Db::open` judges its five
-options through `crate::http::judge_trust_at` (`crates/nvs-stdlib/src/http.rs:2955`) with a
-`Relaxing` (`:1600`), and `settings_key` hashes the policy, so memo and pool split on it.
+Stages 1 to 4 are done, and stage 5 has one item left: the perf records and four help reviews. The
+`clients`, `config`, `db`, `tds` and `db-open` acceptance checks were green at stage 4. This
+session changed no runtime code, only the text of two cards and one `default.toml` comment.
 
-`Core\Db::Tls` and `docs/examples/types/Db-Tls/` are gone. The website data (`core.json`,
-`reference.json`, `questions.json`, `syntax/values/enums.mdx`) and `data/proofs/*.json` still name
-it; that is stage 5's. Sweep run `45992349212` is fixed at HEAD and needs no work.
+What landed: the rule's pool sentence says IMAP pools no session. The `Core\Db::open` and
+`Core\Ldap::open` cards warn what `tlsVerify: false` costs. New `docs/examples/core/{Db,Ldap}/open/details.md`
+say what each option skips and which `[capabilities.tls]` key it needs. `docs/reference/tools/20-config.md`
+has a table of the block TLS keys and a `tls.*` row in the capability table. The mail, cache,
+`tls.client` and capabilities texts name the keys. `enums.mdx` drops `Core\Db::Tls`, and
+`changes.json` has the three entries. `data/rules/core-classes/db-safe-connection-defaults.json`'s
+`guardedBy` names the renamed case, so `bun nv rules --check` is green. `site --check stale`,
+`questions`, `changes` and `snippets` are green. The newcomer review is done for eight texts, and
+their findings are fixed and stamped.
 
 ### Next
 
-Stage 5, as its `**Split:**` line says.
+Stage 5's last item, then stage 6.
 
-- [ ] `website/src/data/core.json:1`: an `Explore` subagent lists every website page, `about.md`, example, help card and
-  `website/src/data/*.json` / `data/proofs/*.json` entry that names `Core\Db::Tls`, `tls_ca_file` or
-  `capabilities.tls` (`file:line`, one line each). Known: `core.json`, `reference.json`,
-  `questions.json`, `website/src/content/docs/syntax/values/enums.mdx:3`, and
-  `website/src/data/changes.json:1`.
-- [ ] `docs/rules/security/tls-trust-is-relaxed-only-under-a-host-grant.md:40`: drop "IMAP" from
-  the pools; say IMAP pools no session, so it has no key to split.
-- [ ] `docs/examples/core/Db/open/about.md:1` and `docs/examples/core/Ldap/open/about.md:1`, and
-  both cards, gain the options and the
-  password warning (standing decision *The docs say what `tls_verify = false` costs*).
-- [ ] `website/src/data/changes.json:1` entries, then one writing subagent for the pages, then
-  `bun nv site --stamp` and `bun nv proofs --owed --goal tls-relax-every-client`.
+- [ ] `website/src/data/changes.json:1`: run `bun nv site --review`, which lists five texts with
+  no review: `help:Core\Db::open`, `help:Core\Ldap::open`, `help:tools:config/capabilities`,
+  `help:tools:config/the-blocks-the-binary-accepts` and `website/src/content/docs/syntax/values/enums.mdx`.
+  The last review's findings on the four help cards came from text this goal did not write. Examples:
+  the Db card's "Use it when a `[db.<name>]` block does not work", the capabilities card's "needs a
+  line", and the blocks table's long `[mail.<name>]` and `[db] pool` cells. Fix them, then
+  `bun nv site --review --stamp <key>`.
+- [ ] `crates/nvs-stdlib/src/db/registry.rs:2104`: measure last. `bun nv proofs --owed --goal
+  tls-relax-every-client --limit 0` names 175 stale `perf` records and nothing else but the reviews.
+  Do every text edit first. Then run `bun nv relink --build` and record the list in one run, as the
+  playbook's perf bullet says: `--record-perf --nvs target/release/nvs.exe --only`.
+- [ ] `docs/goals/tls-relax-every-client.md:1`: stage 6, `bun nv close --goal tls-relax-every-client`.
 
-Expect red until stage 5: the proofs gate and the site checks, for the deleted `Core\Db::Tls` and the
-new `Core\Ldap::open` options, and `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s
-"IMAP pool" sentence, which stage 5 corrects (IMAP pools nothing).
+Expect red until then: the `proofs` acceptance check (perf, reviewed), and `site --check review`.
+`data/proofs/review-baseline.json` still has four `Db-Tls` keys and `data/proofs/released.json`
+names `Core\Db::Tls`. The second is the release snapshot and stays. Delete the first four only if
+`close` names them.
 
 ### Backlog
