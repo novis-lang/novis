@@ -114,16 +114,19 @@ fn a_server_whose_check_panicked_fails_the_reload() {
 
 /// A pipe served by a process other than the one its file names is not reached: exit `1`, and
 /// the file stays where it is.
+///
+/// Nothing accepts here. The bound endpoint's first instance is open, so the command opens it,
+/// reads the server's pid and closes it. A thread in `accept` that reached `ConnectNamedPipe`
+/// after that close would see `ERROR_NO_DATA` and wait for a next client forever.
 // covers: tools:server/nvs-reload
 #[cfg(windows)]
 #[test]
 fn a_pipe_another_process_serves_fails_the_reload_and_keeps_its_file() {
     let (data, run) = data_folder();
-    let (path, thread) = serve(&run, std::process::id() + 1, |mut connection| {
-        read_request(&mut connection);
-    });
+    let path = run.join(endpoint::name(std::process::id() + 1, 1));
+    let bound = Endpoint::bind(&path).expect("the test's endpoint binds");
     let ran = nvs_reload(data.path());
-    thread.join().expect("the endpoint's thread ends");
+    drop(bound);
     assert_eq!(ran.code, Some(1), "`nvs reload` printed {}", ran.out);
     assert!(
         ran.out.contains("could not be reached") && ran.out.contains("is served by process"),
