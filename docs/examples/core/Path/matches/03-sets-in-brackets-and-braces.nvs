@@ -1,0 +1,36 @@
+<?nvs
+// Shows how to match one of several characters with brackets, and one of several words with braces.
+
+array<string> $files = [
+    'report-1.csv',
+    'report-7.csv',
+    'report-x.csv',
+    'report-7.pdf',
+    'report-7.PDF',
+];
+
+// `[0-9]` matches one digit. `{csv,pdf,PDF}` matches one of the three words.
+// This prints `report-1.csv`, `report-7.csv`, `report-7.pdf` and `report-7.PDF`.
+foreach ($files as string $file) {
+    if (Core\Path::matches('report-[0-9].{csv,pdf,PDF}', $file)) {
+        echo $file, "\n";
+    }
+}
+
+// `[!0-9]` matches one character that is not a digit. This prints `report-x.csv`.
+foreach ($files as string $file) {
+    if (Core\Path::matches('report-[!0-9].csv', $file)) {
+        echo $file, "\n";
+    }
+}
+
+// A special character in brackets matches itself. This prints `yes`.
+echo Core\Path::matches('notes[*].txt', 'notes*.txt') ? 'yes' : 'no', "\n";
+
+// A pattern that is not valid throws a `RuntimeError`. Its message names the position.
+// This prints that character 8, the `[`, has no closing `]`.
+try {
+    Core\Path::matches('report-[0-9.csv', 'report-1.csv');
+} catch (RuntimeError $error) {
+    echo $error->message, "\n";
+}

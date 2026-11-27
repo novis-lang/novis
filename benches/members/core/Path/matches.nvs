@@ -1,0 +1,30 @@
+<?nvs
+// Measures matching a short path against a file pattern, as a program does when it filters the files of a folder.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<string> $paths = [
+            'photos/2026/summer/lake.jpg',
+            'src/build/maps/app.js.map',
+            'reports/report-7.csv',
+        ];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The path matched next depends on the last result, so no round can be skipped.
+            if (Core\Path::matches('*.{jpg,csv}', $paths[($total % 3) as int])) {
+                $total = $total + 2;
+            } else {
+                $total = $total + 1;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

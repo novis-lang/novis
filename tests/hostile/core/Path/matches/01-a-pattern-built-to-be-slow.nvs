@@ -1,0 +1,52 @@
+<?nvs
+// Attack: patterns with many wildcards are matched against long names that almost match.
+// Each call should return quickly, and a pattern that is not valid should throw a `RuntimeError`.
+// hostile: timeout-ms 60000
+
+// 1. The pattern is 500 times `*a` and then `b`. The name is 20,000 times `a`, with no `b`.
+string $pattern = Core\Str::repeat('*a', 500) . 'b';
+string $name = Core\Str::repeat('a', 20000);
+echo Core\Path::matches($pattern, $name) ? 'yes' : 'no', "\n";
+
+// 2. The same name ends with `b`, so the pattern matches.
+echo Core\Path::matches($pattern, $name . 'b') ? 'yes' : 'no', "\n";
+
+// 3. Many `**` parts are matched against a path with many folders and no match at the end.
+string $deep = Core\Str::repeat('**/a/', 100) . 'b';
+string $path = Core\Str::repeat('a/', 5000) . 'c';
+echo Core\Path::matches($deep, $path) ? 'yes' : 'no', "\n";
+
+// 4. A brace set with many alternatives full of `*` is matched against a long name.
+string $braces = '{' . Core\Str::repeat('*a*,', 200) . '*b}';
+echo Core\Path::matches($braces, $name) ? 'yes' : 'no', "\n";
+
+// 5. The same slow pattern is matched 200 times, and every call returns.
+uint $hits = 0;
+int $r = 0;
+while ($r < 200) {
+    if (Core\Path::matches('*a*a*a*a*a*a*a*a*b', Core\Str::repeat('a', 2000))) {
+        $hits = $hits + 1;
+    }
+    $r = $r + 1;
+}
+echo $hits, "\n";
+
+// 6. Patterns that are not valid throw a `RuntimeError` that names the position.
+array<string> $bad = ['[', '[]', '[z-a]', 'a**b', '{a,b', '{a,{b}}', '{a/b}'];
+foreach ($bad as string $one) {
+    try {
+        Core\Path::matches($one, 'a');
+        echo 'matched: ', $one, "\n";
+    } catch (RuntimeError $error) {
+        echo $error->message, "\n";
+    }
+}
+
+// 7. A pattern that is not valid, after 1 MiB of text.
+try {
+    Core\Path::matches(Core\Str::repeat('x', 1048576) . '[', 'x');
+} catch (RuntimeError $error) {
+    echo 'RuntimeError', "\n";
+}
+
+echo 'the runtime is still standing', "\n";

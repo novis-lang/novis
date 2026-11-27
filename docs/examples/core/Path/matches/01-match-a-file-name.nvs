@@ -1,0 +1,22 @@
+<?nvs
+// Shows how to check whether a file name matches a pattern such as `*.jpg`.
+
+array<string> $files = [
+    'photos/beach.jpg',
+    'photos/2026/summer/lake.jpg',
+    'photos/notes.txt',
+    'beach.jpg.bak',
+    'photos/CAMERA.JPG',
+];
+
+// A pattern with no `/` is compared with the file name, at any depth. Case matters, so `CAMERA.JPG` does not match.
+// This prints `photos/beach.jpg` and `photos/2026/summer/lake.jpg`.
+foreach ($files as string $file) {
+    if (Core\Path::matches('*.jpg', $file)) {
+        echo $file, "\n";
+    }
+}
+
+// `?` matches exactly one character. This prints `yes`, then `no`.
+echo Core\Path::matches('lake.?pg', 'photos/lake.jpg') ? 'yes' : 'no', "\n";
+echo Core\Path::matches('lake.?pg', 'photos/lake.pg') ? 'yes' : 'no', "\n";

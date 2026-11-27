@@ -1,0 +1,26 @@
+<?nvs
+// Shows how to use `**` to match a folder and everything inside it.
+
+array<string> $files = [
+    'src/app.nvs',
+    'src/build/app.js',
+    'src/build/maps/app.js.map',
+    'build/index.html',
+    'docs/build.md',
+];
+
+// A pattern with a `/` is compared from the start. `**` matches any number of folders.
+// This prints `src/build/app.js` and `src/build/maps/app.js.map`.
+foreach ($files as string $file) {
+    if (Core\Path::matches('src/build/**', $file)) {
+        echo $file, "\n";
+    }
+}
+
+// `**` can also be between two parts. This prints `yes`.
+echo Core\Path::matches('src/**/*.map', 'src/build/maps/app.js.map') ? 'yes' : 'no', "\n";
+
+// A leading `/` compares a one-part pattern with the first part only.
+// This prints `yes`, then `no`.
+echo Core\Path::matches('/build', 'build') ? 'yes' : 'no', "\n";
+echo Core\Path::matches('/build', 'src/build') ? 'yes' : 'no', "\n";

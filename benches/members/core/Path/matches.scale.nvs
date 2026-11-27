@@ -1,0 +1,27 @@
+<?nvs
+// Measures `Core\Path::matches` with one pattern, at a growing path length.
+// The cost of one call grows with the pattern length times the path length.
+// The pattern here does not change, so the cost grows linearly with the path.
+// bench: start 256
+// bench: max 4096
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        string $path = 'photos/' . Core\Str::repeat('a/', $size) . Core\Str::repeat('a', $size);
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            // The name has no `b`, so the pattern does not match, after every position is tried.
+            if (Core\Path::matches('photos/**/*a*a*a*a*b', $path)) {
+                $total = $total + 1;
+            }
+            $total = $total + 1;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

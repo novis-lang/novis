@@ -1,0 +1,7 @@
+report-1.csv
+report-7.csv
+report-7.pdf
+report-7.PDF
+report-x.csv
+yes
+Core\Path::matches(): the pattern `report-[0-9.csv` is not valid. At character 8, `[` has no closing `]`.
