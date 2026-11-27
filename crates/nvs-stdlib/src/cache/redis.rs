@@ -207,26 +207,27 @@ impl Connection {
             return Ok(());
         }
         let budget = self.until().saturating_duration_since(Instant::now());
-        let stream = Transport::dial(&self.dial.target, budget).map_err(|err| {
-            let fix = match &self.dial.target {
-                Target::Tls { name, .. } => crate::tls_fix::advice(
-                    &err,
-                    name,
-                    crate::tls_fix::Settings::BlockWithoutCaFile {
-                        block: "cache.shared",
-                        address: "url",
-                    },
-                ),
-                _ => None,
-            };
-            match fix {
-                Some(fix) => format!(
-                    "connecting to {} failed: the TLS handshake did not complete. {fix}",
-                    self.dial.target
-                ),
-                None => format!("connecting to {} failed: {err}", self.dial.target),
-            }
-        })?;
+        let stream =
+            Transport::dial(&self.dial.target, &self.dial.trust, budget).map_err(|err| {
+                let fix = match &self.dial.target {
+                    Target::Tls { name, .. } => crate::tls_fix::advice(
+                        &err,
+                        name,
+                        crate::tls_fix::Settings::BlockWithoutCaFile {
+                            block: "cache.shared",
+                            address: "url",
+                        },
+                    ),
+                    _ => None,
+                };
+                match fix {
+                    Some(fix) => format!(
+                        "connecting to {} failed: the TLS handshake did not complete. {fix}",
+                        self.dial.target
+                    ),
+                    None => format!("connecting to {} failed: {err}", self.dial.target),
+                }
+            })?;
         self.stream = Some(stream);
         if let Err(refused) = self.handshake() {
             self.stream = None;
@@ -621,12 +622,11 @@ enum Transport {
 impl Transport {
     /// Dials `target`, bounded by `timeout` as the TCP half always was.
     ///
-    /// The TLS arm is that same connect and then a handshake, and it asks for no
-    /// relaxation: verification against the compiled-in anchors is
-    /// [`NvsTls::over_policy`]'s only behaviour, and
-    /// `rule:security/tls-trust-is-relaxed-only-under-a-host-grant` puts every
-    /// weakening behind a grant proved at a call site with a host, which a store
-    /// an operator configured is not.
+    /// The TLS arm is that same connect and then a handshake under `trust`:
+    /// `[cache.shared]`'s relaxation keys, which boot checked against their
+    /// `[capabilities.tls]` grants
+    /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`), or the
+    /// default policy, which verifies against `[tls.client] roots`.
     ///
     /// The handshake is bounded by the socket's own deadline rather than by a
     /// second clock, which is `nvs_host::tls`'s contract: one clock, on the
@@ -640,13 +640,13 @@ impl Transport {
     /// TLS store, the handshake's: `InvalidData` for a certificate no anchor
     /// vouches for or a name it does not answer to, and `TimedOut` for a peer
     /// that did not finish in time.
-    fn dial(target: &Target, timeout: Duration) -> std::io::Result<Self> {
+    fn dial(target: &Target, trust: &CallPolicy, timeout: Duration) -> std::io::Result<Self> {
         match target {
             Target::Tcp(address) => NvsTcp::connect_timeout(*address, timeout).map(Self::Tcp),
             Target::Tls { address, name } => {
                 let mut stream = NvsTcp::connect_timeout(*address, timeout)?;
                 stream.set_deadline(Some(Instant::now() + timeout));
-                NvsTls::over_policy(stream, name, &CallPolicy::default(), None)
+                NvsTls::over_policy(stream, name, trust, None)
                     .map(|session| Self::Tls(Box::new(session)))
             }
             #[cfg(unix)]
@@ -1010,6 +1010,8 @@ pub(crate) mod tests {
     use std::net::{Ipv4Addr, SocketAddr, TcpListener};
     use std::time::Duration;
 
+    use nvs_host::tls::CallPolicy;
+
     use super::{Connection, Dial, Renamed, Target};
 
     /// A listener on loopback and the address it took — the shape
@@ -1073,7 +1075,12 @@ pub(crate) mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");
@@ -1114,7 +1121,12 @@ pub(crate) mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");
@@ -1157,7 +1169,12 @@ pub(crate) mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");
@@ -1217,7 +1234,12 @@ pub(crate) mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");
@@ -1269,7 +1291,12 @@ pub(crate) mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");
@@ -1292,6 +1319,7 @@ pub(crate) mod tests {
             target: Target::Tcp(address),
             password: Some("s3cret".to_owned()),
             database: Some(3),
+            trust: CallPolicy::default(),
         }
     }
 
@@ -1422,7 +1450,12 @@ pub(crate) mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         assert_eq!(connection.get(b"k").expect("absence is an answer"), None);
@@ -1477,8 +1510,10 @@ pub(crate) mod tests {
             None,
         )
         .expect("`rediss://` is a scheme this client reads");
-        let mut connection =
-            Connection::new(Dial::configured(target, None, None), Duration::from_secs(5));
+        let mut connection = Connection::new(
+            Dial::configured(target, None, None, CallPolicy::default()),
+            Duration::from_secs(5),
+        );
 
         let refused = connection
             .ensure()
@@ -1537,7 +1572,12 @@ pub(crate) mod tests {
             });
 
             let mut connection = Connection::new(
-                Dial::configured(Target::Socket(path.clone()), None, None),
+                Dial::configured(
+                    Target::Socket(path.clone()),
+                    None,
+                    None,
+                    CallPolicy::default(),
+                ),
                 Duration::from_secs(5),
             );
             connection.ensure().expect("the fake store is listening");
@@ -1616,7 +1656,12 @@ pub(crate) mod tests {
     fn lease_case(label: &str) -> Option<(Connection, Connection, Vec<u8>)> {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, REDIS));
         let mut first = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             STORE_WAIT,
         );
         let key = format!("nvs:test:lease:{}:{label}", std::process::id()).into_bytes();
@@ -1629,7 +1674,12 @@ pub(crate) mod tests {
             return None;
         }
         let mut second = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             STORE_WAIT,
         );
         second

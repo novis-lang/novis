@@ -1058,7 +1058,12 @@ mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");
@@ -1516,7 +1521,12 @@ mod tests {
         });
 
         let mut connection = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         connection.ensure().expect("the fake store is listening");

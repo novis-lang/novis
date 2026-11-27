@@ -2116,13 +2116,8 @@ fn fleet_lease_for(config: &nvs_config::Config) -> Option<Rc<dyn nvs_server::Lea
 /// for this binary to open.
 fn fleet_lease(config: &nvs_config::Config) -> Option<FleetLease> {
     let shared = config.cache.as_ref()?.shared.as_ref()?;
-    let url = shared.url.as_deref()?;
-    match nvs_stdlib::Lease::open(
-        url,
-        shared.password.as_deref(),
-        shared.database,
-        shared.timeout.as_deref(),
-    ) {
+    shared.url.as_ref()?;
+    match nvs_stdlib::Lease::open(shared) {
         Ok(store) => Some(FleetLease {
             store: std::cell::RefCell::new(store),
             token: format!("{}:{}", std::process::id(), Zoned::now()).into_bytes(),

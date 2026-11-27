@@ -3460,7 +3460,12 @@ mod tests {
         let _serving = Serving::start(listener, store);
 
         let mut open = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             Duration::from_secs(5),
         );
         let written = record();
@@ -3500,7 +3505,12 @@ mod tests {
 
         let wrote = thread::spawn(move || {
             let mut open = Connection::new(
-                Dial::configured(Target::Tcp(address), None, None),
+                Dial::configured(
+                    Target::Tcp(address),
+                    None,
+                    None,
+                    nvs_host::tls::CallPolicy::default(),
+                ),
                 Duration::from_secs(5),
             );
             let written = record();
@@ -3513,7 +3523,12 @@ mod tests {
 
         let read = thread::spawn(move || {
             let mut open = Connection::new(
-                Dial::configured(Target::Tcp(address), None, None),
+                Dial::configured(
+                    Target::Tcp(address),
+                    None,
+                    None,
+                    nvs_host::tls::CallPolicy::default(),
+                ),
                 Duration::from_secs(5),
             );
             keys_of(load(&mut open, NO_APP, ID).expect("the store answers"))
@@ -3730,7 +3745,12 @@ mod tests {
 
         let answered = thread::spawn(move || {
             let mut open = Connection::new(
-                Dial::configured(Target::Tcp(address), None, None),
+                Dial::configured(
+                    Target::Tcp(address),
+                    None,
+                    None,
+                    nvs_host::tls::CallPolicy::default(),
+                ),
                 Duration::from_secs(5),
             );
             let written = record();
@@ -4210,7 +4230,12 @@ mod tests {
 
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, REDIS));
         let mut open = Connection::new(
-            Dial::configured(Target::Tcp(address), None, None),
+            Dial::configured(
+                Target::Tcp(address),
+                None,
+                None,
+                nvs_host::tls::CallPolicy::default(),
+            ),
             STORE_WAIT,
         );
         let app = format!("test-{}-{label}", std::process::id()).into_bytes();

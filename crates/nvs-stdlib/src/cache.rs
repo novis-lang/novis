@@ -2417,6 +2417,13 @@ pub(crate) struct Dial {
     /// every connection. Absent is the index the store opens on, which is what a
     /// deployment that configured only a URL reaches and costs no round trip.
     database: Option<u32>,
+    /// Whose certificates a `rediss://` session believes: `[cache.shared]`'s
+    /// relaxation keys, which boot checked against their `[capabilities.tls]`
+    /// grants, or the default, which verifies. Part of the comparison
+    /// [`open_shared`] makes, so a connection opened under a relaxation is
+    /// replaced rather than kept for a dial that verifies
+    /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+    trust: nvs_host::tls::CallPolicy,
 }
 
 impl Dial {
@@ -2430,13 +2437,31 @@ impl Dial {
         target: Target,
         password: Option<String>,
         database: Option<u32>,
+        trust: nvs_host::tls::CallPolicy,
     ) -> Self {
         Self {
             target,
             password,
             database,
+            trust,
         }
     }
+}
+
+/// The TLS policy `[cache.shared]`'s relaxation keys describe. The block has no
+/// `tls_ca_file`, so the policy names no bundle.
+fn shared_trust(shared: Option<&nvs_config::tree::CacheShared>) -> nvs_host::tls::CallPolicy {
+    shared
+        .map(|block| {
+            nvs_db::sql::block_policy(&nvs_db::sql::BlockTls {
+                ca_file: None,
+                pin: block.tls_pin.as_ref(),
+                verify_host: block.tls_verify_host,
+                verify: block.tls_verify,
+                min_version: block.tls_min_version.as_deref(),
+            })
+        })
+        .unwrap_or_default()
 }
 
 /// Makes this core's connection the one `dial` describes, and dials it.
@@ -2514,10 +2539,16 @@ pub(crate) fn open_configured(ctx: &Ctx, member: &str, remedy: &str) -> Result<(
 /// parses as an integer where `nvs.toml` is loaded, so a request throwing over
 /// it would be a request failing over a file the operator can no longer see.
 fn dial_of(ctx: &Ctx, target: Target) -> Dial {
+    let trust = shared_trust(
+        ctx.config()
+            .and_then(|config| config.snapshot().config.cache.as_ref())
+            .and_then(|cache| cache.shared.as_ref()),
+    );
     Dial::configured(
         target,
         credential(ctx),
         configured(ctx, DATABASE).and_then(|index| index.parse().ok()),
+        trust,
     )
 }
 
@@ -2629,11 +2660,11 @@ impl std::fmt::Debug for Lease {
 impl Lease {
     /// A lease over the store `[cache.shared] url` names, dialled now.
     ///
-    /// Every argument is that block's own key as the operator wrote it: the
-    /// bound, so a lease command waits what every other command to this store
-    /// waits, and the credential and the index, so the fleet's connection is the
-    /// same [`Dial`] a request's is. A lease that dialled the URL alone would be
-    /// the one connection in the process reaching the store as nobody, against
+    /// Every key of the block is read as the operator wrote it: the bound, so a
+    /// lease command waits what every other command to this store waits, and
+    /// the credential, the index and the TLS keys, so the fleet's connection is
+    /// the same [`Dial`] a request's is. A lease that dialled the URL alone would
+    /// be the one connection in the process reaching the store as nobody, against
     /// whichever database it opens on.
     ///
     /// Dialled here rather than at the first fire because a store that cannot be
@@ -2647,12 +2678,13 @@ impl Lease {
     /// failure for a store that is not answering. Both are the caller's to
     /// report: a boot that cannot reach the store still serves requests, and
     /// what it does instead is leave every `fleet` entry unarmed and say so.
-    pub fn open(
-        url: &str,
-        password: Option<&str>,
-        database: Option<u32>,
-        timeout: Option<&str>,
-    ) -> Result<Self, String> {
+    pub fn open(shared: &nvs_config::tree::CacheShared) -> Result<Self, String> {
+        let Some(url) = shared.url.as_deref() else {
+            return Err(format!(
+                "{LEASE_MEMBER}: no `[cache.shared] url` is set, so there is no store to hold a \
+                 lease in"
+            ));
+        };
         let target = endpoint(url, LEASE_MEMBER, None).map_err(|refused| match refused {
             Fault::Thrown(_, why) => why.into_owned(),
             // `endpoint` builds nothing else. A variant it does not construct
@@ -2661,11 +2693,18 @@ impl Lease {
         })?;
         // Blank is absent here as it is at the door: `password = ""` is an
         // operator clearing the key, and anything else is theirs byte for byte.
-        let password = password
+        let password = shared
+            .password
+            .as_deref()
             .filter(|written| !written.trim().is_empty())
             .map(str::to_owned);
-        let dial = Dial::configured(target, password, database);
-        let mut connection = redis::Connection::new(dial, bound_of(timeout));
+        let dial = Dial::configured(
+            target,
+            password,
+            shared.database,
+            shared_trust(Some(shared)),
+        );
+        let mut connection = redis::Connection::new(dial, bound_of(shared.timeout.as_deref()));
         connection.ensure()?;
         Ok(Self { connection })
     }
