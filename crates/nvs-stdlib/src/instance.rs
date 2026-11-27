@@ -216,12 +216,11 @@ const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
 /// else can reach it once the object is gone.** A walk whose key moves to
 /// another object, or a connection a later `Core\Db` call finds again, does
 /// not belong. Every class here is a [`HOST_HANDLE_CLASSES`] entry too.
-const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] =
-    &[
-        (&crate::markdown::LIVE, crate::markdown::free_live),
-        (&crate::io::WALK, crate::io::free_walk),
-        (&crate::io::LINES, crate::io::free_lines),
-    ];
+const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] = &[
+    (&crate::markdown::LIVE, crate::markdown::free_live),
+    (&crate::io::WALK, crate::io::free_walk),
+    (&crate::io::LINES, crate::io::free_lines),
+];
 
 /// What one [`SLOT_TYPES`] row says about a `Core` class's slots.
 enum Slots {

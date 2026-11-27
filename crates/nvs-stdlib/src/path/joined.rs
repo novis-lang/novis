@@ -21,7 +21,10 @@ mod tests {
     #[test]
     fn a_relative_path_is_appended_to_the_base() {
         let sep = std::path::MAIN_SEPARATOR_STR;
-        assert_eq!(join("photos", "2024/a.jpg"), format!("photos{sep}2024{sep}a.jpg"));
+        assert_eq!(
+            join("photos", "2024/a.jpg"),
+            format!("photos{sep}2024{sep}a.jpg")
+        );
         assert_eq!(join("/srv/app", "a"), format!("{sep}srv{sep}app{sep}a"));
         assert_eq!(join(".", "a"), format!(".{sep}a"));
     }

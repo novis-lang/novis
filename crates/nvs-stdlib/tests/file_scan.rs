@@ -253,7 +253,11 @@ fn matches_member(pattern: &str, path: &str) -> Result<bool, String> {
         nvs_runtime::Value::text(pattern),
         nvs_runtime::Value::text(path),
     ];
-    let answer = nvs_runtime::call(nvs_stdlib::path::nvs_core_path_matches, &mut ctx, &arguments);
+    let answer = nvs_runtime::call(
+        nvs_stdlib::path::nvs_core_path_matches,
+        &mut ctx,
+        &arguments,
+    );
     for argument in arguments {
         release(argument);
     }
@@ -280,7 +284,10 @@ fn a_pattern_without_a_separator_matches_the_name_at_any_depth() {
         !matched("*.jpg", "c.jpg/notes.txt"),
         "a folder's name is not the last part"
     );
-    assert!(matched("node_modules", "app/node_modules"), "a folder's own path");
+    assert!(
+        matched("node_modules", "app/node_modules"),
+        "a folder's own path"
+    );
     assert!(!matched("*.jpg", ""), "the empty path has no name");
     assert_eq!(
         matches_member("*.jpg", "a/b/c.jpg"),
@@ -295,7 +302,10 @@ fn a_pattern_without_a_separator_matches_the_name_at_any_depth() {
 #[test]
 fn a_pattern_with_a_separator_matches_from_the_start() {
     assert!(matched("src/*.nvs", "src/a.nvs"));
-    assert!(!matched("src/*.nvs", "lib/src/a.nvs"), "not from a later part");
+    assert!(
+        !matched("src/*.nvs", "lib/src/a.nvs"),
+        "not from a later part"
+    );
     assert!(!matched("src/*.nvs", "src/a/b.nvs"), "`*` is one part");
     assert!(matched("/build", "build"));
     assert!(
@@ -320,7 +330,10 @@ fn a_root_or_drive_never_takes_part_in_a_match() {
     ] {
         assert!(matched("build/*", path), "{path}");
     }
-    assert!(!matched("C:/*", "C:/x"), "a drive in a pattern is only text");
+    assert!(
+        !matched("C:/*", "C:/x"),
+        "a drive in a pattern is only text"
+    );
 }
 
 /// `**` as a whole part matches zero or more parts, at the start, in the middle and at the end.
@@ -348,7 +361,10 @@ fn double_star_matches_zero_or_more_folders() {
 // covers: Core\Path::matches
 #[test]
 fn star_and_question_mark_stay_inside_one_part() {
-    assert!(matched("*", ".env"), "a leading dot is an ordinary character");
+    assert!(
+        matched("*", ".env"),
+        "a leading dot is an ordinary character"
+    );
     assert!(matched(".*", ".git"));
     assert!(matched("a*b", "ab"), "the empty run");
     assert!(matched("a*b", "a-x-b"));
@@ -561,7 +577,11 @@ fn next(
 }
 
 /// The `string` an entry member returns.
-fn entry_text(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: nvs_runtime::Value) -> String {
+fn entry_text(
+    member: nvs_runtime::NvsFn,
+    ctx: &mut nvs_runtime::Ctx,
+    entry: nvs_runtime::Value,
+) -> String {
     let answer = nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
     let text = answer
         .as_text()
@@ -572,7 +592,11 @@ fn entry_text(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: nvs
 }
 
 /// The `bool` an entry member returns.
-fn entry_bool(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: nvs_runtime::Value) -> bool {
+fn entry_bool(
+    member: nvs_runtime::NvsFn,
+    ctx: &mut nvs_runtime::Ctx,
+    entry: nvs_runtime::Value,
+) -> bool {
     let answer = nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
     answer.as_bool().expect("the member returns a bool")
 }
@@ -633,7 +657,15 @@ fn a_walk_is_depth_first_in_name_order() {
     let walked = walk(&mut ctx, &root).expect("a granted folder walks");
     assert_eq!(
         rest(&mut ctx, walked).expect("every folder reads"),
-        ["B", "B/b.txt", "a", "a/1.txt", "a/deep", "a/deep/x.txt", "z.txt"],
+        [
+            "B",
+            "B/b.txt",
+            "a",
+            "a/1.txt",
+            "a/deep",
+            "a/deep/x.txt",
+            "z.txt"
+        ],
         "depth-first, each folder's names in byte order"
     );
     release(walked);
@@ -834,7 +866,10 @@ fn a_second_loop_goes_on_where_the_first_stopped() {
     assert_eq!(seen(&mut ctx, first).relative, "a.txt");
     // A `break`, and a second loop over the same value.
     loop_over(&mut ctx);
-    assert_eq!(rest(&mut ctx, walked), Ok(vec!["b.txt".to_owned(), "c.txt".to_owned()]));
+    assert_eq!(
+        rest(&mut ctx, walked),
+        Ok(vec!["b.txt".to_owned(), "c.txt".to_owned()])
+    );
     loop_over(&mut ctx);
     assert_eq!(rest(&mut ctx, walked), Ok(Vec::new()), "the walk has ended");
     release(walked);
@@ -866,7 +901,10 @@ fn a_tree_larger_than_the_memory_limit_walks_under_it() {
             paths += folder.len() + 1 + file.len();
         }
     }
-    assert!(paths > LIMIT, "the relative paths, {paths} bytes, are more than the limit");
+    assert!(
+        paths > LIMIT,
+        "the relative paths, {paths} bytes, are more than the limit"
+    );
     let mut ctx = cli_everything(Some(LIMIT));
     let walked = walk(&mut ctx, &root).expect("the start folder fits");
     let mut count = 0usize;
@@ -889,7 +927,13 @@ fn a_tree_larger_than_the_memory_limit_walks_under_it() {
 fn skip_leaves_out_a_matching_file() {
     let root = nvs_repo::scratch("file-scan-skip-file");
     std::fs::create_dir_all(root.join("photos")).expect("a folder");
-    for file in ["a.jpg", "b.tmp", "photos/c.jpg", "photos/d.tmp", "photos/e.jpg"] {
+    for file in [
+        "a.jpg",
+        "b.tmp",
+        "photos/c.jpg",
+        "photos/d.tmp",
+        "photos/e.jpg",
+    ] {
         std::fs::write(root.join(file), b"").expect("a file");
     }
     let mut ctx = cli_reading(&root);
@@ -924,7 +968,12 @@ fn skip_never_opens_a_matching_folder() {
     }
     std::fs::write(root.join("index.nvs"), b"").expect("a file");
 
-    const { assert!(FILES * 125 > LIMIT, "the folder's names are more than the limit") };
+    const {
+        assert!(
+            FILES * 125 > LIMIT,
+            "the folder's names are more than the limit"
+        )
+    };
     let mut ctx = cli_everything(Some(LIMIT));
     let whole = walk(&mut ctx, &root).expect("the start folder fits");
     let opened = loop {
@@ -973,9 +1022,12 @@ fn a_bad_skip_pattern_throws_at_the_call() {
     assert!(bad.contains("Core\\IO::walk"), "{bad}");
     assert!(bad.contains("character 1"), "{bad}");
     assert!(bad.contains("no closing `]`"), "{bad}");
-    let missing = walk_with(&mut ctx, &root.join("missing"), &["a**b"])
-        .expect_err("the pattern is bad");
-    assert!(missing.contains("whole part"), "the pattern is judged first: {missing}");
+    let missing =
+        walk_with(&mut ctx, &root.join("missing"), &["a**b"]).expect_err("the pattern is bad");
+    assert!(
+        missing.contains("whole part"),
+        "the pattern is judged first: {missing}"
+    );
 }
 
 /// `Core\IO::lines(path)` under `ctx`: the lines value, or the message of the call's throw.
@@ -1090,8 +1142,15 @@ fn lines_closes_the_file_when_the_loop_ends_or_breaks() {
         read.push(text);
     }
     assert_eq!(read, ["one", "two", "three"]);
-    assert!(!is_open(&mut ctx, key), "the end of the loop closed the file");
-    assert_eq!(line(&mut ctx, whole), Ok(None), "a second loop gives nothing");
+    assert!(
+        !is_open(&mut ctx, key),
+        "the end of the loop closed the file"
+    );
+    assert_eq!(
+        line(&mut ctx, whole),
+        Ok(None),
+        "a second loop gives nothing"
+    );
     ctx.enter(|| release(whole));
 
     let broken = lines(&mut ctx, &path).expect("the file is there");
@@ -1099,7 +1158,10 @@ fn lines_closes_the_file_when_the_loop_ends_or_breaks() {
     assert_eq!(line(&mut ctx, broken), Ok(Some("one".to_owned())));
     assert!(is_open(&mut ctx, key), "the loop has not ended");
     ctx.enter(|| release(broken));
-    assert!(!is_open(&mut ctx, key), "letting go of the value closed the file");
+    assert!(
+        !is_open(&mut ctx, key),
+        "letting go of the value closed the file"
+    );
 }
 
 /// A file larger than the request's memory limit reads to the end, one line at a time, because
@@ -1119,7 +1181,10 @@ fn a_file_larger_than_the_memory_limit_reads_line_by_line_under_it() {
     let path = root.join("big.txt");
     let row = format!("{}\n", "x".repeat(99));
     std::fs::write(&path, row.repeat(LINES)).expect("a file");
-    assert!(LINES * row.len() > 2 * LIMIT, "the file is larger than the limit");
+    assert!(
+        LINES * row.len() > 2 * LIMIT,
+        "the file is larger than the limit"
+    );
 
     let mut ctx = cli_everything(Some(LIMIT));
     let read = lines(&mut ctx, &path).expect("the file is there");

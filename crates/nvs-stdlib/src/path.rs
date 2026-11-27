@@ -206,10 +206,7 @@ pub const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "matches",
             names: &["pattern", "path"],
-            params: &[
-                CoreTy::Text(Qual::Neutral),
-                CoreTy::Text(Qual::Neutral),
-            ],
+            params: &[CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)],
             defaults: &[],
             return_ty: CoreTy::Bool,
             text: TextOrigin::Unmarked,

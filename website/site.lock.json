@@ -1260,7 +1260,7 @@
     "Core\\IO::isWritable": "e0e4d2db83cd93fc"
   },
   "docs/examples/core/IO/lines/about.md": {
-    "Core\\IO::lines": "f9de14deabb5a089"
+    "Core\\IO::lines": "7762576de4da27e6"
   },
   "docs/examples/core/IO/list/about.md": {
     "Core\\IO::list": "b35dcb39651276cb"
@@ -1305,7 +1305,7 @@
     "Core\\IO::stdinStream": "aad6a2e52223ffe0"
   },
   "docs/examples/core/IO/walk/about.md": {
-    "Core\\IO::walk": "bcccc952b50da621"
+    "Core\\IO::walk": "2bac5ebbbdffb65b"
   },
   "docs/examples/core/IO/within/about.md": {
     "Core\\IO::within": "36c5a7e769b01296"
@@ -2205,7 +2205,7 @@
     "Core\\Path::join": "12c714ef8e591279"
   },
   "docs/examples/core/Path/matches/about.md": {
-    "Core\\Path::matches": "d4444d8ace19d8cd"
+    "Core\\Path::matches": "527e3ec99b37719b"
   },
   "docs/examples/core/Path/normalize/about.md": {
     "Core\\Path::normalize": "bdfbfa082f91392f"
@@ -6465,7 +6465,7 @@
     "Core\\IO::isWritable": "eac8d959db7f7aaf"
   },
   "help:Core\\IO::lines": {
-    "Core\\IO::lines": "b4aa30b6f9d36e9c"
+    "Core\\IO::lines": "1ab017628a943195"
   },
   "help:Core\\IO::list": {
     "Core\\IO::list": "00b635575749d984"
@@ -6510,7 +6510,7 @@
     "Core\\IO::stdinStream": "03789a2f99e5dde2"
   },
   "help:Core\\IO::walk": {
-    "Core\\IO::walk": "4c959f9bcbfa3c43"
+    "Core\\IO::walk": "3e07a0dfc75a7a00"
   },
   "help:Core\\IO::within": {
     "Core\\IO::within": "1f42573c6c7e5ee3"
@@ -7440,7 +7440,7 @@
     "Core\\Path::join": "43e6fac68290d6ea"
   },
   "help:Core\\Path::matches": {
-    "Core\\Path::matches": "cf257f5aec7cd023"
+    "Core\\Path::matches": "11dd1afbcb1e321d"
   },
   "help:Core\\Path::normalize": {
     "Core\\Path::normalize": "c2e2e8a06eb6996e"

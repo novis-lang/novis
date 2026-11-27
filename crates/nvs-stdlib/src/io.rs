@@ -6559,9 +6559,17 @@ mod tests {
     }
 
     /// The `string` `member` returns for the borrowed receiver `entry`.
-    fn call_with_value(member: nvs_runtime::NvsFn, ctx: &mut nvs_runtime::Ctx, entry: Value) -> String {
-        let answer = nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
-        let text = answer.as_text().expect("the member returns a string").to_owned();
+    fn call_with_value(
+        member: nvs_runtime::NvsFn,
+        ctx: &mut nvs_runtime::Ctx,
+        entry: Value,
+    ) -> String {
+        let answer =
+            nvs_runtime::call(member, ctx, &[entry]).expect("an entry member never throws");
+        let text = answer
+            .as_text()
+            .expect("the member returns a string")
+            .to_owned();
         #[expect(unsafe_code, reason = "the member returned a reference of its own")]
         unsafe {
             answer.release();

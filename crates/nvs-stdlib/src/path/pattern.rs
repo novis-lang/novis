@@ -291,7 +291,9 @@ impl<'a> Parser<'a> {
                     starts.push(insts.len());
                 }
                 "{" => {
-                    return Err(self.error_at(self.at, "`{` is inside other braces. Braces do not nest."));
+                    return Err(
+                        self.error_at(self.at, "`{` is inside other braces. Braces do not nest.")
+                    );
                 }
                 _ if is_separator(grapheme) => {
                     return Err(self.error_at(
@@ -436,9 +438,7 @@ impl Pattern {
         }
         if parts.is_empty() {
             return Err(PatternError {
-                message: format!(
-                    "the pattern `{pattern}` is not valid. It has only separators."
-                ),
+                message: format!("the pattern `{pattern}` is not valid. It has only separators."),
             });
         }
         let anchored = leading || parts.len() > 1 || matches!(parts[0], Part::Any);
