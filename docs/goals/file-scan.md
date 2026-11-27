@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/csv.rs, crates/nvs-stdlib/src/instance.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/cursor.rs]
   - id: 4
     title: "walk takes a skip list, and lines reads its file while the loop runs"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/path.rs, crates/nvs-stdlib/src/str.rs, docs/rules/core-api/options-bag.md]
   - id: 5
     title: "the rules, the reference, the examples, the feature proofs and the website say so"
@@ -332,19 +332,26 @@ in order, and stage 4 needs stage 2's matcher. The goal runs on the chain after 
   - [x] `WALK_OPTIONS` and the row's second parameter, with `skip`'s `ParamDoc` in `WALK_DOC`.
   - [x] `skip_patterns` parses at the call, and `walk_step` leaves out each match.
   - [x] The Rust callers pass an empty `skip`: `file_scan.rs` `walk_with` and `io.rs` `walked`.
-- [ ] `crates/nvs-stdlib/src/io.rs:1875` and `:2444`: `LINES` becomes its own iterator over an open
+- [x] `crates/nvs-stdlib/src/io.rs:1875` and `:2444`: `LINES` becomes its own iterator over an open
   file and one buffer, per § *`lines` reads while the loop runs*. `nvs_core_io_lines_iterate`
   (`:2479`) and `held_strings` (`:2502`) go once nothing reads them. The `LINES` doc comment is
   rewritten whole. The new rule `core-classes/io-lines-reads-while-the-loop-runs`.
-- [ ] Tests that assert the old reading are updated: `io.rs:4630` (a bad byte now throws at its
+  - [x] `LineReader`, `lines_step`, `lines_advance`, `free_lines` and the trio's symbols.
+  - [x] The wiring in `instance.rs`: dispatch, `HOST_HANDLE_CLASSES`, `FREES_STATE`, slot types.
+  - [x] The `LINES` doc comment, `LINES_CARD`, `LINES_DOC` and the module doc rewritten.
+  - [x] The rule fragment, its record and row, and `bun nv rules --render`.
+- [x] Tests that assert the old reading are updated: `io.rs:4630` (a bad byte now throws at its
   line) and `:5987`, and the cases `tests/conformance/core/io-lines-walks-a-file-forward-and-walks-it-again.nvst`
   and `io-lines-asks-the-door-read-asks-before-it-splits-anything.nvst`, each renamed for the new rule.
-- [ ] The eight tests of the check `skip-and-lines` in `crates/nvs-stdlib/tests/file_scan.rs`. The
+  - [x] `io.rs` `lined` drives the trio, and the two UTF-8 tests throw in the loop.
+  - [x] The two cases renamed, and `serialize-refuses-an-object-holding-a-host-handle.nvst`.
+  - [x] The attack `tests/hostile/core/IO/lines/01-huge-long-and-broken-files.nvs` loops.
+- [x] The eight tests of the check `skip-and-lines` in `crates/nvs-stdlib/tests/file_scan.rs`. The
   `skip_never_opens_a_matching_folder` folder has more entries than the test's memory limit, so
   opening it would throw on every platform. Then `cargo test --test file_scan` once.
   - [x] The three `skip` tests.
-  - [ ] The five `lines` tests.
-  - [ ] `cargo test --test file_scan` once.
+  - [x] The five `lines` tests.
+  - [x] `cargo test --test file_scan` once.
 
 ### 5. the rules, the reference, the examples, the feature proofs and the website say so
 
@@ -382,52 +389,48 @@ writing subagents with disjoint folders: one takes `docs/examples/core/Path/matc
 
 ### State
 
-Stages 1 to 3 are done. Stage 4 has had one session. The checks `listing`, `matches` and `walk`
-are green, and `skip-and-lines` has its three `skip` tests: `cargo test --test file_scan` runs 26
-tests green on Windows, not yet in WSL. `names --check` and `rules --check` are green.
+Stages 1 to 4 are done. The checks `listing`, `matches`, `walk` and `skip-and-lines` are green:
+`cargo test --test file_scan` runs 31 tests green on Windows and in WSL. `names --check`,
+`rules --check` and `cargo clippy --all-targets -- -D warnings` are green. Stage 5 has not started.
 
-`skip` is in (`0c582809d1`): `WALK_OPTIONS`, `skip_patterns` (parsed before the door), and
-`Walker::skip`, read in `walk_step`. The Rust walk helper takes two arguments, so `file_scan.rs`
-`walk_with` and `io.rs` `walked` pass an empty array. Every caller of `walk` reads
-`Core\IO\Entry` (`36f3ce6d49`). That commit also makes `Entry`'s string methods
-`CoreTy::Text(Qual::Neutral)`, because a `CoreTy::Str` row is `tainted string`. The rule
-`io-walk-reads-while-the-loop-runs` is in (`5216f07c17`).
+`lines` reads while the loop runs. `io.rs` `LineReader` holds the open file, a buffer of
+`LINES_CHUNK` (64 KiB), the start of the next line and the file offset. `LineReader::split` takes
+the first piece of `crate::str::line_pieces` and holds a piece that ends the buffer, or a `\r` at
+its end, until the next `fill`. `fill` asks `ctx.intake_limit()` and `budget::affords` before it
+grows the buffer. The reader is borrowed from the request while it reads, so it gives a
+`LinesStop` and `lines_step` builds the fault. `lines_advance` and `free_lines` copy the walk's.
+`lines_reader_key` is a `#[doc(hidden)] pub fn` so `file_scan.rs` can check the file is closed
+with `ctx.open_reader_mut(key)`. A test frees a value with `ctx.enter(|| release(v))`, so the
+`free` hook finds the context.
 
-`Core\IO\Walk` (`io.rs` `WALK`) keeps a `Walker` with one `Frame` per folder on the current path.
-`Core\IO\Entry` (`ENTRY`) keeps the kind as an `int`. The matcher is
-`crates/nvs-stdlib/src/path/pattern.rs`. Rule records live under `data/rules/`, and
-`bun nv rules --render` writes the chapter. `target/debug/nvs.exe test <case>` runs a `.nvst` with
-its `--FILE` sections. `bun nv try` does not, and it uses the release binary.
+`Core\IO\Lines` is now a host handle, so `Core\Serialize::encode` throws for it.
+`serialize-refuses-an-object-holding-a-host-handle.nvst` now shows that, and an `Entry` crossing.
+The two `lines` cases are renamed to `io-lines-reads-while-the-loop-runs-and-a-second-loop-goes-on`
+and `io-lines-asks-the-door-at-the-call-before-it-reads-a-line`. The `lines` attack loops in its
+steps 4 and 5. `bun nv proofs --run --id 'Core\IO::lines' --nvs target/debug/nvs.exe` runs the
+three examples, the attack and the bench green.
 
 ### Next
 
-Stage 4's `lines` items, in one session:
-- `LINES` (`io.rs:1961`, `LINES_NAME` `:1906`) becomes its own iterator, as `WALK` is: a held
-  reader with one open file and a 64 KiB buffer, filed with `ctx.hold_open_reader`, freed by a
-  `FREES_STATE` hook as `free_walk` is, and a `HOST_HANDLE_CLASSES` entry. Copy `WALK`'s wiring:
-  `instance.rs:312` and `:884`, `registry.rs` `HANDLES`, and `walk_advance`. `nvs_core_io_lines`
-  (`:2698`, `args: [3]`) opens the file through the door with the own-file rule it uses today.
-  `nvs_core_io_lines_iterate` (`:2733`), `LINES_ITERATE_SYMBOL` (`:1911`) and `held_strings`
-  (`:2754`) go once nothing reads them. Split with `crate::str::line_pieces`, and keep a `\r` at
-  the buffer's end until the next read. The `LINES` doc comment is rewritten whole.
-- The rule `core-classes/io-lines-reads-while-the-loop-runs`, the shape of
-  `docs/rules/core-classes/io-walk-reads-while-the-loop-runs.md`, then `bun nv rules --render`.
-- The old reading's tests: `io.rs` near the `lines` unit tests (a bad byte now throws at its
-  line), and the cases `tests/conformance/core/io-lines-walks-a-file-forward-and-walks-it-again.nvst`
-  and `io-lines-asks-the-door-read-asks-before-it-splits-anything.nvst`, each renamed for the new
-  rule. Run each with `target/debug/nvs.exe test <case>`.
-- The five `lines` tests of the check `skip-and-lines` in `file_scan.rs`. A memory overrun is
-  `nvs_runtime::FATAL` and not a throw, so a test that expects it drives `advance` itself, as
-  `skip_never_opens_a_matching_folder` does: the `trio` helper asserts `THROWN`. Then
-  `cargo test --test file_scan` once, and `bun nv linux-test --test file_scan` once.
+Stage 5, in one or two sessions, per its `**Split:**` line. Three of the four rule fragments are
+in (`io-a-listing-shows-what-the-program-may-read`, `io-walk-reads-while-the-loop-runs`,
+`io-lines-reads-while-the-loop-runs`), and `path-matches-is-one-pattern-syntax` too, so its first
+item only needs a check that all four say what § *Rules* says. Then:
+- The about.md files of `walk`, `list` and `lines`, and the generated reference: `Core\Path`
+  does not list `matches` yet, and `LINES_CARD` and `LINES_DOC` changed, so `IO-Lines.md` and
+  `IO.md` are stale.
+- The two writing subagents for the examples, attacks and benches. `lines/about.md` must say a
+  second loop goes on where the first stopped and that a bad line throws inside the loop.
+- `bun nv proofs --owed --goal file-scan --limit 0`: it names `Core\Path::matches`, the `Entry`
+  members, and `perf` for about 60 `Core\IO` and `Core\Path` features, because `io.rs` and
+  `path.rs` changed. `Core\Str` is not on it.
 
 Expect red until stage 5: `docs/examples/core/IO/walk/about.md` still says each entry is a
-`string` and that the order is the operating system's. Stage 5 rewrites it with the other
-about.md files. The generated reference for `Core\Path` (`docs/reference/core/Path.md`,
-`website/src/data/core.json`, `website/public/llms-full.txt`) does not list `matches` yet, and
-`bun nv proofs --owed --goal file-scan` names `Core\Path::matches`. A cost guard or a bench count
-over `list` or `walk` may go red at the full gate, from the sort: one comparison per pair of names.
-Stage 5's examples that sort a listing are listed there.
+`string` and that the order is the operating system's, and `lines/about.md` still says the call
+reads the whole file. The generated reference for `Core\Path` (`docs/reference/core/Path.md`,
+`website/src/data/core.json`, `website/public/llms-full.txt`) does not list `matches` yet. A cost
+guard or a bench count over `list`, `walk` or `lines` may go red at the full gate: the sort is one
+comparison per pair of names, and `lines` now reads in 64 KiB steps.
 
 ### Backlog
 
@@ -435,7 +438,7 @@ Stage 5's examples that sort a listing are listed there.
   `miri units (nvs-stdlib 1/12)` at 45 minutes and `test / windows-x86_64 (tests 1/3)` at 2 hours.
   No commit on `main` names either, and the logs do not show which test was slow. Its three failures
   are fixed on `main`: the Miri mail test by `215257ff46`, the Runs shot by `606701259f` and the
-  aarch64 stack bound by `544711a8fb`. The sweep named this run again after stage 2, and
+  aarch64 stack bound by `544711a8fb`. The sweep named this run again after stages 2 and 3, and
   `gh run view 45992349212 --json headSha` still gives `8520fecd83`, so nothing new failed. If
   the next nightly times out the same slices, look for a
   `HANG:` report and the slowest tests in those slices.
