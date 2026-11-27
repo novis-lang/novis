@@ -63,19 +63,33 @@ pub(crate) fn fix_for(refusal: &Refusal, host: &str, settings: Settings<'_>) -> 
 }
 
 /// The sentences for a certificate from a CA nobody here trusts.
+///
+/// A block's hint names `tls_ca_file` first and `tls_pin` second, and never `tls_verify`: a hint
+/// must not steer a reader to the widest relaxation
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
 fn unknown_issuer(settings: Settings<'_>) -> String {
-    let fix = match settings {
-        Settings::Block { block, .. } => format!(
-            "set `[{block}] tls_ca_file` to a PEM file of that CA, or add it to `[tls.client] \
-             roots`"
+    let (fix, block) = match settings {
+        Settings::Block { block, .. } => (
+            format!(
+                "set `[{block}] tls_ca_file` to a PEM file of that CA, or add it to \
+                 `[tls.client] roots`"
+            ),
+            Some(block),
         ),
-        Settings::BlockWithoutCaFile { .. } | Settings::Program => {
-            "add it to `[tls.client] roots`".to_owned()
+        Settings::BlockWithoutCaFile { block, .. } => {
+            ("add it to `[tls.client] roots`".to_owned(), Some(block))
         }
+        Settings::Program => ("add it to `[tls.client] roots`".to_owned(), None),
     };
+    let pin = block.map_or_else(String::new, |block| {
+        format!(
+            " If the certificate is self-signed, set `[{block}] tls_pin` to the `sha256//` hash \
+             of its public key, and list the host in `[capabilities.tls] pin`."
+        )
+    });
     format!(
         "Its certificate is signed by a CA this host does not trust. If the server uses a \
-         private or company CA, {fix}."
+         private or company CA, {fix}.{pin}"
     )
 }
 
@@ -105,8 +119,8 @@ mod tests {
         )
     }
 
-    /// An unknown issuer names the block's `tls_ca_file` and `[tls.client] roots`, and only the
-    /// roots for an address the program wrote.
+    /// An unknown issuer names the block's `tls_ca_file` and `[tls.client] roots`, then its
+    /// `tls_pin`, and never `tls_verify`. An address the program wrote gets only the roots.
     #[test]
     fn an_unknown_issuer_names_the_ca_settings() {
         let why = failed(rustls::CertificateError::UnknownIssuer);
@@ -117,6 +131,21 @@ mod tests {
         let said = advice(&why, "dc.example.com", block).expect("a fix is named");
         assert!(
             said.contains("`[ldap.corp] tls_ca_file`") && said.contains("`[tls.client] roots`"),
+            "{said}"
+        );
+        let ca = said.find("tls_ca_file").expect("the CA file is named");
+        let pin = said
+            .find("`[ldap.corp] tls_pin`")
+            .expect("the pin is named");
+        assert!(ca < pin, "the CA file comes first: {said}");
+        assert!(!said.contains("tls_verify"), "{said}");
+        let cache = Settings::BlockWithoutCaFile {
+            block: "cache.shared",
+            address: "url",
+        };
+        let said = advice(&why, "cache.example.com", cache).expect("a fix is named");
+        assert!(
+            said.contains("`[cache.shared] tls_pin`") && !said.contains("tls_ca_file"),
             "{said}"
         );
         let said = advice(&why, "dc.example.com", Settings::Program).expect("a fix is named");
