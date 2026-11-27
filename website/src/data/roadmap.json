@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Read large folders and files in a loop",
-      "text": "`Core\\IO::walk` reads one folder at a time, and each entry says if it is a file or a folder. `Core\\IO::lines` reads its file while the loop runs. A listing shows only what the program may read. `Core\\Path::matches` tests a path against a pattern.",
-      "goals": [
-        "file-scan"
-      ]
-    },
-    {
       "title": "The same TLS settings for every client",
       "text": "The database, LDAP, mail and Redis clients take the same TLS settings as `Core\\Http\\Client`. You can trust a private certificate for one host. Each setting needs a host entry under `[capabilities.tls]` in `nvs.toml`.",
       "goals": [
