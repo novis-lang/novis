@@ -380,7 +380,7 @@
   },
   "/guides/how-to-use/transferring-files/": {
     "feature": "guides/how-to-use/transferring-files.mdx",
-    "hash": "094ea2b188c46b39",
+    "hash": "1e82fbc441bd4d50",
     "questions": [
       "How do I exchange files with a partner over SFTP?",
       "Set up an SFTP server with a private key and host key in nvs.toml",
@@ -1674,7 +1674,7 @@
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "5b15b88a8a86021d",
+    "hash": "d566f49cc7b8a7f5",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
@@ -5390,7 +5390,7 @@
   },
   "/reference/core/filetransfer/open/": {
     "feature": "Core\\FileTransfer::open",
-    "hash": "f7fad394c396f1c1",
+    "hash": "b509e3d899c9bc79",
     "questions": [
       "How do I open an SFTP connection by its block name?",
       "Why does FileTransfer::open throw a RuntimeError?",
@@ -5452,7 +5452,7 @@
   },
   "/reference/core/filetransfer-connection/list/": {
     "feature": "Core\\FileTransfer\\Connection::list",
-    "hash": "20faa4a2e3546f03",
+    "hash": "a2b7d3ca0fbe247f",
     "questions": [
       "List the files in a folder on an SFTP server",
       "Why are the files from list not sorted?",
@@ -5463,7 +5463,7 @@
   },
   "/reference/core/filetransfer-connection/makedirectory/": {
     "feature": "Core\\FileTransfer\\Connection::makeDirectory",
-    "hash": "792d355baeba4b67",
+    "hash": "08673878833b4a3d",
     "questions": [
       "Create a folder on an SFTP server",
       "Create nested folders on a remote server in one call",
@@ -5473,7 +5473,7 @@
   },
   "/reference/core/filetransfer-connection/metadata/": {
     "feature": "Core\\FileTransfer\\Connection::metadata",
-    "hash": "74b23a2003398793",
+    "hash": "6b9e0dd19194b0e1",
     "questions": [
       "Get the size of a remote file before downloading it",
       "Read the modified time of a file on an FTP server",
@@ -5536,7 +5536,7 @@
   },
   "/reference/core/filetransfer-connection/setmodifiedat/": {
     "feature": "Core\\FileTransfer\\Connection::setModifiedAt",
-    "hash": "7c9540b92178f759",
+    "hash": "85441bfa5aa5a434",
     "questions": [
       "Set the modified time of an uploaded file",
       "Keep the original file date when uploading over SFTP",
@@ -5546,10 +5546,10 @@
   },
   "/reference/core/filetransfer-connection/setpermissions/": {
     "feature": "Core\\FileTransfer\\Connection::setPermissions",
-    "hash": "5a0d2a7ea0940a3b",
+    "hash": "43fd8b4abae3633a",
     "questions": [
       "Change the permissions of a file on an SFTP server",
-      "chmod a remote file over FTP",
+      "Change file permissions on an FTP server",
       "What does 0o644 mean for a file on the server?",
       "Why does setPermissions fail on my FTP server?",
       "Make an uploaded file read-only"
@@ -5639,12 +5639,13 @@
   },
   "/reference/core/filetransfer-entry/path/": {
     "feature": "Core\\FileTransfer\\Entry::path",
-    "hash": "b6decbcf9ad2b00a",
+    "hash": "7a6d36113391efbf",
     "questions": [
       "Get the full path of a file found by walk",
       "Save a remote file on my disk under its server path",
       "What is the difference between path and relativePath?",
-      "Print the paths of remote files that are too large"
+      "Print the paths of remote files that are too large",
+      "Delete a file that walk found on the server"
     ]
   },
   "/reference/core/filetransfer-entry/permissions/": {

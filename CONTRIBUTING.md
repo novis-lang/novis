@@ -169,6 +169,7 @@ crates/             the Cargo workspace
   nvs-stdlib        every `Core` member, and the registry a call resolves against  [audited unsafe]
   nvs-db            the five SQL drivers: sans-IO codecs over nvs-host's streams
   nvs-ldap          the LDAP wire: a BER codec and a connection over nvs-host's streams
+  nvs-ssh           the SSH client and SFTP codec `Core\FileTransfer` drives, sans-IO over nvs-host's streams
   nvs-ext           extensions: the `.nvsx` reader and the wasmtime host that runs a component  [audited unsafe]
   nvs-config        the directive registry and the `nvs.toml` tree  [audited unsafe]
   nvs-server        the built-in HTTP server: a socket to a root isolate and back

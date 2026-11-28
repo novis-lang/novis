@@ -1811,6 +1811,24 @@ const TOML_SCRATCH = join(ROOT, ".agent-tmp", `site-code-toml-${process.pid}`);
 /** How many files one `toml` block may name that the checking machine does not have. */
 const TOML_STUBS = 8;
 
+/** A stub for a file whose contents `config check` reads at boot, by the key that names it. A
+ * `key_file`'s PEM label is checked at boot, so its stub has one; every other stub is one line. */
+const TOML_STUB_TEXT: Record<string, string> = {
+  key_file: "-----BEGIN OPENSSH PRIVATE KEY-----\nstub\n-----END OPENSSH PRIVATE KEY-----\n",
+};
+
+/** The stub's text for the file `missing`, from the key in `text` whose value names it. */
+function tomlStubText(text: string, missing: string): string {
+  if (missing.endsWith(".nvs")) return "";
+  for (const m of text.matchAll(/^\s*([A-Za-z0-9_]+)\s*=\s*["']([^"'\n]+)["']/gm)) {
+    if (slashed(m[2]!) === slashed(missing) || slashed(resolve(m[2]!)) === slashed(missing) || slashed(missing).endsWith(`/${slashed(m[2]!).replace(/^\.?\//, "")}`)) {
+      const t = TOML_STUB_TEXT[m[1]!];
+      if (t !== undefined) return t;
+    }
+  }
+  return "stub\n";
+}
+
 /** A path with `\` as `/` and no drive letter, so a block's `/run/x` and Windows' `E:\run\x` compare equal. */
 const slashed = (p: string): string => p.replace(/\\/g, "/").replace(/^[A-Za-z]:/, "");
 
@@ -1847,7 +1865,7 @@ export async function tomlProblems(block: CodeBlock, ctx: CodeContext): Promise<
         text = text.split(literal).join(slashed(stub));
       }
       mkdirSync(dirname(stub), { recursive: true });
-      writeFileSync(stub, stub.endsWith(".nvs") ? "" : "stub\n");
+      writeFileSync(stub, tomlStubText(text, stub));
     }
     return [];
   } finally {
