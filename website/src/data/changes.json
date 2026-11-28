@@ -1,6 +1,69 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "highlight": true,
+      "features": [
+        "Core\\FileTransfer::open"
+      ],
+      "text": "`Core\\FileTransfer::open` connects to a file server over SFTP, FTPS or FTP. The server and the sign-in are set in a `[file_transfer.<name>]` block of `nvs.toml`, and a program passes only the name of the block. The same code works with a `directory` block, which is a folder on disk that replaces the server in tests."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "Core\\FileTransfer\\Connection::list",
+        "Core\\FileTransfer\\Connection::walk",
+        "Core\\FileTransfer\\Connection::exists",
+        "Core\\FileTransfer\\Connection::metadata",
+        "Core\\FileTransfer\\Connection::readBytes",
+        "Core\\FileTransfer\\Connection::readStream",
+        "Core\\FileTransfer\\Connection::write",
+        "Core\\FileTransfer\\Connection::append",
+        "Core\\FileTransfer\\Connection::move",
+        "Core\\FileTransfer\\Connection::remove",
+        "Core\\FileTransfer\\Connection::makeDirectory",
+        "Core\\FileTransfer\\Connection::removeDirectory",
+        "Core\\FileTransfer\\Connection::setPermissions",
+        "Core\\FileTransfer\\Connection::setModifiedAt",
+        "Core\\FileTransfer\\Connection::close"
+      ],
+      "text": "`Core\\FileTransfer\\Connection` lists, reads, writes, moves and removes files on the server, with the method names of `Core\\IO`. `write` first writes a temporary `.part` file and then renames it, so the server never has half a file. `readStream` reads a file in chunks of at most 64 KiB, so a large file is never in memory at once."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "Core\\FileTransfer\\Entry::path",
+        "Core\\FileTransfer\\Entry::relativePath",
+        "Core\\FileTransfer\\Entry::name",
+        "Core\\FileTransfer\\Entry::isFile",
+        "Core\\FileTransfer\\Entry::isDirectory",
+        "Core\\FileTransfer\\Entry::isLink",
+        "Core\\FileTransfer\\Entry::size",
+        "Core\\FileTransfer\\Entry::modifiedAt",
+        "Core\\FileTransfer\\Entry::permissions"
+      ],
+      "text": "`Core\\FileTransfer\\Entry` is one file or folder that `list` or `walk` returns, with the methods of `Core\\IO\\Entry`. It also has `size`, `modifiedAt` and `permissions`, and each of them is `null` when the server does not send it. Every string is tainted, because the server chose it."
+    },
+    {
+      "kind": "new",
+      "highlight": true,
+      "features": [
+        "tools:config/the-blocks-the-binary-accepts",
+        "tools:config/capabilities",
+        "tools:config/secrets-from-files"
+      ],
+      "text": "A `[file_transfer.<name>]` block names a server, and `[capabilities.file_transfer] connect` lists the blocks a program may open. An `sftp` block needs the server's host key in `host_key` or `known_hosts_file`. An `ftp` block allows only an `anonymous` sign-in, so a password is never sent unencrypted."
+    },
+    {
+      "kind": "new",
+      "highlight": true,
+      "features": [
+        "tools:cli/one-binary",
+        "tools:cli/nvs-config-check-and-nvs-config-dump"
+      ],
+      "text": "`nvs config host-key <host>` connects to an SFTP server and prints the fingerprint of each of its host keys. It also prints the `host_key` line for a `[file_transfer.<name>]` block. Compare each fingerprint with the one your provider publishes before you use it."
+    },
+    {
       "kind": "removed",
       "features": [
         "Core\\Db::Tls"

@@ -156,6 +156,12 @@ Conventions the whole file uses:
 | [`Core\Storage`](#core-core-storage) |  |
 | [`Core\Imap\Mailbox`](#core-core-imap-mailbox) |  |
 | [`Core\Imap\Folder`](#core-core-imap-folder) |  |
+| [`Core\FileTransfer`](#core-core-filetransfer) |  |
+| [`Core\FileTransfer\Connection`](#core-core-filetransfer-connection) |  |
+| [`Core\FileTransfer\Entry`](#core-core-filetransfer-entry) |  |
+| [`Core\FileTransfer\Listing`](#core-core-filetransfer-listing) | the files and folders in one folder on a server, which `list` returns one at a time. You read the entries with a `foreach` loop |
+| [`Core\FileTransfer\Walk`](#core-core-filetransfer-walk) | every file and folder below a folder on a server, which `walk` returns one at a time. You read the entries with a `foreach` loop |
+| [`Core\FileTransfer\Chunks`](#core-core-filetransfer-chunks) | the content of a file on a server in chunks of at most 64 KiB, which `readStream` returns. You read the chunks with a `foreach` loop |
 | [`Core\Cldr`](#core-core-cldr) |  |
 | [`Core\Password`](#core-core-password) | password hashing with no algorithm and no cost argument — the library picks the parameters, and `needsRehash` is how a stored hash learns it has fallen behind |
 | [`Core\Crypto`](#core-core-crypto) | the interop primitives — authenticated encryption under a cipher named by a closed enum, two key derivations, key pairs over three curves, agreement and signatures, with no algorithm ever a string and none with a default |
@@ -289,7 +295,7 @@ Conventions the whole file uses:
 
 ### Part C — The toolchain
 
-- C.1 [The nvs command](#tools-cli) — every subcommand of the `nvs` binary — run, check, test, build, api, config, info, meta, ast, fmt — with its flags, its exit status and what it prints *(nvs, nvs run, nvs check, nvs test, nvs build, --compile, --openapi, nvs api diff, nvs config check, nvs config dump, nvs info, nvs meta --json, nvs ast, nvs fmt, formatter, --check, --diff, --stdin, --config, --dump-ir, --dump-asm, --filter, --format, --mutate, --since, NoMutate, mutants.toml, mutation testing, --tag, --shard, --rerun-failed, --shuffle, --watch, --jobs, exit status, exit code, .nvs, shebang, cache, nvs cache gc, nvs cache clear, single-file executable, bundle, syntax check, version, licenses, nvs debug, --tail, --once, debug index, recorded requests, debug viewer, --listen, replay, compare requests, open in editor)*
+- C.1 [The nvs command](#tools-cli) — every subcommand of the `nvs` binary — run, check, test, build, api, config, info, meta, ast, fmt — with its flags, its exit status and what it prints *(nvs, nvs run, nvs check, nvs test, nvs build, --compile, --openapi, nvs api diff, nvs config check, nvs config dump, nvs config host-key, nvs info, nvs meta --json, nvs ast, nvs fmt, formatter, --check, --diff, --stdin, --config, --dump-ir, --dump-asm, --filter, --format, --mutate, --since, NoMutate, mutants.toml, mutation testing, --tag, --shard, --rerun-failed, --shuffle, --watch, --jobs, exit status, exit code, .nvs, shebang, cache, nvs cache gc, nvs cache clear, single-file executable, bundle, syntax check, version, licenses, nvs debug, --tail, --once, debug index, recorded requests, debug viewer, --listen, replay, compare requests, open in editor)*
 - C.2 [Installing on a host: folders and permissions](#tools-install) — the three steps that set up a server; which commands ask for admin rights; the data folder where Novis keeps its own files; where to put the `nvs` binary, the configuration, the compile cache and the logs on a server; which folder permissions Novis checks and when; the commands that set them on Windows and on Linux; and what each refusal message means *(install, installation, setup, deploy, deployment, server, host, folder, directory, permissions, ACL, DACL, icacls, chmod, chown, owner, ownership, Authenticated Users, Users, Everyone, SID, S-1-5-11, S-1-5-32-545, inheritance, E0607, access denied, os error 5, nvs init, --yes, nvs serve, nvs service install, --config, --data, data folder, .nvsdata, file_cache_dir, opcache, cache, log, logs, log target, Windows, Linux, PATH, service account, elevated prompt, administrator, admin rights, User Account Control, UAC, sudo, root, --no-elevate)*
 - C.3 [Configuration: nvs.toml, limits and capabilities](#tools-config) — the `nvs.toml` file — where it is read from, every block the binary accepts, resource limits and their ceilings, capability grants, per-application blocks, includes, secrets, and reading it from a program with `Core\Config` *(nvs.toml, configuration, config, TOML, limits, memory limit, time limit, limits.hard, ceiling, capabilities, fs.read, fs.write, script.spawn, net.connect, net.listen, net.local, process.exec, cache.shared, capability, permission, sandbox, [[app]], entry, root, include, mode, development, production, read a setting, change a setting, .htaccess, secret, secrets, password_file, /run/secrets, SOPS, sops, age, encrypted secrets, sealed secrets, Vault, LoadCredential, mail, SMTP, DKIM, XOAUTH2, OAuth, capture, Core\Config)*
 - C.4 [The HTTP server](#tools-server) — `nvs serve`, the `[server]` block and its mounts, how a request finds the file that answers it, what a program reads about the door it came through, what reaches a running server, `nvs reload`, the drain, what happens when the client goes away and `nvs service` *(nvs serve, nvs reload, reload now, program reloaded, program reload failed, server, HTTP, disconnect, client disconnect, client goes away, cancel_on_disconnect, disconnect_grace, restart, restart required, deploy, hot reload, zero downtime, symlink, settle, revalidate_freq, listen, port, --listen, --port, [server], [[server.mount]], mount, prefix, host, scan, entry, origin, root, dispatch, static, static files, trusted_proxies, development_hosts, Host header, 421, Misdirected Request, loopback, DNS rebinding, X-Forwarded-For, X-Forwarded-Proto, client IP, health_path, health check, max_in_flight, workers, timeout, drain, drain_timeout, graceful shutdown, reload, nvs service, service, systemd, Windows service, Core\Request::mount, Core\Request\Mount, Core\Router::url, multi-tenant, subdirectory, virtual host, front controller, try_files, development server, nginx, Apache, .htaccess, RewriteBase, SCRIPT_NAME, PATH_INFO, DocumentRoot)*
@@ -50423,6 +50429,483 @@ Deletes the message `$uid` from the folder at once. No other message is deleted.
 
 **Throws** `RuntimeError` — `$uid` is less than 1 or larger than 4294967295.; `IOError` — No message has that UID, the server does not support deleting a single message, or the server does not answer.
 
+<a id="core-core-filetransfer"></a>
+### `Core\FileTransfer`
+
+Keywords: open
+
+| Member | Signature |
+|---|---|
+| [`Core\FileTransfer::open`](#core-core-filetransfer-open) | `open(string $endpoint): Core\FileTransfer\Connection` |
+
+<a id="core-core-filetransfer-open"></a>
+#### `Core\FileTransfer::open`
+
+```nvs skip
+Core\FileTransfer::open(string $endpoint): Core\FileTransfer\Connection
+```
+
+Connects to the server of the block `[file_transfer.<endpoint>]`. The connection is closed when the request or the script ends.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$endpoint` | `string` (sink) | The name of the block, such as `partner` for `[file_transfer.partner]`. It must be listed in `[capabilities.file_transfer] connect`. |
+
+**Returns** `Core\FileTransfer\Connection` — The open connection.
+
+**Throws** `RuntimeError` — The name is not listed in `[capabilities.file_transfer] connect`, no block has that name, or the block sets no `protocol` and no `directory`.; `IOError` — The server cannot be reached or does not accept the sign-in, or the `directory` of the block does not exist.
+
+<a id="core-core-filetransfer-connection"></a>
+### `Core\FileTransfer\Connection`
+
+Keywords: list, walk, exists, metadata, readBytes, readStream, write, append, move, remove, makeDirectory, removeDirectory, setPermissions, setModifiedAt, close
+
+| Member | Signature |
+|---|---|
+| [`Core\FileTransfer\Connection->list`](#core-core-filetransfer-connection-list) | `list(string $folder = ""): Core\FileTransfer\Listing` |
+| [`Core\FileTransfer\Connection->walk`](#core-core-filetransfer-connection-walk) | `walk(string $folder = ""): Core\FileTransfer\Walk` |
+| [`Core\FileTransfer\Connection->exists`](#core-core-filetransfer-connection-exists) | `exists(string $path): bool` |
+| [`Core\FileTransfer\Connection->metadata`](#core-core-filetransfer-connection-metadata) | `metadata(string $path): Core\FileTransfer\Entry` |
+| [`Core\FileTransfer\Connection->readBytes`](#core-core-filetransfer-connection-readbytes) | `readBytes(string $path): tainted bytes` |
+| [`Core\FileTransfer\Connection->readStream`](#core-core-filetransfer-connection-readstream) | `readStream(string $path, uint $offset = 0): Core\FileTransfer\Chunks` |
+| [`Core\FileTransfer\Connection->write`](#core-core-filetransfer-connection-write) | `write(string $path, Core\Bytes::Source\|Core\Bytes::Chunks $content, bool $atomic = true): uint` |
+| [`Core\FileTransfer\Connection->append`](#core-core-filetransfer-connection-append) | `append(string $path, Core\Bytes::Source\|Core\Bytes::Chunks $content): uint` |
+| [`Core\FileTransfer\Connection->move`](#core-core-filetransfer-connection-move) | `move(string $from, string $to): void` |
+| [`Core\FileTransfer\Connection->remove`](#core-core-filetransfer-connection-remove) | `remove(string $path): void` |
+| [`Core\FileTransfer\Connection->makeDirectory`](#core-core-filetransfer-connection-makedirectory) | `makeDirectory(string $path): void` |
+| [`Core\FileTransfer\Connection->removeDirectory`](#core-core-filetransfer-connection-removedirectory) | `removeDirectory(string $path): void` |
+| [`Core\FileTransfer\Connection->setPermissions`](#core-core-filetransfer-connection-setpermissions) | `setPermissions(string $path, uint $mode): void` |
+| [`Core\FileTransfer\Connection->setModifiedAt`](#core-core-filetransfer-connection-setmodifiedat) | `setModifiedAt(string $path, Core\Time\Instant $at): void` |
+| [`Core\FileTransfer\Connection->close`](#core-core-filetransfer-connection-close) | `close(): void` |
+
+<a id="core-core-filetransfer-connection-list"></a>
+#### `Core\FileTransfer\Connection->list`
+
+```nvs skip
+$connection->list(string $folder = ""): Core\FileTransfer\Listing
+```
+
+Lists the files and folders in the folder `$folder`. The list does not include `.` and `..`. Use it in a `foreach` loop.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$folder` | `string` (default `""`, sink) | The folder, relative to the block's `root`. An empty string is the `root` itself. |
+
+**Returns** `Core\FileTransfer\Listing` — One `Core\FileTransfer\Entry` per item, in the order the server sends them.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder does not exist, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-walk"></a>
+#### `Core\FileTransfer\Connection->walk`
+
+```nvs skip
+$connection->walk(string $folder = ""): Core\FileTransfer\Walk
+```
+
+Gives every file and folder below the folder `$folder`. Use it in a `foreach` loop. Each step reads at most one folder. A link is given, and the walk does not go into it.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$folder` | `string` (default `""`, sink) | The folder, relative to the block's `root`. An empty string is the `root` itself. |
+
+**Returns** `Core\FileTransfer\Walk` — One `Core\FileTransfer\Entry` per item. A folder comes first, then everything in it. The items of one folder come in name order.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — A folder does not exist or is more than 64 folders deep, or the server does not answer. A folder below the start throws in the loop.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-exists"></a>
+#### `Core\FileTransfer\Connection->exists`
+
+```nvs skip
+$connection->exists(string $path): bool
+```
+
+Checks whether a file, folder or link exists at `$path`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+
+**Returns** `bool` — `true` when something exists at the path, else `false`.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-metadata"></a>
+#### `Core\FileTransfer\Connection->metadata`
+
+```nvs skip
+$connection->metadata(string $path): Core\FileTransfer\Entry
+```
+
+Reads the size, the modified time, the permissions and the kind of `$path`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+
+**Returns** `Core\FileTransfer\Entry` — The entry. Its `relativePath()` is the same as its `path()`.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — Nothing exists at the path, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-readbytes"></a>
+#### `Core\FileTransfer\Connection->readBytes`
+
+```nvs skip
+$connection->readBytes(string $path): tainted bytes
+```
+
+Reads the whole file `$path`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+
+**Returns** `tainted bytes` — The content. The server sent it, so it is `tainted` (data from outside your program).
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, or the server does not answer. It is also thrown before any byte is read when the file is larger than the memory the request has left. Use `readStream` for such a file.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-readstream"></a>
+#### `Core\FileTransfer\Connection->readStream`
+
+```nvs skip
+$connection->readStream(string $path, uint $offset = 0): Core\FileTransfer\Chunks
+```
+
+Reads the file `$path` in chunks of at most 64 KiB. Use it in a `foreach` loop, or pass it to a member that takes `Core\Bytes::Chunks`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+| `$offset` | `uint` (default `0`) | The first byte to read. Use it to continue a download that stopped. |
+
+**Returns** `Core\FileTransfer\Chunks` — The chunks. The server sent them, so they are `tainted`.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-write"></a>
+#### `Core\FileTransfer\Connection->write`
+
+```nvs skip
+$connection->write(string $path, Core\Bytes::Source|Core\Bytes::Chunks $content, bool $atomic = true): uint
+```
+
+Writes `$content` to the file `$path`. A file that is there already is replaced.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+| `$content` | `Core\Bytes::Source\|Core\Bytes::Chunks` (neutral) | The bytes to write: a `bytes` value, an open `Core\IO\File`, an uploaded file, the request body, or chunks such as an array of `bytes`. |
+| `$atomic` | `bool` (default `true`) | With `true`, the content is written to a file `<name>.<16 hex digits>.part` in the same folder first. When all of it is written, that file is renamed to `$path`. So nobody reads half a file. If the write fails, the part file is deleted. With `false`, the content is written to `$path` directly. |
+
+**Returns** `uint` — The number of bytes written.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder does not exist, the server does not allow the write, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-append"></a>
+#### `Core\FileTransfer\Connection->append`
+
+```nvs skip
+$connection->append(string $path, Core\Bytes::Source|Core\Bytes::Chunks $content): uint
+```
+
+Writes `$content` at the end of the file `$path`. A file that is not there yet is created. Use it to continue an upload that stopped after `metadata($path)->size()` bytes.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+| `$content` | `Core\Bytes::Source\|Core\Bytes::Chunks` (neutral) | The bytes to write: a `bytes` value, an open `Core\IO\File`, an uploaded file, the request body, or chunks such as an array of `bytes`. |
+
+**Returns** `uint` — The number of bytes written.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder does not exist, the server does not allow the write, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-move"></a>
+#### `Core\FileTransfer\Connection->move`
+
+```nvs skip
+$connection->move(string $from, string $to): void
+```
+
+Renames `$from` to `$to`. A file at `$to` is replaced.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$from` | `string` (sink) | The path of the file or folder to rename. |
+| `$to` | `string` (sink) | Its new path. The folder of the new path must exist. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — Nothing exists at `$from`, the folder of `$to` does not exist, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-remove"></a>
+#### `Core\FileTransfer\Connection->remove`
+
+```nvs skip
+$connection->remove(string $path): void
+```
+
+Deletes the file `$path`. To delete a folder, call `removeDirectory`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, the path is a folder, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-makedirectory"></a>
+#### `Core\FileTransfer\Connection->makeDirectory`
+
+```nvs skip
+$connection->makeDirectory(string $path): void
+```
+
+Creates the folder `$path`, and each folder above it that does not exist. A folder that exists already is not an error.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the folder, relative to the block's `root`. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — A file exists at the path or above it, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-removedirectory"></a>
+#### `Core\FileTransfer\Connection->removeDirectory`
+
+```nvs skip
+$connection->removeDirectory(string $path): void
+```
+
+Deletes the empty folder `$path`. To delete a folder that is not empty, delete everything in it first.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the folder, relative to the block's `root`. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder does not exist or is not empty, or the server does not answer.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-setpermissions"></a>
+#### `Core\FileTransfer\Connection->setPermissions`
+
+```nvs skip
+$connection->setPermissions(string $path, uint $mode): void
+```
+
+Sets the permissions of the file `$path`, such as `0o644`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+| `$mode` | `uint` | The Unix permission bits, such as `0o644` for a file everybody can read and only the owner can write. On Windows, a `directory` block reads only the owner's write bit: without it, the file is read-only. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, the server does not support setting permissions, or the server does not answer. A `directory` block sets permissions of a file only.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-setmodifiedat"></a>
+#### `Core\FileTransfer\Connection->setModifiedAt`
+
+```nvs skip
+$connection->setModifiedAt(string $path, Core\Time\Instant $at): void
+```
+
+Sets the modified time of the file `$path`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The path of the file, relative to the block's `root`, such as `in/orders.csv`. |
+| `$at` | `Core\Time\Instant` | The new modified time. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, the server does not support setting the time, or the server does not answer. A `directory` block sets the time of a file only.; `LogicError` — The connection is closed.
+
+<a id="core-core-filetransfer-connection-close"></a>
+#### `Core\FileTransfer\Connection->close`
+
+```nvs skip
+$connection->close(): void
+```
+
+Closes the connection now. Without `close`, it is closed when the request or the script ends. Closing it twice is not an error.
+
+**Returns** `void` — Nothing.
+
+<a id="core-core-filetransfer-entry"></a>
+### `Core\FileTransfer\Entry`
+
+Keywords: path, relativePath, name, isFile, isDirectory, isLink, size, modifiedAt, permissions
+
+| Member | Signature |
+|---|---|
+| [`Core\FileTransfer\Entry->path`](#core-core-filetransfer-entry-path) | `path(): string` |
+| [`Core\FileTransfer\Entry->relativePath`](#core-core-filetransfer-entry-relativepath) | `relativePath(): string` |
+| [`Core\FileTransfer\Entry->name`](#core-core-filetransfer-entry-name) | `name(): string` |
+| [`Core\FileTransfer\Entry->isFile`](#core-core-filetransfer-entry-isfile) | `isFile(): bool` |
+| [`Core\FileTransfer\Entry->isDirectory`](#core-core-filetransfer-entry-isdirectory) | `isDirectory(): bool` |
+| [`Core\FileTransfer\Entry->isLink`](#core-core-filetransfer-entry-islink) | `isLink(): bool` |
+| [`Core\FileTransfer\Entry->size`](#core-core-filetransfer-entry-size) | `size(): ?uint` |
+| [`Core\FileTransfer\Entry->modifiedAt`](#core-core-filetransfer-entry-modifiedat) | `modifiedAt(): ?Core\Time\Instant` |
+| [`Core\FileTransfer\Entry->permissions`](#core-core-filetransfer-entry-permissions) | `permissions(): ?uint` |
+
+<a id="core-core-filetransfer-entry-path"></a>
+#### `Core\FileTransfer\Entry->path`
+
+```nvs skip
+$entry->path(): string
+```
+
+Returns the path relative to the block's `root`. The server sends it, so it is `tainted`. Check it before you pass it to a method of the connection.
+
+**Returns** `string` — The path, with `/` between folders.
+
+<a id="core-core-filetransfer-entry-relativepath"></a>
+#### `Core\FileTransfer\Entry->relativePath`
+
+```nvs skip
+$entry->relativePath(): string
+```
+
+Returns the path relative to the folder that `list` or `walk` started in.
+
+**Returns** `string` — The path, with `/` between folders. For `metadata`, it is the same as `path()`.
+
+<a id="core-core-filetransfer-entry-name"></a>
+#### `Core\FileTransfer\Entry->name`
+
+```nvs skip
+$entry->name(): string
+```
+
+Returns the last part of the path, such as `orders.csv`.
+
+**Returns** `string` — The name.
+
+<a id="core-core-filetransfer-entry-isfile"></a>
+#### `Core\FileTransfer\Entry->isFile`
+
+```nvs skip
+$entry->isFile(): bool
+```
+
+Checks whether the entry is a file.
+
+**Returns** `bool` — `true` for a file. A link is not a file.
+
+<a id="core-core-filetransfer-entry-isdirectory"></a>
+#### `Core\FileTransfer\Entry->isDirectory`
+
+```nvs skip
+$entry->isDirectory(): bool
+```
+
+Checks whether the entry is a folder.
+
+**Returns** `bool` — `true` for a folder. A link is not a folder.
+
+<a id="core-core-filetransfer-entry-islink"></a>
+#### `Core\FileTransfer\Entry->isLink`
+
+```nvs skip
+$entry->isLink(): bool
+```
+
+Checks whether the entry is a symbolic link.
+
+**Returns** `bool` — `true` for a link.
+
+<a id="core-core-filetransfer-entry-size"></a>
+#### `Core\FileTransfer\Entry->size`
+
+```nvs skip
+$entry->size(): ?uint
+```
+
+Returns the size of the file in bytes.
+
+**Returns** `?uint` — The size, or `null` when the server does not send it. A folder's size is `null`.
+
+<a id="core-core-filetransfer-entry-modifiedat"></a>
+#### `Core\FileTransfer\Entry->modifiedAt`
+
+```nvs skip
+$entry->modifiedAt(): ?Core\Time\Instant
+```
+
+Returns the time the file was last changed.
+
+**Returns** `?Core\Time\Instant` — The time, or `null` when the server does not send it.
+
+<a id="core-core-filetransfer-entry-permissions"></a>
+#### `Core\FileTransfer\Entry->permissions`
+
+```nvs skip
+$entry->permissions(): ?uint
+```
+
+Returns the Unix permission bits, such as `0o644`.
+
+**Returns** `?uint` — The bits, or `null` when the server does not send them. A `directory` block on Windows returns `null`.
+
+<a id="core-core-filetransfer-listing"></a>
+### `Core\FileTransfer\Listing`
+
+Keywords: list files on a server, sftp directory listing, ftp listing, files in a remote folder,
+
+`Core\FileTransfer\Listing` gives the files and folders in one folder on a server.
+`Core\FileTransfer\Connection::list` returns it. You read it with a `foreach` loop. Each item is a
+`Core\FileTransfer\Entry`.
+
+The listing does not include `.` and `..`. The server chooses the order of the entries. Sort the
+names yourself when the order matters.
+
+A listing gives only the folder itself, not its sub-folders. `walk` gives every file and folder
+below a folder.
+
+| Member | Signature |
+|---|---|
+
+<a id="core-core-filetransfer-walk"></a>
+### `Core\FileTransfer\Walk`
+
+Keywords: walk a remote folder, list files recursively over sftp, ftp directory tree, remote sub-folders,
+
+`Core\FileTransfer\Walk` gives every file and folder below one folder on a server, including the
+ones in its sub-folders. `Core\FileTransfer\Connection::walk` returns it. You read it with a
+`foreach` loop. Each item is a `Core\FileTransfer\Entry`.
+
+A folder comes first, then everything inside it, then the next entry of the same folder. The
+entries of one folder are sorted by name. `$entry->relativePath()` is the path below the folder you
+started from, such as `2026/01/sales.csv`.
+
+`walk` reads one folder at a time, while the loop runs. A symbolic link is an entry, but `walk`
+does not follow it. A walk goes at most 64 folders deep.
+
+| Member | Signature |
+|---|---|
+
+<a id="core-core-filetransfer-chunks"></a>
+### `Core\FileTransfer\Chunks`
+
+Keywords: download in chunks, stream a file from a server, large download, resume a download, sftp download, ftp download,
+
+`Core\FileTransfer\Chunks` is the content of one file on a server, in parts.
+`Core\FileTransfer\Connection::readStream` returns it. You read it with a `foreach` loop. Each chunk
+is a `tainted bytes` value of at most 64 KiB. The whole file is never in memory at once.
+
+The loop downloads one chunk in each step. You can also pass the chunks to a method that takes
+chunks, such as `Core\IO::writeStream`, `Core\Hash::of` or the `write` method of another connection.
+
+Over FTP, the connection can do one thing at a time. A call on the same connection during the
+loop ends the download, and the next step of the loop throws an `IOError`. Over SFTP, the
+connection can do other calls during the loop.
+
+| Member | Signature |
+|---|---|
+
 <a id="core-core-cldr"></a>
 ### `Core\Cldr`
 
@@ -63746,7 +64229,7 @@ The error a cell shows: `#NULL!`, `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM
 <a id="tools-cli"></a>
 ## C.1 The nvs command
 
-Keywords: nvs, nvs run, nvs check, nvs test, nvs build, --compile, --openapi, nvs api diff, nvs config check, nvs config dump, nvs info, nvs meta --json, nvs ast, nvs fmt, formatter, --check, --diff, --stdin, --config, --dump-ir, --dump-asm, --filter, --format, --mutate, --since, NoMutate, mutants.toml, mutation testing, --tag, --shard, --rerun-failed, --shuffle, --watch, --jobs, exit status, exit code, .nvs, shebang, cache, nvs cache gc, nvs cache clear, single-file executable, bundle, syntax check, version, licenses, nvs debug, --tail, --once, debug index, recorded requests, debug viewer, --listen, replay, compare requests, open in editor
+Keywords: nvs, nvs run, nvs check, nvs test, nvs build, --compile, --openapi, nvs api diff, nvs config check, nvs config dump, nvs config host-key, nvs info, nvs meta --json, nvs ast, nvs fmt, formatter, --check, --diff, --stdin, --config, --dump-ir, --dump-asm, --filter, --format, --mutate, --since, NoMutate, mutants.toml, mutation testing, --tag, --shard, --rerun-failed, --shuffle, --watch, --jobs, exit status, exit code, .nvs, shebang, cache, nvs cache gc, nvs cache clear, single-file executable, bundle, syntax check, version, licenses, nvs debug, --tail, --once, debug index, recorded requests, debug viewer, --listen, replay, compare requests, open in editor
 
 ### One binary
 
@@ -63774,6 +64257,7 @@ one file:
 | `nvs init` | write a `nvs.toml` with every key commented out, into the working directory or to the path `--config` gives. See [Installing on a host](#tools-install) |
 | `nvs config check [files]` | read every configuration file and report the errors in them |
 | `nvs config dump [files]` | print every configuration key in force |
+| `nvs config host-key <host>` | print the host keys of an SFTP server, and the `host_key` line for its block |
 | `nvs queue migrate` | create the job queue's tables in its database |
 | `nvs schema <verb>` | print what a schema value would change in a database, run the safe steps, or print the schema the database has |
 | `nvs tmp clean` | delete the temporary files of a script that was killed |
@@ -64661,6 +65145,27 @@ log.target                      = "stderr"                default
 ```
 
 The real list is longer: it has every default. `log.target` shows where the log records go.
+
+`nvs config host-key <host> [--port <n>]` connects to an SFTP server and prints the SHA-256
+fingerprint of each of its host keys. A host key identifies an SSH server. The command does not sign
+in, and it reads no configuration file. It also prints a `host_key = [...]` line. A
+`[file_transfer.<name>]` block with `protocol = "sftp"` needs that line, or a `known_hosts_file`.
+Compare each fingerprint with the one your provider publishes before you copy the line. The port is
+22 by default.
+
+```text
+$ nvs config host-key sftp.example.com
+sftp.example.com port 22 has these host keys:
+
+  ssh-ed25519          SHA256:Xz1q9...k3w
+  ecdsa-sha2-nistp256  SHA256:p0Lm4...7Qa
+
+Compare each fingerprint with the one your provider publishes.
+Do not use a key whose fingerprint is different.
+If they match, add this line to the [file_transfer.<name>] block:
+
+host_key = ["SHA256:Xz1q9...k3w", "SHA256:p0Lm4...7Qa"]
+```
 
 ### nvs ext new and nvs ext build
 
@@ -65672,6 +66177,8 @@ with no setting in it gives the warning `W1024`, and Novis ignores the block.
 | `[mail.<name>]` | an SMTP server a program sends mail through. Its keys are listed below this table |
 | `[mail.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the bounds of the block's kept connections, as `[db.<name>.pool]` has them. `pool = false` opens a new connection for every message |
 | `[imap.<name>]` | a mailbox that `Core\Imap::open` reads over IMAP, or a folder of `.eml` files. Its keys are listed below this table |
+| `[file_transfer.<name>]` | a file server that `Core\FileTransfer::open` connects to over SFTP, FTPS or FTP, or a folder on disk. Its keys are listed below this table |
+| `[file_transfer.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the bounds of the block's kept connections, as `[mail.<name>.pool]` has them. `pool = false` opens a new connection for every `open` |
 | `[ldap.<name>]` | a directory that `Core\Ldap::connect` opens: `url` (one URL or a list), `base`, `user`, `password`, `password_file`, `tls` (`"required"`, the default, or `"none"`), `timeout` and `pool` |
 | `[log]` | `handler`, `handler_reserve_memory`, `handler_reserve_time`, `target`, `max_size`, `keep`, `format`, `level`, `access`, `client_ip` |
 | `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It sets what happens to a pattern with lookaround or a backreference. Under `"warn"`, such a `Core\Regex::compile` literal compiles with a warning. Under `"deny"`, such a literal does not compile. A pattern built at run time throws a `RuntimeError`. A program cannot change this setting |
@@ -65698,7 +66205,20 @@ An `[imap.<name>]` block has these keys:
 - `tls` is `implicit`, the default, or `starttls`. A connection without TLS is not allowed.
 - `directory` reads `.eml` files from a folder on disk, and no server is used. Each subfolder is a mail folder, and each `<uid>.eml` file is a message. A block with `directory` has no other key.
 
-Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block
+A `[file_transfer.<name>]` block has these keys:
+
+- `protocol` is `sftp`, `ftps` or `ftp`. `ftp` is not encrypted, so it is allowed only for an `anonymous` sign-in, with no password.
+- The server: `host`, `port` and `timeout`. The default port is 22 for `sftp`, 21 for `ftps` and `ftp`, and 990 for `ftps` with `tls = "implicit"`. The default timeout is `30s`.
+- `root` is the folder on the server that every path starts from. Without it, paths start in the folder of the sign-in.
+- The sign-in: `user`, `password` and `password_file`. Without `user`, an `ftp` or `ftps` block signs in as `anonymous`. An `sftp` block needs `user`.
+- `tls` is for `ftps` only. It is `explicit`, the default, or `implicit`. With `explicit`, the connection starts without encryption and is encrypted before the sign-in.
+- For `sftp` only: `key_file` is a private key in the OpenSSH or PKCS#8 format. `key_passphrase` or `key_passphrase_file` unlocks an encrypted key.
+- For `sftp` only: `host_key` is the `SHA256:` fingerprint of the server's host key, or a list of them. `known_hosts_file` is an OpenSSH `known_hosts` file, used instead. An `sftp` block must have one of the two. `nvs config host-key <host>` prints the fingerprints of a server.
+- `directory` reads and writes a folder on disk, and no server is used. A block with `directory` has no other key.
+- `pool` sets the bounds of the kept connections, as `[file_transfer.<name>.pool]` in the table above.
+
+Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block,
+and a `[file_transfer.<name>]` block with `protocol = "ftps"`,
 also takes these TLS keys. Each one changes how the server's certificate is checked:
 
 | Key | Does | Needs this grant for the host |
@@ -65893,6 +66413,7 @@ This table is the complete list of capabilities:
 | `ldap.cleartext` | an LDAP login without TLS, with `tls = "none"` | the hosts |
 | `mail.send` | sending through a `[mail.<name>]` block | the block names |
 | `imap.connect` | opening an `[imap.<name>]` block with `Core\Imap::open` | the block names |
+| `file_transfer.connect` | opening a `[file_transfer.<name>]` block with `Core\FileTransfer::open` | the block names |
 | `cache.shared` | the store that `[cache.shared] url` names, used by `Core\Cache::shared()` and `Core\RateLimit::consume` | `true` or `false`: a deployment has one shared store |
 | `tls.anchors`, `tls.pin`, `tls.any_name`, `tls.insecure` | a TLS check that is less strict: a call's own certificates, a public key hash, no host name check, no check at all, in this order. The same grants apply to the TLS keys of a client block | the hosts |
 | `queue.purge` | removing a queue's rows with `Core\Queue::delete` and `purge` | the queue names |
@@ -66158,7 +66679,8 @@ value. Exactly one trailing newline (and a `\r` before it) is removed, and nothi
 Only one of the pair may be set. Setting both is `E0608`. These directives have such a pair:
 `[db.<name>] password`, `[mail.<name>] password`, `[mail.<name>] oauth_client_secret`,
 `[mail.<name>] oauth_refresh_token`, `[imap.<name>] password`, `[imap.<name>] oauth_client_secret`,
-`[imap.<name>] oauth_refresh_token`, `[ldap.<name>] password`, `[http.client.proxy] password`,
+`[imap.<name>] oauth_refresh_token`, `[file_transfer.<name>] password`,
+`[file_transfer.<name>] key_passphrase`, `[ldap.<name>] password`, `[http.client.proxy] password`,
 `[http] csrf_key` and `[cache.shared] password`:
 
 ```toml

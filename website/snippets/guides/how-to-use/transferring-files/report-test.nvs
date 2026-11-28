@@ -1,0 +1,33 @@
+<?nvs
+// This program has a class that uploads a report, and a test that runs it over a folder on disk.
+use Core\FileTransfer;
+use Core\Test;
+
+final class Reports
+{
+    // The method takes the name of a block. It works the same over a server and over a folder.
+    public static function send(string $block, string $csv): uint
+    {
+        return FileTransfer::open($block)->write('outbox/report.csv', $csv as bytes);
+    }
+}
+
+class ReportsTest
+{
+    #[Test]
+    public function itUploadsTheReport(): void
+    {
+        // In this test, the block `partner` is the folder `partner` beside this file.
+        uint $sent = Reports::send('partner', "id,total\n1,30\n");
+        Test::assertEquals($sent, 14);
+
+        var $partner = FileTransfer::open('partner');
+        Test::assertEquals($partner->readBytes('outbox/report.csv') as string, "id,total\n1,30\n");
+
+        // The test deletes the report, so the next run of the test gives the same result.
+        $partner->remove('outbox/report.csv');
+    }
+}
+
+// `nvs run report-test.nvs` prints the line below. It does not run the test.
+echo "Run `nvs test report-test.nvs` to run the test.\n";

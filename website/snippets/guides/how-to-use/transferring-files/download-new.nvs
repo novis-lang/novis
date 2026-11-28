@@ -1,0 +1,39 @@
+<?nvs
+// This program downloads each new order from the `inbox` folder of a partner's server.
+use Core\Arr;
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+use Core\IO;
+use Core\Path;
+use Core\Taint;
+
+var $partner = FileTransfer::open('partner');
+
+// The program saves the orders in the folder `downloads` beside this file.
+string $downloads = Path::thisDirectory('downloads');
+
+// The server chose each name, so `name()` is tainted.
+// The program accepts only a name such as `order-1.csv`. Then it can trust the name.
+array<string> $orders = [];
+foreach ($partner->list('inbox') as Entry $entry) {
+    if ($entry->isFile() && Path::matches('order-*.csv', $entry->name())) {
+        $orders[] = Taint::assertTrusted($entry->name(), 'the name matches order-*.csv');
+    }
+}
+
+// The server chooses the order of the list, so the program sorts the names.
+foreach (Arr::sort($orders) as string $name) {
+    // `readStream` gives the file in chunks, and `writeStream` saves each chunk on the local disk.
+    // The whole file is never in memory at once.
+    IO::writeStream(Path::join($downloads, $name), $partner->readStream('inbox/' . $name));
+
+    // `move` puts the file in the folder `done`, so the next run does not download it again.
+    $partner->move('inbox/' . $name, 'done/' . $name);
+    echo 'downloaded ', $name, "\n";
+}
+
+// The snippet moves the orders back and deletes the downloads, so it prints the same text each time.
+foreach ($orders as string $name) {
+    $partner->move('done/' . $name, 'inbox/' . $name);
+    IO::remove(Path::join($downloads, $name));
+}

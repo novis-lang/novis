@@ -12619,6 +12619,1107 @@
       "returnedBy": []
     },
     {
+      "id": "FileTransfer",
+      "name": "Core\\FileTransfer",
+      "summary": "Reads and writes files on an SFTP, FTPS or FTP server. The server and the sign-in are set in a `[file_transfer.<name>]` block of `nvs.toml`, and your program names the block.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "FileTransfer.open",
+          "name": "open",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "open(string $endpoint): Core\\FileTransfer\\Connection",
+          "params": [
+            {
+              "kind": "param",
+              "name": "endpoint",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\FileTransfer\\Connection",
+          "doc": {
+            "shortHtml": "Connects to the server of the block <code>[file_transfer.&lt;endpoint&gt;]</code>. The connection is closed when the request or the script ends.",
+            "params": [
+              {
+                "name": "endpoint",
+                "descHtml": "The name of the block, such as <code>partner</code> for <code>[file_transfer.partner]</code>. It must be listed in <code>[capabilities.file_transfer] connect</code>."
+              }
+            ],
+            "returnHtml": "The open connection.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The name is not listed in <code>[capabilities.file_transfer] connect</code>, no block has that name, or the block sets no <code>protocol</code> and no <code>directory</code>."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The server cannot be reached or does not accept the sign-in, or the <code>directory</code> of the block does not exist."
+              }
+            ]
+          },
+          "slug": "open",
+          "url": "/reference/core/filetransfer/open/",
+          "examples": "core/FileTransfer/open"
+        }
+      ],
+      "slug": "filetransfer",
+      "url": "/reference/core/filetransfer/",
+      "summaryBlocks": [
+        {
+          "html": "<p>Reads and writes files on an SFTP, FTPS or FTP server. The server and the sign-in are set in a <code>[file_transfer.&lt;name&gt;]</code> block of <code>nvs.toml</code>, and your program names the block.</p>"
+        }
+      ],
+      "returnedBy": []
+    },
+    {
+      "id": "FileTransfer.Chunks",
+      "name": "Core\\FileTransfer\\Chunks",
+      "summary": "The content of a file in chunks of at most 64 KiB, which `readStream` returns. Use it in a `foreach` loop. Each step reads one chunk.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [],
+      "slug": "filetransfer-chunks",
+      "url": "/reference/core/filetransfer-chunks/",
+      "summaryBlocks": [
+        {
+          "html": "<p>The content of a file in chunks of at most 64 KiB, which <code>readStream</code> returns. Use it in a <code>foreach</code> loop. Each step reads one chunk.</p>\n<p><code>Core\\FileTransfer\\Chunks</code> is the content of one file on a server, in parts. <code>Core\\FileTransfer\\Connection::readStream</code> returns it. You read it with a <code>foreach</code> loop. Each chunk is a <code>tainted bytes</code> value of at most 64 KiB. The whole file is never in memory at once.</p>\n<p>The loop downloads one chunk in each step. You can also pass the chunks to a method that takes chunks, such as <code>Core\\IO::writeStream</code>, <code>Core\\Hash::of</code> or the <code>write</code> method of another connection.</p>\n<p>Over FTP, the connection can do one thing at a time. A call on the same connection during the loop ends the download, and the next step of the loop throws an <code>IOError</code>. Over SFTP, the connection can do other calls during the loop.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\FileTransfer\\Connection::readStream",
+          "url": "/reference/core/filetransfer-connection/readstream/"
+        }
+      ]
+    },
+    {
+      "id": "FileTransfer.Connection",
+      "name": "Core\\FileTransfer\\Connection",
+      "summary": "An open connection that `Core\\FileTransfer::open` returns. Every path is relative to the block's `root` and uses `/` between folders.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "FileTransfer.Connection.list",
+          "name": "list",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "list(string $folder = \"\"): Core\\FileTransfer\\Listing",
+          "params": [
+            {
+              "kind": "param",
+              "name": "folder",
+              "type": "string",
+              "default": "\"\"",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\FileTransfer\\Listing",
+          "doc": {
+            "shortHtml": "Lists the files and folders in the folder <code>$folder</code>. The list does not include <code>.</code> and <code>..</code>. Use it in a <code>foreach</code> loop.",
+            "params": [
+              {
+                "name": "folder",
+                "descHtml": "The folder, relative to the block's <code>root</code>. An empty string is the <code>root</code> itself."
+              }
+            ],
+            "returnHtml": "One <code>Core\\FileTransfer\\Entry</code> per item, in the order the server sends them.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The folder does not exist, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "list",
+          "url": "/reference/core/filetransfer-connection/list/",
+          "examples": "core/FileTransfer-Connection/list"
+        },
+        {
+          "id": "FileTransfer.Connection.walk",
+          "name": "walk",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "walk(string $folder = \"\"): Core\\FileTransfer\\Walk",
+          "params": [
+            {
+              "kind": "param",
+              "name": "folder",
+              "type": "string",
+              "default": "\"\"",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\FileTransfer\\Walk",
+          "doc": {
+            "shortHtml": "Gives every file and folder below the folder <code>$folder</code>. Use it in a <code>foreach</code> loop. Each step reads at most one folder. A link is given, and the walk does not go into it.",
+            "params": [
+              {
+                "name": "folder",
+                "descHtml": "The folder, relative to the block's <code>root</code>. An empty string is the <code>root</code> itself."
+              }
+            ],
+            "returnHtml": "One <code>Core\\FileTransfer\\Entry</code> per item. A folder comes first, then everything in it. The items of one folder come in name order.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "A folder does not exist or is more than 64 folders deep, or the server does not answer. A folder below the start throws in the loop."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "walk",
+          "url": "/reference/core/filetransfer-connection/walk/",
+          "examples": "core/FileTransfer-Connection/walk"
+        },
+        {
+          "id": "FileTransfer.Connection.exists",
+          "name": "exists",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "exists(string $path): bool",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether a file, folder or link exists at <code>$path</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              }
+            ],
+            "returnHtml": "<code>true</code> when something exists at the path, else <code>false</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "exists",
+          "url": "/reference/core/filetransfer-connection/exists/",
+          "examples": "core/FileTransfer-Connection/exists"
+        },
+        {
+          "id": "FileTransfer.Connection.metadata",
+          "name": "metadata",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "metadata(string $path): Core\\FileTransfer\\Entry",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\FileTransfer\\Entry",
+          "doc": {
+            "shortHtml": "Reads the size, the modified time, the permissions and the kind of <code>$path</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              }
+            ],
+            "returnHtml": "The entry. Its <code>relativePath()</code> is the same as its <code>path()</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "Nothing exists at the path, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "metadata",
+          "url": "/reference/core/filetransfer-connection/metadata/",
+          "examples": "core/FileTransfer-Connection/metadata"
+        },
+        {
+          "id": "FileTransfer.Connection.readBytes",
+          "name": "readBytes",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "readBytes(string $path): tainted bytes",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "tainted bytes",
+          "doc": {
+            "shortHtml": "Reads the whole file <code>$path</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              }
+            ],
+            "returnHtml": "The content. The server sent it, so it is <code>tainted</code> (data from outside your program).",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The file does not exist, or the server does not answer. It is also thrown before any byte is read when the file is larger than the memory the request has left. Use <code>readStream</code> for such a file."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "readbytes",
+          "url": "/reference/core/filetransfer-connection/readbytes/",
+          "examples": "core/FileTransfer-Connection/readBytes"
+        },
+        {
+          "id": "FileTransfer.Connection.readStream",
+          "name": "readStream",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "readStream(string $path, uint $offset = 0): Core\\FileTransfer\\Chunks",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "offset",
+              "type": "uint",
+              "default": "0",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\FileTransfer\\Chunks",
+          "doc": {
+            "shortHtml": "Reads the file <code>$path</code> in chunks of at most 64 KiB. Use it in a <code>foreach</code> loop, or pass it to a member that takes <code>Core\\Bytes::Chunks</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              },
+              {
+                "name": "offset",
+                "descHtml": "The first byte to read. Use it to continue a download that stopped."
+              }
+            ],
+            "returnHtml": "The chunks. The server sent them, so they are <code>tainted</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The file does not exist, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "readstream",
+          "url": "/reference/core/filetransfer-connection/readstream/",
+          "examples": "core/FileTransfer-Connection/readStream"
+        },
+        {
+          "id": "FileTransfer.Connection.write",
+          "name": "write",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "write(string $path, Core\\Bytes::Source|Core\\Bytes::Chunks $content, bool $atomic = true): uint",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "content",
+              "type": "Core\\Bytes::Source|Core\\Bytes::Chunks",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "atomic",
+              "type": "bool",
+              "default": "true",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "uint",
+          "doc": {
+            "shortHtml": "Writes <code>$content</code> to the file <code>$path</code>. A file that is there already is replaced.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              },
+              {
+                "name": "content",
+                "descHtml": "The bytes to write: a <code>bytes</code> value, an open <code>Core\\IO\\File</code>, an uploaded file, the request body, or chunks such as an array of <code>bytes</code>."
+              },
+              {
+                "name": "atomic",
+                "descHtml": "With <code>true</code>, the content is written to a file <code>&lt;name&gt;.&lt;16 hex digits&gt;.part</code> in the same folder first. When all of it is written, that file is renamed to <code>$path</code>. So nobody reads half a file. If the write fails, the part file is deleted. With <code>false</code>, the content is written to <code>$path</code> directly."
+              }
+            ],
+            "returnHtml": "The number of bytes written.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The folder does not exist, the server does not allow the write, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "write",
+          "url": "/reference/core/filetransfer-connection/write/",
+          "examples": "core/FileTransfer-Connection/write"
+        },
+        {
+          "id": "FileTransfer.Connection.append",
+          "name": "append",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "append(string $path, Core\\Bytes::Source|Core\\Bytes::Chunks $content): uint",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "content",
+              "type": "Core\\Bytes::Source|Core\\Bytes::Chunks",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "uint",
+          "doc": {
+            "shortHtml": "Writes <code>$content</code> at the end of the file <code>$path</code>. A file that is not there yet is created. Use it to continue an upload that stopped after <code>metadata($path)-&gt;size()</code> bytes.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              },
+              {
+                "name": "content",
+                "descHtml": "The bytes to write: a <code>bytes</code> value, an open <code>Core\\IO\\File</code>, an uploaded file, the request body, or chunks such as an array of <code>bytes</code>."
+              }
+            ],
+            "returnHtml": "The number of bytes written.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The folder does not exist, the server does not allow the write, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "append",
+          "url": "/reference/core/filetransfer-connection/append/",
+          "examples": "core/FileTransfer-Connection/append"
+        },
+        {
+          "id": "FileTransfer.Connection.move",
+          "name": "move",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "move(string $from, string $to): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "from",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "to",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Renames <code>$from</code> to <code>$to</code>. A file at <code>$to</code> is replaced.",
+            "params": [
+              {
+                "name": "from",
+                "descHtml": "The path of the file or folder to rename."
+              },
+              {
+                "name": "to",
+                "descHtml": "Its new path. The folder of the new path must exist."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "Nothing exists at <code>$from</code>, the folder of <code>$to</code> does not exist, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "move",
+          "url": "/reference/core/filetransfer-connection/move/",
+          "examples": "core/FileTransfer-Connection/move"
+        },
+        {
+          "id": "FileTransfer.Connection.remove",
+          "name": "remove",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "remove(string $path): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Deletes the file <code>$path</code>. To delete a folder, call <code>removeDirectory</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The file does not exist, the path is a folder, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "remove",
+          "url": "/reference/core/filetransfer-connection/remove/",
+          "examples": "core/FileTransfer-Connection/remove"
+        },
+        {
+          "id": "FileTransfer.Connection.makeDirectory",
+          "name": "makeDirectory",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "makeDirectory(string $path): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Creates the folder <code>$path</code>, and each folder above it that does not exist. A folder that exists already is not an error.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the folder, relative to the block's <code>root</code>."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "A file exists at the path or above it, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "makedirectory",
+          "url": "/reference/core/filetransfer-connection/makedirectory/",
+          "examples": "core/FileTransfer-Connection/makeDirectory"
+        },
+        {
+          "id": "FileTransfer.Connection.removeDirectory",
+          "name": "removeDirectory",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "removeDirectory(string $path): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Deletes the empty folder <code>$path</code>. To delete a folder that is not empty, delete everything in it first.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the folder, relative to the block's <code>root</code>."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The folder does not exist or is not empty, or the server does not answer."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "removedirectory",
+          "url": "/reference/core/filetransfer-connection/removedirectory/",
+          "examples": "core/FileTransfer-Connection/removeDirectory"
+        },
+        {
+          "id": "FileTransfer.Connection.setPermissions",
+          "name": "setPermissions",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "setPermissions(string $path, uint $mode): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "mode",
+              "type": "uint",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Sets the permissions of the file <code>$path</code>, such as <code>0o644</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              },
+              {
+                "name": "mode",
+                "descHtml": "The Unix permission bits, such as <code>0o644</code> for a file everybody can read and only the owner can write. On Windows, a <code>directory</code> block reads only the owner's write bit: without it, the file is read-only."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The file does not exist, the server does not support setting permissions, or the server does not answer. A <code>directory</code> block sets permissions of a file only."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "setpermissions",
+          "url": "/reference/core/filetransfer-connection/setpermissions/",
+          "examples": "core/FileTransfer-Connection/setPermissions"
+        },
+        {
+          "id": "FileTransfer.Connection.setModifiedAt",
+          "name": "setModifiedAt",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "setModifiedAt(string $path, Core\\Time\\Instant $at): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "at",
+              "type": "Core\\Time\\Instant",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Sets the modified time of the file <code>$path</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+              },
+              {
+                "name": "at",
+                "descHtml": "The new modified time."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The path starts with <code>/</code>, has an empty part or a <code>..</code> part, or has a NUL, CR or LF character."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The file does not exist, the server does not support setting the time, or the server does not answer. A <code>directory</code> block sets the time of a file only."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The connection is closed."
+              }
+            ]
+          },
+          "slug": "setmodifiedat",
+          "url": "/reference/core/filetransfer-connection/setmodifiedat/",
+          "examples": "core/FileTransfer-Connection/setModifiedAt"
+        },
+        {
+          "id": "FileTransfer.Connection.close",
+          "name": "close",
+          "static": false,
+          "receiver": "connection",
+          "generics": null,
+          "signature": "close(): void",
+          "params": [],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Closes the connection now. Without <code>close</code>, it is closed when the request or the script ends. Closing it twice is not an error.",
+            "returnHtml": "Nothing."
+          },
+          "slug": "close",
+          "url": "/reference/core/filetransfer-connection/close/",
+          "examples": "core/FileTransfer-Connection/close"
+        }
+      ],
+      "slug": "filetransfer-connection",
+      "url": "/reference/core/filetransfer-connection/",
+      "summaryBlocks": [
+        {
+          "html": "<p>An open connection that <code>Core\\FileTransfer::open</code> returns. Every path is relative to the block's <code>root</code> and uses <code>/</code> between folders.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\FileTransfer::open",
+          "url": "/reference/core/filetransfer/open/"
+        }
+      ]
+    },
+    {
+      "id": "FileTransfer.Entry",
+      "name": "Core\\FileTransfer\\Entry",
+      "summary": "One file, folder or link on the server, which `list`, `walk` and `metadata` give. The server sends the names, so every text is `tainted`.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "FileTransfer.Entry.path",
+          "name": "path",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "path(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the path relative to the block's <code>root</code>. The server sends it, so it is <code>tainted</code>. Check it before you pass it to a method of the connection.",
+            "returnHtml": "The path, with <code>/</code> between folders."
+          },
+          "slug": "path",
+          "url": "/reference/core/filetransfer-entry/path/",
+          "examples": "core/FileTransfer-Entry/path"
+        },
+        {
+          "id": "FileTransfer.Entry.relativePath",
+          "name": "relativePath",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "relativePath(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the path relative to the folder that <code>list</code> or <code>walk</code> started in.",
+            "returnHtml": "The path, with <code>/</code> between folders. For <code>metadata</code>, it is the same as <code>path()</code>."
+          },
+          "slug": "relativepath",
+          "url": "/reference/core/filetransfer-entry/relativepath/",
+          "examples": "core/FileTransfer-Entry/relativePath"
+        },
+        {
+          "id": "FileTransfer.Entry.name",
+          "name": "name",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "name(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the last part of the path, such as <code>orders.csv</code>.",
+            "returnHtml": "The name."
+          },
+          "slug": "name",
+          "url": "/reference/core/filetransfer-entry/name/",
+          "examples": "core/FileTransfer-Entry/name"
+        },
+        {
+          "id": "FileTransfer.Entry.isFile",
+          "name": "isFile",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "isFile(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether the entry is a file.",
+            "returnHtml": "<code>true</code> for a file. A link is not a file."
+          },
+          "slug": "isfile",
+          "url": "/reference/core/filetransfer-entry/isfile/",
+          "examples": "core/FileTransfer-Entry/isFile"
+        },
+        {
+          "id": "FileTransfer.Entry.isDirectory",
+          "name": "isDirectory",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "isDirectory(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether the entry is a folder.",
+            "returnHtml": "<code>true</code> for a folder. A link is not a folder."
+          },
+          "slug": "isdirectory",
+          "url": "/reference/core/filetransfer-entry/isdirectory/",
+          "examples": "core/FileTransfer-Entry/isDirectory"
+        },
+        {
+          "id": "FileTransfer.Entry.isLink",
+          "name": "isLink",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "isLink(): bool",
+          "params": [],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether the entry is a symbolic link.",
+            "returnHtml": "<code>true</code> for a link."
+          },
+          "slug": "islink",
+          "url": "/reference/core/filetransfer-entry/islink/",
+          "examples": "core/FileTransfer-Entry/isLink"
+        },
+        {
+          "id": "FileTransfer.Entry.size",
+          "name": "size",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "size(): ?uint",
+          "params": [],
+          "options": [],
+          "returnType": "?uint",
+          "doc": {
+            "shortHtml": "Returns the size of the file in bytes.",
+            "returnHtml": "The size, or <code>null</code> when the server does not send it. A folder's size is <code>null</code>."
+          },
+          "slug": "size",
+          "url": "/reference/core/filetransfer-entry/size/",
+          "examples": "core/FileTransfer-Entry/size"
+        },
+        {
+          "id": "FileTransfer.Entry.modifiedAt",
+          "name": "modifiedAt",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "modifiedAt(): ?Core\\Time\\Instant",
+          "params": [],
+          "options": [],
+          "returnType": "?Core\\Time\\Instant",
+          "doc": {
+            "shortHtml": "Returns the time the file was last changed.",
+            "returnHtml": "The time, or <code>null</code> when the server does not send it."
+          },
+          "slug": "modifiedat",
+          "url": "/reference/core/filetransfer-entry/modifiedat/",
+          "examples": "core/FileTransfer-Entry/modifiedAt"
+        },
+        {
+          "id": "FileTransfer.Entry.permissions",
+          "name": "permissions",
+          "static": false,
+          "receiver": "entry",
+          "generics": null,
+          "signature": "permissions(): ?uint",
+          "params": [],
+          "options": [],
+          "returnType": "?uint",
+          "doc": {
+            "shortHtml": "Returns the Unix permission bits, such as <code>0o644</code>.",
+            "returnHtml": "The bits, or <code>null</code> when the server does not send them. A <code>directory</code> block on Windows returns <code>null</code>."
+          },
+          "slug": "permissions",
+          "url": "/reference/core/filetransfer-entry/permissions/",
+          "examples": "core/FileTransfer-Entry/permissions"
+        }
+      ],
+      "slug": "filetransfer-entry",
+      "url": "/reference/core/filetransfer-entry/",
+      "summaryBlocks": [
+        {
+          "html": "<p>One file, folder or link on the server, which <code>list</code>, <code>walk</code> and <code>metadata</code> give. The server sends the names, so every text is <code>tainted</code>.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\FileTransfer\\Connection::metadata",
+          "url": "/reference/core/filetransfer-connection/metadata/"
+        }
+      ]
+    },
+    {
+      "id": "FileTransfer.Listing",
+      "name": "Core\\FileTransfer\\Listing",
+      "summary": "The files and folders of one folder, which `list` returns. Use it in a `foreach` loop. Each step gives one `Core\\FileTransfer\\Entry`.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [],
+      "slug": "filetransfer-listing",
+      "url": "/reference/core/filetransfer-listing/",
+      "summaryBlocks": [
+        {
+          "html": "<p>The files and folders of one folder, which <code>list</code> returns. Use it in a <code>foreach</code> loop. Each step gives one <code>Core\\FileTransfer\\Entry</code>.</p>\n<p><code>Core\\FileTransfer\\Listing</code> gives the files and folders in one folder on a server. <code>Core\\FileTransfer\\Connection::list</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\FileTransfer\\Entry</code>.</p>\n<p>The listing does not include <code>.</code> and <code>..</code>. The server chooses the order of the entries. Sort the names yourself when the order matters.</p>\n<p>A listing gives only the folder itself, not its sub-folders. <code>walk</code> gives every file and folder below a folder.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\FileTransfer\\Connection::list",
+          "url": "/reference/core/filetransfer-connection/list/"
+        }
+      ]
+    },
+    {
+      "id": "FileTransfer.Walk",
+      "name": "Core\\FileTransfer\\Walk",
+      "summary": "Every file and folder below a folder, which `walk` returns. Use it in a `foreach` loop. Each step reads at most one folder and gives one `Core\\FileTransfer\\Entry`.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [],
+      "slug": "filetransfer-walk",
+      "url": "/reference/core/filetransfer-walk/",
+      "summaryBlocks": [
+        {
+          "html": "<p>Every file and folder below a folder, which <code>walk</code> returns. Use it in a <code>foreach</code> loop. Each step reads at most one folder and gives one <code>Core\\FileTransfer\\Entry</code>.</p>\n<p><code>Core\\FileTransfer\\Walk</code> gives every file and folder below one folder on a server, including the ones in its sub-folders. <code>Core\\FileTransfer\\Connection::walk</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\FileTransfer\\Entry</code>.</p>\n<p>A folder comes first, then everything inside it, then the next entry of the same folder. The entries of one folder are sorted by name. <code>$entry-&gt;relativePath()</code> is the path below the folder you started from, such as <code>2026/01/sales.csv</code>.</p>\n<p><code>walk</code> reads one folder at a time, while the loop runs. A symbolic link is an entry, but <code>walk</code> does not follow it. A walk goes at most 64 folders deep.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\FileTransfer\\Connection::walk",
+          "url": "/reference/core/filetransfer-connection/walk/"
+        }
+      ]
+    },
+    {
       "id": "Hash",
       "name": "Core\\Hash",
       "summary": "Computes hashes and HMAC signatures of text or bytes, and compares two of them safely. You choose the algorithm as an argument.",
@@ -55023,6 +56124,10 @@
         {
           "name": "Core\\Db\\Row::instant",
           "url": "/reference/core/db-row/instant/"
+        },
+        {
+          "name": "Core\\FileTransfer\\Entry::modifiedAt",
+          "url": "/reference/core/filetransfer-entry/modifiedat/"
         },
         {
           "name": "Core\\Http\\TlsInfo::expiry",

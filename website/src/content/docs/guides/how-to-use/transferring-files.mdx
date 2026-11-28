@@ -1,0 +1,176 @@
+---
+title: Transferring files
+covers: ['Core\FileTransfer::open', 'Core\FileTransfer\Connection::list', 'Core\FileTransfer\Connection::walk', 'Core\FileTransfer\Connection::exists', 'Core\FileTransfer\Connection::metadata', 'Core\FileTransfer\Connection::readBytes', 'Core\FileTransfer\Connection::readStream', 'Core\FileTransfer\Connection::write', 'Core\FileTransfer\Connection::append', 'Core\FileTransfer\Connection::move', 'Core\FileTransfer\Connection::remove', 'Core\FileTransfer\Connection::makeDirectory', 'Core\FileTransfer\Connection::removeDirectory', 'Core\FileTransfer\Connection::setPermissions', 'Core\FileTransfer\Connection::setModifiedAt', 'Core\FileTransfer\Connection::close', 'Core\FileTransfer\Entry::name', 'Core\FileTransfer\Entry::isFile']
+description: How to upload and download files on a partner's server over SFTP, FTPS or FTP, and test it.
+---
+
+import Snippet from '@components/Snippet.astro'
+
+Many companies exchange files with a partner through a file server. You upload a report to the
+partner's server, or you download the orders the partner put there. `Core\FileTransfer` does this
+over three protocols:
+
+- SFTP sends files over SSH. It is encrypted, and it checks the server's host key.
+- FTPS is FTP with TLS. It is encrypted, and it checks the server's certificate.
+- FTP is not encrypted. Novis allows it only for an `anonymous` sign-in, so no password is sent
+  unencrypted.
+
+Your program uses the same methods with each protocol. The settings in `nvs.toml` choose the
+protocol. So the same code also works with a folder on your disk in a test.
+
+## An SFTP server
+
+A `[file_transfer.<name>]` block describes one server. You choose the name. This block is named
+`partner`:
+
+```toml
+[file_transfer.partner]
+protocol = "sftp"
+host = "sftp.example.com"                    # the port is 22 by default
+user = "shop"
+key_file = "/run/secrets/partner-key"        # a private key in the OpenSSH format
+host_key = "SHA256:Xz1q9...k3w"              # the fingerprint of the server's host key
+root = "exchange"                            # every path starts in this folder on the server
+
+[capabilities.file_transfer]
+connect = ["partner"]                        # the blocks this program may open
+```
+
+The `[capabilities.file_transfer]` block allows the program to open the block. Without it,
+`Core\FileTransfer::open` throws a `RuntimeError`. Your code gives only the name of the block. So a
+program cannot connect to another server.
+
+A host key identifies an SSH server. Novis connects only when the server's key has the fingerprint in
+`host_key`. Another machine on the network cannot pretend to be the server. An `sftp` block without
+`host_key` or `known_hosts_file` does not start. To find the fingerprints of a server, run this
+command:
+
+```sh
+nvs config host-key sftp.example.com
+```
+
+It prints the fingerprint of each host key of the server, and the `host_key` line for the block.
+Compare each fingerprint with the one your partner gives you. Use the key only when they are the same.
+
+- `key_file` is the private key the program signs in with. An encrypted key also needs
+  `key_passphrase_file`.
+- `password_file` signs in with a password instead. The file contains the password.
+- `known_hosts_file` is an OpenSSH `known_hosts` file. You can use it in place of `host_key`.
+- `timeout` is how long one operation may wait for the server. The default is `30s`.
+
+## An FTPS server
+
+An FTPS block has `protocol = "ftps"`:
+
+```toml
+[file_transfer.partner]
+protocol = "ftps"
+host = "ftp.example.com"                     # the port is 21 by default
+tls = "explicit"                             # the default
+user = "shop"
+password_file = "/run/secrets/partner-ftp"
+```
+
+- `tls` is `explicit` or `implicit`. With `explicit`, the connection starts without encryption and
+  is encrypted before the sign-in. With `implicit`, it is encrypted from the first byte, and the
+  default port is 990.
+- `tls_ca_file` is a PEM file with the certificate of your own certificate authority (the service
+  that signs your server certificates).
+- `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
+  strict, and each one needs the host in a `[capabilities.tls]` grant.
+  [Sending mail](/guides/how-to-use/sending-mail/) explains each of these keys.
+
+A block with `protocol = "ftp"` and no `user` signs in as `anonymous`. Use it to download public
+files. A `password` on an `ftp` block stops the server from starting. Ask your partner for SFTP or
+FTPS instead.
+
+Read every key in [Reference: configuration](/reference/config/the-blocks-the-binary-accepts/).
+
+## Uploading a report
+
+`Core\FileTransfer::open` connects to the server and signs in. `write` uploads the content and
+returns the number of bytes it wrote:
+
+<Snippet src="guides/how-to-use/transferring-files/upload-report.nvs" />
+
+Your partner may check the folder at any time. So `write` first writes a temporary file whose name
+ends in `.part`. When the last byte is written, it renames that file. So the partner sees the whole
+file or no file.
+
+Some servers do not allow a rename. For them, pass `false` as the third argument.
+Then `write` writes the file directly.
+
+`write` takes `bytes`, an open `Core\IO\File`, an uploaded file, the request body, or chunks such
+as the chunks of `readStream`. A file or chunks are sent in parts, so the whole file is never in
+memory.
+
+`append` adds content at the end of a file. An upload that stopped can go on from the size that
+`metadata($path)->size()` returns.
+
+## Downloading new files
+
+`list` returns one `Core\FileTransfer\Entry` for each file and folder in a folder. `readStream`
+reads a file in chunks of at most 64 KiB. This program downloads each new order and then moves it to
+the folder `done`:
+
+<Snippet src="guides/how-to-use/transferring-files/download-new.nvs" />
+
+`readBytes` returns the whole file as `bytes`. Use it for a small file. A file larger than the
+memory left for the request throws an `IOError` before it is downloaded.
+
+`walk` returns every file and folder below a folder, one folder after the other. The connection
+also has `exists`, `remove`, `makeDirectory`, `removeDirectory`, `setPermissions` and
+`setModifiedAt`. They work as the methods of the same name in `Core\IO`.
+
+## Every name from the server is tainted
+
+The server chooses the names of its files. So every string that an `Entry` returns is tainted.
+[Tainted input](/guides/how-to-use/tainted-input/) explains what that means. A method of the
+connection does not accept a tainted path. Check the name first, as the program above does with
+`Core\Path::matches`. Then `Core\Taint::assertTrusted` returns it as a trusted string.
+
+Every path is relative to the block's `root`. A path that starts with `/` or contains `..` throws a
+`RuntimeError`, and nothing is sent to the server.
+
+## Testing
+
+A test should not change files on your partner's server. For tests, the block uses a folder on your
+disk instead of a server. Write `directory` in the block, and no other key:
+
+```toml
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]
+```
+
+The program needs `fs.read` for the folder. It also needs `fs.write` to change a file. The class in
+this snippet does not know which kind of block it uses:
+
+<Snippet src="guides/how-to-use/transferring-files/report-test.nvs" />
+
+The examples on this page use the `partner` folder beside them. Their output comes from its files.
+
+## Connections
+
+The connection closes when the request or the script ends. `close` closes it earlier. Novis keeps
+the connections to a server open for the next request, because a new sign-in takes time. Before a
+connection is used again, nothing of the earlier request is left in it. `pool = false` in the block
+opens a new connection each time.
+
+## Do and don't
+
+- Do keep the password or the key in a file, and name it with `password_file` or `key_file`.
+- Do compare the fingerprints of `nvs config host-key` with the ones your partner gives you.
+- Do grant `[capabilities.file_transfer] connect` only the blocks the program uses.
+- Do check a name from the server before you use it in a path.
+- Don't use plain FTP for anything that needs a password. Use SFTP or FTPS.
+- Don't test against your partner's server. Use a `directory` block.
+
+Read every method in the reference of [`Core\FileTransfer`](/reference/core/filetransfer/) and
+[`Core\FileTransfer\Connection`](/reference/core/filetransfer-connection/).

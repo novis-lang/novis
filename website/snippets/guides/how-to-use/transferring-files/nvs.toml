@@ -1,0 +1,14 @@
+# The snippets use the block `partner`. It is the `partner` folder beside this file.
+# In production, the block names a server. Then it has `protocol`, `host` and a sign-in.
+[file_transfer.partner]
+directory = "partner"
+
+# The program may open the block `partner`.
+[capabilities.file_transfer]
+connect = ["partner"]
+
+# A `directory` block also needs the right to read and write its folder.
+# The program saves the files it downloads in the `downloads` folder.
+[capabilities.fs]
+read = ["partner", "downloads"]
+write = ["partner", "downloads"]

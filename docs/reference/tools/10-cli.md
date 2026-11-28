@@ -2,7 +2,7 @@
 id: cli
 title: The nvs command
 summary: every subcommand of the `nvs` binary — run, check, test, build, api, config, info, meta, ast, fmt — with its flags, its exit status and what it prints
-keywords: nvs, nvs run, nvs check, nvs test, nvs build, --compile, --openapi, nvs api diff, nvs config check, nvs config dump, nvs info, nvs meta --json, nvs ast, nvs fmt, formatter, --check, --diff, --stdin, --config, --dump-ir, --dump-asm, --filter, --format, --mutate, --since, NoMutate, mutants.toml, mutation testing, --tag, --shard, --rerun-failed, --shuffle, --watch, --jobs, exit status, exit code, .nvs, shebang, cache, nvs cache gc, nvs cache clear, single-file executable, bundle, syntax check, version, licenses, nvs debug, --tail, --once, debug index, recorded requests, debug viewer, --listen, replay, compare requests, open in editor
+keywords: nvs, nvs run, nvs check, nvs test, nvs build, --compile, --openapi, nvs api diff, nvs config check, nvs config dump, nvs config host-key, nvs info, nvs meta --json, nvs ast, nvs fmt, formatter, --check, --diff, --stdin, --config, --dump-ir, --dump-asm, --filter, --format, --mutate, --since, NoMutate, mutants.toml, mutation testing, --tag, --shard, --rerun-failed, --shuffle, --watch, --jobs, exit status, exit code, .nvs, shebang, cache, nvs cache gc, nvs cache clear, single-file executable, bundle, syntax check, version, licenses, nvs debug, --tail, --once, debug index, recorded requests, debug viewer, --listen, replay, compare requests, open in editor
 ---
 
 # One binary
@@ -31,6 +31,7 @@ one file:
 | `nvs init` | write a `nvs.toml` with every key commented out, into the working directory or to the path `--config` gives. See [Installing on a host](#tools-install) |
 | `nvs config check [files]` | read every configuration file and report the errors in them |
 | `nvs config dump [files]` | print every configuration key in force |
+| `nvs config host-key <host>` | print the host keys of an SFTP server, and the `host_key` line for its block |
 | `nvs queue migrate` | create the job queue's tables in its database |
 | `nvs schema <verb>` | print what a schema value would change in a database, run the safe steps, or print the schema the database has |
 | `nvs tmp clean` | delete the temporary files of a script that was killed |
@@ -918,6 +919,27 @@ log.target                      = "stderr"                default
 ```
 
 The real list is longer: it has every default. `log.target` shows where the log records go.
+
+`nvs config host-key <host> [--port <n>]` connects to an SFTP server and prints the SHA-256
+fingerprint of each of its host keys. A host key identifies an SSH server. The command does not sign
+in, and it reads no configuration file. It also prints a `host_key = [...]` line. A
+`[file_transfer.<name>]` block with `protocol = "sftp"` needs that line, or a `known_hosts_file`.
+Compare each fingerprint with the one your provider publishes before you copy the line. The port is
+22 by default.
+
+```text
+$ nvs config host-key sftp.example.com
+sftp.example.com port 22 has these host keys:
+
+  ssh-ed25519          SHA256:Xz1q9...k3w
+  ecdsa-sha2-nistp256  SHA256:p0Lm4...7Qa
+
+Compare each fingerprint with the one your provider publishes.
+Do not use a key whose fingerprint is different.
+If they match, add this line to the [file_transfer.<name>] block:
+
+host_key = ["SHA256:Xz1q9...k3w", "SHA256:p0Lm4...7Qa"]
+```
 
 # nvs ext new and nvs ext build
 

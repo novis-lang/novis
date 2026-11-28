@@ -9,7 +9,7 @@
     "directive:cache.shared": "f7560072475cb870"
   },
   "docs/examples/config/capabilities/about.md": {
-    "directive:capabilities": "6fa0e81fed79e5f8"
+    "directive:capabilities": "dec1c1d822bd5d03"
   },
   "docs/examples/config/debug-index_age/about.md": {
     "directive:debug.index_age": "8a6a3143d5cfccd3"
@@ -1015,6 +1015,81 @@
   },
   "docs/examples/core/Fatal/onUncaughtThrow/about.md": {
     "Core\\Fatal::onUncaughtThrow": "98b28ae610ce1288"
+  },
+  "docs/examples/core/FileTransfer/open/about.md": {
+    "Core\\FileTransfer::open": "feda6ca3621eea2a"
+  },
+  "docs/examples/core/FileTransfer-Connection/append/about.md": {
+    "Core\\FileTransfer\\Connection::append": "90ddd7df141c55c5"
+  },
+  "docs/examples/core/FileTransfer-Connection/close/about.md": {
+    "Core\\FileTransfer\\Connection::close": "f1b9e48bef925b83"
+  },
+  "docs/examples/core/FileTransfer-Connection/exists/about.md": {
+    "Core\\FileTransfer\\Connection::exists": "6c0e435e53b04c5f"
+  },
+  "docs/examples/core/FileTransfer-Connection/list/about.md": {
+    "Core\\FileTransfer\\Connection::list": "dc9e3ee29d647a86"
+  },
+  "docs/examples/core/FileTransfer-Connection/makeDirectory/about.md": {
+    "Core\\FileTransfer\\Connection::makeDirectory": "f9e38c48a5e5f5be"
+  },
+  "docs/examples/core/FileTransfer-Connection/metadata/about.md": {
+    "Core\\FileTransfer\\Connection::metadata": "1e38e83a9398c295"
+  },
+  "docs/examples/core/FileTransfer-Connection/move/about.md": {
+    "Core\\FileTransfer\\Connection::move": "139c1cc1c6b64d47"
+  },
+  "docs/examples/core/FileTransfer-Connection/readBytes/about.md": {
+    "Core\\FileTransfer\\Connection::readBytes": "1853463e00f7f1cf"
+  },
+  "docs/examples/core/FileTransfer-Connection/readStream/about.md": {
+    "Core\\FileTransfer\\Connection::readStream": "3be12acacbb66c8c"
+  },
+  "docs/examples/core/FileTransfer-Connection/remove/about.md": {
+    "Core\\FileTransfer\\Connection::remove": "6fad4815c78e7a16"
+  },
+  "docs/examples/core/FileTransfer-Connection/removeDirectory/about.md": {
+    "Core\\FileTransfer\\Connection::removeDirectory": "b89f9bbb76fe5ff1"
+  },
+  "docs/examples/core/FileTransfer-Connection/setModifiedAt/about.md": {
+    "Core\\FileTransfer\\Connection::setModifiedAt": "4ff0b3ed6b28445c"
+  },
+  "docs/examples/core/FileTransfer-Connection/setPermissions/about.md": {
+    "Core\\FileTransfer\\Connection::setPermissions": "c0451afea3cd841f"
+  },
+  "docs/examples/core/FileTransfer-Connection/walk/about.md": {
+    "Core\\FileTransfer\\Connection::walk": "4afeb12e90ada3c2"
+  },
+  "docs/examples/core/FileTransfer-Connection/write/about.md": {
+    "Core\\FileTransfer\\Connection::write": "5f30ee66089601e8"
+  },
+  "docs/examples/core/FileTransfer-Entry/isDirectory/about.md": {
+    "Core\\FileTransfer\\Entry::isDirectory": "bcae7663311a4273"
+  },
+  "docs/examples/core/FileTransfer-Entry/isFile/about.md": {
+    "Core\\FileTransfer\\Entry::isFile": "19c32b7b620d9500"
+  },
+  "docs/examples/core/FileTransfer-Entry/isLink/about.md": {
+    "Core\\FileTransfer\\Entry::isLink": "aa83a2e592542730"
+  },
+  "docs/examples/core/FileTransfer-Entry/modifiedAt/about.md": {
+    "Core\\FileTransfer\\Entry::modifiedAt": "c8c84de60920041c"
+  },
+  "docs/examples/core/FileTransfer-Entry/name/about.md": {
+    "Core\\FileTransfer\\Entry::name": "4d2e702625234457"
+  },
+  "docs/examples/core/FileTransfer-Entry/path/about.md": {
+    "Core\\FileTransfer\\Entry::path": "77266ebb13860de4"
+  },
+  "docs/examples/core/FileTransfer-Entry/permissions/about.md": {
+    "Core\\FileTransfer\\Entry::permissions": "88dac3621bffefed"
+  },
+  "docs/examples/core/FileTransfer-Entry/relativePath/about.md": {
+    "Core\\FileTransfer\\Entry::relativePath": "d0ccf81448e725d2"
+  },
+  "docs/examples/core/FileTransfer-Entry/size/about.md": {
+    "Core\\FileTransfer\\Entry::size": "78f7df3b4e22193e"
   },
   "docs/examples/core/Hash/equals/about.md": {
     "Core\\Hash::equals": "2fc27545b2f7290e"
@@ -4719,7 +4794,7 @@
     "tools:cli/nvs-code": "566cbdc0d7039b15"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
-    "tools:cli/nvs-config-check-and-nvs-config-dump": "f45a5ca1d4120bee"
+    "tools:cli/nvs-config-check-and-nvs-config-dump": "fc8d123e09887a42"
   },
   "docs/examples/tools/cli/nvs-debug/about.md": {
     "tools:cli/nvs-debug": "1d7a15a2dc62de37"
@@ -4764,7 +4839,7 @@
     "tools:cli/nvs-update-check": "4b7510f61af71723"
   },
   "docs/examples/tools/cli/one-binary/about.md": {
-    "tools:cli/one-binary": "7c0b26e5e28b1a2a"
+    "tools:cli/one-binary": "e74a09f1076e8f66"
   },
   "docs/examples/tools/cli/profiling/about.md": {
     "tools:cli/profiling": "52625769cfa1744b"
@@ -4782,7 +4857,7 @@
     "tools:config/auditing-a-tree": "95ddaac3736f3ed7"
   },
   "docs/examples/tools/config/capabilities/about.md": {
-    "tools:config/capabilities": "77caeebe8fc8c09b"
+    "tools:config/capabilities": "1fcdbbe8b7e45644"
   },
   "docs/examples/tools/config/extension-grants-what-a-component-may-reach/about.md": {
     "tools:config/extension-grants-what-a-component-may-reach": "6766bfedb46ee9ce"
@@ -4803,10 +4878,10 @@
     "tools:config/reading-and-changing-it-from-a-program-core-config": "f0be12b38c7004da"
   },
   "docs/examples/tools/config/secrets-from-files/about.md": {
-    "tools:config/secrets-from-files": "b2004798e5593546"
+    "tools:config/secrets-from-files": "ba07a5bdf0f7d347"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "dbc6392b0a45a6a6"
+    "tools:config/the-blocks-the-binary-accepts": "a88396cf632c936b"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -5302,6 +5377,26 @@
     "Core\\Mail\\Preview::keptCss": "194020ef14c23201",
     "Core\\Mail\\Preview::unusedCss": "a0a72f02af3c01ef",
     "Core\\Test::sentMail": "aa0753226043c48d"
+  },
+  "guides/how-to-use/transferring-files.mdx": {
+    "Core\\FileTransfer::open": "d13b69fea5fbd664",
+    "Core\\FileTransfer\\Connection::append": "4652b8b5f743bcf6",
+    "Core\\FileTransfer\\Connection::close": "ae8619772c8d12f2",
+    "Core\\FileTransfer\\Connection::exists": "84b61540a2188921",
+    "Core\\FileTransfer\\Connection::list": "672a86c16c3ad3e2",
+    "Core\\FileTransfer\\Connection::makeDirectory": "bc7b957f62f05db6",
+    "Core\\FileTransfer\\Connection::metadata": "d74fca9e7b573efd",
+    "Core\\FileTransfer\\Connection::move": "165450180f8dde8e",
+    "Core\\FileTransfer\\Connection::readBytes": "4828fe948d2124d7",
+    "Core\\FileTransfer\\Connection::readStream": "e1454b013f65fc8a",
+    "Core\\FileTransfer\\Connection::remove": "b97b95711387c738",
+    "Core\\FileTransfer\\Connection::removeDirectory": "4b2c50fdfdf09e23",
+    "Core\\FileTransfer\\Connection::setModifiedAt": "9379007442fd8158",
+    "Core\\FileTransfer\\Connection::setPermissions": "a02f47bc6d611e61",
+    "Core\\FileTransfer\\Connection::walk": "3dc07386352f41d5",
+    "Core\\FileTransfer\\Connection::write": "b3e88e28fdf1a20e",
+    "Core\\FileTransfer\\Entry::isFile": "d895f9a94b118979",
+    "Core\\FileTransfer\\Entry::name": "01247d003e9a2f7b"
   },
   "guides/why-novis/secret-values.mdx": {
     "lang:types/qualifiers-tainted-and-secret": "14f5cadffab584f1"
@@ -6211,6 +6306,81 @@
   },
   "help:Core\\Fatal::onUncaughtThrow": {
     "Core\\Fatal::onUncaughtThrow": "17d7f0ddb53c6746"
+  },
+  "help:Core\\FileTransfer::open": {
+    "Core\\FileTransfer::open": "00c0adb510cade68"
+  },
+  "help:Core\\FileTransfer\\Connection::append": {
+    "Core\\FileTransfer\\Connection::append": "96d54446d3b8567b"
+  },
+  "help:Core\\FileTransfer\\Connection::close": {
+    "Core\\FileTransfer\\Connection::close": "8d1e1a1fa1b05243"
+  },
+  "help:Core\\FileTransfer\\Connection::exists": {
+    "Core\\FileTransfer\\Connection::exists": "ef3a00cf4a896421"
+  },
+  "help:Core\\FileTransfer\\Connection::list": {
+    "Core\\FileTransfer\\Connection::list": "01c4fb32439ed8b9"
+  },
+  "help:Core\\FileTransfer\\Connection::makeDirectory": {
+    "Core\\FileTransfer\\Connection::makeDirectory": "0f8c513a17fa2ff1"
+  },
+  "help:Core\\FileTransfer\\Connection::metadata": {
+    "Core\\FileTransfer\\Connection::metadata": "9caaa1b7007c7c2f"
+  },
+  "help:Core\\FileTransfer\\Connection::move": {
+    "Core\\FileTransfer\\Connection::move": "a5a346c8ce1af348"
+  },
+  "help:Core\\FileTransfer\\Connection::readBytes": {
+    "Core\\FileTransfer\\Connection::readBytes": "741b9ff65c1b0fcf"
+  },
+  "help:Core\\FileTransfer\\Connection::readStream": {
+    "Core\\FileTransfer\\Connection::readStream": "a461c97c7b1b59c3"
+  },
+  "help:Core\\FileTransfer\\Connection::remove": {
+    "Core\\FileTransfer\\Connection::remove": "1656e4a46947c16d"
+  },
+  "help:Core\\FileTransfer\\Connection::removeDirectory": {
+    "Core\\FileTransfer\\Connection::removeDirectory": "c50e7a386d9966f0"
+  },
+  "help:Core\\FileTransfer\\Connection::setModifiedAt": {
+    "Core\\FileTransfer\\Connection::setModifiedAt": "232150e582655559"
+  },
+  "help:Core\\FileTransfer\\Connection::setPermissions": {
+    "Core\\FileTransfer\\Connection::setPermissions": "a95b17d1ad5ffa16"
+  },
+  "help:Core\\FileTransfer\\Connection::walk": {
+    "Core\\FileTransfer\\Connection::walk": "32cc62022a39f388"
+  },
+  "help:Core\\FileTransfer\\Connection::write": {
+    "Core\\FileTransfer\\Connection::write": "dd097a8e74fe6190"
+  },
+  "help:Core\\FileTransfer\\Entry::isDirectory": {
+    "Core\\FileTransfer\\Entry::isDirectory": "c647bb04a21d1d2c"
+  },
+  "help:Core\\FileTransfer\\Entry::isFile": {
+    "Core\\FileTransfer\\Entry::isFile": "f8ee158ed39cbe5b"
+  },
+  "help:Core\\FileTransfer\\Entry::isLink": {
+    "Core\\FileTransfer\\Entry::isLink": "ab7c3f885c538e9d"
+  },
+  "help:Core\\FileTransfer\\Entry::modifiedAt": {
+    "Core\\FileTransfer\\Entry::modifiedAt": "ee7fc26abd84cdd0"
+  },
+  "help:Core\\FileTransfer\\Entry::name": {
+    "Core\\FileTransfer\\Entry::name": "287f6e5fd2a06694"
+  },
+  "help:Core\\FileTransfer\\Entry::path": {
+    "Core\\FileTransfer\\Entry::path": "764ec2252e094849"
+  },
+  "help:Core\\FileTransfer\\Entry::permissions": {
+    "Core\\FileTransfer\\Entry::permissions": "b6fe93a3285bf0ef"
+  },
+  "help:Core\\FileTransfer\\Entry::relativePath": {
+    "Core\\FileTransfer\\Entry::relativePath": "c8149ac43fed0cab"
+  },
+  "help:Core\\FileTransfer\\Entry::size": {
+    "Core\\FileTransfer\\Entry::size": "6e30e074165275f1"
   },
   "help:Core\\Hash::Digest": {
     "Core\\Hash::Digest": "5d2d6f688ea0665c"
@@ -9087,7 +9257,7 @@
     "directive:cache.shared": "b41c59c02eca8411"
   },
   "help:directive:capabilities": {
-    "directive:capabilities": "35edd9dd3d845d4e"
+    "directive:capabilities": "04a6af8ba6bc08f3"
   },
   "help:directive:debug.index_age": {
     "directive:debug.index_age": "de6bfcc1bd6e038d"
@@ -9972,7 +10142,7 @@
     "tools:cli/nvs-update-check": "64113ac656f538fc"
   },
   "help:tools:cli/one-binary": {
-    "tools:cli/one-binary": "655eecae73db0ecd"
+    "tools:cli/one-binary": "70d4c55fbaa70d47"
   },
   "help:tools:cli/profiling": {
     "tools:cli/profiling": "af98b86d315f02db"
@@ -9990,7 +10160,7 @@
     "tools:config/auditing-a-tree": "a3b76a0e8602c9f5"
   },
   "help:tools:config/capabilities": {
-    "tools:config/capabilities": "d005cbe24b286e96"
+    "tools:config/capabilities": "0eafb100467683d5"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
     "tools:config/extension-grants-what-a-component-may-reach": "28edf5cbee8149b9"
@@ -10014,7 +10184,7 @@
     "tools:config/secrets-from-files": "8d9c51696d507d8b"
   },
   "help:tools:config/the-blocks-the-binary-accepts": {
-    "tools:config/the-blocks-the-binary-accepts": "30440d54701268b4"
+    "tools:config/the-blocks-the-binary-accepts": "bc7c500fd2b98f2c"
   },
   "help:tools:config/the-file-and-where-it-is-read-from": {
     "tools:config/the-file-and-where-it-is-read-from": "4367a39699478f7b"
@@ -10536,7 +10706,7 @@
     "tools:cli/nvs-code": "6894cb1f8cfe6f4d",
     "tools:cli/nvs-telemetry": "7e43ba1c25912f69",
     "tools:cli/nvs-update-check": "78ba415a67550879",
-    "tools:cli/one-binary": "ed9352ebba644ab5",
+    "tools:cli/one-binary": "618161105c67992b",
     "tools:cli/the-compile-cache": "4b4eb265daabed4d"
   },
   "tools/debug-viewer/index.mdx": {

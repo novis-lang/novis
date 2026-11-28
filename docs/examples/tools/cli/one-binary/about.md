@@ -4,7 +4,8 @@ one file.
 `nvs run` checks, compiles and runs a program. `nvs check` reports every error and runs nothing.
 `nvs test` runs tests. `nvs serve` runs a web application, and `nvs reload` makes a running server
 use the code you changed. `nvs build` writes a single executable file or an OpenAPI document.
-`nvs config check` and `nvs config dump` read the configuration. `nvs info` prints information about
+`nvs config check` and `nvs config dump` read the configuration. `nvs config host-key` prints the
+host keys of an SFTP server. `nvs info` prints information about
 the binary, and `nvs --version` prints the version. `nvs --help` lists every command.
 
 Every command takes `--config <PATH>`, `--data <PATH>` and `--help`. `--data` sets the data

@@ -465,6 +465,11 @@ export default defineConfig({
                   link: '/guides/how-to-use/receiving-mail/',
                   attrs: { 'data-subtext': 'Read a mailbox, and match each message to your mail' },
                 },
+                {
+                  label: 'Transferring files',
+                  link: '/guides/how-to-use/transferring-files/',
+                  attrs: { 'data-subtext': 'Upload and download over SFTP, FTPS and FTP' },
+                },
               ],
             },
             {

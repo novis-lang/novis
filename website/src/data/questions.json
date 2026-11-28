@@ -242,13 +242,14 @@
   },
   "/guides/how-to-use/": {
     "feature": "guides/how-to-use/index.mdx",
-    "hash": "1d547e7b469a0c2d",
+    "hash": "22c05e6eb385c937",
     "questions": [
       "How do the parts of a Novis application fit together?",
       "Good habits for building a Novis web application",
       "Things to do and avoid when writing a Novis app",
       "Overview of configuration, requests, errors and limits",
-      "Which guide explains sending email and reading the replies?"
+      "Which guide explains sending email and reading the replies?",
+      "Which guide shows how to upload files to an SFTP server?"
     ]
   },
   "/guides/how-to-use/checked-property-paths/": {
@@ -375,6 +376,18 @@
       "Why can I not pass request text where a string is needed?",
       "How do I safely use a value from a form or URL?",
       "Fix compile error E0401 about a tainted value"
+    ]
+  },
+  "/guides/how-to-use/transferring-files/": {
+    "feature": "guides/how-to-use/transferring-files.mdx",
+    "hash": "2f3bbeced139953e",
+    "questions": [
+      "How do I exchange files with a partner over SFTP?",
+      "Set up an SFTP server with a private key and host key in nvs.toml",
+      "How do I find the host key fingerprint of an SFTP server?",
+      "Download new orders from a partner's FTP folder and move them",
+      "Test file uploads without a real file server",
+      "Why does an FTP block with a password not start?"
     ]
   },
   "/guides/production/": {
@@ -1321,13 +1334,13 @@
   },
   "/reference/cli/nvs-config-check-and-nvs-config-dump/": {
     "feature": "tools:cli/nvs-config-check-and-nvs-config-dump",
-    "hash": "359ea3eb0feb3cb8",
+    "hash": "f5b788a1ec31b9ce",
     "questions": [
       "Validate my nvs.toml configuration before deploying",
       "Run a configuration check in my CI pipeline",
       "Check that my service account accepts the owner of each config file",
       "Find unknown keys or broken includes in my config",
-      "Catch a memory limit that is above its hard ceiling",
+      "Get the host key fingerprint of an SFTP server",
       "Is a setting a default value or set by a file?"
     ]
   },
@@ -1565,7 +1578,7 @@
   },
   "/reference/cli/one-binary/": {
     "feature": "tools:cli/one-binary",
-    "hash": "119580b070439ae0",
+    "hash": "6306a1080bc4dd46",
     "questions": [
       "What commands does the Novis command-line tool have?",
       "Which command makes a running server use my changed code?",
@@ -1661,7 +1674,7 @@
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "5e1c0f9b4c09bedb",
+    "hash": "2bc2ff76ead10c21",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
@@ -1901,7 +1914,7 @@
   },
   "/reference/config/secrets-from-files/": {
     "feature": "tools:config/secrets-from-files",
-    "hash": "766b794072e81c34",
+    "hash": "ebe967ac382acfbc",
     "questions": [
       "How do I keep the database password out of the config file?",
       "Read a password from a Docker or Kubernetes secret",
@@ -1937,7 +1950,7 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "e51a7fe5dac3458f",
+    "hash": "1f78681d916f2e8e",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
@@ -5362,6 +5375,326 @@
       "Log every uncaught error in one place",
       "Show a friendly message when my command line program crashes",
       "Run a function when an error reaches the top of the program"
+    ]
+  },
+  "/reference/core/filetransfer/": {
+    "feature": "Core\\FileTransfer",
+    "hash": "026ddbab88fb6d82",
+    "questions": [
+      "How do I upload files to an SFTP server in Novis?",
+      "Download files from a partner's FTP server",
+      "Connect to an FTPS server with settings from nvs.toml",
+      "Which file transfer protocols does Novis support?",
+      "Exchange files with a partner over SFTP"
+    ]
+  },
+  "/reference/core/filetransfer/open/": {
+    "feature": "Core\\FileTransfer::open",
+    "hash": "39e165195e1d7a21",
+    "questions": [
+      "How do I open an SFTP connection by its block name?",
+      "Why does FileTransfer::open throw a RuntimeError?",
+      "Allow my program to connect to a file server in nvs.toml",
+      "Use a local folder instead of an SFTP server in tests",
+      "When does a file transfer connection close on its own?"
+    ]
+  },
+  "/reference/core/filetransfer-chunks/": {
+    "feature": "Core\\FileTransfer\\Chunks",
+    "hash": "6467640375792723",
+    "questions": [
+      "Read a downloaded file piece by piece in a foreach loop",
+      "How big is each chunk that readStream returns?",
+      "Loop over the chunks of a file from an SFTP server",
+      "Pass the chunks of a remote file to a CSV parser"
+    ]
+  },
+  "/reference/core/filetransfer-connection/": {
+    "feature": "Core\\FileTransfer\\Connection",
+    "hash": "742c49f51b95dbe4",
+    "questions": [
+      "What can I do with an open SFTP connection?",
+      "List, upload and delete files on a remote server",
+      "Are paths on a file transfer connection absolute or relative?",
+      "Which methods does a file transfer connection have?",
+      "Which path separator do remote file paths use?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/append/": {
+    "feature": "Core\\FileTransfer\\Connection::append",
+    "hash": "f7e388cb0dffc7c4",
+    "questions": [
+      "Add data to the end of a file on a remote server",
+      "Resume an upload that stopped halfway",
+      "Does append create the file when it does not exist?",
+      "Append lines to a log file over SFTP"
+    ]
+  },
+  "/reference/core/filetransfer-connection/close/": {
+    "feature": "Core\\FileTransfer\\Connection::close",
+    "hash": "94c6135a8fdde23e",
+    "questions": [
+      "Close an SFTP connection before the request ends",
+      "Do I need to close a file transfer connection myself?",
+      "What happens when I use a connection after closing it?",
+      "Are file server connections reused between requests?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/exists/": {
+    "feature": "Core\\FileTransfer\\Connection::exists",
+    "hash": "de85fcb5b30129cf",
+    "questions": [
+      "Check if a file exists on an SFTP server",
+      "Does exists return true for a broken symbolic link?",
+      "Test whether a remote folder is there before downloading",
+      "Does exists throw an error for a missing file?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/list/": {
+    "feature": "Core\\FileTransfer\\Connection::list",
+    "hash": "dc933945eaa815f8",
+    "questions": [
+      "List the files in a folder on an SFTP server",
+      "Why are the files from list not sorted?",
+      "Get file names and sizes from an FTP directory listing",
+      "Does list include the . and .. entries?",
+      "Why is the size null in an FTP listing?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/makedirectory/": {
+    "feature": "Core\\FileTransfer\\Connection::makeDirectory",
+    "hash": "84bb494964345d94",
+    "questions": [
+      "Create a folder on an SFTP server",
+      "Create nested folders on a remote server in one call",
+      "Is it an error to create a folder that already exists over FTP?",
+      "Make sure the upload folder exists before writing a file"
+    ]
+  },
+  "/reference/core/filetransfer-connection/metadata/": {
+    "feature": "Core\\FileTransfer\\Connection::metadata",
+    "hash": "dfcfad6b31b02f69",
+    "questions": [
+      "Get the size of a remote file before downloading it",
+      "Read the modified time of a file on an FTP server",
+      "Why does metadata throw an IOError?",
+      "Does metadata follow a symbolic link on SFTP?",
+      "Get the permissions of one file on a remote server"
+    ]
+  },
+  "/reference/core/filetransfer-connection/move/": {
+    "feature": "Core\\FileTransfer\\Connection::move",
+    "hash": "8c0fe1480747f488",
+    "questions": [
+      "Rename a file on an SFTP server",
+      "Move a remote file into another folder",
+      "Does move replace a file that already exists?",
+      "Upload under a temporary name and rename the file afterwards"
+    ]
+  },
+  "/reference/core/filetransfer-connection/readbytes/": {
+    "feature": "Core\\FileTransfer\\Connection::readBytes",
+    "hash": "a5e52a1b2b4fe556",
+    "questions": [
+      "Download a whole file from an SFTP server into memory",
+      "Read a small remote file as text",
+      "Why does readBytes throw an IOError for a large file?",
+      "Does Novis download FTP files in binary or text mode?",
+      "Is the content of a downloaded file tainted?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/readstream/": {
+    "feature": "Core\\FileTransfer\\Connection::readStream",
+    "hash": "4cb912a109d37bec",
+    "questions": [
+      "Download a large file from a server without loading it into memory",
+      "Resume a download that stopped from a byte offset",
+      "Stream a CSV file from an FTP server into a parser",
+      "Why does my FTP download stop when I make another call?",
+      "Read a remote file in 64 KiB chunks"
+    ]
+  },
+  "/reference/core/filetransfer-connection/remove/": {
+    "feature": "Core\\FileTransfer\\Connection::remove",
+    "hash": "b8ca5bea6e9d5679",
+    "questions": [
+      "Delete a file on an FTP server",
+      "How do I delete a remote file over SFTP?",
+      "Why does remove throw an error for a folder?",
+      "What happens when I delete a file that is not on the server?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/removedirectory/": {
+    "feature": "Core\\FileTransfer\\Connection::removeDirectory",
+    "hash": "d24b28e70eaba261",
+    "questions": [
+      "Delete a folder on a remote file server",
+      "How do I delete a folder that is not empty over SFTP?",
+      "Why does removeDirectory throw an IOError?",
+      "Can my program delete the root folder of the block?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/setmodifiedat/": {
+    "feature": "Core\\FileTransfer\\Connection::setModifiedAt",
+    "hash": "b3f9829fef7a81ff",
+    "questions": [
+      "Set the modified time of an uploaded file",
+      "Keep the original file date when uploading over SFTP",
+      "Why does setModifiedAt throw an error that names MFMT?",
+      "Change the timestamp of a file on an FTP server"
+    ]
+  },
+  "/reference/core/filetransfer-connection/setpermissions/": {
+    "feature": "Core\\FileTransfer\\Connection::setPermissions",
+    "hash": "d46c4dee624a6498",
+    "questions": [
+      "Change the permissions of a file on an SFTP server",
+      "chmod a remote file over FTP",
+      "What does 0o644 mean for a file on the server?",
+      "Why does setPermissions fail on my FTP server?",
+      "Make an uploaded file read-only"
+    ]
+  },
+  "/reference/core/filetransfer-connection/walk/": {
+    "feature": "Core\\FileTransfer\\Connection::walk",
+    "hash": "20c0843f68ebde39",
+    "questions": [
+      "Go through every file in all subfolders on a remote server",
+      "Recursively list a directory over SFTP",
+      "Does walking a remote folder follow symbolic links?",
+      "In what order does walk return files and folders?",
+      "How deep can a walk of a remote folder go?"
+    ]
+  },
+  "/reference/core/filetransfer-connection/write/": {
+    "feature": "Core\\FileTransfer\\Connection::write",
+    "hash": "a03831cd16acc85d",
+    "questions": [
+      "Upload a file to an SFTP server",
+      "How do I make sure a partner never reads half an uploaded file?",
+      "Upload a large local file without reading it into memory",
+      "What is the .part file next to my upload?",
+      "Write a remote file directly when the server does not allow renames"
+    ]
+  },
+  "/reference/core/filetransfer-entry/": {
+    "feature": "Core\\FileTransfer\\Entry",
+    "hash": "46b89d4b70f94a64",
+    "questions": [
+      "What information do I get for each file in a remote listing?",
+      "Read the name, size and type of a remote file",
+      "Why are file names from the server tainted?",
+      "What does list return for each file and folder?"
+    ]
+  },
+  "/reference/core/filetransfer-entry/isdirectory/": {
+    "feature": "Core\\FileTransfer\\Entry::isDirectory",
+    "hash": "230416d85e554d54",
+    "questions": [
+      "Check if a remote entry is a folder",
+      "Find all folders on an SFTP server",
+      "Does isDirectory return true for a link to a folder?",
+      "Skip subfolders in an FTP listing"
+    ]
+  },
+  "/reference/core/filetransfer-entry/isfile/": {
+    "feature": "Core\\FileTransfer\\Entry::isFile",
+    "hash": "d02483f352f126da",
+    "questions": [
+      "Skip folders when downloading files from a server",
+      "Check if a remote entry is a regular file",
+      "Count the files in a folder on an SFTP server",
+      "Add up the sizes of all files in a remote folder"
+    ]
+  },
+  "/reference/core/filetransfer-entry/islink/": {
+    "feature": "Core\\FileTransfer\\Entry::isLink",
+    "hash": "5d013529d9d6334b",
+    "questions": [
+      "Check if a remote file is a symbolic link",
+      "Skip symbolic links when copying files from a server",
+      "Can a symbolic link make walk loop forever?",
+      "Does isFile return true for a link to a file?"
+    ]
+  },
+  "/reference/core/filetransfer-entry/modifiedat/": {
+    "feature": "Core\\FileTransfer\\Entry::modifiedAt",
+    "hash": "df0226cc96440b65",
+    "questions": [
+      "Find the files on a server that changed since the last run",
+      "Get the last modified time of a remote file",
+      "Why is modifiedAt null for some servers?",
+      "How precise is the modified time of a file on FTP?"
+    ]
+  },
+  "/reference/core/filetransfer-entry/name/": {
+    "feature": "Core\\FileTransfer\\Entry::name",
+    "hash": "06e1637e66e7668a",
+    "questions": [
+      "Get the file name without its folders from a remote listing",
+      "Check the extension of a file on an FTP server",
+      "Find a remote file with a known name",
+      "Show a file name from a server on an HTML page safely"
+    ]
+  },
+  "/reference/core/filetransfer-entry/path/": {
+    "feature": "Core\\FileTransfer\\Entry::path",
+    "hash": "f8bb062fb59cbdc4",
+    "questions": [
+      "Get the full path of a file found by walk",
+      "Save a remote file on my disk under its server path",
+      "What is the difference between path and relativePath?",
+      "Print the paths of remote files that are too large"
+    ]
+  },
+  "/reference/core/filetransfer-entry/permissions/": {
+    "feature": "Core\\FileTransfer\\Entry::permissions",
+    "hash": "9e8704b5e65f5857",
+    "questions": [
+      "Read the Unix permissions of a file on an SFTP server",
+      "Check that other users cannot write a remote file",
+      "Why are the permissions of a remote file null?",
+      "Copy a file to another server with its permissions"
+    ]
+  },
+  "/reference/core/filetransfer-entry/relativepath/": {
+    "feature": "Core\\FileTransfer\\Entry::relativePath",
+    "hash": "476c9ae7cce8a115",
+    "questions": [
+      "Get the path of a file below the folder I walked",
+      "Recreate a remote folder tree on my disk",
+      "Why is relativePath the same as name in a listing?",
+      "Print a folder tree from an SFTP server"
+    ]
+  },
+  "/reference/core/filetransfer-entry/size/": {
+    "feature": "Core\\FileTransfer\\Entry::size",
+    "hash": "2583ddd1b5bdb569",
+    "questions": [
+      "Get the size in bytes of a file in a remote listing",
+      "Why is the size of a remote entry null?",
+      "Does reading the file size send another request to the server?",
+      "Get the new size of a remote file after it changed"
+    ]
+  },
+  "/reference/core/filetransfer-listing/": {
+    "feature": "Core\\FileTransfer\\Listing",
+    "hash": "20a40c9579ac9d7a",
+    "questions": [
+      "What type does Connection::list return?",
+      "Loop over the entries of one remote folder with foreach",
+      "Get one Entry for each file in a server folder",
+      "Iterate over the files and folders in an SFTP directory"
+    ]
+  },
+  "/reference/core/filetransfer-walk/": {
+    "feature": "Core\\FileTransfer\\Walk",
+    "hash": "bb3be04cfc6a74af",
+    "questions": [
+      "What type does Connection::walk return?",
+      "Loop over a whole remote folder tree with foreach",
+      "Does a walk read the whole tree into memory at once?",
+      "Iterate over every file below a folder on an FTP server"
     ]
   },
   "/reference/core/hash/": {

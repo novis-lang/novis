@@ -5,7 +5,8 @@ A block is a TOML table such as `[limits]`, or a list of tables such as `[[app]]
 `[limits.hard]` contain the resource limits. `[capabilities]` contains the grants. `[[app]]`
 contains the settings of one application, and `[[include]]` reads other files. Other blocks
 configure a named database (`[db.<name>]`), an LDAP directory (`[ldap.<name>]`), a mail server
-(`[mail.<name>]`), a mailbox (`[imap.<name>]`), the caches, the log,
+(`[mail.<name>]`), a mailbox (`[imap.<name>]`), a file server (`[file_transfer.<name>]`), the
+caches, the log,
 HTTP, the web server and scheduled scripts.
 
 A setting outside a block, an unknown key and an unknown block with a setting in it all give the
