@@ -631,6 +631,9 @@ fn both_halves_of_the_cache_shared_password_pair_is_refused() {
 /// nothing else.
 const CANARY: &str = "Y2FuYXJ5LWNyZWRlbnRpYWwtUXo3dlg5LW5vdmlzISE=";
 
+/// The private key file a fixture's `key_file` names. The boot reads only its first line.
+const KEY_FILE: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\n-----END OPENSSH PRIVATE KEY-----\n";
+
 /// The rest of a block a row of [`SECRETS`](nvs_config::secret::SECRETS) is written in, so the tree
 /// resolves, keyed by the row's block and value. A row with no entry here fails the test that reads
 /// it, so a new secret directive is driven through every printer the day it is added. An `oauth_*`
@@ -667,6 +670,16 @@ fn fixture(block: &str, value: &str) -> Option<(&'static str, &'static str)> {
              oauth_client_secret = \"client-secret\"\n",
         ),
         "imap.*" => ("imap.inbox", "host = \"imap.internal\"\nuser = \"app\"\n"),
+        "file_transfer.*" if value == "key_passphrase" => (
+            "file_transfer.partner",
+            "protocol = \"sftp\"\nhost = \"sftp.internal\"\nuser = \"app\"\n\
+             key_file = \"secrets/key\"\n\
+             host_key = \"SHA256:CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"\n",
+        ),
+        "file_transfer.*" => (
+            "file_transfer.partner",
+            "protocol = \"ftps\"\nhost = \"ftp.internal\"\nuser = \"app\"\n",
+        ),
         "ldap.*" => (
             "ldap.corp",
             "url = \"ldaps://dc1.example.test\"\nuser = \"svc@example.test\"\n",
@@ -737,6 +750,7 @@ fn no_printer_shows_a_secret_directive() {
             let fs = Fake::with(&[
                 ("etc/nvs.toml", root),
                 ("etc/secrets/s", &format!("{CANARY}\n")),
+                ("etc/secrets/key", KEY_FILE),
                 ("srv/app.nvs", "<?nvs\n"),
             ]);
             let resolved = tree_of(&fs, "etc/nvs.toml");
@@ -805,6 +819,17 @@ const NOT_A_SECRET: &[(&str, &str, &str)] = &[
         "dkim_key_file",
         "a path to the DKIM private key, which the boot trust-checks and a send reads through \
          `nvs_config::mail::dkim_key_text`; the key is never a configuration value",
+    ),
+    (
+        "FileTransferBlock",
+        "key_file",
+        "a path to the SSH private key, which the boot trust-checks and the SSH client reads; the \
+         key is never a configuration value",
+    ),
+    (
+        "FileTransferBlock",
+        "host_key",
+        "the server's public host key fingerprint, which is published and is not a credential",
     ),
 ];
 

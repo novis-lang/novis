@@ -45,6 +45,10 @@ doctest = false
 # and `nvs-stdlib` all name it.
 base64.workspace = true
 blake3.workspace = true
+# A hashed `known_hosts` line (`|1|salt|hash`) is HMAC-SHA-1 of the host under the salt, which is
+# OpenSSH's format and not a choice of ours. `src/file_transfer.rs` matches the block's host against
+# it at boot. Both crates are already in the tree: `nvs-stdlib` and `nvs-db` link them.
+hmac.workspace = true
 jiff.workspace = true
 nvs-diagnostics.workspace = true
 # `resolve::Disk` records each configuration file it reads and each path it
@@ -55,6 +59,9 @@ nvs-render.workspace = true
 # CSPRNG the tree has, and `nvs-cli` and `nvs-stdlib` already link it.
 rand.workspace = true
 serde.workspace = true
+# The SHA-1 a hashed `known_hosts` line is keyed with, beside `hmac` above. On Windows the SID of
+# `NT SERVICE\<name>` is a SHA-1 of the name too, computed before the service exists.
+sha1.workspace = true
 toml.workspace = true
 
 [build-dependencies]
@@ -73,8 +80,6 @@ libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
-# The SID of `NT SERVICE\<name>` is a SHA-1 of the name, computed before the service exists.
-sha1.workspace = true
 
 # `unsafe_code` is `deny` rather than the workspace's `forbid` because that rule's
 # check is four `advapi32` calls and a `geteuid`, each carrying its own

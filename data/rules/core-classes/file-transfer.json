@@ -8,6 +8,8 @@
     "core-classes/net-one-api-three-transports",
     "security/one-tls-client"
   ],
-  "guardedBy": [],
+  "guardedBy": [
+    "crates/nvs-config/tests/file_transfer_config.rs"
+  ],
   "goal": "file-transfer"
 }

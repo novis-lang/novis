@@ -354,6 +354,49 @@ pub const SECRETS: &[SecretPair] = &[
             }
         },
     },
+    // A `[file_transfer.<name>]` block's password, sent over SSH or TLS alone
+    // (`rule:core-classes/file-transfer`).
+    SecretPair {
+        block: "file_transfer.*",
+        value: "password",
+        sites: |config| {
+            config
+                .file_transfer
+                .iter()
+                .map(|(name, block)| Site {
+                    name,
+                    file: block.password_file.as_deref(),
+                    inline: block.password.as_deref(),
+                })
+                .collect()
+        },
+        set: |config, name, value| {
+            if let Some(block) = config.file_transfer.get_mut(name) {
+                block.password = Some(value.to_owned());
+            }
+        },
+    },
+    // The same block's passphrase for its SSH `key_file`.
+    SecretPair {
+        block: "file_transfer.*",
+        value: "key_passphrase",
+        sites: |config| {
+            config
+                .file_transfer
+                .iter()
+                .map(|(name, block)| Site {
+                    name,
+                    file: block.key_passphrase_file.as_deref(),
+                    inline: block.key_passphrase.as_deref(),
+                })
+                .collect()
+        },
+        set: |config, name, value| {
+            if let Some(block) = config.file_transfer.get_mut(name) {
+                block.key_passphrase = Some(value.to_owned());
+            }
+        },
+    },
     // `rule:http-server/an-outbound-proxy-is-operator-configured`'s proxy credential, which is the
     // same value in a block that is not a map: it becomes `Proxy-Authorization: Basic` on the
     // `CONNECT` request and nothing else ever sees it. The block names no `*`, so its one site is

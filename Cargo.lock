@@ -4501,6 +4501,7 @@ version = "0.0.5"
 dependencies = [
  "base64 0.23.1",
  "blake3",
+ "hmac",
  "jiff",
  "libc",
  "nvs-diagnostics",

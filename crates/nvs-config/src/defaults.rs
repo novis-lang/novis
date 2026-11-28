@@ -259,6 +259,16 @@ pub const IMAP_PORT: u16 = 993;
 pub const IMAP_TIMEOUT: Duration = Duration::from_secs(30);
 /// `[imap.<name>] tls`.
 pub const IMAP_TLS: &str = "implicit";
+/// `[file_transfer.<name>] port` for `sftp`.
+pub const SFTP_PORT: u16 = 22;
+/// `[file_transfer.<name>] port` for `ftp`, and for `ftps` with `tls = "explicit"`.
+pub const FTP_PORT: u16 = 21;
+/// `[file_transfer.<name>] port` for `ftps` with `tls = "implicit"` (RFC 4217 § 10's 990).
+pub const FTPS_IMPLICIT_PORT: u16 = 990;
+/// `[file_transfer.<name>] tls`.
+pub const FILE_TRANSFER_TLS: &str = "explicit";
+/// `[file_transfer.<name>] timeout`.
+pub const FILE_TRANSFER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// `[cache.memory] max_size`. **What it spends:** up to this much once per serving process.
 pub const CACHE_MAX_SIZE: usize = 32 << 20;
@@ -266,6 +276,11 @@ pub const CACHE_MAX_SIZE: usize = 32 << 20;
 pub const CACHE_MEMORY_FILL_WAIT: Duration = Duration::from_secs(5);
 /// `[cache.shared] timeout`.
 pub const CACHE_SHARED_TIMEOUT: Duration = Duration::from_secs(5);
+/// `tls_verify_host` on every client block: the server's certificate names the host it was
+/// reached by (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+pub const TLS_VERIFY_HOST: bool = true;
+/// `tls_verify` on every client block: the server's certificate chains to a trusted anchor.
+pub const TLS_VERIFY: bool = true;
 
 /// `[queue] workers`.
 pub const QUEUE_WORKERS: u32 = 4;
@@ -619,9 +634,28 @@ pub const DEFAULTS: &[Builtin] = &[
     row!("imap.<name>.port", Scope::Named, Value::Count(IMAP_PORT as u64)),
     row!("imap.<name>.tls", Scope::Named, Value::Text(IMAP_TLS)),
     row!("imap.<name>.timeout", Scope::Named, Value::Time(IMAP_TIMEOUT)),
+    row!("file_transfer.<name>.tls", Scope::Named, Value::Text(FILE_TRANSFER_TLS)),
+    row!("file_transfer.<name>.timeout", Scope::Named, Value::Time(FILE_TRANSFER_TIMEOUT)),
+    row!("file_transfer.<name>.pool.max", Scope::Named, Value::Count(MAIL_POOL_MAX as u64)),
+    row!("file_transfer.<name>.pool.idle", Scope::Named, Value::Count(MAIL_POOL_IDLE as u64)),
+    row!("file_transfer.<name>.pool.lifetime", Scope::Named, Value::Time(MAIL_POOL_LIFETIME)),
+    row!("file_transfer.<name>.pool.acquire", Scope::Named, Value::Time(MAIL_POOL_ACQUIRE)),
     row!("cache.memory.max_size", Value::Size(CACHE_MAX_SIZE as u64)),
     row!("cache.memory.fill_wait", Value::Time(CACHE_MEMORY_FILL_WAIT)),
     row!("cache.shared.timeout", Scope::Written("cache.shared"), Value::Time(CACHE_SHARED_TIMEOUT)),
+    // The two TLS checks every client block runs unless a granted key relaxes them.
+    row!("db.<name>.tls_verify_host", Scope::Named, Value::Flag(TLS_VERIFY_HOST)),
+    row!("db.<name>.tls_verify", Scope::Named, Value::Flag(TLS_VERIFY)),
+    row!("ldap.<name>.tls_verify_host", Scope::Named, Value::Flag(TLS_VERIFY_HOST)),
+    row!("ldap.<name>.tls_verify", Scope::Named, Value::Flag(TLS_VERIFY)),
+    row!("mail.<name>.tls_verify_host", Scope::Named, Value::Flag(TLS_VERIFY_HOST)),
+    row!("mail.<name>.tls_verify", Scope::Named, Value::Flag(TLS_VERIFY)),
+    row!("imap.<name>.tls_verify_host", Scope::Named, Value::Flag(TLS_VERIFY_HOST)),
+    row!("imap.<name>.tls_verify", Scope::Named, Value::Flag(TLS_VERIFY)),
+    row!("file_transfer.<name>.tls_verify_host", Scope::Named, Value::Flag(TLS_VERIFY_HOST)),
+    row!("file_transfer.<name>.tls_verify", Scope::Named, Value::Flag(TLS_VERIFY)),
+    row!("cache.shared.tls_verify_host", Scope::Written("cache.shared"), Value::Flag(TLS_VERIFY_HOST)),
+    row!("cache.shared.tls_verify", Scope::Written("cache.shared"), Value::Flag(TLS_VERIFY)),
     row!("queue.workers", Value::Count(QUEUE_WORKERS as u64)),
     row!("queue.max_attempts", Value::Count(QUEUE_MAX_ATTEMPTS as u64)),
     row!("queue.visibility", Value::Time(QUEUE_VISIBILITY)),

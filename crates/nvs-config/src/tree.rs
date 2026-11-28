@@ -118,6 +118,9 @@ pub struct Config {
     /// `[imap.<name>]` — one named mailbox per sub-table, which `Core\Imap` reads
     /// (`rule:core-classes/imap`).
     pub imap: BTreeMap<String, ImapMailbox>,
+    /// `[file_transfer.<name>]` — one named file server or local directory per sub-table, which
+    /// `Core\FileTransfer` opens (`rule:core-classes/file-transfer`).
+    pub file_transfer: BTreeMap<String, FileTransferBlock>,
     /// `[storage.<name>]` — one named object-storage disk per sub-table (`rule:programs/framework-core-half`).
     pub storage: BTreeMap<String, StorageDisk>,
     /// `[deferred]` — the after-response executor's bounds (`rule:concurrency/deferred-is-bounded-by-two-directives`).
@@ -349,6 +352,8 @@ pub struct Capabilities {
     pub mail: Option<CapMail>,
     /// `imap.connect` (`rule:core-classes/imap`).
     pub imap: Option<CapImap>,
+    /// `file_transfer.connect` (`rule:core-classes/file-transfer`).
+    pub file_transfer: Option<CapFileTransfer>,
     /// `cache.shared` (`rule:config/cache-shared-is-the-grant-over-the-configured-store`).
     pub cache: Option<CapCache>,
     /// `queue.purge` (`rule:concurrency/queue-deletion-is-explicit-and-bounded`).
@@ -915,6 +920,15 @@ pub struct CapImap {
     pub connect: Option<Setting>,
 }
 
+/// The `file_transfer.*` grants.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct CapFileTransfer {
+    /// Which `[file_transfer.<name>]` blocks a program may open, by name — never by host, for
+    /// [`crate::Cap::FileTransferConnect`]'s reason.
+    pub connect: Option<Setting>,
+}
+
 /// The `cache.*` grants.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -1132,6 +1146,66 @@ pub struct ImapMailbox {
     /// A directory of folders read in place of a server, for tests and local work. A directory
     /// block refuses every key only a connection reads.
     pub directory: Option<String>,
+}
+
+/// One `[file_transfer.<name>]` block — an operator-named SFTP, FTPS or FTP server, or a local
+/// directory in its place, that `Core\FileTransfer` opens (`rule:core-classes/file-transfer`).
+///
+/// A program names the block and never a protocol, so the same code runs against a directory in a
+/// test and against a server in production. The block is judged in [`mod@crate::file_transfer`],
+/// and its two secrets are [`mod@crate::secret`]'s.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct FileTransferBlock {
+    /// `"sftp"`, `"ftps"` or `"ftp"`. Unset beside `directory`, the block is a directory.
+    pub protocol: Option<String>,
+    /// The server's host. Never program-supplied and never laundered — an operator wrote it.
+    pub host: Option<String>,
+    /// The port: 22 for `sftp`, 21 for `ftps` and `ftp`, 990 for `ftps` with `tls = "implicit"`.
+    pub port: Option<u16>,
+    /// `ftps` alone: `"explicit"` (`AUTH TLS`, the default) or `"implicit"` (TLS from the first
+    /// byte).
+    pub tls: Option<String>,
+    /// The PEM file of trust anchors an `ftps` server's certificate is verified against, on
+    /// [`Database::tls_ca_file`]'s footing.
+    pub tls_ca_file: Option<String>,
+    /// [`Database::tls_pin`]'s key, for an `ftps` server's host.
+    pub tls_pin: Option<Setting>,
+    /// [`Database::tls_verify_host`]'s key, for an `ftps` server's host.
+    pub tls_verify_host: Option<bool>,
+    /// [`Database::tls_verify`]'s key, for an `ftps` server's host.
+    pub tls_verify: Option<bool>,
+    /// [`Database::tls_min_version`]'s key, for an `ftps` block.
+    pub tls_min_version: Option<String>,
+    /// The user to sign in as. Required on `sftp`; unset on `ftp` and `ftps`, the sign-in is
+    /// `anonymous`.
+    pub user: Option<String>,
+    /// Its password, sent only over SSH or TLS: a plain `ftp` block takes none.
+    pub password: Option<String>,
+    /// The file whose whole content is the password, under [`mod@crate::secret`]'s rules.
+    pub password_file: Option<String>,
+    /// `sftp` alone: an OpenSSH or PKCS#8 private key the client signs in with.
+    pub key_file: Option<String>,
+    /// The passphrase `key_file` is encrypted with.
+    pub key_passphrase: Option<String>,
+    /// The file whose whole content is `key_passphrase`.
+    pub key_passphrase_file: Option<String>,
+    /// `sftp` alone: one `SHA256:` fingerprint, or a list of them, the server's host key must
+    /// match.
+    pub host_key: Option<Setting>,
+    /// `sftp` alone: an OpenSSH `known_hosts` file, read in place of `host_key`.
+    pub known_hosts_file: Option<String>,
+    /// The remote folder every path is relative to. Unset, the folder the sign-in starts in.
+    pub root: Option<String>,
+    /// A local folder that replaces the server, for tests, examples and development. A directory
+    /// block refuses every key only a connection reads.
+    pub directory: Option<String>,
+    /// How long one operation may wait on the server, the sign-in included. 30s where the block
+    /// names none.
+    pub timeout: Option<Setting>,
+    /// `[file_transfer.<name>.pool]`'s bounds or `pool = false`, read as a `[db]` block's
+    /// [`Pool`] is, over [`crate::file_transfer::POOL_DEFAULTS`].
+    pub pool: Option<Pool>,
 }
 
 /// One `[storage.<name>]` block — `rule:programs/framework-core-half`'s object-storage disk, whose shape is

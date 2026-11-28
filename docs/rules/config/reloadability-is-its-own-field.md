@@ -33,7 +33,9 @@ next start of `nvs debug`.
 
 Everything else reloads, including the `[[extension]]` array and its pins, `opcache.validate` and its
 rate cap, the per-app blocks, `[[schedule]]`, `[deferred] max_concurrent`, the whole of `[queue]`,
-and both observability blocks. A key that names a resource applies by building the new resource from
+both observability blocks, and every `[imap.<name>]` and `[file_transfer.<name>]` block, which
+`open` reads from the request's own snapshot. A `known_hosts_file` is read again by the reload that
+publishes the block. A key that names a resource applies by building the new resource from
 the published snapshot: work that began before the publish finishes on the old one, which is closed
 after the last of it ends. A `[[schedule]]` firing already in flight runs to completion; the new set
 arms from the next tick. A queue worker a new `workers` or `connection` stops writes back the job it

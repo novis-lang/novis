@@ -248,7 +248,7 @@
 # signature, so the peer does hold the key it presented.
 #
 # The same grants apply to every client block: `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`,
-# `[imap.<name>]` and `[cache.shared]`. `pin` allows a block's `tls_pin`, `any_name` allows
+# `[imap.<name>]`, an `ftps` `[file_transfer.<name>]` and `[cache.shared]`. `pin` allows a block's `tls_pin`, `any_name` allows
 # `tls_verify_host = false`, and `insecure` allows `tls_verify = false`. The server does not start
 # when a block relaxes the check for a host that its grant does not list.
 #anchors = ["partner.example.com"]    # example
@@ -300,6 +300,10 @@
 [capabilities.imap]
 # Which `[imap.<name>]` blocks a program may open, by name and never by host.
 #connect = ["inbox"]                  # example
+
+[capabilities.file_transfer]
+# Which `[file_transfer.<name>]` blocks a program may open, by name and never by host.
+#connect = ["partner"]                # example
 
 [capabilities.cache]
 # Whether this program may reach the coherent tier — whichever store `[cache.shared] url` names.
@@ -1024,6 +1028,70 @@
 
 
 # ----------------------------------------------------------------------------------------------
+# [file_transfer.<name>] — an operator-named SFTP, FTPS or FTP server that `Core\FileTransfer`
+# opens. The name is the key and a `capabilities.file_transfer` grant names it, so a program cannot
+# choose a server of its own.
+# ----------------------------------------------------------------------------------------------
+
+[file_transfer.partner]
+# How to reach the server: `sftp`, `ftps` or `ftp`. `ftp` sends everything in clear text, so it
+# signs in as `anonymous` and takes no password.
+#protocol = "sftp"                    # example
+#host = "sftp.example.com"            # example
+# The port is 22 for `sftp`, 21 for `ftps` and `ftp`, and 990 for `ftps` with `tls = "implicit"`.
+#port = 22                            # default: set by `protocol` and `tls`
+# `ftps` only. `explicit` connects in clear text and starts TLS with `AUTH TLS` before it signs
+# in. `implicit` speaks TLS from the first byte, as port 990 does.
+#tls = "explicit"                     # default
+# `ftps` only. A PEM file of the certificates that sign the server's, for a private CA. It
+# replaces `[tls.client] roots` for this block. A relative path is read from the folder of the
+# file that names it.
+#tls_ca_file = "certs/partner-ca.pem" # default: `[tls.client] roots`
+# `ftps` only. The next three keys relax the certificate check, as in `[db.<name>]`. Each one
+# needs a `[capabilities.tls]` grant that names `host`.
+#tls_pin = ["sha256//o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUc="]  # example
+#tls_verify_host = true               # default
+#tls_verify = true                    # default
+# `ftps` only. The lowest TLS version, `"1.2"` or `"1.3"`. It cannot be lower than
+# `[tls.client] min_version`.
+#tls_min_version = "1.3"              # default: `[tls.client] min_version`
+# The user to sign in as. `sftp` needs one. On `ftp` and `ftps`, no user signs in as `anonymous`.
+#user = "upload"                      # default: `anonymous` on `ftp` and `ftps`
+#password = "s3cret"                  # example
+#password_file = "/run/secrets/partner"  # example
+# `sftp` only. A private key in the OpenSSH or PKCS#8 format, and the passphrase it is encrypted
+# with. A relative path is read from the folder of the file that names it.
+#key_file = "secrets/partner_ed25519" # example
+#key_passphrase = "s3cret"            # example
+#key_passphrase_file = "/run/secrets/partner-key"  # example
+# `sftp` only. The server's host key, as `ssh-keygen -lf` prints its fingerprint. Write one or a
+# list. The connection fails when the server shows any other key.
+#host_key = "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"  # example
+# `sftp` only. An OpenSSH `known_hosts` file to read instead of `host_key`. The server does not
+# start when the file has no key for `host`.
+#known_hosts_file = "/etc/ssh/ssh_known_hosts"  # example
+# The folder on the server that every path is relative to.
+#root = "/upload"                     # default: the folder the sign-in starts in
+# A folder on disk to use in place of a server, for tests and local work. A relative path is read
+# from the folder of the file that names it. A block with `directory` has no other key.
+#directory = "transfer/partner"       # default: the block reaches a server
+# How long one operation may wait on the server, including the sign-in.
+#timeout = "30s"                      # default
+# A connection stays open for the next `open` of this block, on the same core. `false` opens a
+# new connection every time. A table of bounds is the other shape, below.
+#pool = false                         # default: on
+
+#[file_transfer.partner.pool]
+# This header stays commented out, because `pool = false` above is the same key. The bounds are
+# `[db.<name>.pool]`'s: `max` connections per core, `idle` kept open, `lifetime` before a connection
+# is closed, and `acquire`, how long an `open` waits for a free connection before it throws.
+#max = 4                              # default
+#idle = 2                             # default
+#lifetime = "5m"                      # default
+#acquire = "5s"                       # default
+
+
+# ----------------------------------------------------------------------------------------------
 # [storage.<name>] — an object-storage disk. The grant over it is the `fs.read` and `fs.write` an
 # operator already writes about `root`: a second grant over one door is the shape where a deployment
 # is tightened in one of them and stays open through the other.
@@ -1228,6 +1296,10 @@
 # Which `[imap.<name>]` blocks this entry may open.
 #connect = ["inbox"]                  # example
 
+#[schedule.grants.file_transfer]
+# Which `[file_transfer.<name>]` blocks this entry may open.
+#connect = ["partner"]                # example
+
 #[schedule.grants.cache]
 # Whether this entry may reach the coherent tier.
 #shared = true                        # example
@@ -1421,6 +1493,10 @@
 #[app.capabilities.imap]
 # Which `[imap.<name>]` blocks this application may open.
 #connect = ["inbox"]                  # example
+
+#[app.capabilities.file_transfer]
+# Which `[file_transfer.<name>]` blocks this application may open.
+#connect = ["partner"]                # example
 
 #[app.capabilities.cache]
 # Whether this application may reach the coherent tier.

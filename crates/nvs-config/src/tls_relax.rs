@@ -1,8 +1,9 @@
 //! The TLS relaxation keys of every outbound client block, judged once the merge is done
 //! (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
 //!
-//! Five kinds of block open an outbound TLS session: `[db.<name>]`, `[ldap.<name>]`,
-//! `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]`. Each takes the same four keys beside its
+//! Six kinds of block open an outbound TLS session: `[db.<name>]`, `[ldap.<name>]`,
+//! `[mail.<name>]`, `[imap.<name>]`, an `ftps` `[file_transfer.<name>]` and `[cache.shared]`.
+//! Each takes the same four keys beside its
 //! `tls_ca_file`: `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version`. This module
 //! checks each of them against the host the block connects to:
 //!
@@ -16,7 +17,8 @@
 //!   and never below `[tls.client] min_version`.
 //! - **A key on a block that opens no TLS is read and never used**, and is refused as
 //!   [`mod@crate::mail`] refuses such a word: a SQLite or socket `[db]` block, an `[ldap]` or
-//!   `[mail]` block with `tls = "none"`, a mail `capture` block, an imap `directory` block, and a
+//!   `[mail]` block with `tls = "none"`, a mail `capture` block, an imap `directory` block, a
+//!   `[file_transfer]` block that is not `ftps`, and a
 //!   `[cache.shared]` that is not `rediss://`. A relaxation never turns plaintext on.
 //!
 //! **Why at boot:** the block and the grant are both static configuration, so the first
@@ -167,6 +169,28 @@ fn blocks(config: &Config) -> Vec<Block<'_>> {
                 verify_host: imap.tls_verify_host,
                 verify: imap.tls_verify,
                 min_version: imap.tls_min_version.as_deref(),
+            },
+        });
+    }
+    for (name, block) in &config.file_transfer {
+        let reach = match block.protocol.as_deref() {
+            Some("ftps") => block
+                .host
+                .as_deref()
+                .map(|host| vec![host])
+                .ok_or("A block with no `host` opens no connection."),
+            Some("sftp") => Err("An `sftp` block is secured by SSH and its host key, not by TLS."),
+            Some("ftp") => Err("An `ftp` block opens no TLS session. Write `protocol = \"ftps\"`."),
+            _ => Err("A block with no `protocol` opens no connection."),
+        };
+        out.push(Block {
+            prefix: format!("file_transfer.{name}"),
+            reach,
+            keys: Keys {
+                pin: block.tls_pin.as_ref(),
+                verify_host: block.tls_verify_host,
+                verify: block.tls_verify,
+                min_version: block.tls_min_version.as_deref(),
             },
         });
     }

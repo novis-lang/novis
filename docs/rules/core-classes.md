@@ -4176,11 +4176,17 @@ own reactor and its one TLS client ([`security/one-tls-client`](security.md#secu
 
 **The block**, in `[imap.<name>]`'s shape, every key checked at boot as an `E0601` settings error:
 `protocol` (`sftp`, `ftps` or `ftp`; unset with `directory` set, the block is a directory); `host` and
-`port` (22 for `sftp`, 21 for `ftps` and `ftp`, 990 for `ftps` with `tls = "implicit"`); `tls`, FTP
-only (`explicit`, the default, which is `AUTH TLS`; `implicit`; or `none`); `user` (unset on FTP, the
-sign-in is `anonymous`; required on SFTP); `password` or `password_file`, read as `[imap]` reads a
-secret; `key_file` and `key_passphrase_file`, SFTP only, an OpenSSH or PKCS#8 private key; `host_key`,
-SFTP only, one or more `SHA256:` fingerprints, or `known_hosts_file` instead; `tls_ca_file`, FTPS only,
+`port` (22 for `sftp`, 21 for `ftps` and `ftp`, 990 for `ftps` with `tls = "implicit"`); `tls`, FTPS
+only (`explicit`, the default, which is `AUTH TLS`, or `implicit`). There is no `tls = "none"`:
+`protocol = "ftp"` is plain FTP, and a second spelling for it is what [`core-api/shape-rules`](core-api.md#core-api-shape-rules) R17
+forbids. `user` (unset on FTP and FTPS, the sign-in is `anonymous`; required on SFTP); `password` or
+`password_file`, read as `[imap]` reads a secret; `key_file`, SFTP only, an OpenSSH or PKCS#8 private
+key whose PEM label is checked at boot, and its `key_passphrase` or `key_passphrase_file`, a secret
+pair as every credential is; `host_key`, SFTP only, one `SHA256:` fingerprint or a list, or
+`known_hosts_file` instead, read at boot by `nvs_config::file_transfer::known_hosts_for` and refused
+when it has no usable line for the host (patterns, `!` negation, `[host]:port` and hashed lines are
+OpenSSH's; an `@revoked` key is never trusted; an `@cert-authority` line and an unsupported key type
+are skipped); `tls_ca_file`, FTPS only,
 which replaces the trust anchors for the block; `tls_pin`, `tls_verify_host`, `tls_verify` and
 `tls_min_version`, FTPS only, each under its `[capabilities.tls]` grant
 ([`security/tls-trust-is-relaxed-only-under-a-host-grant`](security.md#security-tls-trust-is-relaxed-only-under-a-host-grant)), applied to the control and the data
@@ -4192,12 +4198,18 @@ connections alike; `root`, the remote folder every path is relative to (unset, t
 
 - an `sftp` block with neither `host_key` nor `known_hosts_file`. There is no trust on first use: the
   first connection that trusts the key it sees is the one an attacker in the middle answers;
-- `tls = "none"` beside a `password` or `password_file`, [`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport)'s rule for
-  SMTP. Plain FTP is allowed for an anonymous sign-in only, so no password crosses the network in
+- `protocol = "ftp"` beside a `password` or `password_file`, [`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport)'s rule
+  for SMTP. Plain FTP is allowed for an anonymous sign-in only, so no password crosses the network in
   clear text, and the message names FTPS and SFTP;
-- an SFTP key, `host_key` or `known_hosts_file` on an FTP block, or `tls` on an SFTP block, since each
-  would be read and never used;
-- `directory` beside `host`.
+- an `sftp` block with no `user`, or with neither a password nor a `key_file`, and a passphrase with
+  no `key_file`;
+- a password with no `user`, a `root` that is empty or has a `..` part, a NUL, a CR or an LF, and a
+  zero `timeout`;
+- an SFTP key, `host_key` or `known_hosts_file` on an FTP or FTPS block, `tls` or `tls_ca_file` on an
+  SFTP or plain FTP block, a TLS relaxation on a block that is not FTPS, and `host_key` beside
+  `known_hosts_file`, since each would be read and never used;
+- `directory` beside any key a connection reads. A block with no key at all boots, so the shipped
+  default file can show one, and `open` throws for it.
 
 **The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
 open, as `[capabilities.imap] connect` does. The host is the operator's, written in the block, so it is

@@ -204,6 +204,11 @@ pub enum Cap {
     /// operator wrote into root-owned configuration carries the authority that granted this
     /// capability, so it is not asked about `rule:security/net-address-policy`'s denied ranges.
     ImapConnect,
+    /// `file_transfer.connect` — which `[file_transfer.<name>]` blocks a program may open
+    /// (`rule:core-classes/file-transfer`).
+    ///
+    /// Named by block and never by host, for [`ImapConnect`](Self::ImapConnect)'s reason.
+    FileTransferConnect,
     /// `cache.shared` — whether this program may reach the coherent cache tier
     /// (`rule:config/cache-shared-is-the-grant-over-the-configured-store`).
     ///
@@ -710,6 +715,7 @@ impl Cap {
         Self::LdapCleartext,
         Self::MailSend,
         Self::ImapConnect,
+        Self::FileTransferConnect,
         Self::CacheShared,
         Self::QueuePurge,
         Self::Env,
@@ -743,6 +749,7 @@ impl Cap {
             Self::LdapCleartext => "ldap.cleartext",
             Self::MailSend => "mail.send",
             Self::ImapConnect => "imap.connect",
+            Self::FileTransferConnect => "file_transfer.connect",
             Self::CacheShared => "cache.shared",
             Self::QueuePurge => "queue.purge",
             Self::Env => "env",
@@ -887,6 +894,7 @@ impl Cap {
             Self::LdapCleartext => caps.ldap.as_ref()?.cleartext.as_ref(),
             Self::MailSend => caps.mail.as_ref()?.send.as_ref(),
             Self::ImapConnect => caps.imap.as_ref()?.connect.as_ref(),
+            Self::FileTransferConnect => caps.file_transfer.as_ref()?.connect.as_ref(),
             Self::CacheShared => caps.cache.as_ref()?.shared.as_ref(),
             Self::QueuePurge => caps.queue.as_ref()?.purge.as_ref(),
             Self::Env => caps.env.as_ref(),
@@ -923,6 +931,7 @@ impl Cap {
             Self::LdapCleartext => caps.ldap.as_mut()?.cleartext.as_mut(),
             Self::MailSend => caps.mail.as_mut()?.send.as_mut(),
             Self::ImapConnect => caps.imap.as_mut()?.connect.as_mut(),
+            Self::FileTransferConnect => caps.file_transfer.as_mut()?.connect.as_mut(),
             Self::CacheShared => caps.cache.as_mut()?.shared.as_mut(),
             Self::QueuePurge => caps.queue.as_mut()?.purge.as_mut(),
             Self::Env => caps.env.as_mut(),

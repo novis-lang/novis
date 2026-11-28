@@ -626,6 +626,9 @@ pub fn resolve(
     crate::mail::canonicalize(&mut resolved.config, &mut resolved.table, &origins, files)?;
     // An `[imap]` block's `tls_ca_file` and `directory`, by the same check and for the same reason.
     crate::imap::canonicalize(&mut resolved.config, &mut resolved.table, &origins, files)?;
+    // A `[file_transfer]` block's `tls_ca_file`, `key_file`, `known_hosts_file` and `directory`,
+    // by the same check and for the same reason.
+    crate::file_transfer::canonicalize(&mut resolved.config, &mut resolved.table, &origins, files)?;
     // `[storage.<name>] root`, by the same rule and for the same reason as a `[db]` path.
     crate::db::canonicalize_storage(&mut resolved.config, &mut resolved.table, &origins);
     // `[tls.client] roots`, immediately after the `[db]` bundles and through the same check:
@@ -659,6 +662,9 @@ pub fn resolve(
     crate::mail::validate(&resolved.config, &origins)?;
     // The `[imap]` blocks, after the secrets for the same reason.
     crate::imap::validate(&resolved.config, &origins)?;
+    // The `[file_transfer]` blocks, after the secrets for the same reason: a `password_file` on a
+    // plain `ftp` block is still a password sent in the clear.
+    crate::file_transfer::validate(&resolved.config, &origins)?;
     // `rule:core-classes/queue-storage-is-a-table`'s `[queue]`, immediately after the roster it names: whether `connection = "main"`
     // has a block to point at is a question only the merged `[db]` map can answer.
     crate::queue::validate(&resolved.config, &origins)?;

@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/core-classes/imap.md, docs/rules/core-classes/mail-transport.md, docs/rules/security/one-tls-client.md, docs/rules/security/net-address-policy.md, docs/rules/programs/framework-core-half.md, crates/nvs-stdlib/src/storage.rs, docs/agent/doc-style.md]
   - id: 2
     title: "nvs.toml reads [file_transfer.<name>] blocks and the file_transfer.connect grant"
-    status: open
+    status: done
     context: [crates/nvs-config/src/imap.rs, crates/nvs-config/src/capability.rs, crates/nvs-config/src/secret.rs, crates/nvs-config/src/lib.rs]
   - id: 3
     title: "Core\\FileTransfer, its connection and its entries work over a directory block"
@@ -168,13 +168,32 @@ renames every use in this file.
 
 - an `sftp` block with neither `host_key` nor `known_hosts_file`. There is no trust on first use: a
   first connection that trusts whatever key it sees is the one an attacker in the middle answers;
-- `tls = "none"` beside a `password` or `password_file`. This is `rule:core-classes/mail-transport`'s
+- `protocol = "ftp"` beside a `password` or `password_file`. This is `rule:core-classes/mail-transport`'s
   rule for SMTP: plain FTP is allowed only for an anonymous sign-in, so no password ever crosses the
   network in clear text. A program that downloads public files from an anonymous FTP server works;
   one that signs in to a plain-FTP server does not, and the message says to ask for FTPS or SFTP;
 - an SFTP key, `host_key` or `known_hosts_file` on an FTP block, or `tls` on an SFTP block, since each
   would be read and never used;
 - `directory` beside `host`.
+
+**Stage 2's choices, as built** (`crates/nvs-config/src/file_transfer.rs`):
+
+- **There is no `tls = "none"`.** `protocol = "ftp"` is plain FTP and `ftps` is FTP over TLS, whose
+  `tls` is `explicit` or `implicit` only. A `tls = "none"` would be a second spelling of `ftp`, which
+  `rule:core-api/shape-rules` R17 forbids, so `tls` on an `ftp` block is refused.
+- **`key_passphrase` has an inline sibling**, as every secret pair in `crates/nvs-config/src/secret.rs`
+  does; the census there fails on a `_file` with no inline half.
+- **`known_hosts_file` is parsed by hand** (`nvs_config::file_transfer::known_hosts_for`), with
+  `hmac` and `sha1` for hashed lines, so `nvs-config` takes no SSH crate. It returns the key blobs and
+  the `@revoked` ones. Stage 7's client calls the same function on the file when it opens a
+  connection. The file is re-read per new connection, which spends one small read per SSH handshake
+  and lets a removed line take effect at once.
+- **`key_file`'s PEM label is checked at boot** (OpenSSH, PKCS#8 or encrypted PKCS#8); stage 6 parses
+  the key.
+- **An empty block boots**, as `[imap]`'s does, because the shipped default file shows
+  `[file_transfer.partner]` with every key commented out. Stage 3's `open` throws for it.
+- **The TLS relaxations on a non-`ftps` block are refused by `crates/nvs-config/src/tls_relax.rs`**,
+  which every client block shares, not by `file_transfer.rs`.
 
 **The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
 open, as `[capabilities.imap] connect` does (`crates/nvs-config/src/capability.rs:201`). The host is
@@ -380,16 +399,20 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-config/src/file_transfer.rs:1`: the block, modelled on `crates/nvs-config/src/imap.rs`,
+- [x] `crates/nvs-config/src/file_transfer.rs:1`: the block, modelled on `crates/nvs-config/src/imap.rs`,
   with every key in the table, the defaults and every refusal in *What fails at boot*. `host_key`
   takes a string or an array; `known_hosts_file` is parsed at boot with `ssh-key`'s parser, or by
   hand if stage 5 drops the crate, and a file with no line for the host fails at boot.
-- [ ] `crates/nvs-config/src/lib.rs:87`: `pub mod file_transfer;` and the field on the config.
-- [ ] `crates/nvs-config/src/capability.rs:201`: `FileTransferConnect`, `file_transfer.connect`, beside
+  - [x] the struct in `tree.rs`, the defaults rows and the `default.toml` section
+  - [x] `judge` with every refusal, and `canonicalize` with the trust checks
+  - [x] `known_hosts_for`, by hand, with hashed lines and `@revoked`
+  - [x] the two secret pairs and the `tls_relax.rs` block
+- [x] `crates/nvs-config/src/lib.rs:87`: `pub mod file_transfer;` and the field on the config.
+- [x] `crates/nvs-config/src/capability.rs:201`: `FileTransferConnect`, `file_transfer.connect`, beside
   `ImapConnect`, in each of its three match tables.
-- [ ] Reload: the blocks are reloadable as `[imap]`'s are, and the rule fragment that lists reloadable
+- [x] Reload: the blocks are reloadable as `[imap]`'s are, and the rule fragment that lists reloadable
   sections names them (`docs/rules/config/reloadability-is-its-own-field.md`).
-- [ ] `crates/nvs-config/tests/file_transfer_config.rs:1`: each protocol boots, each refusal fails
+- [x] `crates/nvs-config/tests/file_transfer_config.rs:1`: each protocol boots, each refusal fails
   naming its key, and a secret file's content never appears in a message. The check `config` runs it.
 
 ### 3. Core\FileTransfer, its connection and its entries work over a directory block
@@ -550,20 +573,28 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stage 1 is done. `rule:core-classes/file-transfer` and `rule:core-classes/ssh-client` are designed
-rules owned by this goal, with empty `guardedBy` lists. The roster places `Core\FileTransfer` Native
-and declines `soap` alone. `rule:programs/framework-core-half`'s `Core\Storage` row and
-`crates/nvs-stdlib/src/storage.rs`'s header point to `Core\FileTransfer`. Main had already fixed all
-five nightly failures: 215257ff46 (the two Miri timeouts), 606701259f (the Runs shot), 544711a8fb (the
-aarch64 stack bound) and 79322f0a10 (the Windows reload hang).
+Stages 1 and 2 are done. `nvs.toml` reads `[file_transfer.<name>]` (`FileTransferBlock` in
+`crates/nvs-config/src/tree.rs`, judged in `crates/nvs-config/src/file_transfer.rs`) and
+`[capabilities.file_transfer] connect` (`Cap::FileTransferConnect`). The check `config` is green
+(`cargo test --test file_transfer_config`, 5 cases). `rule:core-classes/file-transfer` names that
+test in `guardedBy` and states stage 2's choices (*Standing decisions* § *Stage 2's choices*).
+The same session added `tls_verify` and `tls_verify_host` default rows for every client block in
+`crates/nvs-config/src/defaults.rs`. Without them, `tests/defaults.rs` was red on main since goal
+`tls-relax-every-client`. The nightly sweep's five jobs (run 45992349212, at 8520fecd83) were
+fixed on main by 215257ff46, 606701259f, 544711a8fb and 79322f0a10, all after that run.
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-config/src/file_transfer.rs:1`, modelled on
-`crates/nvs-config/src/imap.rs`, then `crates/nvs-config/src/lib.rs:87` and
-`crates/nvs-config/src/capability.rs:201`. Each stage that ships a part adds its files to the two
-rules' `guardedBy`, and stage 12 sets both to `shipped` and drops their `goal`. Stage 3 adds the
-`reads` row for `Connection::metadata` (stage 1's names item). Every acceptance check fails until its
-stage writes the test or case it names.
+Stage 3 from its first item. The reader of the block is `nvs_config::file_transfer`:
+`protocol_of`, `port_of`, `timeout_for`, `pool_for`, `host_keys_of`, `fingerprint` and
+`known_hosts_for`. An empty block (`protocol_of` gives `None`) makes `open` throw. Model the class on
+`crates/nvs-stdlib/src/imap/mod.rs` and its `directory` module. The grant is asked as
+`crates/nvs-stdlib/src/imap/mod.rs:817` asks `ImapConnect`, and the registry row is
+`crates/nvs-stdlib/src/registry.rs:2611`'s shape. Stage 3 also adds the `reads` row for
+`Connection::metadata` (stage 1's names item) and runs `NVS_BIN=target/debug/nvs.exe bun nv names
+--check` once its members exist. Each stage that ships a part adds its files to the two rules'
+`guardedBy`, and stage 12 sets both to `shipped` and drops their `goal`. Every acceptance check but
+`config` fails until its stage writes the test or case it names. No existing test is expected to go
+red from stage 2.
 
 ### Backlog
