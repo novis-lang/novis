@@ -1,0 +1,42 @@
+<?nvs
+// Attack: a sender writes Outlook files with broken sizes, loops and nesting.
+// `parse` should read what is intact, skip the broken parts, and stop quickly.
+// hostile: timeout-ms 30000
+
+use Core\Mail\Attachment;
+use Core\Mail\Message;
+
+// 1. A file whose list of sectors points back to itself, so a reader could loop forever.
+Message $loop = Message::parse(Core\IO::readBytes('files/fat-chain-loops.msg'));
+echo '1 [', $loop->subject(), '] ', $loop->text() ?? 'no text', "\n";
+
+// 2. A subject that says its size is 4 GiB. The body after it is intact.
+Message $huge = Message::parse(Core\IO::readBytes('files/stream-declares-4-gib.msg'));
+echo '2 [', $huge->subject(), '] ', $huge->text() ?? 'no text', "\n";
+
+// 3. Compressed RTF that says it is about 4 GiB when unpacked.
+Message $rtf = Message::parse(Core\IO::readBytes('files/rtf-size-is-wrong.msg'));
+echo '3 [', $rtf->subject(), '] ', $rtf->text() ?? 'no text', ' ', $rtf->html() == null ? 'no html' : 'html', "\n";
+
+// 4. Messages inside messages, 100 levels deep. Each level is opened with `parse` until none is left.
+Message $level = Message::parse(Core\IO::readBytes('files/embedded-100-deep.msg'));
+uint $depth = 1;
+bool $found = true;
+while ($found) {
+    $found = false;
+    foreach ($level->attachments() as Attachment $attachment) {
+        if (!$found && $attachment->type() == 'application/vnd.ms-outlook') {
+            $level = Message::parse($attachment->bytes());
+            $depth = $depth + 1;
+            $found = true;
+        }
+    }
+}
+echo '4 ', $depth, ' [', $level->subject(), ']', "\n";
+
+// 5. A `winmail.dat` file whose length points past its end.
+Message $tnef = Message::parse(Core\IO::readBytes('files/winmail-past-its-end.eml'));
+echo '5 ', $tnef->text() ?? 'no text', ' ', Core\Arr::count($tnef->attachments()), "\n";
+foreach ($tnef->attachments() as Attachment $file) {
+    echo '5 ', $file->name(), ' ', $file->type(), "\n";
+}
