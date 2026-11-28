@@ -204,7 +204,9 @@ describe.skipIf(!EXE)("the run list and a run's page in Chromium", () => {
   }, 30_000);
 
   test("a trace with no run says so", async () => {
-    const tab = await open(`/runs/${"0".repeat(31)}9`, `document.querySelector(".run .note") !== null`);
+    // The page shows "Loading." under the same class until the answer arrives, so the wait is for the
+    // note that replaces it.
+    const tab = await open(`/runs/${"0".repeat(31)}9`, `(document.querySelector(".run .note")?.textContent ?? "Loading.") !== "Loading."`);
     expect(await tab.eval(`document.querySelector(".run .note").textContent`)).toBe("No run has this trace id.");
     await tab.close();
   }, 30_000);
