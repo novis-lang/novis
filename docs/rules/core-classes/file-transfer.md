@@ -105,7 +105,14 @@ the control connection's peer address with the reply's port, because a server th
 address is how FTP bounce and server-side request forgery work, and curl does the same. Listings use
 `MLSD` and `MLST` where `FEAT` names them, else `LIST` in the Unix `ls -l` form and the DOS form, and a
 line in neither is skipped and counted. `SIZE` and `MDTM` fill `metadata` without `MLST`, `REST`
-resumes `readStream` and `APPE` is `append`. Every transfer is `TYPE I`.
+resumes `readStream` and `APPE` is `append`. Every transfer is `TYPE I`, sent once after the sign-in,
+because no command the backend sends changes the type. A call made while a download is unfinished ends
+that download: the control connection is opened and signed in again for the call, and the old
+download's next read throws `IOError` naming the cause; a download or upload dropped before its end
+does the same. `metadata` without `MLST` lists the parent folder and adds `SIZE` and `MDTM` for a file.
+`setModifiedAt` needs `MFMT` in `FEAT` (vsftpd has none), and otherwise throws `IOError` naming it.
+`move` over an existing file that `RNTO` refuses sends `DELE` and the rename once more. A path that
+starts with `-` is sent as `./-…`, so a server does not read it as a `LIST` option.
 
 **SFTP** runs over the SSH client of `rule:core-classes/ssh-client`, on the runtime's own TCP stream.
 
@@ -122,13 +129,14 @@ connections are kept in `nvs_runtime::pool` under `file_transfer:<name>`, with `
 defaults; `pool = false` opens one per `open`. **Request isolation comes first:** a connection returns
 to the pool only with no open SFTP handle, no unfinished FTP data connection and no unread reply, and
 one that fails any of these is closed. Nothing a request does survives into the next: FTP never sends
-`CWD`, since every path is sent whole, and `TYPE I` precedes each transfer. A block's credentials are
+`CWD`, since every path is sent whole, and the reset sends `TYPE I` again. A block's credentials are
 the pool's key, so a reload that changes them starts a new pool.
 
 What it spends: per transfer in progress, up to 2 MiB of SFTP pipeline buffers, or one 64 KiB block on
 FTP, charged to the request's memory ceiling and freed when the transfer ends. Per connection, two SSH
 packet buffers of 256 KiB and the cipher state, or an FTP line buffer and, on FTPS, two rustls
-connections. Between requests, at most the pool's `idle` connections per block per core. An app that
+connections. Measured on FTPS: about 28 KiB per signed-in connection, and about 100 KiB per download
+holding one 64 KiB chunk, its data connection's TLS session included. Between requests, at most the pool's `idle` connections per block per core. An app that
 opens no block pays nothing.
 
 **Declined:**

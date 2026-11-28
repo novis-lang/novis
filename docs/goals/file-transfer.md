@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/imap/mod.rs, crates/nvs-stdlib/src/imap/directory.rs, crates/nvs-stdlib/src/io.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/byte_source.rs]
   - id: 4
     title: every member works over FTPS and anonymous FTP
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/mail/smtp.rs, crates/nvs-host/src/net.rs, crates/nvs-host/src/tls.rs, crates/nvs-stdlib/src/imap/session/tests.rs]
   - id: 5
     title: "nvs-ssh speaks the SSH transport: key exchange, ciphers, host keys and rekeying"
@@ -383,7 +383,7 @@ trips and a key exchange, and latency on the request path comes before simplicit
 (`crates/nvs-runtime/src/pool.rs:171`). **Request isolation comes first:** a connection goes back to the
 pool only when it has no open SFTP handle, no unfinished FTP data connection and no unread reply.
 Nothing a request does survives into the next one: FTP never sends `CWD` (every path is sent whole),
-and `TYPE I` is sent before each transfer. A connection that fails any of these is closed, not
+and the reset sends `TYPE I` again. A connection that fails any of these is closed, not
 returned. A block's credentials are the pool's key, so a reload that changes them starts a new pool.
 `pool = false` opens one connection per `open`.
 
@@ -492,10 +492,10 @@ around only when the server is one stage 8 names.
   is never connected to, a data connection that does not resume the session refused by the server
   side, a reply line past its bound, and a `LIST` fixture per form with odd names (spaces, a name
   starting with `-`, a non-UTF-8 byte). The check `ftps` runs them.
-- [ ] The memory of one FTPS connection and one transfer is measured and written into the rule.
+- [x] The memory of one FTPS connection and one transfer is measured and written into the rule.
   - [x] measured: 28 KiB per signed-in FTPS connection, 100 KiB per download holding one chunk
     (`the_memory_of_a_connection_and_a_transfer_is_bounded`, `ftp.rs`'s module doc)
-  - [ ] written into `docs/rules/core-classes/file-transfer` § *What it spends*
+  - [x] written into `docs/rules/core-classes/file-transfer` § *What it spends*
 
 ### 5. nvs-ssh speaks the SSH transport: key exchange, ciphers, host keys and rekeying
 
@@ -619,7 +619,9 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 4 is built, but its last item is still open. `Core\FileTransfer::open`
+Stages 1 to 4 are done. `docs/rules/core-classes/file-transfer` now has stage 4's choices in its
+**FTP** paragraph and the measured FTPS figures in *What it spends*. Its pool paragraph says the
+reset sends `TYPE I` again, as stage 4 decided. `Core\FileTransfer::open`
 reaches `ftps` (explicit and implicit) and `ftp` blocks through `ftp::Ftp`
 (`crates/nvs-stdlib/src/file_transfer/ftp.rs`, the listing parsers in `ftp/list.rs`).
 `crates/nvs-host/src/tls.rs` has `Resuming`, `NvsTls::over_resuming`, `resumed` and
@@ -638,11 +640,9 @@ methods. `bun nv proofs --owed --goal file-transfer` will name every new member 
 
 ### Next
 
-1. Stage 4's last item: write the measured figures into
-   `docs/rules/core-classes/file-transfer` § *What it spends*: 28 KiB per signed-in FTPS
-   connection, 100 KiB per download holding one 64 KiB chunk. Also add a sentence for stage 4's
-   choices: `TYPE I` once, a call during a download ends it, metadata through the parent listing,
-   and `MFMT` only. Then set stage 4 to done in the front matter.
-2. Stages 5 and 6 (`crates/nvs-ssh`, new crate) as their items say. They touch no file from stage 4.
+1. Stage 5 (`crates/nvs-ssh`, a new crate) as its items say, starting at
+   `crates/nvs-ssh/Cargo.toml:1` and the workspace `Cargo.toml` members list. Confirm `ssh-key`
+   and its `encryption` feature pass `deny.toml` first; if not, parse the key formats by hand.
+2. Stage 6 (`crates/nvs-ssh/src/auth.rs`, `channel.rs`) once stage 5's transport lands.
 
 ### Backlog
