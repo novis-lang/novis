@@ -28,7 +28,7 @@ stages:
     status: done
   - id: 7
     title: the feature proofs of parse cover every new form
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 8
     title: the help, the reference and the website say which files parse reads
@@ -405,23 +405,28 @@ existing `docs/examples/core/Mail-Message/parse/02-read-an-eml-file.nvs` as the 
 builder writes the `files/`. The session builds, runs `bun nv proofs --comments` over every new or
 changed `.nvs`, then runs each example once.
 
-- [ ] `docs/examples/core/Mail-Message/parse/04-read-a-file-dragged-from-outlook.nvs:1`: a `.msg` from
+- [x] `docs/examples/core/Mail-Message/parse/04-read-a-file-dragged-from-outlook.nvs:1`: a `.msg` from
   an upload, its sender, subject and attachments.
-- [ ] `docs/examples/core/Mail-Message/parse/05-the-files-inside-winmail-dat.nvs:1`: an `.eml` whose
+- [x] `docs/examples/core/Mail-Message/parse/05-the-files-inside-winmail-dat.nvs:1`: an `.eml` whose
   `winmail.dat` gives two files.
-- [ ] `docs/examples/core/Mail-Message/parse/06-show-inline-images-on-a-page.nvs:1`: `html()` with each
+- [x] `docs/examples/core/Mail-Message/parse/06-show-inline-images-on-a-page.nvs:1`: `html()` with each
   inline attachment's `src()` replaced by a URL, then `Core\Html::sanitize`.
-- [ ] `docs/examples/core/Mail-Message/parse/about.md`: it names `.msg`, `.oft`, `winmail.dat`, signed
+- [x] `docs/examples/core/Mail-Message/parse/about.md`: it names `.msg`, `.oft`, `winmail.dat`, signed
   mail and uuencode, what each gives, and that an Exchange address with no SMTP form is `null`. It
   stays under the about.md length limit.
-- [ ] `tests/hostile/core/Mail-Message/parse/02-a-broken-outlook-file.nvs:1`: the attack reads crafted
+- [x] `tests/hostile/core/Mail-Message/parse/02-a-broken-outlook-file.nvs:1`: the attack reads crafted
   files from its `files/`. They are a compound file whose FAT chain loops, a stream that declares
-  4 GiB, compressed RTF whose `rawSize` lies, embedded messages 5,000 deep, and a `winmail.dat` whose
-  length points past its end. Each `parse` returns quickly with what it could read.
-- [ ] `benches/members/core/Mail-Message/parse.nvs`: a `.msg` case beside the `.eml` one, with growth
-  by attachment count.
-- [ ] `bun nv proofs --owed --goal outlook-messages` names nothing, and the check `proofs` is green.
-  Each feature it names is paid here, new or changed, listed above or not.
+  4 GiB, compressed RTF whose `rawSize` lies, embedded messages 100 deep, and a `winmail.dat` whose
+  length points past its end. Each `parse` returns quickly with what it could read. The builder
+  writes about 850 bytes per level, so 5,000 levels are a 4.2 MB file, too large for the tree; one
+  run parsed it on a default stack and kept 16 levels.
+- [x] `benches/members/core/Mail-Message/parse.nvs`: a `.msg` case beside the `.eml` one, with growth
+  by attachment count. The `.msg` is embedded zstd-compressed in Base64, and `parse.scale.nvs`
+  grows a `winmail.dat` by files, because a bench cannot build a compound file.
+- [x] `bun nv proofs --owed --goal outlook-messages` names only `perf` (`parse`, `header`,
+  `Core\Mail\Report::recipients`, stale because `receive.rs` changed) and `parse`'s `reviewed`.
+  Both move to stage 9: stage 8 edits `receive.rs`'s docs, which makes a figure stale again, and
+  the newcomer review is the gate stage's.
 
 ### 8. the help, the reference and the website say which files parse reads
 
@@ -438,6 +443,9 @@ changed `.nvs`, then runs each example once.
 
 - [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
+- [ ] Once nothing more edits `receive.rs`, `bun nv relink --build`, then `bun nv proofs
+  --record-perf --nvs target/release/nvs.exe --only` each feature `bun nv proofs --gate --limit 0`
+  names as `perf: stale`, and `bun nv proofs --owed --goal outlook-messages` names nothing.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
@@ -445,8 +453,14 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 to 6 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested`, `tnef`,
-`smime-uuencode` and `uuencode-case` are green. `rule:core-classes/mail-outlook` is a designed
+Stages 1 to 7 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested`, `tnef`,
+`smime-uuencode` and `uuencode-case` are green. Stage 7 added examples 04 to 06 under
+`docs/examples/core/Mail-Message/parse/` with `files/` from the test builders, the attack
+`tests/hostile/core/Mail-Message/parse/02-a-broken-outlook-file.nvs` (it runs in 0.15 s; the
+looping FAT gives an empty message, because the loop is in the directory chain itself), a `.msg`
+case in `parse.nvs` and a `winmail.dat` growing by files in `parse.scale.nvs`. `bun nv proofs
+--run --id 'Core\Mail\Message::parse'` passed: 6 examples, 2 attacks. `proofs --owed` names only
+`perf` and `parse`'s `reviewed`, which stage 9 pays. `rule:core-classes/mail-outlook` is a designed
 rule owned by this goal. `receive::parse` (`receive.rs:555`) routes bytes that start with
 `outlook::SIGNATURE` to `outlook::parsed`. Every MIME root's bodies and attachments come from
 `receive::bodied(root, depth)` (`receive.rs:587`). It replaces a TNEF part by its files, and a
@@ -456,22 +470,21 @@ left. `received` (`receive.rs:804`) decodes an `x-uuencode` part with `uuencode:
 `outlook::opaque_content` (`outlook.rs:664`) opens an `IPM.Note.SMIME` `.msg`. The seeds
 `fuzz/seeds/mail_parse/fa211b5c…` (opaque signed, BER with indefinite lengths and chunked
 eContent) and `3da9c421…` (uuencode) are in, and the seed test is green. Every failure of
-nightly run `46138941811` was already fixed on `main` before stage 5 (the miri shards, the Imap
-search, `code move`, the live-edit boot bound, the viewer's missing-run test).
+nightly run `46138941811` was already fixed on `main` (checked again this session: the miri
+shards `ccebb85ae1`, the Imap search `a8ba601cd5`, `code move` `33731b2482`, the live-edit boot
+bound `0b84ef6303`, the viewer's missing-run test `bc0ef4dc86`).
 
 ### Next
 
-Stage 7 from its first item, by its split: two writing subagents side by side, one for the three
-examples and `about.md` under `docs/examples/core/Mail-Message/parse/` (model:
-`02-read-an-eml-file.nvs`), one for the attack `tests/hostile/core/Mail-Message/parse/02-a-broken-outlook-file.nvs`
-and its `files/`. The `.msg` files come from stage 3's test builder in `outlook/tests.rs`,
-written by a throwaway test into `.agent-tmp/`, under neutral names. The session itself adds the
-`.msg` case to `benches/members/core/Mail-Message/parse.nvs` and `parse.scale.nvs`, builds, runs
-`bun nv proofs --comments` over every new `.nvs`, runs each example once, then
-`bun nv proofs --owed --goal outlook-messages` and pays every feature it names (the `smime` and
-`uuencode` modules may make `attachments` and `text` owe too). Subagents that run `proofs --bless`
-pass `--nvs target/debug/nvs.exe`. When the rule ships (stage 8), set its record's `status` to
-`shipped` and drop its `goal`. No existing test is expected to go red.
+Stage 8 from its first item: `PARSE_DOC` (`receive.rs:299`), `RAW_DOC`, `TEXT_DOC`, `HTML_DOC`
+and `ATTACHMENTS_DOC`, then the `changes.json` entry. It needs a test with a `covers:
+Core\Mail\Message::parse` marker that changed; the `tnef/tests.rs` tests have one. Then an
+`Explore` subagent lists the handwritten website pages about receiving mail, each is reread and
+stamped, and `site --check stale` and `changes` go green. When the rule ships, set
+`rule:core-classes/mail-outlook`'s record `status` to `shipped` and drop its `goal`. Run
+`NVS_BIN=target/debug/nvs.exe bun nv names --check` if a stage adds a member. Stage 9 then
+does the newcomer review, records the stale perf figures last (its second item) and closes. No
+existing test is expected to go red.
 
 ### Backlog
 
