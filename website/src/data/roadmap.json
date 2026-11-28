@@ -36,6 +36,13 @@
       "goals": [
         "viewer-sees-everything"
       ]
+    },
+    {
+      "title": "Debug a server from your own computer",
+      "text": "The debug viewer on your computer connects to the servers of your project. Each connection uses TLS, and only a developer whose key the server lists can connect. You can record the requests of one route or one session for a few minutes. The recording stops on its own, and every password in it is replaced.",
+      "goals": [
+        "viewer-reaches-servers"
+      ]
     }
   ]
 }
