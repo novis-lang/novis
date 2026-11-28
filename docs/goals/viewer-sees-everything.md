@@ -256,7 +256,8 @@ wording of its own.
 - **Production keeps no dumped value.** A dump record keeps its call site, its value's type and its
   size. The value is left out, as headers and bodies already are. A program that needs a value in
   production writes it with `Core\Log`, which the operator controls. Fallback if a check forces a
-  value: the type and size alone, never a partial value.
+  value: the type and size alone, never a partial value. An armed capture is the one exception
+  (the user's call), and goal `viewer-reaches-servers` builds it after this goal.
 - **A credential in a recorded body is replaced and marked.** In development, a form or JSON field
   whose name is `password`, `passwd`, `secret`, `token`, `api_key` or `apikey`, in any case, has its
   value replaced with `[redacted]`, as the four credential headers are
@@ -266,9 +267,9 @@ wording of its own.
 - **Every sign-in to the viewer is logged.** Each request that presents the token and sets the
   viewer's cookie writes a `Log` record with source `viewer`, with the time, the address and the user
   agent. The Settings page lists the newest 50.
-- **Per-person access is declined for this goal.** It adds accounts and stored credentials to a tool
-  whose one token file the operator owns. That is more surface for the same check. It goes to the
-  Backlog.
+- **Per-person access is goal `viewer-reaches-servers`'s.** A remote server is reached with a key
+  per developer, listed in the server's `[debug.remote] keys` (the user's call). This goal keeps the
+  one token file for the local viewer and logs each sign-in with it.
 
 **What it costs** (`rule:programs/memory-priority`). Every new record is written only where `[debug]
 store` is on, and each is bounded: a call site per profile and trace, one field per refused request,
@@ -280,7 +281,6 @@ Nothing grows with traffic past the spool's cap and the index's `index_max`.
 - **The viewer reading a queue's table directly.** The debug service would need every `[db.<name>]`
   credential. The server writes snapshots instead.
 - **Keeping every WebSocket frame.** It grows with traffic and records user data. The sample is bounded.
-- **Per-person access to the viewer**, above.
 
 **Lanes.** Stages 1, 3, 4, 5, 7, 8, 9, 10, 11, 12 and 14 each add to `spool.rs`, `ingest.rs`,
 `index.rs` and `debug_demo.rs`, so they run in order. Stage 2 needs stage 1, and stage 6 needs
@@ -502,7 +502,7 @@ end, a migration and a schema apply run, as `file.rs:NN` and one line each.
   the Settings page (`viewer/src/views/settings.tsx:1`) lists the newest 50.
 - [ ] `docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md:1` and
   `docs/rules/testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path.md:1`: what this stage
-  decided, with per-person access in the Declined list. `docs/examples/config/debug-store/about.md:12`
+  decided. `docs/examples/config/debug-store/about.md:12`
   says a production record keeps no dumped value.
 - [ ] Rust tests, each named with `production_record_keeps_no_secret`. The check `production-record`
   runs them.
@@ -558,5 +558,4 @@ stages write them.
 
 ### Backlog
 
-- Per-person access to the debug viewer: accounts or per-person tokens, each revocable. Declined for
-  this goal in stage 14's decision, and its own goal if the user wants it.
+- Nothing yet.

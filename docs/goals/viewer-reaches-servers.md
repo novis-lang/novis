@@ -1,0 +1,410 @@
+---
+looper: 1
+title: "the debug viewer reaches the project's servers, and a developer arms a capture on one for a moment"
+summary: "Reached when a developer's local viewer connects to every server the project lists under [[debug.server]] and to its own entries, each over TLS 1.3 with mutual authentication: the developer presents a key the server's [debug.remote] keys lists, and the viewer checks the server against the fingerprint the project pins or against the certificate of its domain; a connection without a listed key ends in the handshake, before any HTTP is read; a server is reached on its own debug port or on the application's TLS port by ALPN; a production nvs serve with [debug.remote] starts its own debug service; a developer arms a capture from the viewer for a route pattern, a session, a header match, a share of requests or everything, up to the ceiling [debug.remote] allow names and for at most its max_window, and it ends on its own; Core\\Debug::captureIfArmed records a request only while a developer armed its point; a capture on a production server keeps bodies and dumped values with every credential replaced; every connection, arm and end is logged with the key's name and the viewer shows who captures; servers of one group are armed together and their lists merge; nvs debug key and nvs debug fingerprint print the two halves a team commits; and the rules, the feature proofs, the attacks and the website say so."
+context: [crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/reload_endpoint.rs, docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md]
+stages:
+  - id: 1
+    title: the rules say how a viewer reaches a server, who may connect, and what an armed capture records
+    status: open
+    context: [docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md, docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md]
+  - id: 2
+    title: "nvs.toml reads [debug.remote] and [[debug.server]], and nvs debug key and nvs debug fingerprint print the two halves a team commits"
+    status: open
+    context: [crates/nvs-config/src/default.toml, crates/nvs-config/src/tree.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/src/debug/secure.rs]
+  - id: 3
+    title: a server's debug service accepts only listed keys over mutual TLS, logs each connection, and a production nvs serve starts it
+    status: open
+    context: [crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/serve.rs]
+  - id: 4
+    title: a capture is armed through the server's endpoint, records only what it matches, and ends on its own
+    status: open
+    context: [crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-server/src/spooled.rs, crates/nvs-runtime/src/spool.rs, crates/nvs-stdlib/src/debug.rs]
+  - id: 5
+    title: "the local service is a client to each listed server, pins its fingerprint, and merges a group's lists"
+    status: open
+    context: [crates/nvs-cli/src/debug/api.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/settings.rs]
+  - id: 6
+    title: the viewer switches between servers, arms a capture, and shows who captures
+    status: open
+    context: [viewer/src/api.ts, viewer/src/views/settings.tsx, viewer/src/views/health.tsx]
+  - id: 7
+    title: a server is reached on the application's TLS port by ALPN
+    status: open
+    context: [crates/nvs-host/src/tls.rs, crates/nvs-host/src/net.rs, crates/nvs-server/src/serve.rs]
+  - id: 8
+    title: the feature proofs and the attacks of every feature the goal reached
+    status: open
+    context: [docs/agent/testing.md, docs/agent/prose.md]
+  - id: 9
+    title: the help, the reference and the website say how a developer debugs a server
+    status: open
+    context: [docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/tools/debug-viewer/index.mdx]
+  - id: 10
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: debug-keys
+    stage: 2
+    name: "[debug.remote] and [[debug.server]] parse and refuse a malformed key or fingerprint, and nvs debug key prints the same public key on every run"
+    run: [cargo, test, debug_remote_config]
+    timeout: 1800
+  - id: listed-keys-only
+    stage: 3
+    name: "a client with a listed key reads the API, a client with another key or none ends in the handshake with no HTTP read, and each connection writes a log record with the key's name"
+    run: [cargo, test, remote_debug_listed_keys_only]
+    timeout: 1800
+  - id: capture-window
+    stage: 4
+    name: "an armed capture records the requests it matches and no other, never past the ceiling, stops at its window, and Core\\Debug::captureIfArmed records only while its point is armed"
+    run: [cargo, test, capture_window]
+    timeout: 1800
+  - id: remote-client
+    stage: 5
+    name: "the local service reads a listed server through its pinned fingerprint, refuses a server whose fingerprint changed, and merges a group's lists in time order"
+    run: [cargo, test, remote_debug_client]
+    timeout: 1800
+  - id: alpn-route
+    stage: 7
+    name: "a connection that offers nvs-debug/1 on the application's TLS port reaches the debug service only with a listed key, and every other connection is served as before"
+    run: [cargo, test, debug_alpn_route]
+    timeout: 1800
+  - id: proofs
+    stage: 8
+    name: "every feature the goal's work reaches has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, viewer-reaches-servers]
+    timeout: 600
+  - id: close
+    stage: 10
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, viewer-reaches-servers]
+    timeout: 900
+---
+
+# the debug viewer reaches the project's servers, and a developer arms a capture on one for a moment
+
+## Why
+
+The user's two cases. **A developer's machine** turns on "record everything" (`[debug] store`), and
+the viewer shows it, as it does today. **A server** does not record by default. A developer wants to
+record one thing for a moment: one route, one user, or everything for a few minutes, from a button in
+the viewer or from a call at the top of a route.
+
+The user's design: the developer's local viewer connects to the debug port of any of the project's
+servers, and switches between them. A server gives the API, and only a developer's machine runs the
+viewer. The port is either inside a company network behind its firewall, or public, for somebody on a
+hosting service. Either way the connection is encrypted and nobody without access gets in, even when
+the port is reachable. The user added that the servers are known in advance, so the project lists
+them and a developer picks one.
+
+**Where it starts.**
+
+- `nvs debug` is its own process and never mounted on the application's listener
+  (`crates/nvs-cli/src/debug.rs:1`, `rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
+  Off loopback it already serves TLS with a self-signed `rcgen` certificate and one shared token
+  (`crates/nvs-cli/src/debug/secure.rs:1`). The token is a bearer secret in a URL: no identity per
+  person, no revocation per person, and the HTTP parser is reached before the token is checked.
+- A development `nvs serve` starts `nvs debug --parent` (`crates/nvs-cli/src/debug.rs:291`). A
+  production one starts nothing.
+- `[debug] store` is off by default and subtract-only: no code and no directive turns it on
+  (`rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`). A production record keeps no
+  headers and no body (`docs/examples/config/debug-store/about.md:12`), and
+  `viewer-sees-everything` stage 14 adds that it keeps no dumped value.
+- A running server already has a local endpoint in the data folder's `run/` that only its own
+  account or an administrator reaches, one line each way (`crates/nvs-cli/src/reload_endpoint.rs:1`).
+- `rustls` 0.23.46 is in the graph (`Cargo.toml:344`), with client authentication, and `rcgen` makes
+  certificates already.
+
+## Standing decisions
+
+**The user's calls.**
+- The viewer runs on the developer's machine, and a server only gives the API.
+- A developer connects to many servers and switches between them in the viewer.
+- Every debug connection is encrypted and authenticated, on a closed network and on a public port.
+- A developer can turn on "record everything" on a server from the viewer, once the connection is
+  safe.
+- Recording on a server is for a moment, or from a call at the top of a route.
+- The project lists its servers in advance, and a developer picks one from that list.
+- **An armed capture on a production server may keep bodies and dumped values**, up to what
+  `[debug.remote] allow` names, with every credential replaced. Outside a capture, a production
+  record keeps what `viewer-sees-everything` stage 14 says: no headers, no body, no dumped value.
+
+**Each server keeps its own records, and the local service is a client (my call).** The server's
+`nvs debug` holds its index, as every service does. The developer's local `nvs debug` connects to
+the remote API and serves the results to the browser under the same API shapes. Production data
+stays on the server, under its `index_age` and `index_max`, and never fills a laptop. The private key
+never reaches the browser, and the page's policy of no other origin stays. Every view works on a
+remote server with no change but a server selector.
+
+**Mutual TLS with a key per developer (my call).** TLS 1.3 only.
+- **A developer's key** is one Ed25519 key pair, made once by `nvs debug key` in the developer's own
+  Novis folder, outside every project, private to their account. An `Explore` subagent finds whether
+  `nvs` already keeps a folder per user. Where none exists, it is the platform's configuration folder:
+  `%APPDATA%\nvs`, `~/Library/Application Support/nvs`, `$XDG_CONFIG_HOME/nvs`. `nvs debug key`
+  prints the public half as `ed25519:<base64>`.
+- **The client presents a self-signed certificate** `rcgen` makes around that key. A custom
+  `rustls` client verifier accepts it when its public key equals one in `[debug.remote] keys`, and
+  ignores every other field of the certificate. Raw public keys (RFC 7250, which 0.23.46 supports) are
+  declined: they negotiate the server's certificate type in the same exchange, and a server with a
+  real certificate for its domain must keep presenting it.
+- **A client with no listed key ends in the handshake.** No HTTP byte is read before the key is
+  checked, so on a public port the code an attacker reaches is the TLS handshake alone.
+- **The server is checked** against the `fingerprint` its `[[debug.server]]` entry pins, the SHA-256
+  of its certificate's public key. An entry without one is checked by the web's certificate
+  authorities against its host name. A mismatch never connects, and its error names the entry's line
+  to change. There is no "trust it the first time". Even a forged server certificate gains an
+  attacker nothing but showing fake data: the client's TLS 1.3 signature covers that one handshake,
+  so it cannot be relayed to the real server.
+- **No token and no cookie on a remote connection.** The key is the identity, and a request carries
+  its key's name to the audit log.
+
+**The keys and the servers are in the project's `nvs.toml` (my call).** Everything in them is
+public, so a team commits them, and git history is the record of who could reach which server.
+- `[debug.remote]` is read by a server: `listen` (an address, or `"app"` for the application's TLS
+  port), `keys` (a list of `{ name, key }`), `allow` (a subset of `requests`, `headers`, `bodies`,
+  `dumps`, `queries`; default `["requests", "queries"]`) and `max_window` (default `"15m"`). The block
+  is `Reloadable`: a removed key ends its open connections at the reload.
+- `[[debug.server]]` is read only by the local service: `name`, `address`, `group` (optional) and
+  `fingerprint` (optional). A server ignores it, so one file serves both.
+- A developer's own entries are kept in the viewer's settings file (`crates/nvs-cli/src/debug/settings.rs`),
+  marked as their own. The project's entries are shown as *from the project* and cannot be changed in
+  the viewer.
+- `nvs debug fingerprint`, run on the server, prints the `fingerprint = "sha256:..."` line, and the
+  server writes the same line to its log at start, for a host where nobody has a shell.
+
+**A production `nvs serve` with `[debug.remote]` starts its own service (my call).** It starts
+`nvs debug --parent` as a development server does, so a host that runs one process gets the remote
+API with no second service to install. A server without `[debug.remote]` starts nothing, as today.
+
+**A capture is armed through the server's own endpoint (my call).** The server's `nvs debug` sends
+`capture 1 <json>\n` on the endpoint in `run/` (`crates/nvs-cli/src/reload_endpoint.rs:15`), which
+only the server's account reaches. A capture has an id, the key name that armed it, a scope, what it
+records, an end time and an optional request count.
+- **Scopes:** `everything`, a route pattern, a session id, a signed-in user's id, a header name and
+  value, a share of requests in percent, and a named point (below).
+- **The ceiling:** what it records is a subset of `allow`, and its window is at most `max_window`.
+  A request beyond either is refused with the key that limits it.
+- **It ends on its own** at its end time, at its count, at a reload that removes its key, and at a
+  disarm. A server restart ends every capture. Nothing is persisted.
+- **On the request path,** a server with no capture armed reads one atomic generation number per
+  request and goes on. A request a capture matches records as a development request does, with the
+  capture's subset, and its record names the capture's id.
+- **Credentials are replaced in every capture**, as `viewer-sees-everything` stage 14 replaces them
+  in development: the four credential headers and the credential fields of a form or JSON body.
+
+**`Core\Debug::captureIfArmed(string $point): bool` (my call, for the user's "a call at the top of a
+route").** It does nothing until a developer arms a capture with the scope `point` and that name, and
+returns whether this request is now recorded. Code names where to record, and only the viewer or the
+operator decides when. That keeps `rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`'s
+reason intact: no request, and no code an attacker reaches, turns recording on. The name passes
+`bun nv names --check`. A point the viewer arms is listed from the points the index has seen, and a
+name never seen can still be typed.
+
+**A group is armed together and its lists merge (my call).** Servers that share a `group` sit behind
+one load balancer, so a request may reach any of them. Arming a group arms each server, and a list
+reads each server's page and merges them by time. A server that does not answer is shown as missing,
+and the rest are still shown.
+
+**Every connection, arm and end is logged (my call).** Each is a `Log` record with source `remote`
+and the key's name, on the server, so it is in the server's index with its window. The viewer shows
+a banner on every connected viewer while any capture on that server is armed, with who armed it and
+when it ends.
+
+**ALPN on the application's port (my call, stage 7).** `listen = "app"` serves the debug API on the
+application's TLS port for a host that exposes only 443. The application's TLS accept reads the
+ClientHello. One that offers `nvs-debug/1` gets the debug `ServerConfig` with the client verifier,
+and once the handshake ends, its plain bytes are passed to the service's local socket in `run/`. The
+application never parses a debug request, so the reason the viewer is kept off the application's
+listener holds: the split is in TLS, before any path exists. A load balancer that ends TLS itself
+cannot carry it, and the reference page says an SSH tunnel to the service is the way there.
+
+**What it costs** (`rule:programs/memory-priority`).
+- A server with no `[debug.remote]`: nothing.
+- A server with it and no capture armed: one atomic load per request, the service process, and one
+  thread per remote connection inside the existing bound of 64.
+- An armed capture: what a development request records, for the requests it matches, inside the
+  index's `index_max`, freed with the request on the request path.
+- The local service: one TLS connection per open server, and one page of rows per server of a group
+  while a list merges.
+
+**Declined, for the rules' Declined lists:**
+- **A relay service between a server and a developer.** It is new infrastructure, and it would be a
+  party that sees the traffic.
+- **A server pushing its records to a developer's machine.** Production data would spread onto laptops.
+- **The shared token and cookie for a remote server.** No identity per person, and the HTTP parser is
+  reached before the check.
+- **Raw public keys**, above.
+- **Code that turns recording on.** `Core\Debug::captureIfArmed` only answers an armed point.
+- **The viewer writing new servers into `nvs.toml`.** It would change project files on its own. It
+  shows the lines to copy.
+- **A server list for a whole company, outside the project.** A developer's own entries cover it.
+- **A capture that survives a restart.** A capture is for a moment, and a restart ends it.
+
+**Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3, 4 and 5 each need
+stage 2, and run in order because each changes `crates/nvs-cli/src/debug/`. Stage 6 touches only
+`viewer/` and runs as a side goal once stage 5 is committed. Stage 7 needs stage 3 and touches
+`nvs-host` and `nvs-server`, so it can run beside stages 4 to 6. Stage 4 changes `spool.rs` and
+`spooled.rs`, which `viewer-sees-everything` changes too, so this goal starts after that one is
+reached: its gate is that `docs/goals/viewer-sees-everything.md` no longer exists.
+
+**What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage
+that does not close in two sessions writes what holds it in the handoff, and the next session splits
+it. **A change that reads any HTTP byte from a remote connection before its key is checked, records
+outside a capture's ceiling, or lets a request or its code arm a capture stops and is redesigned
+before it lands.** No item is added to a stage after it starts.
+
+## Stages
+
+### 1. the rules say how a viewer reaches a server, who may connect, and what an armed capture records
+
+**Split:** none, one session.
+
+- [ ] `docs/rules/testing/a-server-is-reached-by-listed-keys-only.md:1`: a new rule with the
+  decisions above on mutual TLS, the keys, the fingerprint, the audit log and the Declined list, and
+  its row in the topic JSON (`bun nv rules --render`).
+- [ ] `docs/rules/testing/a-capture-is-armed-for-a-window.md:1`: a new rule with the capture, its
+  scopes, its ceiling, its end, `Core\Debug::captureIfArmed`, what it costs and its Declined list.
+- [ ] `docs/rules/testing/the-project-lists-its-debug-servers.md:1`: a new rule for `[[debug.server]]`,
+  the developer's own entries and the group.
+- [ ] `docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md:1`: an armed capture is
+  the one way a record is written where `store` is off, and code still never turns it on.
+- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:1` and
+  `docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md:1`: the remote
+  listener, and a production server with `[debug.remote]` starts the service.
+- [ ] `bun nv rules --render --check` is green.
+
+### 2. nvs.toml reads [debug.remote] and [[debug.server]], and nvs debug key and nvs debug fingerprint print the two halves a team commits
+
+- [ ] `crates/nvs-config/src/default.toml:1` and `crates/nvs-config/src/tree.rs:1`: `[debug.remote]`
+  with `listen`, `keys`, `allow` and `max_window`, `Reloadable`, and `[[debug.server]]` with `name`,
+  `address`, `group` and `fingerprint`. A key that is not `ed25519:` and 32 bytes of base64, a
+  fingerprint that is not `sha256:` and 32 bytes, an `allow` name outside the five and two keys with
+  one name each stop the start where they are written.
+- [ ] The developer's Novis folder: an `Explore` subagent first finds whether `nvs` keeps a folder
+  per user, as `file.rs:NN` and one line each. `crates/nvs-config/src/data.rs` gets the path.
+- [ ] `nvs debug key` makes the key pair once, private to the account, and prints the public half.
+  `nvs debug fingerprint` prints the server's line. Both in `crates/nvs-cli/src/debug/secure.rs`.
+- [ ] Rust tests, each named with `debug_remote_config`. The check `debug-keys` runs them.
+
+### 3. a server's debug service accepts only listed keys over mutual TLS, logs each connection, and a production nvs serve starts it
+
+- [ ] `crates/nvs-cli/src/debug/secure.rs:1`: the remote `ServerConfig`, TLS 1.3 only, with a client
+  verifier that compares the certificate's public key to `keys` in constant time and keeps the name.
+- [ ] `crates/nvs-cli/src/debug/listen.rs:1`: `[debug.remote] listen` binds beside `[debug] listen`.
+  A request on it skips the token and the cookie and carries its key's name. A reload that removes a
+  key ends its connections.
+- [ ] Each connection writes a `Log` record with source `remote` and the key's name.
+- [ ] `crates/nvs-cli/src/serve.rs:1`: a production server with `[debug.remote]` starts
+  `nvs debug --parent` (`crates/nvs-cli/src/debug.rs:291`), and the server writes its fingerprint
+  line to its log at start.
+- [ ] Rust tests, each named with `remote_debug_listed_keys_only`, over real sockets: a listed key
+  reads `GET /api/requests`, another key and no key end in the handshake, and the log record exists.
+  The check `listed-keys-only` runs them, and `bun nv linux-test` runs them in WSL once.
+
+### 4. a capture is armed through the server's endpoint, records only what it matches, and ends on its own
+
+**Split:** an `Explore` subagent lists where `crates/nvs-server/src/` decides that a request records
+(`Ctx::records_spans` and the spool's writer), as `file.rs:NN` and one line each.
+
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:1`: the `capture 1 <json>` and `disarm 1 <id>` lines,
+  read within `LINE`, and the reply with the capture's id or the key that limits it.
+- [ ] The server's capture table: one atomic generation number read per request, the matcher for each
+  scope, the end time and count, and the request's record named with the capture's id.
+- [ ] `crates/nvs-stdlib/src/debug.rs:1`: `Core\Debug::captureIfArmed(string $point): bool`, and its
+  reference card.
+- [ ] A capture records bodies and dumped values only where `allow` names them, with every credential
+  replaced.
+- [ ] `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` on the service, which
+  send the lines above and log each arm and end with the key's name.
+- [ ] `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo app calls
+  `Core\Debug::captureIfArmed`.
+- [ ] Rust tests, each named with `capture_window`. The check `capture-window` runs them.
+
+### 5. the local service is a client to each listed server, pins its fingerprint, and merges a group's lists
+
+- [ ] `crates/nvs-cli/src/debug/api.rs:1`: `/api/servers` lists the project's entries and the
+  developer's own. Every other route takes `?server=<name>` and is sent to that server over mutual
+  TLS with the developer's key.
+- [ ] The fingerprint or the web's authorities check the server, and a mismatch is an error that
+  names the entry's line.
+- [ ] A group's list reads one page from each server and merges them by time, and a server that does
+  not answer is named as missing.
+- [ ] `crates/nvs-cli/src/debug/settings.rs:1`: the developer's own entries.
+- [ ] Rust tests, each named with `remote_debug_client`, against a service started in the test. The
+  check `remote-client` runs them.
+
+### 6. the viewer switches between servers, arms a capture, and shows who captures
+
+**Split:** none, one session. Every string a user reads follows § *Text an end user reads* in
+AGENTS.md.
+
+- [ ] `viewer/src/api.ts:1`: the server selector on every call.
+- [ ] The rail lists *This machine*, the project's servers and groups, and the developer's own.
+- [ ] A capture dialog: scope, what to record within `allow`, the window within `max_window`, and a
+  *Record everything* button that arms the whole ceiling for the whole window.
+- [ ] The banner with who captures and when it ends, and a page with the server's `remote` log.
+- [ ] The errors for a key the server does not list and a fingerprint that changed, each naming the
+  fix: the line to add to the server's `keys`, or the line to change in `[[debug.server]]`.
+- [ ] Browser tests under `viewer/test/` against fixtures `crates/nvs-cli/tests/debug_api.rs` writes.
+
+### 7. a server is reached on the application's TLS port by ALPN
+
+- [ ] `crates/nvs-host/src/tls.rs:1`: where `[debug.remote] listen = "app"`, the accept reads the
+  ClientHello and gives a hello that offers `nvs-debug/1` the debug `ServerConfig`. Every other hello
+  is served as before, with one comparison of its ALPN list.
+- [ ] After the handshake, the plain bytes go to the service's socket in `run/`, and the application
+  parses no byte of them.
+- [ ] Rust tests, each named with `debug_alpn_route`. The check `alpn-route` runs them, and
+  `bun nv linux-test` runs them in WSL once.
+
+### 8. the feature proofs and the attacks of every feature the goal reached
+
+**Split:** one writing subagent per feature `bun nv proofs --owed --goal viewer-reaches-servers`
+names, side by side, and none of them builds. Each gets § *Text an end user reads* in AGENTS.md and
+the feature's current proofs. The session builds and runs `bun nv proofs --comments` over every new or
+changed `.nvs` once they all end.
+
+- [ ] `docs/examples/config/debug-remote/about.md:1` and `docs/examples/config/debug-server/about.md:1`,
+  in the shape of `docs/examples/config/debug-store/`.
+- [ ] `Core\Debug::captureIfArmed`: its `about.md`, examples, tests and bench.
+- [ ] Attacks under `tests/hostile/`: a client with an unlisted key, a request that tries to arm a
+  capture for itself, a capture that asks past the ceiling, and a server whose fingerprint changed.
+- [ ] `bun nv proofs --owed --goal viewer-reaches-servers` names nothing, and the check `proofs` is
+  green. Each feature it names is paid here, new or changed, listed above or not.
+
+### 9. the help, the reference and the website say how a developer debugs a server
+
+- [ ] `website/src/content/docs/tools/debug-viewer/index.mdx:1`: a section on servers: the two
+  halves a team commits, the two ways to reach a server, a capture and what it keeps, and the SSH
+  tunnel where a load balancer ends TLS. Reread and stamped (`bun nv site --stamp`).
+- [ ] The help of `nvs debug key` and `nvs debug fingerprint`.
+- [ ] `docs/reference/tools/20-config.md`: `[debug.remote]` and `[[debug.server]]` link to their pages.
+- [ ] `website/src/data/changes.json`: `new` entries for `[debug.remote]`, `[[debug.server]]`,
+  `nvs debug key`, `nvs debug fingerprint` and `Core\Debug::captureIfArmed`, and a `changed` entry
+  for `nvs debug`.
+- [ ] `bun nv site --check stale` and `changes` are green.
+
+### 10. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+  `about.md` and help text this goal changed, and `bun nv site --check review` is green.
+- [ ] `bun nv viewer --demo --no-open` shows a capture and its records.
+- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Written by the session that planned remote debugging with the user. Nothing is built yet. The
+user's calls and the author's calls are marked under *Standing decisions*.
+
+### Next
+
+Stage 1 from its first item, once `docs/goals/viewer-sees-everything.md` no longer exists. The checks
+name tests that do not exist yet, and they fail until the stages write them.
+
+### Backlog
+
+- A server list shared across a company's projects, if a team asks for one.
