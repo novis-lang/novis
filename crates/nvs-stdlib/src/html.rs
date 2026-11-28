@@ -5,13 +5,16 @@
 //!
 //! The launderer rule writes `Core\Html::escape(tainted string): Core\Html\Markup` out as
 //! *the* worked example of what a launderer is allowed to be: one member, one
-//! sink, and a contract naming it. `sanitize` is the second member of that
-//! shape here and the last — it names the same sink and launders the other
-//! thing that arrives at it, untrusted markup rather than untrusted text. What
-//! that rule refuses is a launderer naming **no** sink, and there is no generic
-//! `clean()` here ever: a value safe for HTML text is not safe for a shell
-//! argument, and a catch-all buys the false confidence the qualifier exists to
-//! prevent.
+//! sink, and a contract naming it. Every other member here that answers a
+//! `Markup` from data names the same sink and launders one other thing that
+//! arrives at it: `sanitize` untrusted markup, and `attributes` a map of
+//! attribute names and values, each value quoted and checked, under
+//! `rule:core-classes/html-attributes`, which is also the home of
+//! `mergeAttributes`. Both read [`SCHEMES`], the one list of URL schemes a page
+//! may link to. What the launderer rule refuses is a launderer naming **no**
+//! sink, and there is no generic `clean()` here ever: a value safe for HTML
+//! text is not safe for a shell argument, and a catch-all buys the false
+//! confidence the qualifier exists to prevent.
 //!
 //! # Why the answer is a carrier and not a `string`
 //!

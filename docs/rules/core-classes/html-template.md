@@ -55,10 +55,13 @@ the one diagnostic this rule adds, for the code block a template cannot hold.
 **The compiler learns no HTML.** Segments are opaque bytes and only `{$`, `<?=`, `<?nvs` and the closing
 delimiter are scanned for, so there is no tag tracking, no balance requirement and no rule about where a
 template may begin or end — ``html`<table>` `` and ``html`</table>` `` are both ordinary templates, which
-is what lets a page be composed from fragments. It follows that a hole in a position element-text
-escaping does not cover — an unquoted attribute, a URL-valued one, a `<script>` body — is accepted and
-produces exactly what `<?= ?>` produces there. That is the sink's blind spot, identical in both
-spellings, and it is not this rule's to close.
+is what lets a page be composed from fragments. So a hole in a position element-text escaping does not
+cover — an unquoted attribute, a URL-valued one, a `<script>` body — is accepted and produces exactly
+what `<?= ?>` produces there. That is the sink's blind spot, the same in both forms, and this rule does
+not close it. An attribute whose name or value comes from data is written instead with
+`Core\Html::attributes`, which quotes every value, leaves out a URL with an unsafe scheme and refuses an
+event handler, with no HTML tracked by the compiler (`rule:core-classes/html-attributes`):
+``html`<a{$attrs}>` `` puts the `Markup` it returns in a hole like any other fragment.
 
 **What it costs to run.** A template with no holes is a compile-time constant folded into the constant
 pool, as a duration is (`rule:types/duration`), so it allocates nothing per execution where

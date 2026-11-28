@@ -26,6 +26,7 @@
     "core-classes/html-escape-answers-markup",
     "core-classes/html-to-source",
     "core-classes/html-sanitize",
+    "core-classes/html-attributes",
     "core-classes/html-parsing",
     "core-classes/markdown-to-html",
     "core-classes/markdown-cost",

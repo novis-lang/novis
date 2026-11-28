@@ -17,7 +17,14 @@ came through. An element the list does not hold contributes no tag — dropped w
 content model is raw text, since a `<script>`'s character data is neither markup nor prose, and
 unwrapped otherwise, because `html`, `head` and `body` are elements the algorithm inserts around every
 fragment. An attribute the list does not grant is not written, and a `href` or `src` naming a scheme
-outside the ones that fetch is not written either.
+outside `SCHEMES` is not written either.
+
+**`SCHEMES` is the one list of safe URL schemes: `http`, `https`, `mailto` and `tel`.** The first two
+fetch, and the last two open a mail program or a phone's dialer with a message or number the visitor
+still has to send. None of them runs code, and `javascript:` and `data:`, the two that do, are never on
+it. It is a list of what is allowed, the same shape as the element list. `Core\Markdown`'s renderer and
+`Core\Html::attributes` (`rule:core-classes/html-attributes`) read the same constant, so a scheme added
+here is allowed by all three, and none of them keeps a list of its own.
 
 **A document that moved a node or lost a wrapper is rebuilt twice.** Foster parenting moves content
 out of a table into the element around it, and so builds nesting no source builds:

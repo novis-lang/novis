@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/html.rs, docs/rules/core-classes/html-template.m
 stages:
   - id: 1
     title: the rule says how attributes are written, checked and merged
-    status: open
+    status: done
     context: [docs/agent/doc-style.md, docs/rules/core-classes/html-sanitize.md]
   - id: 2
     title: "Core\\Html::attributes writes a map of attributes, and sanitize shares its scheme list"
@@ -194,18 +194,18 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 ### 1. the rule says how attributes are written, checked and merged
 
-- [ ] `docs/rules/core-classes/html-attributes.md:1`: the rule, written the way
+- [x] `docs/rules/core-classes/html-attributes.md:1`: the rule, written the way
   `docs/agent/doc-style.md` says, from this file's standing decisions: the two signatures, how values
   are written, the checks and their errors, the URL attributes and the shared scheme list,
   `allowAnyUrl` and its two compile-time limits, how merging works, and what it costs. Its Declined
   list is the one above.
-- [ ] `docs/rules/core-classes/html-template.md:55`: the paragraph about the sink's blind spot points
+- [x] `docs/rules/core-classes/html-template.md:55`: the paragraph about the sink's blind spot points
   to the new rule as the way to write an attribute from data, and is rewritten as a whole.
-- [ ] `docs/rules/core-classes/html-sanitize.md`: the scheme list gains `tel`, and the rule names
+- [x] `docs/rules/core-classes/html-sanitize.md`: the scheme list gains `tel`, and the rule names
   `SCHEMES` as the list `attributes` shares.
-- [ ] `crates/nvs-stdlib/src/html.rs:1`: the module doc points to the new rule, rewritten as a whole
+- [x] `crates/nvs-stdlib/src/html.rs:1`: the module doc points to the new rule, rewritten as a whole
   (conventions.md § *A comment*).
-- [ ] `bun nv rules --render`, then `bun nv rules --check` is green.
+- [x] `bun nv rules --render`, then `bun nv rules --check` is green.
 
 ### 2. Core\Html::attributes writes a map of attributes, and sanitize shares its scheme list
 
@@ -302,13 +302,26 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### State
 
-Written by the session that discussed the design with the user. Nothing is built yet. Every design
-choice is above, under *Standing decisions*. The ones marked as the user's call are not reopened.
+Stage 1 is done: `rule:core-classes/html-attributes` is written as a designed rule owned by this goal
+(`data/rules/core-classes/html-attributes.json`, listed after `html-sanitize`). `html-sanitize.md`
+names `SCHEMES` with `tel` on it, but `html.rs:2188` does not have `tel` yet, so stage 2 makes the rule
+true. The template rule points to the new rule, and `html.rs`'s module doc names `attributes`.
+
+The same session fixed four of the nightly's causes, each in its own commit: `nvs code move` into a new
+directory on Linux and macOS (`nvs-hir/src/requires.rs`, `through_planned`), the browser test that
+read "Loading.", and the Imap-Folder search attack's 10 s bound on Windows (`imap/directory.rs` looks up
+only the flags files its listing shows). The miri cancel was already fixed by 14 shards.
+One cause is open: `live_edit`'s `a_file_that_changes_during_a_compile_discards_that_compile` did not
+boot `nvs serve` within 60 s on Windows (tests 2/3), once, where it passes in 2.5 s locally. If a
+nightly shows it again, read the server's stderr in the report and look for what blocks boot.
 
 ### Next
 
-Stage 1 from its first item. The checks name cases and proofs that do not exist yet, and they fail
-until stages 2 to 5 write them.
+Stage 2 from its first item: `tel` into `SCHEMES` (`html.rs:2188`), the scheme check split out of
+`addressable` (`html.rs:2216`), then the `attributes` row after `escape` (`html.rs:197`). The checks
+name cases and proofs that do not exist yet, and they fail until stages 2 to 5 write them. When the
+rule ships in stage 7, its record's status becomes `shipped` and its `guardedBy` gains the
+conformance cases.
 
 ### Backlog
 
