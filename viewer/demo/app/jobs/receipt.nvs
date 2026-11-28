@@ -1,0 +1,8 @@
+<?nvs
+// A queue job. `POST /orders` pushes it after each order, and it marks the receipt as sent.
+autoload 'Shop' from '../src';
+
+var $given = Core\Script::arguments() as array<mixed>;
+uint $order = $given['order'] as uint;
+Shop\Store::open()->markReceiptSent($order);
+Core\Log::write(Core\Log::Level::Info, 'receipt sent', ['order' => $order]);

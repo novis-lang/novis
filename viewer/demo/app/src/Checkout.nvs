@@ -1,0 +1,98 @@
+<?nvs
+namespace Shop;
+
+use Core\Access;
+use Core\Audience;
+use Core\Config;
+use Core\Debug;
+use Core\Http\Method;
+use Core\Log;
+use Core\Mail;
+use Core\Queue;
+use Core\Request;
+use Core\Response;
+use Core\Route;
+use Core\Router;
+use Core\Session;
+use Core\Taint;
+use Core\Validate;
+
+// The cart and the orders.
+final class Checkout
+{
+    // Saves the product and the quantity from the form in the session.
+    #[Route(path: '/cart', method: Method::Post)]
+    #[Access(allow: Audience::Public)]
+    public static function addToCart(): void
+    {
+        ?uint $product = Request::formField('product') as ?uint;
+        uint $quantity = Request::formField('quantity') as ?uint ?? 1;
+        if ($product == null) {
+            Response::setStatus(422);
+            Response::sendText("The form has no product.\n");
+            return;
+        }
+        Session::setShortLived('cart', $product . ':' . $quantity);
+        Response::redirect('/products');
+    }
+
+    // Saves an order, takes it from the stock, and sends the receipt.
+    // A product without enough stock throws `OutOfStock`.
+    #[Route(path: '/orders', method: Method::Post)]
+    #[Access(allow: Audience::Public)]
+    public static function place(): void
+    {
+        ?uint $id = Request::formField('product') as ?uint;
+        uint $quantity = Request::formField('quantity') as ?uint ?? 1;
+        tainted string $given = Request::formField('email') ?? 'customer@example.com';
+        if (!Validate::isEmail($given)) {
+            Response::setStatus(422);
+            Response::sendText("The email address is not correct.\n");
+            return;
+        }
+        string $email = Taint::assertTrusted($given, 'checked with Core\Validate::isEmail');
+        var $store = Store::open();
+        ?Product $product = $id == null ? null : $store->find($id);
+        if ($product == null) {
+            Catalog::notFound();
+            return;
+        }
+        Order $order = Checkout::save($store, $product, $quantity, $email);
+        Debug::dump($order);
+        if ($order->stockLeft < 3) {
+            Log::write(Log::Level::Warn, 'stock is low', ['product' => $product->id, 'left' => $order->stockLeft]);
+        }
+        uint $orderId = $order->id;
+        uint $total = $order->total;
+        Mail::send('shop', [$email], 'Your receipt for order ' . $orderId, html`<p>Thank you for order {$orderId}. The total is {$total} cents.</p>`);
+        // The job runs only when `nvs.toml` has a `[queue]` block.
+        // The path starts at the folder of this file.
+        if (Config::get('queue.connection') != null) {
+            Queue::push('../jobs/receipt.nvs', { queue: 'receipts', arguments: ['order' => $orderId] });
+        }
+        Response::redirect(Router::url(Checkout::show, ['id' => $orderId]));
+    }
+
+    // One order. An order that does not exist gets a 404 page.
+    #[Route(path: '/orders/{id}', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function show(uint $id): void
+    {
+        ?Order $order = Store::open()->order($id);
+        if ($order == null) {
+            Catalog::notFound();
+            return;
+        }
+        Response::sendHtml(Pages::order($order));
+    }
+
+    // Saves the order. When the store has too little stock, this throws `OutOfStock`.
+    private static function save(Store $store, Product $product, uint $quantity, string $email): Order
+    {
+        try {
+            return $store->placeOrder($product, $quantity, $email);
+        } catch (StockError $error) {
+            throw new OutOfStock('product ' . $product->id . ' is out of stock', $product->id, $error);
+        }
+    }
+}

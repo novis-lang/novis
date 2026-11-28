@@ -1,0 +1,9 @@
+<?nvs
+namespace Shop;
+
+use RuntimeError;
+
+// The store throws this error when a product does not have enough stock for an order.
+class StockError extends RuntimeError
+{
+}

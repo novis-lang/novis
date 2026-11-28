@@ -1,0 +1,17 @@
+<?nvs
+namespace Shop;
+
+// One saved order. `stockLeft` is the stock of the product after the order.
+final class Order
+{
+    public function constructor(
+        public uint $id,
+        public uint $product,
+        public uint $quantity,
+        public uint $total,
+        public tainted string $email,
+        public uint $stockLeft,
+    )
+    {
+    }
+}

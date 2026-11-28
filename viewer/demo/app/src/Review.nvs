@@ -1,0 +1,14 @@
+<?nvs
+namespace Shop;
+
+// One review of a product, with the name of the person who wrote it.
+final class Review
+{
+    public function constructor(
+        public tainted string $reviewer,
+        public uint $stars,
+        public tainted string $body,
+    )
+    {
+    }
+}

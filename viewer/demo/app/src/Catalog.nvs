@@ -1,0 +1,89 @@
+<?nvs
+namespace Shop;
+
+use Core\Access;
+use Core\Audience;
+use Core\Cache;
+use Core\Http\Method;
+use Core\Response;
+use Core\Route;
+
+// The pages that show the products.
+final class Catalog
+{
+    // The home page.
+    #[Route(path: '/', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function home(): void
+    {
+        Response::sendHtml(Pages::home());
+    }
+
+    // The list of products. The list is kept in the memory cache for one minute.
+    #[Route(path: '/products', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function list(): void
+    {
+        Response::sendHtml(Pages::products(Catalog::cachedProducts()));
+    }
+
+    // One product and its reviews. A product that does not exist gets a 404 page.
+    #[Route(path: '/products/{id}', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function show(uint $id): void
+    {
+        var $store = Store::open();
+        ?Product $product = $store->find($id);
+        if ($product == null) {
+            Catalog::notFound();
+            return;
+        }
+        Response::sendHtml(Pages::product($product, $store->reviews($id)));
+    }
+
+    // The list of products as JSON.
+    #[Route(path: '/api/products', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function api(): void
+    {
+        Response::sendJson(['products' => Catalog::rows(Store::open()->products())]);
+    }
+
+    // Sends a 404 page.
+    public static function notFound(): void
+    {
+        Response::setStatus(404);
+        Response::sendHtml(Pages::notFound());
+    }
+
+    // Returns the products from the cache. On a miss, it reads them from the database.
+    // The cache keeps each product as an array of its values.
+    private static function cachedProducts(): array<Product>
+    {
+        var $cache = Cache::memory();
+        var $saved = $cache->get('products');
+        array<mixed> $list = [];
+        if ($saved == null) {
+            $list = Catalog::rows(Store::open()->products());
+            $cache->put('products', $list, { ttl: 1m });
+        } else {
+            $list = $saved as array<mixed>;
+        }
+        array<Product> $products = [];
+        foreach ($list as mixed $item) {
+            var $row = $item as array<mixed>;
+            $products[] = new Product($row['id'] as uint, $row['name'] as string, $row['price'] as uint, $row['stock'] as uint);
+        }
+        return $products;
+    }
+
+    // Returns each product as an array of its values.
+    private static function rows(array<Product> $products): array<mixed>
+    {
+        array<mixed> $items = [];
+        foreach ($products as Product $product) {
+            $items[] = ['id' => $product->id, 'name' => $product->name, 'price' => $product->price, 'stock' => $product->stock];
+        }
+        return $items;
+    }
+}

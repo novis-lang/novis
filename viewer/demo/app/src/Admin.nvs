@@ -1,0 +1,48 @@
+<?nvs
+namespace Shop;
+
+use Core\Access;
+use Core\Audience;
+use Core\Http\Method;
+use Core\Request;
+use Core\Response;
+use Core\Route;
+use Core\Session;
+
+// Sign-in, the sales report and the health check.
+final class Admin
+{
+    // Signs a user in with the `email` and `password` fields of the form.
+    #[Route(path: '/login', method: Method::Post)]
+    #[Access(allow: Audience::Public)]
+    public static function login(): void
+    {
+        tainted string $email = Request::formField('email') ?? '';
+        secret tainted string $password = Request::formField('password') ?? '';
+        ?uint $user = Store::open()->signIn($email, $password);
+        if ($user == null) {
+            Response::setStatus(401);
+            Response::sendHtml(Pages::problem('Not signed in', 'The email or the password is wrong.'));
+            return;
+        }
+        Session::regenerate();
+        Session::setShortLived('user', $user);
+        Response::redirect('/admin/report');
+    }
+
+    // The sales report. It runs several queries.
+    #[Route(path: '/admin/report', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function report(): void
+    {
+        Response::sendHtml(Pages::report(Store::open()->report()));
+    }
+
+    // The health check of a load balancer.
+    #[Route(path: '/health', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function health(): void
+    {
+        Response::sendText("ok\n");
+    }
+}

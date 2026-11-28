@@ -1,0 +1,33 @@
+<?nvs
+namespace Shop;
+
+use Core\Audience;
+use Core\Response;
+use Core\Router\Refusal;
+use Throwable;
+
+// The gate of the shop. `Core\Router::dispatch` calls it for every request.
+final class Gate implements Core\Router\Gate
+{
+    // Every route of the shop is public.
+    public function allows(Core\Router\Match $route): bool
+    {
+        return $route->accessAs<Audience>() == Audience::Public;
+    }
+
+    // Shows a page when no route can handle the request.
+    public function refused(Refusal $reason, ?Core\Router\Match $route): void
+    {
+        if ($reason == Refusal::NotFound) {
+            Response::sendHtml(Pages::notFound());
+            return;
+        }
+        Response::sendHtml(Pages::problem('Not possible', 'This request is not allowed.'));
+    }
+
+    // Shows a page when a route throws an error. The status code is 500.
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        Response::sendHtml(Pages::problem('Something went wrong', 'Please try again later.'));
+    }
+}

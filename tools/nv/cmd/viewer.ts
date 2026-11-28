@@ -7,6 +7,9 @@
 //     bun nv viewer --dev            serve the source on 127.0.0.1:8138, rebuilt and reloaded on each
 //                                    save, with every /api/ request passed to a running `nvs debug`
 //     bun nv viewer --dev --port <n> --debug <url>
+//     bun nv viewer --demo           serve the demo shop with weeks of recorded requests, and open
+//                                    the viewer on them (`viewer/demo/README.md`)
+//     bun nv viewer --demo --weeks <n> --no-open
 //
 // The two files are committed, the way `THIRD-PARTY-LICENSES.txt` is, and `nvs-cli` embeds them with
 // `include_bytes!` (`crates/nvs-cli/src/viewer.rs`), so a Rust build never runs Bun. `--check` is what
@@ -24,21 +27,28 @@
 // reloads every open tab through a server-sent event. A path under `/api/` goes to the `nvs debug`
 // named by `--debug`, the service's fixed default when it is not given, with `Origin` rewritten to the
 // service's own. Any other path is the page, so a link to a request opens in the dev server too.
+//
+// `--demo` copies `viewer/demo/app/` to `.cache/nv-demo/`, which each run deletes first, and has the
+// `debug_demo` example of `nvs-cli` write weeks of history for it into the copy's data folder. It then
+// serves the copy with the newest built `nvs` in development with `[debug] store` on, so the server
+// starts `nvs debug`, which reads the history. A second `debug_demo --follow` writes one request
+// every few seconds while it runs. Ctrl+C stops all of it. `viewer/demo/README.md` is the home.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { build, DIST, VIEWER, type Bundle } from "../../../viewer/build.ts";
-import { passthrough } from "../lib/proc.ts";
-import { ROOT } from "../lib/paths.ts";
+import { newestNvs } from "../lib/nvs-binary.ts";
+import { passthrough, run as runProc } from "../lib/proc.ts";
+import { CACHE, ROOT } from "../lib/paths.ts";
 
-export const summary = "build the debug viewer into viewer/dist/, --check it is current, or --dev serve it";
+export const summary = "build the debug viewer into viewer/dist/, --check it is current, --dev serve it, or --demo open it on weeks of demo data";
 
 /** Where `nvs debug` listens when `[debug] listen` and `--listen` are both unset. */
 const DEBUG_DEFAULT = "http://127.0.0.1:8137";
 /** The dev server's port: the one after the service's. */
 const DEV_PORT = 8138;
 
-const USAGE = `usage: bun nv viewer [--check | --verify | --dev [--port <n>] [--debug <url>]]`;
+const USAGE = `usage: bun nv viewer [--check | --verify | --dev [--port <n>] [--debug <url>] | --demo [--weeks <n>] [--no-open]]`;
 
 export async function run(args: string[]): Promise<number> {
   if (args.includes("-h") || args.includes("--help")) {
@@ -54,6 +64,12 @@ export async function run(args: string[]): Promise<number> {
     const debug = flag(args, "--debug");
     if (port === null || debug === null) return usage();
     return dev(port === undefined ? DEV_PORT : Number(port), debug ?? DEBUG_DEFAULT);
+  }
+  if (mode === "--demo") {
+    const weeks = flag(args, "--weeks");
+    const known = new Set(["--demo", "--weeks", "--no-open", weeks]);
+    if (weeks === null || args.some((a) => !known.has(a))) return usage();
+    return demo(weeks ?? "3", !args.includes("--no-open"));
   }
   return usage();
 }
@@ -234,4 +250,81 @@ async function dev(port: number, debug: string): Promise<number> {
   });
   console.log(`nv viewer: serving viewer/src/ at http://127.0.0.1:${server.port}/, with /api/ passed to ${debug}, until stopped`);
   return new Promise<number>(() => {});
+}
+
+/** The demo app, its run's folder, and the configuration the run adds after the app's own. */
+const DEMO_APP = join(VIEWER, "demo", "app");
+const DEMO_DIR = join(CACHE, "nv-demo");
+const demoToml = (weeks: number) =>
+  `[mode]\ndefault = "development"\n\n[debug]\nstore = true\nlisten = "127.0.0.1:0"\n# The history reaches back ${weeks} weeks, so the records are kept a day longer.\nindex_age = "${weeks * 7 + 1}d"\n`;
+/** How long the demo may run: 24 days, under the largest timer a JavaScript runtime keeps (2^31 ms). */
+const DEMO_MAX_MS = 24 * 24 * 60 * 60 * 1000;
+
+/** Opens `url` in the system's browser, and says so when it cannot. */
+function openBrowser(url: string): void {
+  const argv = process.platform === "win32" ? ["rundll32", "url.dll,FileProtocolHandler", url] : [process.platform === "darwin" ? "open" : "xdg-open", url];
+  try {
+    Bun.spawn(argv, { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  } catch {
+    console.log(`nv viewer: cannot open a browser here; open the link above by hand`);
+  }
+}
+
+async function demo(weeksText: string, open: boolean): Promise<number> {
+  const weeks = Number(weeksText);
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 12) {
+    console.error("nv viewer: --weeks takes a number from 1 to 12");
+    return 2;
+  }
+  const nvs = newestNvs();
+  if (!nvs) {
+    console.error("nv viewer: no `nvs` is built: run `cargo build`");
+    return 1;
+  }
+  console.log(`nv viewer: building the demo's history writer (cargo build --example debug_demo)`);
+  if ((await passthrough(["cargo", "build", "--quiet", "--example", "debug_demo"], { timeoutMs: 20 * 60_000 })) !== 0) return 1;
+  const writer = join(ROOT, "target", "debug", "examples", process.platform === "win32" ? "debug_demo.exe" : "debug_demo");
+
+  // Each run starts from an empty folder, so the history is always the weeks before now.
+  rmSync(DEMO_DIR, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  const app = join(DEMO_DIR, "app");
+  const data = join(DEMO_DIR, "data");
+  mkdirSync(DEMO_DIR, { recursive: true });
+  cpSync(DEMO_APP, app, { recursive: true, filter: (p) => !/\.sqlite(-\w+)?$/.test(p) });
+  writeFileSync(join(DEMO_DIR, "demo.toml"), demoToml(weeks));
+  if ((await passthrough([writer, "--app", app, "--data", data, "--weeks", String(weeks)], { timeoutMs: 10 * 60_000 })) !== 0) return 1;
+
+  const stop = new AbortController();
+  const onInterrupt = () => stop.abort();
+  process.on("SIGINT", onInterrupt);
+  const forever = { timeoutMs: DEMO_MAX_MS, hang: false as const, signal: stop.signal, env: { NOVIS_NO_INIT: "1" } };
+  let shown = false;
+  const served = runProc([nvs, "--data", data, "serve", "public/index.nvs", "--config", "nvs.toml", "--config", join(DEMO_DIR, "demo.toml")], {
+    ...forever,
+    cwd: app,
+    onLine: (line) => {
+      console.log(line);
+      const link = /the debug viewer is at (http:\/\/\S+)/.exec(line)?.[1];
+      if (!link || shown) return;
+      shown = true;
+      const origin = new URL(link).origin;
+      console.log(
+        `\nnv viewer: the demo runs until Ctrl+C. It uses ${relative(ROOT, nvs).replace(/\\/g, "/")}.\n` +
+          `  viewer:  ${link}\n` +
+          `  shop:    http://127.0.0.1:8150/  (requests you make here are recorded too)\n` +
+          `  viewer source, reloaded on save:  bun nv viewer --dev --debug ${origin}\n`,
+      );
+      if (open) openBrowser(link);
+    },
+  });
+  const follower = runProc([writer, "--app", app, "--data", data, "--follow"], { ...forever });
+  const result = await served;
+  stop.abort();
+  await follower;
+  process.off("SIGINT", onInterrupt);
+  if (!shown) {
+    console.error(`nv viewer: \`nvs serve\` stopped before the viewer started (exit ${result.code}):\n${result.stderr.trim()}`);
+    return 1;
+  }
+  return 0;
 }

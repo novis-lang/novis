@@ -1,0 +1,6 @@
+<?nvs
+// The nightly cleanup. The `[[schedule]]` entry in `nvs.toml` runs it every night at three.
+autoload 'Shop' from '../src';
+
+uint $deleted = Shop\Store::open()->cleanUp(30);
+Core\Log::write(Core\Log::Level::Info, 'cleanup finished', ['deleted' => $deleted]);

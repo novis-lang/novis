@@ -1,0 +1,170 @@
+<?nvs
+namespace Shop;
+
+use Core\Db\Connection;
+use Core\Db\Row;
+use Core\Db\Transaction;
+use Core\Password;
+use Core\Time;
+
+// Reads and saves the shop's data. Each `?` in the SQL is a placeholder.
+final class Store
+{
+    private Connection $db;
+
+    public function constructor(Connection $db)
+    {
+        $this->db = $db;
+    }
+
+    // Opens the `shop` database, creates the tables and adds the first products.
+    public static function open(): Store
+    {
+        var $store = new Store(Core\Db::connect('shop'));
+        $store->setUp();
+        return $store;
+    }
+
+    // Creates the tables if they do not exist yet. An empty shop gets a few products and reviews.
+    public function setUp(): void
+    {
+        $this->db->execute('create table if not exists products (id integer primary key, name text not null, price integer not null, stock integer not null)', []);
+        $this->db->execute('create table if not exists reviewers (id integer primary key, name text not null)', []);
+        $this->db->execute('create table if not exists reviews (id integer primary key, product_id integer not null, reviewer_id integer not null, stars integer not null, body text not null)', []);
+        $this->db->execute('create table if not exists orders (id integer primary key, product_id integer not null, quantity integer not null, total integer not null, email text not null, created_at integer not null, receipt_sent integer not null default 0)', []);
+        $this->db->execute('create table if not exists users (id integer primary key, email text not null unique, password_hash text not null)', []);
+        foreach ($this->db->query('select count(*) as n from products', []) as Row $row) {
+            if (($row->uint('n') ?? 0) > 0) {
+                return;
+            }
+        }
+        $this->seed();
+    }
+
+    // Returns every product, sorted by name.
+    public function products(): array<Product>
+    {
+        array<Product> $products = [];
+        foreach ($this->db->query('select id, name, price, stock from products order by name', []) as Row $row) {
+            $products[] = Store::product($row);
+        }
+        return $products;
+    }
+
+    // Returns the product with this number, or `null` when there is none.
+    public function find(uint $id): ?Product
+    {
+        foreach ($this->db->query('select id, name, price, stock from products where id = ?', [$id]) as Row $row) {
+            return Store::product($row);
+        }
+        return null;
+    }
+
+    // Returns the reviews of a product. Each review reads its reviewer's name with one more query.
+    public function reviews(uint $product): array<Review>
+    {
+        array<Review> $reviews = [];
+        foreach ($this->db->query('select reviewer_id, stars, body from reviews where product_id = ? order by id', [$product]) as Row $row) {
+            tainted string $reviewer = 'someone';
+            foreach ($this->db->query('select name from reviewers where id = ?', [$row->uint('reviewer_id') ?? 0]) as Row $person) {
+                $reviewer = $person->string('name') ?? 'someone';
+            }
+            $reviews[] = new Review($reviewer, $row->uint('stars') ?? 0, $row->string('body') ?? '');
+        }
+        return $reviews;
+    }
+
+    // Saves an order and takes its quantity from the stock, in one transaction.
+    // Throws a `StockError` when the product does not have enough stock.
+    public function placeOrder(Product $product, uint $quantity, tainted string $email): Order
+    {
+        uint $total = $product->price * $quantity;
+        return $this->db->runTransaction(fn(Transaction $tx): Order => {
+            uint $stock = 0;
+            foreach ($tx->query('select stock from products where id = ?', [$product->id]) as Row $row) {
+                $stock = $row->uint('stock') ?? 0;
+            }
+            if ($stock < $quantity) {
+                throw new StockError('product ' . $product->id . ' has ' . $stock . ' left, the order needs ' . $quantity);
+            }
+            uint $id = $tx->execute('insert into orders (product_id, quantity, total, email, created_at) values (?, ?, ?, ?, ?)', [$product->id, $quantity, $total, $email, Time::now()->toEpochSeconds()])->lastId() ?? 0;
+            $tx->execute('update products set stock = stock - ? where id = ?', [$quantity, $product->id]);
+            return new Order($id, $product->id, $quantity, $total, $email, $stock - $quantity);
+        });
+    }
+
+    // Returns the order with this number, or `null` when there is none.
+    public function order(uint $id): ?Order
+    {
+        foreach ($this->db->query('select o.id, o.product_id, o.quantity, o.total, o.email, p.stock from orders o join products p on p.id = o.product_id where o.id = ?', [$id]) as Row $row) {
+            return new Order($id, $row->uint('product_id') ?? 0, $row->uint('quantity') ?? 0, $row->uint('total') ?? 0, $row->string('email') ?? '', $row->uint('stock') ?? 0);
+        }
+        return null;
+    }
+
+    // Returns the user's number when the email and the password are right, and `null` otherwise.
+    public function signIn(tainted string $email, secret tainted string $password): ?uint
+    {
+        foreach ($this->db->query('select id, password_hash from users where email = ?', [$email]) as Row $row) {
+            if (Password::verify($password, $row->string('password_hash') ?? '')) {
+                return $row->uint('id');
+            }
+        }
+        return null;
+    }
+
+    // Returns the numbers of the sales report. Each number is one query.
+    public function report(): array<int>
+    {
+        return [
+            'orders' => $this->count('select count(*) as n from orders'),
+            'revenue' => $this->count('select coalesce(sum(total), 0) as n from orders'),
+            'items sold' => $this->count('select coalesce(sum(quantity), 0) as n from orders'),
+            'products sold out' => $this->count('select count(*) as n from products where stock = 0'),
+            'reviews' => $this->count('select count(*) as n from reviews'),
+        ];
+    }
+
+    // Marks the receipt of an order as sent.
+    public function markReceiptSent(uint $order): void
+    {
+        $this->db->execute('update orders set receipt_sent = 1 where id = ?', [$order]);
+    }
+
+    // Deletes the orders older than this many days that have no items. Returns how many it deleted.
+    public function cleanUp(uint $days): uint
+    {
+        int $before = Time::now()->toEpochSeconds() - ($days as int) * 86400;
+        return $this->db->execute('delete from orders where quantity = 0 and created_at < ?', [$before])->affected();
+    }
+
+    // Adds a product and returns its number.
+    public function addProduct(string $name, uint $price, uint $stock): uint
+    {
+        return $this->db->execute('insert into products (name, price, stock) values (?, ?, ?)', [$name, $price, $stock])->lastId() ?? 0;
+    }
+
+    private function count(string $sql): int
+    {
+        foreach ($this->db->query($sql, []) as Row $row) {
+            return $row->int('n') ?? 0;
+        }
+        return 0;
+    }
+
+    private function seed(): void
+    {
+        uint $mug = $this->addProduct('Coffee mug', 1250, 40);
+        uint $poster = $this->addProduct('City poster', 1990, 4);
+        $this->addProduct('Sticker pack', 499, 0);
+        $this->addProduct('Tote bag', 1590, 25);
+        $this->db->execute("insert into reviewers (name) values ('Ada'), ('Grace'), ('Linus')", []);
+        $this->db->execute('insert into reviews (product_id, reviewer_id, stars, body) values (?, 1, 5, ?), (?, 2, 4, ?), (?, 3, 3, ?), (?, 1, 5, ?)', [$mug, 'Keeps my coffee warm.', $mug, 'A good size.', $mug, 'The handle is small.', $poster, 'Looks great on the wall.']);
+        $this->db->execute('insert into users (email, password_hash) values (?, ?)', ['admin@example.com', Password::hash('shop-admin')]);
+    }
+
+    private static function product(Row $row): Product
+    {
+        return new Product($row->uint('id') ?? 0, $row->string('name') ?? '', $row->uint('price') ?? 0, $row->uint('stock') ?? 0);
+    }
+}

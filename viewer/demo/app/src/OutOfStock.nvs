@@ -1,0 +1,14 @@
+<?nvs
+namespace Shop;
+
+use RuntimeError;
+use Throwable;
+
+// An order for a product that is sold out. `previous` is the `StockError` from the store.
+class OutOfStock extends RuntimeError
+{
+    public function constructor(string $message, public uint $product, ?Throwable $cause)
+    {
+        parent::constructor($message, { previous: $cause });
+    }
+}

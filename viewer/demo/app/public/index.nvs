@@ -1,0 +1,7 @@
+<?nvs
+// This is the entry file. `nvs serve public/index.nvs` runs it once for each request.
+// The `autoload` line reads each class `Shop\...` from the folder `src`.
+autoload 'Shop' from '../src';
+
+// `dispatch` finds the route for the request and calls its method.
+Core\Router::dispatch(new Shop\Gate());

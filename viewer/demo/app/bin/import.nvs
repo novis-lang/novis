@@ -1,0 +1,10 @@
+<?nvs
+// Adds new products to the shop. Run it with `nvs run bin/import.nvs` from the app folder.
+autoload 'Shop' from '../src';
+
+var $store = Shop\Store::open();
+array<uint> $prices = ['Notebook' => 790, 'Pencil set' => 350, 'Water bottle' => 1490];
+foreach ($prices as string $name => uint $price) {
+    uint $id = $store->addProduct($name, $price, 10);
+    echo 'added ', $name, ' as product ', $id, "\n";
+}

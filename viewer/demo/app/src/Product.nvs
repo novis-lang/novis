@@ -1,0 +1,15 @@
+<?nvs
+namespace Shop;
+
+// One product. The price is in cents.
+final class Product
+{
+    public function constructor(
+        public uint $id,
+        public tainted string $name,
+        public uint $price,
+        public uint $stock,
+    )
+    {
+    }
+}

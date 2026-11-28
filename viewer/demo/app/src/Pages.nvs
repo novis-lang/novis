@@ -1,0 +1,96 @@
+<?nvs
+namespace Shop;
+
+use Core\Html\Markup;
+use Core\Router;
+
+// Builds the HTML pages. Each `{$name}` in an `html` literal is escaped.
+final class Pages
+{
+    public static function home(): Markup
+    {
+        return Pages::layout('Shop', html`<h1>Example Shop</h1>
+<p><a href="/products">See every product</a></p>
+<form method="post" action="/login">
+<p><label>Email <input name="email"></label></p>
+<p><label>Password <input name="password" type="password"></label></p>
+<p><button>Sign in</button></p>
+</form>`);
+    }
+
+    public static function products(array<Product> $products): Markup
+    {
+        var $items = html``;
+        foreach ($products as Product $product) {
+            string $link = Router::url(Catalog::show, ['id' => $product->id]);
+            tainted string $name = $product->name;
+            uint $price = $product->price;
+            $items = $items + html`<li><a href="{$link}">{$name}</a> {$price} cents</li>`;
+        }
+        return Pages::layout('Products', html`<h1>Products</h1><ul>{$items}</ul>`);
+    }
+
+    // One product, its reviews and a form to order it.
+    public static function product(Product $product, array<Review> $reviews): Markup
+    {
+        var $items = html``;
+        foreach ($reviews as Review $review) {
+            tainted string $reviewer = $review->reviewer;
+            uint $stars = $review->stars;
+            tainted string $body = $review->body;
+            $items = $items + html`<li>{$stars} stars from {$reviewer}: {$body}</li>`;
+        }
+        tainted string $name = $product->name;
+        uint $id = $product->id;
+        uint $stock = $product->stock;
+        return Pages::layout($name, html`<h1>{$name}</h1>
+<p>{$stock} in stock.</p>
+<form method="post" action="/orders">
+<input type="hidden" name="product" value="{$id}">
+<p><label>Quantity <input name="quantity" value="1"></label></p>
+<p><label>Email <input name="email"></label></p>
+<p><button>Order</button></p>
+</form>
+<h2>Reviews</h2><ul>{$items}</ul>`);
+    }
+
+    public static function order(Order $order): Markup
+    {
+        uint $id = $order->id;
+        uint $quantity = $order->quantity;
+        uint $total = $order->total;
+        return Pages::layout('Order', html`<h1>Order {$id}</h1><p>{$quantity} items, {$total} cents.</p>`);
+    }
+
+    public static function report(array<int> $numbers): Markup
+    {
+        var $rows = html``;
+        foreach ($numbers as string $label => int $value) {
+            $rows = $rows + html`<tr><th>{$label}</th><td>{$value}</td></tr>`;
+        }
+        return Pages::layout('Report', html`<h1>Sales report</h1><table>{$rows}</table>`);
+    }
+
+    public static function notFound(): Markup
+    {
+        return Pages::problem('Not found', 'There is no page at this address.');
+    }
+
+    // A page with a title, one sentence and a link to the home page.
+    public static function problem(string $title, string $text): Markup
+    {
+        return Pages::layout($title, html`<h1>{$title}</h1><p>{$text}</p><p><a href="/">Home</a></p>`);
+    }
+
+    private static function layout(tainted string $title, Markup $content): Markup
+    {
+        return html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{$title}</title>
+</head>
+<body>{$content}</body>
+</html>`;
+    }
+}

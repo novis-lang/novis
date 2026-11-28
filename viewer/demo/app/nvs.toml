@@ -1,0 +1,42 @@
+# A small online shop. It is the demo project of the debug viewer.
+# Run it with `nvs serve public/index.nvs` from this folder.
+[server]
+listen = ["127.0.0.1:8150"]
+
+# The products, reviews and orders are kept in `shop.sqlite`, next to this file.
+# The app creates the tables and a few products the first time it opens the database.
+[db.shop]
+driver = "sqlite"
+path = "shop.sqlite"
+
+# The program may open the `shop` database and no other.
+[capabilities.db]
+connect = ["shop"]
+
+# Receipts go through the `shop` block. `capture = true` keeps each message and sends nothing,
+# so the app works without a mail server.
+[mail.shop]
+capture = true
+from = "orders@example.com"
+from_name = "Example Shop"
+
+[capabilities.mail]
+send = ["shop"]
+
+# Background jobs are rows in the `shop` database. The queue needs its own tables first,
+# so it is off. To turn it on, run `nvs queue migrate --connection shop` and remove the `#`
+# in front of the three lines below. `POST /orders` then pushes the job `jobs/receipt.nvs`.
+# [queue]
+# connection = "shop"
+# workers = 1
+
+# The scheduled work and the queue jobs run the scripts in `jobs`.
+[capabilities.script]
+spawn = ["jobs/"]
+
+# Every night at three, the shop deletes old carts and empty orders.
+[[schedule]]
+name = "nightly-cleanup"
+cron = "0 3 * * *"
+script = "jobs/cleanup.nvs"
+scope = "host"
