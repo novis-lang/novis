@@ -28,7 +28,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: attributes-written
@@ -329,52 +329,36 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 - [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 6 are done, and stage 7's newcomer review is done. Stage 6 landed in `docs(html): the
-Core\Html card, escape's page, the changes list and the escaping guide name attributes`: the class
-card names both members, `escape`'s `about.md` sends a whole attribute to `attributes`,
-`changes.json` has the four entries, and the guide page
-`website/src/content/docs/guides/why-novis/html-escapes.mdx` shows a `javascript:` link losing its
-`href` (snippet `website/snippets/guides/why-novis/html-attributes.nvs`). Its `.out` was written by
-hand from a run of `target/debug/nvs.exe`, because `site --bless` needs Docker and this host's
-Docker was not running. The `tel:` tests in `html.rs` and `markdown/tests.rs` gained `covers:`
-markers, so `--check changes` sees `sanitize` and `toHtml` move.
+Every stage is done, and the goal is ready for its acceptance checks. The last session rewrote the
+search questions of the five stale pages and wrote them for `/reference/core/html/attributes/` and
+`/reference/core/html/mergeattributes/` (`website/src/data/questions.json`). It cut
+`docs/examples/core/Html/attributes/about.md` to fit 200 words, as the goal proofs require, and
+stamped its `about.md`, help, review and questions again.
 
-The other handwritten pages that write an attribute from a variable stay as they are. They write a
-CSRF token into a fixed URL (`cookbook/upload-file.mdx`), a token value (`example-apps/notes.mdx`)
-and a mail `cid:` image (`sending-mail/attachments.nvs`). None of them takes a URL scheme or a
-boolean from data.
+`bun nv close --goal html-attributes` is green. The build is green, `cargo test --lib
+html::attributes` passes (17 tests), and the four conformance cases pass by name.
 
-The review (`d448488`) read all 22 texts in two batches, and every finding is fixed and stamped.
-`rule:core-classes/html-attributes` is `shipped` in `data/rules/core-classes/html-attributes.json`,
-guarded by its four conformance cases. `bun nv owners --closes html-attributes`, `site --check
-stale`, `changes` and `review` are green. The rulebook, `core.json` and `llms-full.txt` are rendered
-from a binary built after the last card edit.
+Nightly run `46138941811` was on `289e54a`. Its `code move` and browser failures were fixed by
+`33731b2482` and `bc0ef4dc86`. The Miri shard ran out of time, and `ccebb85ae1` split it into 14
+shards. The Windows IMAP search attack timed out, and `528473d69e` and `a8ba601cd5` made that search
+do less work. A later nightly confirms those two. One failure has no fix yet: the Windows
+`live_edit` test `a_file_that_changes_during_a_compile_discards_that_compile`
+(`crates/nvs-cli/tests/live_edit.rs:931`). `nvs serve` did not start listening within 60 seconds
+(`crates/nvs-test/src/serve.rs:80`) on a heavily loaded runner. It was seen once.
 
 ### Next
 
-Finish stage 7, then write `DONE`.
-
-1. `bun nv site --check questions` names five pages whose search questions are stale:
-   `/reference/core/html/`, `/reference/core/html/escape/`, `/reference/core/html/sanitize/`,
-   `/reference/core/markdown/tohtml/` and `/guides/why-novis/html-escapes/`. Reread each page,
-   rewrite its questions, and run `bun nv site --questions --stamp <url>` for each. The command
-   prints where the questions live.
-2. Run `bun nv close --goal html-attributes` and fix each red it names. Its first run, before the
-   review, was red on owners, rulebook pages, website render, goal proofs (`reviewed`) and the
-   questions. All but the questions are fixed since then.
-3. Build, then run the goal's five cases by name (see the stage 5 note above for the list), and
-   `cargo test --lib html::attributes`. This goal is not the chain's full gate.
-
-Any test that enumerates diagnostic codes may want rows for `E1023` and `E1024`; the full gate names
-it. The `live_edit` boot timeout on Windows from nightly run `46138941811` was seen once. That run
-was on `289e54a`, and its other failures were fixed before this session.
+The driver runs the acceptance checks and retires the goal. The next goal, `outlook-messages`,
+takes the chain's full gate. That gate may name a test that lists diagnostic codes and wants rows
+for `E1023` and `E1024`. If the `live_edit` boot timeout comes back in a nightly, it is a slice of
+its own: read `crates/nvs-test/src/serve.rs:80` and find what holds the boot on Windows.
 
 ### Backlog
 
