@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/mail/receive/classify.rs, crates/nvs-stdlib/src/mail/parts.rs]
   - id: 4
     title: "an embedded message is a .msg attachment, a signed .msg is opened, and the bounds hold"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/fuzz.rs, crates/nvs-fuzz-checks/src/mail_parse.rs]
   - id: 5
     title: "a winmail.dat attachment is replaced by the files and the body inside it"
@@ -354,18 +354,18 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook.rs`: an attachment with method 5 is rebuilt as a
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook.rs`: an attachment with method 5 is rebuilt as a
   standalone compound file, with the 32-byte header and the copied `__nameid_version1.0`, and given
   as `application/vnd.ms-outlook`. Depth counts toward `MAX_DEPTH`.
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook.rs`: `IPM.Note.SMIME.MultipartSigned` reads its
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook.rs`: `IPM.Note.SMIME.MultipartSigned` reads its
   attachment's MIME entity and takes its text, HTML and attachments.
-- [ ] `crates/nvs-stdlib/src/mail/receive.rs:723`: a forwarded `.eml`'s `message/rfc822` attachment
+- [x] `crates/nvs-stdlib/src/mail/receive.rs:723`: a forwarded `.eml`'s `message/rfc822` attachment
   has the whole inner message as its bytes. A test proves it, and `received` changes only if it does
   not.
-- [ ] `fuzz/seeds/mail_parse/`: the `.msg` seeds. `cargo test --lib
+- [x] `fuzz/seeds/mail_parse/`: the `.msg` seeds. `cargo test --lib
   every_saved_fuzz_input_passes_its_targets_check` (`crates/nvs-fuzz-checks/src/tests.rs:65`) runs
   them once.
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook/tests.rs`: the tests the check `msg-nested` names.
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook/tests.rs`: the tests the check `msg-nested` names.
 
 ### 5. a winmail.dat attachment is replaced by the files and the body inside it
 
@@ -442,7 +442,7 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 to 3 are done, and the checks `mapi-reader` and `msg-read` are green.
+Stages 1 to 4 are done, and the checks `mapi-reader`, `msg-read` and `msg-nested` are green.
 `rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse` routes
 bytes that start with `outlook::SIGNATURE` to `outlook::parsed`, so `parse`, `message_of` and
 `fetched_message` all read a `.msg`. `parse` is split: `mime_parser()` (the bounded parser),
@@ -450,24 +450,29 @@ bytes that start with `outlook::SIGNATURE` to `outlook::parsed`, so `parse`, `me
 `outlook::parsed` runs `headed` over the transport headers, fills the gaps from MAPI (`sender`,
 `recipients`, `date_of`, `id_list`, `by_value`) and sets `report` to `None`. `bare_id` in
 `receive.rs` trims a Content-ID or a message id for both paths. `classify::classified` takes
-`Option<&MessageRef>`. `Props::len` and `Props::boolean` are `#[cfg(test)]`, as nothing else reads
-them yet.
-
-The nightly sweep's failures (run `46138941811`, head `289e54ac`) were fixed on `main` after that
-run, as two handoffs recorded: Miri shards, the `code move` tests, the browser test, the Imap
-hostile case and the Windows `live_edit` boot timeout (`0b84ef6303`).
+`Option<&MessageRef>`. `Props::len`, `Props::boolean` and `outlook::message_of` are
+`#[cfg(test)]`, as nothing else reads them. Stage 4: `receive::bodied(root)` gives the text, the HTML and the attachments of a MIME root, and
+both `parse` and `outlook::signed_content` call it. `outlook::parsed` keeps its `Compound` open,
+and method 5 goes to `Compound::embedded`, which writes the storage out through `rebuilt` and
+`copied` (a V3 compound file, the 24-byte header grown to 32, the root's `__nameid_version1.0`
+copied). The depth is absolute: the root is level 1, and `copied` leaves out an embedded storage
+past `MAX_DEPTH`, so a file parsed again and again never passes 16 levels and `parsed` needs no
+depth argument. `MAX_NESTING` (48 storages) stops a copy of a crafted deep tree. A message with no
+subject is named `message.msg`; the rule says so. `Fixture` gained `messages`, written as method 5
+attachments, and every fixture has a root `__nameid_version1.0`. The forwarded `.eml` needed no
+change: `received` already gives the whole inner message. Three `.msg` seeds are in
+`fuzz/seeds/mail_parse/` (plain, embedded, compressed RTF), and the seed check is green. Run `46138941811` predates `main`'s fixes.
 
 ### Next
 
-Stage 4 from its first item. `Fixture` (`outlook/tests.rs:32`) gains embedded storages
-(`__substg1.0_3701000D` with a 24-byte header). `outlook::by_value` (`outlook.rs`) is where method
-5 joins: rebuild the sub-storage as a standalone compound file with `cfb` (32-byte header, the
-root's `__nameid_version1.0` copied), type `application/vnd.ms-outlook`, name the subject plus
-`.msg`. Depth counts toward `MAX_DEPTH`, so `parsed` needs a depth argument when it reads its own
-attachment again. The signed `.msg` reads its attachment through `super::mime_parser()`. When the
-rule ships (stage 8), set its record's `status` to `shipped` and drop its `goal`. The checks
-`msg-nested` to `uuencode-case` stay red until stages 4 to 6 write their tests. No existing test
-is expected to go red.
+Stage 5 from its first item: `receive/tnef.rs` is new, with one `#[cfg(test)] mod tests`. The MAPI
+values of `attMSGProps` and `attAttachment` go through `outlook::value` and `outlook::Props`
+(`outlook.rs:90`, `outlook.rs:178`). It joins in `receive::bodied` (`receive.rs`), where each
+attachment is built by `received`: a TNEF part is replaced there by its files, and its body fills
+`text` and `html` in `parse` only where they are `None`. Stage 6 (`smime.rs`, `uuencode.rs`) joins
+`bodied` too. When the rule ships (stage 8), set its record's `status` to `shipped` and drop its
+`goal`. The checks `tnef` to `uuencode-case` stay red until stages 5 and 6 write their tests. No
+existing test is expected to go red.
 
 ### Backlog
 
