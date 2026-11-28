@@ -290,13 +290,26 @@ pub fn statement_cache_for(block: &Database) -> usize {
 /// per connection opened.
 #[must_use]
 pub fn tls_policy_for(block: &Database) -> nvs_host::tls::CallPolicy {
-    block_policy(&BlockTls {
+    block_policy(&block_tls(block))
+}
+
+/// [`tls_policy_for`]'s policy, borrowed from the block, for a pool key that
+/// is compared and not kept. It allocates nothing, so a lookup that hashes
+/// every block's key costs no allocation per block.
+#[must_use]
+pub fn tls_view_for(block: &Database) -> nvs_host::tls::PolicyView<'_> {
+    block_view(&block_tls(block))
+}
+
+/// A database block's five TLS keys, borrowed.
+fn block_tls(block: &Database) -> BlockTls<'_> {
+    BlockTls {
         ca_file: block.tls_ca_file.as_deref(),
         pin: block.tls_pin.as_ref(),
         verify_host: block.tls_verify_host,
         verify: block.tls_verify,
         min_version: block.tls_min_version.as_deref(),
-    })
+    }
 }
 
 /// The five TLS keys one client block wrote, borrowed from whichever block type
@@ -322,20 +335,35 @@ pub struct BlockTls<'a> {
 /// `nvs_config::tls_relax` refused at boot what its grant does not allow.
 #[must_use]
 pub fn block_policy(keys: &BlockTls<'_>) -> nvs_host::tls::CallPolicy {
+    let view = block_view(keys);
+    nvs_host::tls::CallPolicy {
+        anchors: None,
+        pins: view.pins.to_vec(),
+        any_name: view.any_name,
+        insecure: view.insecure,
+        min_version: view.min_version.map(str::to_owned),
+        bundle: view.bundle.map(std::path::Path::to_path_buf),
+    }
+}
+
+/// [`block_policy`]'s reading of the five keys, borrowed and not copied. It is
+/// the one reading: [`block_policy`] copies what this returns.
+#[must_use]
+pub fn block_view<'a>(keys: &BlockTls<'a>) -> nvs_host::tls::PolicyView<'a> {
     use nvs_config::tree::Setting;
 
-    let pins = match keys.pin {
-        Some(Setting::Text(pin)) => vec![pin.clone()],
-        Some(Setting::List(pins)) => pins.clone(),
-        _ => Vec::new(),
+    let pins: &'a [String] = match keys.pin {
+        Some(Setting::Text(pin)) => std::slice::from_ref(pin),
+        Some(Setting::List(pins)) => pins,
+        _ => &[],
     };
-    nvs_host::tls::CallPolicy {
+    nvs_host::tls::PolicyView {
         anchors: None,
         pins,
         any_name: keys.verify_host == Some(false),
         insecure: keys.verify == Some(false),
-        min_version: keys.min_version.map(str::to_owned),
-        bundle: keys.ca_file.map(std::path::PathBuf::from),
+        min_version: keys.min_version,
+        bundle: keys.ca_file.map(std::path::Path::new),
     }
 }
 
@@ -1182,6 +1210,41 @@ mod tests {
         rewrite(sql, params, Dialect::PostgreSql)
             .expect_err("the rewrite should be refused")
             .to_string()
+    }
+
+    /// A block's borrowed TLS view hashes the same as the policy it copies to,
+    /// for each shape of `tls_pin`, so a pool lookup that compares views finds
+    /// the key an opened connection was pooled under.
+    #[test]
+    fn a_block_tls_view_hashes_as_its_policy() {
+        use nvs_config::tree::Setting;
+        use std::hash::{BuildHasher as _, RandomState};
+
+        let hasher = RandomState::new();
+        let pins = [
+            None,
+            Some(Setting::Text("sha256//AAAA".to_owned())),
+            Some(Setting::List(vec![
+                "sha256//AAAA".to_owned(),
+                "sha256//BBBB".to_owned(),
+            ])),
+        ];
+        for pin in pins {
+            let block = Database {
+                tls_ca_file: Some("/etc/nvs/ca.pem".to_owned()),
+                tls_pin: pin,
+                tls_verify_host: Some(false),
+                tls_min_version: Some("1.3".to_owned()),
+                ..Database::default()
+            };
+            let policy = super::tls_policy_for(&block);
+            assert_eq!(super::tls_view_for(&block), policy.view(), "{block:?}");
+            assert_eq!(
+                hasher.hash_one(super::tls_view_for(&block)),
+                hasher.hash_one(&policy),
+                "{block:?}"
+            );
+        }
     }
 
     #[test]

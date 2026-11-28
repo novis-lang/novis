@@ -1133,7 +1133,9 @@ pub struct ClientPolicy {
 /// `Eq` and `Hash` because a connection is pooled under it, so a socket opened
 /// for a call that verifies nothing never serves one that verifies
 /// (`rule:http-server/an-outbound-connection-is-pooled-per-core-and-stays-pinned`).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+/// The hash is [`PolicyView`]'s, so a key built from borrowed fields hashes
+/// the same as one built from an owned policy.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CallPolicy {
     /// `tlsCa` — the PEM certificates to trust *in place of* the configured
     /// anchors for this call, as `curl`'s `CAINFO_BLOB` does. Text rather than
@@ -1219,6 +1221,48 @@ impl CallPolicy {
     fn names_only_the_bundle(&self) -> bool {
         self.anchors.is_none() && self.min_version.is_none() && self.verifies()
     }
+
+    /// This policy's fields, borrowed.
+    #[must_use]
+    pub fn view(&self) -> PolicyView<'_> {
+        PolicyView {
+            anchors: self.anchors.as_deref(),
+            pins: &self.pins,
+            any_name: self.any_name,
+            insecure: self.insecure,
+            min_version: self.min_version.as_deref(),
+            bundle: self.bundle.as_deref(),
+        }
+    }
+}
+
+impl std::hash::Hash for CallPolicy {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.view().hash(state);
+    }
+}
+
+/// A [`CallPolicy`]'s fields, borrowed from whatever holds them, and the one
+/// definition of a policy's hash.
+///
+/// A pool lookup that compares against a configured block's key builds this
+/// over the block's own strings, so the comparison allocates nothing. An owned
+/// policy hashes through [`CallPolicy::view`], so the two keys agree by
+/// construction. Costs nothing beyond the hash itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PolicyView<'a> {
+    /// [`CallPolicy::anchors`].
+    pub anchors: Option<&'a str>,
+    /// [`CallPolicy::pins`].
+    pub pins: &'a [String],
+    /// [`CallPolicy::any_name`].
+    pub any_name: bool,
+    /// [`CallPolicy::insecure`].
+    pub insecure: bool,
+    /// [`CallPolicy::min_version`].
+    pub min_version: Option<&'a str>,
+    /// [`CallPolicy::bundle`].
+    pub bundle: Option<&'a Path>,
 }
 
 /// A [`ClientPolicy`] built into a client and not installed yet.

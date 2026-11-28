@@ -673,7 +673,7 @@ pub(super) fn settings_key(
     port: Option<u64>,
     zone: i32,
     statement_cache: Option<u64>,
-    tls: &nvs_host::tls::CallPolicy,
+    tls: nvs_host::tls::PolicyView<'_>,
 ) -> String {
     use std::hash::{Hash as _, Hasher as _};
 
@@ -724,7 +724,7 @@ pub(super) fn block_settings_key(block: &nvs_config::tree::Database) -> Option<S
             None,
             zone,
             statement_cache,
-            &nvs_host::tls::CallPolicy::default(),
+            nvs_host::tls::PolicyView::default(),
         ));
     }
     Some(settings_key(
@@ -738,7 +738,7 @@ pub(super) fn block_settings_key(block: &nvs_config::tree::Database) -> Option<S
         block.port.map(u64::from),
         zone,
         statement_cache,
-        &nvs_db::sql::tls_policy_for(block),
+        nvs_db::sql::tls_view_for(block),
     ))
 }
 
@@ -850,7 +850,7 @@ nvs_runtime::nvs_helper! {
             port,
             zone,
             statement_cache,
-            &tls,
+            tls.view(),
         );
         if shared && let Some(key) = ctx.memoized_connection(&memo) {
             return Ok(crate::instance::build(
@@ -1088,7 +1088,7 @@ pub(super) fn sqlite_settings(
         None,
         zone,
         statement_cache,
-        &nvs_host::tls::CallPolicy::default(),
+        nvs_host::tls::PolicyView::default(),
     );
     let bounds = crate::db::pool::settings_bounds(ctx, &keyed);
     let memo = if read_only {
@@ -1417,7 +1417,7 @@ mod tests {
     fn every_settings_field_the_pool_keys_on_moves_the_key() {
         let verifying = nvs_host::tls::CallPolicy::default();
         let key = |fields: &[&str], port, zone, cache| {
-            settings_key(fields, port, zone, cache, &verifying)
+            settings_key(fields, port, zone, cache, verifying.view())
         };
         let base = key(&["h", "u", "d", "p", "postgres"], Some(5432), 0, Some(64));
         let variants = [
@@ -1461,9 +1461,9 @@ mod tests {
                 Some(5432),
                 0,
                 Some(64),
-                &nvs_host::tls::CallPolicy {
+                nvs_host::tls::PolicyView {
                     insecure: true,
-                    ..nvs_host::tls::CallPolicy::default()
+                    ..nvs_host::tls::PolicyView::default()
                 },
             ),
         ];
