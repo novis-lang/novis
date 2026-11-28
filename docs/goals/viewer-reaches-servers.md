@@ -162,7 +162,7 @@ remote server with no change but a server selector.
 **The keys and the servers are in the project's `nvs.toml` (my call).** Everything in them is
 public, so a team commits them, and git history is the record of who could reach which server.
 - `[debug.remote]` is read by a server: `listen` (an address, or `"app"` for the application's TLS
-  port), `keys` (a list of `{ name, key }`), `allow` (a subset of `requests`, `headers`, `bodies`,
+  port, with no default; see below), `keys` (a list of `{ name, key }`), `allow` (a subset of `requests`, `headers`, `bodies`,
   `dumps`, `queries`; default `["requests", "queries"]`) and `max_window` (default `"15m"`). The block
   is `Reloadable`: a removed key ends its open connections at the reload.
 - `[[debug.server]]` is read only by the local service: `name`, `address`, `group` (optional) and
@@ -172,6 +172,19 @@ public, so a team commits them, and git history is the record of who could reach
   the viewer.
 - `nvs debug fingerprint`, run on the server, prints the `fingerprint = "sha256:..."` line, and the
   server writes the same line to its log at start, for a host where nobody has a shell.
+
+**The remote listener has no default port, and nothing on it names Novis (the user's question, my
+call).** A `[debug.remote]` block without `listen` stops the start, and the error names both
+choices: a port the operator picks, or `"app"`. The operator writes that port in the firewall and in
+`[[debug.server]]` anyway, so a default saves nothing, and it would give every scan of the internet
+one port to try for every Novis server. A port alone is not the protection: a scan of all 65535
+ports of one host takes minutes. The protection is that nothing past the TLS handshake answers
+without a listed key. So a failed handshake ends with the same generic alert whatever the cause, and
+the server's certificate carries only its host names. `rcgen::generate_simple_self_signed` writes
+the subject `rcgen self signed cert` (`crates/nvs-cli/src/debug/secure.rs:128`), which a scanner can
+search for, so the remote certificate and the off-loopback local one set an empty subject. The local
+viewer keeps `127.0.0.1:8137`: loopback is not reachable from the network, and its links and the
+editor need a fixed port.
 
 **A production `nvs serve` with `[debug.remote]` starts its own service (my call).** It starts
 `nvs debug --parent` as a development server does, so a host that runs one process gets the remote
@@ -280,7 +293,8 @@ before it lands.** No item is added to a stage after it starts.
   with `listen`, `keys`, `allow` and `max_window`, `Reloadable`, and `[[debug.server]]` with `name`,
   `address`, `group` and `fingerprint`. A key that is not `ed25519:` and 32 bytes of base64, a
   fingerprint that is not `sha256:` and 32 bytes, an `allow` name outside the five and two keys with
-  one name each stop the start where they are written.
+  one name each stop the start where they are written. A `[debug.remote]` block without `listen`
+  stops the start, and the error names a port of the operator's choice and `"app"`.
 - [ ] The developer's Novis folder: an `Explore` subagent first finds whether `nvs` keeps a folder
   per user, as `file.rs:NN` and one line each. `crates/nvs-config/src/data.rs` gets the path.
 - [ ] `nvs debug key` makes the key pair once, private to the account, and prints the public half.
@@ -291,6 +305,8 @@ before it lands.** No item is added to a stage after it starts.
 
 - [ ] `crates/nvs-cli/src/debug/secure.rs:1`: the remote `ServerConfig`, TLS 1.3 only, with a client
   verifier that compares the certificate's public key to `keys` in constant time and keeps the name.
+  Every failed handshake ends with the same alert. The remote certificate and the off-loopback local
+  one have an empty subject and only the host names (`secure.rs:128`).
 - [ ] `crates/nvs-cli/src/debug/listen.rs:1`: `[debug.remote] listen` binds beside `[debug] listen`.
   A request on it skips the token and the cookie and carries its key's name. A reload that removes a
   key ends its connections.
