@@ -207,6 +207,26 @@ renames every use in this file.
   `nvs_runtime::capability::set_attributes`, which opens the file beneath its folder.
 - **A closed connection throws `LogicError`** naming the member, as a closed `Core\IO\File` does.
 
+**Stage 4's choices, as built** (`crates/nvs-stdlib/src/file_transfer/ftp.rs`):
+
+- **`TYPE I` is sent once, after the sign-in**, not before each transfer: no command the backend
+  sends changes the type, so a second `TYPE I` is a round trip for the same result. Stage 9's pool
+  reset sends it again.
+- **A call during an unfinished download ends it.** The control connection is closed and opened
+  again, signed in, for the call, and the old download's next read throws `IOError` naming the
+  cause. A download or upload dropped before its end does the same. A socket failure marks the
+  control connection broken, and the next call opens it again.
+- **`NvsTls::over_resuming` and `nvs_host::tls::Resuming`** are the per-connection store: a copy
+  of `config_for`'s config with `Resumption::in_memory_sessions(2)`. An upload sends
+  `close_notify` and reads to the end, so the server's TLS 1.3 tickets for the next data
+  connection are read.
+- **`metadata` without `MLST` lists the parent folder** and adds `SIZE` and `MDTM` for a file.
+  `setModifiedAt` needs `MFMT` in `FEAT` (vsftpd has none) and otherwise throws `IOError` naming it.
+- **`move` over an existing file**: `RNFR`/`RNTO`, and when `RNTO` fails over a file, `DELE` and
+  the rename once more.
+- **A path that starts with `-` is sent as `./-…`**, so vsftpd does not read it as a `LIST` option.
+  A name byte that is not UTF-8 is read as U+FFFD.
+
 **The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
 open, as `[capabilities.imap] connect` does (`crates/nvs-config/src/capability.rs:201`). The host is
 written by the operator, so it is not judged by `rule:security/net-address-policy`, exactly as an
@@ -461,18 +481,21 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session. It can run beside stages 5 and 6.
 
-- [ ] `crates/nvs-host/src/tls.rs:113`: a constructor for a client config with its own resumption
+- [x] `crates/nvs-host/src/tls.rs:113`: a constructor for a client config with its own resumption
   store, used by one FTPS connection for its control and data connections. Every other caller keeps
   the shared config.
-- [ ] `crates/nvs-stdlib/src/file_transfer/ftp.rs:1`: the control connection, `explicit`, `implicit`
+- [x] `crates/nvs-stdlib/src/file_transfer/ftp.rs:1`: the control connection, `explicit`, `implicit`
   and `none`, sign-in, `FEAT`, `EPSV`/`PASV` with the reply's address ignored, `TYPE I`, and every
   member. `ftp/list.rs` parses MLSD facts, the Unix form and the DOS form.
-- [ ] `crates/nvs-stdlib/src/file_transfer/ftp/tests.rs:1`: the in-process server, and a test per
+- [x] `crates/nvs-stdlib/src/file_transfer/ftp/tests.rs:1`: the in-process server, and a test per
   member over explicit, implicit and anonymous plain FTP, a `PASV` reply naming another address that
   is never connected to, a data connection that does not resume the session refused by the server
   side, a reply line past its bound, and a `LIST` fixture per form with odd names (spaces, a name
   starting with `-`, a non-UTF-8 byte). The check `ftps` runs them.
 - [ ] The memory of one FTPS connection and one transfer is measured and written into the rule.
+  - [x] measured: 28 KiB per signed-in FTPS connection, 100 KiB per download holding one chunk
+    (`the_memory_of_a_connection_and_a_transfer_is_bounded`, `ftp.rs`'s module doc)
+  - [ ] written into `docs/rules/core-classes/file-transfer` § *What it spends*
 
 ### 5. nvs-ssh speaks the SSH transport: key exchange, ciphers, host keys and rekeying
 
@@ -596,42 +619,30 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1, 2 and 3 are done. `Core\FileTransfer` compiles and is registered. `open`, the
-`Connection`, `Entry`, `Listing`, `Walk` and `Chunks` classes run over a `directory` block. The
-checks `config`, `directory-round-trip` and `root` are green (`looper check --name ...`). There are
-three conformance cases under `tests/conformance/core/file-transfer-*.nvst`, and all three are in
-the rule's `guardedBy`.
-
-Stage 3 found one bug in the design. A path parameter was `CoreTy::Path(Qual::Sink)`, and that type
-makes a relative string literal absolute against the script's folder. Every remote path is now
-`REMOTE_PATH` = `CoreTy::Text(Qual::Sink)` (`crates/nvs-stdlib/src/file_transfer/mod.rs`, above
-`member`). *Standing decisions* § *The connection's members* and the rule fragment say so, and
-§ *Stage 3's choices* records the rest.
+Stages 1, 2 and 3 are done. Stage 4 is built, but its last item is still open. `Core\FileTransfer::open`
+reaches `ftps` (explicit and implicit) and `ftp` blocks through `ftp::Ftp`
+(`crates/nvs-stdlib/src/file_transfer/ftp.rs`, the listing parsers in `ftp/list.rs`).
+`crates/nvs-host/src/tls.rs` has `Resuming`, `NvsTls::over_resuming`, `resumed` and
+`close_notify`. The check `ftps` (`cargo test --lib file_transfer::ftp`) is green, 10 tests
+against the in-process server in `ftp/tests.rs`. *Standing decisions* § *Stage 4's choices*
+records what was decided.
 
 The nightly sweep's five failures (run 45992349212, at 8520fecd83) were fixed on main after that
-run, as the previous two handoffs said. Nothing in this session touched them.
+run, as the earlier handoffs said. This session did not touch them.
 
 **Tests that may go red at the next full gate**, none run here: the registry's roster tests
-(`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks) and the
-`instance.rs` roster tests now see six new classes. `bun nv proofs --owed --goal file-transfer` will
-name every new member; stage 10 pays them. `NVS_BIN=target/debug/nvs.exe bun nv names --check` is
-green with `Connection::metadata` under `reads`.
+(`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the
+`instance.rs` roster tests, and the `nvs-host` TLS tests, if a test lists `NvsTls`'s public
+methods. `bun nv proofs --owed --goal file-transfer` will name every new member and the changed
+`tls.rs`, and stage 10 pays them.
 
 ### Next
 
-Stage 4 (FTPS and anonymous FTP) and stages 5 and 6 (`nvs-ssh`) can now run side by side, as
-*Lanes* says. Take stage 4 first, since it is one session and `nvs-stdlib` is loaded:
-
-1. `crates/nvs-host/src/tls.rs:113`: a client config with its own session-resumption store, for
-   one FTPS connection's control and data connections.
-2. `crates/nvs-stdlib/src/file_transfer/ftp.rs`: a `Transport` for `Protocol::Ftps(_)` and
-   `Protocol::Ftp`. Wire it in `open` (`crates/nvs-stdlib/src/file_transfer/mod.rs`, the
-   `Some(Protocol::Sftp | Protocol::Ftps(_) | Protocol::Ftp)` arm that throws `IOError` now). The
-   trait is `Transport` in the same file: `list`, `stat`, `read_from`, `write_to`, `rename`,
-   `remove`, `make_directory`, `remove_directory`, `set_permissions`, `set_modified`. Paths arrive
-   judged and relative to the root, joined with `/`.
-3. Note that stage 4's item still says `none` for `tls`; stage 2 removed `tls = "none"` (`ftp` is
-   plain FTP). Build `explicit` and `implicit` for `ftps`, and plain for `ftp`.
-4. `ftp/tests.rs`: the in-process server, with the test TLS config from `crate::mail::localhost`.
+1. Stage 4's last item: write the measured figures into
+   `docs/rules/core-classes/file-transfer` § *What it spends*: 28 KiB per signed-in FTPS
+   connection, 100 KiB per download holding one 64 KiB chunk. Also add a sentence for stage 4's
+   choices: `TYPE I` once, a call during a download ends it, metadata through the parent listing,
+   and `MFMT` only. Then set stage 4 to done in the front matter.
+2. Stages 5 and 6 (`crates/nvs-ssh`, new crate) as their items say. They touch no file from stage 4.
 
 ### Backlog

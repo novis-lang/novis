@@ -1,0 +1,1201 @@
+//! The FTP backend against an in-process FTP server on a loopback port: explicit and implicit
+//! FTPS, anonymous plain FTP, the passive address, the TLS session every data connection resumes,
+//! the reply bound, and the three listing forms.
+//!
+//! The fake server keeps its files in memory and records every command it read, so a test checks
+//! what reached the wire. It serves a fixed number of control connections and then ends. With
+//! `require_reuse`, it refuses a data connection whose TLS session is not resumed, as vsftpd's
+//! `require_ssl_reuse` does.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use nvs_config::file_transfer::FtpsTls;
+use nvs_runtime::{Ctx, Fault, NvsStr, OutputSink, Value};
+
+use super::super::{Held, Item, Kind, Transport, WriteMode, send, with_transport};
+use super::{Ftp, Server, epsv_port, list, pasv_port, remote};
+use crate::mail::localhost;
+
+const MEMBER: &str = r"Core\FileTransfer\Connection::list";
+const WRITE: &str = r"Core\FileTransfer\Connection::write";
+
+/// A stream the fake server reads and writes, plain or TLS.
+trait Duplex: Read + Write {}
+impl<T: Read + Write> Duplex for T {}
+
+/// One file the fake keeps.
+#[derive(Clone, Debug)]
+struct File {
+    bytes: Vec<u8>,
+    /// `YYYYMMDDHHMMSS`, in UTC.
+    modified: String,
+    mode: u32,
+}
+
+/// The fake's files and folders, and every command it read.
+#[derive(Debug, Default)]
+struct State {
+    files: BTreeMap<String, File>,
+    folders: BTreeSet<String>,
+    heard: Vec<String>,
+    /// How many data connections resumed the control connection's TLS session.
+    resumed: usize,
+}
+
+/// What the fake server does.
+struct Fake {
+    tls: Option<FtpsTls>,
+    certificate: Option<Arc<rustls::ServerConfig>>,
+    /// The lines `FEAT` lists.
+    features: &'static [&'static str],
+    epsv: bool,
+    /// The address a `PASV` reply names.
+    pasv_host: [u8; 4],
+    require_reuse: bool,
+    /// The greeting line, after `220 `.
+    greeting: String,
+    /// The user and password it takes, `None` for any password with `anonymous`.
+    account: Option<(&'static str, &'static str)>,
+    /// How many control connections it serves.
+    connections: usize,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        Self {
+            tls: None,
+            certificate: None,
+            features: &[],
+            epsv: true,
+            pasv_host: [127, 0, 0, 1],
+            require_reuse: false,
+            greeting: "fake ready".to_owned(),
+            account: None,
+            connections: 1,
+        }
+    }
+}
+
+/// The features of a server with `MLST`, as ProFTPD and Pure-FTPd offer them.
+const MODERN: &[&str] = &[
+    "MLST type*;size*;modify*;UNIX.mode*;",
+    "SIZE",
+    "MDTM",
+    "MFMT",
+    "UTF8",
+];
+
+/// The features vsftpd offers: no `MLST` and no `MFMT`.
+const CLASSIC: &[&str] = &["SIZE", "MDTM", "UTF8"];
+
+fn locked(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Serves `fake` on a loopback port: its address, its state and the thread.
+fn serve(fake: Fake) -> (SocketAddr, Arc<Mutex<State>>, std::thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let address = listener.local_addr().expect("its address");
+    let state = Arc::new(Mutex::new(State::default()));
+    let shared = Arc::clone(&state);
+    let thread = std::thread::spawn(move || {
+        for _ in 0..fake.connections {
+            let Ok((socket, _)) = listener.accept() else {
+                return;
+            };
+            converse(&fake, socket, &shared);
+        }
+    });
+    (address, state, thread)
+}
+
+/// `socket` with a TLS server session over it, its handshake done. `None` when it failed.
+fn secured(
+    socket: TcpStream,
+    config: &Arc<rustls::ServerConfig>,
+) -> Option<rustls::StreamOwned<rustls::ServerConnection, TcpStream>> {
+    let mut conn = rustls::ServerConnection::new(Arc::clone(config)).ok()?;
+    let mut socket = socket;
+    while conn.is_handshaking() {
+        match conn.complete_io(&mut socket) {
+            Ok((0, 0)) | Err(_) => return None,
+            Ok(_) => {}
+        }
+    }
+    Some(rustls::StreamOwned::new(conn, socket))
+}
+
+fn say(wire: &mut dyn Duplex, line: &str) -> Option<()> {
+    wire.write_all(format!("{line}\r\n").as_bytes()).ok()?;
+    wire.flush().ok()
+}
+
+fn hear(wire: &mut dyn Duplex) -> Option<String> {
+    let mut line = Vec::new();
+    let mut byte = [0_u8; 1];
+    loop {
+        match wire.read(&mut byte) {
+            Ok(1) if byte[0] == b'\n' => break,
+            Ok(1) => line.push(byte[0]),
+            _ => return None,
+        }
+    }
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    Some(String::from_utf8_lossy(&line).into_owned())
+}
+
+/// A path as the fake keys it: without a leading `/` or `./`.
+fn key_of(path: &str) -> String {
+    let path = path.trim_start_matches('/');
+    path.strip_prefix("./").unwrap_or(path).to_owned()
+}
+
+/// The folder above `path`, empty for the root.
+fn parent_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// The `MLSD` facts of a file or a folder.
+fn facts(name: &str, file: Option<&File>) -> String {
+    match file {
+        Some(file) => format!(
+            "type=file;size={};modify={};UNIX.mode={:04o}; {name}",
+            file.bytes.len(),
+            file.modified,
+            file.mode
+        ),
+        None => format!("type=dir;modify=20240102030405;UNIX.mode=0755; {name}"),
+    }
+}
+
+/// The `ls -l` line of a file or a folder.
+fn unix_line(name: &str, file: Option<&File>) -> String {
+    match file {
+        Some(file) => format!(
+            "-rw-r--r--    1 1000     1000     {:>8} Jan 02  2024 {name}",
+            file.bytes.len()
+        ),
+        None => format!("drwxr-xr-x    2 1000     1000         4096 Jan 02  2024 {name}"),
+    }
+}
+
+/// The control connection's state between commands.
+struct Conversation<'f> {
+    fake: &'f Fake,
+    state: &'f Mutex<State>,
+    /// The listener of the last `EPSV` or `PASV`.
+    passive: Option<TcpListener>,
+    /// `PROT P` was sent.
+    protected: bool,
+    rest: usize,
+    rename_from: Option<String>,
+}
+
+impl Conversation<'_> {
+    /// The data connection of the last passive command, TLS when `PROT P` was sent. `None` when
+    /// it did not resume the session and the fake requires that.
+    fn data(&mut self) -> Option<Box<dyn Duplex>> {
+        let listener = self.passive.take()?;
+        let (socket, _) = listener.accept().ok()?;
+        drop(socket.set_read_timeout(Some(Duration::from_secs(10))));
+        if !self.protected {
+            return Some(Box::new(socket));
+        }
+        let config = self.fake.certificate.as_ref()?;
+        let stream = secured(socket, config)?;
+        let resumed = stream.conn.handshake_kind() == Some(rustls::HandshakeKind::Resumed);
+        if resumed {
+            locked(self.state).resumed += 1;
+        } else if self.fake.require_reuse {
+            return None;
+        }
+        Some(Box::new(Closing(stream)))
+    }
+
+    /// Sends `body` over a data connection, between `150` and `226`.
+    fn send_data(&mut self, wire: &mut dyn Duplex, body: &[u8]) -> Option<()> {
+        say(wire, "150 Opening BINARY mode data connection")?;
+        let Some(mut data) = self.data() else {
+            return say(wire, "425 Data connection must reuse the TLS session");
+        };
+        data.write_all(body).ok()?;
+        data.flush().ok()?;
+        drop(data);
+        say(wire, "226 Transfer complete")
+    }
+
+    /// Reads a data connection to its end, between `150` and `226`.
+    fn read_data(&mut self, wire: &mut dyn Duplex) -> Option<Vec<u8>> {
+        say(wire, "150 Ok to send data")?;
+        let Some(mut data) = self.data() else {
+            say(wire, "425 Data connection must reuse the TLS session")?;
+            return None;
+        };
+        let mut body = Vec::new();
+        data.read_to_end(&mut body).ok()?;
+        drop(data);
+        say(wire, "226 Transfer complete")?;
+        Some(body)
+    }
+
+    /// The reply to one command, `None` to end the conversation.
+    #[allow(clippy::too_many_lines)]
+    fn answer(&mut self, wire: &mut dyn Duplex, line: &str) -> Option<()> {
+        let (verb, argument) = line.split_once(' ').unwrap_or((line, ""));
+        let verb = verb.to_ascii_uppercase();
+        let path = key_of(argument);
+        let (file, folder) = {
+            let state = locked(self.state);
+            (
+                state.files.get(&path).cloned(),
+                path.is_empty() || state.folders.contains(&path),
+            )
+        };
+        match verb.as_str() {
+            "PBSZ" => say(wire, "200 PBSZ=0"),
+            "PROT" => {
+                self.protected = argument == "P";
+                say(wire, "200 Protection level set")
+            }
+            "USER" => say(wire, "331 Please specify the password"),
+            "PASS" => {
+                let user = locked(self.state)
+                    .heard
+                    .iter()
+                    .rev()
+                    .find_map(|heard| heard.strip_prefix("USER ").map(str::to_owned))
+                    .unwrap_or_default();
+                let accepted = match self.fake.account {
+                    Some((name, password)) => user == name && argument == password,
+                    None => user == "anonymous",
+                };
+                if accepted {
+                    say(wire, "230 Login successful")
+                } else {
+                    say(wire, "530 Login incorrect")
+                }
+            }
+            "FEAT" => {
+                say(wire, "211-Features:")?;
+                for feature in self.fake.features {
+                    say(wire, &format!(" {feature}"))?;
+                }
+                say(wire, "211 End")
+            }
+            "OPTS" | "TYPE" => say(wire, "200 Ok"),
+            "EPSV" if self.fake.epsv => {
+                let listener = TcpListener::bind("127.0.0.1:0").ok()?;
+                let port = listener.local_addr().ok()?.port();
+                self.passive = Some(listener);
+                say(
+                    wire,
+                    &format!("229 Entering Extended Passive Mode (|||{port}|)"),
+                )
+            }
+            "PASV" => {
+                let listener = TcpListener::bind("127.0.0.1:0").ok()?;
+                let port = listener.local_addr().ok()?.port();
+                self.passive = Some(listener);
+                let [a, b, c, d] = self.fake.pasv_host;
+                say(
+                    wire,
+                    &format!(
+                        "227 Entering Passive Mode ({a},{b},{c},{d},{},{})",
+                        port >> 8,
+                        port & 0xff
+                    ),
+                )
+            }
+            "REST" => {
+                self.rest = argument.parse().ok()?;
+                say(wire, "350 Restart position accepted")
+            }
+            "RETR" => {
+                let rest = std::mem::take(&mut self.rest);
+                match file {
+                    Some(file) => self.send_data(wire, file.bytes.get(rest..).unwrap_or_default()),
+                    None => say(wire, "550 Failed to open file"),
+                }
+            }
+            "STOR" | "APPE" => {
+                if !locked(self.state).folders.contains(parent_of(&path))
+                    && !parent_of(&path).is_empty()
+                {
+                    return say(wire, "553 Could not create file");
+                }
+                let body = self.read_data(wire)?;
+                let mut state = locked(self.state);
+                let entry = state.files.entry(path).or_insert_with(|| File {
+                    bytes: Vec::new(),
+                    modified: "20240102030405".to_owned(),
+                    mode: 0o644,
+                });
+                if verb == "STOR" {
+                    entry.bytes.clear();
+                }
+                entry.bytes.extend_from_slice(&body);
+                Some(())
+            }
+            "MLSD" | "LIST" if folder => {
+                let listing: Vec<String> = {
+                    let state = locked(self.state);
+                    let prefix = if path.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{path}/")
+                    };
+                    let below = |key: &&String| {
+                        key.strip_prefix(&prefix)
+                            .is_some_and(|rest| !rest.contains('/'))
+                    };
+                    let mut lines: Vec<String> = Vec::new();
+                    if verb == "MLSD" {
+                        lines.push("type=cdir;modify=20240102030405; .".to_owned());
+                    }
+                    for key in state.folders.iter().filter(below) {
+                        let name = &key[prefix.len()..];
+                        lines.push(if verb == "MLSD" {
+                            facts(name, None)
+                        } else {
+                            unix_line(name, None)
+                        });
+                    }
+                    for (key, file) in state.files.iter().filter(|(key, _)| below(key)) {
+                        let name = &key[prefix.len()..];
+                        lines.push(if verb == "MLSD" {
+                            facts(name, Some(file))
+                        } else {
+                            unix_line(name, Some(file))
+                        });
+                    }
+                    lines
+                };
+                let body: String = listing.iter().map(|line| format!("{line}\r\n")).collect();
+                self.send_data(wire, body.as_bytes())
+            }
+            "MLSD" | "LIST" => say(wire, "550 Failed to open directory"),
+            "MLST" => match (file, folder) {
+                (Some(file), _) => {
+                    say(wire, &format!("250-Listing {argument}"))?;
+                    say(wire, &format!(" {}", facts(argument, Some(&file))))?;
+                    say(wire, "250 End")
+                }
+                (None, true) => {
+                    say(wire, &format!("250-Listing {argument}"))?;
+                    say(wire, &format!(" {}", facts(argument, None)))?;
+                    say(wire, "250 End")
+                }
+                (None, false) => say(wire, "550 No such file"),
+            },
+            "SIZE" => match file {
+                Some(file) => say(wire, &format!("213 {}", file.bytes.len())),
+                None => say(wire, "550 Could not get file size"),
+            },
+            "MDTM" => match file {
+                Some(file) => say(wire, &format!("213 {}", file.modified)),
+                None => say(wire, "550 Could not get file modification time"),
+            },
+            "RNFR" if file.is_some() || folder => {
+                self.rename_from = Some(path);
+                say(wire, "350 Ready for RNTO")
+            }
+            "RNFR" => say(wire, "550 RNFR command failed"),
+            "RNTO" => {
+                let Some(from) = self.rename_from.take() else {
+                    return say(wire, "503 RNFR required first");
+                };
+                let mut state = locked(self.state);
+                match state.files.remove(&from) {
+                    Some(moved) => {
+                        state.files.insert(path, moved);
+                        drop(state);
+                        say(wire, "250 Rename successful")
+                    }
+                    None => {
+                        drop(state);
+                        say(wire, "550 Rename failed")
+                    }
+                }
+            }
+            "DELE" => {
+                let removed = locked(self.state).files.remove(&path).is_some();
+                say(
+                    wire,
+                    if removed {
+                        "250 Delete operation successful"
+                    } else {
+                        "550 Delete operation failed"
+                    },
+                )
+            }
+            "MKD" => {
+                let mut state = locked(self.state);
+                let parent = parent_of(&path).to_owned();
+                let made = !folder
+                    && file.is_none()
+                    && (parent.is_empty() || state.folders.contains(&parent));
+                if made {
+                    state.folders.insert(path.clone());
+                }
+                drop(state);
+                if made {
+                    say(wire, &format!("257 \"/{path}\" created"))
+                } else {
+                    say(wire, "550 Create directory operation failed")
+                }
+            }
+            "RMD" => {
+                let mut state = locked(self.state);
+                let prefix = format!("{path}/");
+                let empty = !state.files.keys().any(|key| key.starts_with(&prefix))
+                    && !state.folders.iter().any(|key| key.starts_with(&prefix));
+                let removed = empty && state.folders.remove(&path);
+                drop(state);
+                say(
+                    wire,
+                    if removed {
+                        "250 Remove directory operation successful"
+                    } else {
+                        "550 Remove directory operation failed"
+                    },
+                )
+            }
+            "SITE" => {
+                let mut words = argument.splitn(3, ' ');
+                let (command, mode, target) = (words.next()?, words.next()?, words.next()?);
+                let mut state = locked(self.state);
+                match (
+                    command.eq_ignore_ascii_case("CHMOD"),
+                    state.files.get_mut(&key_of(target)),
+                ) {
+                    (true, Some(file)) => {
+                        file.mode = u32::from_str_radix(mode, 8).ok()?;
+                        drop(state);
+                        say(wire, "200 SITE CHMOD command ok")
+                    }
+                    _ => {
+                        drop(state);
+                        say(wire, "550 SITE CHMOD command failed")
+                    }
+                }
+            }
+            "MFMT" if self.fake.features.contains(&"MFMT") => {
+                let (time, target) = argument.split_once(' ')?;
+                let mut state = locked(self.state);
+                match state.files.get_mut(&key_of(target)) {
+                    Some(file) => {
+                        time.clone_into(&mut file.modified);
+                        drop(state);
+                        say(wire, &format!("213 Modify={time}; {target}"))
+                    }
+                    None => {
+                        drop(state);
+                        say(wire, "550 No such file")
+                    }
+                }
+            }
+            "QUIT" => {
+                say(wire, "221 Goodbye")?;
+                None
+            }
+            _ => say(wire, "502 Command not implemented"),
+        }
+    }
+}
+
+/// A TLS data connection that sends `close_notify` when it is dropped.
+struct Closing(rustls::StreamOwned<rustls::ServerConnection, TcpStream>);
+
+impl Read for Closing {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for Closing {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        self.0.conn.send_close_notify();
+        drop(self.0.conn.complete_io(&mut self.0.sock));
+    }
+}
+
+/// The fake's control connection, plain until `AUTH TLS` or from the first byte.
+#[allow(clippy::large_enum_variant)]
+enum Wire {
+    Plain(TcpStream),
+    Secured(rustls::StreamOwned<rustls::ServerConnection, TcpStream>),
+}
+
+impl Read for Wire {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.read(buf),
+            Self::Secured(stream) => stream.read(buf),
+        }
+    }
+}
+
+impl Write for Wire {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.write(buf),
+            Self::Secured(stream) => stream.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(stream) => stream.flush(),
+            Self::Secured(stream) => stream.flush(),
+        }
+    }
+}
+
+/// One control connection over `socket`.
+fn converse(fake: &Fake, socket: TcpStream, state: &Mutex<State>) {
+    drop(socket.set_nonblocking(false));
+    drop(socket.set_read_timeout(Some(Duration::from_secs(10))));
+    let mut wire = match (fake.tls, &fake.certificate) {
+        (Some(FtpsTls::Implicit), Some(config)) => match secured(socket, config) {
+            Some(stream) => Wire::Secured(stream),
+            None => return,
+        },
+        _ => Wire::Plain(socket),
+    };
+    if say(&mut wire, &format!("220 {}", fake.greeting)).is_none() {
+        return;
+    }
+    let mut conversation = Conversation {
+        fake,
+        state,
+        passive: None,
+        protected: false,
+        rest: 0,
+        rename_from: None,
+    };
+    while let Some(line) = hear(&mut wire) {
+        locked(state).heard.push(line.clone());
+        if line == "AUTH TLS" {
+            let (Wire::Plain(plain), Some(config)) = (wire, fake.certificate.as_ref()) else {
+                return;
+            };
+            let mut plain = plain;
+            if say(&mut plain, "234 Proceed with negotiation").is_none() {
+                return;
+            }
+            wire = match secured(plain, config) {
+                Some(stream) => Wire::Secured(stream),
+                None => return,
+            };
+            continue;
+        }
+        if conversation.answer(&mut wire, &line).is_none() {
+            return;
+        }
+    }
+}
+
+/// A server block for the fake at `address`.
+fn server(address: SocketAddr, tls: Option<FtpsTls>, ca: Option<std::path::PathBuf>) -> Server {
+    let trust = nvs_host::tls::CallPolicy {
+        bundle: ca,
+        ..nvs_host::tls::CallPolicy::default()
+    };
+    let (user, password) = if tls.is_some() {
+        ("ada", "hunter2")
+    } else {
+        ("anonymous", super::ANONYMOUS_PASSWORD)
+    };
+    Server {
+        name: "partner".to_owned(),
+        host: "localhost".to_owned(),
+        address,
+        tls,
+        trust,
+        user: user.to_owned(),
+        password: password.to_owned(),
+        root: String::new(),
+        timeout: Duration::from_secs(10),
+    }
+}
+
+/// The fake for `tls`, with a certificate the block trusts, and the block that reaches it.
+fn started(
+    mut fake: Fake,
+    tls: Option<FtpsTls>,
+) -> (
+    Server,
+    Arc<Mutex<State>>,
+    std::thread::JoinHandle<()>,
+    Option<nvs_repo::Scratch>,
+) {
+    fake.tls = tls;
+    let mut dir = None;
+    let mut ca = None;
+    if tls.is_some() {
+        let (certificate, scratch, path) = localhost();
+        fake.certificate = Some(certificate);
+        fake.account = Some(("ada", "hunter2"));
+        dir = Some(scratch);
+        ca = Some(path);
+    }
+    let (address, state, thread) = serve(fake);
+    (server(address, tls, ca), state, thread, dir)
+}
+
+/// `ftp` filed on a new request, and the key it is held under.
+fn filed(ftp: Ftp) -> (Ctx, u64) {
+    let mut ctx = Ctx::new(OutputSink::Sink);
+    let held = Held {
+        transport: Some(Box::new(ftp)),
+    };
+    let key = ctx.hold_open_connection(None, None, Box::new(held));
+    (ctx, key)
+}
+
+/// Runs `run` over the backend filed under `key`.
+fn on<R>(
+    ctx: &mut Ctx,
+    key: u64,
+    run: impl FnOnce(&mut dyn Transport, &mut Ctx) -> Result<R, Fault>,
+) -> Result<R, Fault> {
+    with_transport(ctx, key, MEMBER, run)
+}
+
+/// The whole content of `path`, read from `offset`.
+fn read(ctx: &mut Ctx, key: u64, path: &str, offset: u64) -> Result<Vec<u8>, Fault> {
+    let mut download = on(ctx, key, |transport, ctx| {
+        transport.read_from(ctx, path, offset, MEMBER)
+    })?;
+    let mut whole = Vec::new();
+    while let Some(chunk) = download.next(ctx, MEMBER)? {
+        whole.extend_from_slice(&chunk);
+    }
+    Ok(whole)
+}
+
+fn bytes(text: &[u8]) -> Value {
+    Value::bytes(NvsStr::new(text))
+}
+
+fn said(fault: &Fault) -> String {
+    format!("{fault:?}")
+}
+
+fn names(items: &[Item]) -> Vec<&str> {
+    items.iter().map(|item| item.name.as_str()).collect()
+}
+
+/// Every member over the connection filed under `key`. `mfmt` says whether the server sets a
+/// modified time.
+fn every_member(ctx: &mut Ctx, key: u64, state: &Mutex<State>, mfmt: bool) {
+    on(ctx, key, |t, ctx| t.make_directory(ctx, "out/2024", MEMBER)).expect("makeDirectory");
+    // A folder that exists already is what was asked for.
+    on(ctx, key, |t, ctx| t.make_directory(ctx, "out", MEMBER)).expect("makeDirectory again");
+    assert!(locked(state).folders.contains("out/2024"));
+
+    let written = send(
+        ctx,
+        key,
+        "out/2024/report.csv",
+        bytes(b"a,b\n1,2\n"),
+        WriteMode::Replace,
+        true,
+        WRITE,
+    )
+    .expect("an atomic write");
+    assert_eq!(written, 8);
+    {
+        let state = locked(state);
+        assert_eq!(state.files["out/2024/report.csv"].bytes, b"a,b\n1,2\n");
+        // The part file was renamed over the file, so it is gone.
+        assert_eq!(state.files.len(), 1, "{:?}", state.files.keys());
+        assert!(
+            state.heard.iter().any(
+                |line| line.starts_with("STOR out/2024/report.csv.") && line.ends_with(".part")
+            )
+        );
+    }
+    send(
+        ctx,
+        key,
+        "out/2024/report.csv",
+        bytes(b"3,4\n"),
+        WriteMode::Append,
+        false,
+        WRITE,
+    )
+    .expect("an append");
+    assert_eq!(
+        read(ctx, key, "out/2024/report.csv", 0).expect("a read"),
+        b"a,b\n1,2\n3,4\n"
+    );
+    assert_eq!(
+        read(ctx, key, "out/2024/report.csv", 4).expect("a resumed read"),
+        b"1,2\n3,4\n"
+    );
+
+    let listed = on(ctx, key, |t, ctx| t.list(ctx, "out/2024", MEMBER)).expect("a listing");
+    assert_eq!(names(&listed), ["report.csv"]);
+    assert_eq!(listed[0].kind, Kind::File);
+    assert_eq!(listed[0].size, Some(12));
+    let root = on(ctx, key, |t, ctx| t.list(ctx, "", MEMBER)).expect("the root");
+    assert_eq!(names(&root), ["out"]);
+    assert_eq!(root[0].kind, Kind::Directory);
+
+    let item = on(ctx, key, |t, ctx| {
+        t.stat(ctx, "out/2024/report.csv", MEMBER)
+    })
+    .expect("metadata")
+    .expect("the file exists");
+    assert_eq!(
+        (item.name.as_str(), item.kind, item.size),
+        ("report.csv", Kind::File, Some(12))
+    );
+    assert_eq!(item.modified, list::timestamp("20240102030405"));
+    let folder = on(ctx, key, |t, ctx| t.stat(ctx, "out/2024", MEMBER))
+        .expect("metadata")
+        .expect("the folder exists");
+    assert_eq!(folder.kind, Kind::Directory);
+    assert!(
+        on(ctx, key, |t, ctx| t.stat(ctx, "out/missing.csv", MEMBER))
+            .expect("metadata")
+            .is_none()
+    );
+    let missing = read(ctx, key, "out/missing.csv", 0).expect_err("a missing file");
+    assert!(
+        said(&missing).contains("nothing exists"),
+        "{}",
+        said(&missing)
+    );
+
+    on(ctx, key, |t, ctx| {
+        t.set_permissions(ctx, "out/2024/report.csv", 0o600, MEMBER)
+    })
+    .expect("setPermissions");
+    assert_eq!(locked(state).files["out/2024/report.csv"].mode, 0o600);
+    assert!(
+        locked(state)
+            .heard
+            .iter()
+            .any(|line| line == "SITE CHMOD 600 out/2024/report.csv")
+    );
+    let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let modified = on(ctx, key, |t, ctx| {
+        t.set_modified(ctx, "out/2024/report.csv", at, MEMBER)
+    });
+    if mfmt {
+        modified.expect("setModifiedAt");
+        assert_eq!(
+            locked(state).files["out/2024/report.csv"].modified,
+            "20231114221320"
+        );
+    } else {
+        let fault = modified.expect_err("a server with no MFMT");
+        assert!(said(&fault).contains("`MFMT`"), "{}", said(&fault));
+    }
+
+    on(ctx, key, |t, ctx| {
+        t.rename(ctx, "out/2024/report.csv", "out/final.csv", MEMBER)
+    })
+    .expect("move");
+    assert!(locked(state).files.contains_key("out/final.csv"));
+    on(ctx, key, |t, ctx| t.remove(ctx, "out/final.csv", MEMBER)).expect("remove");
+    on(ctx, key, |t, ctx| {
+        t.remove_directory(ctx, "out/2024", MEMBER)
+    })
+    .expect("removeDirectory");
+    on(ctx, key, |t, ctx| t.remove_directory(ctx, "out", MEMBER)).expect("removeDirectory");
+    let state = locked(state);
+    assert!(
+        state.files.is_empty() && state.folders.is_empty(),
+        "{state:?}"
+    );
+}
+
+/// Ends the request, then waits for the fake. Ending the request drops the connection, which
+/// closes its socket and ends the fake's conversation.
+fn finish(ctx: Ctx, thread: std::thread::JoinHandle<()>) {
+    drop(ctx);
+    thread.join().expect("the fake server");
+}
+
+/// `tls = "explicit"` sends `AUTH TLS` before anything else, then `PBSZ 0` and `PROT P` before
+/// the sign-in, and every member works. Every data connection resumes the control connection's
+/// TLS session, and the fake refuses one that does not.
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn every_member_works_over_explicit_ftps() {
+    let fake = Fake {
+        features: MODERN,
+        require_reuse: true,
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, Some(FtpsTls::Explicit));
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let (mut ctx, key) = filed(ftp);
+    every_member(&mut ctx, key, &state, true);
+    finish(ctx, thread);
+    let state = locked(&state);
+    assert_eq!(
+        state.heard[..4],
+        ["AUTH TLS", "PBSZ 0", "PROT P", "USER ada"]
+    );
+    assert!(state.resumed > 5, "{}", state.resumed);
+}
+
+/// `tls = "implicit"` starts TLS on the first byte and sends no `AUTH TLS`.
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn every_member_works_over_implicit_ftps() {
+    let fake = Fake {
+        features: MODERN,
+        require_reuse: true,
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, Some(FtpsTls::Implicit));
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let (mut ctx, key) = filed(ftp);
+    every_member(&mut ctx, key, &state, true);
+    finish(ctx, thread);
+    let state = locked(&state);
+    assert_eq!(state.heard[..3], ["PBSZ 0", "PROT P", "USER ada"]);
+    assert!(state.resumed > 5, "{}", state.resumed);
+}
+
+/// Plain FTP signs in as `anonymous`. With no `MLST`, as on vsftpd, a listing is `LIST` in the
+/// Unix form, `metadata` adds `SIZE` and `MDTM`, and `setModifiedAt` throws, naming `MFMT`.
+#[test]
+fn every_member_works_over_anonymous_ftp() {
+    let (block, state, thread, _dir) = started(
+        Fake {
+            features: CLASSIC,
+            ..Fake::default()
+        },
+        None,
+    );
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let (mut ctx, key) = filed(ftp);
+    every_member(&mut ctx, key, &state, false);
+    finish(ctx, thread);
+    let state = locked(&state);
+    assert_eq!(state.heard[..2], ["USER anonymous", "PASS anonymous@"]);
+    assert!(state.heard.iter().any(|line| line == "LIST out/2024"));
+    assert!(
+        state
+            .heard
+            .iter()
+            .any(|line| line == "SIZE out/2024/report.csv")
+    );
+    assert!(!state.heard.iter().any(|line| line.starts_with("MLS")));
+}
+
+/// A `PASV` reply that names another address is not connected to: the data connection goes to
+/// the control connection's address, with the reply's port.
+#[test]
+fn a_pasv_address_is_never_connected_to() {
+    let fake = Fake {
+        epsv: false,
+        // An address in a range kept for documentation, which nothing answers.
+        pasv_host: [203, 0, 113, 9],
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, None);
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let (mut ctx, key) = filed(ftp);
+    let listed = on(&mut ctx, key, |t, ctx| t.list(ctx, "", MEMBER)).expect("a listing");
+    assert!(listed.is_empty());
+    on(&mut ctx, key, |t, ctx| t.list(ctx, "", MEMBER)).expect("a second listing");
+    finish(ctx, thread);
+    let state = locked(&state);
+    // `EPSV` was refused once, and the second listing asks `PASV` alone.
+    assert_eq!(state.heard.iter().filter(|line| *line == "EPSV").count(), 1);
+    assert_eq!(state.heard.iter().filter(|line| *line == "PASV").count(), 2);
+}
+
+/// A data connection that does not resume the control connection's TLS session is refused by a
+/// server that requires it, and the read throws `IOError`.
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn a_data_connection_that_does_not_resume_is_refused() {
+    let fake = Fake {
+        features: MODERN,
+        require_reuse: true,
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, Some(FtpsTls::Implicit));
+    locked(&state).files.insert(
+        "a.txt".to_owned(),
+        File {
+            bytes: b"hello".to_vec(),
+            modified: "20240102030405".to_owned(),
+            mode: 0o644,
+        },
+    );
+    let trust = block.trust.clone();
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    {
+        // A store with no session: the data connection's handshake is a new one.
+        let mut control = ftp.control.borrow_mut();
+        let session = control.session.as_mut().expect("the session");
+        session.resuming = Some(nvs_host::tls::Resuming::for_policy(&trust).expect("a config"));
+    }
+    let (mut ctx, key) = filed(ftp);
+    let fault = read(&mut ctx, key, "a.txt", 0).expect_err("a refused data connection");
+    assert!(said(&fault).contains("425"), "{}", said(&fault));
+    finish(ctx, thread);
+    assert_eq!(locked(&state).resumed, 0);
+}
+
+/// A reply line longer than 8 KiB is an `IOError`, and nothing is sent after it.
+#[test]
+fn a_reply_line_past_its_bound_is_an_error() {
+    let fake = Fake {
+        greeting: "x".repeat(super::REPLY_LINE + 1),
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, None);
+    let fault = Ftp::over(block, MEMBER).expect_err("a greeting past the bound");
+    assert!(
+        said(&fault).contains("longer than 8192 bytes"),
+        "{}",
+        said(&fault)
+    );
+    thread.join().expect("the fake server");
+    assert!(locked(&state).heard.is_empty());
+}
+
+/// A call on the connection while a download is still being read ends the download, and the
+/// connection signs in again for the call. Reading the old download further throws `IOError`.
+#[test]
+fn a_call_during_a_download_ends_it() {
+    let fake = Fake {
+        features: CLASSIC,
+        connections: 2,
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, None);
+    locked(&state).files.insert(
+        "big.bin".to_owned(),
+        File {
+            bytes: vec![7; 3 * super::CHUNK],
+            modified: "20240102030405".to_owned(),
+            mode: 0o644,
+        },
+    );
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let (mut ctx, key) = filed(ftp);
+    let mut download = on(&mut ctx, key, |t, ctx| {
+        t.read_from(ctx, "big.bin", 0, MEMBER)
+    })
+    .expect("a download");
+    assert_eq!(
+        download
+            .next(&mut ctx, MEMBER)
+            .expect("a chunk")
+            .map(|chunk| chunk.len()),
+        Some(super::CHUNK)
+    );
+    let found = on(&mut ctx, key, |t, ctx| t.stat(ctx, "big.bin", MEMBER)).expect("metadata");
+    assert_eq!(
+        found.and_then(|item| item.size),
+        Some(3 * super::CHUNK as u64)
+    );
+    let fault = download
+        .next(&mut ctx, MEMBER)
+        .expect_err("an ended download");
+    assert!(said(&fault).contains("another call"), "{}", said(&fault));
+    drop(download);
+    finish(ctx, thread);
+    let state = locked(&state);
+    assert_eq!(
+        state
+            .heard
+            .iter()
+            .filter(|line| *line == "USER anonymous")
+            .count(),
+        2
+    );
+}
+
+/// What one FTPS connection and one transfer hold, on the thread that holds them.
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn the_memory_of_a_connection_and_a_transfer_is_bounded() {
+    let fake = Fake {
+        features: MODERN,
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, Some(FtpsTls::Implicit));
+    locked(&state).files.insert(
+        "big.bin".to_owned(),
+        File {
+            bytes: vec![7; 4 * super::CHUNK],
+            modified: "20240102030405".to_owned(),
+            mode: 0o644,
+        },
+    );
+    let mut ctx = Ctx::new(OutputSink::Sink);
+    let before = nvs_runtime::budget::thread_live_bytes();
+    let mut ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let connection = nvs_runtime::budget::thread_live_bytes() - before;
+    let mut download = ftp
+        .read_from(&mut ctx, "big.bin", 0, MEMBER)
+        .expect("a download");
+    let chunk = download
+        .next(&mut ctx, MEMBER)
+        .expect("a chunk")
+        .expect("bytes");
+    let transfer = nvs_runtime::budget::thread_live_bytes() - before - connection;
+    drop(chunk);
+    while download.next(&mut ctx, MEMBER).expect("a chunk").is_some() {}
+    drop(download);
+    drop(ftp);
+    drop(ctx);
+    thread.join().expect("the fake server");
+    // The figures in `rule:core-classes/file-transfer` § *What it spends*.
+    assert!(
+        connection < 48 << 10,
+        "one FTPS connection holds {connection} bytes"
+    );
+    assert!(
+        transfer < 128 << 10,
+        "one FTPS transfer holds {transfer} bytes"
+    );
+}
+
+/// Each listing form, with odd names: spaces, a name starting with `-`, a byte that is not UTF-8,
+/// a link, a listing without the group column, and a line in no form.
+#[test]
+fn every_listing_form_is_parsed() {
+    let now = list::timestamp("20240601000000").expect("a time");
+    let lines: Vec<Vec<u8>> = [
+        &b"total 24"[..],
+        b"drwxr-xr-x    2 ftp      ftp          4096 Jan 02  2024 a folder",
+        b"-rw-r--r--    1 ftp      ftp            12 May 30 13:45 -dash.txt",
+        b"-rw-r--r--    1 ftp      ftp             3 Dec 31 23:59 two  spaces ",
+        b"lrwxrwxrwx    1 ftp      ftp             7 Jan 02  2024 latest -> 2024/x",
+        b"-rwsr-x--T    1 owner          5 Feb 03  2023 nogroup",
+        b"-rw-r--r--    1 ftp      ftp             1 Jan 02  2024 caf\xe9",
+        b"drwxr-xr-x    2 ftp      ftp          4096 Jan 02  2024 .",
+        b"this is not a listing line",
+        b"01-02-24  03:04PM       <DIR>          Windows Folder",
+        b"12-31-1999  12:00AM                 1234 old file.txt",
+    ]
+    .iter()
+    .map(|line| line.to_vec())
+    .collect();
+    let read = list::listing(&lines, now);
+    assert_eq!(read.skipped, 1);
+    assert_eq!(
+        names(&read.items),
+        [
+            "a folder",
+            "-dash.txt",
+            "two  spaces ",
+            "latest",
+            "nogroup",
+            "caf\u{fffd}",
+            "Windows Folder",
+            "old file.txt"
+        ]
+    );
+    let kinds: Vec<Kind> = read.items.iter().map(|item| item.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            Kind::Directory,
+            Kind::File,
+            Kind::File,
+            Kind::Link,
+            Kind::File,
+            Kind::File,
+            Kind::Directory,
+            Kind::File
+        ]
+    );
+    assert_eq!(read.items[0].permissions, Some(0o755));
+    assert_eq!(read.items[1].size, Some(12));
+    // A time with no year is in the last twelve months: May 30 is this year, Dec 31 last year.
+    assert_eq!(read.items[1].modified, list::timestamp("20240530134500"));
+    assert_eq!(read.items[2].modified, list::timestamp("20231231235900"));
+    assert_eq!(read.items[4].permissions, Some(0o5750));
+    assert_eq!(read.items[4].size, Some(5));
+    assert_eq!(read.items[6].modified, list::timestamp("20240102150400"));
+    assert_eq!(read.items[7].size, Some(1234));
+    assert_eq!(read.items[7].modified, list::timestamp("19991231000000"));
+
+    let fact =
+        list::fact_line(b"type=file;size=42;modify=20240102030405.250;UNIX.mode=0640; a b.txt")
+            .expect("a fact line");
+    assert_eq!(
+        (fact.name.as_str(), fact.kind, fact.size, fact.permissions),
+        ("a b.txt", Kind::File, Some(42), Some(0o640))
+    );
+    assert_eq!(
+        fact.modified,
+        list::timestamp("20240102030405").map(|at| at + Duration::from_millis(250))
+    );
+    assert!(list::fact_line(b"type=cdir;modify=20240102030405; .").is_none());
+    let link =
+        list::fact_line(b"type=OS.unix=slink:/x;modify=20240102030405; latest").expect("a link");
+    assert_eq!(link.kind, Kind::Link);
+    assert_eq!(
+        list::written_time(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
+        "20231114221320"
+    );
+}
+
+/// The passive replies, and the path a command sends.
+#[test]
+fn passive_replies_and_paths_are_read() {
+    assert_eq!(
+        epsv_port("Entering Extended Passive Mode (|||6446|)"),
+        Some(6446)
+    );
+    assert_eq!(
+        epsv_port("Entering Extended Passive Mode (!!!21!)"),
+        Some(21)
+    );
+    assert_eq!(epsv_port("no port"), None);
+    assert_eq!(
+        pasv_port("Entering Passive Mode (10,0,0,1,195,80)."),
+        Some(50000)
+    );
+    assert_eq!(pasv_port("Entering Passive Mode (10,0,0,1,300,80)"), None);
+    assert_eq!(pasv_port("=10,0,0,1,0,21"), Some(21));
+    assert_eq!(remote("", "a/b"), "a/b");
+    assert_eq!(remote("", "-x"), "./-x");
+    assert_eq!(remote("/srv", "a"), "/srv/a");
+    assert_eq!(remote("/srv", ""), "/srv");
+    assert_eq!(remote("/", "a"), "/a");
+    assert_eq!(remote("in", "a"), "in/a");
+}

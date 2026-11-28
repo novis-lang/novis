@@ -42,6 +42,7 @@ use crate::registry::{
 };
 
 mod directory;
+mod ftp;
 
 use directory::Directory;
 
@@ -1200,10 +1201,13 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
             let root = std::path::PathBuf::from(block.directory.unwrap_or_default());
             Box::new(Directory::open(ctx, root, endpoint, OPEN)?)
         }
-        Some(Protocol::Sftp | Protocol::Ftps(_) | Protocol::Ftp) => {
+        Some(protocol @ (Protocol::Ftps(_) | Protocol::Ftp)) => {
+            Box::new(ftp::Ftp::open(ctx, endpoint, &block, protocol, OPEN)?)
+        }
+        Some(Protocol::Sftp) => {
             return Err(io(format!(
-                "{OPEN}: `[file_transfer.{endpoint}]` names a server, and this build reaches a \
-                 `directory` block only"
+                "{OPEN}: `[file_transfer.{endpoint}]` names an SFTP server, and this build \
+                 reaches FTP, FTPS and `directory` blocks only"
             )));
         }
     };
