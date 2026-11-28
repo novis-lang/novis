@@ -38,7 +38,7 @@ stages:
     context: [.github/workflows/ci.yml, fuzz/Cargo.toml, docs/agent/testing.md]
   - id: 9
     title: connections are pooled per block, and nvs prints a server's host key for the operator to pin
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/pool.rs, crates/nvs-stdlib/src/mail/pool.rs, crates/nvs-cli/src/main.rs]
   - id: 10
     title: the feature proofs of every new member
@@ -280,6 +280,26 @@ recorded in `rule:core-classes/file-transfer`):
 - **It found a real bug:** ChaCha20-Poly1305 packets counted the length field in their 8-byte
   alignment, which OpenSSH does not, so every connection to OpenSSH failed at its first encrypted
   packet. The test server shares the code, so stages 5 to 7 could not see it.
+
+**Stage 9's choices, as built** (`crates/nvs-stdlib/src/file_transfer/pool.rs`,
+`crates/nvs-cli/src/host_key.rs`, recorded in `rule:core-classes/file-transfer` § *The pool* and
+§ *Declined*, and `rule:core-classes/ssh-client`):
+
+- **The reset runs at acquire** (`Transport::reset`), as `rule:security/db-pool-reset-is-a-boundary`
+  says, since a release in `Ctx`'s `Drop` does no I/O. FTP sends `TYPE I`; SFTP reads the replies of
+  the `CLOSE`s the last request sent (`Wire::settle`), drops every reply nobody took and sends `STAT
+  .`. A failed reset closes the connection and opens a new one.
+- **An SFTP connection is poolable with `CLOSE` replies still in flight** (every id in `sent_in` is
+  in `ignored`), so a dropped download does not cost a new connection. A request that still holds a
+  download or upload when it ends closes the connection (`Rc::strong_count` of the link).
+- **The key is `file_transfer:<name>` scoped to the generation**, with no TLS policy hash: the block
+  alone decides the policy. A directory block is never pooled.
+- **The command is `nvs config host-key <host> [--port <n>]`**, under `nvs config` because its
+  output is a line of `nvs.toml`; it is that namespace's one subcommand that reads the network. It
+  takes the host, not a block name, because an `sftp` block with no pin does not boot.
+- **It opens one connection per key type** (Ed25519, ECDSA P-256, P-384, RSA), each a
+  `nvs_ssh::Transport::scan`: one host-key algorithm offered, the signature checked, the key kept, and
+  `DISCONNECT` before any key is derived. A type the server lacks fails negotiation and is left out.
 
 **Stage 6's choices, as built** (`crates/nvs-ssh/src/`, recorded in `rule:core-classes/ssh-client`):
 
@@ -642,17 +662,17 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/file_transfer/pool.rs:1`: the pool under `file_transfer:<name>` with
+- [x] `crates/nvs-stdlib/src/file_transfer/pool.rs:1`: the pool under `file_transfer:<name>` with
   `[mail]`'s defaults, the checks before a connection is returned, and `pool = false`, modelled on
   `crates/nvs-stdlib/src/mail/pool.rs`.
-- [ ] Tests beside it, modelled on `mail/pool.rs:168`: reuse, a connection with an open handle closed
+- [x] Tests beside it, modelled on `mail/pool.rs:168`: reuse, a connection with an open handle closed
   and not returned, a reload that changes credentials starting a new pool, and two requests that never
   see each other's state. The check `pool` runs them.
-- [ ] `crates/nvs-cli/src`: a subcommand that connects to an SFTP block's host, prints each host key's
+- [x] `crates/nvs-cli/src`: a subcommand that connects to an SFTP block's host, prints each host key's
   type and `SHA256:` fingerprint and the `host_key = [...]` line to paste, and says to compare it with
   the provider's published fingerprint. It signs in to nothing. Its name follows the CLI's naming
   rules, which stage 1 records.
-- [ ] Its help text and a CLI test.
+- [x] Its help text and a CLI test.
 
 ### 10. the feature proofs of every new member
 
@@ -700,20 +720,17 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 4's FTP and FTPS backend is `crates/nvs-stdlib/src/file_transfer/ftp.rs`,
+Stages 1 to 9 are done. Stage 4's FTP and FTPS backend is `crates/nvs-stdlib/src/file_transfer/ftp.rs`,
 stage 7's SFTP backend is `file_transfer/sftp.rs` over `crates/nvs-ssh`, and *Standing decisions*
 records each stage's choices.
 
-Stage 8: `crates/nvs-cli/tests/file_transfer_interop.rs` runs every member through `nvs run` against
-a real `sshd` (two cases) and `vsftpd` (three cases). The check `interop` is green in WSL, where
-`openssh-server` and `vsftpd` are now installed, with their system services disabled. CI's Linux
-`tests` leg installs both and sets `NVS_INTEROP=1`. The test found that ChaCha20-Poly1305 packets
-were misaligned for OpenSSH, fixed in `crates/nvs-ssh/src/cipher.rs`; `ssh_transport` (12) and
-`ssh_auth` (11) are green after it. The fuzz targets `ssh_packet`, `sftp_message`, `ftp_reply` and
-`ftp_listing` are in `fuzz/`, with checks in `crates/nvs-fuzz-checks/src/`, and found three FTP
-parser bugs, fixed. `cargo test --lib file_transfer` is green (17).
+The check `interop` is green in WSL, where `openssh-server` and `vsftpd` are installed. Stage 9: `file_transfer/pool.rs` pools server connections, and the check `pool` is green (6 tests).
+`nvs config host-key <host>` (`crates/nvs-cli/src/host_key.rs`) prints the fingerprints over
+`nvs_ssh::Transport::scan`; `tests/config_host_key.rs` (2), the new `ssh_transport` scan test and
+`host_key`'s unit test are green, and clippy is clean.
 
-Nightly run 45992349212's failures are fixed on main; its Miri shard timeout by 14 shards (ccebb85ae1).
+Nightly run 45992349212's failures are all fixed on main (215257ff46, 606701259f, 544711a8fb).
+The later run 46049375833's reds touch none of this goal's files (see *Backlog*).
 
 **Tests that may go red at the next full gate**, none run here: `key.rs`'s two unit tests
 (`modulo`, `minus_one`), the registry's roster tests (`HANDLES` at
@@ -725,13 +742,17 @@ and the changed `tls.rs`, and stage 10 pays them.
 
 ### Next
 
-1. Stage 9: `crates/nvs-stdlib/src/file_transfer/pool.rs`, the pool (`nvs_runtime::pool`, key
-   `file_transfer:<name>`, `[mail]`'s defaults), modelled on `crates/nvs-stdlib/src/mail/pool.rs`. An
-   SFTP connection is returnable when `Wire::sent_in` and `ignored` are empty and no transfer holds a
-   handle; an FTP one when no data connection is open and it is not `broken`. `open` in
-   `file_transfer/mod.rs` (`fn open`, which files a `Held` with `hold_open_connection(None, None, ..)`)
-   is where the pool is asked.
-2. Stage 9's CLI subcommand that prints an SFTP host's key fingerprints. `nvs_ssh::Client` runs the
-   key exchange; it needs a way to stop after the host key and report it, with no sign-in.
+1. Stage 10: run `bun nv proofs --owed --goal file-transfer` first for the list, then follow the
+   stage's **Split** (one writing subagent per class, each passing `--nvs target/debug/nvs.exe`).
+   The model is `bun nv proofs --id 'Core\Imap::open'` and `docs/examples/core/Imap/`. Run
+   `NVS_BIN=target/debug/nvs.exe bun nv names --check` once before the proofs, since the members are
+   new.
+2. Stage 11 names the host-key command as `nvs config host-key` in `changes.json` and the guide.
 
 ### Backlog
+
+- CI run 46049375833's `code_move_*` failures belong to refactor-commands' move code
+  (`crates/nvs-cli/src/code*`, E0311 on a `text/../lib/helpers.nvs` require). The full gate will meet
+  them if no other session fixes them first. The same run's Windows `live_edit` start timeout
+  (`crates/nvs-test/src/serve.rs:80`) and the viewer's "a trace with no run says so" browser race
+  (`viewer/test/runs.browser.test.ts`) are not this goal's either.
