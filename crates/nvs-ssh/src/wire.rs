@@ -29,6 +29,11 @@ impl Writer {
         self
     }
 
+    pub(crate) fn uint64(&mut self, value: u64) -> &mut Self {
+        self.0.extend_from_slice(&value.to_be_bytes());
+        self
+    }
+
     pub(crate) fn raw(&mut self, bytes: &[u8]) -> &mut Self {
         self.0.extend_from_slice(bytes);
         self
@@ -100,6 +105,18 @@ impl<'a> Reader<'a> {
         self.take(n)
     }
 
+    pub(crate) fn uint64(&mut self) -> Result<u64, Error> {
+        let b = self.take(8)?;
+        let mut word = [0_u8; 8];
+        word.copy_from_slice(b);
+        Ok(u64::from_be_bytes(word))
+    }
+
+    /// Every byte not yet read.
+    pub(crate) fn rest(&mut self) -> &'a [u8] {
+        std::mem::take(&mut self.bytes)
+    }
+
     pub(crate) fn string(&mut self) -> Result<&'a [u8], Error> {
         let len = self.uint32()? as usize;
         self.take(len)
@@ -131,7 +148,6 @@ impl<'a> Reader<'a> {
         Ok(&bytes[start..])
     }
 
-    #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }

@@ -115,7 +115,17 @@ does the same. `metadata` without `MLST` lists the parent folder and adds `SIZE`
 `move` over an existing file that `RNTO` refuses sends `DELE` and the rename once more. A path that
 starts with `-` is sent as `./-…`, so a server does not read it as a `LIST` option.
 
-**SFTP** runs over the SSH client of `rule:core-classes/ssh-client`, on the runtime's own TCP stream.
+**SFTP** runs over the SSH client of `rule:core-classes/ssh-client`, on the runtime's own TCP stream
+(`crates/nvs-stdlib/src/file_transfer/sftp.rs`). A judged path is joined to `root` and sent whole;
+with no `root` it is relative to the sign-in folder, and the root itself is `.`. `metadata` uses
+`LSTAT`, so a link is reported and never followed. Calls share the connection: a call during a
+download does not end it. A download or upload dropped before its end sends `CLOSE` for its handle,
+and the replies still on their way are read and discarded. A failed connection is opened again by the
+next call, and a transfer begun on the old one throws `IOError`. `move` without
+`posix-rename@openssh.com` sends `RENAME`, and when that fails over a file, `REMOVE` and the rename
+once more. `setModifiedAt` sets the access time to the same instant, since `SETSTAT` sets both. The
+key file and `known_hosts_file` are read again for each new connection. The request's deadline is
+checked before each step of a transfer.
 
 **Bounds**, each a named constant with its reason, none an `nvs.toml` key: an FTP reply line at most
 8 KiB, a multi-line reply at most 1 MiB and a listing line at most 64 KiB; an SSH packet and an SFTP
@@ -123,7 +133,10 @@ message at most 256 KiB, OpenSSH's own maximum; the SSH version line and banner 
 `Core\Imap`'s greeting is; a `walk` at most 64 folders deep.
 
 **Pipelining.** An SFTP read or write keeps up to 64 requests of 32 KiB in flight, as OpenSSH's `sftp`
-does, so a transfer over a 50 ms link is not one round trip per 32 KiB.
+does, so a transfer over a 50 ms link is not one round trip per 32 KiB. A wait counts as a round trip
+when its reply belongs to a request sent after the previous counted wait began; a 16 MiB upload and
+download each wait 9 times against the test server, under the bound of 16 MiB / (64 × 32 KiB) + 2.
+A short read drops the reads after it, and reading goes on from where it stopped.
 
 **The pool.** Signing in to SFTP or FTPS costs several round trips and a key exchange, so a block's
 connections are kept in `nvs_runtime::pool` under `file_transfer:<name>`, with `[mail.<name>]`'s
@@ -137,7 +150,9 @@ What it spends: per transfer in progress, up to 2 MiB of SFTP pipeline buffers, 
 FTP, charged to the request's memory ceiling and freed when the transfer ends. Per connection, two SSH
 packet buffers of 256 KiB and the cipher state, or an FTP line buffer and, on FTPS, two rustls
 connections. Measured on FTPS: about 28 KiB per signed-in connection, and about 100 KiB per download
-holding one 64 KiB chunk, its data connection's TLS session included. Between requests, at most the pool's `idle` connections per block per core. An app that
+holding one 64 KiB chunk, its data connection's TLS session included. Measured on SFTP: about 36 KiB
+per signed-in connection, and at most about 196 KiB per download on loopback, bounded by the
+2 MiB pipeline on a slower link. Between requests, at most the pool's `idle` connections per block per core. An app that
 opens no block pays nothing.
 
 **Declined:**

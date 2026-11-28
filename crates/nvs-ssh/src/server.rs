@@ -9,6 +9,13 @@
 //! `ssh-userauth` service, checks `publickey`, `password` and `keyboard-interactive` against an
 //! [`Account`], confirms one `session` channel and starts its `sftp` subsystem. What the client
 //! sends on the channel comes out as [`ServerEvent`]s, and [`Session::send`] answers.
+//!
+//! [`SftpServer`] is the subsystem's server over a folder: a test hands it the channel's data
+//! and sends what it gives back.
+
+mod sftp;
+
+pub use sftp::SftpServer;
 
 use std::collections::VecDeque;
 

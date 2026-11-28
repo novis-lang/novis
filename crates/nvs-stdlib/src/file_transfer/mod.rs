@@ -11,8 +11,8 @@
 //! `protocol` says what is behind it. Each backend implements [`Transport`], and this module does
 //! everything that is the same for all of them: the grant, the path judge, the atomic write and its
 //! part file, the listing and the walk, the chunks of a download, and the classes a program sees.
-//! [`directory`] is the backend of a `directory` block. The FTP and SFTP backends are one more file
-//! each.
+//! [`directory`] is the backend of a `directory` block, [`ftp`] of an `ftps` or `ftp` block, and
+//! [`sftp`] of an `sftp` block.
 //!
 //! **Every path is judged before it is joined** ([`judge`]), before any backend sees it: split on
 //! `/`, a part that is empty or `..`, or has a NUL, CR or LF, is a `RuntimeError`, and so is a path
@@ -43,6 +43,7 @@ use crate::registry::{
 
 mod directory;
 mod ftp;
+mod sftp;
 
 use directory::Directory;
 
@@ -1204,12 +1205,7 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
         Some(protocol @ (Protocol::Ftps(_) | Protocol::Ftp)) => {
             Box::new(ftp::Ftp::open(ctx, endpoint, &block, protocol, OPEN)?)
         }
-        Some(Protocol::Sftp) => {
-            return Err(io(format!(
-                "{OPEN}: `[file_transfer.{endpoint}]` names an SFTP server, and this build \
-                 reaches FTP, FTPS and `directory` blocks only"
-            )));
-        }
+        Some(Protocol::Sftp) => Box::new(sftp::Sftp::open(ctx, endpoint, &block, OPEN)?),
     };
     let held = Held {
         transport: Some(transport),

@@ -22,6 +22,9 @@
 //! [`Config::rekey_after`], as OpenSSH's defaults are, and whenever the peer asks. A message sent
 //! during a key exchange waits in a queue and goes out under the new keys.
 //!
+//! **SFTP.** [`sftp`] is protocol version 3 over the channel's bytes: the messages, the request
+//! ids, and the message bound [`sftp::MAX_MESSAGE`].
+//!
 //! **Bounds.** A packet longer than [`MAX_PACKET`] is refused when its first four bytes are read,
 //! before a buffer is made for it. The lines before the server's version line are at most
 //! [`MAX_PREAMBLE`] bytes.
@@ -39,6 +42,7 @@ mod kex;
 mod key;
 #[cfg(feature = "test-server")]
 pub mod server;
+pub mod sftp;
 mod transport;
 mod wire;
 
