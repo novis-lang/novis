@@ -768,13 +768,14 @@
   },
   "/guides/why-novis/html-escapes/": {
     "feature": "guides/why-novis/html-escapes.mdx",
-    "hash": "2332e518f9601b70",
+    "hash": "7e9dacc028da48c5",
     "questions": [
       "How does Novis protect my pages against cross-site scripting?",
       "Do I have to remember to escape user text in HTML?",
       "Why is a script tag from a user shown as text?",
       "Is XSS possible in a Novis template?",
-      "Why HTML output is safe by default"
+      "Why HTML output is safe by default",
+      "How do I stop a javascript: link from a user?"
     ]
   },
   "/guides/why-novis/no-null-surprises/": {
@@ -5847,23 +5848,36 @@
   },
   "/reference/core/html/": {
     "feature": "Core\\Html",
-    "hash": "df6f24b757302fb1",
+    "hash": "a40f3a461b29cd23",
     "questions": [
       "How do I prevent cross-site scripting?",
       "Work with HTML safely in my pages",
       "Clean, escape and parse HTML",
-      "Show user input on a web page without XSS"
+      "Show user input on a web page without XSS",
+      "Build the attributes of an HTML tag from data"
+    ]
+  },
+  "/reference/core/html/attributes/": {
+    "feature": "Core\\Html::attributes",
+    "hash": "8b6370db64b1bc9b",
+    "questions": [
+      "Write HTML attributes from an array",
+      "Add a CSS class to a tag only when a condition is true",
+      "Write a boolean attribute like disabled or required",
+      "Block javascript: URLs in an href",
+      "Put a URL from a user into a link safely",
+      "Why does onclick throw an error?"
     ]
   },
   "/reference/core/html/escape/": {
     "feature": "Core\\Html::escape",
-    "hash": "933d0e0de4b9e6d3",
+    "hash": "872fd9e4bc55673b",
     "questions": [
       "How do I escape text for HTML?",
       "Show a user's comment safely on a page",
       "Convert < and > to HTML entities",
-      "Put user input inside an HTML attribute",
-      "Why is my text escaped twice?"
+      "Why is my text escaped twice?",
+      "Is escaping enough for a link URL?"
     ]
   },
   "/reference/core/html/join/": {
@@ -5888,6 +5902,16 @@
       "Can a deferred part of a page read the request path or a cookie?"
     ]
   },
+  "/reference/core/html/mergeattributes/": {
+    "feature": "Core\\Html::mergeAttributes",
+    "hash": "60e97c6ab9b6a3df",
+    "questions": [
+      "Merge two arrays of HTML attributes",
+      "Combine default classes with classes passed to a component",
+      "Override a default attribute in a component",
+      "Remove an attribute such as disabled from a set"
+    ]
+  },
   "/reference/core/html/parse/": {
     "feature": "Core\\Html::parse",
     "hash": "b515a2aa7fae0c2e",
@@ -5901,13 +5925,14 @@
   },
   "/reference/core/html/sanitize/": {
     "feature": "Core\\Html::sanitize",
-    "hash": "8da3d34cd3af8093",
+    "hash": "498598bb6bab582b",
     "questions": [
       "Allow users to post HTML safely",
       "How do I remove script tags from HTML?",
       "Clean untrusted HTML from a rich text editor",
       "Strip dangerous attributes like onclick",
-      "Keep bold and links but remove everything unsafe"
+      "Keep bold and links but remove everything unsafe",
+      "Which link URLs does sanitize keep?"
     ]
   },
   "/reference/core/html/tosource/": {
@@ -9320,14 +9345,14 @@
   },
   "/reference/core/markdown/tohtml/": {
     "feature": "Core\\Markdown::toHtml",
-    "hash": "dd217d70241fd804",
+    "hash": "1923e8bf5ebc9bc3",
     "questions": [
       "Convert a Markdown string to HTML",
       "Is it safe to render Markdown that users wrote?",
       "Add syntax highlighting to Markdown code blocks",
       "Give each Markdown heading an id for anchor links",
       "Rewrite or block link URLs when rendering Markdown",
-      "Remove script tags from Markdown comments by users"
+      "Are tel: links allowed in Markdown?"
     ]
   },
   "/reference/core/markdown/tohtmleach/": {
