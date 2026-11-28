@@ -42,7 +42,7 @@ stages:
     context: [crates/nvs-runtime/src/pool.rs, crates/nvs-stdlib/src/mail/pool.rs, crates/nvs-cli/src/main.rs]
   - id: 10
     title: the feature proofs of every new member
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 11
     title: the help, the reference and the website say how a program transfers files
@@ -99,7 +99,7 @@ checks:
     run: [cargo, test, --lib, file_transfer::pool]
     timeout: 1800
   - id: proofs
-    stage: 10
+    stage: 12
     name: "every feature the goal's work reaches has its feature proofs"
     run: [bun, nv, proofs, --gate, --goal, file-transfer]
     timeout: 600
@@ -300,6 +300,27 @@ recorded in `rule:core-classes/file-transfer`):
 - **It opens one connection per key type** (Ed25519, ECDSA P-256, P-384, RSA), each a
   `nvs_ssh::Transport::scan`: one host-key algorithm offered, the signature checked, the key kept, and
   `DISCONNECT` before any key is derived. A type the server lacks fails negotiation and is left out.
+
+**Stage 10's choices, as built** (the proofs under `docs/examples/core/FileTransfer*`,
+`benches/members/core/FileTransfer*` and `tests/hostile/core/FileTransfer*`):
+
+- **`perf` and `reviewed` are paid in stage 12, not here.** A perf figure hashes every string of
+  `file_transfer/mod.rs`, and stage 11 and the newcomer review rewrite its cards, so a figure
+  recorded in stage 10 would be stale before the gate. The release build and 25 measurements are
+  spent once, after the last edit. The check `proofs` moves to stage 12 with them.
+- **The proofs found five faults, each fixed in 3311c30c07**: a directory block followed links
+  (now a listed link is an entry of kind link, never stat'ed through, and `metadata`/`exists` read
+  the kind from the parent's listing, one listing per call); `setModifiedAt` panicked on a time
+  before 1601 on Windows (now `IOError`); a file made read-only on Windows could not be changed
+  back (`beneath::Open::attributes`, `FILE_WRITE_ATTRIBUTES`); an empty block's `open` message
+  said no block existed; `Entry::path`'s card claimed a tainted value passes to every method.
+- **A path parameter stays a `Qual::Sink`.** A path from `list` or `walk` is `tainted`, so
+  passing it back needs `Core\Taint::assertTrusted`. The writers asked to accept tainted paths,
+  since the runtime judges every path. Declined: the sink is the same as `Core\IO`'s, and the
+  judge stops a path from leaving the root but not a partner's server from naming which file
+  inside it a program deletes. The card now says to check the path first.
+- **Entry's tests are one new case** (`tests/conformance/core/file-transfer-an-entry-gives-its-paths-kind-size-time-and-permissions.nvst`)
+  plus `covers:` markers on the directory case, the interop test and `every_listing_form_is_parsed`.
 
 **Stage 6's choices, as built** (`crates/nvs-ssh/src/`, recorded in `rule:core-classes/ssh-client`):
 
@@ -683,17 +704,17 @@ from stage 3, § *Text an end user reads* in AGENTS.md, and `Core\Imap`'s proofs
 `nvs.toml`, as `docs/examples/core/Imap/` does. The session builds and runs `bun nv proofs --comments`
 over every new `.nvs` once they all end.
 
-- [ ] `Core\FileTransfer::open`: about.md, three examples (open a block, the same code over a
+- [x] `Core\FileTransfer::open`: about.md, three examples (open a block, the same code over a
   directory in a test, a block the grant does not list), a bench, and
   `tests/hostile/core/FileTransfer/open/01-a-request-names-the-block.nvs`.
-- [ ] Each `Core\FileTransfer\Connection` member: about.md, three examples, a bench with its growth by
+- [x] Each `Core\FileTransfer\Connection` member: about.md, three examples, a bench with its growth by
   file size or entry count, and one attack. The attacks include a path from a request that climbs out
   of the root, a file name with CR and LF, a listing that never ends, and a file larger than the
   request's memory read with `readBytes`.
-- [ ] Each `Core\FileTransfer\Entry` member: about.md, three examples, a bench and an attack, as
+- [x] Each `Core\FileTransfer\Entry` member: about.md, three examples, a bench and an attack, as
   `file-scan` writes `Core\IO\Entry`'s.
-- [ ] `bun nv proofs --owed --goal file-transfer` names nothing, and the check `proofs` is green. Each
-  feature it names is paid here, listed above or not.
+- [x] `bun nv proofs --owed --goal file-transfer` names only `perf` and `reviewed`, for the 25 new
+  features and nothing else. Both move to stage 12 (*Standing decisions*, stage 10's choices).
 
 ### 11. the help, the reference and the website say how a program transfers files
 
@@ -713,6 +734,9 @@ over every new `.nvs` once they all end.
 
 - [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
+- [ ] Once the review's fixes are in, `bun nv relink --build`, then `bun nv proofs --record-perf
+  --nvs target/release/nvs.exe --only` the 25 features `bun nv proofs --owed --goal file-transfer`
+  names, and the check `proofs` is green.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
@@ -720,39 +744,46 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 9 are done. Stage 4's FTP and FTPS backend is `crates/nvs-stdlib/src/file_transfer/ftp.rs`,
-stage 7's SFTP backend is `file_transfer/sftp.rs` over `crates/nvs-ssh`, and *Standing decisions*
-records each stage's choices.
+Stages 1 to 10 are done. *Standing decisions* records each stage's choices.
 
-The check `interop` is green in WSL, where `openssh-server` and `vsftpd` are installed. Stage 9: `file_transfer/pool.rs` pools server connections, and the check `pool` is green (6 tests).
-`nvs config host-key <host>` (`crates/nvs-cli/src/host_key.rs`) prints the fingerprints over
-`nvs_ssh::Transport::scan`; `tests/config_host_key.rs` (2), the new `ssh_transport` scan test and
-`host_key`'s unit test are green, and clippy is clean.
+Stage 10 wrote the proofs of all 25 new features (`open`, 15 `Connection` methods, 9 `Entry`
+methods): about.md, three examples each over a `directory` block, a bench (growth benches for
+`list`, `walk`, `readBytes`, `readStream`, `write`, `append`), an attack each, and the Entry
+methods' tests. `bun nv proofs --run --only` the 25: 74 examples ok (1 skipped, `requires: unix`),
+26 attacks ok. `bun nv proofs --comments` is green over all 157 files, and `names --check` is green.
+`proofs --owed` now names only `perf` and `reviewed` for those 25, both moved to stage 12.
 
-Nightly run 45992349212's failures are all fixed on main (215257ff46, 606701259f, 544711a8fb).
-The later run 46049375833's reds touch none of this goal's files (see *Backlog*).
+The proofs found five faults, fixed in 3311c30c07 (see stage 10's choices). Clippy is clean and
+the debug build is current.
 
 **Tests that may go red at the next full gate**, none run here: `key.rs`'s two unit tests
 (`modulo`, `minus_one`), the registry's roster tests (`HANDLES` at
 `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the `instance.rs`
-roster tests, and the `nvs-host` TLS tests, if a test lists `NvsTls`'s public methods. The fuzz
-workspace (`fuzz/`, nightly) was not built here; its four targets copy `reply_head.rs`'s shape, and
-CI's fuzz clippy builds them. `bun nv proofs --owed --goal file-transfer` will name every new member
-and the changed `tls.rs`, and stage 10 pays them.
+roster tests, the `nvs-runtime` `beneath` tests (a new `Open::attributes` field), and
+`file_transfer::ftp`/`sftp` tests if one checks a directory block's link handling. The
+`permissions/01` example's `.out` was written by hand for Unix and is first run by Linux CI. The
+fuzz workspace (`fuzz/`) was not built here.
 
 ### Next
 
-1. Stage 10: run `bun nv proofs --owed --goal file-transfer` first for the list, then follow the
-   stage's **Split** (one writing subagent per class, each passing `--nvs target/debug/nvs.exe`).
-   The model is `bun nv proofs --id 'Core\Imap::open'` and `docs/examples/core/Imap/`. Run
-   `NVS_BIN=target/debug/nvs.exe bun nv names --check` once before the proofs, since the members are
-   new.
-2. Stage 11 names the host-key command as `nvs config host-key` in `changes.json` and the guide.
+1. Stage 11: the guide page `transferring-files.mdx`, the configuration reference, `changes.json`
+   (the host-key command is `nvs config host-key`), and the pages that said Novis has no FTP or
+   SFTP. Run `bun nv site --check questions` beside `stale` after any help or about.md edit.
+2. Stage 12: the newcomer review over every card, about.md and page the goal wrote (prose.md
+   § *A newcomer reads it*), then `bun nv relink --build` and `bun nv proofs --record-perf --nvs
+   target/release/nvs.exe --only <the 25 features>`, then the close.
 
 ### Backlog
 
+- A directory block's `IOError` messages name the absolute local path and the OS's own wording, and
+  some add the hint "a relative path written in the source starts at the folder of the file", which
+  is wrong for a path below a block's root (`nvs_runtime::capability::io_failure`). A directory
+  block serves tests only; a fix belongs to whoever next changes `io_failure`.
+- `directory.rs`'s `FileDownload::next` zeroes a fresh 64 KiB `Vec` per chunk, and one more for the
+  read that finds the end. Reading into a buffer sized from the remaining length would do less work.
+- On Windows a read-only file cannot be removed with `remove` (`DeleteFileW` refuses it); a program
+  calls `setPermissions($p, 0o644)` first, which now works.
 - CI run 46049375833's `code_move_*` failures belong to refactor-commands' move code
-  (`crates/nvs-cli/src/code*`, E0311 on a `text/../lib/helpers.nvs` require). The full gate will meet
-  them if no other session fixes them first. The same run's Windows `live_edit` start timeout
-  (`crates/nvs-test/src/serve.rs:80`) and the viewer's "a trace with no run says so" browser race
+  (`crates/nvs-cli/src/code*`). Its Windows `live_edit` start timeout
+  (`crates/nvs-test/src/serve.rs:80`) and the viewer's browser race
   (`viewer/test/runs.browser.test.ts`) are not this goal's either.

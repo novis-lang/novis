@@ -56,6 +56,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   target/debug/nvs.exe`.** Without it, each call builds `--profile proof` first. In `mail-receive`
   stage 5, two of four proof agents waited on the build lock and were killed as a HANG. Name the
   flag in each brief. See `tools/nv/cmd/proofs.ts`.
+- **While proof writers run on `target/debug/nvs.exe`, check a fix with `cargo clippy
+  --all-targets`, and build only once they all end.** Clippy links no binary, and a `cargo build`
+  replaces the `nvs.exe` they run, or fails on Windows while it runs. In `file-transfer` stage 10,
+  the writers found five runtime faults mid-run. The session fixed them under clippy, built after
+  the last writer ended, and re-ran every proof once. See `tools/nv/cmd/proofs.ts`.
 - **`site --check apps` fails `apps/registry`'s backup tests locally once its `registry.sqlite`
   is large.** Its tests write accounts into the app's own database, which git ignores, so it grows
   with every local run. In `long-run-records` stage 3, at 113 MB, `aCopyOpensOnlyWithItsKey` and
