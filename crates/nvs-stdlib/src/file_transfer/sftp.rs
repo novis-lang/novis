@@ -110,20 +110,19 @@ impl Server {
                 ..HostKeys::default()
             });
         };
-        let text = std::fs::read_to_string(path).map_err(|why| {
-            io(format!(
-                "{member} could not read `[file_transfer.{}] known_hosts_file`: {why}",
-                self.name
-            ))
+        use nvs_config::file_transfer::{KnownHostsError, known_hosts_in_file};
+        let found = known_hosts_in_file(path, &self.host, self.address.port()).map_err(|why| {
+            io(match why {
+                KnownHostsError::Unreadable(why) => format!(
+                    "{member} could not read `[file_transfer.{}] known_hosts_file`: {why}",
+                    self.name
+                ),
+                KnownHostsError::Invalid(why) => format!(
+                    "{member}: `[file_transfer.{}] known_hosts_file`: {why}",
+                    self.name
+                ),
+            })
         })?;
-        let found =
-            nvs_config::file_transfer::known_hosts_for(&text, &self.host, self.address.port())
-                .map_err(|why| {
-                    io(format!(
-                        "{member}: `[file_transfer.{}] known_hosts_file`: {why}",
-                        self.name
-                    ))
-                })?;
         Ok(HostKeys {
             fingerprints: Vec::new(),
             keys: found.keys.into_iter().map(|key| key.blob).collect(),
@@ -136,7 +135,7 @@ impl Server {
         let key = match &self.key_file {
             None => None,
             Some(path) => {
-                let text = std::fs::read(path).map_err(|why| {
+                let text = nvs_config::file_transfer::key_file_bytes(path).map_err(|why| {
                     io(format!(
                         "{member} could not read `[file_transfer.{}] key_file`: {why}",
                         self.name

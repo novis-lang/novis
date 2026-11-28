@@ -191,6 +191,48 @@ pub struct KnownHosts {
     pub revoked: Vec<KnownHostKey>,
 }
 
+/// The bytes of the private key file at `path`, read from disk now.
+///
+/// The operator names this file in `[file_transfer.<name>] key_file`, and no program can change
+/// the path, so the read asks no capability, as for [`known_hosts_in_file`]. `Core\FileTransfer`
+/// calls it for each new SFTP connection, so a replaced key is used without a restart.
+///
+/// # Errors
+///
+/// The operating system's error when the file cannot be read.
+pub fn key_file_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(path)
+}
+
+/// The keys the `known_hosts` file at `path` names for `host` on `port`, read from disk now.
+///
+/// The operator names this file in `[file_transfer.<name>] known_hosts_file`, and no program can
+/// change the path, so the read asks no capability. It lives here beside the other files the
+/// configuration names, and `Core\FileTransfer` calls it for each new SFTP connection, so a key
+/// removed from the file stops being accepted without a restart.
+///
+/// # Errors
+///
+/// The file cannot be read, with the operating system's reason, or [`known_hosts_for`]'s error.
+pub fn known_hosts_in_file(
+    path: &Path,
+    host: &str,
+    port: u16,
+) -> Result<KnownHosts, KnownHostsError> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|why| KnownHostsError::Unreadable(why.to_string()))?;
+    known_hosts_for(&text, host, port).map_err(KnownHostsError::Invalid)
+}
+
+/// Why [`known_hosts_in_file`] gave no keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnownHostsError {
+    /// The file could not be read; the operating system's reason.
+    Unreadable(String),
+    /// The file was read, and [`known_hosts_for`] found no usable key or a broken line.
+    Invalid(String),
+}
+
 /// The keys `text`, an OpenSSH `known_hosts` file, names for `host` on `port`.
 ///
 /// A line matches when one of its comma-separated patterns does and no `!` pattern does, case

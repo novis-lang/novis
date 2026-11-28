@@ -2873,6 +2873,10 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
         "iterates names `Core\\IO::walk` already listed",
     ),
     (
+        r"Core\IO\Entry",
+        "reads one name `Core\\IO::walk` already listed",
+    ),
+    (
         r"Core\Process\Result",
         "reads the result of a finished `Core\\Process::run`",
     ),
@@ -2963,6 +2967,27 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     (
         r"Core\Imap\Folder",
         "works on the mailbox `Core\\Imap::open` opened",
+    ),
+    (
+        r"Core\FileTransfer\Connection",
+        "works on the server or folder `Core\\FileTransfer::open` opened, and a directory \
+         block's doors ask `fs.read` or `fs.write` again on each call",
+    ),
+    (
+        r"Core\FileTransfer\Entry",
+        "reads one entry a `Core\\FileTransfer\\Connection` listing already read",
+    ),
+    (
+        r"Core\FileTransfer\Listing",
+        "works on the connection `Core\\FileTransfer::open` opened",
+    ),
+    (
+        r"Core\FileTransfer\Walk",
+        "works on the connection `Core\\FileTransfer::open` opened",
+    ),
+    (
+        r"Core\FileTransfer\Chunks",
+        "works on the connection `Core\\FileTransfer::open` opened",
     ),
     (
         r"Core\Test\SentRequest",

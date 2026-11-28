@@ -349,7 +349,7 @@ fn read_message(
 ) -> Result<Vec<u8>, Fault> {
     let path = dir.join(format!("{uid}.eml"));
     let Some(found) =
-        capability::metadata_if_present(ctx, &path, member)?.filter(std::fs::Metadata::is_file)
+        capability::metadata_if_present(ctx, &path, member)?.filter(|found| found.is_file())
     else {
         return Err(io(format!(
             "{member}: the folder has no message with the UID {uid}"

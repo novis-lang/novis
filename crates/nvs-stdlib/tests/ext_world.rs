@@ -82,6 +82,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("Core\\IO\\StdinStream", READER),
     ("Core\\IO\\File", HANDLE),
     ("Core\\IO\\Metadata", REPORT),
+    ("Core\\IO\\Entry", REPORT),
     ("Core\\Process\\Result", REPORT),
     ("Core\\Process\\Handle", HANDLE),
     (
@@ -261,6 +262,11 @@ const REFUSED: &[(&str, &str)] = &[
     ("Core\\Mail\\ReportRecipient", REPORT_PARSED),
     ("Core\\Imap\\Mailbox", HANDLE),
     ("Core\\Imap\\Folder", HANDLE),
+    ("Core\\FileTransfer\\Connection", HANDLE),
+    ("Core\\FileTransfer\\Entry", REPORT),
+    ("Core\\FileTransfer\\Listing", READER),
+    ("Core\\FileTransfer\\Walk", READER),
+    ("Core\\FileTransfer\\Chunks", READER),
 ];
 
 /// Every interface the `extension` world imports once resolved: its own

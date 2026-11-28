@@ -26,7 +26,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// The program every case runs. `list` gives the server's order, so the test sorts its lines.
 const PROGRAM: &str = r#"<?nvs
@@ -150,7 +149,7 @@ fn served(dir: &Path) -> PathBuf {
 fn run(dir: &Path, settings: &str) -> (String, bool) {
     fs::write(dir.join("nvs.toml"), settings).expect("the settings file is written");
     fs::write(dir.join("main.nvs"), PROGRAM).expect("the program is written");
-    let output = Command::new(env!("CARGO_BIN_EXE_nvs"))
+    let output = nvs_repo::spawn(env!("CARGO_BIN_EXE_nvs"), &[])
         .arg("--data")
         .arg(dir.join(".nvsdata"))
         .arg("run")
@@ -219,7 +218,7 @@ fn read_logs(dir: &Path, suffix: &str) -> String {
 
 /// Runs `keygen` with `args`, and fails the case when it fails.
 fn keygen(tools: &Tools, args: &[&str]) -> String {
-    let output = Command::new(&tools.keygen)
+    let output = nvs_repo::spawn(&tools.keygen, &[])
         .args(args)
         .output()
         .expect("`ssh-keygen` runs");
@@ -257,7 +256,10 @@ fn toml(path: &Path) -> String {
 
 /// The user who runs the test, whom an unprivileged `sshd` signs in.
 fn user() -> String {
-    let output = Command::new("id").arg("-un").output().expect("`id` runs");
+    let output = nvs_repo::spawn("id", &[])
+        .arg("-un")
+        .output()
+        .expect("`id` runs");
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
@@ -478,7 +480,7 @@ fn every_member_works_against_openssh_with_a_pinned_host_key() {
     let sshd = tools.sshd.clone();
     let server = inetd::Inetd::start(
         move || {
-            let mut command = Command::new(&sshd);
+            let mut command = nvs_repo::spawn(&sshd, &[]);
             command.arg("-i").arg("-e").arg("-f").arg(&config);
             command
         },
@@ -520,7 +522,7 @@ fn every_member_works_against_openssh_with_known_hosts_and_an_encrypted_key() {
     let sshd = tools.sshd.clone();
     let server = inetd::Inetd::start(
         move || {
-            let mut command = Command::new(&sshd);
+            let mut command = nvs_repo::spawn(&sshd, &[]);
             command.arg("-i").arg("-e").arg("-f").arg(&config);
             command
         },
@@ -556,7 +558,7 @@ fn against_vsftpd(tools: &Tools, case: &str, protocol: &str, tls: Option<bool>) 
     let vsftpd = tools.vsftpd.clone();
     let server = inetd::Inetd::start(
         move || {
-            let mut command = Command::new(&vsftpd);
+            let mut command = nvs_repo::spawn(&vsftpd, &[]);
             command.arg(&config);
             command
         },

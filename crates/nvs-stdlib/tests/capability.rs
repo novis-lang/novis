@@ -451,8 +451,7 @@ fn nvs_stdlib_reaches_the_os_only_through_the_gate() {
             lines[at].trim_start() == "#[cfg(test)]"
                 && lines.get(at + 1).is_some_and(|next| {
                     let next = next.trim_start();
-                    let next = next.strip_prefix("pub(crate) ").unwrap_or(next);
-                    let next = next.strip_prefix("pub ").unwrap_or(next);
+                    let next = without_visibility(next);
                     next.starts_with("mod ") && !next.trim_end().ends_with(';')
                 })
         };
@@ -505,6 +504,7 @@ const DOORS: &[(&str, &[Cap])] = &[
     ("read_dir", &[Cap::FsRead]),
     ("remove_file", &[Cap::FsWrite]),
     ("remove_dir", &[Cap::FsWrite]),
+    ("set_attributes", &[Cap::FsWrite]),
     ("temp_dir", &[Cap::FsWrite]),
     ("exec", &[Cap::ProcessExec]),
     ("exec_with", &[Cap::ProcessExec]),
@@ -551,8 +551,7 @@ fn shipped_lines(text: &str) -> Vec<(usize, &str)> {
             lines[at].trim_start() == "#[cfg(test)]"
                 && lines.get(at + 1).is_some_and(|next| {
                     let next = next.trim_start();
-                    let next = next.strip_prefix("pub(crate) ").unwrap_or(next);
-                    let next = next.strip_prefix("pub ").unwrap_or(next);
+                    let next = without_visibility(next);
                     next.starts_with("mod ") && !next.trim_end().ends_with(';')
                 })
         })
@@ -1219,6 +1218,15 @@ fn sources(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// `line` without the visibility in front of it: `pub`, or `pub(` with whatever scope it names, so a
+/// `pub(super) mod tests;` is read as a test module just as a `pub(crate)` one is.
+fn without_visibility(line: &str) -> &str {
+    if let Some(scoped) = line.strip_prefix("pub(") {
+        return scoped.split_once(") ").map_or(line, |(_, rest)| rest);
+    }
+    line.strip_prefix("pub ").unwrap_or(line)
+}
+
 /// The files among `files` that hold a test module declared as `#[cfg(test)]` and then
 /// `mod name;`, which only a test build compiles. `a.rs` declares `a/name.rs`, and `lib.rs` or
 /// `mod.rs` declares `name.rs` beside it, or `name/mod.rs` in either case. A file such a module
@@ -1233,8 +1241,7 @@ fn test_module_files(files: &[PathBuf]) -> Vec<PathBuf> {
                 continue;
             }
             let next = pair[1].trim();
-            let next = next.strip_prefix("pub(crate) ").unwrap_or(next);
-            let next = next.strip_prefix("pub ").unwrap_or(next);
+            let next = without_visibility(next);
             let Some(name) = next.strip_prefix("mod ").and_then(|n| n.strip_suffix(';')) else {
                 continue;
             };

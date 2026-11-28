@@ -223,6 +223,7 @@ const KEYS_FROM: &[(&str, &str, KeysFrom)] = {
         (r"Core\Arr", "difference", Subject),
         (r"Core\Arr", "intersection", Subject),
         (r"Core\Arr", "unique", Subject),
+        (r"Core\Html", "mergeAttributes", Subject),
         (r"Core\Attributes", "all", Positions),
         (r"Core\Regex", "matchAll", Positions),
         (r"Core\Regex", "split", Positions),

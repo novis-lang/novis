@@ -73,6 +73,7 @@ const RESERVED: &[&str] = &[
     r"Core\IO\Walk",
     r"Core\IO\File",
     r"Core\IO\Metadata",
+    r"Core\IO\Entry",
     r"Core\Process\Result",
     r"Core\Process\Handle",
     r"Core\ObjectMap",
@@ -174,6 +175,11 @@ const RESERVED: &[&str] = &[
     r"Core\Mail\ReportRecipient",
     r"Core\Imap\Mailbox",
     r"Core\Imap\Folder",
+    r"Core\FileTransfer\Connection",
+    r"Core\FileTransfer\Entry",
+    r"Core\FileTransfer\Listing",
+    r"Core\FileTransfer\Walk",
+    r"Core\FileTransfer\Chunks",
 ];
 
 /// The decision recorded for the `Core` class `name`, or `None` for a name

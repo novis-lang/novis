@@ -724,7 +724,7 @@ fn link_folder(target: &Path, link: &Path) {
     std::os::unix::fs::symlink(target, link).expect("a symbolic link");
     #[cfg(windows)]
     {
-        let made = std::process::Command::new("cmd")
+        let made = nvs_repo::spawn("cmd", &[])
             .arg("/C")
             .arg("mklink")
             .arg("/J")

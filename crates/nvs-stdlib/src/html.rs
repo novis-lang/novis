@@ -235,7 +235,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             params: &[CoreTy::Variadic(&CoreTy::Array(&attributes::MERGED_VALUE))],
             defaults: &[],
             return_ty: CoreTy::Array(&attributes::MERGED_VALUE),
-            text: TextOrigin::Derived,
+            text: TextOrigin::Unmarked,
             symbol: "nvs_core_html_merge_attributes",
             doc: Some(&MERGE_ATTRIBUTES_DOC),
         },

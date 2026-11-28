@@ -2367,6 +2367,19 @@ mod tests {
                     "folders",
                     "array<tainted string>".to_owned(),
                 ),
+                // A file server sends a file's bytes and the names in its listings.
+                (
+                    r"Core\FileTransfer\Connection",
+                    "readBytes",
+                    "tainted bytes".to_owned(),
+                ),
+                (r"Core\FileTransfer\Entry", "name", "tainted string".to_owned()),
+                (r"Core\FileTransfer\Entry", "path", "tainted string".to_owned()),
+                (
+                    r"Core\FileTransfer\Entry",
+                    "relativePath",
+                    "tainted string".to_owned(),
+                ),
                 // A parsed node's text is tainted, and the answer cannot follow
                 // one arm of its union parameter (`rule:core-classes/markdown-from-html`).
                 (r"Core\Markdown", "fromHtml", "tainted string".to_owned()),
@@ -2516,7 +2529,8 @@ mod tests {
              whole, the start of that part or of the request body read without consuming it, the two readers of the captures the matched route filled, the captures \
              of the mount serving the request, the two payloads a connection's peer \
              sent, what a socket the program opened itself read back, what one \
-             datagram carried, the names and octets read out of an archive, a stored \
+             datagram carried, the names and octets read out of an archive, the bytes of \
+             a file a file server sent and the three names its listing gave, a stored \
              value read back, the two draws of a seeded generator, and \
              the strings a node of a parsed document answers with, its \
              namespace among them. \
