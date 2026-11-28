@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-stdlib/src/mail/smtp.rs, crates/nvs-host/src/net.rs, crates/nvs-host/src/tls.rs, crates/nvs-stdlib/src/imap/session/tests.rs]
   - id: 5
     title: "nvs-ssh speaks the SSH transport: key exchange, ciphers, host keys and rekeying"
-    status: open
+    status: done
     context: [Cargo.toml, deny.toml, crates/nvs-host/src/net.rs]
   - id: 6
     title: nvs-ssh signs in with a password, keyboard-interactive or a key, and opens the SFTP subsystem
@@ -226,6 +226,26 @@ renames every use in this file.
   the rename once more.
 - **A path that starts with `-` is sent as `./-…`**, so vsftpd does not read it as a `LIST` option.
   A name byte that is not UTF-8 is read as U+FFFD.
+
+**Stage 5's choices, as built** (`crates/nvs-ssh/src/`, recorded in `rule:core-classes/ssh-client`):
+
+- **The client reads the server's `KEXINIT` before it sends its own**, so it can leave ChaCha20 out
+  when the server has no strict key exchange. Negotiation takes the client's first common name, so
+  a list already sent could not be changed. It costs no round trip.
+- **The MAC lists name `hmac-sha2-256-etm@openssh.com` and `hmac-sha2-256`, never used**, because
+  some servers refuse a `KEXINIT` with no MAC name they know.
+- **`ssh-key` is 0.6** (`std`, `ecdsa`, `encryption`), the last release that is not a release
+  candidate. `cargo deny check` is green, with duplicate warnings only: it brings the `digest 0.10`
+  generation of `sha2`, `aes`, `chacha20` and siblings. Move to 0.7 once it is released.
+- **The transport is split by concern**: `wire.rs` (RFC 4251 types), `cipher.rs` (packet protocol
+  and the three AEADs), `kex.rs` (negotiation, ECDH, exchange hash, key derivation), `hostkey.rs`
+  (signature checks, fingerprints, `HostKeys`) and `transport.rs` (the state machine).
+- **`HostKeys` is three lists** (`fingerprints`, `keys`, `revoked`), so `nvs-ssh` takes no
+  `nvs-config` type. Stage 7 fills it from `host_key` or from `known_hosts_for`'s blobs.
+- **The test server's RSA host key is a fixed PKCS#8 file**, `crates/nvs-ssh/tests/keys/rsa-host.p8.der`,
+  because `ring` cannot generate RSA keys. Its Ed25519 and ECDSA keys are generated per test.
+- **`Config::rekey_after_bytes` and `rekey_after` are public fields**, so a test sets a small
+  threshold. Neither is an `nvs.toml` key.
 
 **The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
 open, as `[capabilities.imap] connect` does (`crates/nvs-config/src/capability.rs:201`). The host is
@@ -501,15 +521,15 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session. It can run beside stage 4.
 
-- [ ] `crates/nvs-ssh/Cargo.toml:1` and `Cargo.toml`: the crate, its `ring` and `ssh-key` dependencies
+- [x] `crates/nvs-ssh/Cargo.toml:1` and `Cargo.toml`: the crate, its `ring` and `ssh-key` dependencies
   with the comment explaining the choice and the declined crates, and the `test-server` feature.
   `cargo deny check` (or the `bun nv` gate that runs it) is green with them.
-- [ ] `crates/nvs-ssh/src/transport.rs:1`: the version exchange, the binary packet protocol with the
+- [x] `crates/nvs-ssh/src/transport.rs:1`: the version exchange, the binary packet protocol with the
   packet bound, algorithm negotiation in the offered order, the four key exchanges, strict key
   exchange and the cipher choice it forces, the three ciphers, host-key signature checks for the five
   types, the fingerprint match against the pins or the `known_hosts` lines, and rekeying.
-- [ ] `crates/nvs-ssh/src/server.rs:1` behind `test-server`: the server side of the same.
-- [ ] `crates/nvs-ssh/tests/ssh_transport.rs:1`: every key exchange with every cipher, an unpinned
+- [x] `crates/nvs-ssh/src/server.rs:1` behind `test-server`: the server side of the same.
+- [x] `crates/nvs-ssh/tests/ssh_transport.rs:1`: every key exchange with every cipher, an unpinned
   host key refused before sign-in, a server without strict key exchange never given ChaCha20, a
   rekey after a test-only byte threshold, a packet past the bound refused. The check `ssh-transport`
   runs it.
@@ -619,18 +639,21 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 4 are done. `docs/rules/core-classes/file-transfer` now has stage 4's choices in its
-**FTP** paragraph and the measured FTPS figures in *What it spends*. Its pool paragraph says the
-reset sends `TYPE I` again, as stage 4 decided. `Core\FileTransfer::open`
-reaches `ftps` (explicit and implicit) and `ftp` blocks through `ftp::Ftp`
-(`crates/nvs-stdlib/src/file_transfer/ftp.rs`, the listing parsers in `ftp/list.rs`).
-`crates/nvs-host/src/tls.rs` has `Resuming`, `NvsTls::over_resuming`, `resumed` and
-`close_notify`. The check `ftps` (`cargo test --lib file_transfer::ftp`) is green, 10 tests
-against the in-process server in `ftp/tests.rs`. *Standing decisions* § *Stage 4's choices*
-records what was decided.
+Stages 1 to 5 are done. Stage 4's FTP and FTPS backend is in
+`crates/nvs-stdlib/src/file_transfer/ftp.rs`, and its check `ftps` is green.
+
+Stage 5 added the crate `crates/nvs-ssh`, sans-I/O. `Transport::client(Config, HostKeys)` and,
+behind `test-server`, `Transport::server(ServerConfig)` (`src/server.rs`) take bytes with `feed`,
+give bytes with `take_output`, and report `Event::Ready` and `Event::Message(payload)`. `send`
+queues a message during a key exchange. `session_id()` is the exchange hash a sign-in signs.
+Messages 5, 6 and 7 (service request, accept, `EXT_INFO`) and everything from 50 up go to the
+layer above as `Event::Message`. The check `ssh-transport` (`cargo test --test ssh_transport`) is
+green with 11 tests. `cargo deny check` is green. `rule:core-classes/ssh-client` and *Standing
+decisions* § *Stage 5's choices* record what was decided. The workspace `Cargo.toml` has the
+`nvs-ssh` and `ssh-key` rows. `tools/nv/cmd/gen-attribution.ts`'s `ring` record names `nvs-ssh`.
 
 The nightly sweep's five failures (run 45992349212, at 8520fecd83) were fixed on main after that
-run, as the earlier handoffs said. This session did not touch them.
+run, as the earlier handoffs said. `git log 8520fecd83..HEAD` shows the fixes.
 
 **Tests that may go red at the next full gate**, none run here: the registry's roster tests
 (`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the
@@ -640,9 +663,21 @@ methods. `bun nv proofs --owed --goal file-transfer` will name every new member 
 
 ### Next
 
-1. Stage 5 (`crates/nvs-ssh`, a new crate) as its items say, starting at
-   `crates/nvs-ssh/Cargo.toml:1` and the workspace `Cargo.toml` members list. Confirm `ssh-key`
-   and its `encryption` feature pass `deny.toml` first; if not, parse the key formats by hand.
-2. Stage 6 (`crates/nvs-ssh/src/auth.rs`, `channel.rs`) once stage 5's transport lands.
+1. Stage 6 (`crates/nvs-ssh/src/auth.rs`, `channel.rs`, `tests/ssh_auth.rs`), over
+   `Transport::send` and `Event::Message` (`crates/nvs-ssh/src/transport.rs`). Three traps to
+   handle first:
+   - **RSA client keys need `server-sig-algs`.** Add `ext-info-c` to the client's first `kex`
+     list in `Transport::offer` (`transport.rs`), and read the server's `EXT_INFO` (message 7)
+     in `auth.rs`, so `rsa-sha2-512` or `rsa-sha2-256` is chosen and never `ssh-rsa`.
+   - **`ring` signs RSA only from PKCS#8 or from `rsa::KeyPairComponents`**, which needs `dP` and
+     `dQ`. An OpenSSH RSA key file has `n`, `e`, `d`, `iqmp`, `p` and `q`, so `d mod (p-1)` and
+     `d mod (q-1)` must be computed once when the key loads. `ssh-key`'s `rsa` feature is off
+     (RUSTSEC-2023-0071), so write that reduction in `auth.rs`, or re-encode the key as PKCS#1
+     with the two values.
+   - **The test server's sign-in side goes in `src/server.rs`**, behind `test-server`, and reads
+     messages through the same `Event::Message`.
+2. Stage 7 (`crates/nvs-ssh/src/sftp.rs`, `crates/nvs-stdlib/src/file_transfer/sftp.rs`) once
+   stage 6 lands. It fills `nvs_ssh::HostKeys` from the block's `host_key` or from
+   `nvs_config::file_transfer::known_hosts_for`'s blobs.
 
 ### Backlog
