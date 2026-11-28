@@ -441,9 +441,9 @@ changed `.nvs`, then runs each example once.
 
 ### 9. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
-- [ ] Once nothing more edits `receive.rs`, `bun nv relink --build`, then `bun nv proofs
+- [x] Once nothing more edits `receive.rs`, `bun nv relink --build`, then `bun nv proofs
   --record-perf --nvs target/release/nvs.exe --only` each feature `bun nv proofs --gate --limit 0`
   names as `perf: stale`, and `bun nv proofs --owed --goal outlook-messages` names nothing.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
@@ -453,34 +453,38 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 to 8 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested`, `tnef`,
-`smime-uuencode` and `uuencode-case` are green. Stage 8 rewrote the help cards `PARSE_DOC`,
-`TEXT_DOC`, `HTML_DOC`, `ATTACHMENTS_DOC` and `RAW_DOC` (`receive.rs:311` to `:446`), rendered
-`core.json` and `llms-full.txt` again, added the section *Outlook files and other forms* to
-`website/src/content/docs/guides/how-to-use/receiving-mail.mdx`, a sentence or two to the
-`about.md` of `text`, `html`, `attachments` and `raw`, and the first entry of `changes.json`.
-The Explore listing found `receiving-mail.mdx` as the one handwritten page about received mail;
-`sending-mail.mdx` and the guide index only link to it. Every stale text of the mail features is
-stamped, and `site --check stale` and `changes` are green. Stage 7 added examples 04 to 06 under
-`docs/examples/core/Mail-Message/parse/` and the attack `02-a-broken-outlook-file.nvs`.
-`proofs --owed` names only `perf` and the `reviewed` stamps, which stage 9 pays.
-`rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse`
-(`receive.rs:555`) routes a compound file to `outlook::parsed`, and `receive::bodied`
-(`receive.rs:587`) opens TNEF, pkcs7 and uuencode under `MAX_DEPTH` and `MAX_PARTS`. Every
-failure of nightly run `46138941811` was already fixed on `main` (the miri shards `ccebb85ae1`,
-the Imap search `a8ba601cd5`, `code move` `33731b2482`, the boot bound `0b84ef6303`, the viewer
-test `bc0ef4dc86`).
+Stages 1 to 8 are done, and so are stage 9's newcomer review (`2ae960c9c2`) and perf figures
+(`5af19e0a4b`). `proofs --owed --goal outlook-messages` names nothing, and `site --check stale
+changes review` is green. `rule:core-classes/mail-outlook` is `shipped`. The nightly's failures
+were already fixed on `main`.
+
+Three `looper verify` runs found these reds, and each is fixed:
+- The rules render (`3eeda2c32e`), and `no-hand-build` on `viewer.ts` (`ef91bdfbd7`).
+- The registries of the earlier goals' six new classes, and the SFTP file reads moved into
+  `nvs-config` (`d728f23d05`).
+- Eight conformance cases (`caa592fe20`), and the `.nvs` corpus layout (`8ae70e91f8`).
+- The `core` start bound, measured again at 6,853 and set to 7,600 (`eec653ca0e`). This is a
+  design call, because new `Core` classes add to the pre-pass on every start.
+
+Each fixed test passes by name, and clippy is clean. `live_edit::a_file_that_changes_during_a_compile_discards_that_compile`
+and `serve_reload::a_busy_keep_alive_connection_serves_the_newest_version_after_many_reloads`
+failed under the full run and passed alone. Their bounds are untouched.
 
 ### Next
 
-Stage 9 from its first item: `bun nv site --review` lists the texts this goal changed (the five
-help cards, the four `about.md` files, `parse`'s `about.md` and examples, and
-`receiving-mail.mdx`), then the newcomer review in batches to `reader` subagents, fixes, and
-`--review --stamp`. Before closing, set `rule:core-classes/mail-outlook`'s record `status` to
-`shipped` and drop its `goal`. Then the perf figures last (its second item), and the check the
-pack names for this stage. No existing test is expected to go red.
+Stage 9's third item, run once more: `looper verify` in the background. Expect it to reach past
+the test step. If `live_edit` or `serve_reload` fails again under load, read their wait. Each
+derives its bound from the boot time (`live_edit.rs:39`, `serve_reload.rs:198`). Fix the cause,
+never the bound. When verify is green, run `bun nv verify --doc`, `bun nv ci --check` (it also
+runs `names --check`) and `bun nv close --goal outlook-messages`. Fix each red, then write `DONE`.
+The new link case `io-entry-a-link-is-one-entry-that-is-neither-a-file-nor-a-folder.nvst` ran on
+Windows only. It shells out to `ln -s` elsewhere, so `bun nv linux-test` is worth one run if CI
+names it.
 
 ### Backlog
+
+- The `core` start phase reads every `Core` class's signatures on each start, so each new class
+  adds about 100 allocations to it. A pre-pass that reads a class on its first use would end that.
 
 - A `.msg` and a `winmail.dat` written by real Outlook (Unicode, ANSI, signed, with an embedded
   message) as extra fixtures, when the user supplies them under neutral names.

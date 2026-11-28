@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A goal that adds a `Core` class runs the workspace registry tests before `close`, because
+  `close` does not.** `added_slot`, `capability`, `ext_world`, `taint_signatures`,
+  `conformance_coverage`, `core_lib`'s tainted roster and `start_cost` hold every class. Only the
+  chain's full gate runs them. In `outlook-messages` stage 9, three earlier goals' classes broke
+  15 of them at once, and the OS scan reported its hits one per run. Run `cargo test --test
+  capability --test ext_world --test taint_signatures --test conformance_coverage --test
+  start_cost` once the class is registered. See `tools/nv/cmd/close.ts`.
 - **A `changed` entry in `changes.json` needs a test with a `covers:` marker that changed.**
   `site --check changes` reads a feature's behaviour from its tests alone, and a test with no
   marker counts for no feature. In `html-attributes` stage 6, the `tel:` tests of `sanitize` and
