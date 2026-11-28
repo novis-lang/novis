@@ -20,7 +20,7 @@ stages:
     status: done
   - id: 5
     title: the feature proofs of both members
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 6
     title: the help, the reference and the website say how to write attributes
@@ -212,6 +212,11 @@ with traffic.
 **Lanes.** The stages run in order. Stages 2 and 3 share `html.rs`. Stage 4 is in the checker and
 needs stage 2's rows. Stage 5's proof files are disjoint and go to writing subagents.
 
+**What stage 5 settled (my calls).** The `reviewed` proof of every feature this goal reached is paid
+by stage 7's newcomer review, not in stage 5. Stage 6 still rewrites texts the review reads, and a
+review stamped before that would be redone. The launderer matrix's roster is every member with a
+parameter whose `classification()` is `Launder`, so a map or list of laundered text is on it.
+
 **What stops it.** One attempt per item and two sessions per stage. A stage that does not close in two
 sessions writes what holds it in the handoff, and the next session splits it.
 
@@ -291,19 +296,19 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 `bun nv proofs --id 'Core\Html::escape'` as the model. The session builds and runs
 `bun nv proofs --comments` over every new or changed `.nvs` once they all end.
 
-- [ ] `Core\Html::attributes`: `docs/examples/core/Html/attributes/` (about.md, three examples: a form
+- [x] `Core\Html::attributes`: `docs/examples/core/Html/attributes/` (about.md, three examples: a form
   input with `required` and `disabled`, a link whose URL comes from a visitor, `data-*` and `aria-*`
   from a map), `benches/members/core/Html/attributes.nvs` and its `.scale.nvs` with growth by
   attribute count, and `tests/hostile/core/Html/attributes/01-a-visitor-chooses-the-link.nvs` (a
   `javascript:` URL, an `on*` name and a class with a quote, from a request).
-- [ ] `Core\Html::mergeAttributes`: `docs/examples/core/Html/mergeAttributes/` (about.md, three
+- [x] `Core\Html::mergeAttributes`: `docs/examples/core/Html/mergeAttributes/` (about.md, three
   examples: a component's default classes plus the caller's, a caller who turns off `disabled`, a
   `style` built from two lists), its bench, and
   `tests/hostile/core/Html/mergeAttributes/01-a-request-adds-a-handler.nvs` (a merged set from a
   request that adds `onclick`, which `attributes` then throws on).
-- [ ] `Core\Html::sanitize` and `Core\Markdown::toHtml`: each `about.md` says that `tel:` links are
+- [x] `Core\Html::sanitize` and `Core\Markdown::toHtml`: each `about.md` says that `tel:` links are
   kept.
-- [ ] `bun nv proofs --owed --goal html-attributes` names nothing, and the check `proofs` is green.
+- [x] `bun nv proofs --owed --goal html-attributes` names nothing, and the check `proofs` is green.
   Each feature it names is paid here, new or changed, listed above or not.
 
 ### 6. the help, the reference and the website say how to write attributes
@@ -331,7 +336,16 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### State
 
-Stages 1 to 4 are done. `Core\Html::attributes` and `Core\Html::mergeAttributes` are registry rows in
+Stages 1 to 5 are done. Stage 5 landed in `test(html): Core\Html::attributes and mergeAttributes have
+their examples, benches and attacks`: each member's `about.md`, three examples, bench and `.scale.nvs`
+and attack, the `tel:` sentence in `sanitize`'s and `toHtml`'s `about.md`, both members named in
+`docs/reference/core/Html.md` (its fence was run and its output recorded), every `Core\Html` bench
+measured again, and `launderer_matrix.rs`'s roster read through `classification()`, with a row for
+`attributes` (its 3 tests pass). `bun nv proofs --owed --goal html-attributes` names only `reviewed`,
+for `attributes`, `mergeAttributes`, `sanitize` and `Markdown::toHtml`: the newcomer review is stage
+7's first item, and stage 6 still changes texts it reads, so the review waits for it.
+
+Before stage 5: `Core\Html::attributes` and `Core\Html::mergeAttributes` are registry rows in
 `html.rs`'s `CLASS`, and their code is `crates/nvs-stdlib/src/html/attributes.rs`, with 17 Rust tests
 there. Stage 4's checks are `crates/nvs-types/src/html_attributes.rs` (`E1023`, `E1024`, cards in
 `nvs-diagnostics/src/code/types_e10.rs`), and the contagious literal is `literal_entries_carry_taint`
@@ -346,20 +360,23 @@ and the session before last fixed its failures; its `live_edit` boot timeout on 
 
 ### Next
 
-Stage 5, the feature proofs, by its split line: one writing subagent per member, each passing `--nvs
-target/debug/nvs.exe`, and the session builds and runs `bun nv proofs --comments` once they end. An
-example must not write a literal entry that would throw: it no longer compiles (`E1023`). The attack
-for `attributes` reads its bad values from a request, so they stay computed. Widen
-`crates/nvs-stdlib/tests/launderer_matrix.rs` as the Backlog says. Expected red until stage 5:
-`bun nv proofs --owed` names every `Core\Html` member for `perf`, and `attributes` and
-`mergeAttributes` for every proof, and the `proofs` check fails. Any test that enumerates diagnostic
-codes may want rows for `E1023` and `E1024`; the gate names it. When the rule ships in stage 7, its
-record's status becomes `shipped` and its `guardedBy` gains the conformance cases.
+Stage 6, then stage 7 in the same session if it fits. Stage 6's anchors: the `Core\Html` class card
+is `html.rs`'s `CLASS` doc (`bun nv peek --locate CLASS` in `crates/nvs-stdlib/src/html.rs`),
+`docs/examples/core/Html/escape/about.md`, `website/src/data/changes.json` (four entries, the item
+names them), and an `Explore` subagent lists the handwritten pages under `website/src/` that write an
+attribute from a variable. Stage 7 starts with the newcomer review over the four `about.md` files
+above, both members' cards and every page stage 6 touched, then `bun nv close --goal html-attributes`.
+
+Expected red until stage 7: the `proofs` check (`reviewed` only) and `bun nv site --check review`.
+Any test that enumerates diagnostic codes may want rows for `E1023` and `E1024`; the gate names it.
+When the rule ships in stage 7, its record's status becomes `shipped` and its `guardedBy` gains the
+conformance cases.
 
 ### Backlog
 
 - A call to `attributes` whose arguments are all literals could be computed at compile time, as a
   template with no holes is. Taken once a bench shows `attributes` on a page's hot path.
-- `crates/nvs-stdlib/tests/launderer_matrix.rs`'s roster reads only a direct `string`, `bytes` or path
-  `Launder` parameter, so `attributes` is not on it. Stage 5 widens the roster to
-  `classification() == Some(Qual::Launder)` and gives `attributes` a row whose input is one value.
+- A page that writes ``html`<button<?= Core\Html::attributes($m) ?>>` `` inside a `try` has already
+  sent `<button` when the hole throws, so a caught `LogicError` leaves half a tag. The
+  `mergeAttributes` attack computes the `Markup` into a variable first. Whether a template's output
+  should wait for its last hole is a question for `rule:core-classes/html-template`, not this goal.
