@@ -1,0 +1,52 @@
+--TEST--
+A literal entry of `Core\Html::attributes` that would throw does not compile, with the message the call would throw, and neither does `allowAnyUrl` that is computed or used with a tainted map; a computed value is checked when the call runs -- `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+// A name with a space, an `on*` name, a class list entry with a space, and an
+// empty `id`. Each one would throw, so the program does not compile.
+echo Core\Html::attributes(["data value" => "x"]);
+echo Core\Html::attributes(["onclick" => "go()"]);
+echo Core\Html::attributes(["class" => ["btn", "two words"]]);
+echo Core\Html::attributes(["id" => ""]);
+echo Core\Html::attributes(["style" => "color red"]);
+
+// The same checks on a computed value run when the call runs, so these compile.
+string $class = Core\Str::repeat("a b", 1);
+string $name = "data-" . "id";
+echo Core\Html::attributes(["class" => [$class], $name => "1", "id" => $class]);
+
+// `allowAnyUrl` takes `true` or `false` written in the code.
+bool $any = Core\Str::length($class) > 1;
+echo Core\Html::attributes(["href" => "/x"], { allowAnyUrl: $any });
+
+// A tainted value with `allowAnyUrl: true` does not compile, in a literal map
+// and in a map variable.
+tainted string $url = "javascript:x" as tainted string;
+echo Core\Html::attributes(["href" => $url], { allowAnyUrl: true });
+array<tainted string> $links = ["href" => $url];
+echo Core\Html::attributes($links, { allowAnyUrl: true });
+
+// A map the program writes itself may use it. So may a tainted map with the default.
+echo Core\Html::attributes(["href" => "javascript:go()", "rel" => ["a", "b"]], { allowAnyUrl: true });
+echo Core\Html::attributes(["href" => $url], { allowAnyUrl: false });
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E1023]: Core\Html::attributes: an attribute name contains a space at character 5.%A
+%A
+error[E1023]: Core\Html::attributes: the attribute `onclick` is not allowed.%A
+%A
+error[E1023]: Core\Html::attributes: a `class` entry contains a space at character 4.%A
+%A
+error[E1023]: Core\Html::attributes: the `id` value is empty.
+%A
+error[E1023]: Core\Html::attributes: the declaration at character 1 of the `style` value has no `:`.%A
+%A
+error[E1024]: `allowAnyUrl` must be written as `true` or `false`
+%A
+error[E1024]: `allowAnyUrl: true` is not allowed with a map that may contain a `tainted` value
+%A
+error[E1024]: `allowAnyUrl: true` is not allowed with a map that may contain a `tainted` value
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

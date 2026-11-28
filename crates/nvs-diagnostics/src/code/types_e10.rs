@@ -271,4 +271,30 @@ codes! {
          variable cannot be passed to an `inout` parameter. Declare the variable with `self` \
          to allow any object of the declaring class.",
     );
+
+    /// An entry of a map written as a literal at `Core\Html::attributes`
+    /// whose name, `class`, `id` or `style` would throw when the call runs
+    /// (`rule:core-classes/html-attributes`). The message is the one the run
+    /// would throw, from `nvs_stdlib::html::literal_fault`. A computed name or
+    /// value is checked when the call runs.
+    pub const E_ATTRIBUTE_LITERAL_INVALID: Code = Code::new("E1023").card(
+        "`Core\\Html::attributes` checks each attribute. An attribute name cannot be empty or \
+         contain whitespace, a control character, or any of `\" ' < > / = `` ` ``. A name that \
+         starts with `on`, and `srcdoc`, are not allowed. A class or an `id` cannot be empty or \
+         contain whitespace. A `style` declaration is written `property: value`. When the map \
+         is written in the code, the compiler runs these checks, and the program does not \
+         compile. The message is the one the call would throw. Correct the name or the value.",
+    );
+
+    /// `allowAnyUrl` at `Core\Html::attributes` written as something other
+    /// than a literal `true` or `false`, or a literal `true` with a map whose
+    /// type has a `tainted` entry (`rule:core-classes/html-attributes`).
+    pub const E_ALLOW_ANY_URL_REFUSED: Code = Code::new("E1024").card(
+        "`allowAnyUrl: true` writes every URL attribute, such as `href`, with any scheme, \
+         including `javascript:`. So the option must be written in the code as `true` or \
+         `false`, and a reader sees it at the call. A computed value does not compile. The \
+         option is also not allowed with a map that may contain a visitor's text, a `tainted` \
+         value. A visitor's `javascript:` link would run in the page. Leave the option out, \
+         and `Core\\Html::attributes` leaves out every URL with an unsafe scheme.",
+    );
 }

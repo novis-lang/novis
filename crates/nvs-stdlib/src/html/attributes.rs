@@ -71,6 +71,79 @@ const MEMBER: &str = r"Core\Html::attributes";
 /// `mergeAttributes`'s name, as its messages start.
 const MERGE: &str = r"Core\Html::mergeAttributes";
 
+/// One key of a map written as a literal at a call to `attributes`, as the
+/// checker reads it.
+#[derive(Debug)]
+pub enum LiteralKey<'a> {
+    /// A string key: the attribute's name.
+    Name(&'a str),
+    /// An integer key, which is never an attribute name.
+    Index(i64),
+}
+
+/// One value of a map written as a literal at a call to `attributes`, as the
+/// checker reads it. Only what a check reads is kept.
+#[derive(Debug)]
+pub enum LiteralValue<'a> {
+    /// A string literal.
+    Text(&'a str),
+    /// A list literal. An entry is `None` when it is `null` or not a literal.
+    List(Vec<Option<&'a str>>),
+    /// Any other value: a number, a bool, `null`, or a value only known at run
+    /// time. No check of the value reads it.
+    Other,
+}
+
+/// The message `attributes` throws for one entry of a literal map, or `None`
+/// when the entry is valid. The checker reports it at compile time, so a
+/// literal that would throw does not compile, with the message the run would
+/// give. Each check is the one [`attribute`] runs, so the two cannot differ.
+#[must_use]
+pub fn literal_fault(key: &LiteralKey<'_>, value: &LiteralValue<'_>) -> Option<String> {
+    let checked = match key {
+        LiteralKey::Index(index) => Err(index_key(*index)),
+        LiteralKey::Name(name) => literal_checked(name, value),
+    };
+    match checked {
+        Ok(()) => None,
+        Err(Fault::Thrown(_, message) | Fault::ThrownWithSlots(_, message, _)) => {
+            Some(message.as_str().to_owned())
+        }
+        // Every check throws a `LogicError` or a `RuntimeError`, so no other
+        // fault reaches here.
+        Err(_) => None,
+    }
+}
+
+/// [`literal_fault`]'s checks of one named entry, in [`attribute`]'s order.
+fn literal_checked(name: &str, value: &LiteralValue<'_>) -> Result<(), Fault> {
+    checked_name(name)?;
+    let lower = name.to_ascii_lowercase();
+    match (value, lower.as_str()) {
+        (LiteralValue::Text(text), "class") => {
+            for token in text.split_ascii_whitespace() {
+                checked_class(token, "the `class` value", true)?;
+            }
+        }
+        (LiteralValue::Text(text), "id") => checked_id(text, name)?,
+        (LiteralValue::Text(text), "style") => {
+            declarations(text, "the `style` value")?;
+        }
+        (LiteralValue::List(entries), "class") => {
+            for entry in entries.iter().flatten() {
+                checked_class(entry, "a `class` entry", false)?;
+            }
+        }
+        (LiteralValue::List(entries), "style") => {
+            for entry in entries.iter().flatten() {
+                style_entry(entry)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// The attributes whose value is a URL, lowercase.
 const URL: &[&str] = &[
     "action",
@@ -134,18 +207,20 @@ fn written(map: Value, any_url: bool) -> Result<String, Fault> {
         from = slot + 1;
         let name = match array.slot_key(slot) {
             Some(SlotKey::Str(key)) => String::from_utf8_lossy(key.as_bytes()).into_owned(),
-            Some(SlotKey::Index(index)) => {
-                return Err(logic(format!(
-                    "{MEMBER}: the key {index} is not an attribute name. Each key must be a \
-                     string."
-                )));
-            }
+            Some(SlotKey::Index(index)) => return Err(index_key(index)),
             None => continue,
         };
         let value = array.value_at(slot).unwrap_or_else(Value::null);
         attribute(&mut out, &name, value, any_url)?;
     }
     Ok(out)
+}
+
+/// The `LogicError` for an integer key in the map.
+fn index_key(index: i64) -> Fault {
+    logic(format!(
+        "{MEMBER}: the key {index} is not an attribute name. Each key must be a string."
+    ))
 }
 
 /// A key of a set `mergeAttributes` reads, as its bytes or its index.
@@ -512,16 +587,21 @@ fn checked_id(id: &str, name: &str) -> Result<(), Fault> {
 fn style_list(entries: &[String]) -> Result<String, Fault> {
     let mut parts = Vec::with_capacity(entries.len());
     for entry in entries {
-        let trimmed = entry.trim();
-        let trimmed = trimmed.strip_suffix(';').unwrap_or(trimmed).trim_end();
-        if declarations(trimmed, "a `style` entry")? == 0 {
-            return Err(Fault::thrown(format!(
-                "{MEMBER}: a `style` entry is empty."
-            )));
-        }
-        parts.push(trimmed);
+        parts.push(style_entry(entry)?);
     }
     Ok(parts.join("; "))
+}
+
+/// One `style` list entry, checked, with its trailing `;` removed.
+fn style_entry(entry: &str) -> Result<&str, Fault> {
+    let trimmed = entry.trim();
+    let trimmed = trimmed.strip_suffix(';').unwrap_or(trimmed).trim_end();
+    if declarations(trimmed, "a `style` entry")? == 0 {
+        return Err(Fault::thrown(format!(
+            "{MEMBER}: a `style` entry is empty."
+        )));
+    }
+    Ok(trimmed)
 }
 
 /// Checks every declaration in `text`, split on `;` outside quotes and
@@ -726,6 +806,53 @@ mod tests {
             Err(Fault::Thrown(class, message)) => (class, message.to_string()),
             other => panic!("expected a throw, got {other:?}"),
         }
+    }
+
+    /// The checker's view of a literal entry gives the message the run throws,
+    /// and nothing for a valid entry or a value it cannot read.
+    #[test]
+    fn a_literal_entry_gives_the_message_the_run_throws() {
+        let fault = |key: &LiteralKey<'_>, value: &LiteralValue<'_>| literal_fault(key, value);
+        for (name, v, value) in [
+            ("on click", V::S("x"), LiteralValue::Text("x")),
+            ("onclick", V::S("x"), LiteralValue::Text("x")),
+            ("class", V::S("a\u{7}"), LiteralValue::Text("a\u{7}")),
+            ("id", V::S(""), LiteralValue::Text("")),
+            ("style", V::S("color red"), LiteralValue::Text("color red")),
+            (
+                "class",
+                V::L(&[Some("two words")]),
+                LiteralValue::List(vec![Some("two words")]),
+            ),
+            (
+                "style",
+                V::L(&[Some("{")]),
+                LiteralValue::List(vec![None, Some("{")]),
+            ),
+        ] {
+            let (_, message) = thrown(&[(name, v)]);
+            assert_eq!(
+                fault(&LiteralKey::Name(name), &value),
+                Some(message),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            fault(&LiteralKey::Name("class"), &LiteralValue::Text("a b")),
+            None
+        );
+        assert_eq!(fault(&LiteralKey::Name("id"), &LiteralValue::Other), None);
+        assert_eq!(
+            fault(&LiteralKey::Name("title"), &LiteralValue::Text("")),
+            None
+        );
+        let Fault::Thrown(_, index) = index_key(0) else {
+            panic!("an integer key throws");
+        };
+        assert_eq!(
+            fault(&LiteralKey::Index(0), &LiteralValue::Other),
+            Some(index.to_string())
+        );
     }
 
     // covers: Core\Html::attributes
@@ -1073,7 +1200,11 @@ mod tests {
     fn each_name_keeps_the_place_where_it_first_appears() {
         let (keys, _) = merge(&[
             &[("id", V::S("a")), ("class", V::N)],
-            &[("href", V::S("/x")), ("id", V::S("b")), ("class", V::S("c"))],
+            &[
+                ("href", V::S("/x")),
+                ("id", V::S("b")),
+                ("class", V::S("c")),
+            ],
         ]);
         assert_eq!(keys, ["id", "class", "href"]);
     }

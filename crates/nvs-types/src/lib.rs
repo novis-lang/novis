@@ -185,6 +185,7 @@ pub mod expr_table;
 pub mod ext_lib;
 pub(crate) mod extend;
 pub(crate) mod generics;
+pub(crate) mod html_attributes;
 pub(crate) mod intrinsics;
 pub mod iter_lib;
 pub mod lateinit;

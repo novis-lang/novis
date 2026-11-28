@@ -970,6 +970,9 @@ pub(crate) fn infer_static_call(
         // call, so this is the arm that actually reports it. See
         // [`crate::reasons`].
         crate::reasons::check_call(owner, name, args, &slots, ctx, env);
+        // `rule:core-classes/html-attributes`: a literal entry that would
+        // throw, and `allowAnyUrl`. See [`crate::html_attributes`].
+        crate::html_attributes::check_call(owner, name, args, &arg_types, &slots, env);
         // `rule:testing/doubles`' structural check, at the one point where the
         // interface the call site wrote and the shape it answers with are both
         // typed. Static-only, like both members: a double declares no class, so

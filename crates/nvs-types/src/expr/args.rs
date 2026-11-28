@@ -926,18 +926,23 @@ fn check_arg_admitting_quals(
     actual
 }
 
-/// Whether an array literal at a contagious parameter has an entry whose type
+/// Whether an array literal written as an argument has an entry whose type
 /// carries `tainted`. Each entry's type is the one
-/// `check_array_literal` recorded in [`Env::argument_element_types`]. A spread,
-/// or an entry with no recorded type, counts as tainted, so a doubt keeps the
-/// qualifier.
-fn literal_entries_carry_taint(items: &[ArrayItem], env: &Env<'_>) -> bool {
+/// `check_array_literal` recorded in [`Env::argument_element_types`]. A nested
+/// literal is read entry by entry, because its own type is the one it was
+/// checked against. A spread, or an entry with no recorded type, counts as
+/// tainted, so a doubt keeps the qualifier.
+pub(crate) fn literal_entries_carry_taint(items: &[ArrayItem], env: &Env<'_>) -> bool {
     items.iter().any(|item| {
-        item.spread
-            || env
-                .argument_element_types
-                .get(&item.value.span)
-                .is_none_or(|&ty| carries_tainted(ty, env.interner))
+        if item.spread {
+            return true;
+        }
+        if let ExprKind::ArrayLiteral(nested) = &item.value.unparenthesized().kind {
+            return literal_entries_carry_taint(nested, env);
+        }
+        env.argument_element_types
+            .get(&item.value.span)
+            .is_none_or(|&ty| carries_tainted(ty, env.interner))
     })
 }
 

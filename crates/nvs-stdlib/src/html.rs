@@ -178,6 +178,8 @@ use crate::xml::{DEPTH_CEILING, Kind, Parsed};
 
 mod attributes;
 
+pub use attributes::{LiteralKey, LiteralValue, literal_fault};
+
 /// `Core\Html`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
     short: "Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, and \
