@@ -1,0 +1,16 @@
+From: Shop <orders@example.com>
+To: ada@example.com
+Subject: Order 42
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+Your order.
+--b
+Content-Type: application/ms-tnef; name="winmail.dat"
+Content-Disposition: attachment; filename="winmail.dat"
+Content-Transfer-Encoding: base64
+
+eJ8+IgEAAQeQBgAIAAAA5AQAAAAAAADoAAEDkAYARAAAAAIAAAACARMQAQAAABkAAAA8cD5Zb3VyIDxiPm9yZGVyPC9iPi48L3A+AAAAHwAAEAEAAAAMAAAAVABlAHgAdAAuAAAAVAoCApAGAA4AAAAAAAAAAAAAAAAAAAAAAAAAAhCAAQAMAAAASU5WT0lDRS5QREYAFQMCD4AGAAkAAAAlUERGLTEuNwrMAQIFkAYADAAAAAEAAAADAAU3AQAAAEEAAgKQBgAOAAAAAAAAAAAAAAAAAAAAAAAAAAIQgAEACgAAAE5PVEVTLlRYVAC3AgIPgAYADAAAAFNoaXBzIHRvZGF5LnYEAgWQBgAMAAAAAQAAAAMABTcBAAAAQQA=
+--b--

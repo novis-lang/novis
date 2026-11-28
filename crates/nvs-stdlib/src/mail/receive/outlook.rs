@@ -590,14 +590,7 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
             .find_map(|id| props.time(id))
             .and_then(date_of);
     }
-    parsed.html = text(HTML)
-        .or_else(|| props.binary(HTML).map(|bytes| decode(bytes, encoding)))
-        .filter(|html| !html.is_empty())
-        .or_else(|| {
-            let rtf = rtf::decompress(props.binary(RTF_COMPRESSED)?)?;
-            rtf::html_of(&rtf)
-        });
-    parsed.text = text(BODY);
+    (parsed.html, parsed.text) = bodies(props, encoding);
     for attachment in &message.attachments {
         let read = match attachment.props.long(ATTACH_METHOD) {
             Some(5) => file.embedded(attachment, 2),
@@ -620,6 +613,25 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
     // A `.msg` has no MIME parts, so a delivery report's recipients are not in it.
     parsed.classified.report = None;
     parsed
+}
+
+/// The HTML and the plain text body of a message's properties, as a `.msg` and a `winmail.dat`
+/// both give them. The HTML is `PidTagHtml`, else the HTML inside the compressed RTF, and the
+/// text is `PidTagBody`. An empty body is `None`.
+pub(crate) fn bodies(
+    props: &Props,
+    encoding: &'static Encoding,
+) -> (Option<String>, Option<String>) {
+    let html = props
+        .text(HTML, encoding)
+        .or_else(|| props.binary(HTML).map(|bytes| decode(bytes, encoding)))
+        .filter(|html| !html.is_empty())
+        .or_else(|| {
+            let rtf = rtf::decompress(props.binary(RTF_COMPRESSED)?)?;
+            rtf::html_of(&rtf)
+        });
+    let text = props.text(BODY, encoding).filter(|text| !text.is_empty());
+    (html, text)
 }
 
 /// The bodies and attachments of `parsed` replaced by those of the signed MIME entity among its
@@ -722,7 +734,7 @@ fn date_of(seconds: i64) -> Option<(mail_parser::DateTime, i32)> {
 
 /// An attachment by value as a received attachment, or `None` for any other method or one with
 /// no data. A hidden attachment is kept, because an inline image is hidden.
-fn by_value(props: &Props, encoding: &'static Encoding) -> Option<super::Received> {
+pub(crate) fn by_value(props: &Props, encoding: &'static Encoding) -> Option<super::Received> {
     if props.long(ATTACH_METHOD) != Some(1) {
         return None;
     }

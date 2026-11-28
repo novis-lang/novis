@@ -575,24 +575,40 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
 /// The first `text/plain` body, the first `text/html` body and the attachments of `root`, each
 /// within the parser's bounds. A forwarded message is an attachment whose bytes are the whole
 /// message it forwards.
+///
+/// A `winmail.dat` part is replaced by the files inside it, and its body fills the text and the
+/// HTML only where `root` has none ([`tnef`]). A part [`tnef::read`] cannot read to its end stays
+/// as it was.
 pub(crate) fn bodied(root: &MessageRef<'_>) -> (Option<String>, Option<String>, Vec<Received>) {
     let within = |part: &MessagePart<'_>| !part.flags().contains(PartFlags::LIMIT_REACHED);
-    let text = root
+    let mut text = root
         .text_body()
         .filter(within)
         .find(|part| matches!(part.kind(), PartKind::Text))
         .and_then(|part| part.text().map(|text| text.into_owned()));
-    let html = root
+    let mut html = root
         .html_body()
         .filter(within)
         .find(|part| matches!(part.kind(), PartKind::Html))
         .and_then(|part| part.text().map(|html| html.into_owned()));
-    let attachments = root
+    let mut attachments = Vec::new();
+    let parts = root
         .parts()
         .filter(within)
-        .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody))
-        .map(|part| received(&part))
-        .collect();
+        .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody));
+    for part in parts {
+        let part = received(&part);
+        let inside = tnef::is_tnef(&part).then(|| tnef::read(&part.data)).flatten();
+        let Some(inside) = inside else {
+            attachments.push(part);
+            continue;
+        };
+        attachments.extend(inside.files);
+        text = text.or(inside.text);
+        html = html.or(inside.html);
+    }
+    // The files inside a `winmail.dat` count toward the same bound as the parts.
+    attachments.truncate(MAX_PARTS);
     (text, html, attachments)
 }
 
@@ -997,6 +1013,7 @@ pub(crate) fn fetched_message(raw: &[u8], uid: u32) -> Value {
 
 pub(crate) mod classify;
 pub(crate) mod outlook;
+pub(crate) mod tnef;
 
 #[cfg(test)]
 mod tests;
