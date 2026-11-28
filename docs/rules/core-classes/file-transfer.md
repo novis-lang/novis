@@ -14,7 +14,8 @@ only (`explicit`, the default, which is `AUTH TLS`, or `implicit`). There is no 
 `protocol = "ftp"` is plain FTP, and a second spelling for it is what `rule:core-api/shape-rules` R17
 forbids. `user` (unset on FTP and FTPS, the sign-in is `anonymous`; required on SFTP); `password` or
 `password_file`, read as `[imap]` reads a secret; `key_file`, SFTP only, an OpenSSH or PKCS#8 private
-key whose PEM label is checked at boot, and its `key_passphrase` or `key_passphrase_file`, a secret
+key whose PEM label is checked at boot (an encrypted PKCS#8 key is refused there, with the
+`ssh-keygen -p` that rewrites it as an encrypted OpenSSH key), and its `key_passphrase` or `key_passphrase_file`, a secret
 pair as every credential is; `host_key`, SFTP only, one `SHA256:` fingerprint or a list, or
 `known_hosts_file` instead, read at boot by `nvs_config::file_transfer::known_hosts_for` and refused
 when it has no usable line for the host (patterns, `!` negation, `[host]:port` and hashed lines are

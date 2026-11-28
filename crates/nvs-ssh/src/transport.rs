@@ -5,7 +5,7 @@
 //! and [`Transport::next_event`] gives what happened. The key exchange runs inside those calls:
 //! no message of the layer above goes out until it is done, and none is delivered before it.
 //!
-//! **Strict key exchange** (OpenSSH's `PROTOCOL` § 1.10). When both sides offered it in their
+//! **Strict key exchange** (section 1.10 of OpenSSH's `PROTOCOL` file). When both sides offered it in their
 //! first `KEXINIT`, that `KEXINIT` must be the first packet the peer sent, no other message may
 //! arrive during the first key exchange, and each sequence number starts at zero again after
 //! each `NEWKEYS`.
@@ -19,8 +19,8 @@ use ring::rand::SystemRandom;
 use crate::cipher::{CIPHERS, Opener, Sealer};
 use crate::hostkey::{self, HostKeys};
 use crate::kex::{
-    self, Algorithms, Exchange, KEY_EXCHANGES, MSG_KEX_ECDH_INIT, MSG_KEX_ECDH_REPLY, MSG_KEXINIT,
-    MSG_NEWKEYS, Offer, PeerOffer, STRICT_CLIENT, STRICT_SERVER,
+    self, Algorithms, EXT_INFO_CLIENT, Exchange, KEY_EXCHANGES, MSG_KEX_ECDH_INIT,
+    MSG_KEX_ECDH_REPLY, MSG_KEXINIT, MSG_NEWKEYS, Offer, PeerOffer, STRICT_CLIENT, STRICT_SERVER,
 };
 use crate::wire::{Reader, Writer};
 use crate::{Error, MAX_PREAMBLE};
@@ -420,6 +420,7 @@ impl Transport {
                 let mut kex: Vec<&'static str> = KEY_EXCHANGES.to_vec();
                 if first {
                     kex.push(STRICT_CLIENT);
+                    kex.push(EXT_INFO_CLIENT);
                 }
                 let ciphers = CIPHERS
                     .iter()

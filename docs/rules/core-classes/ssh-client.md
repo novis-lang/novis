@@ -47,9 +47,38 @@ server asks. A message sent during a key exchange waits in a queue and goes out 
 are read, before a buffer is made for it. At most 64 KiB is read before the server's version line, as
 `Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2).
 
-**Sign-in** tries what the block holds, in the server's order of `publickey`, then `password`, then
+**Sign-in** tries what the block holds in the order `publickey`, then `password`, then
 `keyboard-interactive`, which answers each prompt with the password, since many servers offer only
-that. A banner from the server is read and discarded.
+that. The first method the block holds is sent at once, with no `none` request to learn the
+server's list, which saves a round trip per connection; a refusal names the methods the server
+accepts, and the next one in the same order that it names is tried. Each method is tried once, so a
+wrong password is sent once. A `publickey` request is signed at once, with no `PK_OK` query first,
+since there is one key. A banner from the server is read and discarded, and a request for a new
+password ends the sign-in. At most three `keyboard-interactive` rounds of at most 16 prompts are
+answered.
+
+**An RSA key signs with SHA-2 only.** The client offers `ext-info-c` in its first `KEXINIT` and
+reads the server's `EXT_INFO` (RFC 8308). It signs with the first of `rsa-sha2-512` and
+`rsa-sha2-256` that `server-sig-algs` names, skips `publickey` when it names neither, and uses
+`rsa-sha2-512` when the server sends no `server-sig-algs`.
+
+**Key files.** An OpenSSH key, encrypted with its passphrase or not, is parsed by `ssh-key`, and its
+numbers go into a `ring` key pair. An OpenSSH RSA key has no `d mod (p-1)` and `d mod (q-1)`, which
+`ring` needs, so `nvs-ssh` computes them once when the key loads, in steps that depend only on the
+key's size. An unencrypted PKCS#8 key is read by `ring` directly. An encrypted PKCS#8 key is not
+read: its PBES2 envelope needs the `pkcs5` crate family for a format `ssh-keygen -p` converts, and
+the block's boot check says so. A passphrase beside a key that is not encrypted is an error, since
+it would never be used. Ed25519, ECDSA P-256 and P-384, and RSA keys of 2048 to 4096 bits sign; a
+P-521 key is refused, since `ring` has no P-521.
+
+**One channel.** After the sign-in, the client opens one `session` channel and asks for the `sftp`
+subsystem on it, and nothing else. A channel the server opens is refused as administratively
+prohibited, and a global or channel request that wants a reply is answered with a failure. The
+client grants a 2 MiB window and takes packets of 32 KiB, as OpenSSH's session channel does, so 64
+SFTP reads of 32 KiB fit in flight. Data past the window ends the connection. The window is granted
+again once half of it is taken by the layer above, so received data waiting to be taken is at most
+2 MiB. Data to send waits while the server's window is closed, and goes out in pieces of at most
+the server's packet size and 64 KiB.
 
 **SFTP is protocol version 3** (draft-ietf-secsh-filexfer-02), the version OpenSSH and every hosted
 service speak, with the `posix-rename@openssh.com` and `fsync@openssh.com` extensions where offered.
@@ -59,8 +88,10 @@ server's side, the three sign-ins and an SFTP server over a temporary folder, so
 test runs on every CI runner. Interop against a real OpenSSH `sshd` runs on Linux.
 
 What it spends: per connection, the bytes read and not yet a whole packet (at most one packet of
-256 KiB), the bytes not yet sent, the cipher and key-exchange state, and the messages queued during a
-key exchange, all freed when the connection closes.
+256 KiB), the bytes not yet sent, the cipher and key-exchange state, the messages queued during a
+key exchange, the one `ring` key pair a `publickey` sign-in holds, at most 2 MiB of channel data
+received and not yet taken, and the channel data sent and waiting for the server's window, which
+the layer above bounds. All of it is freed when the connection closes.
 
 **Declined:**
 - **`russh`.** It needs a tokio runtime, which `rule:concurrency/one-scheduler` declines, as `sqlx` is.
@@ -68,6 +99,10 @@ key exchange, all freed when the connection closes.
   socket the reactor does not own.
 - **The `rsa` crate.** It carries RUSTSEC-2023-0071, a timing side channel in its private-key
   operations; `ring` signs instead.
+- **Encrypted PKCS#8 keys.** They need `pkcs5`, scrypt and AES-CBC beside `ssh-key`'s own
+  ciphers, and `ssh-keygen -p -f <file>` rewrites one as an encrypted OpenSSH key.
+- **A `none` request and a `PK_OK` query before signing in.** Each costs a round trip per
+  connection and decides nothing a refusal does not also say.
 - **Compression, the CBC and CTR ciphers, `hmac-sha1`, `ssh-rsa` (SHA-1) signatures, `ssh-dss` and the
   Diffie-Hellman groups.** Each is weak or needs primitives `ring` does not expose.
 - **`mlkem768x25519-sha256` and `sntrup761x25519-sha512`.** `ring` has no ML-KEM, and every server that

@@ -21,6 +21,9 @@ pub const KEY_EXCHANGES: [&str; 4] = [
 pub(crate) const STRICT_CLIENT: &str = "kex-strict-c-v00@openssh.com";
 /// The server's half.
 pub(crate) const STRICT_SERVER: &str = "kex-strict-s-v00@openssh.com";
+/// RFC 8308's signal that the client reads `SSH_MSG_EXT_INFO`, which carries the server's
+/// `server-sig-algs` a sign-in with an RSA key needs.
+pub(crate) const EXT_INFO_CLIENT: &str = "ext-info-c";
 
 /// Sent in the MAC lists and never used: every cipher offered is an AEAD, which carries its own
 /// tag, and some servers refuse a `KEXINIT` whose MAC list has no name they know.

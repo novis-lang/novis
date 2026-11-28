@@ -30,17 +30,25 @@
 //! packet, [`MAX_PACKET`]), the output not yet taken, the cipher state of each direction, and the
 //! messages queued during a key exchange.
 
+mod auth;
+mod channel;
 mod cipher;
+mod client;
 mod hostkey;
 mod kex;
+mod key;
 #[cfg(feature = "test-server")]
 pub mod server;
 mod transport;
 mod wire;
 
+pub use auth::Credentials;
+pub use channel::{ChannelEvent, PACKET, WINDOW};
 pub use cipher::CIPHERS;
+pub use client::Client;
 pub use hostkey::{HOST_KEY_ALGORITHMS, HostKeys, fingerprint};
 pub use kex::{Algorithms, KEY_EXCHANGES};
+pub use key::PrivateKey;
 pub use transport::{Config, Event, Transport};
 
 use std::fmt;
@@ -60,6 +68,12 @@ pub enum Error {
     Negotiation(String),
     /// The server's host key is not pinned, is revoked, or its signature does not verify.
     HostKey(String),
+    /// A private key file cannot be read, decrypted or used.
+    Key(String),
+    /// The server accepted none of the sign-in methods the credentials hold.
+    Auth(String),
+    /// The server did not open the session channel or its `sftp` subsystem.
+    Channel(String),
     /// A packet's length is past [`MAX_PACKET`].
     PacketTooLarge(usize),
     /// A packet's authentication tag does not match.
@@ -83,6 +97,9 @@ impl fmt::Display for Error {
             Self::Protocol(what) => write!(f, "SSH protocol error: {what}"),
             Self::Negotiation(what) => write!(f, "SSH negotiation failed: {what}"),
             Self::HostKey(what) => write!(f, "SSH host key refused: {what}"),
+            Self::Key(what) => write!(f, "SSH private key refused: {what}"),
+            Self::Auth(what) => write!(f, "SSH sign-in failed: {what}"),
+            Self::Channel(what) => write!(f, "SSH channel failed: {what}"),
             Self::PacketTooLarge(len) => {
                 write!(
                     f,

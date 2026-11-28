@@ -109,6 +109,10 @@ fn fake(block: &str) -> Fake {
             "-----BEGIN OPENSSH PRIVATE KEY-----\n-----END OPENSSH PRIVATE KEY-----\n",
         ),
         ("etc/secrets/not-a-key", "ssh-ed25519 AAAA\n"),
+        (
+            "etc/secrets/encrypted-pkcs8",
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----\n-----END ENCRYPTED PRIVATE KEY-----\n",
+        ),
         ("etc/known_hosts", &hosts),
     ])
 }
@@ -302,6 +306,10 @@ fn each_refused_shape_fails_naming_its_key() {
         ),
         (
             format!("{sftp}key_file = \"secrets/not-a-key\"\n"),
+            "key_file",
+        ),
+        (
+            format!("{sftp}key_file = \"secrets/encrypted-pkcs8\"\n"),
             "key_file",
         ),
     ];

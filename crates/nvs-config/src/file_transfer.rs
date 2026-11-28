@@ -405,15 +405,30 @@ pub fn canonicalize(
                     "a `[file_transfer]` block's `key_file` names it",
                 )
             })?;
-            if !private_key_label(&text) {
-                return Err(refusal(
-                    &format!("file_transfer.{name}.key_file"),
-                    format!("`[file_transfer.{name}] key_file` is not a private key"),
-                    "The file starts with no `-----BEGIN OPENSSH PRIVATE KEY-----`, `-----BEGIN \
-                     PRIVATE KEY-----` or `-----BEGIN ENCRYPTED PRIVATE KEY-----` line.",
-                    "write the path of an OpenSSH or PKCS#8 private key file",
-                    origins,
-                ));
+            match first_line(&text) {
+                "-----BEGIN OPENSSH PRIVATE KEY-----" | "-----BEGIN PRIVATE KEY-----" => {}
+                "-----BEGIN ENCRYPTED PRIVATE KEY-----" => {
+                    return Err(refusal(
+                        &format!("file_transfer.{name}.key_file"),
+                        format!(
+                            "`[file_transfer.{name}] key_file` is an encrypted PKCS#8 key, which \
+                             is not supported"
+                        ),
+                        "An encrypted key must be an OpenSSH key file.",
+                        "run `ssh-keygen -p -f <file>` to write it as an encrypted OpenSSH key",
+                        origins,
+                    ));
+                }
+                _ => {
+                    return Err(refusal(
+                        &format!("file_transfer.{name}.key_file"),
+                        format!("`[file_transfer.{name}] key_file` is not a private key"),
+                        "The file starts with no `-----BEGIN OPENSSH PRIVATE KEY-----` or \
+                         `-----BEGIN PRIVATE KEY-----` line.",
+                        "write the path of an OpenSSH or PKCS#8 private key file",
+                        origins,
+                    ));
+                }
             }
             let path = path.to_string_lossy().into_owned();
             crate::db::rewrite_in(table, "file_transfer", name, "key_file", &path);
@@ -455,20 +470,14 @@ pub fn canonicalize(
     Ok(())
 }
 
-/// Whether `text` starts with the PEM line of an OpenSSH or PKCS#8 private key.
-fn private_key_label(text: &str) -> bool {
-    let first = text
-        .trim_start()
+/// The first line of a key file, which names its PEM label. `nvs-ssh` reads an OpenSSH key, which
+/// may be encrypted, and an unencrypted PKCS#8 key (`rule:core-classes/ssh-client`).
+fn first_line(text: &str) -> &str {
+    text.trim_start()
         .lines()
         .next()
         .unwrap_or_default()
-        .trim_end();
-    [
-        "-----BEGIN OPENSSH PRIVATE KEY-----",
-        "-----BEGIN PRIVATE KEY-----",
-        "-----BEGIN ENCRYPTED PRIVATE KEY-----",
-    ]
-    .contains(&first)
+        .trim_end()
 }
 
 /// Every `[file_transfer.<name>]` block, asked of the merged tree.
