@@ -1,5 +1,6 @@
 <?nvs
-// Measures how a message is read from its raw bytes, at growing sizes of its text in kilobytes.
+// Measures how a message is read from its raw bytes, as its text and its `winmail.dat` grow.
+// At size N, the text has N kilobytes, and the `winmail.dat` has N files.
 // bench: start 4
 // bench: max 512
 
@@ -7,19 +8,47 @@ use Core\Mail\Message;
 
 class Bench
 {
+    // One part of a `winmail.dat` file: its level, its id, its length, its data and the sum of its bytes.
+    private static function part(uint $level, uint $id, bytes $data, uint $sum): bytes
+    {
+        return Core\Bytes::join([
+            Core\Bytes::pack('CVV', $level, $id, Core\Bytes::length($data)),
+            $data,
+            Core\Bytes::pack('v', $sum),
+        ]);
+    }
+
     public static function run(uint $size): uint
     {
         string $line = Core\Str::repeat('x', 1022) . "\r\n";
         string $body = Core\Str::repeat($line, $size);
+        // A `winmail.dat` with `$size` files. Each file starts a new entry, and has a name and its bytes.
+        array<bytes> $parts = [
+            Core\Bytes::pack('VvCV', 0x223E9F78, 1, 1, 0x00069007),
+            Core\Bytes::pack('VVVv', 8, 1252, 0, 0xE8),
+        ];
+        uint $i = 0;
+        while ($i < $size) {
+            $parts[] = Bench::part(2, 0x00069002, Core\Bytes::pack('a14', ''), 0);
+            $parts[] = Bench::part(2, 0x00018010, Core\Bytes::pack('Z9', 'note.txt'), 0x0344);
+            $parts[] = Bench::part(2, 0x0006800F, 'x' as bytes, 0x78);
+            $i = $i + 1;
+        }
+        string $winmail = "From: bo@example.org\r\nSubject: B\r\n"
+            . "Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n"
+            . "--b\r\nContent-Type: text/plain\r\n\r\nThe files.\r\n"
+            . "--b\r\nContent-Type: application/ms-tnef; name=\"winmail.dat\"\r\n"
+            . "Content-Transfer-Encoding: base64\r\n\r\n"
+            . Core\Encoding::toBase64(Core\Bytes::join($parts)) . "\r\n--b--\r\n";
         array<string> $raws = [
             "From: ada@example.org\r\nSubject: A\r\n\r\n" . $body,
-            "From: bo@example.org\r\nSubject: B\r\n\r\n" . $body,
+            $winmail,
         ];
         uint $total = 0;
-        uint $i = 0;
+        $i = 0;
         while ($i < 8) {
             Message $mail = Message::parse($raws[(($total + $i) % 2) as int]);
-            $total = $total + Core\Str::length($mail->text() ?? '');
+            $total = $total + Core\Str::length($mail->text() ?? '') + Core\Arr::count($mail->attachments());
             $i = $i + 1;
         }
         return $total;

@@ -1,5 +1,5 @@
 <?nvs
-// Measures how a short reply is read from its raw bytes, as a webhook does for each message it receives.
+// Measures how a short reply and a saved Outlook file are read from their raw bytes, as a webhook or an upload form does.
 // bench: iterations 256
 // bench: complexity linear
 
@@ -12,16 +12,53 @@ class Bench
         string $head = "From: Ada <ada@example.org>\r\nTo: shop@example.com\r\n"
             . "Date: Tue, 3 Nov 2026 14:05:09 +0100\r\nMessage-ID: <r1@example.org>\r\n"
             . "In-Reply-To: <order-42@example.com>\r\n";
-        array<string> $raws = [
-            $head . "Subject: Re: Order 42\r\n\r\nWhere is my parcel?",
-            $head . "Subject: Re: Order 43\r\n\r\nPlease change the address.",
-            $head . "Subject: Re: Order 44\r\n\r\nThank you!",
+        // An Outlook `.msg` file with its mail headers, a text body and two attached files.
+        // The file is compressed with zstd and then encoded as Base64, so it fits in this program.
+        string $msg = 'KLUv/QQ45UcALCwA0M8R4KGxGuEAAAAAAD4ABAD+/wwABgEAAAABAAAAARAAAAL+///////////9/////v////5SAG8A'
+            . 'bwB0ACAARQBuAHQAcgB5FgAFAQQDAAAAgAVfAF8AbgBhAG0AZQBpAGQAXwB2AGUAcgBzAGkAbwBuADEALgAwKAABAuTR'
+            . 'WFOFf90BXwBfAHMAdQBiAHMAdABnXwAwADAAMAAyADAAMSoAAv8QNwBEMQBGAQAAAGQzADcBAAAABQAAAAcAAAA0MTAA'
+            . 'AwAAAAcIAAAAll8AXwBwAHIAbwBwdABpAGUAczAAAgAAAAALAAAAUF8AXwBhAHQAdABhAGMAaF8AIzA8AAEBBgAAAAwA'
+            . 'AAAJCuExDQAAAEQIAAAACg8AAAAWRQsQAAAAFBEAAABIXzE8AAH/////DsnkAAAAABMAAAAYDQAAAA8UFQAAADgC/v//'
+            . '/wIAAAQGAAAACf7///8MDv7///8SBwcHBwdGbQA6ACAAQQBkAGEAIABMAG9sZQAgADwAYUAAZQB4cABsAGUALgBvAHIA'
+            . 'ZwA+AA0ACgBUAG9TAGggADxwAHB0AGMAbwBtU2oAZQBjAHRRAHV0IABhAGIAbwB1bwByAGQgNAAyRGVULAAgADMAIABO'
+            . 'IDIANgAgADEANAA6ADAANTkAIAArME1zAGEAZwBlAC0ASQBEPABxNAAySABlAGwAbABvACwAIAB0AGgAZQAgAHAAYQBy'
+            . 'AGMgcgBpZAAgbWQALiAAcHQAb24AZHJlAGkAcGEAcmUAZAAuHwB9HwA3HwAAEAaJUE5HDQoaCgAAAA1JSERSCAQAAAC1'
+            . 'HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYIIuAHAAbgBnaQAvAwAFNwYAAAAAAgEBHwAHHwAOJVBE'
+            . 'Ri0xLjcKJSBSZWNlaXB0IDEwNDIKLgBwAGQAZoKNqBE+ERERUVBQkBQkHREoCIIgCMI0wvwSiCMQhCAIgiAI6EBEAhEJ'
+            . 'RSKJRESSgiRt88/GH00/GX4w+2z02eSzwWdzz8aeTT0bejbzbOTZxLOBZ/POxp1NOxt2Nuts1Nmks0Fnc87GnE05G3I2'
+            . '42zE2YSzAWfzzcabTTcbbjbbbLTZZLPBZnPNxppNNRtqNtNspNlEs4Fm88zGmU0zG2Y2y2yU2SSzQWZzzMaYTTEbYjbD'
+            . 'bITZBLMBZvPLxpdNLxteNrtsdNnkssFlc8vGlk0tG1o2s2xk2cSygWXzysaVTSsbVjarbFTZpLJBZXPKxpRNKRtSNqNs'
+            . 'RNmEsgFl88nGk00nG042m2w02WSywWRzycaSTSUbSjaTbCTZRLKBZPPIxpFNIxtGNotsFNkkskFkc8jGkE0hG0I2g2wE'
+            . '2QSyAWTzx8aPTR8bPjZ7bPTY5LHBY3PHxo5NHRs6NnNs5NjEsYFj88bGjU0bGzY2a2zU2KSxQWNzxsaMTRkbMjZjbMTY'
+            . 'hLEBY/PFxotNFxsuNltstNhkscFic0WV7bkHGriaNfdmBi4MlWAKgBQBEAXy7KSYJzBOJDBNHM0SGiU+SWSQqOSF9wam'
+            . 'Nd17r25Y5vp76OaITgi6OYSaHYIAXZo3uA/0Hn6dh9O59d/roM8hj0MB/wZ+RWX4yvCNIQtDSoQJIHYQxHwt6DgP3h0L'
+            . 'NL0g9B8Q21/Br8I+BTwKH2uB0N3v3uc1lG+CfpeXlZkCygN7mXu17L9iVdY7/Vp2hoQOfPdv2wO19LKK1kCdwU6acf3Z'
+            . 'LLvsAgrly3Wj3JsrW+ANUNgD2AD0eJfNRcCv7Fe257NgWfo7dxzIez0o6yjwcUe3R1lhb/m9PBwCyj4E68uy/HyvcrI9'
+            . 'l5fANP4991/rmj2Hk9/zn+YK4A0gCwAKWiALWK87n8Kti/21rds72tYVXZrWPfya1mUbTetGLU3r2nxN626MpnUBluYJ'
+            . 'fA12WqwNizG7c18zZS4AJ8v94VF3sPcA0+ofgB30By6aPuBXkdhE1SL69lBaQ9UW+pZQRvunGvulToMSCSop0EuAAqA/'
+            . 'Zd4GycIbMH5hIAofyJP/YfCArlp6o7dNsWzetGeSPZ6pQUr6w4MGo8qboX9DwxrMA1hGZiRT3fcLRmPo+RwkdKEvlDIO'
+            . 'UjjTFUoZA0XoYLQLTMQ/DB5gaqAn9LwzSIQPwuQ/LXiwVEtH6HkyUHD4v6CBrfo+lP+gAQzEAPaIGXlUSy+KwSYMjEqN'
+            . 'Ug7UhdINcms8SyPXvqjH9mxaWiSP9qCS6EWi2xmwQgMXFl45hRfl4KmYTiTn/cDFMWCnF67iges75pBQZsDoskFe0VBT'
+            . 'LljRAffRBTEWyqnwlxZCwhoHzpwJeSTUZQOsfg7FO6D/b2iwASEy+HjLgA1hgXQFBeVS68AH0EDAAkUk8N3x/n3GBQQP'
+            . 'UIkO4HPqzbtHbx1q79A6ud6hdTy9Y+sMeofWQfMOrdPkHVpHxju0zoWH1uHPhx2uX7avln+7/9Wrzd/ib+9q7bf1W7ra'
+            . '+a38Nq4Wfvu+datt37Jv12rVt+lbtNrzrfm2rJZ8O74Vqw3fgm+/ar233Vuu2u2t9jarFnt7vbWqrd5Sb6dqpbfRW6ja'
+            . '563ztqmWebu8VapN3iJvj2qNt8VbotrhrfA2qBZ4+7v1qe3d8m53anW3uVuc2tut7bamlnY7u5Wpjd3Cbl9qXbetW5ba'
+            . '1a3qNqUWdXu6Nakt3ZJuR2pFt6FbkNrPree2o5Zzu7nVqM3cYm4vai23lVuK2smt5DaiFnL7uHWobdwybhdqFbeJW4Ta'
+            . 'w63htqCWcDu4FagN3AK2/df63vZseW93trq3OVvc25ut7W3NlvZ2Zit7G7OFvX3Zut62bFlvV7aqtylb1NuTreltyZb0'
+            . 'dmQrehuyBb392Hredmw5bze2mrcZW8zbi63lbcWW8nZiK3kbsYW8fdg63jZsGW8Xtoq3CVvE24Ot4W3BlvB2YCt4G7AF'
+            . 'XPul9dj21nJpN7a6tVlajO1trZW2YktbO6WV2MbWQmkftq61TVqG7WqtkjZhi1p7pDXYltYSaQe2orVBWoC1f/W0oSus'
+            . 'M2Jpegp2Lovj1pgCsQCAfQgmdOsJMaudvOoWyMMa6APYKJ0P';
+        array<bytes> $raws = [
+            ($head . "Subject: Re: Order 42\r\n\r\nWhere is my parcel?") as bytes,
+            ($head . "Subject: Re: Order 43\r\n\r\nPlease change the address.") as bytes,
+            ($head . "Subject: Re: Order 44\r\n\r\nThank you!") as bytes,
+            Core\Compress::decompress(Core\Encoding::fromBase64($msg), Core\Compress::Codec::Zstd),
         ];
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The loop uses `$total` to choose one of the three messages, so it does not always read the same message.
-            Message $mail = Message::parse($raws[(($total + $i) % 3) as int]);
+            // The loop uses `$total` to choose one of the four messages, so it does not always read the same message.
+            Message $mail = Message::parse($raws[(($total + $i) % 4) as int]);
             $total = $total + Core\Str::length($mail->subject());
             $i = $i + 1;
         }
