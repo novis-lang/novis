@@ -4848,7 +4848,7 @@
     "tools:cli/the-compile-cache": "8e86acee60df5e70"
   },
   "docs/examples/tools/cli/the-debug-viewer/about.md": {
-    "tools:cli/the-debug-viewer": "4c26d4e0c2659dd9"
+    "tools:cli/the-debug-viewer": "8c6f8ec7292e58a6"
   },
   "docs/examples/tools/config/app-per-application-blocks/about.md": {
     "tools:config/app-per-application-blocks": "3b6a996a5eec7017"
@@ -10151,7 +10151,7 @@
     "tools:cli/the-compile-cache": "49ac635800544c75"
   },
   "help:tools:cli/the-debug-viewer": {
-    "tools:cli/the-debug-viewer": "963c9e805aebcf8c"
+    "tools:cli/the-debug-viewer": "04bb91e92824ba1c"
   },
   "help:tools:config/app-per-application-blocks": {
     "tools:config/app-per-application-blocks": "dfd1d768aa58cf4e"
@@ -10713,7 +10713,7 @@
     "tools:cli/nvs-debug": "df2a3261de9b6623",
     "tools:cli/nvs-debug-link": "029beb0ef1a5782a",
     "tools:cli/nvs-debug-to-test": "580aa3b406024784",
-    "tools:cli/the-debug-viewer": "d1b67d065dd25f8d"
+    "tools:cli/the-debug-viewer": "322536588d6429c2"
   },
   "tools/debugger/index.mdx": {
     "tools:editor/nvs-dap": "e7529dc767e5836e"
