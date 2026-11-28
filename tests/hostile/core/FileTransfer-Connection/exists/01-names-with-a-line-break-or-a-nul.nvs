@@ -1,0 +1,58 @@
+<?nvs
+// Attack: a program checks file names that have a line break or a NUL in them.
+// On FTP, a line break would send a second command, such as a delete.
+// Each name should throw a `RuntimeError` before anything is sent.
+// hostile: timeout-ms 60000
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. Names with CR and LF, followed by a second FTP command.
+// Each error is caught, so the steps after it still run.
+array<string> $commands = [
+    "readme.txt\r\nDELE readme.txt",
+    "readme.txt\nRMD .",
+    "readme.txt\rQUIT",
+    "\r\nPASS secret",
+    "inbox/\r\n/readme.txt",
+];
+uint $thrown = 0;
+foreach ($commands as string $name) {
+    try {
+        $partner->exists($name);
+    } catch (RuntimeError $notAllowed) {
+        $thrown = $thrown + 1;
+    }
+}
+if ($thrown != 5 || !$partner->exists('readme.txt')) {
+    throw new LogicError('a name with a line break was sent');
+}
+echo "step 1: done\n";
+
+// 2. Names with a NUL, which ends a name in many programs.
+array<string> $nul = ["readme.txt\0.png", "\0", "inbox\0/readme.txt"];
+foreach ($nul as string $name) {
+    try {
+        $partner->exists($name);
+        throw new LogicError('a name with a NUL was sent');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+echo "step 2: done\n";
+
+// 3. A name of one million letters. It should return `false` or throw, and not stop the program.
+try {
+    bool $found = $partner->exists(Core\Str::repeat('a', 1000000));
+    echo 'step 3: ', $found ? 'found' : 'not found', "\n";
+} catch (RuntimeError $notAllowed) {
+    echo "step 3: RuntimeError\n";
+} catch (IOError $tooLong) {
+    echo "step 3: IOError\n";
+}
+
+// 4. The program checks 20000 names in one run. The memory used should not grow.
+uint $i = 0;
+while ($i < 20000) {
+    $partner->exists('missing-' . ($i as string) . '.txt');
+    $i = $i + 1;
+}
+echo "step 4: done\n";

@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to delete a file from a server once the program has read it.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('order-01.csv', "id,total\n1,30\n" as bytes);
+
+// The program reads the order, then deletes the file.
+echo $partner->readBytes('order-01.csv') as string;
+$partner->remove('order-01.csv');
+
+// This prints "order-01.csv: no".
+echo 'order-01.csv: ', $partner->exists('order-01.csv') ? 'yes' : 'no', "\n";

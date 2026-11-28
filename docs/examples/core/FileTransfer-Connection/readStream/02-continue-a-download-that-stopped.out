@@ -1,0 +1,4 @@
+GET /shop/cart 200
+POST /shop/order 201
+GET /missing 404
+read 57 more bytes, 71 in total

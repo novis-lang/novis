@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to check whether a file or a folder is on a partner's server.
+
+use Core\FileTransfer;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// This prints "yes", "no" and "yes". A folder also exists.
+echo 'inbox/orders.csv: ', $partner->exists('inbox/orders.csv') ? 'yes' : 'no', "\n";
+echo 'inbox/returns.csv: ', $partner->exists('inbox/returns.csv') ? 'yes' : 'no', "\n";
+echo 'inbox: ', $partner->exists('inbox') ? 'yes' : 'no', "\n";

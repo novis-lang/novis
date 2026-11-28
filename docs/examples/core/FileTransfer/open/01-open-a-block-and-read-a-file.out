@@ -1,0 +1,5 @@
+outbox/
+prices.csv
+sku,price
+A100,12.50
+B200,7.25

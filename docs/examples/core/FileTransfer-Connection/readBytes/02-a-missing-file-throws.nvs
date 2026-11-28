@@ -1,0 +1,14 @@
+<?nvs
+// Shows the error `readBytes` throws for a file that does not exist.
+
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// `readBytes` throws an `IOError`. The program catches it and goes on.
+try {
+    $partner->readBytes('inbox/returns.csv');
+} catch (IOError $missing) {
+    echo $missing->message, "\n";
+}
+echo "The import goes on with the next file.\n";

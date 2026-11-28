@@ -1,0 +1,16 @@
+<?nvs
+// Attack: a request tries to choose which server the program connects to.
+// A tainted variable cannot be the block name. So each step below does not compile.
+// hostile: expect-refusal
+
+use Core\FileTransfer;
+
+// 1. Opens the block named by the query string.
+var $fromQuery = FileTransfer::open(Core\Request::queryParameter('server') ?? 'partner');
+
+// 2. Opens the block named by a tainted variable.
+tainted string $chosen = 'partner';
+var $fromVariable = FileTransfer::open($chosen);
+
+// 3. Joins the tainted name to a fixed prefix, and opens that block.
+var $joined = FileTransfer::open('shop_' . $chosen);

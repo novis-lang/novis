@@ -1,0 +1,50 @@
+<?nvs
+// Attack: a request chooses the folder to delete, and tries to delete the folder of the block or a folder outside it.
+// Every such path must throw an error, and no folder may be deleted.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. The folder of the block itself, written in each way that could name it.
+array<string> $roots = ['', '.', './', '/', 'keep/..', "\0"];
+foreach ($roots as string $path) {
+    try {
+        $partner->removeDirectory($path);
+        throw new LogicError('the folder of the block was deleted');
+    } catch (RuntimeError $refused) {
+    }
+}
+echo "step 1: done\n";
+
+// 2. Folders outside the folder of the block.
+array<string> $outside = [
+    '../outside',
+    '/outside',
+    'keep/../../outside',
+    '..\\outside',
+    'C:outside',
+    "keep\r\nRMD ../outside",
+];
+foreach ($outside as string $path) {
+    try {
+        $partner->removeDirectory($path);
+        throw new LogicError('a folder outside the block was deleted');
+    } catch (RuntimeError $refused) {
+    }
+}
+echo "step 2: done\n";
+
+// 3. A folder that is not empty, a file, and a folder that does not exist. Each must throw an `IOError`.
+array<string> $wrong = ['keep', 'keep/readme.txt', 'missing'];
+foreach ($wrong as string $path) {
+    try {
+        $partner->removeDirectory($path);
+        throw new LogicError('removeDirectory deleted a folder that is not empty, or a file');
+    } catch (IOError $notAllowed) {
+    }
+}
+echo "step 3: done\n";
+
+// Nothing was deleted, inside or outside the folder.
+if (!$partner->exists('keep/readme.txt') || !Core\IO::exists('outside/readme.txt')) {
+    throw new LogicError('a refused removeDirectory deleted something');
+}

@@ -1,0 +1,11 @@
+# The attack opens the `partner` block, which reads the folder `partner` beside this file.
+# It creates its files in that folder and deletes them again at the end.
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]

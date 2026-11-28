@@ -1,0 +1,16 @@
+<?nvs
+// Shows how to read the size and the kind of a file on a partner's server.
+
+use Core\FileTransfer;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// `metadata` returns a `Core\FileTransfer\Entry`.
+var $orders = $partner->metadata('inbox/orders.csv');
+echo $orders->path(), ': ', $orders->size() ?? 0, " bytes\n";
+echo 'file: ', $orders->isFile() ? 'yes' : 'no', "\n";
+
+// A folder has an entry too. This prints "folder: yes".
+var $archive = $partner->metadata('inbox/archive');
+echo 'folder: ', $archive->isDirectory() ? 'yes' : 'no', "\n";

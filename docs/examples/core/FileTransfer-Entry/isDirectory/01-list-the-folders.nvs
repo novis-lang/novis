@@ -1,0 +1,11 @@
+<?nvs
+// Shows the path of each folder on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// This prints "reports" and "reports/archive".
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    if ($entry->isDirectory()) {
+        echo $entry->path(), "\n";
+    }
+}

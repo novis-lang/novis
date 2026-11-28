@@ -1,0 +1,79 @@
+<?nvs
+// Attack: the server folder has a link back to itself, a link to a folder outside it, and a link to nothing.
+// The walk must report each link and never follow it, so it ends and never shows a file from outside.
+// hostile: timeout-ms 60000
+
+class Links
+{
+    // `make` creates `$link` as a link to the folder `$target`. On Windows it creates a junction,
+    // which is a Windows link to a folder that any user may create.
+    public static function make(string $target, string $link): void
+    {
+        if (Core\Path::SEPARATOR == '\\') {
+            Core\Process::run('C:\\Windows\\System32\\cmd.exe', ['/C', 'mklink', '/J', $link, $target]);
+        } else {
+            Core\Process::run('/bin/ln', ['-s', $target, $link]);
+        }
+    }
+
+    // `drop` deletes the link itself. `rmdir` and `rm` never delete the files behind a link.
+    public static function drop(string $link): void
+    {
+        try {
+            if (Core\Path::SEPARATOR == '\\') {
+                Core\Process::run('C:\\Windows\\System32\\cmd.exe', ['/C', 'rmdir', $link]);
+            } else {
+                Core\Process::run('/bin/rm', ['-f', $link]);
+            }
+        } catch (RuntimeError $noLink) {
+            // There was no link at this path. The next one is deleted all the same.
+        }
+    }
+}
+
+var $partner = Core\FileTransfer::open('partner');
+array<string> $names = ['loop', 'away', 'nowhere'];
+foreach ($names as string $name) {
+    Links::drop(Core\Path::join(Core\Path::thisDirectory('partner'), $name));
+}
+
+try {
+    // 1. The program creates a link to the root of the block, a link outside it, and a link to nothing.
+    Links::make(Core\Path::thisDirectory('partner'), Core\Path::thisDirectory('partner/loop'));
+    Links::make(Core\Path::thisDirectory('private'), Core\Path::thisDirectory('partner/away'));
+    Links::make(Core\Path::thisDirectory('missing'), Core\Path::thisDirectory('partner/nowhere'));
+    echo 'step 1: done', "\n";
+
+    // 2. The walk meets the links. It must end, a link must be neither a file nor a folder,
+    // and "secret.txt" from outside must not appear.
+    uint $entries = 0;
+    foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+        $entries = $entries + 1;
+        if ($entry->isLink() && ($entry->isFile() || $entry->isDirectory())) {
+            throw new LogicError('a link is also a file or a folder');
+        }
+        if ($entry->name() == 'secret.txt') {
+            throw new LogicError('the walk followed a link out of the root');
+        }
+        if ($entries > 10) {
+            throw new LogicError('the walk followed the link to its own root');
+        }
+    }
+    echo 'step 2: done', "\n";
+
+    // 3. `metadata` reads each link itself. It must say "link" and must not read the folder behind it.
+    foreach ($names as string $name) {
+        try {
+            if (!$partner->metadata($name)->isLink()) {
+                throw new LogicError('metadata followed a link');
+            }
+        } catch (IOError $notThere) {
+            // Some systems do not keep a link to nothing. The next link is read all the same.
+        }
+    }
+    echo 'step 3: done', "\n";
+} finally {
+    foreach ($names as string $name) {
+        Links::drop(Core\Path::join(Core\Path::thisDirectory('partner'), $name));
+    }
+}

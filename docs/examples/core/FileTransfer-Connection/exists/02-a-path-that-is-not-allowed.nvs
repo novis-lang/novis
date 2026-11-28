@@ -1,0 +1,21 @@
+<?nvs
+// Shows the error `exists` throws for a path outside the block's folder.
+
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// Every path is relative to the block's folder. A `..` part would leave that folder,
+// so `exists` throws a `RuntimeError` and sends nothing to the server.
+try {
+    $partner->exists('../nvs.toml');
+} catch (RuntimeError $notAllowed) {
+    echo $notAllowed->message, "\n";
+}
+
+// A path that starts with `/` throws the same error.
+try {
+    $partner->exists('/inbox/orders.csv');
+} catch (RuntimeError $notAllowed) {
+    echo $notAllowed->message, "\n";
+}

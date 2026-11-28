@@ -1,0 +1,28 @@
+<?nvs
+// Shows how a sync job finds the files that changed on the server since its last run.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The job last ran on 1 March. Three files were changed at different times.
+$partner->makeDirectory('outbox');
+$partner->write('outbox/stock.csv', "sku,count\n" as bytes);
+$partner->setModifiedAt('outbox/stock.csv', Core\Time\Instant::fromIso('2026-02-10T08:00:00Z'));
+$partner->write('outbox/prices.csv', "sku,price\n" as bytes);
+$partner->setModifiedAt('outbox/prices.csv', Core\Time\Instant::fromIso('2026-03-05T08:00:00Z'));
+$partner->write('outbox/orders.csv', "id,total\n" as bytes);
+$partner->setModifiedAt('outbox/orders.csv', Core\Time\Instant::fromIso('2026-03-20T08:00:00Z'));
+Core\Time\Instant $lastRun = Core\Time\Instant::fromIso('2026-03-01T00:00:00Z');
+
+// A file without a time is downloaded too, because the job cannot know if it changed.
+// "stock.csv" is older than the last run. This prints "download orders.csv" and "download prices.csv".
+foreach ($partner->list('outbox') as Core\FileTransfer\Entry $entry) {
+    Core\Time\Instant|null $changed = $entry->modifiedAt();
+    if ($changed == null || $changed->compareTo($lastRun) > 0) {
+        echo 'download ', $entry->name(), "\n";
+    }
+}
+
+$partner->remove('outbox/stock.csv');
+$partner->remove('outbox/prices.csv');
+$partner->remove('outbox/orders.csv');
+$partner->removeDirectory('outbox');

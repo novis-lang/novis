@@ -1,0 +1,29 @@
+<?nvs
+// Makes sure a folder on a server exists, as a program does each time before it writes a file into it.
+// bench: iterations 256
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        array<string> $folders = ['makeDirectory/a', 'makeDirectory/b', 'makeDirectory/c'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The folder in each round depends on the round before, so no round can be left out.
+            // After the first three rounds, each folder exists already.
+            $partner->makeDirectory($folders[(($total + $i) % 3) as int]);
+            $total = $total + 1;
+            $i = $i + 1;
+        }
+        foreach ($folders as string $folder) {
+            $partner->removeDirectory($folder);
+        }
+        $partner->removeDirectory('makeDirectory');
+        return $total;
+    }
+}
+
+echo Bench::run(256) > 0 ? 'done' : 'no folder was made', "\n";

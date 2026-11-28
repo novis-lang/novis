@@ -1,0 +1,15 @@
+<?nvs
+// Shows how to download a whole file from a partner's server.
+
+use Core\Bytes;
+use Core\FileTransfer;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// `readBytes` returns the content as `tainted bytes`, because the server sent it.
+tainted bytes $content = $partner->readBytes('inbox/welcome.txt');
+echo Bytes::length($content), " bytes\n";
+
+// `as string` converts the bytes to text. This prints "Hello from the partner.".
+echo $content as string;

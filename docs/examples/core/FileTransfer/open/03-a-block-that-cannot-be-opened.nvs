@@ -1,0 +1,19 @@
+<?nvs
+// Shows the errors `open` throws for a block that the program cannot open.
+
+use Core\FileTransfer;
+
+// `[capabilities.file_transfer] connect` is the list of blocks the program may open.
+// `[file_transfer.archive]` exists, but that list does not have it.
+try {
+    FileTransfer::open('archive');
+} catch (RuntimeError $notGranted) {
+    echo $notGranted->message, "\n";
+}
+
+// `backup` is in the list, but `nvs.toml` has no `[file_transfer.backup]` block.
+try {
+    FileTransfer::open('backup');
+} catch (RuntimeError $noBlock) {
+    echo $noBlock->message, "\n";
+}

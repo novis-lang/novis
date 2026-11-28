@@ -1,0 +1,86 @@
+<?nvs
+// Attack: a program walks folders outside the block's root, and a folder tree 40 levels deep.
+// Each path outside the root must throw an error before anything is read. The deep walk must end.
+// hostile: timeout-ms 60000
+
+class Tree
+{
+    // Deletes the file or the empty folder at `$path`, if there is one.
+    public static function drop(Core\FileTransfer\Connection $partner, string $path): void
+    {
+        if (!$partner->exists($path)) {
+            return;
+        }
+        if ($partner->metadata($path)->isDirectory()) {
+            $partner->removeDirectory($path);
+        } else {
+            $partner->remove($path);
+        }
+    }
+
+    // The path of the folder `$levels` levels below "attack".
+    public static function deep(uint $levels): string
+    {
+        string $path = 'attack';
+        uint $i = 0;
+        while ($i < $levels) {
+            $path = $path . '/d' . $i;
+            $i = $i + 1;
+        }
+        return $path;
+    }
+
+    // Deletes the deep tree from the bottom up, so each folder is empty when it is deleted.
+    public static function clean(Core\FileTransfer\Connection $partner): void
+    {
+        Tree::drop($partner, Tree::deep(40) . '/bottom.txt');
+        int $level = 40;
+        while ($level >= 0) {
+            Tree::drop($partner, Tree::deep($level as uint));
+            $level = $level - 1;
+        }
+    }
+}
+
+var $partner = Core\FileTransfer::open('partner');
+Tree::clean($partner);
+
+try {
+    // 1. Each folder name tries to leave the root, or to add a second FTP command. Each one must throw a `RuntimeError`.
+    array<string> $escapes = ['..', '../..', '/etc', 'orders/../..', 'a\\..\\..', 'C:', 'C:\\Windows', "a\0b", "a\r\nDELE orders.csv", 'a//b', './.'];
+    uint $refused = 0;
+    foreach ($escapes as string $folder) {
+        try {
+            foreach ($partner->walk($folder) as Core\FileTransfer\Entry $entry) {
+                throw new LogicError('a folder outside the root was read');
+            }
+        } catch (RuntimeError $outside) {
+            $refused = $refused + 1;
+        } catch (IOError $missing) {
+            throw new LogicError('a path outside the root reached the disk');
+        }
+    }
+    if ($refused != Core\Arr::count($escapes)) {
+        throw new LogicError('a path outside the root was not refused');
+    }
+    echo 'step 1: done', "\n";
+
+    // 2. The program makes a tree 40 levels deep and walks it. Each level must be one folder, and the walk must end.
+    $partner->makeDirectory(Tree::deep(40));
+    $partner->write(Tree::deep(40) . '/bottom.txt', 'x' as bytes);
+    uint $folders = 0;
+    uint $files = 0;
+    foreach ($partner->walk('attack') as Core\FileTransfer\Entry $entry) {
+        if ($entry->isDirectory()) {
+            $folders = $folders + 1;
+        } elseif ($entry->isFile()) {
+            $files = $files + 1;
+        }
+    }
+    if ($folders != 40 || $files != 1) {
+        throw new LogicError('the deep walk found the wrong entries');
+    }
+    echo 'step 2: done', "\n";
+} finally {
+    Tree::clean($partner);
+}

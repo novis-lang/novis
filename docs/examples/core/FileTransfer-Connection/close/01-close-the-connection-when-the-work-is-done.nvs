@@ -1,0 +1,10 @@
+<?nvs
+// Shows how to close a connection as soon as the program no longer needs it.
+
+var $partner = Core\FileTransfer::open('partner');
+echo $partner->readBytes('readme.txt') as string;
+
+// The program has what it needs, so it closes the connection now.
+// The rest of the script can take a long time, and the connection is not kept open for it.
+$partner->close();
+echo "closed\n";

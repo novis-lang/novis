@@ -1,0 +1,10 @@
+<?nvs
+// Shows the size of each file in a folder on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// `size()` returns `null` for a folder, so `??` prints "no size" for "archive".
+// The first line is "2026-01.csv: 25".
+foreach ($partner->list('reports') as Core\FileTransfer\Entry $entry) {
+    echo $entry->name(), ': ', $entry->size() ?? 'no size', "\n";
+}

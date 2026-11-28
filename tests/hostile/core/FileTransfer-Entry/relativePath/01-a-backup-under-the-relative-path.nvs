@@ -1,0 +1,15 @@
+<?nvs
+// Attack: a program copies a server's folder tree to its own disk, one folder for each relative path.
+// The server chose the names, so a name such as `..` could lead out of the backup folder.
+// `relativePath()` returns a tainted string. So this program should not compile.
+// hostile: expect-refusal
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. The relative path is joined to the backup folder without a check. A tainted path does not compile.
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    if ($entry->isDirectory()) {
+        Core\IO::makeDirectory(Core\Path::join('backup', $entry->relativePath()));
+    }
+}
+echo "1 copied\n";

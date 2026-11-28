@@ -1,0 +1,36 @@
+<?nvs
+// Measures `list` on one folder, at growing numbers of files in it.
+// bench: start 16
+// bench: max 256
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        // The program makes the folder and its files, and deletes them at the end.
+        $partner->makeDirectory('list/scale');
+        uint $n = 0;
+        while ($n < $size) {
+            $partner->write(Core\Str::format('list/scale/%d.csv', $n), 'a' as bytes);
+            $n = $n + 1;
+        }
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            foreach ($partner->list('list/scale') as Core\FileTransfer\Entry $entry) {
+                $total = $total + 1;
+            }
+            $i = $i + 1;
+        }
+        $n = 0;
+        while ($n < $size) {
+            $partner->remove(Core\Str::format('list/scale/%d.csv', $n));
+            $n = $n + 1;
+        }
+        $partner->removeDirectory('list/scale');
+        return $total;
+    }
+}
+
+echo Bench::run(16), "\n";

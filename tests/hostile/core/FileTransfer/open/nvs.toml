@@ -1,0 +1,9 @@
+# The `partner` block reads the folder `partner` beside this file. It needs no server.
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]

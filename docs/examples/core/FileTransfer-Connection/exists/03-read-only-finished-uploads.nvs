@@ -1,0 +1,18 @@
+<?nvs
+// Shows a script that reads a partner's file only after the partner has finished uploading it.
+
+use Core\Bytes;
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// The partner uploads a file, then an empty file with the same name and `.done` at the end.
+array<string> $files = ['outbox/invoices.csv', 'outbox/refunds.csv'];
+foreach ($files as string $file) {
+    if (!$partner->exists($file . '.done')) {
+        echo $file, ": not finished yet\n";
+        continue;
+    }
+    // This prints "outbox/invoices.csv: 21 bytes".
+    echo $file, ': ', Bytes::length($partner->readBytes($file)), " bytes\n";
+}

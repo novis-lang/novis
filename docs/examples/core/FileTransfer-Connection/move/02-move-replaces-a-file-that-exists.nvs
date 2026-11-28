@@ -1,0 +1,17 @@
+<?nvs
+// Shows that `move` replaces a file that already exists at the new path.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('prices-02.csv', "id,price\n1,10\n" as bytes);
+$partner->write('prices-02.new', "id,price\n1,12\n" as bytes);
+
+// `prices-02.csv` exists, and `move` replaces it with the new file.
+$partner->move('prices-02.new', 'prices-02.csv');
+
+// This prints the new prices.
+echo $partner->readBytes('prices-02.csv') as string;
+
+// This prints "prices-02.new: no".
+echo 'prices-02.new: ', $partner->exists('prices-02.new') ? 'yes' : 'no', "\n";
+
+$partner->remove('prices-02.csv');

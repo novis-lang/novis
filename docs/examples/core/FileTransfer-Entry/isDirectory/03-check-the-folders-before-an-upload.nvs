@@ -1,0 +1,24 @@
+<?nvs
+// Shows how a program checks that the folders it uploads to exist on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The program reads the paths of all folders once.
+array<tainted string> $folders = [];
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    if ($entry->isDirectory()) {
+        $folders[] = $entry->path();
+    }
+}
+
+// "outbox" is not on the server. This prints "outbox: missing".
+array<string> $needs = ['reports', 'reports/archive', 'outbox'];
+foreach ($needs as string $needed) {
+    bool $found = false;
+    foreach ($folders as tainted string $folder) {
+        if ($folder == $needed) {
+            $found = true;
+        }
+    }
+    echo $needed, ': ', $found ? 'ready' : 'missing', "\n";
+}

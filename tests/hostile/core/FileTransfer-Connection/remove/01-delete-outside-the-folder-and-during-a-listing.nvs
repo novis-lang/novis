@@ -1,0 +1,57 @@
+<?nvs
+// Attack: a request chooses the path to delete, and tries to delete files outside the folder or the folder itself.
+// Every such path must throw an error, and no file may be deleted.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. Paths that leave the folder, name the folder itself, or have a control character.
+array<string> $paths = [
+    '../outside.txt',
+    '/outside.txt',
+    'sub/../../outside.txt',
+    '..\\outside.txt',
+    'C:outside.txt',
+    '',
+    '.',
+    '..',
+    'readme.txt/',
+    "readme.txt\r\nDELE readme.txt",
+    "readme.txt\0.png",
+];
+foreach ($paths as string $path) {
+    try {
+        $partner->remove($path);
+        throw new LogicError('a remove of a path outside the folder worked');
+    } catch (RuntimeError $refused) {
+    }
+}
+if (!$partner->exists('readme.txt') || !Core\IO::exists('outside.txt')) {
+    throw new LogicError('a refused remove deleted a file');
+}
+echo "step 1: done\n";
+
+// 2. Deletes each file of a folder while a `list` of that folder is still running.
+$partner->makeDirectory('batch');
+uint $i = 0;
+while ($i < 200) {
+    $partner->write(Core\Str::format('batch/%d.txt', $i), 'x' as bytes, false);
+    $i = $i + 1;
+}
+foreach ($partner->list('batch') as Core\FileTransfer\Entry $entry) {
+    try {
+        $partner->remove(Core\Taint::assertTrusted($entry->path(), 'remove checks each path before it uses it'));
+    } catch (IOError $gone) {
+    }
+}
+$partner->removeDirectory('batch');
+echo "step 2: done\n";
+
+// 3. Deletes the same file twice. The second call must throw an `IOError`.
+$partner->write('twice.txt', 'x' as bytes);
+$partner->remove('twice.txt');
+try {
+    $partner->remove('twice.txt');
+    throw new LogicError('a second remove of the same file worked');
+} catch (IOError $missing) {
+}
+echo "step 3: done\n";

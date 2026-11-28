@@ -1,0 +1,18 @@
+<?nvs
+// Shows the errors `setPermissions` throws for a file that does not exist and for a path outside the folder.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// `missing-03.csv` does not exist, so `setPermissions` throws an `IOError`.
+try {
+    $partner->setPermissions('missing-03.csv', 0o644);
+} catch (IOError $missing) {
+    echo "missing-03.csv does not exist\n";
+}
+
+// A path with a `..` part throws a `RuntimeError`. Nothing is sent to the server.
+try {
+    $partner->setPermissions('../nvs.toml', 0o644);
+} catch (RuntimeError $outside) {
+    echo $outside->message, "\n";
+}

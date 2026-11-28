@@ -1,0 +1,17 @@
+<?nvs
+// Shows a monthly script that finds every sales report below a folder, in any month.
+
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+
+var $partner = FileTransfer::open('partner');
+
+// The items of one folder come in name order, so the months come in order too.
+uint $found = 0;
+foreach ($partner->walk('reports') as Entry $entry) {
+    if ($entry->isFile() && $entry->name() == 'sales.csv') {
+        echo $entry->path(), "\n";
+        $found = $found + 1;
+    }
+}
+echo $found, " sales reports\n";

@@ -1,0 +1,28 @@
+<?nvs
+// Adds one short line to the end of a file on a server, as a program does when it sends a log in parts.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        $partner->makeDirectory('append');
+        array<bytes> $lines = ["ok\n" as bytes, "retry\n" as bytes, "request done\n" as bytes];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The line in each round depends on the round before, so no round can be left out.
+            $total = $total + $partner->append('append/bench.log', $lines[(($total + $i) % 3) as int]);
+            $i = $i + 1;
+        }
+        // The file is as long as all the lines together.
+        uint $size = $partner->metadata('append/bench.log')->size() ?? 0;
+        $partner->remove('append/bench.log');
+        $partner->removeDirectory('append');
+        return $size + $total;
+    }
+}
+
+echo Bench::run(256), "\n";

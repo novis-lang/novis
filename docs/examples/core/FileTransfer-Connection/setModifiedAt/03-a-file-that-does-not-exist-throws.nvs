@@ -1,0 +1,19 @@
+<?nvs
+// Shows the errors `setModifiedAt` throws for a file that does not exist and for a path outside the folder.
+
+var $partner = Core\FileTransfer::open('partner');
+var $noon = Core\Time\Instant::fromIso('2026-03-01T12:00:00Z');
+
+// `missing-03.csv` does not exist, so `setModifiedAt` throws an `IOError`.
+try {
+    $partner->setModifiedAt('missing-03.csv', $noon);
+} catch (IOError $missing) {
+    echo "missing-03.csv does not exist\n";
+}
+
+// A path that starts with `/` throws a `RuntimeError`. Nothing is sent to the server.
+try {
+    $partner->setModifiedAt('/readme.txt', $noon);
+} catch (RuntimeError $absolute) {
+    echo $absolute->message, "\n";
+}

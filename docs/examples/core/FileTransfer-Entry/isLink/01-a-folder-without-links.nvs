@@ -1,0 +1,9 @@
+<?nvs
+// Shows that `isLink()` returns `false` for each regular file and folder on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// This folder has no links, so each line ends with "link: no".
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    echo $entry->path(), ' link: ', $entry->isLink() ? 'yes' : 'no', "\n";
+}

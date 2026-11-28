@@ -1,0 +1,18 @@
+<?nvs
+// Shows that `makeDirectory` creates a folder and each folder above it that does not exist.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// Only `partner` exists. `makeDirectory` creates `archive-01`, then `2026`, then `03`.
+$partner->makeDirectory('archive-01/2026/03');
+
+// This prints "archive-01: yes", "archive-01/2026: yes" and "archive-01/2026/03: yes".
+array<string> $folders = ['archive-01', 'archive-01/2026', 'archive-01/2026/03'];
+foreach ($folders as string $folder) {
+    echo $folder, ': ', $partner->exists($folder) ? 'yes' : 'no', "\n";
+}
+
+// This deletes the folders again, the deepest first.
+$partner->removeDirectory('archive-01/2026/03');
+$partner->removeDirectory('archive-01/2026');
+$partner->removeDirectory('archive-01');

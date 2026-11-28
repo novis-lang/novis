@@ -1,0 +1,19 @@
+<?nvs
+// Shows the relative path that `list`, `walk` and `metadata` give for the same folder.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// `list` reads one folder, so each relative path is only a name.
+foreach ($partner->list('reports/archive') as Core\FileTransfer\Entry $entry) {
+    echo 'list: ', $entry->relativePath(), "\n";
+}
+
+// `walk` from the root gives the folders above the file too.
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    if ($entry->name() == '2025-12.csv') {
+        echo 'walk: ', $entry->relativePath(), "\n";
+    }
+}
+
+// For `metadata`, the relative path is the same as `path()`.
+echo 'metadata: ', $partner->metadata('reports/archive/2025-12.csv')->relativePath(), "\n";

@@ -1,0 +1,26 @@
+<?nvs
+// Measures `readStream` on one file, at growing file sizes. Each size is a whole number of 64 KiB chunks.
+// bench: start 65536
+// bench: max 1048576
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        // The program writes the file first, and deletes it at the end.
+        $partner->write('readStream/scale.bin', Core\Bytes::repeat(Core\Encoding::fromHex('89'), $size));
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            foreach ($partner->readStream('readStream/scale.bin') as tainted bytes $chunk) {
+                $total = $total + Core\Bytes::length($chunk);
+            }
+            $i = $i + 1;
+        }
+        $partner->remove('readStream/scale.bin');
+        return $total;
+    }
+}
+
+echo Bench::run(65536), "\n";

@@ -1,0 +1,2 @@
+Core\FileTransfer\Connection::move: the path "../readme.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+missing-03.csv does not exist

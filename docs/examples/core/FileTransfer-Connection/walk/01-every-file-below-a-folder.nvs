@@ -1,0 +1,14 @@
+<?nvs
+// Shows how to go through every file and folder below one folder of a partner's server.
+
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// A folder comes first, then everything in it.
+// `relativePath` is the path below `reports`, such as `2026/01/sales.csv`.
+foreach ($partner->walk('reports') as Entry $entry) {
+    echo $entry->relativePath(), $entry->isDirectory() ? '/' : '', "\n";
+}

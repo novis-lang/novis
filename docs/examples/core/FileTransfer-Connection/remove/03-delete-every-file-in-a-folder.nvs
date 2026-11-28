@@ -1,0 +1,22 @@
+<?nvs
+// Shows how to delete every file in a folder on a server.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->makeDirectory('sent-03');
+$partner->write('sent-03/a.csv', "1\n" as bytes);
+$partner->write('sent-03/b.csv', "2\n" as bytes);
+$partner->write('sent-03/c.csv', "3\n" as bytes);
+
+// `list` gives one entry for each file. Its `path()` is tainted, because the server chose the name.
+// `remove` checks every path before it uses it, so the program can trust the path here.
+foreach ($partner->list('sent-03') as Core\FileTransfer\Entry $entry) {
+    if ($entry->isFile()) {
+        string $path = Core\Taint::assertTrusted($entry->path(), 'remove checks the path first');
+        $partner->remove($path);
+        echo 'deleted ', $path, "\n";
+    }
+}
+
+// The folder is empty now, so `removeDirectory` can delete it. This prints "sent-03: no".
+$partner->removeDirectory('sent-03');
+echo 'sent-03: ', $partner->exists('sent-03') ? 'yes' : 'no', "\n";

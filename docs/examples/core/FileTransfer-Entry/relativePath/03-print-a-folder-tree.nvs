@@ -1,0 +1,10 @@
+<?nvs
+// Shows how a program prints the files and folders on a server as a tree.
+
+var $partner = Core\FileTransfer::open('partner');
+
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    // Each `/` in the relative path is one level down. Each level adds two spaces.
+    uint $depth = Core\Str::countOf($entry->relativePath(), '/');
+    echo Core\Str::repeat('  ', $depth), $entry->name(), $entry->isDirectory() ? '/' : '', "\n";
+}

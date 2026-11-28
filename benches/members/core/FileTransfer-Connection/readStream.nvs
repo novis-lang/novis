@@ -1,0 +1,26 @@
+<?nvs
+// Reads a small file in chunks from a partner's server, as a program does before it parses a CSV file row by row.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        array<string> $files = ['readStream/status.txt', 'readStream/orders.csv', 'readStream/prices.json'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The file in each round depends on the round before, so no round can be left out.
+            // Each file is 3 bytes times a number, plus 1, so the rounds read the three files in turn.
+            foreach ($partner->readStream($files[($total % 3) as int]) as tainted bytes $chunk) {
+                $total = $total + Core\Bytes::length($chunk);
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256) > 0 ? 'done' : 'no file was read', "\n";

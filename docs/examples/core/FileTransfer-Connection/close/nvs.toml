@@ -1,0 +1,12 @@
+# The `partner` block reads and writes the folder `partner` beside this file. It needs no server.
+[file_transfer.partner]
+directory = "partner"
+
+# The program may open the `partner` block.
+[capabilities.file_transfer]
+connect = ["partner"]
+
+# A `directory` block needs read and write access to its folder.
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]

@@ -1,0 +1,22 @@
+<?nvs
+// Shows how a program checks that other users cannot change a file on the server.
+
+class Upload
+{
+    // `0o002` is the bit that lets other users write the file.
+    // When the server sends no bits, this function returns `false`.
+    public static function othersCanWrite(Core\FileTransfer\Entry $entry): bool
+    {
+        uint $bits = $entry->permissions() ?? 0;
+        return ($bits & 0o002) != 0;
+    }
+}
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('prices.csv', "sku,price\nmug,12\n" as bytes);
+$partner->setPermissions('prices.csv', 0o644);
+
+// With `0o644`, other users can only read the file. This prints "others can write: no".
+echo 'others can write: ', Upload::othersCanWrite($partner->metadata('prices.csv')) ? 'yes' : 'no', "\n";
+
+$partner->remove('prices.csv');

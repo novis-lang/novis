@@ -1,0 +1,18 @@
+<?nvs
+// Shows that `makeDirectory` throws an `IOError` when a file has the name of a folder in the path.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// `notes-03` is a file, so it cannot have a folder inside it.
+$partner->write('notes-03', "a file\n" as bytes);
+try {
+    $partner->makeDirectory('notes-03/old');
+    echo "created\n";
+} catch (IOError $inTheWay) {
+    echo "notes-03 is a file\n";
+}
+
+// The file has not changed. This prints "a file".
+echo $partner->readBytes('notes-03') as string;
+
+$partner->remove('notes-03');

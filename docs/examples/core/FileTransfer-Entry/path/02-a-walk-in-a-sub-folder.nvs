@@ -1,0 +1,14 @@
+<?nvs
+// Shows that `path()` starts at the root of the block, also when the walk starts in a sub-folder.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The walk starts in "reports", but each path still starts with "reports/".
+// The relative path is in brackets. The first line is "reports/2026-01.csv (2026-01.csv)".
+foreach ($partner->walk('reports') as Core\FileTransfer\Entry $entry) {
+    echo $entry->path(), ' (', $entry->relativePath(), ')', "\n";
+}
+
+// `metadata` returns the entry of one path. Its `path()` is the path you gave.
+// This prints "reports/archive/2025-12.csv".
+echo $partner->metadata('reports/archive/2025-12.csv')->path(), "\n";

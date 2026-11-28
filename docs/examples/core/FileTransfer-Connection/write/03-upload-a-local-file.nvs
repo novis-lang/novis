@@ -1,0 +1,19 @@
+<?nvs
+// Shows a nightly script that uploads a file from the local disk to a partner's server.
+
+use Core\FileTransfer;
+use Core\IO;
+use Core\IO\File;
+
+var $partner = FileTransfer::open('partner');
+
+// `write` takes an open file and reads it in chunks. The whole file is never in memory at once.
+File $local = IO::open('exports/invoices.csv', IO::FileMode::Read);
+uint $sent = $partner->write('outbox/invoices.csv', $local);
+$local->close();
+
+// This prints "sent 40 bytes" and the size the server has.
+echo 'sent ', $sent, " bytes\n";
+echo 'on the server: ', $partner->metadata('outbox/invoices.csv')->size() ?? 0, " bytes\n";
+
+$partner->remove('outbox/invoices.csv');

@@ -1,0 +1,23 @@
+<?nvs
+// Shows that a program can call `makeDirectory` before each write, even when the folder exists.
+
+var $partner = Core\FileTransfer::open('partner');
+array<string> $orders = ['7', '8', '9'];
+
+foreach ($orders as string $id) {
+    // The first call creates `orders-02`. The next calls find it and do nothing.
+    $partner->makeDirectory('orders-02');
+    $partner->write('orders-02/' . $id . '.csv', "id\n" as bytes);
+}
+
+// This prints "3 files".
+uint $count = 0;
+foreach ($partner->list('orders-02') as Core\FileTransfer\Entry $entry) {
+    $count = $count + 1;
+}
+echo $count, " files\n";
+
+foreach ($orders as string $id) {
+    $partner->remove('orders-02/' . $id . '.csv');
+}
+$partner->removeDirectory('orders-02');

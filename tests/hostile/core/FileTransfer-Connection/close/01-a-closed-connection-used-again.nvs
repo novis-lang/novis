@@ -1,0 +1,87 @@
+<?nvs
+// Attack: a program closes a connection and goes on using it, also in the middle of a download, a listing and a walk.
+// Every call after `close` must throw a `LogicError` or an `IOError`, and the program must not crash.
+// hostile: timeout-ms 30000
+
+use Core\FileTransfer\Connection;
+
+class Attack
+{
+    // Runs one call on a closed connection. It must throw a `LogicError`.
+    public static function closed(string $member, callable(): mixed $call): void
+    {
+        try {
+            $call();
+            throw new RuntimeError($member . ' worked on a closed connection');
+        } catch (LogicError $closed) {
+        }
+    }
+}
+
+// 1. Every method of a closed connection.
+Connection $partner = Core\FileTransfer::open('partner');
+$partner->close();
+var $noon = Core\Time\Instant::fromIso('2026-03-01T12:00:00Z');
+Attack::closed('list', fn() => $partner->list());
+Attack::closed('walk', fn() => $partner->walk());
+Attack::closed('exists', fn() => $partner->exists('readme.txt'));
+Attack::closed('metadata', fn() => $partner->metadata('readme.txt'));
+Attack::closed('readBytes', fn() => $partner->readBytes('readme.txt'));
+Attack::closed('readStream', fn() => $partner->readStream('readme.txt'));
+Attack::closed('write', fn() => $partner->write('new.txt', 'x' as bytes));
+Attack::closed('append', fn() => $partner->append('new.txt', 'x' as bytes));
+Attack::closed('move', fn() => $partner->move('readme.txt', 'moved.txt'));
+Attack::closed('remove', fn() => $partner->remove('readme.txt'));
+Attack::closed('makeDirectory', fn() => $partner->makeDirectory('made'));
+Attack::closed('removeDirectory', fn() => $partner->removeDirectory('sub'));
+Attack::closed('setPermissions', fn() => $partner->setPermissions('readme.txt', 0o644));
+Attack::closed('setModifiedAt', fn() => $partner->setModifiedAt('readme.txt', $noon));
+$partner->close();
+echo "step 1: done\n";
+
+// 2. Closes the connection in the middle of a download of a large file, then reads on.
+Connection $writer = Core\FileTransfer::open('partner');
+$writer->write('big.bin', Core\Bytes::fill(1000000, 120));
+Connection $reader = Core\FileTransfer::open('partner');
+uint $chunks = 0;
+try {
+    foreach ($reader->readStream('big.bin') as tainted bytes $chunk) {
+        $chunks = $chunks + 1;
+        if ($chunks == 2) {
+            $reader->close();
+        }
+    }
+} catch (LogicError $closedDuringDownload) {
+} catch (IOError $endedDuringDownload) {
+}
+$writer->remove('big.bin');
+echo "step 2: done\n";
+
+// 3. Closes the connection in the middle of a listing and of a walk.
+Connection $lister = Core\FileTransfer::open('partner');
+try {
+    foreach ($lister->list() as Core\FileTransfer\Entry $entry) {
+        $lister->close();
+    }
+} catch (LogicError $closedDuringList) {
+}
+Connection $walker = Core\FileTransfer::open('partner');
+try {
+    foreach ($walker->walk() as Core\FileTransfer\Entry $entry) {
+        $walker->close();
+    }
+} catch (LogicError $closedDuringWalk) {
+}
+echo "step 3: done\n";
+
+// 4. Opens and closes the block 20000 times. Nothing may stay open after each `close`.
+uint $i = 0;
+while ($i < 20000) {
+    Connection $next = Core\FileTransfer::open('partner');
+    $next->close();
+    $i = $i + 1;
+}
+if (!$writer->exists('readme.txt') || $writer->exists('new.txt') || $writer->exists('made')) {
+    throw new LogicError('a closed connection changed the folder');
+}
+echo "step 4: done\n";

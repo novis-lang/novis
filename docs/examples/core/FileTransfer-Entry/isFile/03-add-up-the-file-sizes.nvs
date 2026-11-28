@@ -1,0 +1,18 @@
+<?nvs
+// Shows how a program adds up the sizes of the files in a folder before it downloads them.
+
+var $partner = Core\FileTransfer::open('partner');
+uint $total = 0;
+uint $files = 0;
+
+foreach ($partner->walk('reports') as Core\FileTransfer\Entry $entry) {
+    // Only a file has a size, so the folder "archive" is skipped.
+    if ($entry->isFile()) {
+        uint $size = $entry->size() ?? 0;
+        $total = $total + $size;
+        $files = $files + 1;
+    }
+}
+
+// The three reports have 25, 25 and 24 bytes. This prints "3 files, 74 bytes".
+echo $files, ' files, ', $total, ' bytes', "\n";

@@ -1,0 +1,56 @@
+<?nvs
+// Attack: a program reads a file from offsets at and after its end, and stops many reads after one chunk.
+// Each read should give no chunks or throw an `IOError`. A stopped read should free its file.
+// hostile: timeout-ms 60000
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('data.bin', Core\Bytes::fill(200000, 7));
+
+// 1. Offsets at the end, one byte after it, and the largest numbers a `uint` can have.
+// Each error is caught, so the steps after it still run.
+array<uint> $offsets = [200000, 200001, 9223372036854775807, 18446744073709551615];
+foreach ($offsets as uint $offset) {
+    try {
+        foreach ($partner->readStream('data.bin', $offset) as tainted bytes $chunk) {
+            throw new LogicError('a read after the end of the file gave a chunk');
+        }
+    } catch (IOError $badOffset) {
+    }
+}
+echo "step 1: done\n";
+
+// 2. The last byte only. The read should give exactly one byte.
+uint $last = 0;
+foreach ($partner->readStream('data.bin', 199999) as tainted bytes $chunk) {
+    $last = $last + Core\Bytes::length($chunk);
+}
+if ($last != 1) {
+    throw new LogicError('the read of the last byte gave the wrong size');
+}
+echo "step 2: done\n";
+
+// 3. Stops 10000 reads after their first chunk. Each stopped read should free its file.
+uint $round = 0;
+while ($round < 10000) {
+    foreach ($partner->readStream('data.bin') as tainted bytes $chunk) {
+        break;
+    }
+    $round = $round + 1;
+}
+echo "step 3: done\n";
+
+// 4. Paths with a line break or a NUL. Each should throw a `RuntimeError`.
+array<string> $broken = ["data.bin\r\nDELE data.bin", "data.bin\0", "../data.bin", '/data.bin'];
+foreach ($broken as string $path) {
+    try {
+        foreach ($partner->readStream($path) as tainted bytes $chunk) {
+        }
+        throw new LogicError('a path that is not allowed was read');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+echo "step 4: done\n";
+
+// 5. Deletes the file. The stopped reads should not keep it open.
+$partner->remove('data.bin');
+echo "step 5: done\n";

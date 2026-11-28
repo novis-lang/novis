@@ -1,0 +1,17 @@
+<?nvs
+// Shows how to upload a short report to a partner's server.
+
+use Core\FileTransfer;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// `write` returns the number of bytes it wrote. This prints "wrote 21 bytes".
+bytes $report = "day,total\n1,120\n2,95\n" as bytes;
+echo 'wrote ', $partner->write('outbox/sales.csv', $report), " bytes\n";
+
+// The file is now on the server.
+echo $partner->readBytes('outbox/sales.csv') as string;
+
+// The example deletes the file again, so it runs the same way each time.
+$partner->remove('outbox/sales.csv');

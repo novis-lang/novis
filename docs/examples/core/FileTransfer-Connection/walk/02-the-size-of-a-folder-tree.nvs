@@ -1,0 +1,24 @@
+<?nvs
+// Shows how to count the files and folders below a folder and add up the file sizes.
+
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+
+var $partner = FileTransfer::open('partner');
+
+uint $files = 0;
+uint $folders = 0;
+uint $bytes = 0;
+// An empty string is the block's `root`, so this walks the whole server folder.
+foreach ($partner->walk() as Entry $entry) {
+    if ($entry->isDirectory()) {
+        $folders = $folders + 1;
+    } else {
+        uint $size = $entry->size() ?? 0;
+        $files = $files + 1;
+        $bytes = $bytes + $size;
+    }
+}
+
+// This prints "4 files in 4 folders, 104 bytes".
+echo $files, ' files in ', $folders, ' folders, ', $bytes, " bytes\n";

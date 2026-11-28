@@ -1,0 +1,26 @@
+<?nvs
+// Uploads a short status file to a partner's server, as a program does after each batch of orders.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        array<bytes> $texts = ["new\n" as bytes, "queued\n" as bytes, "the batch is done.\n" as bytes];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The text in each round depends on the round before, so no round can be left out.
+            // Each text is 3 bytes times a number, plus 1, so the rounds write the three texts in turn.
+            $total = $total + $partner->write('write/status.txt', $texts[($total % 3) as int]);
+            $i = $i + 1;
+        }
+        // The bench deletes its file, so the folder is as it was.
+        $partner->remove('write/status.txt');
+        return $total;
+    }
+}
+
+echo Bench::run(256) > 0 ? 'done' : 'nothing was written', "\n";

@@ -1,0 +1,15 @@
+<?nvs
+// Shows how a program copies a file on the server and gives the copy the same permissions.
+
+var $partner = Core\FileTransfer::open('partner');
+var $source = $partner->metadata('orders.csv');
+$partner->write('orders-backup.csv', $partner->readBytes('orders.csv'));
+
+// When the server sends no bits, the copy gets `0o644`. Then only the owner can write it.
+uint $mode = $source->permissions() ?? 0o644;
+$partner->setPermissions('orders-backup.csv', $mode);
+
+// This prints "copied 19 bytes".
+echo 'copied ', $partner->metadata('orders-backup.csv')->size() ?? 0, ' bytes', "\n";
+
+$partner->remove('orders-backup.csv');

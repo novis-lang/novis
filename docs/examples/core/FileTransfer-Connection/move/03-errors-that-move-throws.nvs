@@ -1,0 +1,19 @@
+<?nvs
+// Shows the errors `move` throws for a path outside the folder and for a file that does not exist.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// Every path is inside the folder of the block. A `..` part throws a `RuntimeError`.
+// Nothing is sent to the server.
+try {
+    $partner->move('readme.txt', '../readme.txt');
+} catch (RuntimeError $outside) {
+    echo $outside->message, "\n";
+}
+
+// `missing-03.csv` does not exist, so `move` throws an `IOError`.
+try {
+    $partner->move('missing-03.csv', 'found-03.csv');
+} catch (IOError $missing) {
+    echo "missing-03.csv does not exist\n";
+}

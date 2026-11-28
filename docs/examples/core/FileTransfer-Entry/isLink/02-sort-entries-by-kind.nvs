@@ -1,0 +1,21 @@
+<?nvs
+// Shows how to sort each entry into a file, a folder or a link.
+
+class Kind
+{
+    // A link is neither a file nor a folder, so it gets its own word.
+    public static function of(Core\FileTransfer\Entry $entry): string
+    {
+        if ($entry->isLink()) {
+            return 'link';
+        }
+        return $entry->isDirectory() ? 'folder' : 'file';
+    }
+}
+
+var $partner = Core\FileTransfer::open('partner');
+
+// This prints "orders.csv: file" and "reports: folder".
+foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
+    echo $entry->name(), ': ', Kind::of($entry), "\n";
+}

@@ -1,0 +1,23 @@
+<?nvs
+// Shows how to count the CSV files in a folder and add up their sizes.
+
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+use Core\Str;
+
+var $partner = FileTransfer::open('partner');
+
+uint $files = 0;
+uint $bytes = 0;
+foreach ($partner->list('inbox') as Entry $entry) {
+    // The loop skips the folder `done` and the file `readme.txt`.
+    if (!$entry->isFile() || !Str::endsWith($entry->name(), '.csv')) {
+        continue;
+    }
+    $files = $files + 1;
+    uint $size = $entry->size() ?? 0;
+    $bytes = $bytes + $size;
+}
+
+// This prints "2 CSV files, 33 bytes".
+echo $files, ' CSV files, ', $bytes, " bytes\n";

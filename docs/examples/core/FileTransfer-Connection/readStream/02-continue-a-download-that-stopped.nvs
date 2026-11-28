@@ -1,0 +1,18 @@
+<?nvs
+// Shows how to continue a download that stopped in the middle of a file.
+
+use Core\Bytes;
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// An earlier run saved the first 14 bytes, which are the first line. Then the connection stopped.
+uint $saved = 14;
+
+// The second argument is the first byte to read. So this run reads only the rest of the file.
+uint $rest = 0;
+foreach ($partner->readStream('logs/access.log', $saved) as tainted bytes $chunk) {
+    $rest = $rest + Bytes::length($chunk);
+    echo $chunk as string;
+}
+echo 'read ', $rest, ' more bytes, ', $saved + $rest, " in total\n";

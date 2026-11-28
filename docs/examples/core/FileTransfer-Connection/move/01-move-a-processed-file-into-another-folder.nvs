@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to move a file into another folder once the program has read it.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->makeDirectory('inbox-01');
+$partner->makeDirectory('done-01');
+$partner->write('inbox-01/order-7.csv', "id,total\n7,30\n" as bytes);
+
+// The program reads the order, then moves the file to `done-01`.
+echo $partner->readBytes('inbox-01/order-7.csv') as string;
+$partner->move('inbox-01/order-7.csv', 'done-01/order-7.csv');
+
+// The file is now only in the new folder. This prints "inbox-01: no" and "done-01: yes".
+echo 'inbox-01: ', $partner->exists('inbox-01/order-7.csv') ? 'yes' : 'no', "\n";
+echo 'done-01: ', $partner->exists('done-01/order-7.csv') ? 'yes' : 'no', "\n";
+
+// This deletes the file and the folders, so the example can run again.
+$partner->remove('done-01/order-7.csv');
+$partner->removeDirectory('done-01');
+$partner->removeDirectory('inbox-01');

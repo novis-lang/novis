@@ -1,0 +1,15 @@
+# The `partner` block reads and writes the folder `partner` beside this file.
+[file_transfer.partner]
+directory = "partner"
+
+# The `public` block reads the folder `public`. The program may not write to it.
+[file_transfer.public]
+directory = "public"
+
+[capabilities.file_transfer]
+connect = ["partner", "public"]
+
+# The program may read this whole folder, so it can check that nothing was written outside the blocks.
+[capabilities.fs]
+read = ["."]
+write = ["partner"]

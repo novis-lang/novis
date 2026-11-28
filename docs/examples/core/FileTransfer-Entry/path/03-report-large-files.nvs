@@ -1,0 +1,18 @@
+<?nvs
+// Shows how a nightly check prints the path of each file on the server that is larger than a limit.
+
+var $partner = Core\FileTransfer::open('partner');
+uint $limit = 20;
+uint $count = 0;
+
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    // A folder has no size, so `size()` returns `null` for it. `?? 0` uses 0 instead.
+    uint $size = $entry->size() ?? 0;
+    if ($size > $limit) {
+        echo $entry->path(), ': ', $size, ' bytes', "\n";
+        $count = $count + 1;
+    }
+}
+
+// "orders.csv" has 19 bytes, so it is not in the list. This prints "3 files are too large".
+echo $count, ' files are too large', "\n";

@@ -1,0 +1,10 @@
+<?nvs
+// Shows which entries in a folder on the server are files.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// "orders.csv" is a file and "reports" is a folder.
+// This prints "orders.csv: file" and "reports: not a file".
+foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
+    echo $entry->name(), ': ', $entry->isFile() ? 'file' : 'not a file', "\n";
+}

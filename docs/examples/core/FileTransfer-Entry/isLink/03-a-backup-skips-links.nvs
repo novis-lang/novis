@@ -1,0 +1,19 @@
+<?nvs
+// Shows how a backup job lists the files to copy, and counts the links it skips.
+
+var $partner = Core\FileTransfer::open('partner');
+uint $copied = 0;
+uint $skipped = 0;
+
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    // A link can point outside the folder, so the backup does not copy it.
+    if ($entry->isLink()) {
+        $skipped = $skipped + 1;
+    } elseif ($entry->isFile()) {
+        echo 'copy ', $entry->path(), "\n";
+        $copied = $copied + 1;
+    }
+}
+
+// This prints "4 files to copy, 0 links skipped".
+echo $copied, ' files to copy, ', $skipped, ' links skipped', "\n";

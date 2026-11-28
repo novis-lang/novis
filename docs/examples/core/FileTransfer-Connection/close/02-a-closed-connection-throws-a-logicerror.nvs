@@ -1,0 +1,12 @@
+<?nvs
+// Shows that every method of a closed connection throws a `LogicError`.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->close();
+
+// The connection is closed, so `exists` throws.
+try {
+    $partner->exists('readme.txt');
+} catch (LogicError $closed) {
+    echo $closed->message, "\n";
+}

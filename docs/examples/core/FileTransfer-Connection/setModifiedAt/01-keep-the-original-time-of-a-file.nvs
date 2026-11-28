@@ -1,0 +1,15 @@
+<?nvs
+// Shows how to give an uploaded file the modified time of the original file.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The upload gives the file the current time as its modified time.
+$partner->write('report-01.csv', "id,total\n1,30\n" as bytes);
+
+// The original report was last changed at noon on 1 March 2026.
+$partner->setModifiedAt('report-01.csv', Core\Time\Instant::fromIso('2026-03-01T12:00:00Z'));
+
+// This prints "2026-03-01T12:00:00Z".
+echo $partner->metadata('report-01.csv')->modifiedAt()?->toIso(), "\n";
+
+$partner->remove('report-01.csv');

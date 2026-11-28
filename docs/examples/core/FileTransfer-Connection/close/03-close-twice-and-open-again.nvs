@@ -1,0 +1,13 @@
+<?nvs
+// Shows that closing a connection twice is not an error, and that the block can be opened again.
+
+var $first = Core\FileTransfer::open('partner');
+$first->close();
+
+// The second `close` does nothing.
+$first->close();
+echo "closed twice\n";
+
+// `open` returns a new connection to the same block. This prints "readme.txt: yes".
+var $second = Core\FileTransfer::open('partner');
+echo 'readme.txt: ', $second->exists('readme.txt') ? 'yes' : 'no', "\n";

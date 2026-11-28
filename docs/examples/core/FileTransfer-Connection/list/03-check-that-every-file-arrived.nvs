@@ -1,0 +1,22 @@
+<?nvs
+// Shows a nightly script that checks whether a partner sent every order file of the week.
+
+use Core\Arr;
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+
+var $partner = FileTransfer::open('partner');
+
+// The program lists the folder once and keeps the file names.
+array<tainted string> $received = [];
+foreach ($partner->list('inbox') as Entry $entry) {
+    if ($entry->isFile()) {
+        $received[] = $entry->name();
+    }
+}
+
+// This prints "received" for the first two files and "missing" for the third.
+array<string> $week = ['orders-0412.csv', 'orders-0413.csv', 'orders-0414.csv'];
+foreach ($week as string $expected) {
+    echo $expected, ': ', Arr::contains($received, $expected) ? 'received' : 'missing', "\n";
+}

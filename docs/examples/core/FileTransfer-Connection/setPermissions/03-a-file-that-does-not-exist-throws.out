@@ -1,0 +1,2 @@
+missing-03.csv does not exist
+Core\FileTransfer\Connection::setPermissions: the path "../nvs.toml" is not allowed: it has a `..` part, and a path cannot leave the block's `root`

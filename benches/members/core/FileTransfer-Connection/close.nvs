@@ -1,0 +1,26 @@
+<?nvs
+// Opens a block and closes the connection, as a program does when it needs one file and then has other work.
+// bench: iterations 256
+// bench: complexity constant
+
+use Core\FileTransfer\Connection;
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Each round opens a new connection, closes it, and closes it again.
+            Connection $partner = Core\FileTransfer::open('partner');
+            $partner->close();
+            $partner->close();
+            $total = $total + 1;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

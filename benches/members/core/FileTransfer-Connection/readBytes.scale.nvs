@@ -1,0 +1,24 @@
+<?nvs
+// Measures `readBytes` on one file, at growing file sizes.
+// bench: start 1024
+// bench: max 16384
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        // The program writes the file first, and deletes it at the end.
+        $partner->write('readBytes/scale.bin', Core\Bytes::repeat(Core\Encoding::fromHex('89'), $size));
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            $total = $total + Core\Bytes::length($partner->readBytes('readBytes/scale.bin'));
+            $i = $i + 1;
+        }
+        $partner->remove('readBytes/scale.bin');
+        return $total;
+    }
+}
+
+echo Bench::run(1024), "\n";

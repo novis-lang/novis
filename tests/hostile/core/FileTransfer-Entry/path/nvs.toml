@@ -1,0 +1,11 @@
+# The attack opens the `partner` block, which reads the folder `partner` beside this file.
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+# The program may read the block's folder and write the folder `downloads`.
+[capabilities.fs]
+read = ["partner"]
+write = ["downloads"]

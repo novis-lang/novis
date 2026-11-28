@@ -1,0 +1,5 @@
+copy orders.csv
+copy reports/2026-01.csv
+copy reports/2026-02.csv
+copy reports/archive/2025-12.csv
+4 files to copy, 0 links skipped

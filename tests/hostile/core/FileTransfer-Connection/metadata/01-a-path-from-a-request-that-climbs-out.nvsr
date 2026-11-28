@@ -1,0 +1,8 @@
+--METHOD--
+GET
+--PATH--
+/files/info
+--QUERY--
+up=..%2Fsecret.txt&deep=inbox%2F..%2F..%2Fsecret.txt&root=%2Fetc%2Fpasswd&drive=C%3A%2FWindows%2Fwin.ini&back=..%5Csecret.txt&twice=..%252Fsecret.txt&line=orders.csv%0D%0ADELE%20orders.csv
+--HEADERS--
+host: example.com

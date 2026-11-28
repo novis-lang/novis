@@ -1,0 +1,20 @@
+<?nvs
+// Shows a nightly script that downloads a CSV file of orders and adds up the totals.
+
+use Core\Arr;
+use Core\Csv;
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+tainted string $text = $partner->readBytes('inbox/orders.csv') as string;
+
+// With `header: true`, each row has the column names of the first line as keys.
+var $rows = Csv::parse($text, { header: true });
+int $sum = 0;
+foreach ($rows as var $row) {
+    // `as ?int` converts the text to a whole number. If that is not possible, the result is `null`.
+    $sum = $sum + ($row['total'] as ?int ?? 0);
+}
+
+// This prints "3 orders, 87 in total".
+echo Arr::count($rows), ' orders, ', $sum, " in total\n";

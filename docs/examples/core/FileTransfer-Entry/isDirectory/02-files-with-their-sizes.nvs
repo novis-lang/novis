@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to print the size of each file in a folder, and the word "folder" for each folder.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// A folder has no size, so this prints "archive: folder" for it.
+foreach ($partner->list('reports') as Core\FileTransfer\Entry $entry) {
+    if ($entry->isDirectory()) {
+        echo $entry->name(), ': folder', "\n";
+    } else {
+        echo $entry->name(), ': ', $entry->size() ?? 0, ' bytes', "\n";
+    }
+}

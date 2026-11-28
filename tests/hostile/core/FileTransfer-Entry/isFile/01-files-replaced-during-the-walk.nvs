@@ -1,0 +1,102 @@
+<?nvs
+// Attack: a server folder has hundreds of files, and a file is replaced by a folder while the walk runs.
+// A folder must never be reported as a file, and the walk must end without a crash.
+// hostile: timeout-ms 60000
+
+class Tree
+{
+    // Deletes everything the attack created, so the next run starts with the same folder.
+    public static function clean(Core\FileTransfer\Connection $partner): void
+    {
+        uint $i = 0;
+        while ($i < 300) {
+            if ($partner->exists('attack/wide/file-' . $i . '.txt')) {
+                $partner->remove('attack/wide/file-' . $i . '.txt');
+            }
+            $i = $i + 1;
+        }
+        array<string> $paths = [
+            'attack/swap/later.txt/inside.txt',
+            'attack/swap/later.txt',
+            'attack/swap/first.txt',
+            'attack/wide',
+            'attack/swap',
+            'attack',
+        ];
+        foreach ($paths as string $path) {
+            Tree::drop($partner, $path);
+        }
+    }
+
+    // Deletes the file or the empty folder at `$path`, if there is one.
+    public static function drop(Core\FileTransfer\Connection $partner, string $path): void
+    {
+        if (!$partner->exists($path)) {
+            return;
+        }
+        if ($partner->metadata($path)->isDirectory()) {
+            $partner->removeDirectory($path);
+        } else {
+            $partner->remove($path);
+        }
+    }
+}
+
+var $partner = Core\FileTransfer::open('partner');
+Tree::clean($partner);
+
+try {
+    // 1. The program writes 300 files in one folder and walks it. Each entry must be a file and not a folder.
+    $partner->makeDirectory('attack/wide');
+    uint $i = 0;
+    while ($i < 300) {
+        $partner->write('attack/wide/file-' . $i . '.txt', 'x' as bytes);
+        $i = $i + 1;
+    }
+    uint $files = 0;
+    foreach ($partner->walk('attack/wide') as Core\FileTransfer\Entry $entry) {
+        if ($entry->isFile() && $entry->isDirectory()) {
+            throw new LogicError('an entry is a file and a folder');
+        }
+        if ($entry->isFile()) {
+            $files = $files + 1;
+        }
+    }
+    if ($files != 300) {
+        throw new LogicError('a file is missing');
+    }
+    echo 'step 1: done', "\n";
+
+    // 2. During the walk, the program replaces a later file with a folder that has a file in it.
+    // The entry must still say "file", and the walk must not go into the new folder.
+    $partner->makeDirectory('attack/swap');
+    $partner->write('attack/swap/first.txt', 'x' as bytes);
+    $partner->write('attack/swap/later.txt', 'x' as bytes);
+    foreach ($partner->walk('attack/swap') as Core\FileTransfer\Entry $entry) {
+        if ($entry->name() == 'first.txt') {
+            $partner->remove('attack/swap/later.txt');
+            $partner->makeDirectory('attack/swap/later.txt');
+            $partner->write('attack/swap/later.txt/inside.txt', 'x' as bytes);
+        }
+        if ($entry->name() == 'later.txt' && !$entry->isFile()) {
+            throw new LogicError('the entry changed after the folder was read');
+        }
+        if ($entry->name() == 'inside.txt') {
+            throw new LogicError('the walk went into a folder it reported as a file');
+        }
+    }
+    echo 'step 2: done', "\n";
+
+    // 3. An entry from before the change still says "file". Reading it now throws an `IOError`, which is caught.
+    var $old = $partner->metadata('attack/swap/first.txt');
+    $partner->remove('attack/swap/first.txt');
+    $partner->makeDirectory('attack/swap/first.txt');
+    try {
+        $partner->readBytes('attack/swap/first.txt');
+    } catch (IOError $isFolder) {
+    }
+    $partner->removeDirectory('attack/swap/first.txt');
+    echo 'step 3: done, the old entry says file: ', $old->isFile() ? 'yes' : 'no', "\n";
+} finally {
+    Tree::clean($partner);
+}

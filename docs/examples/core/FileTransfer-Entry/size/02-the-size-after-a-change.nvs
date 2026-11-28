@@ -1,0 +1,16 @@
+<?nvs
+// Shows that an entry keeps the size from the moment the program read it.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('upload.csv', "id,total\n" as bytes);
+var $before = $partner->metadata('upload.csv');
+
+// The file gets longer after the first `metadata` call. `$before` still has the old size.
+$partner->append('upload.csv', "1,30\n" as bytes);
+var $after = $partner->metadata('upload.csv');
+
+// This prints "before: 9" and "after: 14".
+echo 'before: ', $before->size() ?? 0, "\n";
+echo 'after: ', $after->size() ?? 0, "\n";
+
+$partner->remove('upload.csv');

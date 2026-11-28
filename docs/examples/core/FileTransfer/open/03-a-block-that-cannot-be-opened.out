@@ -1,0 +1,3 @@
+Core\FileTransfer::open needs the capability `file_transfer.connect` for archive, which is not granted
+help: add `connect = ["archive"]` under `[capabilities.file_transfer]` in nvs.toml
+Core\FileTransfer::open: no `[file_transfer.backup]` block sets `protocol` or `directory`, so there is no connection of that name to open

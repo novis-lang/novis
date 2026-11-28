@@ -1,0 +1,23 @@
+<?nvs
+// Shows that `remove` throws an `IOError` for a file that does not exist and for a folder.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// `missing-02.csv` does not exist.
+try {
+    $partner->remove('missing-02.csv');
+} catch (IOError $missing) {
+    echo "missing-02.csv does not exist\n";
+}
+
+// `folder-02` is a folder. `remove` deletes files only.
+$partner->makeDirectory('folder-02');
+try {
+    $partner->remove('folder-02');
+} catch (IOError $folder) {
+    echo "folder-02 is a folder\n";
+}
+
+// `removeDirectory` deletes an empty folder.
+$partner->removeDirectory('folder-02');
+echo 'folder-02: ', $partner->exists('folder-02') ? 'yes' : 'no', "\n";

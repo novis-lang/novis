@@ -1,0 +1,17 @@
+<?nvs
+// Shows how to count the files and the folders on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+uint $files = 0;
+uint $folders = 0;
+
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    if ($entry->isFile()) {
+        $files = $files + 1;
+    } elseif ($entry->isDirectory()) {
+        $folders = $folders + 1;
+    }
+}
+
+// This prints "4 files and 2 folders".
+echo $files, ' files and ', $folders, ' folders', "\n";

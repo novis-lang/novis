@@ -1,0 +1,3 @@
+inbox/orders.csv: yes
+inbox/returns.csv: no
+inbox: yes

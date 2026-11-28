@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to continue an upload that stopped before its end.
+
+var $partner = Core\FileTransfer::open('partner');
+bytes $report = "id,total\n1,30\n2,45\n3,12\n" as bytes;
+
+// This upload stopped after the first 14 bytes.
+$partner->write('report-02.csv', Core\Bytes::slice($report, 0, 14));
+
+// `size()` returns the number of bytes the server has. This prints "the server has 14 bytes".
+uint $sent = $partner->metadata('report-02.csv')->size() ?? 0;
+echo 'the server has ', $sent, " bytes\n";
+
+// `append` sends only the bytes after that position. This prints "sent 10 more bytes".
+echo 'sent ', $partner->append('report-02.csv', Core\Bytes::slice($report, $sent as int)), " more bytes\n";
+
+// The file on the server is now complete.
+echo $partner->readBytes('report-02.csv') as string;
+
+$partner->remove('report-02.csv');

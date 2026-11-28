@@ -1,0 +1,52 @@
+<?nvs
+// Attack: a request chooses the path or the time of `setModifiedAt`, with paths outside the folder and extreme times.
+// Each bad path must throw an error. Each time must be set, or throw an error.
+
+use Core\Time\Instant;
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('target.txt', 'content' as bytes);
+var $noon = Instant::fromIso('2026-03-01T12:00:00Z');
+
+// 1. Paths outside the folder, the folder itself, and names with a control character.
+array<string> $paths = [
+    '',
+    '.',
+    '../nvs.toml',
+    '/target.txt',
+    'sub/../../nvs.toml',
+    '..\\nvs.toml',
+    'C:target.txt',
+    "target.txt\r\nMFMT 20260301120000 target.txt",
+    "target.txt\0",
+];
+foreach ($paths as string $path) {
+    try {
+        $partner->setModifiedAt($path, $noon);
+        throw new LogicError('setModifiedAt changed a path outside the folder');
+    } catch (RuntimeError $refused) {
+    }
+}
+echo "step 1: done\n";
+
+// 2. Times at the edges: 1601 and 1970, one second before 1970, after 2106, and the latest time an `Instant` can have.
+array<int> $seconds = [-11644473600, 0, -1, 4294967296, 253402207200];
+foreach ($seconds as int $at) {
+    try {
+        $partner->setModifiedAt('target.txt', Instant::fromEpoch($at));
+    } catch (IOError $notStored) {
+    }
+}
+echo "step 2: done\n";
+
+// 3. A file that does not exist. It must throw an `IOError` and create nothing.
+try {
+    $partner->setModifiedAt('missing.txt', $noon);
+    throw new LogicError('setModifiedAt worked on a file that does not exist');
+} catch (IOError $missing) {
+}
+if ($partner->exists('missing.txt')) {
+    throw new LogicError('setModifiedAt created a file');
+}
+$partner->remove('target.txt');
+echo "step 3: done\n";

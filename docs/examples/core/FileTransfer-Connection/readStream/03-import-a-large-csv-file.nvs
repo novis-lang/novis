@@ -1,0 +1,20 @@
+<?nvs
+// Shows an import script that reads a large CSV file one row at a time.
+
+use Core\Csv;
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// `Csv::rows` takes the chunks and gives one row at a time.
+// Only one chunk is in memory, so the file can be larger than the memory of the program.
+uint $orders = 0;
+int $sum = 0;
+foreach (Csv::rows($partner->readStream('exports/orders.csv'), { header: true }) as var $row) {
+    $orders = $orders + 1;
+    // `as ?int` converts the text to a whole number. If that is not possible, the result is `null`.
+    $sum = $sum + ($row['total'] as ?int ?? 0);
+}
+
+// This prints "4 orders, 95 in total".
+echo $orders, ' orders, ', $sum, " in total\n";

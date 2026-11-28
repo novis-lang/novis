@@ -1,0 +1,31 @@
+<?nvs
+// Attack: a request sends file paths that climb out of the block's folder, and the program uses them.
+// `metadata` should throw for each one, and never read the file `secret.txt` beside the folder.
+
+// 1. Uses paths from the request that leave the folder. `Core\Taint::assertTrusted` returns each as a `string`, with no check.
+// Each error is caught, so the steps after it still run.
+var $partner = Core\FileTransfer::open('partner');
+array<string> $parameters = ['up', 'deep', 'root', 'drive', 'back', 'line'];
+foreach ($parameters as string $parameter) {
+    tainted string $sent = Core\Request::queryParameter($parameter) ?? '';
+    try {
+        $partner->metadata(Core\Taint::assertTrusted($sent, 'the attack skips the check'));
+        throw new LogicError('a path from the request left the folder');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+echo "step 1: done\n";
+
+// 2. A path that is encoded twice. It is decoded once, so it is a strange name inside the folder.
+// Nothing exists there, so `metadata` should throw an `IOError`.
+tainted string $twice = Core\Request::queryParameter('twice') ?? '';
+try {
+    $partner->metadata(Core\Taint::assertTrusted($twice, 'the attack skips the check'));
+    throw new LogicError('a path encoded twice found a file');
+} catch (RuntimeError $notAllowed) {
+} catch (IOError $missing) {
+}
+echo "step 2: done\n";
+
+// 3. The path inside the folder still works.
+echo 'step 3: ', $partner->metadata('inbox/orders.csv')->size() ?? 0, " bytes\n";

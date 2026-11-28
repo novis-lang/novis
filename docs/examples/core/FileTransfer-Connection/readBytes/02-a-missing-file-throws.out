@@ -1,0 +1,2 @@
+Core\FileTransfer\Connection::readBytes: nothing exists at "inbox/returns.csv"
+The import goes on with the next file.

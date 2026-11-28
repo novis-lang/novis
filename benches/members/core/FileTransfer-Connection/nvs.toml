@@ -1,0 +1,10 @@
+# The benches read and write the folder `partner` beside this file. They need no server.
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]

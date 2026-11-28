@@ -1,0 +1,16 @@
+<?nvs
+// Shows how to open a connection, list the files in its folder and read one of them.
+
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// `list` gives one entry for each file and folder. This prints "outbox/" and "prices.csv".
+foreach ($partner->list() as Entry $entry) {
+    echo $entry->name(), $entry->isDirectory() ? '/' : '', "\n";
+}
+
+// `readBytes` returns the whole file. This prints the three lines of `prices.csv`.
+echo $partner->readBytes('prices.csv') as string;

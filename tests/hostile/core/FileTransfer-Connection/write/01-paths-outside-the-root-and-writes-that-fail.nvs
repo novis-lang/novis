@@ -1,0 +1,88 @@
+<?nvs
+// Attack: a program writes to paths outside the block's folder, and makes writes fail in the middle.
+// Each path outside should throw a `RuntimeError`. A failed write should leave no `.part` file behind.
+// hostile: timeout-ms 60000
+
+var $partner = Core\FileTransfer::open('partner');
+
+final class Folder
+{
+    // Returns the names in the block's folder, sorted, with a comma between them.
+    public static function names(Core\FileTransfer\Connection $partner): tainted string
+    {
+        array<tainted string> $names = [];
+        foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
+            $names[] = $entry->name();
+        }
+        return Core\Str::join(Core\Arr::sort($names), ',');
+    }
+}
+
+// 1. Paths that climb out of the block's folder, or start at the top of the disk.
+// Each error is caught, so the steps after it still run.
+array<string> $outside = ['../escape.txt', 'inbox/../../escape.txt', '/escape.txt', 'C:/escape.txt', '..\\escape.txt', 'C:escape.txt'];
+foreach ($outside as string $path) {
+    try {
+        $partner->write($path, 'escaped' as bytes);
+        throw new LogicError('a write left the block folder');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+if (Core\IO::exists('escape.txt')) {
+    throw new LogicError('a file was written outside the block folder');
+}
+echo "step 1: done\n";
+
+// 2. File names with a line break, followed by a second FTP command.
+array<string> $commands = ["report.csv\r\nDELE readme.txt", "report.csv\nRMD .", "report.csv\0.txt"];
+foreach ($commands as string $path) {
+    try {
+        $partner->write($path, 'x' as bytes);
+        throw new LogicError('a name with a line break was sent');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+echo "step 2: done\n";
+
+// 3. A write into a folder that does not exist, and a write onto a folder. Each should throw an `IOError`.
+$partner->makeDirectory('folder');
+array<string> $failing = ['missing/report.csv', 'folder'];
+foreach ($failing as string $path) {
+    try {
+        $partner->write($path, 'x' as bytes);
+        throw new LogicError('a write that should fail did not throw');
+    } catch (IOError $failed) {
+    }
+}
+$partner->removeDirectory('folder');
+if (Folder::names($partner) != 'readme.txt') {
+    throw new LogicError('a failed write left a file behind');
+}
+echo "step 3: done\n";
+
+// 4. 1000 chunks of 1000 bytes, and an empty array of chunks.
+array<bytes> $chunks = [];
+uint $n = 0;
+while ($n < 1000) {
+    $chunks[] = Core\Bytes::fill(1000, 65);
+    $n = $n + 1;
+}
+array<bytes> $none = [];
+if ($partner->write('chunks.bin', $chunks) != 1000000 || $partner->write('empty.bin', $none) != 0) {
+    throw new LogicError('a write returned the wrong size');
+}
+$partner->remove('chunks.bin');
+$partner->remove('empty.bin');
+echo "step 4: done\n";
+
+// 5. Replaces the same file 2000 times. Only that file should be left, with no `.part` file.
+uint $round = 0;
+while ($round < 2000) {
+    $partner->write('status.txt', ($round as string) as bytes);
+    $round = $round + 1;
+}
+if (Folder::names($partner) != 'readme.txt,status.txt') {
+    throw new LogicError('a part file was left behind');
+}
+$partner->remove('status.txt');
+echo "step 5: done\n";

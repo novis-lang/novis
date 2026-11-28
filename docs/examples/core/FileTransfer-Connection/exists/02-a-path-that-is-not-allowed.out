@@ -1,0 +1,2 @@
+Core\FileTransfer\Connection::exists: the path "../nvs.toml" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::exists: the path "/inbox/orders.csv" is not allowed: it starts with `/`, and every path is relative to the block's `root`

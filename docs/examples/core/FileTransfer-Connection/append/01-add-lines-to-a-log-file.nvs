@@ -1,0 +1,15 @@
+<?nvs
+// Shows how to add lines to the end of a file on a server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The first `append` creates the file. Each call returns the number of bytes it wrote.
+// This prints "wrote 12" and then "wrote 13".
+echo 'wrote ', $partner->append('log-01.txt', "job started\n" as bytes), "\n";
+echo 'wrote ', $partner->append('log-01.txt', "job finished\n" as bytes), "\n";
+
+// The file has both lines, in the order they were added.
+echo $partner->readBytes('log-01.txt') as string;
+
+// This deletes the file, so the example can run again.
+$partner->remove('log-01.txt');

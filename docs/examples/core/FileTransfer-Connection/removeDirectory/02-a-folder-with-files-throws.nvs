@@ -1,0 +1,20 @@
+<?nvs
+// Shows that `removeDirectory` throws an `IOError` when the folder is not empty.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->makeDirectory('photos-02');
+$partner->write('photos-02/beach.jpg', 'image data' as bytes);
+
+// The folder has a file in it, so `removeDirectory` throws.
+try {
+    $partner->removeDirectory('photos-02');
+    echo "deleted\n";
+} catch (IOError $notEmpty) {
+    echo "the folder is not empty\n";
+}
+
+// Nothing was deleted. This prints "beach.jpg: yes".
+echo 'beach.jpg: ', $partner->exists('photos-02/beach.jpg') ? 'yes' : 'no', "\n";
+
+$partner->remove('photos-02/beach.jpg');
+$partner->removeDirectory('photos-02');

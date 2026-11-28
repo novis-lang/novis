@@ -1,0 +1,124 @@
+<?nvs
+// Attack: a server has a tree of folders 80 deep, so a walk of it would never end.
+// The walk should stop with an `IOError` below 64 folders. A very wide tree should still be walked whole.
+// hostile: timeout-ms 60000
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. A tree of folders 80 deep. The loop should throw an `IOError` before the 66th folder.
+string $deepest = 'deep';
+array<string> $levels = ['deep'];
+uint $depth = 1;
+while ($depth < 80) {
+    $deepest = $deepest . '/d';
+    $levels[] = $deepest;
+    $depth = $depth + 1;
+}
+$partner->makeDirectory($deepest);
+uint $folders = 0;
+bool $stopped = false;
+try {
+    foreach ($partner->walk('deep') as Core\FileTransfer\Entry $entry) {
+        $folders = $folders + 1;
+    }
+} catch (IOError $tooDeep) {
+    $stopped = true;
+}
+if (!$stopped || $folders > 65) {
+    throw new LogicError('the walk went more than 64 folders deep');
+}
+echo "step 1: done\n";
+
+// 2. A walk that starts 70 folders down. The limit counts from the start folder,
+// so the walk should give all 10 folders below it. An error is caught, so the steps after it still run.
+string $start = 'deep';
+$depth = 1;
+while ($depth < 70) {
+    $start = $start . '/d';
+    $depth = $depth + 1;
+}
+uint $below = 0;
+try {
+    foreach ($partner->walk($start) as Core\FileTransfer\Entry $entry) {
+        $below = $below + 1;
+    }
+} catch (IOError $tooDeep) {
+}
+if ($below != 10) {
+    throw new LogicError('the walk below the start lost a folder');
+}
+// Then the program deletes the tree, from the deepest folder up.
+foreach (Core\Arr::reverse($levels) as string $level) {
+    $partner->removeDirectory($level);
+}
+echo "step 2: done\n";
+
+// 3. Forty folders with fifty files each. The walk must give 2040 entries.
+$partner->makeDirectory('wide');
+uint $folder = 0;
+while ($folder < 40) {
+    string $sub = 'wide/folder-' . ($folder as string);
+    $partner->makeDirectory($sub);
+    uint $file = 0;
+    while ($file < 50) {
+        $partner->write($sub . '/file-' . ($file as string) . '.txt', 'x' as bytes, false);
+        $file = $file + 1;
+    }
+    $folder = $folder + 1;
+}
+uint $entries = 0;
+foreach ($partner->walk('wide') as Core\FileTransfer\Entry $entry) {
+    $entries = $entries + 1;
+}
+if ($entries != 2040) {
+    throw new LogicError('an entry is missing from the wide tree');
+}
+echo "step 3: done\n";
+
+// 4. A folder is deleted before the walk reaches it. The loop should throw an `IOError` there.
+bool $vanished = false;
+uint $seen = 0;
+try {
+    foreach ($partner->walk('wide') as Core\FileTransfer\Entry $entry) {
+        if ($seen == 0) {
+            uint $gone = 0;
+            while ($gone < 50) {
+                $partner->remove('wide/folder-39/file-' . ($gone as string) . '.txt');
+                $gone = $gone + 1;
+            }
+            $partner->removeDirectory('wide/folder-39');
+        }
+        $seen = $seen + 1;
+    }
+} catch (IOError $missing) {
+    $vanished = true;
+}
+if (!$vanished) {
+    throw new LogicError('a folder deleted during the walk did not throw');
+}
+// Then the program deletes the rest of the tree.
+$folder = 0;
+while ($folder < 39) {
+    string $emptied = 'wide/folder-' . ($folder as string);
+    uint $removed = 0;
+    while ($removed < 50) {
+        $partner->remove($emptied . '/file-' . ($removed as string) . '.txt');
+        $removed = $removed + 1;
+    }
+    $partner->removeDirectory($emptied);
+    $folder = $folder + 1;
+}
+$partner->removeDirectory('wide');
+echo "step 4: done\n";
+
+// 5. Start folders outside the block's folder, or with a line break. Each should throw a `RuntimeError`.
+array<string> $outside = ['..', '/', 'deep/../..', "wide\r\nRMD .", "\0"];
+foreach ($outside as string $badStart) {
+    try {
+        foreach ($partner->walk($badStart) as Core\FileTransfer\Entry $entry) {
+        }
+        throw new LogicError('a start folder outside the block was walked');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+echo "step 5: done\n";

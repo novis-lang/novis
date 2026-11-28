@@ -1,0 +1,23 @@
+<?nvs
+// Shows how to list the files and folders in one folder of a partner's server.
+
+use Core\Arr;
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+use Core\Str;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// The server sends the names, so each name is a `tainted string`.
+array<tainted string> $lines = [];
+foreach ($partner->list('inbox') as Entry $entry) {
+    if ($entry->isDirectory()) {
+        $lines[] = $entry->name() . ' (folder)';
+    } else {
+        $lines[] = $entry->name() . ', ' . (($entry->size() ?? 0) as string) . ' bytes';
+    }
+}
+
+// The server chooses the order of the list, so the program sorts it.
+echo Str::join(Arr::sort($lines), "\n"), "\n";

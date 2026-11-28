@@ -1,0 +1,9 @@
+<?nvs
+// Shows the name of each file and folder in one folder on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// A folder has a name too. This prints "2026-01.csv", "2026-02.csv" and "archive".
+foreach ($partner->list('reports') as Core\FileTransfer\Entry $entry) {
+    echo $entry->name(), "\n";
+}

@@ -1,0 +1,18 @@
+<?nvs
+// Shows how a program continues an upload that stopped before the end.
+
+var $partner = Core\FileTransfer::open('partner');
+string $report = "month,total\n2026-03,1410\n";
+
+// The first upload stopped after 12 bytes, so only the first line is on the server.
+$partner->write('2026-03.csv', Core\Str::slice($report, 0, 12) as bytes);
+
+// The next run reads the size and sends only the bytes after it.
+uint $done = $partner->metadata('2026-03.csv')->size() ?? 0;
+echo 'continue at byte ', $done, "\n";
+$partner->append('2026-03.csv', Core\Str::slice($report, $done as int) as bytes);
+
+// This prints the whole report: "month,total" and "2026-03,1410".
+echo $partner->readBytes('2026-03.csv') as string;
+
+$partner->remove('2026-03.csv');

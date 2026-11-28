@@ -1,0 +1,28 @@
+<?nvs
+// Checks whether a file is on a partner's server, as a program does before it downloads a file.
+// bench: iterations 256
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        array<string> $paths = ['hello.txt', 'reports/2026-02.csv', 'reports'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The path in each round depends on the round before, so no round can be left out.
+            // Both results add 3 times a number, plus 1, so the rounds check the three paths in turn.
+            if ($partner->exists($paths[($total % 3) as int])) {
+                $total = $total + 1;
+            } else {
+                $total = $total + 4;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256) > 0 ? 'done' : 'nothing found', "\n";

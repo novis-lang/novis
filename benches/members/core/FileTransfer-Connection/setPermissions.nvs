@@ -1,0 +1,29 @@
+<?nvs
+// Sets the permissions of a file on a server, as a program does after it uploads a file for a partner.
+// bench: iterations 256
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        $partner->makeDirectory('setPermissions');
+        $partner->write('setPermissions/prices.csv', "id,price\n1,10\n" as bytes);
+        array<uint> $modes = [0o644, 0o664, 0o600];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The mode in each round depends on the round before, so no round can be left out.
+            uint $mode = $modes[(($total + $i) % 3) as int];
+            $partner->setPermissions('setPermissions/prices.csv', $mode);
+            $total = $total + 1;
+            $i = $i + 1;
+        }
+        $partner->remove('setPermissions/prices.csv');
+        $partner->removeDirectory('setPermissions');
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

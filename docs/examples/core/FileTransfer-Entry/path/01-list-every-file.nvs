@@ -1,0 +1,12 @@
+<?nvs
+// Shows the path of each file that `walk` finds on the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// `walk` goes into every folder below the start folder.
+// This prints four paths. The last one is "reports/archive/2025-12.csv".
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    if ($entry->isFile()) {
+        echo $entry->path(), "\n";
+    }
+}

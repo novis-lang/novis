@@ -1,0 +1,37 @@
+<?nvs
+// Attack: a program sets permission bits that are too large, such as a number with more than 32 bits.
+// Each mode must either be set or throw an error. `permissions()` must then return `null` or at most `0o7777`.
+// hostile: timeout-ms 60000
+
+var $partner = Core\FileTransfer::open('partner');
+if ($partner->exists('mode.txt')) {
+    $partner->setPermissions('mode.txt', 0o644);
+    $partner->remove('mode.txt');
+}
+
+try {
+    // 1. Each mode is set on the file, then read back. An error is caught, so the next mode is tried.
+    $partner->write('mode.txt', 'x' as bytes);
+    array<uint> $modes = [0o7777, 0o170644, 0xFFFFFFFF, 0x100000644, 0xFFFFFFFFFFFFFFFF, 0o600];
+    foreach ($modes as uint $mode) {
+        try {
+            $partner->setPermissions('mode.txt', $mode);
+        } catch (IOError $notKept) {
+        } catch (RuntimeError $tooLarge) {
+        }
+        uint|null $bits = $partner->metadata('mode.txt')->permissions();
+        if ($bits != null && $bits > 0o7777) {
+            throw new LogicError('the bits are larger than 0o7777');
+        }
+    }
+    echo 'step 1: done', "\n";
+
+    // 2. A mode without the owner's write bit. The program must still be able to give it back and delete the file.
+    $partner->setPermissions('mode.txt', 0o444);
+    $partner->setPermissions('mode.txt', 0o644);
+    echo 'step 2: done', "\n";
+} finally {
+    if ($partner->exists('mode.txt')) {
+        $partner->remove('mode.txt');
+    }
+}

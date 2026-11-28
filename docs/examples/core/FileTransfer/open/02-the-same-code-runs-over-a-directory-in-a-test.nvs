@@ -1,0 +1,26 @@
+<?nvs
+// Shows a method that sends a report to a server, run over a folder on disk in a test.
+// In production, the block has `protocol = "sftp"` and the address of the server.
+// In this test, the block has `directory = "partner"`, so the same code writes to a folder.
+
+use Core\FileTransfer;
+
+class Reports
+{
+    // The method takes the name of the block. It does not know which kind of block it is.
+    public static function send(string $block, string $csv): uint
+    {
+        var $connection = FileTransfer::open($block);
+        return $connection->write('outbox/report.csv', $csv as bytes);
+    }
+}
+
+// This prints "sent 14 bytes".
+echo 'sent ', Reports::send('partner', "id,total\n1,30\n"), " bytes\n";
+
+// The test checks that the file is there. This prints "report.csv is there".
+var $check = FileTransfer::open('partner');
+echo $check->exists('outbox/report.csv') ? "report.csv is there\n" : "report.csv is missing\n";
+
+// The test removes the file, so the folder is the same as before the test.
+$check->remove('outbox/report.csv');

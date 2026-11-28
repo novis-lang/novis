@@ -1,0 +1,28 @@
+<?nvs
+// Shows how to find the files in a folder that were last changed before a date.
+
+use Core\Time\Instant;
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->makeDirectory('reports-02');
+$partner->write('reports-02/january.csv', "1\n" as bytes);
+$partner->write('reports-02/february.csv', "2\n" as bytes);
+$partner->write('reports-02/march.csv', "3\n" as bytes);
+$partner->setModifiedAt('reports-02/january.csv', Instant::fromIso('2026-01-31T18:00:00Z'));
+$partner->setModifiedAt('reports-02/february.csv', Instant::fromIso('2026-02-28T18:00:00Z'));
+$partner->setModifiedAt('reports-02/march.csv', Instant::fromIso('2026-03-31T18:00:00Z'));
+
+// `compareTo` returns a negative number when the time is earlier than the cutoff.
+// This prints "february.csv is older" and "january.csv is older".
+var $cutoff = Instant::fromIso('2026-03-01T00:00:00Z');
+foreach ($partner->list('reports-02') as Core\FileTransfer\Entry $entry) {
+    var $modified = $entry->modifiedAt();
+    if ($modified != null && $modified->compareTo($cutoff) < 0) {
+        echo $entry->name(), " is older\n";
+    }
+}
+
+$partner->remove('reports-02/january.csv');
+$partner->remove('reports-02/february.csv');
+$partner->remove('reports-02/march.csv');
+$partner->removeDirectory('reports-02');

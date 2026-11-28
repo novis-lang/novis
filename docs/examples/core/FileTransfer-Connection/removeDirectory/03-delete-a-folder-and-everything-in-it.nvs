@@ -1,0 +1,30 @@
+<?nvs
+// Shows how to delete a folder and everything in it: the files first, then the folders.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->makeDirectory('old-03/2025/12');
+$partner->write('old-03/2025/report.csv', "id\n" as bytes);
+$partner->write('old-03/2025/12/orders.csv', "id\n" as bytes);
+
+// `walk` gives every file and folder below `old-03`. A folder comes before what is in it.
+// `path()` is tainted, because the server chose the name. `remove` and `removeDirectory` check it first.
+array<string> $folders = [];
+foreach ($partner->walk('old-03') as Core\FileTransfer\Entry $entry) {
+    string $path = Core\Taint::assertTrusted($entry->path(), 'remove and removeDirectory check the path first');
+    if ($entry->isDirectory()) {
+        $folders[] = $path;
+    } else {
+        $partner->remove($path);
+        echo 'deleted file ', $path, "\n";
+    }
+}
+
+// `Core\Arr::reverse` puts the deepest folder first, so each folder is empty when it is deleted.
+foreach (Core\Arr::reverse($folders) as string $folder) {
+    $partner->removeDirectory($folder);
+    echo 'deleted folder ', $folder, "\n";
+}
+$partner->removeDirectory('old-03');
+
+// This prints "old-03: no".
+echo 'old-03: ', $partner->exists('old-03') ? 'yes' : 'no', "\n";

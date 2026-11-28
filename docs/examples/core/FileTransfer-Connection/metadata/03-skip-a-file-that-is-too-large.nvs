@@ -1,0 +1,19 @@
+<?nvs
+// Shows an import script that checks the size of each file before it downloads it.
+
+use Core\Bytes;
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// The script reads files of up to 100 bytes. A larger file waits for a person to check it.
+uint $limit = 100;
+array<string> $files = ['inbox/orders.csv', 'inbox/stock.csv'];
+foreach ($files as string $file) {
+    uint $size = $partner->metadata($file)->size() ?? 0;
+    if ($size > $limit) {
+        echo $file, ': ', $size, " bytes, too large\n";
+        continue;
+    }
+    echo $file, ': read ', Bytes::length($partner->readBytes($file)), " bytes\n";
+}

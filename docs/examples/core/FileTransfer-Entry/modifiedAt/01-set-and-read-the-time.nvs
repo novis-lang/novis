@@ -1,0 +1,12 @@
+<?nvs
+// Shows the time a file on the server was last changed.
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('report.csv', "month,total\n2026-03,1410\n" as bytes);
+$partner->setModifiedAt('report.csv', Core\Time\Instant::fromIso('2026-03-01T12:00:00Z'));
+
+// `modifiedAt()` returns a `Core\Time\Instant`, or `null` when the server does not send it.
+// This prints "2026-03-01T12:00:00Z".
+echo $partner->metadata('report.csv')->modifiedAt()?->toIso() ?? 'no time', "\n";
+
+$partner->remove('report.csv');

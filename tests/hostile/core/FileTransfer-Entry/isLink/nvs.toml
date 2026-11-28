@@ -1,0 +1,14 @@
+# The attack opens the `partner` block, which reads the folder `partner` beside this file.
+# The folder `private` is outside the block, and the program may not read it.
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+
+# The attack starts `cmd.exe`, `ln` and `rm` to create and delete the links.
+[capabilities.process]
+exec = ["C:\\Windows\\System32\\cmd.exe", "/bin/ln", "/bin/rm"]

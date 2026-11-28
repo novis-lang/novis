@@ -1,0 +1,34 @@
+<?nvs
+// Sets the modified time of a file on a server, as a program does after it uploads a copy of a file.
+// bench: iterations 256
+// bench: complexity constant
+
+use Core\Time\Instant;
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        $partner->makeDirectory('setModifiedAt');
+        $partner->write('setModifiedAt/report.csv', "id,total\n1,30\n" as bytes);
+        array<Instant> $times = [
+            Instant::fromIso('2026-01-31T18:00:00Z'),
+            Instant::fromIso('2026-02-28T18:00:00Z'),
+            Instant::fromIso('2026-03-31T18:00:00Z'),
+        ];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The time in each round depends on the round before, so no round can be left out.
+            $partner->setModifiedAt('setModifiedAt/report.csv', $times[(($total + $i) % 3) as int]);
+            $total = $total + 1;
+            $i = $i + 1;
+        }
+        $partner->remove('setModifiedAt/report.csv');
+        $partner->removeDirectory('setModifiedAt');
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

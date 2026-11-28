@@ -1,0 +1,23 @@
+<?nvs
+// Shows that the folder of the file must exist before `append` can write to it.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The folder `logs-03` does not exist, so `append` throws an `IOError`.
+try {
+    $partner->append('logs-03/today.txt', "line\n" as bytes);
+    echo "written\n";
+} catch (IOError $missing) {
+    echo "the folder does not exist\n";
+}
+
+// `append` did not create the folder. This prints "logs-03: no".
+echo 'logs-03: ', $partner->exists('logs-03') ? 'yes' : 'no', "\n";
+
+// `makeDirectory` creates the folder. Then `append` works.
+// The content can also be a list of `bytes`. This prints "wrote 11".
+$partner->makeDirectory('logs-03');
+echo 'wrote ', $partner->append('logs-03/today.txt', ["first\n" as bytes, "next\n" as bytes]), "\n";
+
+$partner->remove('logs-03/today.txt');
+$partner->removeDirectory('logs-03');

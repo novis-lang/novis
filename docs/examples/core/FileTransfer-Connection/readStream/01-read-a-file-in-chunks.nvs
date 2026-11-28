@@ -1,0 +1,19 @@
+<?nvs
+// Shows how to read a file from a partner's server in chunks.
+
+use Core\Bytes;
+use Core\FileTransfer;
+
+// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+var $partner = FileTransfer::open('partner');
+
+// Each chunk has at most 64 KiB. This small file comes in one chunk.
+uint $chunks = 0;
+uint $bytes = 0;
+foreach ($partner->readStream('logs/access.log') as tainted bytes $chunk) {
+    $chunks = $chunks + 1;
+    $bytes = $bytes + Bytes::length($chunk);
+}
+
+// This prints "chunks: 1, bytes: 71".
+echo 'chunks: ', $chunks, ', bytes: ', $bytes, "\n";

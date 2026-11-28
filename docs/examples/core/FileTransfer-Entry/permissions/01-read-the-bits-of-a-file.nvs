@@ -1,0 +1,18 @@
+<?nvs
+// Shows the permission bits of a file, as one digit each for the owner, the group and other users.
+// requires: unix
+
+var $partner = Core\FileTransfer::open('partner');
+$partner->write('report.csv', "month,total\n2026-03,1410\n" as bytes);
+$partner->setPermissions('report.csv', 0o640);
+
+// `permissions()` returns `null` when the server does not send the bits. `?? 0` uses 0 instead.
+uint $bits = $partner->metadata('report.csv')->permissions() ?? 0;
+
+// Each digit adds 4 for read, 2 for write and 1 to run the file.
+// This prints "owner: 6", "group: 4" and "others: 0".
+echo 'owner: ', ($bits >> 6) & 7, "\n";
+echo 'group: ', ($bits >> 3) & 7, "\n";
+echo 'others: ', $bits & 7, "\n";
+
+$partner->remove('report.csv');

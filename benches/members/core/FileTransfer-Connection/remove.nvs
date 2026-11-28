@@ -1,0 +1,29 @@
+<?nvs
+// Deletes a small file on a server, as a program does once it has read the file.
+// bench: iterations 256
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        var $partner = Core\FileTransfer::open('partner');
+        $partner->makeDirectory('remove');
+        array<string> $paths = ['remove/a.csv', 'remove/b.csv', 'remove/c.csv'];
+        bytes $content = "id,total\n1,30\n" as bytes;
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The file in each round depends on the round before, so no round can be left out.
+            string $path = $paths[(($total + $i) % 3) as int];
+            $partner->write($path, $content, false);
+            $partner->remove($path);
+            $total = $total + 1;
+            $i = $i + 1;
+        }
+        $partner->removeDirectory('remove');
+        return $total;
+    }
+}
+
+echo Bench::run(256) > 0 ? 'done' : 'no file was deleted', "\n";

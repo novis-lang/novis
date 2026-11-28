@@ -1,0 +1,28 @@
+<?nvs
+// Shows how `write` replaces a file, so that the partner never reads half of it.
+
+use Core\Arr;
+use Core\FileTransfer;
+use Core\FileTransfer\Entry;
+use Core\Str;
+
+var $partner = FileTransfer::open('partner');
+$partner->write('stock/today.csv', "sku,count\nMUG-01,12\n" as bytes);
+
+// The second write replaces the file. It writes a file that ends in `.part` first.
+// When all bytes are written, that file gets the name `today.csv`.
+$partner->write('stock/today.csv', "sku,count\nMUG-01,11\n" as bytes);
+echo $partner->readBytes('stock/today.csv') as string;
+
+// No `.part` file is left in the folder. This prints "readme.txt, today.csv".
+array<tainted string> $names = [];
+foreach ($partner->list('stock') as Entry $entry) {
+    $names[] = $entry->name();
+}
+echo Str::join(Arr::sort($names), ', '), "\n";
+
+// With `false` as the third argument, `write` writes to `today.csv` directly.
+// Use it only for a server that does not allow a file to be renamed.
+echo 'wrote ', $partner->write('stock/today.csv', "sku,count\nMUG-01,10\n" as bytes, false), " bytes\n";
+
+$partner->remove('stock/today.csv');

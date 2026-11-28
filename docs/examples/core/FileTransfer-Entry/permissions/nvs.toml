@@ -1,0 +1,11 @@
+# The `partner` block reads the folder `partner` beside this file. It needs no server.
+[file_transfer.partner]
+directory = "partner"
+
+# The program may open the `partner` block, and read and change the files in its folder.
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]

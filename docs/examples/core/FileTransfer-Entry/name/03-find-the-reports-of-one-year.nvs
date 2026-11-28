@@ -1,0 +1,17 @@
+<?nvs
+// Shows how a program finds the CSV reports of one year by their names.
+
+var $partner = Core\FileTransfer::open('partner');
+uint $found = 0;
+
+foreach ($partner->walk('reports') as Core\FileTransfer\Entry $entry) {
+    // `Core\Path::extension` returns the part after the last dot, here "csv".
+    bool $isReport = $entry->isFile() && Core\Path::extension($entry->name()) == 'csv';
+    if ($isReport && Core\Str::startsWith($entry->name(), '2026-')) {
+        echo $entry->name(), "\n";
+        $found = $found + 1;
+    }
+}
+
+// "2025-12.csv" is from another year. This prints "2 reports from 2026".
+echo $found, ' reports from 2026', "\n";

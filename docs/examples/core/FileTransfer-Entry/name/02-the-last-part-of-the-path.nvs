@@ -1,0 +1,10 @@
+<?nvs
+// Shows that `name()` is the last part of `path()`.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// Each line shows the path, then the name.
+// The last line is "reports/archive/2025-12.csv -> 2025-12.csv".
+foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
+    echo $entry->path(), ' -> ', $entry->name(), "\n";
+}

@@ -1,0 +1,67 @@
+<?nvs
+// Attack: a program lists folders outside the block's folder, and a folder with very many files.
+// Each path outside the folder should throw a `RuntimeError`. The wide folder should list every file.
+// hostile: timeout-ms 60000
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. Folders that climb out of the block's folder, or start at the top of the disk.
+// Each error is caught, so the steps after it still run.
+array<string> $outside = ['..', '../..', 'inbox/../..', '/', '/etc', 'C:', 'C:/Windows', '..\\..', '\\\\server\\share'];
+foreach ($outside as string $folder) {
+    try {
+        foreach ($partner->list($folder) as Core\FileTransfer\Entry $entry) {
+            throw new LogicError('a folder outside the block was listed');
+        }
+        throw new LogicError('a folder outside the block was opened');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+echo "step 1: done\n";
+
+// 2. Folder names with a line break or a NUL. On FTP a line break would start a second command.
+array<string> $broken = ["inbox\r\nDELE readme.txt", "inbox\nRMD .", "inbox\0", "\r\n"];
+foreach ($broken as string $folder) {
+    try {
+        foreach ($partner->list($folder) as Core\FileTransfer\Entry $entry) {
+        }
+        throw new LogicError('a folder name with a line break was sent');
+    } catch (RuntimeError $notAllowed) {
+    }
+}
+if (!$partner->exists('readme.txt')) {
+    throw new LogicError('a second command deleted a file');
+}
+echo "step 2: done\n";
+
+// 3. A folder with 5000 files. The list must have each of them once.
+$partner->makeDirectory('wide');
+uint $made = 0;
+while ($made < 5000) {
+    $partner->write('wide/file-' . ($made as string) . '.txt', 'x' as bytes, false);
+    $made = $made + 1;
+}
+uint $listed = 0;
+foreach ($partner->list('wide') as Core\FileTransfer\Entry $entry) {
+    $listed = $listed + 1;
+}
+// Then the program deletes each file and the empty folder.
+$made = 0;
+while ($made < 5000) {
+    $partner->remove('wide/file-' . ($made as string) . '.txt');
+    $made = $made + 1;
+}
+$partner->removeDirectory('wide');
+if ($listed != 5000) {
+    throw new LogicError('a file is missing from the wide folder');
+}
+echo "step 3: done\n";
+
+// 4. The program lists the same folder 10000 times. The memory used should not grow.
+uint $round = 0;
+while ($round < 10000) {
+    foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
+    }
+    $round = $round + 1;
+}
+echo "step 4: done\n";

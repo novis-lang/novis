@@ -1,0 +1,17 @@
+# The `partner` block reads the folder `partner` beside this file. It needs no server.
+# On a real server, the block has `protocol`, `host`, `user` and a password or key instead.
+[file_transfer.partner]
+directory = "partner"
+
+# The `archive` block is not listed under `connect`, so the program may not open it.
+[file_transfer.archive]
+directory = "partner"
+
+# The program may open `partner` and `backup`. No `[file_transfer.backup]` block exists.
+[capabilities.file_transfer]
+connect = ["partner", "backup"]
+
+# A `directory` block also needs the right to read and write its folder.
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]

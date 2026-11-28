@@ -1,0 +1,15 @@
+<?nvs
+// Shows the error `metadata` throws when nothing exists at the path.
+
+use Core\FileTransfer;
+
+var $partner = FileTransfer::open('partner');
+
+// `metadata` throws an `IOError` for a missing file.
+// Use `exists` when you only need to know whether the file is there.
+try {
+    $partner->metadata('inbox/returns.csv');
+} catch (IOError $missing) {
+    echo $missing->message, "\n";
+}
+echo 'exists: ', $partner->exists('inbox/returns.csv') ? 'yes' : 'no', "\n";

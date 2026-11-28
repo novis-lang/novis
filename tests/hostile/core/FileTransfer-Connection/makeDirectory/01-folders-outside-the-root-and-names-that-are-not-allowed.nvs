@@ -1,0 +1,67 @@
+<?nvs
+// Attack: a request chooses the folder to create, and tries to create it outside the folder of the block.
+// Every such path must throw an error, and no folder may be created.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// 1. Paths that leave the folder, are empty, or have a control character.
+array<string> $paths = [
+    '../escaped',
+    '/escaped',
+    'a/../../escaped',
+    '..\\escaped',
+    'C:escaped',
+    './escaped',
+    '',
+    'a//b',
+    'a/',
+    "a\r\nMKD escaped",
+    "a\0b",
+];
+foreach ($paths as string $path) {
+    try {
+        $partner->makeDirectory($path);
+        throw new LogicError('a folder outside the block was created');
+    } catch (RuntimeError $refused) {
+    }
+}
+if (Core\IO::exists('escaped') || $partner->exists('a')) {
+    throw new LogicError('a refused path created a folder');
+}
+echo "step 1: done\n";
+
+// 2. A name of 100000 characters. The server must throw an error.
+try {
+    $partner->makeDirectory(Core\Str::repeat('n', 100000));
+    throw new LogicError('a folder with a name of 100000 characters was created');
+} catch (IOError $tooLong) {
+}
+echo "step 2: done\n";
+
+// 3. A folder below a file. This must throw an `IOError`, and the file must not change.
+try {
+    $partner->makeDirectory('readme.txt/inside');
+    throw new LogicError('a folder was created below a file');
+} catch (IOError $inTheWay) {
+}
+if ($partner->readBytes('readme.txt') as string != "Files for the partner.\n") {
+    throw new LogicError('a refused makeDirectory changed a file');
+}
+echo "step 3: done\n";
+
+// 4. A path 40 folders deep, created twice. Then each folder is deleted, the deepest first.
+array<string> $deep = [];
+string $deepest = 'deep';
+uint $i = 0;
+while ($i < 40) {
+    $deepest = $deepest . '/d';
+    $deep[] = $deepest;
+    $i = $i + 1;
+}
+$partner->makeDirectory($deepest);
+$partner->makeDirectory($deepest);
+foreach (Core\Arr::reverse($deep) as string $folder) {
+    $partner->removeDirectory($folder);
+}
+$partner->removeDirectory('deep');
+echo "step 4: done\n";

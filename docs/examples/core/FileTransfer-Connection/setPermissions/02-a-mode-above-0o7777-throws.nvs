@@ -1,0 +1,11 @@
+<?nvs
+// Shows that a mode above `0o7777` throws a `RuntimeError`. Nothing is sent to the server.
+
+var $partner = Core\FileTransfer::open('partner');
+
+// The permission bits go from `0o0` to `0o7777`. `0o10644` has one bit too many.
+try {
+    $partner->setPermissions('readme.txt', 0o10644);
+} catch (RuntimeError $tooLarge) {
+    echo $tooLarge->message, "\n";
+}
