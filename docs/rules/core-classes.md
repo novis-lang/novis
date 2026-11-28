@@ -3,6 +3,8 @@
 
 # The Core classes
 
+*1 of 137 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -4128,10 +4130,11 @@ never reaches the disk. A captured message is not signed.
 `rule:core-classes/mail-receive`
 
 `Core\Mail\Message::parse(string|bytes $raw): Core\Mail\Message` reads a raw RFC 5322 message once,
-and every reader after it is a slot read. It never throws on a malformed message: a missing header is
-`null` or an empty array, and a broken part is skipped, because a program reading a mailbox must reach
-every message in it. `parse` takes a `string` too, as `Core\Mail\Attachment::fromBytes` does, because a
-program may read an `.eml` file as one.
+and every reader after it is a slot read. It reads an Outlook `.msg` or `.oft` file and a
+`winmail.dat` attachment too, into the same message ([`core-classes/mail-outlook`](core-classes.md#core-classes-mail-outlook)). It never
+throws on a malformed message: a missing header is `null` or an empty array, and a broken part is
+skipped, because a program reading a mailbox must reach every message in it. `parse` takes a `string`
+too, as `Core\Mail\Attachment::fromBytes` does, because a program may read an `.eml` file as one.
 
 **The parser.** `mail-parser` 1.0 (Apache-2.0 OR MIT, fuzzed by its authors), wrapped so a program sees
 Novis types only. It adds `encodify` and `hashify` by the same authors. The readers are `messageId()`,
@@ -4156,12 +4159,36 @@ never `Core\Html\Markup`, so a page shows it through `Core\Html::sanitize`
 control bytes removed, and `null` when nothing is left. `Core\Zip`'s traversal rule is the model, but a
 received message was not written by the program, which must still reach its other parts.
 
+**An opaque S/MIME signed message is opened.** A part of type `application/pkcs7-mime` or
+`application/x-pkcs7-mime`, with any `smime-type` or none, is read as a CMS ContentInfo. When it is
+`signedData` (`1.2.840.113549.1.7.2`) with `eContent`, that content is a MIME entity: `mail-parser`
+parses it, and its text, HTML and attachments replace the part, or become the message's own at the
+root, where the outer headers stay. `envelopedData` (`1.2.840.113549.1.7.3`) stays an attachment,
+because no key is available. The decoder is a bounded BER reader of this module, which reads definite
+and indefinite lengths, joins constructed OCTET STRING chunks, and follows only ContentInfo →
+SignedData → EncapsulatedContentInfo → eContent. The `der` crate is not used, because it refuses BER,
+and real signed mail uses BER. The signature is not checked, and no reader says the message is
+signed: an unchecked "signed" misleads, and the content is `tainted` anyway. A detached
+`multipart/signed` already reads its body, and its `smime.p7s` stays an attachment.
+
+**A uuencoded file is an attachment.** A block in a `text/plain` body is a line `begin <mode> <name>`
+with a mode of 3 or 4 octal digits, then data lines, a zero-length line (`` ` `` or a space) and `end`.
+Every data line must check out: a length character of 0 to 45, at least the 4 × ⌈n ÷ 3⌉ characters it
+needs, and every character `` ` `` or space to `_`. One bad line leaves the whole block as text, so
+ordinary text that starts with "begin" is never cut. A block that checks out is removed from `text()`
+and becomes an attachment, its name repaired as above and its type the one its bytes show. A part
+whose `Content-Transfer-Encoding` is `x-uuencode`, `x-uue` or `uuencode` is decoded by the same code.
+
 **Bounds, counted before descending.** 16 levels of nesting and 1,000 parts are `mail-parser`'s own
-`max_depth` and `max_parts`, and a part it flags `LIMIT_REACHED` is skipped. The wrapper reads only
+`max_depth` and `max_parts`, and a part it flags `LIMIT_REACHED` is skipped. The 16 levels are one
+depth, shared by nested MIME, each opened S/MIME layer and each embedded `.msg`, so a message inside
+another past it is left out. Uuencoded blocks count toward the 1,000 parts. The wrapper reads only
 the first 1,000 root header lines, and at most 1,000 addresses or ids from one header, because each
 one read is a value many times the size of its bytes. A part past a bound is skipped and the message
-keeps what came before. The raw bytes are already under the request's memory limit. What it spends: the parsed
-message, per message read, freed with its last reference; an app that never parses pays nothing.
+keeps what came before. The raw bytes are already under the request's memory limit. What it spends:
+the parsed message, per message read, freed with its last reference. An app that never parses pays
+nothing, and an `.eml` without S/MIME or uuencode pays one type check per part. An opened S/MIME
+layer or a decoded block holds its content once more, which is under the size of its input.
 
 **The kind.** `kind(): Core\Mail\Message::Kind`, run once inside `parse`, is the first that matches of:
 - `Bounce`: a `multipart/report; report-type=delivery-status` (RFC 3464) with a `failed` recipient.
@@ -4204,8 +4231,133 @@ Both enums live in the class that returns them ([`enums/an-enum-lives-in-the-cla
   ambiguous input ([`errors/ambiguous-input-refused`](errors.md#errors-ambiguous-input-refused)), and the large senders all write RFC 3464,
   so such a message is `Other`.
 - **`html()` as `Core\Html\Markup`.** It would put a stranger's markup on a page unescaped.
+- **`.pst`, `.ost`, mbox, `.emlx` and every other container.** `parse` reads one mail. A mailbox file
+  can be many gigabytes, and it does not fit a value read once per request
+  ([`core-classes/mail-outlook`](core-classes.md#core-classes-mail-outlook)).
+- **Checking an S/MIME signature, or a reader that says a message is signed.** A check needs a trust
+  store and revocation, and an unchecked claim misleads.
+- **Decrypting S/MIME or PGP.** No key is available.
+- **yEnc.** It is used only on Usenet.
+- **A helper that rewrites `cid:` images in `html()`.** A received inline attachment already has
+  `isInline()` and `src()`, so `Core\Str::replace` does it in three lines.
 
 <sub>See also [`core-classes/imap`](core-classes.md#core-classes-imap), [`core-classes/mail-message`](core-classes.md#core-classes-mail-message), [`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport), [`core-classes/html-sanitize`](core-classes.md#core-classes-html-sanitize), [`errors/ambiguous-input-refused`](errors.md#errors-ambiguous-input-refused).</sub>
+
+<a id="core-classes-mail-outlook"></a>
+
+## `Core\Mail\Message::parse` reads an Outlook `.msg` or `.oft` file and a `winmail.dat` attachment into the same message an `.eml` gives, within bounds  *(designed — owned by goal outlook-messages)*
+
+`rule:core-classes/mail-outlook`
+
+`Core\Mail\Message::parse` reads a `.msg` or `.oft` file when its bytes start with the compound file
+signature `D0 CF 11 E0 A1 B1 1A E1`, and gives the same `Core\Mail\Message` an `.eml` of that mail
+gives. An RFC 5322 message cannot start with those bytes, so this is no guess
+([`errors/ambiguous-input-refused`](errors.md#errors-ambiguous-input-refused)). It is the same entry point and the same class: one 8-byte
+compare, so a program that reads `.eml` pays nothing more. `raw()` returns the bytes as given, and
+`uid()` is `null`. It never throws, as for an `.eml` ([`core-classes/mail-receive`](core-classes.md#core-classes-mail-receive)): a compound
+file that is not a message, such as a `.doc`, is an empty message whose `raw()` is its bytes, and a
+broken property, stream or attachment is skipped while the message keeps the rest. Every value is
+`tainted`.
+
+**The compound file.** The `cfb` crate (MIT) reads the [MS-CFB] container from memory and writes the
+rebuilt embedded message below. A declared stream size is never trusted: every read stops at the
+input's length, and a sector chain is followed at most (input length ÷ sector size) steps, so a loop
+stops.
+
+**Property values.** Property ids are [MS-OXPROPS]. One code path reads both string forms.
+`PT_UNICODE` (`0x001F`) is UTF-16LE. `PT_STRING8` (`0x001E`) is decoded through `encoding_rs` with
+`PidTagInternetCodepage` (`0x3FDE`), else `PidTagMessageCodepage` (`0x3FFD`), else windows-1252. A
+value over 8 bytes is read from its own stream. One stream gives at most 10,000 properties.
+
+**Transport headers first.** When `PidTagTransportMessageHeaders` (`0x007D`) is present, the mail came
+over SMTP, and its headers are parsed by `mail-parser` exactly as an `.eml`'s are. They decide
+`header()`, `from()`, `to()`, `cc()`, `replyTo()`, `date()`, `messageId()`, `inReplyTo()`,
+`references()`, `kind()`, `answers()` and `bounceTag()`. MAPI properties fill only what they lack.
+
+**Without transport headers** (a draft, a sent item, an `.oft`):
+- `subject()` is `PidTagSubject` (`0x0037`), and `messageId()`, `inReplyTo()` and `references()` are
+  `0x1035`, `0x1042` and `0x1039`.
+- `from()` is the sent-representing sender, as the `From` header is: `0x5D02`, else `0x0065` when its
+  type `0x0064` is `SMTP`, then the sender's `0x5D01`, else `0x0C1F` when `0x0C1E` is `SMTP`. The name
+  is `0x0042`, else `0x0C1A`.
+- `to()` and `cc()` come from the recipient table by `PidTagRecipientType` (`0x0C15`) 1 and 2. The
+  address is `0x39FE`, else `0x3003` when `0x3002` is `SMTP`, and the name is `0x3001`. At most 1,000
+  recipients are read. Bcc is not read, because no reader returns it.
+- `date()` is `PidTagClientSubmitTime` (`0x0039`), else `PidTagMessageDeliveryTime` (`0x0E06`), in
+  UTC, else `null`.
+- `header()` returns an empty array, and `replyTo()` is empty.
+
+An Exchange address (`/O=.../CN=...`) with no SMTP form is left out of its list, as any mailbox
+without one `@` is, so `from()` is then `null`. `kind()` is classified from the transport headers, or
+from a header-only message when there are none. A bounce saved from Outlook has no RFC 3464 parts, so
+it is `Other`; a program reads bounces through `Core\Imap`, where mail is MIME.
+
+**The body.** `html()` is `PidTagHtml` (`0x1013`, decoded with the code page above), else the HTML
+inside `PidTagRtfCompressed` (`0x1009`) when that RTF has `\fromhtml1` ([MS-OXRTFEX]), else `null`.
+`text()` is `PidTagBody` (`0x1000`), else `null`. RTF is never converted to text.
+
+**Compressed RTF** ([MS-OXRTFCP]) has a 16-byte header with `compSize`, `rawSize`, the type `LZFu` or
+`MELA`, and a CRC. It uses the 207-byte preset dictionary and a 4096-byte window. One 2-byte token
+writes at most 17 bytes, so a `rawSize` over 9 × `compSize` is a lie, and that body is skipped, as is
+one whose CRC does not match. Output stops at `rawSize`. The RTF is freed as soon as its HTML is out.
+
+**Attachments.** Only an attachment by value (`PidTagAttachMethod` `0x3705` = 1) is read:
+- its bytes are `0x3701`, and its name is `0x3707`, else `0x3704`, repaired as an `.eml`'s is;
+- its type is `PidTagAttachMimeTag` (`0x370E`) when it is a valid media type, else the type its bytes
+  show;
+- its content id is `0x3712`, and a hidden attachment (`0x7FFE`) is kept, because inline images are
+  hidden.
+
+By reference (2, 4, 7) is left out, because the file is not in the message, and OLE (6), because it is
+an embedded Office object. Named properties are not read, because no reader needs one.
+
+**An embedded message** (method 5) is a `.msg` attachment. Its sub-storage is written out as a
+standalone compound file: the property stream header grows from 24 to 32 bytes, and the root's
+`__nameid_version1.0` is copied in, so Outlook opens the file. Its type is
+`application/vnd.ms-outlook`, and its name is its subject plus `.msg`, repaired. `parse` reads its
+bytes again, as a forwarded `.eml` is read from its `message/rfc822` attachment.
+
+**A signed `.msg`.** Message class `IPM.Note.SMIME.MultipartSigned` has an attachment whose bytes are
+a whole `multipart/signed` MIME entity. `mail-parser` parses it, and its text, HTML and attachments
+replace the `.msg`'s own, which are often a placeholder. `IPM.Note.SMIME` carries a PKCS #7 blob, read
+by the opaque S/MIME unwrap of [`core-classes/mail-receive`](core-classes.md#core-classes-mail-receive). The outer headers and addresses stay.
+
+**`winmail.dat`** ([MS-OXTNEF]). A part of an `.eml` is TNEF when its type is `application/ms-tnef` or
+its name is `winmail.dat`, and its bytes start with `78 9F 3E 22`:
+- Its attachments replace it in `attachments()`. `attAttachRendData` starts each one, its bytes are
+  `attAttachData`, and its name is the long file name in `attAttachment`'s MAPI properties, else
+  `attAttachTitle` decoded with `attOemCodepage`.
+- Its MAPI body (`0x1013`, `0x1009`, `0x1000`) fills `html()` only when the MIME message has none,
+  and `text()` only when the MIME message has none.
+- The MAPI properties of `attMSGProps` and `attAttachment` are decoded by the `.msg` property code,
+  through a TNEF framing.
+- An attribute with a bad checksum is skipped. A length past the input stops the read, and the part
+  stays as it was, because a half-read `winmail.dat` must not hide the original.
+- A message inside TNEF is left out.
+
+**Bounds**, counted before descending, each one's overflow skipped and never thrown: the 16 levels of
+[`core-classes/mail-receive`](core-classes.md#core-classes-mail-receive) are shared by embedded `.msg` files, signed content and nested MIME,
+so a message past them is left out. Attachments count toward its 1,000 parts.
+
+**What it spends** ([`programs/memory-priority`](programs.md#programs-memory-priority)): nothing for a program that never calls `parse`,
+and one 8-byte compare plus one type check per attachment for an `.eml` without TNEF. A `.msg` or TNEF
+message holds its raw bytes and the decoded values, about 2 to 3 times the file, per message, charged
+to the request and freed with its last reference. While it runs, compressed RTF needs up to 9 times
+its stream, and a rebuilt embedded message one more copy of its bytes.
+
+**Declined:**
+- **`.pst`, `.ost`, mbox, `.emlx` and every other container.** `parse` reads one mail. A mailbox file
+  can be many gigabytes, it does not fit a value read once per request, and it is migration work.
+- **Converting RTF to text.** `PidTagBody` is there in practice, and an RTF reader is a large surface.
+- **Named properties, and the calendar, contact and task fields.** No reader returns them.
+- **OLE and by-reference attachments.** They are not files in the message.
+- **A message inside TNEF.** It is rare, and it would need TNEF inside TNEF.
+- **Classifying a `.msg` bounce from its MAPI report class.** Bounces are read through `Core\Imap`,
+  where they are MIME.
+- **A new class or reader for Outlook files.** One `parse` and one `Core\Mail\Message` serve every form,
+  so a program handles them all with the same code.
+
+<sub>See also [`core-classes/mail-receive`](core-classes.md#core-classes-mail-receive), [`errors/ambiguous-input-refused`](errors.md#errors-ambiguous-input-refused), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
 
 <a id="core-classes-imap"></a>
 

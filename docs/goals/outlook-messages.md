@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/mail/receive.rs, docs/rules/core-classes/mail-re
 stages:
   - id: 1
     title: the rules say how parse reads Outlook files, winmail.dat, S/MIME and uuencode
-    status: open
+    status: done
     context: [docs/agent/doc-style.md]
   - id: 2
     title: "the MAPI reader: the compound file, property streams, code pages, compressed RTF and HTML inside RTF"
@@ -307,16 +307,16 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 ### 1. the rules say how parse reads Outlook files, winmail.dat, S/MIME and uuencode
 
-- [ ] `docs/rules/core-classes/mail-outlook.md:1`: a new rule, written the way `docs/agent/doc-style.md`
+- [x] `docs/rules/core-classes/mail-outlook.md:1`: a new rule, written the way `docs/agent/doc-style.md`
   says, from the standing decisions about `.msg`, the embedded and signed `.msg`, compressed RTF and
   TNEF: what each reader gives, the bounds, what it costs, and its Declined list.
-- [ ] `docs/rules/core-classes/mail-receive.md:1`: the first paragraph says `parse` also reads a `.msg`
+- [x] `docs/rules/core-classes/mail-receive.md:1`: the first paragraph says `parse` also reads a `.msg`
   and points to the new rule. New paragraphs say how opaque S/MIME and uuencode are read. The bounds
   paragraph names the shared depth. The Declined list gains the container formats, signature checks,
   decryption and yEnc. Each paragraph is rewritten as a whole.
-- [ ] `crates/nvs-stdlib/src/mail/receive.rs:1`: the module doc names the new forms and the new rule,
+- [x] `crates/nvs-stdlib/src/mail/receive.rs:1`: the module doc names the new forms and the new rule,
   and is rewritten as a whole (conventions.md § *A comment*).
-- [ ] `bun nv rules --render`, then `bun nv rules --check` is green.
+- [x] `bun nv rules --render`, then `bun nv rules --check` is green.
 
 ### 2. the MAPI reader: the compound file, property streams, code pages, compressed RTF and HTML inside RTF
 
@@ -442,14 +442,23 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Written by the session that discussed the design with the user. Nothing is built yet. The user's
-calls are marked in *Standing decisions*, and they are not reopened. The rest are my calls, built on
-until the user picks another.
+Stage 1 is done. `rule:core-classes/mail-outlook` is a designed rule owned by this goal
+(`data/rules/core-classes/mail-outlook.json`, after `mail-receive` in `data/rules/core-classes.json`).
+`mail-receive.md` points to it, has the opaque S/MIME and uuencode paragraphs, the shared depth and
+the new Declined rows. `receive.rs`'s module doc names the forms. No code is built yet. The user's
+calls in *Standing decisions* are not reopened.
+
+The nightly sweep's failures are handled: Miri shards, the two `code move` tests, the browser test
+and the Imap hostile case were fixed on `main` after that run (the hostile case passes in 2.1s on a
+debug binary). The Windows `live_edit` boot timeout was load, and `0b84ef6303` gives a program
+with `heavy.nvs` `serve::SLOW_BOOT` (180s).
 
 ### Next
 
-Stage 1 from its first item. The checks name tests and cases that do not exist yet, and they fail
-until stages 2 to 7 write them.
+Stage 2 from its first item: `Cargo.toml:1073` for `cfb`, then `receive/outlook.rs`,
+`outlook/rtf.rs` and `outlook/tests.rs`. When the rule ships, set its record's `status` to
+`shipped` and drop its `goal`. The checks `mapi-reader` to `uuencode-case` stay red until stages 2 to
+6 write their tests.
 
 ### Backlog
 

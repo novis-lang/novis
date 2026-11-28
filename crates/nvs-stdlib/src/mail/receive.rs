@@ -6,6 +6,14 @@
 //! program sees Novis types only: text, `bytes`, `Core\Mail\Address`, `Core\Time\DateTime` and
 //! `Core\Mail\Attachment`.
 //!
+//! **One entry point reads every form of one mail.** An RFC 5322 message is the common one. Bytes
+//! that start with the compound file signature are an Outlook `.msg` or `.oft` file, and a
+//! `winmail.dat` part is replaced by the files and body inside it; both are read into the same
+//! slots (`rule:core-classes/mail-outlook`). An opaque S/MIME signed part is opened and its content
+//! replaces it, and a uuencoded block in a plain-text body becomes an attachment. Each of these
+//! routes from [`parse`] to a module of its own beside this one, and an `.eml` that uses none of
+//! them pays one 8-byte compare and one type check per part.
+//!
 //! **It never throws on a malformed message.** A program that reads a mailbox must reach every
 //! message in it, so a missing header is `null` or an empty array, an undecodable part is
 //! skipped, and bytes with no header at all are an empty message whose `raw()` is those bytes.
@@ -21,9 +29,11 @@
 //!
 //! **Three bounds, each counted before the parse descends:** [`MAX_DEPTH`] levels of nesting
 //! and [`MAX_PARTS`] parts, which `mail-parser` itself stops at, and [`MAX_HEADERS`] header
-//! lines per part, which this module reads no further than. A part past a bound is skipped, and
-//! the message keeps what came before it. One header gives at most [`MAX_LIST`] addresses or
-//! ids, because each one read is a Novis value many times the size of its bytes.
+//! lines per part, which this module reads no further than. The depth is one count, shared by
+//! nested MIME, each opened S/MIME layer and each embedded `.msg`, and uuencoded blocks count as
+//! parts. A part past a bound is skipped, and the message keeps what came before it. One header
+//! gives at most [`MAX_LIST`] addresses or ids, because each one read is a Novis value many times
+//! the size of its bytes.
 //!
 //! **What is read as a value, and what is `null`.** A received address has one `@`, a local part
 //! and a domain, and no space or control character; any other mailbox is left out of its list.
@@ -32,9 +42,9 @@
 //! name), and the calendar has that day and time.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): the raw bytes, kept for `raw()`, and the
-//! decoded headers, bodies and attachments beside them, so about twice the message, charged to
-//! the request and freed with the instance's last reference. Nothing runs for a program that
-//! never calls `parse`.
+//! decoded headers, bodies and attachments beside them, so about twice the message, and about 2
+//! to 3 times the file for a `.msg` or `winmail.dat`, charged to the request and freed with the
+//! instance's last reference. Nothing runs for a program that never calls `parse`.
 
 use mail_parser::{HeaderForm, MessageParser, MessagePart, PartFlags, PartKind, PartRole};
 use nvs_runtime::{Fault, NvsArray, NvsStr, Value};

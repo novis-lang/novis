@@ -80,6 +80,7 @@
     "core-classes/mail-message",
     "core-classes/mail-transport",
     "core-classes/mail-receive",
+    "core-classes/mail-outlook",
     "core-classes/imap",
     "core-classes/file-transfer",
     "core-classes/ssh-client",

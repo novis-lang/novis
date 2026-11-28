@@ -1,8 +1,9 @@
 `Core\Mail\Message::parse(string|bytes $raw): Core\Mail\Message` reads a raw RFC 5322 message once,
-and every reader after it is a slot read. It never throws on a malformed message: a missing header is
-`null` or an empty array, and a broken part is skipped, because a program reading a mailbox must reach
-every message in it. `parse` takes a `string` too, as `Core\Mail\Attachment::fromBytes` does, because a
-program may read an `.eml` file as one.
+and every reader after it is a slot read. It reads an Outlook `.msg` or `.oft` file and a
+`winmail.dat` attachment too, into the same message (`rule:core-classes/mail-outlook`). It never
+throws on a malformed message: a missing header is `null` or an empty array, and a broken part is
+skipped, because a program reading a mailbox must reach every message in it. `parse` takes a `string`
+too, as `Core\Mail\Attachment::fromBytes` does, because a program may read an `.eml` file as one.
 
 **The parser.** `mail-parser` 1.0 (Apache-2.0 OR MIT, fuzzed by its authors), wrapped so a program sees
 Novis types only. It adds `encodify` and `hashify` by the same authors. The readers are `messageId()`,
@@ -27,12 +28,36 @@ never `Core\Html\Markup`, so a page shows it through `Core\Html::sanitize`
 control bytes removed, and `null` when nothing is left. `Core\Zip`'s traversal rule is the model, but a
 received message was not written by the program, which must still reach its other parts.
 
+**An opaque S/MIME signed message is opened.** A part of type `application/pkcs7-mime` or
+`application/x-pkcs7-mime`, with any `smime-type` or none, is read as a CMS ContentInfo. When it is
+`signedData` (`1.2.840.113549.1.7.2`) with `eContent`, that content is a MIME entity: `mail-parser`
+parses it, and its text, HTML and attachments replace the part, or become the message's own at the
+root, where the outer headers stay. `envelopedData` (`1.2.840.113549.1.7.3`) stays an attachment,
+because no key is available. The decoder is a bounded BER reader of this module, which reads definite
+and indefinite lengths, joins constructed OCTET STRING chunks, and follows only ContentInfo →
+SignedData → EncapsulatedContentInfo → eContent. The `der` crate is not used, because it refuses BER,
+and real signed mail uses BER. The signature is not checked, and no reader says the message is
+signed: an unchecked "signed" misleads, and the content is `tainted` anyway. A detached
+`multipart/signed` already reads its body, and its `smime.p7s` stays an attachment.
+
+**A uuencoded file is an attachment.** A block in a `text/plain` body is a line `begin <mode> <name>`
+with a mode of 3 or 4 octal digits, then data lines, a zero-length line (`` ` `` or a space) and `end`.
+Every data line must check out: a length character of 0 to 45, at least the 4 × ⌈n ÷ 3⌉ characters it
+needs, and every character `` ` `` or space to `_`. One bad line leaves the whole block as text, so
+ordinary text that starts with "begin" is never cut. A block that checks out is removed from `text()`
+and becomes an attachment, its name repaired as above and its type the one its bytes show. A part
+whose `Content-Transfer-Encoding` is `x-uuencode`, `x-uue` or `uuencode` is decoded by the same code.
+
 **Bounds, counted before descending.** 16 levels of nesting and 1,000 parts are `mail-parser`'s own
-`max_depth` and `max_parts`, and a part it flags `LIMIT_REACHED` is skipped. The wrapper reads only
+`max_depth` and `max_parts`, and a part it flags `LIMIT_REACHED` is skipped. The 16 levels are one
+depth, shared by nested MIME, each opened S/MIME layer and each embedded `.msg`, so a message inside
+another past it is left out. Uuencoded blocks count toward the 1,000 parts. The wrapper reads only
 the first 1,000 root header lines, and at most 1,000 addresses or ids from one header, because each
 one read is a value many times the size of its bytes. A part past a bound is skipped and the message
-keeps what came before. The raw bytes are already under the request's memory limit. What it spends: the parsed
-message, per message read, freed with its last reference; an app that never parses pays nothing.
+keeps what came before. The raw bytes are already under the request's memory limit. What it spends:
+the parsed message, per message read, freed with its last reference. An app that never parses pays
+nothing, and an `.eml` without S/MIME or uuencode pays one type check per part. An opened S/MIME
+layer or a decoded block holds its content once more, which is under the size of its input.
 
 **The kind.** `kind(): Core\Mail\Message::Kind`, run once inside `parse`, is the first that matches of:
 - `Bounce`: a `multipart/report; report-type=delivery-status` (RFC 3464) with a `failed` recipient.
@@ -75,3 +100,12 @@ Both enums live in the class that returns them (`rule:enums/an-enum-lives-in-the
   ambiguous input (`rule:errors/ambiguous-input-refused`), and the large senders all write RFC 3464,
   so such a message is `Other`.
 - **`html()` as `Core\Html\Markup`.** It would put a stranger's markup on a page unescaped.
+- **`.pst`, `.ost`, mbox, `.emlx` and every other container.** `parse` reads one mail. A mailbox file
+  can be many gigabytes, and it does not fit a value read once per request
+  (`rule:core-classes/mail-outlook`).
+- **Checking an S/MIME signature, or a reader that says a message is signed.** A check needs a trust
+  store and revocation, and an unchecked claim misleads.
+- **Decrypting S/MIME or PGP.** No key is available.
+- **yEnc.** It is used only on Usenet.
+- **A helper that rewrites `cid:` images in `html()`.** A received inline attachment already has
+  `isInline()` and `src()`, so `Core\Str::replace` does it in three lines.
