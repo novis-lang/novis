@@ -333,21 +333,7 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
         &crate::regex::PATTERN,
         Slots::Typed(&[CoreTy::Str, CoreTy::Int]),
     ),
-    (&crate::io::LINES, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::STDIN_STREAM, Slots::NotReadBack(RUNNING_STATE)),
-    (&crate::io::WALK, Slots::NotReadBack(RUNNING_STATE)),
-    (
-        &crate::file_transfer::LISTING,
-        Slots::NotReadBack(RUNNING_STATE),
-    ),
-    (
-        &crate::file_transfer::WALK_CLASS,
-        Slots::NotReadBack(RUNNING_STATE),
-    ),
-    (
-        &crate::file_transfer::CHUNKS,
-        Slots::NotReadBack(RUNNING_STATE),
-    ),
     // A remote entry's path, relative path and kind, then its size, its
     // modified time in nanoseconds and its permission bits, each `null` when
     // the server did not send it.

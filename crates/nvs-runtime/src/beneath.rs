@@ -725,9 +725,10 @@ mod sys {
         FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_FULL_DIR_INFO, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_LIST_DIRECTORY,
         FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE,
-        FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FileAttributeTagInfo, FileDispositionInfo, FileDispositionInfoEx,
-        FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandle,
-        GetFileInformationByHandleEx, SYNCHRONIZE, SetFileInformationByHandle,
+        FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FileAttributeTagInfo, FileDispositionInfo,
+        FileDispositionInfoEx, FileFullDirectoryInfo, FileFullDirectoryRestartInfo,
+        GetFileInformationByHandle, GetFileInformationByHandleEx, SYNCHRONIZE,
+        SetFileInformationByHandle,
     };
     use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
