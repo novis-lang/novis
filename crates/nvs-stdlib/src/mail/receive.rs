@@ -561,7 +561,7 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
     };
     let root = message.root();
     let mut parsed = headed(&root);
-    (parsed.text, parsed.html, parsed.attachments) = bodied(&root);
+    (parsed.text, parsed.html, parsed.attachments) = bodied(&root, 1);
     parsed.classified = classify::classified(
         Some(&root),
         &parsed.headers,
@@ -572,14 +572,22 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
     parsed
 }
 
-/// The first `text/plain` body, the first `text/html` body and the attachments of `root`, each
-/// within the parser's bounds. A forwarded message is an attachment whose bytes are the whole
-/// message it forwards.
+/// The first `text/plain` body, the first `text/html` body and the attachments of `root`, nested
+/// `depth` levels, each within the parser's bounds. A forwarded message is an attachment whose
+/// bytes are the whole message it forwards.
 ///
 /// A `winmail.dat` part is replaced by the files inside it, and its body fills the text and the
 /// HTML only where `root` has none ([`tnef`]). A part [`tnef::read`] cannot read to its end stays
 /// as it was.
-pub(crate) fn bodied(root: &MessageRef<'_>) -> (Option<String>, Option<String>, Vec<Received>) {
+///
+/// An opaque S/MIME signed part is replaced in the same way by the MIME entity it signs
+/// ([`smime`]), parsed one level deeper, and a part at [`MAX_DEPTH`] stays as it was. Each
+/// uuencoded block in the text is cut out of it and becomes an attachment after the parts
+/// ([`uuencode`]), and every file counts toward [`MAX_PARTS`].
+pub(crate) fn bodied(
+    root: &MessageRef<'_>,
+    depth: usize,
+) -> (Option<String>, Option<String>, Vec<Received>) {
     let within = |part: &MessagePart<'_>| !part.flags().contains(PartFlags::LIMIT_REACHED);
     let mut text = root
         .text_body()
@@ -598,17 +606,38 @@ pub(crate) fn bodied(root: &MessageRef<'_>) -> (Option<String>, Option<String>, 
         .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody));
     for part in parts {
         let part = received(&part);
-        let inside = tnef::is_tnef(&part).then(|| tnef::read(&part.data)).flatten();
-        let Some(inside) = inside else {
+        let inside = if tnef::is_tnef(&part) {
+            tnef::read(&part.data).map(|inside| (inside.text, inside.html, inside.files))
+        } else if smime::is_pkcs7(&part) && depth < MAX_DEPTH {
+            smime::content(&part.data).and_then(|content| {
+                let entity = mime_parser()
+                    .max_depth(MAX_DEPTH - depth)
+                    .parse(&content)?;
+                Some(bodied(&entity.root(), depth + 1))
+            })
+        } else {
+            None
+        };
+        let Some((inner_text, inner_html, files)) = inside else {
             attachments.push(part);
             continue;
         };
-        attachments.extend(inside.files);
-        text = text.or(inside.text);
-        html = html.or(inside.html);
+        attachments.extend(files);
+        text = text.or(inner_text);
+        html = html.or(inner_html);
     }
-    // The files inside a `winmail.dat` count toward the same bound as the parts.
+    // The files inside a `winmail.dat` or a signed part count toward the same bound as the parts.
     attachments.truncate(MAX_PARTS);
+    let room = MAX_PARTS - attachments.len();
+    if let Some((kept, files)) = text.as_deref().and_then(|text| uuencode::cut(text, room)) {
+        text = (!kept.is_empty()).then_some(kept);
+        attachments.extend(files.into_iter().map(|file| Received {
+            media_type: crate::mime::detect_media(&file.data).media_type().to_owned(),
+            name: file.name,
+            data: file.data,
+            content_id: None,
+        }));
+    }
     (text, html, attachments)
 }
 
@@ -769,7 +798,9 @@ fn zone_is_readable(written: &str) -> bool {
     digits.len() == 4 && number(0..2) < 24 && number(2..4) < 60
 }
 
-/// One attachment part as a [`Received`].
+/// One attachment part as a [`Received`]. A part whose transfer encoding is uuencode is decoded
+/// here, because `mail-parser` gives its bytes as written, and the name of its block is used
+/// when the part names none.
 fn received(part: &MessagePart<'_>) -> Received {
     let media_type = part
         .content_type()
@@ -778,10 +809,21 @@ fn received(part: &MessagePart<'_>) -> Received {
             super::parts::type_of(&written, "").ok()
         })
         .unwrap_or_else(|| "application/octet-stream".to_owned());
+    let mut name = part.attachment_name().and_then(file_name);
+    let mut data = part.decoded().into_owned();
+    let uuencoded = part.content_transfer_encoding().is_some_and(|written| {
+        ["x-uuencode", "x-uue", "uuencode"]
+            .iter()
+            .any(|each| written.trim().eq_ignore_ascii_case(each))
+    });
+    if let Some(file) = uuencoded.then(|| uuencode::decoded(&data)).flatten() {
+        data = file.data;
+        name = name.or(file.name);
+    }
     Received {
-        name: part.attachment_name().and_then(file_name),
+        name,
         media_type,
-        data: part.decoded().into_owned(),
+        data,
         content_id: part.content_id().and_then(bare_id),
     }
 }
@@ -1013,7 +1055,9 @@ pub(crate) fn fetched_message(raw: &[u8], uid: u32) -> Value {
 
 pub(crate) mod classify;
 pub(crate) mod outlook;
+pub(crate) mod smime;
 pub(crate) mod tnef;
+pub(crate) mod uuencode;
 
 #[cfg(test)]
 mod tests;

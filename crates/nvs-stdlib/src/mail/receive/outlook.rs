@@ -504,6 +504,8 @@ const TRANSPORT_HEADERS: u16 = 0x007D;
 const MESSAGE_CLASS: u16 = 0x001A;
 /// The message class of a message signed by Outlook, whose attachment is the signed MIME entity.
 const SIGNED_CLASS: &str = "IPM.Note.SMIME.MultipartSigned";
+/// The message class of an opaque S/MIME message, whose attachment is a CMS ContentInfo.
+const OPAQUE_CLASS: &str = "IPM.Note.SMIME";
 /// `PidTagSubject`.
 const SUBJECT: u16 = 0x0037;
 /// `PidTagInternetMessageId`.
@@ -598,10 +600,12 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
         };
         parsed.attachments.extend(read);
     }
-    let signed =
-        text(MESSAGE_CLASS).is_some_and(|class| class.trim().eq_ignore_ascii_case(SIGNED_CLASS));
-    if signed {
+    let class = text(MESSAGE_CLASS).unwrap_or_default();
+    let class = class.trim();
+    if class.eq_ignore_ascii_case(SIGNED_CLASS) {
         signed_content(&mut parsed);
+    } else if class.eq_ignore_ascii_case(OPAQUE_CLASS) {
+        opaque_content(&mut parsed);
     }
     parsed.classified = super::classify::classified(
         root.as_ref(),
@@ -647,7 +651,22 @@ fn signed_content(parsed: &mut super::Parsed) {
             && kind
                 .subtype()
                 .is_some_and(|sub| sub.eq_ignore_ascii_case("signed"));
-        signed.then(|| super::bodied(&root))
+        signed.then(|| super::bodied(&root, 2))
+    });
+    if let Some((text, html, attachments)) = entity {
+        (parsed.text, parsed.html, parsed.attachments) = (text, html, attachments);
+    }
+}
+
+/// The bodies and attachments of `parsed` replaced by the content of the first attachment that
+/// is an opaque S/MIME signed message ([`super::smime::content`]). An encrypted message has
+/// none, so `parsed` stays as it is.
+fn opaque_content(parsed: &mut super::Parsed) {
+    let parser = super::mime_parser().max_depth(super::MAX_DEPTH - 1);
+    let entity = parsed.attachments.iter().find_map(|attachment| {
+        let content = super::smime::content(&attachment.data)?;
+        let entity = parser.parse(&content)?;
+        Some(super::bodied(&entity.root(), 2))
     });
     if let Some((text, html, attachments)) = entity {
         (parsed.text, parsed.html, parsed.attachments) = (text, html, attachments);

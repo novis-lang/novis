@@ -896,6 +896,63 @@ fn a_multipart_signed_msg_gives_the_body_and_files_of_its_signed_content() {
     assert_eq!(names, [Some("smime.p7m")]);
 }
 
+/// A DER ContentInfo of `signedData` whose eContent is `content`.
+fn opaque_blob(content: &[u8]) -> Vec<u8> {
+    fn tlv(tag: u8, contents: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        match u8::try_from(contents.len()) {
+            Ok(short) if short < 0x80 => out.push(short),
+            _ => {
+                out.push(0x82);
+                out.extend(u16::try_from(contents.len()).unwrap().to_be_bytes());
+            }
+        }
+        out.extend(contents);
+        out
+    }
+    let oid = |last: u8| tlv(0x06, &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, last]);
+    let mut encapsulated = oid(1);
+    encapsulated.extend(tlv(0xA0, &tlv(0x04, content)));
+    let mut signed = tlv(0x02, &[1]);
+    signed.extend(tlv(0x31, &[]));
+    signed.extend(tlv(0x30, &encapsulated));
+    signed.extend(tlv(0x31, &[]));
+    let mut info = oid(2);
+    info.extend(tlv(0xA0, &tlv(0x30, &signed)));
+    tlv(0x30, &info)
+}
+
+#[test]
+fn an_opaque_signed_msg_gives_its_signed_content() {
+    let opaque = |blob: Vec<u8>| Fixture {
+        props: vec![
+            (0x001A, text("IPM.Note.SMIME")),
+            (0x0037, text("Order 42")),
+            (0x5D02, text("orders@example.com")),
+        ],
+        attachments: vec![vec![
+            (0x3705, Written::Long(1)),
+            (0x3701, Written::Binary(blob)),
+            (0x3707, text("smime.p7m")),
+            (0x370E, text("application/pkcs7-mime")),
+        ]],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&opaque(opaque_blob(SIGNED_ENTITY.as_bytes())));
+    assert_eq!(parsed.subject, "Order 42");
+    assert_eq!(parsed.text.as_deref().map(str::trim), Some("Signed hello."));
+    let names: Vec<_> = parsed
+        .attachments
+        .iter()
+        .map(|a| a.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("invoice.pdf"), Some("smime.p7s")]);
+    // An encrypted `.msg` has no content to take out, and keeps its attachment.
+    let encrypted = parsed_of(&opaque(b"\x30\x03\x02\x01\x00".to_vec()));
+    assert_eq!(encrypted.text, None);
+    assert_eq!(encrypted.attachments.len(), 1);
+}
+
 #[test]
 fn a_forwarded_eml_attachment_parses_again() {
     let inner = concat!(

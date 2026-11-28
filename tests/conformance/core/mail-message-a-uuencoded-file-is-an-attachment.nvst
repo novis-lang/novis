@@ -1,0 +1,43 @@
+--TEST--
+`Core\Mail\Message::parse` reads a uuencoded block in a plain-text body as an attachment, and cuts it out of `text()`; a block with one bad line stays text — `rule:core-classes/mail-receive`
+--FILE--
+<?nvs
+// A plain-text message has two uuencoded blocks. The second has a bad line.
+Core\Mail\Message $message = Core\Mail\Message::parse(
+    "From: Shop <orders@example.com>\r\n"
+    . "To: ada@example.com\r\n"
+    . "Subject: Two files\r\n"
+    . "Content-Type: text/plain; charset=utf-8\r\n"
+    . "\r\n"
+    . "The file is below.\r\n"
+    . "begin 644 cat.txt\r\n"
+    . "#0V%T\r\n"
+    . "`\r\n"
+    . "end\r\n"
+    . "begin 644 bad.txt\r\n"
+    . "#0V%~\r\n"
+    . "`\r\n"
+    . "end\r\n"
+    . "Thanks.\r\n"
+);
+
+// The good block is an attachment. `bytes()` returns the decoded content.
+array<Core\Mail\Attachment> $files = $message->attachments();
+echo Core\Arr::count($files), "\n";
+echo $files[0]->name() ?? "no name", "\n";
+echo $files[0]->type(), "\n";
+echo Core\Encoding::toHex($files[0]->bytes()), "\n";
+
+// The good block is no longer in the text. The bad block is still there.
+string $text = $message->text() ?? "";
+echo Core\Str::contains($text, "cat.txt") ? "cat.txt in text" : "cat.txt cut", "\n";
+echo Core\Str::contains($text, "bad.txt") ? "bad.txt in text" : "bad.txt cut", "\n";
+echo Core\Str::contains($text, "Thanks.") ? "rest kept" : "rest lost", "\n";
+--EXPECT--
+1
+cat.txt
+application/octet-stream
+436174
+cat.txt cut
+bad.txt in text
+rest kept
