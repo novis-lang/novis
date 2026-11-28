@@ -6,14 +6,16 @@
 // and a click opens the list of what was lost on the settings page (`settings.tsx`).
 //
 // The Errors count is the number of exception groups thrown since the tab opened. It reads the first
-// page of `GET /api/exceptions`.
+// page of `GET /api/exceptions`. The Debug count is the number of dumps and profiles recorded since
+// the tab opened. It reads the newest 100 records of `GET /api/debug`, and shows `100+` past them.
 //
-// Both read again after a new watermark, at most once a second.
+// All of them read again after a new watermark, at most once a second.
 //
-// What it spends: one health answer and one page of exception groups, while the tab is open.
+// What it spends: one health answer, one page of exception groups and one page of 100 debug records,
+// each with its bounded value, while the tab is open.
 
 import { createResource, createSignal, onCleanup, Show } from "solid-js";
-import { exceptions, health, replayTarget, watermarks } from "../api.ts";
+import { debugRecords, exceptions, health, replayTarget, watermarks } from "../api.ts";
 
 /** The least time between two reads, in milliseconds. */
 const EVERY_MS = 1000;
@@ -89,6 +91,20 @@ export function LivePill() {
     </Show>
   );
 }
+
+/** The number of debug records that arrived since the tab opened, counted on the newest page of
+ *  `GET /api/debug`. `more` is true when that whole page is new, so the count is at least this. */
+export function createDebugCount(): { count: () => number; more: () => boolean } {
+  listen();
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  const [page] = createResource(tick, () => debugRecords({ kinds: [] }, { limit: DEBUG_PAGE }, controller.signal).catch(() => undefined));
+  const count = () => (page.latest?.records ?? []).filter((record) => record.at_us >= OPENED_US).length;
+  return { count, more: () => count() === DEBUG_PAGE && (page.latest?.older ?? null) !== null };
+}
+
+/** The records the Debug count reads. */
+const DEBUG_PAGE = 100;
 
 /** The number of exception groups thrown since the tab opened. */
 export function createErrorCount(): () => number {

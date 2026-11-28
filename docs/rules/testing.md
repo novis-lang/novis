@@ -3529,7 +3529,8 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | `inputs` | request recorded with its input: query, headers, body, bytes declared, whether the body was read, and the response's headers and body | compare, replay and a test made from the request ([`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced)) |
 | `body_parts` | `body` line: trace id, request or response, offset, bytes | a body too long for its `request` line, read in offset order |
 | `events` | trace event: trace id, kind, label, start, end, status, a `query` event's driver, SQL, rows, the target, and its call site's file, line and file hash, and nullable `outcome`, the event's outcome fields as one JSON object | a request's timeline, and each event's outcome |
-| `dumps` | dump: trace id, file, line, the bounded tree | a request's dumps |
+| `dumps` | dump: trace id, file, line, the bounded tree; indexed on `dumps_site` (`file`, `line`, `at_us`) | a request's dumps, the stream's dump rows, and the Debug page's dumps of one site |
+| `debug_sites` | kind of `Core\Debug` record at one call site: `kind`, `file`, `line`, count, first and last time, kept by the `dumps` triggers; only dumps have rows, because a profile records no call site yet | the Debug page's By site tab |
 | `profiles` | `profile` line: trace id, the profile file's path | a request's profile |
 | `coverage` | `coverage` line: trace id, span, each file's lines and counts as JSON | the lines a request ran |
 | `copies` | one copy site of a `copies` line: trace id, span, file, line, file hash, reason, copies, units; indexed on `copies_site` (file hash, line) | a request's copies, and the copies at one site |
@@ -3544,6 +3545,14 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 **An exception group is a class and the file and line that threw it,** never the message, because a
 message carries values and would split one bug into a group per value. A group's count, first seen
 and last seen are updated as each exception is inserted, so the grouped view is one indexed read.
+
+**A debug site counts what the index still has.** A `debug_sites` row is kept by triggers on
+`dumps`, never by the ingester's code: an insert adds one to its site's count and widens its first
+and last time, and a delete takes one away, reads the site's new first or last time on the
+`dumps_site` index when the deleted dump held either, and deletes the row at zero. So the deletion
+window and a request's own deletion both keep it exact, unlike an exception group, whose count
+keeps deleted throws. It costs one row per site that dumped, one index entry per dump, and at most
+two indexed reads per deleted dump.
 
 **Search is one FTS5 table** over a request's path and route, a dump's rendered text, a log message, a
 query's SQL and an exception's class and message. Each row names the table and row it came from in
@@ -3806,9 +3815,9 @@ follow the WAI-ARIA listbox and tree patterns. A dark and a light theme follow t
 `prefers-color-scheme` and can be fixed in the viewer's settings, both at WCAG AA contrast. A long list
 keeps only the rows on screen in the DOM, so the browser's cost does not grow with the index.
 
-**Every view sits in one frame.** A left rail lists the views, Requests, Routes, Queries, Errors,
-Logs and Stream, with Settings at its foot, and shows on Errors the count of groups seen since the tab
-opened. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
+**Every view sits in one frame.** A left rail lists the views, Requests, Runs, Routes, Queries,
+Errors, Logs, Debug, Mail and Stream, with Settings at its foot, and shows on Errors the count of
+groups seen since the tab opened and on Debug the count of debug records recorded since then. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
 live state and the theme button. The live state is one pill: *Live* with the replay target's port
 when a server started the service, *Recording stopped* when the service runs alone, and the warning
 colour with a count when records were lost ([`testing/a-bad-line-degrades-and-a-bad-file-is-quarantined`](testing.md#testing-a-bad-line-degrades-and-a-bad-file-is-quarantined)).
@@ -3828,6 +3837,22 @@ editor ([`testing/a-site-in-the-viewer-opens-in-the-editor`](testing.md#testing-
 per statement ([`testing/the-viewer-answers-per-route-and-per-statement`](testing.md#testing-the-viewer-answers-per-route-and-per-statement)), and the frame the
 editor opens it in ([`testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`](testing.md#testing-the-viewer-is-framed-only-by-the-editor-under-a-token-path)). How
 it looks is [`testing/the-viewer-wears-the-websites-palette`](testing.md#testing-the-viewer-wears-the-websites-palette).
+
+**A dump is found without knowing its request.** A `dump` record in the stream carries its value
+tree and its `elided` flag, so a dump's row shows its value on one line after its site and its detail
+shows the whole tree, or says that the value was too large to keep. The Debug page, `/debug`, lists
+every record a `Core\Debug` call leaves, across every request and run: today a dump and a profile.
+Its Newest tab is every such record newest first, live, filtered by kind, call site, route and words
+in a dumped value, each row naming its request or its run and a profile opening the way the request
+page opens one. Its By site tab is one row per kind and call site with its count, its first and last
+time and its newest value, and a row opens Newest at that site. By site groups dumps by their call
+site; a profile records no call site yet, so it is in Newest alone. The per-site counts are an
+index table its triggers keep at ingest and at every deletion
+([`testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`](testing.md#testing-the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time)), so neither tab ever
+reads the whole `dumps` table. `GET /api/debug` and `GET /api/debug/sites` are
+`crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per call site that
+dumped and one `dumps_site` index entry per dump; in the browser, the rows loaded so far, and for the
+rail's count one page of 100 debug records read again at most once a second while records arrive.
 
 The value tree the browser receives is already finite — [`errors/record-transformations`](errors.md#errors-record-transformations) bounded
 it with elision and resolved every repeat to an identity before it was written — so a repeat renders

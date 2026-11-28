@@ -23,6 +23,7 @@ import "./styles/routes.css";
 import "./styles/statements.css";
 import "./styles/settings.css";
 import "./styles/mail.css";
+import "./styles/debug.css";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("viewer: the page has no #app element");

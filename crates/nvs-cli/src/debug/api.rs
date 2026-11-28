@@ -54,8 +54,9 @@
 //!
 //! **The stream, the search and the settings are their own modules.** `GET /api/stream` is
 //! [`super::stream`], `GET /api/search` is [`super::search`], `GET /api/exceptions` is
-//! [`super::exceptions`], and `GET` and `PUT /api/settings` are [`mod@super::settings`]. The first
-//! three read through this connection.
+//! [`super::exceptions`], `GET /api/debug` and `GET /api/debug/sites` are [`super::calls`], and
+//! `GET` and `PUT /api/settings` are [`mod@super::settings`]. All but the settings read through
+//! this connection.
 //!
 //! **Discarding the index closes this connection first.** `POST /api/index/discard` drops the
 //! connection, asks the ingest loop to discard and create the file, and waits for it, all while it

@@ -1,0 +1,138 @@
+{
+  "older": null,
+  "records": [
+    {
+      "at_us": 1700000004002000,
+      "batch": 1,
+      "elided": false,
+      "file": "src/Shop/Orders.nvs",
+      "id": 3,
+      "key": 27,
+      "kind": "dump",
+      "line": 17,
+      "path": null,
+      "request": {
+        "method": "PUT",
+        "path": "/items/7",
+        "span": "a3ce929d0e0e4736",
+        "status": 204,
+        "trace": "0af7651916cd43dd8448eb211c80319c"
+      },
+      "run": null,
+      "trace": "0af7651916cd43dd8448eb211c80319c",
+      "value": 7
+    },
+    {
+      "at_us": 1700000002013000,
+      "batch": 1,
+      "elided": false,
+      "file": "src/Shop/Orders.nvs",
+      "id": 2,
+      "key": 19,
+      "kind": "dump",
+      "line": 41,
+      "path": null,
+      "request": {
+        "method": "POST",
+        "path": "/orders",
+        "span": "e457b5a2e4d86bd1",
+        "status": 500,
+        "trace": "6d2f9b1e3c8a4f0b9d4e7c2a1f3b5d8e"
+      },
+      "run": null,
+      "trace": "6d2f9b1e3c8a4f0b9d4e7c2a1f3b5d8e",
+      "value": {
+        "$class": "Shop\\Order",
+        "$id": 2,
+        "$properties": {
+          "card": {
+            "$redacted": true
+          },
+          "deep": {
+            "$elided": {
+              "cut": "depth"
+            }
+          },
+          "id": 31,
+          "lines": [
+            {
+              "$class": "Shop\\Line",
+              "$id": 3,
+              "$properties": {
+                "order": {
+                  "$cycle": 2
+                },
+                "quantity": 2
+              }
+            },
+            {
+              "$elided": {
+                "cut": "entries",
+                "entries": 39,
+                "total": 40
+              }
+            }
+          ],
+          "note": {
+            "$elided": {
+              "bytes": 120,
+              "cut": "text",
+              "kept": "Leave at the"
+            }
+          }
+        }
+      }
+    },
+    {
+      "at_us": 1700000002001000,
+      "batch": 1,
+      "elided": false,
+      "file": "src/Shop/Orders.nvs",
+      "id": 1,
+      "key": 11,
+      "kind": "dump",
+      "line": 40,
+      "path": null,
+      "request": {
+        "method": "POST",
+        "path": "/orders",
+        "span": "e457b5a2e4d86bd1",
+        "status": 500,
+        "trace": "6d2f9b1e3c8a4f0b9d4e7c2a1f3b5d8e"
+      },
+      "run": null,
+      "trace": "6d2f9b1e3c8a4f0b9d4e7c2a1f3b5d8e",
+      "value": {
+        "$class": "Shop\\Item",
+        "$id": 1,
+        "$properties": {
+          "id": 7,
+          "name": "Lamp",
+          "stock": 0
+        }
+      }
+    },
+    {
+      "at_us": 1700000002000080,
+      "batch": 1,
+      "elided": false,
+      "file": null,
+      "id": 1,
+      "key": 8,
+      "kind": "profile",
+      "line": null,
+      "path": "/srv/shop/orders.speedscope.json",
+      "request": {
+        "method": "POST",
+        "path": "/orders",
+        "span": "e457b5a2e4d86bd1",
+        "status": 500,
+        "trace": "6d2f9b1e3c8a4f0b9d4e7c2a1f3b5d8e"
+      },
+      "run": null,
+      "trace": "6d2f9b1e3c8a4f0b9d4e7c2a1f3b5d8e",
+      "value": null
+    }
+  ],
+  "watermark": 1
+}

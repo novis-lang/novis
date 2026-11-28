@@ -4,7 +4,8 @@
 // cursor, its kind dot, its level chip, the request it belongs to and its detail.
 //
 // A row that is a line the service could not read, or a count of records it dropped, is shown with a
-// badge and its fields. A click selects a row, and `Enter` opens the selected record's request.
+// badge and its fields. A dump's detail shows its whole value as a tree, or says that the value was
+// too large to record. A click selects a row, and `Enter` opens the selected record's request.
 //
 // What it spends: what `createFeed` keeps, at most `KEEP` records while following plus what arrived
 // while paused. Each record is a few hundred bytes and its fields.
@@ -17,6 +18,7 @@ import { Empty } from "../ui/empty.tsx";
 import type { IconName } from "../ui/icon.tsx";
 import { createFeed, List, type RowKey } from "../ui/list.tsx";
 import { Site } from "../ui/site.tsx";
+import { dumped } from "../preview.ts";
 import { ValueTree } from "./value-tree.tsx";
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
@@ -210,6 +212,14 @@ function RecordDetail(props: { record: StreamRecord }) {
               </dd>
             </>
           )}
+        </Show>
+        <Show when={r().kind === "dump"}>
+          <dt>Value</dt>
+          <dd class="detail-value">
+            <Show when={!r().elided} fallback={<p class="note cut-note">This value was too large to record.</p>}>
+              <ValueTree value={dumped(r().value)} prefix={`record-${r().key}-value`} name={`Value dumped at ${r().text}`} />
+            </Show>
+          </dd>
         </Show>
         <Show when={fieldsLine(r().fields)}>
           <dt>Fields</dt>

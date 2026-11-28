@@ -1,0 +1,7 @@
+app .
+request GET /cart/tea
+request GET /cart/mug
+request GET /cart/cake
+request GET /cart/mug
+open /debug
+wait .debug .value-preview

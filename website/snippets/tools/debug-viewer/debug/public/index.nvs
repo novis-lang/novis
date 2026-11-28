@@ -1,0 +1,8 @@
+<?nvs
+// A small shop page that dumps the cart of each request.
+// The debug viewer lists every dump on its Debug page.
+
+array<int> $prices = ['/cart/tea' => 450, '/cart/mug' => 1200, '/cart/cake' => 380];
+?int $price = $prices[Core\Request::path()] ?? null;
+Core\Debug::dump(['path' => Core\Request::path(), 'price' => $price]);
+echo 'The price is ', $price ?? 0, ".\n";

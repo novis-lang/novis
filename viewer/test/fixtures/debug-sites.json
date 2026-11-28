@@ -1,0 +1,87 @@
+{
+  "older": null,
+  "sites": [
+    {
+      "count": 1,
+      "elided": false,
+      "file": "src/Shop/Orders.nvs",
+      "first_us": 1700000004002000,
+      "id": 3,
+      "kind": "dump",
+      "last_us": 1700000004002000,
+      "line": 17,
+      "value": 7
+    },
+    {
+      "count": 1,
+      "elided": false,
+      "file": "src/Shop/Orders.nvs",
+      "first_us": 1700000002013000,
+      "id": 2,
+      "kind": "dump",
+      "last_us": 1700000002013000,
+      "line": 41,
+      "value": {
+        "$class": "Shop\\Order",
+        "$id": 2,
+        "$properties": {
+          "card": {
+            "$redacted": true
+          },
+          "deep": {
+            "$elided": {
+              "cut": "depth"
+            }
+          },
+          "id": 31,
+          "lines": [
+            {
+              "$class": "Shop\\Line",
+              "$id": 3,
+              "$properties": {
+                "order": {
+                  "$cycle": 2
+                },
+                "quantity": 2
+              }
+            },
+            {
+              "$elided": {
+                "cut": "entries",
+                "entries": 39,
+                "total": 40
+              }
+            }
+          ],
+          "note": {
+            "$elided": {
+              "bytes": 120,
+              "cut": "text",
+              "kept": "Leave at the"
+            }
+          }
+        }
+      }
+    },
+    {
+      "count": 1,
+      "elided": false,
+      "file": "src/Shop/Orders.nvs",
+      "first_us": 1700000002001000,
+      "id": 1,
+      "kind": "dump",
+      "last_us": 1700000002001000,
+      "line": 40,
+      "value": {
+        "$class": "Shop\\Item",
+        "$id": 1,
+        "$properties": {
+          "id": 7,
+          "name": "Lamp",
+          "stock": 0
+        }
+      }
+    }
+  ],
+  "watermark": 1
+}

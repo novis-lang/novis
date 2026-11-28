@@ -858,6 +858,186 @@ fn a_profile_the_request_named_downloads_by_its_row() {
     assert_eq!(response, (200, speedscope.to_owned()));
 }
 
+/// The `line` of each record of a `GET /api/debug` page, `null` for a profile.
+fn lines_of(page: &Value) -> Vec<Value> {
+    page["records"]
+        .as_array()
+        .expect("a list of records")
+        .iter()
+        .map(|record| record["line"].clone())
+        .collect()
+}
+
+/// The Debug page's API: every dump and profile across the requests, newest first, each with its
+/// value or file and its request, filtered by kind, site, route and text, and one row per dump
+/// site with its count and newest value. The stream carries a dump's value too.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn the_debug_page_lists_every_dump_and_profile_and_counts_each_site() {
+    let service = Service::ingested();
+
+    let page = service.json("/api/debug");
+    let kinds: Vec<&str> = page["records"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|record| record["kind"].as_str())
+        .collect();
+    assert_eq!(kinds, ["dump", "dump", "dump", "profile"], "{page}");
+    assert_eq!(page["older"], Value::Null);
+    let newest = &page["records"][0];
+    assert_eq!(
+        (&newest["line"], &newest["value"], &newest["elided"]),
+        (&json!(17), &json!(7), &json!(false))
+    );
+    assert_eq!(
+        newest["request"]["span"], "a3ce929d0e0e4736",
+        "the dump is the PUT's, not the earlier request of its shared trace"
+    );
+    let profile = &page["records"][3];
+    assert_eq!(profile["path"], "/srv/shop/orders.speedscope.json");
+    assert_eq!(
+        (&profile["file"], &profile["request"]["path"]),
+        (&Value::Null, &json!("/orders"))
+    );
+
+    let profiles = service.json("/api/debug?kind=profile");
+    assert_eq!(lines_of(&profiles), [Value::Null]);
+    let site = service.json("/api/debug?file=src%2FShop%2FOrders.nvs&line=40");
+    assert_eq!(lines_of(&site), [json!(40)]);
+    assert_eq!(site["records"][0]["value"]["$class"], "Shop\\Item");
+    let routed = service.json("/api/debug?route=%2Forders");
+    assert_eq!(lines_of(&routed), [json!(41), json!(40), Value::Null]);
+    let text = service.json("/api/debug?q=Lamp");
+    assert_eq!(lines_of(&text), [json!(40)]);
+    let first = service.json("/api/debug?limit=2");
+    let older = first["older"]
+        .as_str()
+        .expect("a page of two has a next page");
+    let rest = service.json(&format!("/api/debug?before={older}"));
+    assert_eq!(lines_of(&rest), [json!(40), Value::Null]);
+    let watermark = page["watermark"].as_i64().expect("a watermark");
+    let none = service.json(&format!("/api/debug?since={watermark}"));
+    assert_eq!(none["records"], json!([]));
+    let (status, body) = service.get("/api/debug?kind=log");
+    assert_eq!(status, 400, "{body}");
+
+    let sites = service.json("/api/debug/sites");
+    let rows: Vec<(i64, i64)> = sites["sites"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|site| {
+            (
+                site["line"].as_i64().expect("a line"),
+                site["count"].as_i64().expect("a count"),
+            )
+        })
+        .collect();
+    assert_eq!(rows, [(17, 1), (41, 1), (40, 1)], "{sites}");
+    assert_eq!(sites["sites"][0]["value"], 7);
+    assert_eq!(sites["sites"][0]["kind"], "dump");
+    let one = service.json("/api/debug/sites?limit=1");
+    let older = one["older"]
+        .as_str()
+        .expect("a page of one has a next page");
+    let after = service.json(&format!("/api/debug/sites?before={older}"));
+    assert_eq!(after["sites"].as_array().map(Vec::len), Some(2));
+
+    let dumps = service.json("/api/stream?kind=dump");
+    assert_eq!(
+        (
+            &dumps["records"][0]["value"],
+            &dumps["records"][0]["elided"]
+        ),
+        (&json!(7), &json!(false)),
+        "{dumps}"
+    );
+
+    let written: Vec<String> = [("debug.json", &page), ("debug-sites.json", &sites)]
+        .into_iter()
+        .filter_map(|(name, value)| fixture(name, value))
+        .collect();
+    assert!(
+        written.is_empty(),
+        "{written:?} differed from the API's answers and are written again: commit them"
+    );
+}
+
+/// A dump site counts the dumps the index still has. `[debug] index_age` deletes a run's dump
+/// that is older than seven days, and the site's count and first time then leave it out. The run's
+/// dumps name the run. The window is applied by `nvs debug --once` before the service starts.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn a_debug_site_counts_only_the_dumps_the_index_keeps() {
+    const HOUR_US: u64 = 3_600_000_000;
+    let now = u64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("the clock is past 1970")
+            .as_micros(),
+    )
+    .expect("the time fits");
+    let trace = format!("{:032x}", 0x5400);
+    let writer = "4646-1700000000000-0";
+    let dump = |seq: u64, at_us: u64, total: u64| {
+        json!({ "writer": writer, "seq": seq, "trace": trace, "at_us": at_us, "kind": "dump",
+                "file": "scripts/import.nvs", "line": 5, "tree": { "total": total }, "elided": false })
+        .to_string()
+    };
+    let lines = [
+        dump(0, now - 216 * HOUR_US, 1),
+        dump(1, now - 2 * HOUR_US, 2),
+        dump(2, now - 3 * HOUR_US / 2, 3),
+        json!({ "writer": writer, "seq": 3, "trace": trace, "at_us": now - HOUR_US,
+                "kind": "run", "of": "command", "name": "run scripts/import.nvs",
+                "start_us": now - 240 * HOUR_US, "duration_us": 239 * HOUR_US, "outcome": "ok" })
+        .to_string(),
+    ];
+    let data = nvs_repo::scratch_private("nvsdata");
+    std::fs::write(data.join("nvs.toml"), "[debug]\nindex_age = \"7d\"\n")
+        .expect("the configuration is written");
+    let once = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .current_dir(&*data)
+            .arg("--data")
+            .arg(&*data)
+            .arg("--no-init")
+            .args(["debug", "--once"])
+            .output()
+            .expect("the `nvs` binary this test was built beside runs");
+        assert!(
+            out.status.success(),
+            "`nvs debug --once` succeeds: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    once();
+    std::fs::write(
+        data.join("debug").join("spool").join("1-1-0.0.spool"),
+        lines.join("\n") + "\n",
+    )
+    .expect("the spool is writable");
+    once();
+    let service = Service::start_on(data);
+
+    let sites = service.json("/api/debug/sites");
+    assert_eq!(sites["sites"].as_array().map(Vec::len), Some(1), "{sites}");
+    let site = &sites["sites"][0];
+    assert_eq!(site["count"], 2, "the deleted dump is not counted: {site}");
+    assert_eq!(site["first_us"], json!(now - 2 * HOUR_US));
+    assert_eq!(site["last_us"], json!(now - 3 * HOUR_US / 2));
+    assert_eq!(site["value"], json!({ "total": 3 }));
+
+    let page = service.json("/api/debug");
+    assert_eq!(page["records"].as_array().map(Vec::len), Some(2), "{page}");
+    assert_eq!(
+        page["records"][0]["run"],
+        json!({ "trace": trace, "of": "command", "name": "run scripts/import.nvs" })
+    );
+    assert_eq!(page["records"][0]["request"], Value::Null);
+}
+
 #[test]
 fn coverage_reads_only_the_files_it_names_under_the_project_root() {
     let outside = nvs_repo::scratch_private("outside");

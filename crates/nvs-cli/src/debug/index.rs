@@ -39,6 +39,15 @@
 //! `exceptions` row names its request or its run. Spends: per run row, what a request row spends,
 //! less its path, route and sizes, and one `runs_end` entry.
 //!
+//! A `debug_sites` row is one kind of `Core\Debug` record at one call site, with its count and its
+//! first and last time, which the Debug page's *By site* tab reads as one indexed page
+//! ([`super::calls`]). The `dumps` triggers keep it: an insert adds one, and a delete, by the
+//! deletion window or a request's, takes one away, reads the site's new first or last time on the
+//! `dumps_site` index when the deleted row was either, and deletes the row at zero. So a row counts
+//! the records still in the index, whatever deleted the others. A profile has no call site yet, so
+//! only dumps have rows. Spends: per site that dumped, one row; per dump, one `dumps_site` entry,
+//! and at most two indexed reads when it is deleted.
+//!
 //! An `events` row keeps the event's outcome, such as a cache read's hit and tier or an outbound
 //! call's status and sizes, as one JSON text, null where the line has none. The viewer draws it
 //! and never filters or sums on it, so it is one column and not one per field. Spends: per
@@ -106,7 +115,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 17;
+pub(crate) const SCHEMA: i64 = 18;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -275,6 +284,19 @@ CREATE TABLE dumps (
 CREATE UNIQUE INDEX dumps_key ON dumps (writer, seq);
 CREATE INDEX dumps_trace ON dumps (trace);
 CREATE INDEX dumps_at ON dumps (at_us);
+CREATE INDEX dumps_site ON dumps (file, line, at_us);
+
+CREATE TABLE debug_sites (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    file TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    first_us INTEGER NOT NULL,
+    last_us INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX debug_sites_site ON debug_sites (kind, file, line);
+CREATE INDEX debug_sites_last ON debug_sites (last_us);
 
 CREATE TABLE profiles (
     id INTEGER PRIMARY KEY,
@@ -520,9 +542,26 @@ CREATE TRIGGER dumps_search_in AFTER INSERT ON dumps BEGIN
     INSERT INTO search (rowid, text) VALUES (NEW.id * 8 + 3, NEW.tree);
     UPDATE requests SET dumps = dumps + 1 WHERE trace = NEW.trace;
     UPDATE runs SET dumps = dumps + 1 WHERE trace = NEW.trace;
+    INSERT INTO debug_sites (kind, file, line, count, first_us, last_us)
+        VALUES ('dump', NEW.file, NEW.line, 1, NEW.at_us, NEW.at_us)
+        ON CONFLICT (kind, file, line) DO UPDATE SET
+            count = count + 1,
+            first_us = min(first_us, excluded.first_us),
+            last_us = max(last_us, excluded.last_us);
 END;
 CREATE TRIGGER dumps_search_out AFTER DELETE ON dumps BEGIN
     DELETE FROM search WHERE rowid = OLD.id * 8 + 3;
+    UPDATE debug_sites SET
+        count = count - 1,
+        first_us = CASE WHEN OLD.at_us <= first_us THEN coalesce(
+            (SELECT min(at_us) FROM dumps WHERE file = OLD.file AND line = OLD.line), first_us)
+            ELSE first_us END,
+        last_us = CASE WHEN OLD.at_us >= last_us THEN coalesce(
+            (SELECT max(at_us) FROM dumps WHERE file = OLD.file AND line = OLD.line), last_us)
+            ELSE last_us END
+    WHERE kind = 'dump' AND file = OLD.file AND line = OLD.line;
+    DELETE FROM debug_sites
+        WHERE kind = 'dump' AND file = OLD.file AND line = OLD.line AND count <= 0;
 END;
 
 CREATE TRIGGER logs_search_in AFTER INSERT ON logs BEGIN

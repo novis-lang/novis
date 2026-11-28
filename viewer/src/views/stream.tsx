@@ -4,14 +4,15 @@
 // same feed with `kind=log` and its own columns.
 //
 // A row shows the time, the kind with its coloured dot, the text and the request. A log line also
-// shows its level, and a line the service could not read or a count of dropped records shows a badge
-// and its fields.
+// shows its level, a dump shows its value on one line after its site (`preview.ts`), and a line the
+// service could not read or a count of dropped records shows a badge and its fields.
 // The settings page lists what the recording lost, and has the action that discards the index.
 //
 // What it spends: what the record feed spends (`feed.tsx`).
 
 import { For, Show } from "solid-js";
 import { streamFilter, type StreamRecord } from "../api.ts";
+import { dumped, preview } from "../preview.ts";
 import { query } from "../router.ts";
 import { clock, Feed, fieldsLine, flaw, KindDot, LevelChip, OwnerCell, when } from "./feed.tsx";
 import { FilterForm } from "./filter-form.tsx";
@@ -45,6 +46,9 @@ function StreamCells(props: { record: StreamRecord }) {
       <span class="text" title={row().text}>
         <Show when={row().level}>{(level) => <LevelChip level={level()} />}</Show>
         <span class="text-body">{row().text}</span>
+        <Show when={row().kind === "dump"}>
+          <span class="note value-preview"> {row().elided ? "Too large to record" : preview(dumped(row().value))}</span>
+        </Show>
         <Show when={flaw(row()) && fieldsLine(row().fields)}>
           <span class="note"> {fieldsLine(row().fields)}</span>
         </Show>

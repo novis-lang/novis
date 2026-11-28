@@ -52,9 +52,13 @@ Then it shows the requests that the production server recorded.
 ## The viewer's window
 
 A list on the left names the pages: **Requests**, **Runs**, **Routes**, **Queries**, **Errors**,
-**Logs**, **Mail** and **Stream**. **Settings** is at the bottom of this list. **Errors** shows a number. It
-is the number of exceptions that were thrown after you opened the viewer. In a narrow window, the
-list shows only its icons.
+**Logs**, **Debug**, **Mail** and **Stream**. **Settings** is at the bottom of this list. **Errors** shows a number. It
+is the number of exceptions that were thrown after you opened the viewer. **Debug** shows the number
+of dumps and profiles that were recorded after you opened the viewer. In a narrow window, the list
+shows only its icons.
+
+The **Stream** page lists every record, newest first. A dump's row shows its value on one line after
+the file and line of the dump. Click the row to see the whole value below the list.
 
 The bar at the top has the search box, the live state and the theme button. The live state shows
 the text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when `nvs debug` runs
@@ -240,6 +244,27 @@ count, and the dates when the exception was first and last seen.
 
 Here, three requests were for an invoice that does not exist. Each one threw the same
 `RuntimeError` on the same line. The page shows them as one row with the count `3`.
+
+## Debug calls
+
+The **Debug** page lists what your code recorded with `Core\Debug`, from every request and every
+run. A dump is a value that `Core\Debug::dump` wrote. A profile is a file that
+`Core\Debug::startProfile` wrote.
+
+The **Newest** tab lists every dump and profile, newest first. New ones show at the top while the
+page is open. Each row shows the time, the file and line, the value on one line, and the request or
+run that wrote it. Click a row to see the whole value below the list. For a profile, you can open the
+file in VS Code or download it.
+
+<Shot src="tools/debug-viewer/debug.shot" alt="The Debug page at its Newest tab with four dumps from public/index.nvs line 7. Each row shows the dumped path and price and its GET request. The newest dump's value is shown as a tree below the list." />
+
+You can filter the list by kind, by file and line, by route, and by words in the value. Write the
+file and line as `src/Shop.nvs:12`.
+
+The **By site** tab has one row for each line that called `Core\Debug::dump`. Each row shows how
+many dumps the viewer has from that line, the first and last time, and the newest value. Click a row
+to see its dumps in the **Newest** tab. A profile does not record its line yet, so profiles are only in
+the **Newest** tab.
 
 ## Compare two requests
 

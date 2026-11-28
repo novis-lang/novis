@@ -67,7 +67,7 @@ use super::api::Api;
 use super::secure::Secure;
 use super::settings::{self, Store};
 use super::{Signal, Target};
-use super::{exceptions, mails, replay, runs, search, source, stream, summary, to_test};
+use super::{calls, exceptions, mails, replay, runs, search, source, stream, summary, to_test};
 use crate::viewer;
 
 /// The most connections served at once. A browser opens at most six to one address, so this covers
@@ -383,6 +383,8 @@ impl Site {
             "/api/quarantine" if reads => api(stream::quarantine(&self.api)),
             "/api/search" if reads => api(search::search(&self.api, query)),
             "/api/exceptions" if reads => api(exceptions::exceptions(&self.api, query)),
+            "/api/debug" if reads => api(calls::records(&self.api, query)),
+            "/api/debug/sites" if reads => api(calls::sites(&self.api, query)),
             "/api/summary" if reads => api(summary::summary(&self.api, query)),
             "/api/routes" if reads => api(summary::routes(&self.api, query)),
             "/api/statements" if reads => api(summary::statements(&self.api, query)),

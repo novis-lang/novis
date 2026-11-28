@@ -9,7 +9,8 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | `inputs` | request recorded with its input: query, headers, body, bytes declared, whether the body was read, and the response's headers and body | compare, replay and a test made from the request (`rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`) |
 | `body_parts` | `body` line: trace id, request or response, offset, bytes | a body too long for its `request` line, read in offset order |
 | `events` | trace event: trace id, kind, label, start, end, status, a `query` event's driver, SQL, rows, the target, and its call site's file, line and file hash, and nullable `outcome`, the event's outcome fields as one JSON object | a request's timeline, and each event's outcome |
-| `dumps` | dump: trace id, file, line, the bounded tree | a request's dumps |
+| `dumps` | dump: trace id, file, line, the bounded tree; indexed on `dumps_site` (`file`, `line`, `at_us`) | a request's dumps, the stream's dump rows, and the Debug page's dumps of one site |
+| `debug_sites` | kind of `Core\Debug` record at one call site: `kind`, `file`, `line`, count, first and last time, kept by the `dumps` triggers; only dumps have rows, because a profile records no call site yet | the Debug page's By site tab |
 | `profiles` | `profile` line: trace id, the profile file's path | a request's profile |
 | `coverage` | `coverage` line: trace id, span, each file's lines and counts as JSON | the lines a request ran |
 | `copies` | one copy site of a `copies` line: trace id, span, file, line, file hash, reason, copies, units; indexed on `copies_site` (file hash, line) | a request's copies, and the copies at one site |
@@ -24,6 +25,14 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 **An exception group is a class and the file and line that threw it,** never the message, because a
 message carries values and would split one bug into a group per value. A group's count, first seen
 and last seen are updated as each exception is inserted, so the grouped view is one indexed read.
+
+**A debug site counts what the index still has.** A `debug_sites` row is kept by triggers on
+`dumps`, never by the ingester's code: an insert adds one to its site's count and widens its first
+and last time, and a delete takes one away, reads the site's new first or last time on the
+`dumps_site` index when the deleted dump held either, and deletes the row at zero. So the deletion
+window and a request's own deletion both keep it exact, unlike an exception group, whose count
+keeps deleted throws. It costs one row per site that dumped, one index entry per dump, and at most
+two indexed reads per deleted dump.
 
 **Search is one FTS5 table** over a request's path and route, a dump's rendered text, a log message, a
 query's SQL and an exception's class and message. Each row names the table and row it came from in

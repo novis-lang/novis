@@ -2,7 +2,8 @@
 // `/exceptions?class=&file=&line=` shows one group, the stack of its latest throw (`ui/stack.tsx`),
 // the newest runs that threw it, and its requests, newest first.
 // Both lists are the shared `List` (`ui/list.tsx`). They do not follow or pause: each new watermark
-// loads their first page again, through `livePages` below.
+// loads their first page again, through `livePages` below, which the Debug page's By site tab
+// (`debug.tsx`) uses too.
 // In one group's list, `m` or the Mark button marks a request to compare, as in the request list.
 // What it spends: the rows loaded so far, a few hundred bytes each, while the view is open, and one
 // timer that redraws the ages of one group's requests every ten seconds.
@@ -81,7 +82,7 @@ function GroupCells(props: { group: ExceptionGroup }) {
  * `before` on request. A group changes in place as throws arrive, so the first page is loaded whole
  * again, and goes over the rows already loaded. A first page that does not reach those rows replaces them.
  */
-function livePages<P, T, C extends string | number>(load: {
+export function livePages<P, T, C extends string | number>(load: {
   first: (signal: AbortSignal) => Promise<P>;
   older: (before: C, signal: AbortSignal) => Promise<P>;
   watermark: (page: P) => number;
@@ -156,7 +157,7 @@ function livePages<P, T, C extends string | number>(load: {
 
 /** The selected row's key. When the selected row is gone from `rows`, nothing is selected, and `List`
  *  then selects the first row. */
-function createSelection<T>(rows: () => T[], key: (row: T) => RowKey) {
+export function createSelection<T>(rows: () => T[], key: (row: T) => RowKey) {
   const [selected, setSelected] = createSignal<RowKey | null>(null);
   createEffect(() => {
     const at = selected();

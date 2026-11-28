@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  debugFilter,
+  debugQuery,
   exceptionKey,
   exceptionQuery,
   requestQuery,
@@ -8,6 +10,8 @@ import {
   streamQuery,
   traceKey,
   type CoverageMap,
+  type DebugPage,
+  type DebugSites,
   type ExceptionPage,
   type ExceptionRequests,
   type Health,
@@ -27,6 +31,8 @@ import {
 } from "../src/api.ts";
 import { heat } from "../src/heat.ts";
 import coverageFixture from "./fixtures/coverage.json";
+import debugFixture from "./fixtures/debug.json";
+import debugSitesFixture from "./fixtures/debug-sites.json";
 import exceptionFixture from "./fixtures/exception.json";
 import exceptionsFixture from "./fixtures/exceptions.json";
 import healthFixture from "./fixtures/health.json";
@@ -78,6 +84,14 @@ const saved: Settings = {
   filters: settingsFixture.filters.map((filter) => ({ ...filter, view: filter.view as Settings["filters"][number]["view"] })),
 };
 const groups: ExceptionPage = exceptionsFixture;
+const debugPage: DebugPage = {
+  ...debugFixture,
+  records: debugFixture.records.map((record) => ({ ...record, kind: record.kind as DebugPage["records"][number]["kind"] })),
+};
+const debugSites: DebugSites = {
+  ...debugSitesFixture,
+  sites: debugSitesFixture.sites.map((site) => ({ ...site, kind: site.kind as DebugSites["sites"][number]["kind"] })),
+};
 const group: ExceptionRequests = exceptionFixture;
 /** A JSON import types a run's `of` and `outcome` as `string`. */
 const runRow = (row: (typeof runsFixture.runs)[number]): RunPage["runs"][number] => ({
@@ -148,6 +162,31 @@ describe("the request list's API", () => {
     expect(times).toEqual([...times].sort((a, b) => b - a));
     expect(new Set(streamPage.records.map((record) => record.kind))).toContain("log");
     expect(streamPage.records.every((record) => record.request !== null)).toBe(true);
+  });
+
+  test("the stream fixture carries a dump's value", () => {
+    const dump = streamPage.records.find((record) => record.kind === "dump");
+    expect(dump?.value).not.toBeNull();
+    expect(dump?.elided).toBe(false);
+  });
+
+  test("the debug fixtures list dumps and a profile newest first, and count each dump site", () => {
+    const times = debugPage.records.map((record) => record.at_us);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(debugPage.records.map((record) => record.kind)).toEqual(["dump", "dump", "dump", "profile"]);
+    expect(debugPage.records.at(-1)?.path).toEndWith(".speedscope.json");
+    expect(debugPage.records.every((record) => record.request !== null)).toBe(true);
+    expect(debugSites.sites.map((site) => site.count)).toEqual([1, 1, 1]);
+    expect(debugSites.sites[0]?.value).toBe(debugPage.records[0]!.value);
+  });
+
+  test("a debug filter round-trips through its link, and a site needs its file and its line", () => {
+    const filter = { kinds: ["dump" as const], file: "src/Shop/Orders.nvs", line: 40, route: "/orders", q: "Lamp" };
+    const query = debugQuery(filter);
+    expect(query).toBe("kind=dump&file=src%2FShop%2FOrders.nvs&line=40&route=%2Forders&q=Lamp");
+    expect(debugFilter(query)).toEqual(filter);
+    expect(debugFilter("kind=dump,log&file=a.nvs")).toEqual({ kinds: ["dump"] });
+    expect(debugQuery({ kinds: [] }, { since: 3 })).toBe("since=3");
   });
 
   test("a stream filter round-trips through its link, and `kind` keeps its commas", () => {

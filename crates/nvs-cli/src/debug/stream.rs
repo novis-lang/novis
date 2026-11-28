@@ -14,13 +14,18 @@
 //! arrived after a watermark, as in [`super::api`], and `before=<time>.<key>` the page older than
 //! a record the viewer has.
 //!
+//! **A dump carries its value.** A `dump` record has its value tree as the index keeps it, already
+//! bounded by the writer, and `elided` says the writer kept none because the value was too large,
+//! so the stream shows what a dump wrote without a second request.
+//!
 //! **Every record names its request.** A record's request is found as [`super::search`] finds
 //! it, and its trace id, span id, method, path and status come with it, which is how the log view
 //! shows the request a line belongs to.
 //!
 //! **What it spends:** one page of at most [`super::api::PAGE_MAX`] records while it is written
-//! out. A filter that keeps few rows of a large table reads back through that table's time index
-//! until it has a page, so a rare `kind` costs more than a common one.
+//! out, a dump's bounded tree among them. A filter that keeps few rows of a large table reads
+//! back through that table's time index until it has a page, so a rare `kind` costs more than a
+//! common one.
 
 use rusqlite::{Connection, ToSql};
 use serde::Serialize;
@@ -86,6 +91,10 @@ struct Record {
     /// A log line's fields. A `dropped` row's `records` and `files`. An unparseable line's
     /// `reason`, `offset`, `length` and `lossy`.
     fields: Option<Box<RawValue>>,
+    /// A dump's value tree, as the index keeps it. `None` for every other kind.
+    value: Option<Box<RawValue>>,
+    /// Whether a dump's value was too large to record. `None` for every other kind.
+    elided: Option<bool>,
     /// The request the record belongs to.
     request: Option<Owner>,
 }
@@ -240,14 +249,15 @@ const SOURCES: [Source; 6] = [
         time: "start_us",
         traced: true,
         columns: "'request', start_us, batch, trace, method || ' ' || path, NULL, status, NULL, \
-                  NULL, NULL, writer, seq",
+                  NULL, NULL, NULL, NULL, writer, seq",
     },
     Source {
         table: "events",
         code: 2,
         time: "at_us",
         traced: true,
-        columns: "kind, at_us, batch, trace, label, NULL, status, NULL, NULL, NULL, writer, seq",
+        columns: "kind, at_us, batch, trace, label, NULL, status, NULL, NULL, NULL, NULL, NULL, \
+                  writer, seq",
     },
     Source {
         table: "dumps",
@@ -255,14 +265,15 @@ const SOURCES: [Source; 6] = [
         time: "at_us",
         traced: true,
         columns: "'dump', at_us, batch, trace, file || ':' || line, NULL, NULL, file, line, NULL, \
-                  writer, seq",
+                  tree, elided, writer, seq",
     },
     Source {
         table: "logs",
         code: 4,
         time: "at_us",
         traced: true,
-        columns: "'log', at_us, batch, trace, message, level, NULL, NULL, NULL, fields, writer, seq",
+        columns: "'log', at_us, batch, trace, message, level, NULL, NULL, NULL, fields, NULL, NULL, \
+                  writer, seq",
     },
     Source {
         table: "dropped",
@@ -270,7 +281,7 @@ const SOURCES: [Source; 6] = [
         time: "at_us",
         traced: false,
         columns: "'dropped', at_us, batch, NULL, '', NULL, NULL, NULL, NULL, \
-                  json_object('records', records, 'files', files), NULL, NULL",
+                  json_object('records', records, 'files', files), NULL, NULL, NULL, NULL",
     },
     Source {
         table: "unparseable",
@@ -279,7 +290,8 @@ const SOURCES: [Source; 6] = [
         traced: false,
         columns: "'unparseable', at_us, batch, NULL, excerpt, NULL, NULL, source, NULL, \
                   json_object('reason', reason, 'offset', offset, 'length', length, \
-                  'lossy', json(CASE WHEN lossy THEN 'true' ELSE 'false' END)), NULL, NULL",
+                  'lossy', json(CASE WHEN lossy THEN 'true' ELSE 'false' END)), \
+                  NULL, NULL, NULL, NULL",
     },
 ];
 
@@ -301,9 +313,9 @@ fn page(db: &mut Connection, filter: &Filter) -> rusqlite::Result<Page> {
         // level and `?7` the rows each part reads. Every part names `?7`, so all seven are bound.
         let sql = format!(
             "WITH t (key, kind, at_us, batch, trace, text, level, status, file, line, fields, \
-             writer, seq) AS ({}) \
+             value, elided, writer, seq) AS ({}) \
              SELECT t.key, t.kind, t.at_us, t.batch, t.trace, t.text, t.level, t.status, t.file, \
-             t.line, t.fields, r.trace, r.span, r.method, r.path, r.status \
+             t.line, t.fields, t.value, t.elided, r.trace, r.span, r.method, r.path, r.status \
              FROM t LEFT JOIN requests r ON r.id = CASE WHEN t.key % 8 = 1 THEN t.key / 8 \
              ELSE coalesce(\
                 (SELECT o.id FROM requests o WHERE o.writer = t.writer AND o.seq > t.seq \
@@ -417,7 +429,8 @@ fn part(source: &Source, filter: &Filter) -> Option<String> {
 /// One [`Record`] from the page's columns, in their order.
 fn record(row: &rusqlite::Row<'_>) -> rusqlite::Result<Record> {
     let fields: Option<String> = row.get(10)?;
-    let owner: Option<String> = row.get(11)?;
+    let value: Option<String> = row.get(11)?;
+    let owner: Option<String> = row.get(13)?;
     Ok(Record {
         key: row.get(0)?,
         kind: row.get(1)?,
@@ -430,13 +443,15 @@ fn record(row: &rusqlite::Row<'_>) -> rusqlite::Result<Record> {
         file: row.get(8)?,
         line: row.get(9)?,
         fields: fields.as_deref().map(api::tree),
+        value: value.as_deref().map(api::tree),
+        elided: row.get(12)?,
         request: match owner {
             Some(trace) => Some(Owner {
                 trace,
-                span: row.get(12)?,
-                method: row.get(13)?,
-                path: row.get(14)?,
-                status: row.get(15)?,
+                span: row.get(14)?,
+                method: row.get(15)?,
+                path: row.get(16)?,
+                status: row.get(17)?,
             }),
             None => None,
         },

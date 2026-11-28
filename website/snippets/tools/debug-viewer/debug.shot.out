@@ -1,0 +1,68 @@
+assets 0973a00284bf2813
+
+N
+Novis debug
+Ctrl K
+Live
+:<port>
+Requests
+Runs
+Routes
+Queries
+Errors
+Logs
+Debug
+Mail
+Stream
+Settings
+Debug calls
+Newest
+By site
+Kind
+All
+Dump
+Profile
+Site
+Route
+Value
+Apply
+Following new records.
+Pause
+TIME
+KIND
+SITE
+VALUE
+REQUEST OR RUN
+<time>
+dump
+public/index.nvs:7
+[{path: "/cart/mug", price: 1200}]
+GET /cart/mug 200
+<time>
+dump
+public/index.nvs:7
+[{path: "/cart/cake", price: 380}]
+GET /cart/cake 200
+<time>
+dump
+public/index.nvs:7
+[{path: "/cart/mug", price: 1200}]
+GET /cart/mug 200
+<time>
+dump
+public/index.nvs:7
+[{path: "/cart/tea", price: 450}]
+GET /cart/tea 200
+Kind
+dump
+Time
+<date>
+Site
+public/index.nvs:7
+Request
+GET /cart/mug 200
+Value
+▾list, 1 item
+▾0: map, 2 entries
+path: "/cart/mug"
+price: 1200

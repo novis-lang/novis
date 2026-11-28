@@ -34,9 +34,9 @@ follow the WAI-ARIA listbox and tree patterns. A dark and a light theme follow t
 `prefers-color-scheme` and can be fixed in the viewer's settings, both at WCAG AA contrast. A long list
 keeps only the rows on screen in the DOM, so the browser's cost does not grow with the index.
 
-**Every view sits in one frame.** A left rail lists the views, Requests, Routes, Queries, Errors,
-Logs and Stream, with Settings at its foot, and shows on Errors the count of groups seen since the tab
-opened. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
+**Every view sits in one frame.** A left rail lists the views, Requests, Runs, Routes, Queries,
+Errors, Logs, Debug, Mail and Stream, with Settings at its foot, and shows on Errors the count of
+groups seen since the tab opened and on Debug the count of debug records recorded since then. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
 live state and the theme button. The live state is one pill: *Live* with the replay target's port
 when a server started the service, *Recording stopped* when the service runs alone, and the warning
 colour with a count when records were lost (`rule:testing/a-bad-line-degrades-and-a-bad-file-is-quarantined`).
@@ -56,6 +56,22 @@ editor (`rule:testing/a-site-in-the-viewer-opens-in-the-editor`), a request's pa
 per statement (`rule:testing/the-viewer-answers-per-route-and-per-statement`), and the frame the
 editor opens it in (`rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`). How
 it looks is `rule:testing/the-viewer-wears-the-websites-palette`.
+
+**A dump is found without knowing its request.** A `dump` record in the stream carries its value
+tree and its `elided` flag, so a dump's row shows its value on one line after its site and its detail
+shows the whole tree, or says that the value was too large to keep. The Debug page, `/debug`, lists
+every record a `Core\Debug` call leaves, across every request and run: today a dump and a profile.
+Its Newest tab is every such record newest first, live, filtered by kind, call site, route and words
+in a dumped value, each row naming its request or its run and a profile opening the way the request
+page opens one. Its By site tab is one row per kind and call site with its count, its first and last
+time and its newest value, and a row opens Newest at that site. By site groups dumps by their call
+site; a profile records no call site yet, so it is in Newest alone. The per-site counts are an
+index table its triggers keep at ingest and at every deletion
+(`rule:testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`), so neither tab ever
+reads the whole `dumps` table. `GET /api/debug` and `GET /api/debug/sites` are
+`crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per call site that
+dumped and one `dumps_site` index entry per dump; in the browser, the rows loaded so far, and for the
+rail's count one page of 100 debug records read again at most once a second while records arrive.
 
 The value tree the browser receives is already finite — `rule:errors/record-transformations` bounded
 it with elision and resolved every repeat to an identity before it was written — so a repeat renders

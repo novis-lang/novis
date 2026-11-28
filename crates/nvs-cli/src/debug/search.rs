@@ -208,16 +208,7 @@ impl Query {
 
     /// The `MATCH` expression of the words, or `None` when there are none to match.
     fn fts(&self) -> Option<String> {
-        let terms: Vec<String> = self
-            .words
-            .iter()
-            .filter(|(word, _)| word.chars().any(char::is_alphanumeric))
-            .map(|(word, phrase)| {
-                let quoted = format!("\"{}\"", word.replace('"', "\"\""));
-                if *phrase { quoted } else { quoted + "*" }
-            })
-            .collect();
-        (!terms.is_empty()).then(|| terms.join(" "))
+        fts_of(&self.words)
     }
 
     /// Whether the search is a trace id and nothing else.
@@ -231,6 +222,26 @@ impl Query {
             && self.level.is_none()
             && self.duration.is_none()
     }
+}
+
+/// The `MATCH` expression of `words`, each a bare word that matches the start of a word or a quoted
+/// phrase, joined by AND, or `None` when none has a letter or a digit.
+fn fts_of(words: &[(String, bool)]) -> Option<String> {
+    let terms: Vec<String> = words
+        .iter()
+        .filter(|(word, _)| word.chars().any(char::is_alphanumeric))
+        .map(|(word, phrase)| {
+            let quoted = format!("\"{}\"", word.replace('"', "\"\""));
+            if *phrase { quoted } else { quoted + "*" }
+        })
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+/// The `MATCH` expression of `text` as the search box reads its words and phrases, with no field
+/// terms: the Debug page's text filter ([`super::calls`]).
+pub(super) fn text_match(text: &str) -> Option<String> {
+    fts_of(&tokens(text))
 }
 
 /// Sets `slot` once, so a field written twice is an error rather than one of them quietly lost.

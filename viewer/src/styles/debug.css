@@ -1,0 +1,51 @@
+/* The Debug page (`views/debug.tsx`): its tabs, the Newest list with its detail, and the By site
+   list. The toolbar, the feed and the detail pane are in `stream.css`. Every colour is a role from
+   `tokens.css`. */
+.debug {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.debug-title {
+  margin: 0;
+  font-size: var(--fs-4);
+}
+
+.debug > .toolbar .tabs {
+  padding: 0;
+}
+
+.cols.debug-grid,
+.row.debug-grid {
+  grid-template-columns: 7rem 6rem minmax(8rem, 16rem) minmax(10rem, 1fr) minmax(10rem, 20rem);
+}
+
+.cols.debug-site-grid,
+.row.debug-site-grid {
+  grid-template-columns: minmax(10rem, 18rem) 6rem 4rem 12rem 12rem minmax(10rem, 1fr);
+}
+
+.debug-site-grid .kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+}
+
+.rk-profile {
+  background: var(--k-own);
+}
+
+.value-preview {
+  font-family: var(--mono);
+  font-size: var(--fs-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed .text > .value-preview {
+  margin-left: var(--space-2);
+}

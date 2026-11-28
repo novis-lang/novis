@@ -1,6 +1,7 @@
 // The viewer's frame: a top bar with the logo, the search
 // box, the live state (`views/health.tsx`), the theme button and the key list; a rail on the left
-// with the views, the count of new error groups, the saved filters and the settings; and the region
+// with the views, the count of new error groups, the count of new debug records, the saved filters and
+// the settings; and the region
 // the view the path names renders into (`router.ts`).
 //
 // The frame binds the keys every view shares in the key map (`keys.ts`): `/` focuses the search box,
@@ -23,7 +24,8 @@ import { type Command, Palette } from "./ui/palette.tsx";
 import { Toasts } from "./ui/toast.tsx";
 import { CompareView } from "./views/compare.tsx";
 import { ExceptionsView } from "./views/exceptions.tsx";
-import { createErrorCount, LivePill } from "./views/health.tsx";
+import { DebugView } from "./views/debug.tsx";
+import { createDebugCount, createErrorCount, LivePill } from "./views/health.tsx";
 import { LogView } from "./views/log.tsx";
 import { MailList, MailView } from "./views/mail.tsx";
 import { RequestView } from "./views/request.tsx";
@@ -45,6 +47,7 @@ const RAIL: ReadonlyArray<{ href: string; label: string; icon: IconName; views: 
   { href: "/queries", label: "Queries", icon: "queries", views: ["queries"] },
   { href: "/exceptions", label: "Errors", icon: "errors", views: ["exceptions"] },
   { href: "/log", label: "Logs", icon: "logs", views: ["log"] },
+  { href: "/debug", label: "Debug", icon: "debug", views: ["debug"] },
   { href: "/mail", label: "Mail", icon: "mail", views: ["mail", "message"] },
   { href: "/stream", label: "Stream", icon: "stream", views: ["stream"] },
 ];
@@ -87,6 +90,7 @@ export function App() {
   });
   const view = createMemo(() => at().view);
   const errors = createErrorCount();
+  const debugs = createDebugCount();
 
   // On the search's page the box shows the search.
   createEffect(() => {
@@ -211,6 +215,11 @@ export function App() {
                     {errors()}
                   </span>
                 </Show>
+                <Show when={one.href === "/debug" && debugs.count() > 0}>
+                  <span class="rail-count" title="Dumps and profiles recorded since this tab opened">
+                    {debugs.more() ? `${debugs.count()}+` : debugs.count()}
+                  </span>
+                </Show>
               </a>
             )}
           </For>
@@ -242,6 +251,9 @@ export function App() {
                 </Match>
                 <Match when={view() === "log"}>
                   <LogView />
+                </Match>
+                <Match when={view() === "debug"}>
+                  <DebugView />
                 </Match>
                 <Match when={view() === "search"}>
                   <For each={[query()]}>{(q) => <SearchView query={q} />}</For>

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Browser, EXE } from "../../tools/nv/test/chromium.ts";
 import type { RequestPage, SearchResults, Settings, StreamPage, StreamRecord } from "../src/api.ts";
 import { DIST } from "../build.ts";
+import { preview } from "../src/preview.ts";
 import listFixture from "./fixtures/requests.json";
 import searchFixture from "./fixtures/search.json";
 import settingsFixture from "./fixtures/settings.json";
@@ -215,13 +216,16 @@ describe.skipIf(!EXE)("the stream, the log, the search and saved filters in Chro
     const shown: string[] = await tab.eval(KINDS);
     expect(shown.length).toBeGreaterThan(2);
     expect(shown).toEqual(FIXTURE.map((one) => one.kind).slice(0, shown.length));
-    // The dump's row: its kind, its text and its request, linked.
+    // The dump's row: its kind, its site with its value on one line, and its request, linked.
     const dump = FIXTURE.find((one) => one.kind === "dump")!;
     const cells = await tab.eval(`[...document.querySelectorAll("#record-${dump.key} > span")].map((s) => s.textContent)`);
-    expect(cells.slice(1, 3)).toEqual(["dump", dump.text]);
+    expect(cells.slice(1, 3)).toEqual(["dump", `${dump.text} ${preview(dump.value)}`]);
     expect(await tab.eval(`document.querySelector("#record-${dump.key} .owner a").getAttribute("href")`)).toBe(
       `/requests/${dump.request!.trace}/${dump.request!.span}`,
     );
+    // Selecting the dump shows its whole value as a tree below the list.
+    await tab.eval(`document.querySelector("#record-${dump.key}").click()`);
+    await tab.until(`document.querySelector(".record-detail .detail-value [role=tree]") !== null`);
 
     // Ticking two kinds puts them in the link, and the service is asked with the commas as they are.
     await tab.eval(`document.querySelector("input[name=kind][value=dump]").click()`);

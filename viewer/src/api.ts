@@ -524,6 +524,10 @@ export interface StreamRecord {
   line: number | null;
   /** A log line's fields, a `dropped` row's counts, or why a line was unparseable. */
   fields: Json;
+  /** A dump's value tree. `null` for every other kind. */
+  value: Json;
+  /** Whether a dump's value was too large to record. `null` for every other kind. */
+  elided: boolean | null;
   request: RecordOwner | null;
 }
 
@@ -730,6 +734,122 @@ export function exceptions(before?: string, signal?: AbortSignal): Promise<Excep
 export function exceptionRequests(key: ExceptionKey, before?: number, signal?: AbortSignal): Promise<ExceptionRequests> {
   const tail = before === undefined ? "" : `&before=${before}`;
   return get<ExceptionRequests>(`/api/exceptions?${exceptionQuery(key)}${tail}`, signal);
+}
+
+/** The kinds of record a `Core\Debug` call leaves, which the Debug page lists. */
+export const DEBUG_KINDS = ["dump", "profile"] as const;
+
+export type DebugKind = (typeof DEBUG_KINDS)[number];
+
+/** One record of `GET /api/debug`: a dump or a profile, with the request or the run it belongs to. */
+export interface DebugRecord {
+  /** Unique on the page, and the record's place in `before`. */
+  key: number;
+  kind: DebugKind;
+  /** The row's id in its own kind: a profile's id downloads it. */
+  id: number;
+  at_us: number;
+  batch: number;
+  trace: string;
+  /** The call site. `null` for a profile, which has none yet. */
+  file: string | null;
+  line: number | null;
+  /** A dump's value tree. */
+  value: Json;
+  /** Whether a dump's value was too large to record. */
+  elided: boolean;
+  /** A profile's file, on the machine that ran it. */
+  path: string | null;
+  request: RecordOwner | null;
+  /** The run the record belongs to, when no request has it. */
+  run: { trace: string; of: RunOf; name: string } | null;
+}
+
+/** One page of `GET /api/debug`, newest first. */
+export interface DebugPage {
+  watermark: number;
+  records: DebugRecord[];
+  /** The `before` of the next older page, `<time>.<key>`, or `null` when this page has the oldest. */
+  older: string | null;
+}
+
+/** What the Debug page's Newest tab is filtered on: the part of its link after `?`. */
+export interface DebugFilter {
+  /** Only these kinds. Empty is every kind. */
+  kinds: DebugKind[];
+  /** Only the records of this call site. */
+  file?: string;
+  line?: number;
+  /** Only the records of requests with this route. */
+  route?: string;
+  /** Only the dumps whose value has these words. */
+  q?: string;
+}
+
+/** The query string of `filter`, without the `?`, in a fixed key order. */
+export function debugQuery(filter: DebugFilter, cursor: StreamCursor = {}): string {
+  const parts: string[] = [];
+  if (filter.kinds.length > 0) parts.push(`kind=${filter.kinds.join(",")}`);
+  if (filter.file && filter.line !== undefined) parts.push(`file=${encodeURIComponent(filter.file)}&line=${filter.line}`);
+  if (filter.route) parts.push(`route=${encodeURIComponent(filter.route)}`);
+  if (filter.q) parts.push(`q=${encodeURIComponent(filter.q)}`);
+  if (cursor.since !== undefined) parts.push(`since=${cursor.since}`);
+  if (cursor.before !== undefined) parts.push(`before=${encodeURIComponent(cursor.before)}`);
+  if (cursor.limit !== undefined) parts.push(`limit=${cursor.limit}`);
+  return parts.join("&");
+}
+
+/** Reads a Debug link's query into its filter. A kind the page does not have is left out, and a
+ *  site is kept only with both its file and its line. */
+export function debugFilter(query: string): DebugFilter {
+  const params = new URLSearchParams(query);
+  const kinds = (params.get("kind") ?? "").split(",").filter((kind): kind is DebugKind => (DEBUG_KINDS as readonly string[]).includes(kind));
+  const filter: DebugFilter = { kinds };
+  const file = params.get("file");
+  const line = Number(params.get("line"));
+  if (file && Number.isInteger(line) && line > 0) {
+    filter.file = file;
+    filter.line = line;
+  }
+  const route = params.get("route");
+  if (route) filter.route = route;
+  const q = params.get("q");
+  if (q) filter.q = q;
+  return filter;
+}
+
+/** One page of the debug records. */
+export function debugRecords(filter: DebugFilter, cursor: StreamCursor = {}, signal?: AbortSignal): Promise<DebugPage> {
+  const query = debugQuery(filter, cursor);
+  return get<DebugPage>(`/api/debug${query ? `?${query}` : ""}`, signal);
+}
+
+/** One kind of record at one call site, with how many the index has and its newest value. */
+export interface DebugSite {
+  id: number;
+  kind: DebugKind;
+  file: string;
+  line: number;
+  count: number;
+  first_us: number;
+  last_us: number;
+  /** The newest value a dump site dumped. */
+  value: Json;
+  elided: boolean;
+}
+
+/** One page of `GET /api/debug/sites`, the site used last first. A site changes in place, so a new
+ *  watermark loads the first page again. */
+export interface DebugSites {
+  watermark: number;
+  sites: DebugSite[];
+  /** The `before` of the next page, or `null` when this page has the last site. */
+  older: string | null;
+}
+
+/** One page of the debug sites. */
+export function debugSites(before?: string, signal?: AbortSignal): Promise<DebugSites> {
+  return get<DebugSites>(before === undefined ? "/api/debug/sites" : `/api/debug/sites?before=${encodeURIComponent(before)}`, signal);
 }
 
 /** The view a saved filter opens. */
