@@ -3,6 +3,7 @@ namespace Shop;
 
 use Core\Access;
 use Core\Audience;
+use Core\Debug;
 use Core\Http\Method;
 use Core\Request;
 use Core\Response;
@@ -35,7 +36,9 @@ final class Admin
     #[Access(allow: Audience::Public)]
     public static function report(): void
     {
-        Response::sendHtml(Pages::report(Store::open()->report()));
+        array<int> $numbers = Store::open()->report();
+        Debug::dump($numbers);
+        Response::sendHtml(Pages::report($numbers));
     }
 
     // The health check of a load balancer.

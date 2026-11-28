@@ -244,6 +244,9 @@ struct Sites {
     cache_set: Site,
     session: Site,
     dump: Site,
+    dump_product: Site,
+    dump_report: Site,
+    dump_job: Site,
     throw_stock: Site,
     throw_stock_error: Site,
     place_order: Site,
@@ -413,7 +416,10 @@ impl Sites {
             cache_get: src.find(catalog, "$cache->get('products')")?,
             cache_set: src.find(catalog, "$cache->put('products'")?,
             session: src.find(checkout, "Session::setShortLived('cart'")?,
-            dump: src.find(checkout, "Debug::dump(")?,
+            dump: src.find(checkout, "Debug::dump($order)")?,
+            dump_product: src.find(catalog, "Debug::dump($product)")?,
+            dump_report: src.find(admin, "Debug::dump($numbers)")?,
+            dump_job: src.find("jobs/receipt.nvs", "Debug::dump($given)")?,
             throw_stock: src.find(checkout, "throw new OutOfStock(")?,
             throw_stock_error: src.find(store, "throw new StockError(")?,
             place_order: src.find(store, "function placeOrder(")?,
@@ -923,6 +929,7 @@ impl Demo {
                     for _ in 0..reviews {
                         at = self.query(&mut t, at, &sql, 1, 60, 300);
                     }
+                    at = self.dump_product(&mut t, at, id);
                     if self.rng.chance(150) {
                         self.coverage(&mut t, at, &self.sites.product.site.clone());
                     }
@@ -1331,24 +1338,51 @@ impl Demo {
     }
 
     fn dump(&mut self, t: &mut Trace, at: u64, order: u64, product: u64) -> u64 {
+        let tree = serde_json::json!({
+            "$class": "Shop\\Order",
+            "$id": self.rng.range(1, 40),
+            "$properties": {
+                "id": order,
+                "productId": product,
+                "quantity": 1,
+                "total": self.rng.range(900, 9900),
+                "email": format!("{}@example.com", self.rng.pick(&NAMES).to_lowercase()),
+                "stockLeft": self.rng.range(0, 30),
+            }
+        });
+        let site = self.sites.dump.clone();
+        self.dump_value(t, at, &site, tree)
+    }
+
+    /// `Catalog::show` dumps the product it found.
+    fn dump_product(&mut self, t: &mut Trace, at: u64, id: u64) -> u64 {
+        let (name, price) = *self.rng.pick(&[
+            ("Coffee mug", 1200),
+            ("City poster", 2500),
+            ("Sticker pack", 400),
+            ("Tote bag", 1800),
+            ("Notebook", 790),
+        ]);
+        let tree = serde_json::json!({
+            "$class": "Shop\\Product",
+            "$id": self.rng.range(1, 40),
+            "$properties": { "id": id, "name": name, "price": price, "stock": self.rng.range(0, 40) }
+        });
+        let site = self.sites.dump_product.clone();
+        self.dump_value(t, at, &site, tree)
+    }
+
+    /// One dump of one argument, now and then too large to keep, which the record then says. A
+    /// record keeps the list of the arguments, each as the JSON rendering spells a value: an
+    /// instance is `$class`, `$id` and `$properties`.
+    fn dump_value(&mut self, t: &mut Trace, at: u64, site: &Site, tree: serde_json::Value) -> u64 {
         let elided = self.rng.chance(20);
         let tree = if elided {
             self.tally.note("elided:dump");
             serde_json::Value::Null
         } else {
-            serde_json::json!({
-                "class": "Shop\\Order",
-                "fields": {
-                    "id": order,
-                    "product": product,
-                    "quantity": 1,
-                    "email": format!("{}@example.com", self.rng.pick(&NAMES).to_lowercase()),
-                    "total": self.rng.range(900, 9900),
-                    "lines": [{"sku": format!("SKU-{product:04}"), "price": 3900}],
-                }
-            })
+            serde_json::Value::Array(vec![tree])
         };
-        let site = &self.sites.dump;
         t.push(
             at,
             Record::Dump(Dump {
@@ -1513,6 +1547,15 @@ impl Demo {
         for sql in self.sites.report_queries.clone() {
             at = self.query(t, at, &sql, 1, low, high);
         }
+        let numbers = serde_json::json!({
+            "orders": self.orders - 1000,
+            "revenue": (self.orders - 1000) * 1850,
+            "items sold": self.orders - 1000 + self.rng.range(0, 40),
+            "products sold out": 1,
+            "reviews": 4,
+        });
+        let site = self.sites.dump_report.clone();
+        at = self.dump_value(t, at, &site, numbers);
         // The exchange rates come from another server.
         let end = at + self.rng.range(20_000, 120_000);
         let failed = self.rng.chance(80);
@@ -1645,9 +1688,16 @@ impl Demo {
             _ => RunOutcome::Ok,
         };
         let site = self.sites.receipt_job.clone();
+        let dump_site = self.sites.dump_job.clone();
+        let at = self.dump_value(
+            &mut t,
+            at,
+            &dump_site,
+            serde_json::json!({ "order": order }),
+        );
         let sql = self.sites.receipt_sent.clone();
         let rows = u64::from(outcome == RunOutcome::Ok);
-        let end = self.query(&mut t, at, &sql, rows, 100, end - at);
+        let end = self.query(&mut t, at, &sql, rows, 100, end.max(at + 200) - at);
         if outcome == RunOutcome::Ok {
             self.log(
                 &mut t,

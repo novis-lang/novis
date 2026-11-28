@@ -4,6 +4,7 @@ namespace Shop;
 use Core\Access;
 use Core\Audience;
 use Core\Cache;
+use Core\Debug;
 use Core\Http\Method;
 use Core\Response;
 use Core\Route;
@@ -38,6 +39,7 @@ final class Catalog
             Catalog::notFound();
             return;
         }
+        Debug::dump($product);
         Response::sendHtml(Pages::product($product, $store->reviews($id)));
     }
 
