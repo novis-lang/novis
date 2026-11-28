@@ -12,8 +12,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The path in each round depends on the round before, so no round can be left out.
-            // Both results add 3 times a number, plus 1, so the rounds check the three paths in turn.
+            // `$total % 3` picks the path for this round. `$total` grows by 1 or by 4.
+            // So `$total % 3` goes up by one in each round, and each path is used in turn.
             if ($partner->exists($paths[($total % 3) as int])) {
                 $total = $total + 1;
             } else {

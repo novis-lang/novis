@@ -8,9 +8,11 @@ $partner->write('sent-03/b.csv', "2\n" as bytes);
 $partner->write('sent-03/c.csv', "3\n" as bytes);
 
 // `list` gives one entry for each file. Its `path()` is tainted, because the server chose the name.
-// `remove` checks every path before it uses it, so the program can trust the path here.
+// A tainted value comes from outside the program, and it must be checked before some uses.
 foreach ($partner->list('sent-03') as Core\FileTransfer\Entry $entry) {
     if ($entry->isFile()) {
+        // `remove` checks the path itself before it sends it to the server.
+        // So `Core\Taint::assertTrusted` can safely turn the path into a normal `string` here.
         string $path = Core\Taint::assertTrusted($entry->path(), 'remove checks the path first');
         $partner->remove($path);
         echo 'deleted ', $path, "\n";

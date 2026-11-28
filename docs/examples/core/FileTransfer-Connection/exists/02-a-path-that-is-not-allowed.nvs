@@ -5,8 +5,8 @@ use Core\FileTransfer;
 
 var $partner = FileTransfer::open('partner');
 
-// Every path is relative to the block's folder. A `..` part would leave that folder,
-// so `exists` throws a `RuntimeError` and sends nothing to the server.
+// The parts of a path are the names between the `/` characters. A part `..` means the folder above.
+// `../nvs.toml` is outside the block's folder, so `exists` throws a `RuntimeError` and sends nothing.
 try {
     $partner->exists('../nvs.toml');
 } catch (RuntimeError $notAllowed) {

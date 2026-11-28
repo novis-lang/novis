@@ -10,5 +10,5 @@ keywords: list files on a server, sftp directory listing, ftp listing, files in 
 The listing does not include `.` and `..`. The server chooses the order of the entries. Sort the
 names yourself when the order matters.
 
-A listing gives only the folder itself, not its sub-folders. `walk` gives every file and folder
-below a folder.
+A listing gives what is directly in the folder. It does not give what is in its sub-folders.
+`walk` gives every file and folder below a folder.

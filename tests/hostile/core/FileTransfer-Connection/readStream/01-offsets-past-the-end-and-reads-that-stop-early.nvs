@@ -1,12 +1,12 @@
 <?nvs
 // Attack: a program reads a file from offsets at and after its end, and stops many reads after one chunk.
-// Each read should give no chunks or throw an `IOError`. A stopped read should free its file.
+// Each read should give no chunks or throw an `IOError`. A stopped read should close the file.
 // hostile: timeout-ms 60000
 
 var $partner = Core\FileTransfer::open('partner');
 $partner->write('data.bin', Core\Bytes::fill(200000, 7));
 
-// 1. Offsets at the end, one byte after it, and the largest numbers a `uint` can have.
+// 1. The program reads from the end of the file, from one byte after it, and from the largest numbers a `uint` can have.
 // Each error is caught, so the steps after it still run.
 array<uint> $offsets = [200000, 200001, 9223372036854775807, 18446744073709551615];
 foreach ($offsets as uint $offset) {
@@ -19,7 +19,7 @@ foreach ($offsets as uint $offset) {
 }
 echo "step 1: done\n";
 
-// 2. The last byte only. The read should give exactly one byte.
+// 2. The program reads from the last byte. The read should give exactly one byte.
 uint $last = 0;
 foreach ($partner->readStream('data.bin', 199999) as tainted bytes $chunk) {
     $last = $last + Core\Bytes::length($chunk);
@@ -29,7 +29,7 @@ if ($last != 1) {
 }
 echo "step 2: done\n";
 
-// 3. Stops 10000 reads after their first chunk. Each stopped read should free its file.
+// 3. The program stops 10000 reads after their first chunk. Each stopped read should close the file.
 uint $round = 0;
 while ($round < 10000) {
     foreach ($partner->readStream('data.bin') as tainted bytes $chunk) {
@@ -39,7 +39,7 @@ while ($round < 10000) {
 }
 echo "step 3: done\n";
 
-// 4. Paths with a line break or a NUL. Each should throw a `RuntimeError`.
+// 4. The program reads paths with a line break, a NUL, a `..` part or a `/` at the start. Each should throw a `RuntimeError`.
 array<string> $broken = ["data.bin\r\nDELE data.bin", "data.bin\0", "../data.bin", '/data.bin'];
 foreach ($broken as string $path) {
     try {
@@ -51,6 +51,6 @@ foreach ($broken as string $path) {
 }
 echo "step 4: done\n";
 
-// 5. Deletes the file. The stopped reads should not keep it open.
+// 5. The program deletes the file. The stopped reads should not keep it open.
 $partner->remove('data.bin');
 echo "step 5: done\n";

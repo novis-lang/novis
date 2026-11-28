@@ -12,8 +12,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The file in each round depends on the round before, so no round can be left out.
-            // Each file is 3 bytes times a number, plus 1, so the rounds read the three files in turn.
+            // The total so far picks the file. So each round needs the result of the round before, and every round runs.
+            // The files are 4, 19 and 25 bytes long, so the rounds read the three files in turn.
             foreach ($partner->readStream($files[($total % 3) as int]) as tainted bytes $chunk) {
                 $total = $total + Core\Bytes::length($chunk);
             }

@@ -6,7 +6,7 @@
       "features": [
         "Core\\FileTransfer::open"
       ],
-      "text": "`Core\\FileTransfer::open` connects to a file server over SFTP, FTPS or FTP. The server and the sign-in are set in a `[file_transfer.<name>]` block of `nvs.toml`, and a program passes only the name of the block. The same code works with a `directory` block, which is a folder on disk that replaces the server in tests."
+      "text": "`Core\\FileTransfer::open` connects to a file server over SFTP, FTPS or FTP, with the server and the sign-in of a `[file_transfer.<name>]` block in `nvs.toml`. A program gives only the name of the block. The same code works with a `directory` block, which is a folder on disk that replaces the server in tests."
     },
     {
       "kind": "new",
@@ -42,7 +42,7 @@
         "Core\\FileTransfer\\Entry::modifiedAt",
         "Core\\FileTransfer\\Entry::permissions"
       ],
-      "text": "`Core\\FileTransfer\\Entry` is one file or folder that `list` or `walk` returns, with the methods of `Core\\IO\\Entry`. It also has `size`, `modifiedAt` and `permissions`, and each of them is `null` when the server does not send it. Every string is tainted, because the server chose it."
+      "text": "`list` and `walk` return one `Core\\FileTransfer\\Entry` for each file or folder, and it has the same methods as `Core\\IO\\Entry`. Its `size`, `modifiedAt` and `permissions` methods return `null` when the server does not send the value. Every string it returns is tainted: the server chose it, so the methods of the connection do not accept it until your program checks it."
     },
     {
       "kind": "new",

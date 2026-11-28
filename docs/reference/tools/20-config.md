@@ -66,7 +66,7 @@ with no setting in it gives the warning `W1024`, and Novis ignores the block.
 | `[mail.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the bounds of the block's kept connections, as `[db.<name>.pool]` has them. `pool = false` opens a new connection for every message |
 | `[imap.<name>]` | a mailbox that `Core\Imap::open` reads over IMAP, or a folder of `.eml` files. Its keys are listed below this table |
 | `[file_transfer.<name>]` | a file server that `Core\FileTransfer::open` connects to over SFTP, FTPS or FTP, or a folder on disk. Its keys are listed below this table |
-| `[file_transfer.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the bounds of the block's kept connections, as `[mail.<name>.pool]` has them. `pool = false` opens a new connection for every `open` |
+| `[file_transfer.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the limits for the connections that Novis keeps open between requests, as in `[mail.<name>.pool]`. `pool = false` opens a new connection for every `open` |
 | `[ldap.<name>]` | a directory that `Core\Ldap::connect` opens: `url` (one URL or a list), `base`, `user`, `password`, `password_file`, `tls` (`"required"`, the default, or `"none"`), `timeout` and `pool` |
 | `[log]` | `handler`, `handler_reserve_memory`, `handler_reserve_time`, `target`, `max_size`, `keep`, `format`, `level`, `access`, `client_ip` |
 | `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It sets what happens to a pattern with lookaround or a backreference. Under `"warn"`, such a `Core\Regex::compile` literal compiles with a warning. Under `"deny"`, such a literal does not compile. A pattern built at run time throws a `RuntimeError`. A program cannot change this setting |
@@ -96,14 +96,16 @@ An `[imap.<name>]` block has these keys:
 A `[file_transfer.<name>]` block has these keys:
 
 - `protocol` is `sftp`, `ftps` or `ftp`. `ftp` is not encrypted, so it is allowed only for an `anonymous` sign-in, with no password.
-- The server: `host`, `port` and `timeout`. The default port is 22 for `sftp`, 21 for `ftps` and `ftp`, and 990 for `ftps` with `tls = "implicit"`. The default timeout is `30s`.
+- The server: `host`, `port` and `timeout`. The default timeout is `30s`.
+- The default port is 22 for `sftp`. It is 21 for `ftp`, and for `ftps` with `tls = "explicit"`. It is 990 for `ftps` with `tls = "implicit"`.
 - `root` is the folder on the server that every path starts from. Without it, paths start in the folder of the sign-in.
 - The sign-in: `user`, `password` and `password_file`. Without `user`, an `ftp` or `ftps` block signs in as `anonymous`. An `sftp` block needs `user`.
 - `tls` is for `ftps` only. It is `explicit`, the default, or `implicit`. With `explicit`, the connection starts without encryption and is encrypted before the sign-in.
+- An `ftps` block also takes the TLS keys below this list: `tls_ca_file`, `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version`. An `sftp` or `ftp` block takes no TLS key.
 - For `sftp` only: `key_file` is a private key in the OpenSSH or PKCS#8 format. `key_passphrase` or `key_passphrase_file` unlocks an encrypted key.
 - For `sftp` only: `host_key` is the `SHA256:` fingerprint of the server's host key, or a list of them. `known_hosts_file` is an OpenSSH `known_hosts` file, used instead. An `sftp` block must have one of the two. `nvs config host-key <host>` prints the fingerprints of a server.
-- `directory` reads and writes a folder on disk, and no server is used. A block with `directory` has no other key.
-- `pool` sets the bounds of the kept connections, as `[file_transfer.<name>.pool]` in the table above.
+- `directory` reads and writes a folder on disk, and no server is used. A block with `directory` has only this key. Any other key, also `pool`, is not valid.
+- `pool` sets the limits for the connections that Novis keeps open between requests, as `[file_transfer.<name>.pool]` in the table above. It is for `sftp`, `ftps` and `ftp` blocks.
 
 Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block,
 and a `[file_transfer.<name>]` block with `protocol = "ftps"`,

@@ -3,7 +3,7 @@
 
 use Core\FileTransfer;
 
-// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+// `open` takes the name of a block in `nvs.toml`. The block `[file_transfer.partner]` has the name `partner`.
 var $partner = FileTransfer::open('partner');
 
 // `metadata` returns a `Core\FileTransfer\Entry`.
@@ -11,6 +11,6 @@ var $orders = $partner->metadata('inbox/orders.csv');
 echo $orders->path(), ': ', $orders->size() ?? 0, " bytes\n";
 echo 'file: ', $orders->isFile() ? 'yes' : 'no', "\n";
 
-// A folder has an entry too. This prints "folder: yes".
+// A folder has an entry too. `inbox/archive` is a folder, so this prints "folder: yes".
 var $archive = $partner->metadata('inbox/archive');
 echo 'folder: ', $archive->isDirectory() ? 'yes' : 'no', "\n";

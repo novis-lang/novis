@@ -2,7 +2,8 @@
 
 `fs.read` and `fs.write` are for files. `script.spawn` starts a script, and `process.exec` starts a
 program. `net.connect`, `net.listen` and `net.local` are for the network. Others cover databases,
-LDAP directories, mail, file servers and the shared cache. The grants `tls.anchors`, `tls.pin`,
+LDAP directories, mail and the shared cache. `file_transfer.connect` lists the
+`[file_transfer.<name>]` blocks that a program may open with `Core\FileTransfer::open`. The grants `tls.anchors`, `tls.pin`,
 `tls.any_name` and `tls.insecure` list the hosts where a TLS certificate check may skip a step.
 
 With no `[capabilities]`, a command-line program may use any file, connect to public hosts and

@@ -1,14 +1,14 @@
 <?nvs
-// Attack: a server sends a file named with a `<script>` tag, and a page shows each file name as HTML.
-// The name is tainted, because the server chose it. The program must escape it first.
-// A tainted string is not `Core\Html\Markup`, so the page cannot show it as HTML. So this program should not compile.
+// Attack: a server sends a file name with a `<script>` tag, and the program uses the name as HTML.
+// The name is tainted: it came from the server, so the program must escape it first.
+// A tainted string cannot be stored in a `Core\Html\Markup` variable, so this program should not compile.
 // hostile: expect-refusal
 
 use Core\Html\Markup;
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. The name is a script that sends the reader's cookies to another site.
+// 1. The program stores each name as HTML. A name can be a script that sends the reader's cookies to another site.
 foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
     Markup $row = $entry->name();
     echo $row, "\n";

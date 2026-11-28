@@ -1,17 +1,17 @@
 <?nvs
 // Attack: a server has a file of 64 MiB, and the program has 16 MiB of memory. The program reads the file whole.
-// `readBytes` should throw an `IOError` before it reads a byte, and the program should go on.
+// `readBytes` should throw an `IOError` before it reads a byte. Then the program should continue with the next step.
 // hostile: timeout-ms 60000
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. `truncate` makes an empty file 64 MiB long. The file is in the block's folder.
+// 1. The program uses `truncate` to make a file of 64 MiB, all zero bytes. The file is in the block's folder.
 Core\IO\File $file = Core\IO::open('partner/large.bin', Core\IO::FileMode::Write);
 $file->truncate(67108864);
 $file->close();
 echo 'step 1: ', $partner->metadata('large.bin')->size() ?? 0, " bytes\n";
 
-// 2. Reads the whole file. This throws an `IOError`, which is caught, so the steps after it still run.
+// 2. The program reads the whole file. This throws an `IOError`. The program catches it, so the steps after it still run.
 try {
     echo Core\Bytes::length($partner->readBytes('large.bin')), "\n";
     throw new LogicError('a file larger than the memory limit was read whole');
@@ -19,7 +19,7 @@ try {
 }
 echo "step 2: done\n";
 
-// 3. Tries the same read 1000 times. Each try should throw, and the memory used should not grow.
+// 3. The program tries the same read 1000 times. Each try should throw, and the memory used should not grow.
 uint $tries = 0;
 while ($tries < 1000) {
     try {
@@ -30,13 +30,13 @@ while ($tries < 1000) {
 }
 echo "step 3: done\n";
 
-// 4. Reads the same file in chunks. Only one chunk is in memory at a time, so all 64 MiB are read.
+// 4. The program reads the same file in chunks. Only one chunk is in memory at a time, so all 64 MiB are read.
 uint $read = 0;
 foreach ($partner->readStream('large.bin') as tainted bytes $chunk) {
     $read = $read + Core\Bytes::length($chunk);
 }
 echo 'step 4: ', $read, " bytes\n";
 
-// 5. Deletes the file.
+// 5. The program deletes the file.
 $partner->remove('large.bin');
 echo "step 5: done\n";

@@ -1,11 +1,11 @@
 <?nvs
-// Attack: a program trusts `size()` to know how many bytes a file has, but the file grows after the listing.
-// A folder has no size. Each `null` must be handled, and a read must return every byte that is there now.
+// Attack: a file grows after the program read its size, and a folder has no size.
+// The old entry must keep the old size, and a read must return every byte that is there now.
 // hostile: timeout-ms 60000
 
 class Files
 {
-    // Deletes the file at `$path`, if there is one.
+    // This function deletes the file at `$path`, if there is one.
     public static function drop(Core\FileTransfer\Connection $partner, string $path): void
     {
         if ($partner->exists($path)) {
@@ -19,7 +19,7 @@ Files::drop($partner, 'empty.txt');
 Files::drop($partner, 'growing.txt');
 
 try {
-    // 1. An empty file has the size 0, and a folder has no size.
+    // 1. The program reads the size of an empty file and of a folder. They must be 0 and `null`.
     $partner->write('empty.txt', '' as bytes);
     if ($partner->metadata('empty.txt')->size() != 0) {
         throw new LogicError('an empty file has the wrong size');
@@ -31,7 +31,8 @@ try {
     $partner->removeDirectory('folder');
     echo 'step 1: done', "\n";
 
-    // 2. The file grows to 2 MB after the listing. The old entry keeps the old size, and the read returns every byte.
+    // 2. The program adds 2 MB to a file after the listing.
+    // The old entry must keep the old size, and the read must return every byte.
     $partner->write('growing.txt', 'x' as bytes);
     Core\FileTransfer\Entry|null $old = null;
     foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
@@ -48,7 +49,8 @@ try {
     }
     echo 'step 2: done', "\n";
 
-    // 3. The program reads the size 1000 times. Each call must return the same number.
+    // 3. The program reads the size of one entry 1000 times. An entry keeps the size it had
+    // when `metadata` read it, so each call must return 2097153.
     var $now = $partner->metadata('growing.txt');
     uint $i = 0;
     while ($i < 1000) {

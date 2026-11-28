@@ -881,12 +881,14 @@ it is deployed. With no files named they read `./nvs.toml`. If there is none, th
 the data folder. If there is neither, they use the default settings, which is not an error.
 Naming files positionally is the same as `--config`. Neither command creates the data folder.
 
-- `config check` resolves the whole tree — includes, `[[app]]` blocks, secrets — and prints one
-  line: `ok: 2 files, 4 directives set, 1 override, 0 warnings`. It exits `1` on anything the tree
-  refuses: a TOML syntax error, an unknown key (`E0601`), a missing or cyclic include (`E0605`,
-  `E0606`), an `[[app]]` block naming both `root` and `entry` or neither (`E0609`), a secret with
-  both `password` and `password_file` (`E0608`), and a `[limits]` value that is not a valid
-  quantity or is above its `[limits.hard]` ceiling (`E0601`).
+- `config check` reads every file with its includes, `[[app]]` blocks and secrets. Then it prints
+  one line: `ok: 2 files, 4 directives set, 1 override, 0 warnings`. It exits `1` when a file
+  has something that is not valid. A TOML syntax error and an unknown key (`E0601`) are not valid.
+  A missing include and an include cycle (`E0605`, `E0606`) are not valid either. So is an
+  `[[app]]` block with both `root` and `entry`, or with neither (`E0609`). So is a secret with both
+  `password` and `password_file` (`E0608`). A `[limits]` value that is not a valid quantity, or
+  that is above its `[limits.hard]` ceiling, is `E0601`. A `[file_transfer.<name>]` block with a
+  key it does not allow is also `E0601`, such as `password` in an `ftp` block.
 - `config check --as <account>` also checks who owns each file and who can write it. It checks the
   files for `<account>`, the account that will run `nvs serve`. A file that `nvs serve` would not
   read as that account is `E0607`, with the same help `nvs serve` prints. On Unix, `<account>` is a
@@ -922,7 +924,8 @@ The real list is longer: it has every default. `log.target` shows where the log 
 
 `nvs config host-key <host> [--port <n>]` connects to an SFTP server and prints the SHA-256
 fingerprint of each of its host keys. A host key identifies an SSH server. The command does not sign
-in, and it reads no configuration file. It also prints a `host_key = [...]` line. A
+in, and it reads no configuration file. After the fingerprints, the command prints a
+`host_key = [...]` line. A
 `[file_transfer.<name>]` block with `protocol = "sftp"` needs that line, or a `known_hosts_file`.
 Compare each fingerprint with the one your provider publishes before you copy the line. The port is
 22 by default.

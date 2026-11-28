@@ -3,8 +3,8 @@
 
 use Core\FileTransfer;
 
-// `[capabilities.file_transfer] connect` is the list of blocks the program may open.
-// `[file_transfer.archive]` exists, but that list does not have it.
+// `[capabilities.file_transfer] connect` lists the blocks the program may open. It does not list `archive`.
+// So `open` throws a `RuntimeError`. This prints its message and a line that says which setting to add.
 try {
     FileTransfer::open('archive');
 } catch (RuntimeError $notGranted) {
@@ -12,6 +12,7 @@ try {
 }
 
 // `backup` is in the list, but `nvs.toml` has no `[file_transfer.backup]` block.
+// So `open` throws a `RuntimeError`, and this prints its message.
 try {
     FileTransfer::open('backup');
 } catch (RuntimeError $noBlock) {

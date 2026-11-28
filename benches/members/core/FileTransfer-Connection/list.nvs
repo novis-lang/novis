@@ -12,7 +12,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The folder in each round depends on the round before, so no round can be left out.
+            // Each round lists one of three folders, picked from the number of files counted so far.
+            // So each round needs the result of the round before, and every round runs.
             foreach ($partner->list($folders[($total % 3) as int]) as Core\FileTransfer\Entry $entry) {
                 $total = $total + 1;
             }

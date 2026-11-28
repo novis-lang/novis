@@ -519,7 +519,7 @@ const CONNECTION_CARD: ClassDoc = ClassDoc {
 /// The `path` parameter of every member that takes one.
 const PATH_PARAM: ParamDoc = ParamDoc {
     name: "path",
-    desc: "The path of the file, relative to the block's `root`, such as `in/orders.csv`.",
+    desc: "The path, relative to the block's `root`, such as `in/orders.csv`.",
     shape: &[],
 };
 
@@ -570,8 +570,9 @@ const WALK_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "A folder does not exist or is more than 64 folders deep, or the server does \
-                   not answer. A folder below the start throws in the loop.",
+            desc: "The folder `$folder` does not exist, or the server does not answer. The loop \
+                   also throws it when it reaches a folder that is more than 64 levels below \
+                   `$folder` or no longer exists.",
         },
         CLOSED_ERROR,
     ],
@@ -613,9 +614,10 @@ const READ_BYTES_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "The file does not exist, or the server does not answer. It is also thrown \
-                   before any byte is read when the file is larger than the memory the request \
-                   has left. Use `readStream` for such a file.",
+            desc: "The file does not exist, or the server does not answer. `readBytes` also \
+                   throws this error when the file is larger than the memory the request can \
+                   still use under its memory limit. It throws before it reads any byte. Use \
+                   `readStream` for such a file.",
         },
         CLOSED_ERROR,
     ],
@@ -623,7 +625,7 @@ const READ_BYTES_DOC: MethodDoc = MethodDoc {
 
 const READ_STREAM_DOC: MethodDoc = MethodDoc {
     short: "Reads the file `$path` in chunks of at most 64 KiB. Use it in a `foreach` loop, or \
-            pass it to a member that takes `Core\\Bytes::Chunks`.",
+            pass it to a method that takes `Core\\Bytes::Chunks`.",
     params: &[
         PATH_PARAM,
         ParamDoc {
@@ -637,7 +639,9 @@ const READ_STREAM_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "The file does not exist, or the server does not answer.",
+            desc: "The file does not exist, or the server does not answer. On FTP and FTPS, \
+                   another call on the same connection during the loop ends the download. Then \
+                   the next chunk throws this error.",
         },
         CLOSED_ERROR,
     ],
@@ -646,8 +650,9 @@ const READ_STREAM_DOC: MethodDoc = MethodDoc {
 /// The `content` parameter of `write` and `append`.
 const CONTENT_PARAM: ParamDoc = ParamDoc {
     name: "content",
-    desc: "The bytes to write: a `bytes` value, an open `Core\\IO\\File`, an uploaded file, the \
-           request body, or chunks such as an array of `bytes`.",
+    desc: "The bytes to write. It can be a `bytes` value, an open `Core\\IO\\File` or an \
+           uploaded file. It can also be the request body, or chunks such as an array of \
+           `bytes` values.",
     shape: &[],
 };
 
@@ -679,8 +684,8 @@ const WRITE_DOC: MethodDoc = MethodDoc {
 
 const APPEND_DOC: MethodDoc = MethodDoc {
     short: "Writes `$content` at the end of the file `$path`. A file that is not there yet is \
-            created. Use it to continue an upload that stopped after `metadata($path)->size()` \
-            bytes.",
+            created. To continue an upload that stopped, read the size of the file with \
+            `metadata($path)->size()`. Then append the bytes after that position.",
     params: &[PATH_PARAM, CONTENT_PARAM],
     ret: "The number of bytes written.",
     errors: &[
@@ -695,7 +700,8 @@ const APPEND_DOC: MethodDoc = MethodDoc {
 };
 
 const MOVE_DOC: MethodDoc = MethodDoc {
-    short: "Renames `$from` to `$to`. A file at `$to` is replaced.",
+    short: "Renames or moves `$from` to `$to`. `$to` can be in another folder. A file at `$to` \
+            is replaced.",
     params: &[
         ParamDoc {
             name: "from",
@@ -728,8 +734,8 @@ const REMOVE_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "The file does not exist, the path is a folder, or the server does not \
-                   answer.",
+            desc: "The file does not exist, the path is a folder, the server does not allow the \
+                   deletion, or the server does not answer.",
         },
         CLOSED_ERROR,
     ],
@@ -748,7 +754,8 @@ const MAKE_DIRECTORY_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "A file exists at the path or above it, or the server does not answer.",
+            desc: "A file exists at the path or above it, the server does not allow it, or the \
+                   server does not answer.",
         },
         CLOSED_ERROR,
     ],
@@ -767,7 +774,8 @@ const REMOVE_DIRECTORY_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "The folder does not exist or is not empty, or the server does not answer.",
+            desc: "The folder does not exist or is not empty, the path is a file, or the server \
+                   does not answer.",
         },
         CLOSED_ERROR,
     ],
@@ -780,8 +788,10 @@ const SET_PERMISSIONS_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "mode",
             desc: "The Unix permission bits, such as `0o644` for a file everybody can read and \
-                   only the owner can write. On Windows, a `directory` block reads only the \
-                   owner's write bit: without it, the file is read-only.",
+                   only the owner can write. The mode goes from `0o0` to `0o7777`, and a \
+                   larger mode throws a `RuntimeError`. On Windows, a `directory` block uses \
+                   only the bit `0o200`, which lets the owner write the file. When this bit is \
+                   not set, the file is read-only.",
             shape: &[],
         },
     ],
@@ -791,8 +801,8 @@ const SET_PERMISSIONS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The file does not exist, the server does not support setting permissions, \
-                   or the server does not answer. A `directory` block sets permissions of a \
-                   file only.",
+                   or the server does not answer. A `directory` block also throws this error \
+                   when the path is a folder.",
         },
         CLOSED_ERROR,
     ],
@@ -814,8 +824,8 @@ const SET_MODIFIED_AT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The file does not exist, the server does not support setting the time, or \
-                   the server does not answer. A `directory` block sets the time of a file \
-                   only.",
+                   the server does not answer. A `directory` block also throws this error when \
+                   the path is a folder.",
         },
         CLOSED_ERROR,
     ],
@@ -836,7 +846,9 @@ const ENTRY_CARD: ClassDoc = ClassDoc {
 
 const ENTRY_PATH_DOC: MethodDoc = MethodDoc {
     short: "Returns the path relative to the block's `root`. The server sends it, so it is \
-            `tainted`. Check it before you pass it to a method of the connection.",
+            `tainted`. To use it as a local path, check it with `Core\\IO::within`. To pass it \
+            to a method of the connection, check it yourself, and then call \
+            `Core\\Taint::assertTrusted`.",
     params: &[],
     ret: "The path, with `/` between folders.",
     errors: &[],
@@ -885,7 +897,7 @@ const ENTRY_SIZE_DOC: MethodDoc = MethodDoc {
 };
 
 const ENTRY_MODIFIED_AT_DOC: MethodDoc = MethodDoc {
-    short: "Returns the time the file was last changed.",
+    short: "Returns the time the file or folder was last changed.",
     params: &[],
     ret: "The time, or `null` when the server does not send it.",
     errors: &[],

@@ -12,7 +12,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The tree in each round depends on the round before, so no round can be left out.
+            // Each round adds its number of entries to the total, and the total picks the folder of the
+            // next round. So each round needs the one before, and every round runs.
             foreach ($partner->walk($roots[($total % 3) as int]) as Core\FileTransfer\Entry $entry) {
                 $total = $total + 1;
             }

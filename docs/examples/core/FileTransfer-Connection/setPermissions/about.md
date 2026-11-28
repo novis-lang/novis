@@ -5,12 +5,14 @@ read it. The mode goes from `0o0` to `0o7777`. A larger mode throws a `RuntimeEr
 SFTP sends `SETSTAT`. FTP and FTPS send `SITE CHMOD`. When an FTP server does not support that
 command, `setPermissions` throws an `IOError` that names it.
 
-A `directory` block sets the permissions of a file only. Windows has no Unix permission bits, so
-there only the owner's write bit is used. Without it, the file is read-only.
+A `directory` block changes the permissions of a file. For a folder, it throws an `IOError`. Windows
+has no Unix permission bits. On Windows, a `directory` block uses only the bit `0o200`, which lets
+the owner write the file. When this bit is not set, the file is read-only.
 
 `setPermissions` throws an `IOError` when the file does not exist, or when the server does not allow
-the change. A path that starts with `/`, or has a `..` part, a CR or an LF, throws a
-`RuntimeError`. Then nothing is sent.
+the change. The path throws a `RuntimeError` when it starts with `/`, or has an empty part or a `..`
+part. A part is the text between two `/`. A NUL, CR or LF character in the path also throws a
+`RuntimeError`. In these cases, nothing is sent to the server.
 
-`metadata($path)->permissions()` returns the permissions of a file. It is `null` when the server does
-not send them, and on Windows.
+`metadata($path)->permissions()` returns the permissions of a file. `permissions()` returns `null`
+when the server does not send the permissions. On Windows, a `directory` block always gives `null`.

@@ -11,11 +11,11 @@ try {
     echo "the folder does not exist\n";
 }
 
-// `append` did not create the folder. This prints "logs-03: no".
+// `append` did not create the folder. `exists` returns `false`, so this prints "logs-03: no".
 echo 'logs-03: ', $partner->exists('logs-03') ? 'yes' : 'no', "\n";
 
 // `makeDirectory` creates the folder. Then `append` works.
-// The content can also be a list of `bytes`. This prints "wrote 11".
+// The content can also be an array of `bytes` values. This prints "wrote 11".
 $partner->makeDirectory('logs-03');
 echo 'wrote ', $partner->append('logs-03/today.txt', ["first\n" as bytes, "next\n" as bytes]), "\n";
 

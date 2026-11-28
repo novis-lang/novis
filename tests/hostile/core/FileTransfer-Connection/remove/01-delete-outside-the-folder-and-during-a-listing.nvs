@@ -1,10 +1,10 @@
 <?nvs
-// Attack: a request chooses the path to delete, and tries to delete files outside the folder or the folder itself.
-// Every such path must throw an error, and no file may be deleted.
+// Attack: a request gives the path to delete. It tries to delete files outside the folder, or the folder itself.
+// Each such path should throw an error and delete nothing. Steps 2 and 3 delete files inside the folder, as a program does.
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. Paths that leave the folder, name the folder itself, or have a control character.
+// 1. The program deletes paths that leave the folder, name the folder itself, or have a control character.
 array<string> $paths = [
     '../outside.txt',
     '/outside.txt',
@@ -30,7 +30,7 @@ if (!$partner->exists('readme.txt') || !Core\IO::exists('outside.txt')) {
 }
 echo "step 1: done\n";
 
-// 2. Deletes each file of a folder while a `list` of that folder is still running.
+// 2. The program deletes each file of a folder while a `list` of that folder is still running.
 $partner->makeDirectory('batch');
 uint $i = 0;
 while ($i < 200) {
@@ -46,7 +46,7 @@ foreach ($partner->list('batch') as Core\FileTransfer\Entry $entry) {
 $partner->removeDirectory('batch');
 echo "step 2: done\n";
 
-// 3. Deletes the same file twice. The second call must throw an `IOError`.
+// 3. The program deletes the same file twice. The second call should throw an `IOError`.
 $partner->write('twice.txt', 'x' as bytes);
 $partner->remove('twice.txt');
 try {

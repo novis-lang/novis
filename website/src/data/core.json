@@ -12693,7 +12693,7 @@
       "url": "/reference/core/filetransfer-chunks/",
       "summaryBlocks": [
         {
-          "html": "<p>The content of a file in chunks of at most 64 KiB, which <code>readStream</code> returns. Use it in a <code>foreach</code> loop. Each step reads one chunk.</p>\n<p><code>Core\\FileTransfer\\Chunks</code> is the content of one file on a server, in parts. <code>Core\\FileTransfer\\Connection::readStream</code> returns it. You read it with a <code>foreach</code> loop. Each chunk is a <code>tainted bytes</code> value of at most 64 KiB. The whole file is never in memory at once.</p>\n<p>The loop downloads one chunk in each step. You can also pass the chunks to a method that takes chunks, such as <code>Core\\IO::writeStream</code>, <code>Core\\Hash::of</code> or the <code>write</code> method of another connection.</p>\n<p>Over FTP, the connection can do one thing at a time. A call on the same connection during the loop ends the download, and the next step of the loop throws an <code>IOError</code>. Over SFTP, the connection can do other calls during the loop.</p>"
+          "html": "<p>The content of a file in chunks of at most 64 KiB, which <code>readStream</code> returns. Use it in a <code>foreach</code> loop. Each step reads one chunk.</p>\n<p><code>Core\\FileTransfer\\Chunks</code> is the content of one file on a server, in parts. <code>Core\\FileTransfer\\Connection::readStream</code> returns it. You read it with a <code>foreach</code> loop. Each chunk is a <code>bytes</code> value of at most 64 KiB. The value is tainted. This means it comes from the server, and some methods do not accept it until your program checks it. The whole file is never in memory at once.</p>\n<p>The loop downloads one chunk in each step. You can also pass the chunks to a method that takes chunks, such as <code>Core\\IO::writeStream</code>, <code>Core\\Hash::of</code> or the <code>write</code> method of another connection.</p>\n<p>Over FTP and FTPS, the connection can do one thing at a time. A call on the same connection during the loop ends the download. Then the next step of the loop throws an <code>IOError</code>. Over SFTP, the connection can do other calls during the loop.</p>"
         }
       ],
       "returnedBy": [
@@ -12794,7 +12794,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "A folder does not exist or is more than 64 folders deep, or the server does not answer. A folder below the start throws in the loop."
+                "descHtml": "The folder <code>$folder</code> does not exist, or the server does not answer. The loop also throws it when it reaches a folder that is more than 64 levels below <code>$folder</code> or no longer exists."
               },
               {
                 "error": "LogicError",
@@ -12830,7 +12830,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               }
             ],
             "returnHtml": "<code>true</code> when something exists at the path, else <code>false</code>.",
@@ -12877,7 +12877,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               }
             ],
             "returnHtml": "The entry. Its <code>relativePath()</code> is the same as its <code>path()</code>.",
@@ -12924,7 +12924,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               }
             ],
             "returnHtml": "The content. The server sent it, so it is <code>tainted</code> (data from outside your program).",
@@ -12935,7 +12935,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, or the server does not answer. It is also thrown before any byte is read when the file is larger than the memory the request has left. Use <code>readStream</code> for such a file."
+                "descHtml": "The file does not exist, or the server does not answer. <code>readBytes</code> also throws this error when the file is larger than the memory the request can still use under its memory limit. It throws before it reads any byte. Use <code>readStream</code> for such a file."
               },
               {
                 "error": "LogicError",
@@ -12975,11 +12975,11 @@
           "options": [],
           "returnType": "Core\\FileTransfer\\Chunks",
           "doc": {
-            "shortHtml": "Reads the file <code>$path</code> in chunks of at most 64 KiB. Use it in a <code>foreach</code> loop, or pass it to a member that takes <code>Core\\Bytes::Chunks</code>.",
+            "shortHtml": "Reads the file <code>$path</code> in chunks of at most 64 KiB. Use it in a <code>foreach</code> loop, or pass it to a method that takes <code>Core\\Bytes::Chunks</code>.",
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               },
               {
                 "name": "offset",
@@ -12994,7 +12994,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, or the server does not answer."
+                "descHtml": "The file does not exist, or the server does not answer. On FTP and FTPS, another call on the same connection during the loop ends the download. Then the next chunk throws this error."
               },
               {
                 "error": "LogicError",
@@ -13046,11 +13046,11 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               },
               {
                 "name": "content",
-                "descHtml": "The bytes to write: a <code>bytes</code> value, an open <code>Core\\IO\\File</code>, an uploaded file, the request body, or chunks such as an array of <code>bytes</code>."
+                "descHtml": "The bytes to write. It can be a <code>bytes</code> value, an open <code>Core\\IO\\File</code> or an uploaded file. It can also be the request body, or chunks such as an array of <code>bytes</code> values."
               },
               {
                 "name": "atomic",
@@ -13105,15 +13105,15 @@
           "options": [],
           "returnType": "uint",
           "doc": {
-            "shortHtml": "Writes <code>$content</code> at the end of the file <code>$path</code>. A file that is not there yet is created. Use it to continue an upload that stopped after <code>metadata($path)-&gt;size()</code> bytes.",
+            "shortHtml": "Writes <code>$content</code> at the end of the file <code>$path</code>. A file that is not there yet is created. To continue an upload that stopped, read the size of the file with <code>metadata($path)-&gt;size()</code>. Then append the bytes after that position.",
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               },
               {
                 "name": "content",
-                "descHtml": "The bytes to write: a <code>bytes</code> value, an open <code>Core\\IO\\File</code>, an uploaded file, the request body, or chunks such as an array of <code>bytes</code>."
+                "descHtml": "The bytes to write. It can be a <code>bytes</code> value, an open <code>Core\\IO\\File</code> or an uploaded file. It can also be the request body, or chunks such as an array of <code>bytes</code> values."
               }
             ],
             "returnHtml": "The number of bytes written.",
@@ -13164,7 +13164,7 @@
           "options": [],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Renames <code>$from</code> to <code>$to</code>. A file at <code>$to</code> is replaced.",
+            "shortHtml": "Renames or moves <code>$from</code> to <code>$to</code>. <code>$to</code> can be in another folder. A file at <code>$to</code> is replaced.",
             "params": [
               {
                 "name": "from",
@@ -13219,7 +13219,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               }
             ],
             "returnHtml": "Nothing.",
@@ -13230,7 +13230,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, the path is a folder, or the server does not answer."
+                "descHtml": "The file does not exist, the path is a folder, the server does not allow the deletion, or the server does not answer."
               },
               {
                 "error": "LogicError",
@@ -13277,7 +13277,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "A file exists at the path or above it, or the server does not answer."
+                "descHtml": "A file exists at the path or above it, the server does not allow it, or the server does not answer."
               },
               {
                 "error": "LogicError",
@@ -13324,7 +13324,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The folder does not exist or is not empty, or the server does not answer."
+                "descHtml": "The folder does not exist or is not empty, the path is a file, or the server does not answer."
               },
               {
                 "error": "LogicError",
@@ -13368,11 +13368,11 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               },
               {
                 "name": "mode",
-                "descHtml": "The Unix permission bits, such as <code>0o644</code> for a file everybody can read and only the owner can write. On Windows, a <code>directory</code> block reads only the owner's write bit: without it, the file is read-only."
+                "descHtml": "The Unix permission bits, such as <code>0o644</code> for a file everybody can read and only the owner can write. The mode goes from <code>0o0</code> to <code>0o7777</code>, and a larger mode throws a <code>RuntimeError</code>. On Windows, a <code>directory</code> block uses only the bit <code>0o200</code>, which lets the owner write the file. When this bit is not set, the file is read-only."
               }
             ],
             "returnHtml": "Nothing.",
@@ -13383,7 +13383,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, the server does not support setting permissions, or the server does not answer. A <code>directory</code> block sets permissions of a file only."
+                "descHtml": "The file does not exist, the server does not support setting permissions, or the server does not answer. A <code>directory</code> block also throws this error when the path is a folder."
               },
               {
                 "error": "LogicError",
@@ -13427,7 +13427,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path of the file, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
               },
               {
                 "name": "at",
@@ -13442,7 +13442,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, the server does not support setting the time, or the server does not answer. A <code>directory</code> block sets the time of a file only."
+                "descHtml": "The file does not exist, the server does not support setting the time, or the server does not answer. A <code>directory</code> block also throws this error when the path is a folder."
               },
               {
                 "error": "LogicError",
@@ -13507,7 +13507,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Returns the path relative to the block's <code>root</code>. The server sends it, so it is <code>tainted</code>. Check it before you pass it to a method of the connection.",
+            "shortHtml": "Returns the path relative to the block's <code>root</code>. The server sends it, so it is <code>tainted</code>. To use it as a local path, check it with <code>Core\\IO::within</code>. To pass it to a method of the connection, check it yourself, and then call <code>Core\\Taint::assertTrusted</code>.",
             "returnHtml": "The path, with <code>/</code> between folders."
           },
           "slug": "path",
@@ -13633,7 +13633,7 @@
           "options": [],
           "returnType": "?Core\\Time\\Instant",
           "doc": {
-            "shortHtml": "Returns the time the file was last changed.",
+            "shortHtml": "Returns the time the file or folder was last changed.",
             "returnHtml": "The time, or <code>null</code> when the server does not send it."
           },
           "slug": "modifiedat",
@@ -13686,7 +13686,7 @@
       "url": "/reference/core/filetransfer-listing/",
       "summaryBlocks": [
         {
-          "html": "<p>The files and folders of one folder, which <code>list</code> returns. Use it in a <code>foreach</code> loop. Each step gives one <code>Core\\FileTransfer\\Entry</code>.</p>\n<p><code>Core\\FileTransfer\\Listing</code> gives the files and folders in one folder on a server. <code>Core\\FileTransfer\\Connection::list</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\FileTransfer\\Entry</code>.</p>\n<p>The listing does not include <code>.</code> and <code>..</code>. The server chooses the order of the entries. Sort the names yourself when the order matters.</p>\n<p>A listing gives only the folder itself, not its sub-folders. <code>walk</code> gives every file and folder below a folder.</p>"
+          "html": "<p>The files and folders of one folder, which <code>list</code> returns. Use it in a <code>foreach</code> loop. Each step gives one <code>Core\\FileTransfer\\Entry</code>.</p>\n<p><code>Core\\FileTransfer\\Listing</code> gives the files and folders in one folder on a server. <code>Core\\FileTransfer\\Connection::list</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\FileTransfer\\Entry</code>.</p>\n<p>The listing does not include <code>.</code> and <code>..</code>. The server chooses the order of the entries. Sort the names yourself when the order matters.</p>\n<p>A listing gives what is directly in the folder. It does not give what is in its sub-folders. <code>walk</code> gives every file and folder below a folder.</p>"
         }
       ],
       "returnedBy": [
@@ -13709,7 +13709,7 @@
       "url": "/reference/core/filetransfer-walk/",
       "summaryBlocks": [
         {
-          "html": "<p>Every file and folder below a folder, which <code>walk</code> returns. Use it in a <code>foreach</code> loop. Each step reads at most one folder and gives one <code>Core\\FileTransfer\\Entry</code>.</p>\n<p><code>Core\\FileTransfer\\Walk</code> gives every file and folder below one folder on a server, including the ones in its sub-folders. <code>Core\\FileTransfer\\Connection::walk</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\FileTransfer\\Entry</code>.</p>\n<p>A folder comes first, then everything inside it, then the next entry of the same folder. The entries of one folder are sorted by name. <code>$entry-&gt;relativePath()</code> is the path below the folder you started from, such as <code>2026/01/sales.csv</code>.</p>\n<p><code>walk</code> reads one folder at a time, while the loop runs. A symbolic link is an entry, but <code>walk</code> does not follow it. A walk goes at most 64 folders deep.</p>"
+          "html": "<p>Every file and folder below a folder, which <code>walk</code> returns. Use it in a <code>foreach</code> loop. Each step reads at most one folder and gives one <code>Core\\FileTransfer\\Entry</code>.</p>\n<p><code>Core\\FileTransfer\\Walk</code> gives every file and folder below one folder on a server, including the ones in its sub-folders. <code>Core\\FileTransfer\\Connection::walk</code> returns it. You read it with a <code>foreach</code> loop. Each item is a <code>Core\\FileTransfer\\Entry</code>.</p>\n<p>A folder comes first, then everything inside it, then the next entry of the same folder. The entries of one folder are sorted by name. <code>$entry-&gt;relativePath()</code> is the path below the folder you started from, such as <code>2026/01/sales.csv</code>.</p>\n<p><code>walk</code> reads one folder at a time, while the loop runs. A symbolic link is an entry, but <code>walk</code> does not follow it. A walk reads folders up to 64 levels below the folder you started from. When it reaches a folder that is deeper, the next step of the loop throws an <code>IOError</code>.</p>"
         }
       ],
       "returnedBy": [

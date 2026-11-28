@@ -1,14 +1,16 @@
 <?nvs
-// Shows how to set the permissions of a file after the program uploads it.
+// Shows how to let everybody read an uploaded file, and then how to let only the owner read it.
 
 var $partner = Core\FileTransfer::open('partner');
 $partner->write('prices-01.csv', "id,price\n1,10\n" as bytes);
 
 // `0o644` means that the owner can read and write the file, and everybody else can only read it.
+// This prints "everybody can read prices-01.csv".
 $partner->setPermissions('prices-01.csv', 0o644);
 echo "everybody can read prices-01.csv\n";
 
 // `0o600` means that only the owner can read and write the file.
+// This prints "only the owner can read prices-01.csv".
 $partner->setPermissions('prices-01.csv', 0o600);
 echo "only the owner can read prices-01.csv\n";
 

@@ -1,13 +1,15 @@
 <?nvs
 // Attack: a program closes a connection and goes on using it, also in the middle of a download, a listing and a walk.
-// Every call after `close` must throw a `LogicError` or an `IOError`, and the program must not crash.
+// Every call after `close` must throw a `LogicError`, and the program must not crash.
+// A download that is running when its connection closes may also stop with an `IOError`.
 // hostile: timeout-ms 30000
 
 use Core\FileTransfer\Connection;
 
 class Attack
 {
-    // Runs one call on a closed connection. It must throw a `LogicError`.
+    // Calls `$call`, which uses a closed connection. The call must throw a `LogicError`.
+    // If it returns normally, this method throws a `RuntimeError`.
     public static function closed(string $member, callable(): mixed $call): void
     {
         try {

@@ -4,9 +4,10 @@
 var $partner = Core\FileTransfer::open('partner');
 $partner->makeDirectory('upload-01');
 
-// This prints "upload-01: yes".
+// The folder exists, so this prints "upload-01: yes".
 echo 'upload-01: ', $partner->exists('upload-01') ? 'yes' : 'no', "\n";
 
-// The folder is empty, so `removeDirectory` deletes it. This prints "upload-01: no".
+// The folder is empty, so `removeDirectory` deletes it.
+// The folder does not exist now, so this prints "upload-01: no".
 $partner->removeDirectory('upload-01');
 echo 'upload-01: ', $partner->exists('upload-01') ? 'yes' : 'no', "\n";

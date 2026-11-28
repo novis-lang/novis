@@ -3,7 +3,7 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// The walk starts in "reports", so each relative path starts below "reports".
+// The walk starts in "reports", so no relative path includes `reports/`.
 // This prints "2026-01.csv", "2026-02.csv", "archive" and "archive/2025-12.csv".
 foreach ($partner->walk('reports') as Core\FileTransfer\Entry $entry) {
     echo $entry->relativePath(), "\n";

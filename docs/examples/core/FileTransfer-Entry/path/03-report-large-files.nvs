@@ -2,11 +2,13 @@
 // Shows how a nightly check prints the path of each file on the server that is larger than a limit.
 
 var $partner = Core\FileTransfer::open('partner');
+
+// The limit is 20 bytes.
 uint $limit = 20;
 uint $count = 0;
 
 foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
-    // A folder has no size, so `size()` returns `null` for it. `?? 0` uses 0 instead.
+    // A folder has no size, so `size()` returns `null` for it. `??` replaces `null` with 0.
     uint $size = $entry->size() ?? 0;
     if ($size > $limit) {
         echo $entry->path(), ': ', $size, ' bytes', "\n";

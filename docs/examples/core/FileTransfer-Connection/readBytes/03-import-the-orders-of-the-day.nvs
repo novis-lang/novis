@@ -8,7 +8,8 @@ use Core\FileTransfer;
 var $partner = FileTransfer::open('partner');
 tainted string $text = $partner->readBytes('inbox/orders.csv') as string;
 
-// With `header: true`, each row has the column names of the first line as keys.
+// `Csv::parse` with `header: true` reads the first line as the column names.
+// Each row then has these column names as keys.
 var $rows = Csv::parse($text, { header: true });
 int $sum = 0;
 foreach ($rows as var $row) {

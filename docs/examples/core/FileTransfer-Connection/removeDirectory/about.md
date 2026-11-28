@@ -9,6 +9,7 @@ SFTP sends `RMDIR`, and FTP and FTPS send `RMD`.
 `removeDirectory` throws an `IOError` when the folder is not empty or does not exist, or when the
 server does not allow the deletion. In each case, nothing is deleted.
 
-A path that starts with `/`, or has a `..` part, a CR or an LF, throws a `RuntimeError`. An empty
-path names the folder of the block itself, and it also throws a `RuntimeError`. So the folder of the
-block is never deleted.
+The path throws a `RuntimeError` when it starts with `/`, or has an empty part or a `..` part. A
+part is the text between two `/`. A NUL, CR or LF character in the path also throws a
+`RuntimeError`. An empty path names the folder of the block itself, and it also throws a
+`RuntimeError`. So the folder of the block is never deleted.

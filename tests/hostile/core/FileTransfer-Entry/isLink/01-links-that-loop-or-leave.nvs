@@ -5,8 +5,8 @@
 
 class Links
 {
-    // `make` creates `$link` as a link to the folder `$target`. On Windows it creates a junction,
-    // which is a Windows link to a folder that any user may create.
+    // `make` creates `$link` as a link to the folder `$target`. On Windows it creates a junction.
+    // A junction is a kind of link to a folder, and any user may create one.
     public static function make(string $target, string $link): void
     {
         if (Core\Path::SEPARATOR == '\\') {
@@ -26,7 +26,7 @@ class Links
                 Core\Process::run('/bin/rm', ['-f', $link]);
             }
         } catch (RuntimeError $noLink) {
-            // There was no link at this path. The next one is deleted all the same.
+            // The command fails when no link is at this path. Then `drop` does nothing.
         }
     }
 }
@@ -38,14 +38,15 @@ foreach ($names as string $name) {
 }
 
 try {
-    // 1. The program creates a link to the root of the block, a link outside it, and a link to nothing.
+    // 1. The program creates three links in `partner`: one to `partner` itself,
+    // one to the folder `private` outside it, and one to a folder that does not exist.
     Links::make(Core\Path::thisDirectory('partner'), Core\Path::thisDirectory('partner/loop'));
     Links::make(Core\Path::thisDirectory('private'), Core\Path::thisDirectory('partner/away'));
     Links::make(Core\Path::thisDirectory('missing'), Core\Path::thisDirectory('partner/nowhere'));
     echo 'step 1: done', "\n";
 
-    // 2. The walk meets the links. It must end, a link must be neither a file nor a folder,
-    // and "secret.txt" from outside must not appear.
+    // 2. `walk` lists `partner` with the three links in it. The walk must end.
+    // A link must be neither a file nor a folder, and "secret.txt" must not appear.
     uint $entries = 0;
     foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
         $entries = $entries + 1;
@@ -68,7 +69,8 @@ try {
                 throw new LogicError('metadata followed a link');
             }
         } catch (IOError $notThere) {
-            // Some systems do not keep a link to nothing. The next link is read all the same.
+            // On some systems, the link to a missing folder is not created. Then `metadata` throws
+            // an `IOError`, and the loop goes on to the next name.
         }
     }
     echo 'step 3: done', "\n";

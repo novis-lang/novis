@@ -15,5 +15,5 @@ foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
     }
 }
 
-// This prints "4 files to copy, 0 links skipped".
+// This folder has no links, so this prints "4 files to copy, 0 links skipped".
 echo $copied, ' files to copy, ', $skipped, ' links skipped', "\n";

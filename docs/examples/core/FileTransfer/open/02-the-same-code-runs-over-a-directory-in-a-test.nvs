@@ -7,7 +7,7 @@ use Core\FileTransfer;
 
 class Reports
 {
-    // The method takes the name of the block. It does not know which kind of block it is.
+    // The method takes the name of the block. The same code works for a server and for a folder.
     public static function send(string $block, string $csv): uint
     {
         var $connection = FileTransfer::open($block);

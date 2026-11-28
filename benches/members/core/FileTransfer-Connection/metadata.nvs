@@ -12,7 +12,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The path in each round depends on the round before, so no round can be left out.
+            // Each round reads one of three paths, picked from the number of entries counted so far.
+            // So each round needs the result of the round before, and every round runs.
             var $info = $partner->metadata($paths[($total % 3) as int]);
             if ($info->isFile() || $info->isDirectory()) {
                 $total = $total + 1;

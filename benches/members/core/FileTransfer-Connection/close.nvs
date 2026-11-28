@@ -1,5 +1,6 @@
 <?nvs
-// Opens a block and closes the connection, as a program does when it needs one file and then has other work.
+// Opens a block and closes the connection.
+// A program does this when it needs one file and still has other work to do.
 // bench: iterations 256
 // bench: complexity constant
 

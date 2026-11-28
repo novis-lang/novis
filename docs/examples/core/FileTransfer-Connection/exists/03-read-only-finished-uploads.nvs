@@ -6,7 +6,8 @@ use Core\FileTransfer;
 
 var $partner = FileTransfer::open('partner');
 
-// The partner uploads a file, then an empty file with the same name and `.done` at the end.
+// When the partner has uploaded a file, it adds an empty file with the name plus `.done`.
+// Here only `invoices.csv` has one: `invoices.csv.done`.
 array<string> $files = ['outbox/invoices.csv', 'outbox/refunds.csv'];
 foreach ($files as string $file) {
     if (!$partner->exists($file . '.done')) {

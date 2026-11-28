@@ -5,7 +5,7 @@
 
 class Tree
 {
-    // Deletes the file or the empty folder at `$path`, if there is one.
+    // This function deletes the file or the empty folder at `$path`, if there is one.
     public static function drop(Core\FileTransfer\Connection $partner, string $path): void
     {
         if (!$partner->exists($path)) {
@@ -18,7 +18,7 @@ class Tree
         }
     }
 
-    // The path of the folder `$levels` levels below "attack".
+    // This function returns the path of the folder `$levels` levels below "attack".
     public static function deep(uint $levels): string
     {
         string $path = 'attack';
@@ -30,7 +30,7 @@ class Tree
         return $path;
     }
 
-    // Deletes the deep tree from the bottom up, so each folder is empty when it is deleted.
+    // This function deletes the deep tree from the deepest folder up, so each folder is empty when it is deleted.
     public static function clean(Core\FileTransfer\Connection $partner): void
     {
         Tree::drop($partner, Tree::deep(40) . '/bottom.txt');
@@ -46,7 +46,8 @@ var $partner = Core\FileTransfer::open('partner');
 Tree::clean($partner);
 
 try {
-    // 1. Each folder name tries to leave the root, or to add a second FTP command. Each one must throw a `RuntimeError`.
+    // 1. The program walks folder names that leave the root, or that add a second FTP command after a line break.
+    // Each name must throw a `RuntimeError`.
     array<string> $escapes = ['..', '../..', '/etc', 'orders/../..', 'a\\..\\..', 'C:', 'C:\\Windows', "a\0b", "a\r\nDELE orders.csv", 'a//b', './.'];
     uint $refused = 0;
     foreach ($escapes as string $folder) {

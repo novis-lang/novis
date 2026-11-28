@@ -3,7 +3,7 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// The permission bits go from `0o0` to `0o7777`. `0o10644` has one bit too many.
+// The permission bits go from `0o0` to `0o7777`. `0o10644` is larger than `0o7777`, so `setPermissions` throws.
 try {
     $partner->setPermissions('readme.txt', 0o10644);
 } catch (RuntimeError $tooLarge) {

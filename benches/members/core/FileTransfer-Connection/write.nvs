@@ -8,12 +8,14 @@ class Bench
     public static function run(uint $rounds): uint
     {
         var $partner = Core\FileTransfer::open('partner');
+        // The texts are 4, 7 and 19 bytes long. Each length leaves 1 when it is divided by 3,
+        // so the rounds use the three texts in turn.
         array<bytes> $texts = ["new\n" as bytes, "queued\n" as bytes, "the batch is done.\n" as bytes];
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The text in each round depends on the round before, so no round can be left out.
-            // Each text is 3 bytes times a number, plus 1, so the rounds write the three texts in turn.
+            // Each round adds the bytes it wrote to the total, and the total picks the text of the
+            // next round. So each round needs the one before, and every round runs.
             $total = $total + $partner->write('write/status.txt', $texts[($total % 3) as int]);
             $i = $i + 1;
         }

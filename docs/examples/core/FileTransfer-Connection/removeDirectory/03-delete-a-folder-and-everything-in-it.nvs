@@ -7,9 +7,11 @@ $partner->write('old-03/2025/report.csv', "id\n" as bytes);
 $partner->write('old-03/2025/12/orders.csv', "id\n" as bytes);
 
 // `walk` gives every file and folder below `old-03`. A folder comes before what is in it.
-// `path()` is tainted, because the server chose the name. `remove` and `removeDirectory` check it first.
+// Each `path()` is tainted: it came from the server, and it must be checked before some uses.
 array<string> $folders = [];
 foreach ($partner->walk('old-03') as Core\FileTransfer\Entry $entry) {
+    // `remove` and `removeDirectory` check the path before they send it to the server.
+    // So `Core\Taint::assertTrusted` can safely turn the path into a normal `string` here.
     string $path = Core\Taint::assertTrusted($entry->path(), 'remove and removeDirectory check the path first');
     if ($entry->isDirectory()) {
         $folders[] = $path;
@@ -19,7 +21,8 @@ foreach ($partner->walk('old-03') as Core\FileTransfer\Entry $entry) {
     }
 }
 
-// `Core\Arr::reverse` puts the deepest folder first, so each folder is empty when it is deleted.
+// The loop above deleted every file. `Core\Arr::reverse` puts the deepest folder first.
+// So each folder is empty when `removeDirectory` deletes it.
 foreach (Core\Arr::reverse($folders) as string $folder) {
     $partner->removeDirectory($folder);
     echo 'deleted folder ', $folder, "\n";

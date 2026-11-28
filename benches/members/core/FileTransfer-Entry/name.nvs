@@ -10,7 +10,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // Each step of the loop uses the result of the step before. So every step must run.
+            // Each round adds 1 to the total when the name is not empty, and the total picks the entry
+            // of the next round. So each round needs the one before, and every round runs.
             if ($entries[($total % 3) as int]->name() != '') {
                 $total = $total + 1;
             }

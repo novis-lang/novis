@@ -20,7 +20,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The time in each round depends on the round before, so no round can be left out.
+            // The count from the round before picks the time. So each round needs the result of the round before, and every round runs.
             $partner->setModifiedAt('setModifiedAt/report.csv', $times[(($total + $i) % 3) as int]);
             $total = $total + 1;
             $i = $i + 1;

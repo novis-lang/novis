@@ -41,16 +41,17 @@ The `[capabilities.file_transfer]` block allows the program to open the block. W
 program cannot connect to another server.
 
 A host key identifies an SSH server. Novis connects only when the server's key has the fingerprint in
-`host_key`. Another machine on the network cannot pretend to be the server. An `sftp` block without
-`host_key` or `known_hosts_file` does not start. To find the fingerprints of a server, run this
-command:
+`host_key`. Another machine on the network cannot pretend to be the server. An `sftp` block needs
+`host_key` or `known_hosts_file`. Without one of them, the configuration check fails and Novis does
+not start. To find the fingerprints of a server, run this command:
 
 ```sh
 nvs config host-key sftp.example.com
 ```
 
 It prints the fingerprint of each host key of the server, and the `host_key` line for the block.
-Compare each fingerprint with the one your partner gives you. Use the key only when they are the same.
+Compare each fingerprint with the one your provider publishes. Here, the provider is your partner,
+because they run the server. Use the key only when the fingerprints are the same.
 
 - `key_file` is the private key the program signs in with. An encrypted key also needs
   `key_passphrase_file`.
@@ -81,8 +82,8 @@ password_file = "/run/secrets/partner-ftp"
   [Sending mail](/guides/how-to-use/sending-mail/) explains each of these keys.
 
 A block with `protocol = "ftp"` and no `user` signs in as `anonymous`. Use it to download public
-files. A `password` on an `ftp` block stops the server from starting. Ask your partner for SFTP or
-FTPS instead.
+files. An `ftp` block with `password` or `password_file` is not valid. The configuration check
+fails, and Novis does not start. Ask your partner for SFTP or FTPS instead.
 
 Read every key in [Reference: configuration](/reference/config/the-blocks-the-binary-accepts/).
 
@@ -97,15 +98,16 @@ Your partner may check the folder at any time. So `write` first writes a tempora
 ends in `.part`. When the last byte is written, it renames that file. So the partner sees the whole
 file or no file.
 
-Some servers do not allow a rename. For them, pass `false` as the third argument.
+Some servers do not allow a rename. For them, pass `false` as the third argument, `$atomic`.
 Then `write` writes the file directly.
 
 `write` takes `bytes`, an open `Core\IO\File`, an uploaded file, the request body, or chunks such
 as the chunks of `readStream`. A file or chunks are sent in parts, so the whole file is never in
 memory.
 
-`append` adds content at the end of a file. An upload that stopped can go on from the size that
-`metadata($path)->size()` returns.
+`append` adds content at the end of a file. You can use it to finish an upload that stopped.
+`metadata($path)->size()` returns the number of bytes the server already has. Send the content after
+those bytes with `append`.
 
 ## Downloading new files
 
@@ -115,10 +117,13 @@ the folder `done`:
 
 <Snippet src="guides/how-to-use/transferring-files/download-new.nvs" />
 
-`readBytes` returns the whole file as `bytes`. Use it for a small file. A file larger than the
-memory left for the request throws an `IOError` before it is downloaded.
+`readBytes` returns the whole file as `bytes`. Use it for a small file. `readBytes` throws an
+`IOError` when the file is larger than the memory the request has left. It throws before it
+downloads the file.
 
-`walk` returns every file and folder below a folder, one folder after the other. The connection
+`walk` returns every file and folder below a folder, also the ones in sub-folders. It returns a
+folder first, and then everything in that folder. The entries of each folder are in name order. The
+connection
 also has `exists`, `remove`, `makeDirectory`, `removeDirectory`, `setPermissions` and
 `setModifiedAt`. They work as the methods of the same name in `Core\IO`.
 
@@ -150,7 +155,7 @@ write = ["partner"]
 ```
 
 The program needs `fs.read` for the folder. It also needs `fs.write` to change a file. The class in
-this snippet does not know which kind of block it uses:
+this snippet uses only the name of the block. The same code works with a server and with a folder:
 
 <Snippet src="guides/how-to-use/transferring-files/report-test.nvs" />
 
@@ -158,15 +163,17 @@ The examples on this page use the `partner` folder beside them. Their output com
 
 ## Connections
 
-The connection closes when the request or the script ends. `close` closes it earlier. Novis keeps
-the connections to a server open for the next request, because a new sign-in takes time. Before a
-connection is used again, nothing of the earlier request is left in it. `pool = false` in the block
-opens a new connection each time.
+The connection closes when the request or the script ends. `close` closes it earlier.
+
+A new sign-in takes time. So after a request, Novis keeps the connection open, and a later request
+can use it. Novis keeps it only when no download or upload is still open on it. Before a later
+request uses the connection, Novis checks that the connection still works. `pool = false` in the
+block opens a new connection for each `open`.
 
 ## Do and don't
 
 - Do keep the password or the key in a file, and name it with `password_file` or `key_file`.
-- Do compare the fingerprints of `nvs config host-key` with the ones your partner gives you.
+- Do compare the fingerprints of `nvs config host-key` with the ones your provider publishes.
 - Do grant `[capabilities.file_transfer] connect` only the blocks the program uses.
 - Do check a name from the server before you use it in a path.
 - Don't use plain FTP for anything that needs a password. Use SFTP or FTPS.

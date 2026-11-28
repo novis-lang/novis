@@ -4,9 +4,10 @@
 class Upload
 {
     // `0o002` is the bit that lets other users write the file.
-    // When the server sends no bits, this function returns `false`.
     public static function othersCanWrite(Core\FileTransfer\Entry $entry): bool
     {
+        // When the server sends no bits, `??` replaces `null` with 0, and this function returns `false`.
+        // A stricter program can return `true` when `permissions()` returns `null`.
         uint $bits = $entry->permissions() ?? 0;
         return ($bits & 0o002) != 0;
     }

@@ -12,4 +12,5 @@ entries of one folder are sorted by name. `$entry->relativePath()` is the path b
 started from, such as `2026/01/sales.csv`.
 
 `walk` reads one folder at a time, while the loop runs. A symbolic link is an entry, but `walk`
-does not follow it. A walk goes at most 64 folders deep.
+does not follow it. A walk reads folders up to 64 levels below the folder you started from. When
+it reaches a folder that is deeper, the next step of the loop throws an `IOError`.

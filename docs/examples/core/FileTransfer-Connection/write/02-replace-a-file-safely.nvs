@@ -9,7 +9,7 @@ use Core\Str;
 var $partner = FileTransfer::open('partner');
 $partner->write('stock/today.csv', "sku,count\nMUG-01,12\n" as bytes);
 
-// The second write replaces the file. It writes a file that ends in `.part` first.
+// The second write replaces the file. `write` first writes the bytes to a file that ends in `.part`.
 // When all bytes are written, that file gets the name `today.csv`.
 $partner->write('stock/today.csv', "sku,count\nMUG-01,11\n" as bytes);
 echo $partner->readBytes('stock/today.csv') as string;
@@ -22,7 +22,7 @@ foreach ($partner->list('stock') as Entry $entry) {
 echo Str::join(Arr::sort($names), ', '), "\n";
 
 // With `false` as the third argument, `write` writes to `today.csv` directly.
-// Use it only for a server that does not allow a file to be renamed.
+// Use `false` only for a server that does not allow a file to be renamed.
 echo 'wrote ', $partner->write('stock/today.csv', "sku,count\nMUG-01,10\n" as bytes, false), " bytes\n";
 
 $partner->remove('stock/today.csv');

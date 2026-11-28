@@ -5,7 +5,8 @@ use Core\Test;
 
 final class Reports
 {
-    // The method takes the name of a block. It works the same over a server and over a folder.
+    // The method takes the name of a `[file_transfer]` block in `nvs.toml`.
+    // It works the same with a server and with a folder.
     public static function send(string $block, string $csv): uint
     {
         return FileTransfer::open($block)->write('outbox/report.csv', $csv as bytes);

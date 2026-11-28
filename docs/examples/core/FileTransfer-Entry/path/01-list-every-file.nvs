@@ -3,7 +3,7 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// `walk` goes into every folder below the start folder.
+// `walk` gives every file and folder below the start folder. The `if` skips the folders.
 // This prints four paths. The last one is "reports/archive/2025-12.csv".
 foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
     if ($entry->isFile()) {

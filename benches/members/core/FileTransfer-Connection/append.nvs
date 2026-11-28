@@ -13,7 +13,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The line in each round depends on the round before, so no round can be left out.
+            // Each round picks one of three lines from the total so far.
+            // So each round needs the result of the round before, and every round runs.
             $total = $total + $partner->append('append/bench.log', $lines[(($total + $i) % 3) as int]);
             $i = $i + 1;
         }

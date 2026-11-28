@@ -1,11 +1,11 @@
 <?nvs
 // Attack: a server sends a file named `../../.bashrc`, and a program saves each file on its own disk under `path()`.
-// `path()` returns a tainted string, because the server chose it. So this program should not compile.
+// `path()` returns a tainted string: the server chose it, so it must be checked first. This program should not compile.
 // hostile: expect-refusal
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. The path starts with `../`, so it points at a file outside "downloads". A tainted path does not compile.
+// 1. The program writes each file under "downloads". The path starts with `../`, so it points at a file outside "downloads".
 foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
     if ($entry->isFile()) {
         string $downloads = Core\Path::thisDirectory('downloads');

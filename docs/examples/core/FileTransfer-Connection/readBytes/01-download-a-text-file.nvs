@@ -8,6 +8,7 @@ use Core\FileTransfer;
 var $partner = FileTransfer::open('partner');
 
 // `readBytes` returns the content as `tainted bytes`, because the server sent it.
+// A tainted value comes from outside the program, and it must be checked before some uses.
 tainted bytes $content = $partner->readBytes('inbox/welcome.txt');
 echo Bytes::length($content), " bytes\n";
 

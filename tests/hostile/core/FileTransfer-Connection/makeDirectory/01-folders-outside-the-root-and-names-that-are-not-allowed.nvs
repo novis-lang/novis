@@ -4,7 +4,7 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. Paths that leave the folder, are empty, or have a control character.
+// 1. Paths that leave the folder, are empty, or have a control character. Each must throw a `RuntimeError`.
 array<string> $paths = [
     '../escaped',
     '/escaped',
@@ -30,7 +30,7 @@ if (Core\IO::exists('escaped') || $partner->exists('a')) {
 }
 echo "step 1: done\n";
 
-// 2. A name of 100000 characters. The server must throw an error.
+// 2. A name of 100000 characters. The name is too long, so `makeDirectory` must throw an `IOError`.
 try {
     $partner->makeDirectory(Core\Str::repeat('n', 100000));
     throw new LogicError('a folder with a name of 100000 characters was created');
@@ -49,7 +49,8 @@ if ($partner->readBytes('readme.txt') as string != "Files for the partner.\n") {
 }
 echo "step 3: done\n";
 
-// 4. A path 40 folders deep, created twice. Then each folder is deleted, the deepest first.
+// 4. A path 40 folders deep. The first call creates every folder. The second call must not throw,
+//    because a folder that exists is not an error. Then each folder is deleted, the deepest first.
 array<string> $deep = [];
 string $deepest = 'deep';
 uint $i = 0;

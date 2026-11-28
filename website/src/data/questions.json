@@ -380,7 +380,7 @@
   },
   "/guides/how-to-use/transferring-files/": {
     "feature": "guides/how-to-use/transferring-files.mdx",
-    "hash": "2f3bbeced139953e",
+    "hash": "094ea2b188c46b39",
     "questions": [
       "How do I exchange files with a partner over SFTP?",
       "Set up an SFTP server with a private key and host key in nvs.toml",
@@ -1334,7 +1334,7 @@
   },
   "/reference/cli/nvs-config-check-and-nvs-config-dump/": {
     "feature": "tools:cli/nvs-config-check-and-nvs-config-dump",
-    "hash": "f5b788a1ec31b9ce",
+    "hash": "a1cc0102450131dd",
     "questions": [
       "Validate my nvs.toml configuration before deploying",
       "Run a configuration check in my CI pipeline",
@@ -1578,7 +1578,7 @@
   },
   "/reference/cli/one-binary/": {
     "feature": "tools:cli/one-binary",
-    "hash": "6306a1080bc4dd46",
+    "hash": "6892fbc9724c2026",
     "questions": [
       "What commands does the Novis command-line tool have?",
       "Which command makes a running server use my changed code?",
@@ -1674,7 +1674,7 @@
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "2bc2ff76ead10c21",
+    "hash": "5b15b88a8a86021d",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
@@ -1950,7 +1950,7 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "1f78681d916f2e8e",
+    "hash": "01fde5e782be4e71",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
@@ -5390,7 +5390,7 @@
   },
   "/reference/core/filetransfer/open/": {
     "feature": "Core\\FileTransfer::open",
-    "hash": "39e165195e1d7a21",
+    "hash": "f7fad394c396f1c1",
     "questions": [
       "How do I open an SFTP connection by its block name?",
       "Why does FileTransfer::open throw a RuntimeError?",
@@ -5422,7 +5422,7 @@
   },
   "/reference/core/filetransfer-connection/append/": {
     "feature": "Core\\FileTransfer\\Connection::append",
-    "hash": "f7e388cb0dffc7c4",
+    "hash": "eeadad253174a21e",
     "questions": [
       "Add data to the end of a file on a remote server",
       "Resume an upload that stopped halfway",
@@ -5432,7 +5432,7 @@
   },
   "/reference/core/filetransfer-connection/close/": {
     "feature": "Core\\FileTransfer\\Connection::close",
-    "hash": "94c6135a8fdde23e",
+    "hash": "821f631ea2943a31",
     "questions": [
       "Close an SFTP connection before the request ends",
       "Do I need to close a file transfer connection myself?",
@@ -5442,7 +5442,7 @@
   },
   "/reference/core/filetransfer-connection/exists/": {
     "feature": "Core\\FileTransfer\\Connection::exists",
-    "hash": "de85fcb5b30129cf",
+    "hash": "0864d0bde0bc26df",
     "questions": [
       "Check if a file exists on an SFTP server",
       "Does exists return true for a broken symbolic link?",
@@ -5452,7 +5452,7 @@
   },
   "/reference/core/filetransfer-connection/list/": {
     "feature": "Core\\FileTransfer\\Connection::list",
-    "hash": "dc933945eaa815f8",
+    "hash": "20faa4a2e3546f03",
     "questions": [
       "List the files in a folder on an SFTP server",
       "Why are the files from list not sorted?",
@@ -5463,7 +5463,7 @@
   },
   "/reference/core/filetransfer-connection/makedirectory/": {
     "feature": "Core\\FileTransfer\\Connection::makeDirectory",
-    "hash": "84bb494964345d94",
+    "hash": "792d355baeba4b67",
     "questions": [
       "Create a folder on an SFTP server",
       "Create nested folders on a remote server in one call",
@@ -5473,7 +5473,7 @@
   },
   "/reference/core/filetransfer-connection/metadata/": {
     "feature": "Core\\FileTransfer\\Connection::metadata",
-    "hash": "dfcfad6b31b02f69",
+    "hash": "74b23a2003398793",
     "questions": [
       "Get the size of a remote file before downloading it",
       "Read the modified time of a file on an FTP server",
@@ -5484,7 +5484,7 @@
   },
   "/reference/core/filetransfer-connection/move/": {
     "feature": "Core\\FileTransfer\\Connection::move",
-    "hash": "8c0fe1480747f488",
+    "hash": "01617860cb5fe4b1",
     "questions": [
       "Rename a file on an SFTP server",
       "Move a remote file into another folder",
@@ -5494,7 +5494,7 @@
   },
   "/reference/core/filetransfer-connection/readbytes/": {
     "feature": "Core\\FileTransfer\\Connection::readBytes",
-    "hash": "a5e52a1b2b4fe556",
+    "hash": "a077829ce041931f",
     "questions": [
       "Download a whole file from an SFTP server into memory",
       "Read a small remote file as text",
@@ -5505,7 +5505,7 @@
   },
   "/reference/core/filetransfer-connection/readstream/": {
     "feature": "Core\\FileTransfer\\Connection::readStream",
-    "hash": "4cb912a109d37bec",
+    "hash": "97fa03b170ec0a41",
     "questions": [
       "Download a large file from a server without loading it into memory",
       "Resume a download that stopped from a byte offset",
@@ -5516,7 +5516,7 @@
   },
   "/reference/core/filetransfer-connection/remove/": {
     "feature": "Core\\FileTransfer\\Connection::remove",
-    "hash": "b8ca5bea6e9d5679",
+    "hash": "7c940af38c9796cf",
     "questions": [
       "Delete a file on an FTP server",
       "How do I delete a remote file over SFTP?",
@@ -5526,7 +5526,7 @@
   },
   "/reference/core/filetransfer-connection/removedirectory/": {
     "feature": "Core\\FileTransfer\\Connection::removeDirectory",
-    "hash": "d24b28e70eaba261",
+    "hash": "c8dc3483abe888e8",
     "questions": [
       "Delete a folder on a remote file server",
       "How do I delete a folder that is not empty over SFTP?",
@@ -5536,7 +5536,7 @@
   },
   "/reference/core/filetransfer-connection/setmodifiedat/": {
     "feature": "Core\\FileTransfer\\Connection::setModifiedAt",
-    "hash": "b3f9829fef7a81ff",
+    "hash": "7c9540b92178f759",
     "questions": [
       "Set the modified time of an uploaded file",
       "Keep the original file date when uploading over SFTP",
@@ -5546,7 +5546,7 @@
   },
   "/reference/core/filetransfer-connection/setpermissions/": {
     "feature": "Core\\FileTransfer\\Connection::setPermissions",
-    "hash": "d46c4dee624a6498",
+    "hash": "5a0d2a7ea0940a3b",
     "questions": [
       "Change the permissions of a file on an SFTP server",
       "chmod a remote file over FTP",
@@ -5557,7 +5557,7 @@
   },
   "/reference/core/filetransfer-connection/walk/": {
     "feature": "Core\\FileTransfer\\Connection::walk",
-    "hash": "20c0843f68ebde39",
+    "hash": "5b6b32d072383bbf",
     "questions": [
       "Go through every file in all subfolders on a remote server",
       "Recursively list a directory over SFTP",
@@ -5568,7 +5568,7 @@
   },
   "/reference/core/filetransfer-connection/write/": {
     "feature": "Core\\FileTransfer\\Connection::write",
-    "hash": "a03831cd16acc85d",
+    "hash": "d6b672c9ee8526d1",
     "questions": [
       "Upload a file to an SFTP server",
       "How do I make sure a partner never reads half an uploaded file?",
@@ -5589,7 +5589,7 @@
   },
   "/reference/core/filetransfer-entry/isdirectory/": {
     "feature": "Core\\FileTransfer\\Entry::isDirectory",
-    "hash": "230416d85e554d54",
+    "hash": "2d356e41ff21edcf",
     "questions": [
       "Check if a remote entry is a folder",
       "Find all folders on an SFTP server",
@@ -5599,7 +5599,7 @@
   },
   "/reference/core/filetransfer-entry/isfile/": {
     "feature": "Core\\FileTransfer\\Entry::isFile",
-    "hash": "d02483f352f126da",
+    "hash": "4e162d8ed9cce972",
     "questions": [
       "Skip folders when downloading files from a server",
       "Check if a remote entry is a regular file",
@@ -5609,7 +5609,7 @@
   },
   "/reference/core/filetransfer-entry/islink/": {
     "feature": "Core\\FileTransfer\\Entry::isLink",
-    "hash": "5d013529d9d6334b",
+    "hash": "ba2d19f37921ce45",
     "questions": [
       "Check if a remote file is a symbolic link",
       "Skip symbolic links when copying files from a server",
@@ -5619,7 +5619,7 @@
   },
   "/reference/core/filetransfer-entry/modifiedat/": {
     "feature": "Core\\FileTransfer\\Entry::modifiedAt",
-    "hash": "df0226cc96440b65",
+    "hash": "838f79b26281d79c",
     "questions": [
       "Find the files on a server that changed since the last run",
       "Get the last modified time of a remote file",
@@ -5629,7 +5629,7 @@
   },
   "/reference/core/filetransfer-entry/name/": {
     "feature": "Core\\FileTransfer\\Entry::name",
-    "hash": "06e1637e66e7668a",
+    "hash": "eee4f3c798d6dfa2",
     "questions": [
       "Get the file name without its folders from a remote listing",
       "Check the extension of a file on an FTP server",
@@ -5639,7 +5639,7 @@
   },
   "/reference/core/filetransfer-entry/path/": {
     "feature": "Core\\FileTransfer\\Entry::path",
-    "hash": "f8bb062fb59cbdc4",
+    "hash": "b6decbcf9ad2b00a",
     "questions": [
       "Get the full path of a file found by walk",
       "Save a remote file on my disk under its server path",
@@ -5649,7 +5649,7 @@
   },
   "/reference/core/filetransfer-entry/permissions/": {
     "feature": "Core\\FileTransfer\\Entry::permissions",
-    "hash": "9e8704b5e65f5857",
+    "hash": "ee8ea1694c056091",
     "questions": [
       "Read the Unix permissions of a file on an SFTP server",
       "Check that other users cannot write a remote file",
@@ -5659,7 +5659,7 @@
   },
   "/reference/core/filetransfer-entry/relativepath/": {
     "feature": "Core\\FileTransfer\\Entry::relativePath",
-    "hash": "476c9ae7cce8a115",
+    "hash": "04ee9e828202812f",
     "questions": [
       "Get the path of a file below the folder I walked",
       "Recreate a remote folder tree on my disk",
@@ -5669,7 +5669,7 @@
   },
   "/reference/core/filetransfer-entry/size/": {
     "feature": "Core\\FileTransfer\\Entry::size",
-    "hash": "2583ddd1b5bdb569",
+    "hash": "ac1a341c36c43c70",
     "questions": [
       "Get the size in bytes of a file in a remote listing",
       "Why is the size of a remote entry null?",

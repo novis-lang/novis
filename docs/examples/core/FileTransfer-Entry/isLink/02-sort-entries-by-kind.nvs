@@ -3,7 +3,7 @@
 
 class Kind
 {
-    // A link is neither a file nor a folder, so it gets its own word.
+    // `of` returns "link", "folder" or "file". A link is neither a file nor a folder.
     public static function of(Core\FileTransfer\Entry $entry): string
     {
         if ($entry->isLink()) {
@@ -15,7 +15,7 @@ class Kind
 
 var $partner = Core\FileTransfer::open('partner');
 
-// This prints "orders.csv: file" and "reports: folder".
+// This folder has no links. This prints "orders.csv: file" and "reports: folder".
 foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
     echo $entry->name(), ': ', Kind::of($entry), "\n";
 }

@@ -10,8 +10,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // Each step of the loop uses the result of the step before. So every step must run.
-            // The total grows by 4 or by 1. Either way, `$total % 3` goes up by one, so the loop uses the three entries in turn.
+            // `$total % 3` picks the entry for this round. `$total` grows by 4 or by 1.
+            // So `$total % 3` goes up by one in each round, and each entry is used in turn.
             if ($entries[($total % 3) as int]->modifiedAt() == null) {
                 $total = $total + 4;
             } else {

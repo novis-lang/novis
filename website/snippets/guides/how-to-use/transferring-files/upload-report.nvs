@@ -2,11 +2,11 @@
 // This program uploads a daily report to the `outbox` folder of a partner's server.
 use Core\FileTransfer;
 
-// `open` connects to the server of the block `[file_transfer.partner]` and signs in.
+// `open` connects to the server of the block `partner` in `nvs.toml`, and signs in.
 var $partner = FileTransfer::open('partner');
 
 // `write` first writes a temporary `.part` file, and then renames it to `sales.csv`.
-// So the partner never reads half a file. This prints "wrote 21 bytes".
+// The partner sees the whole file or no file. This prints "wrote 21 bytes".
 bytes $report = "day,total\n1,120\n2,95\n" as bytes;
 echo 'wrote ', $partner->write('outbox/sales.csv', $report), " bytes\n";
 

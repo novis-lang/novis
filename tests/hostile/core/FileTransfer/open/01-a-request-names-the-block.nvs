@@ -1,6 +1,7 @@
 <?nvs
 // Attack: a request tries to choose which server the program connects to.
-// A tainted variable cannot be the block name. So each step below does not compile.
+// A tainted value came from outside the program, and must be checked before some uses.
+// The name passed to `open` must not be tainted, so none of the steps below compiles.
 // hostile: expect-refusal
 
 use Core\FileTransfer;

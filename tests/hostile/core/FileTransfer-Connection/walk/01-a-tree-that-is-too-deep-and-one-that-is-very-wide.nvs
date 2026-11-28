@@ -1,11 +1,12 @@
 <?nvs
-// Attack: a server has a tree of folders 80 deep, so a walk of it would never end.
-// The walk should stop with an `IOError` below 64 folders. A very wide tree should still be walked whole.
+// Attack: a server has folders nested 80 levels deep, and the limit of a walk is 64 levels.
+// The walk should throw an `IOError` at the limit. A very wide tree should still be walked whole.
 // hostile: timeout-ms 60000
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. A tree of folders 80 deep. The loop should throw an `IOError` before the 66th folder.
+// 1. The program makes folders 80 levels deep and walks them. A walk reads the folders down to
+// 64 levels below its start. So the loop should give at most 65 folders, and then throw an `IOError`.
 string $deepest = 'deep';
 array<string> $levels = ['deep'];
 uint $depth = 1;
@@ -29,8 +30,8 @@ if (!$stopped || $folders > 65) {
 }
 echo "step 1: done\n";
 
-// 2. A walk that starts 70 folders down. The limit counts from the start folder,
-// so the walk should give all 10 folders below it. An error is caught, so the steps after it still run.
+// 2. A walk starts 70 levels down. The limit counts from the start folder,
+// so the walk should give all 10 folders below it. An error is caught, so the next steps still run.
 string $start = 'deep';
 $depth = 1;
 while ($depth < 70) {
@@ -53,7 +54,7 @@ foreach (Core\Arr::reverse($levels) as string $level) {
 }
 echo "step 2: done\n";
 
-// 3. Forty folders with fifty files each. The walk must give 2040 entries.
+// 3. The program makes 40 folders with 50 files each. The walk must give 2040 entries.
 $partner->makeDirectory('wide');
 uint $folder = 0;
 while ($folder < 40) {
@@ -75,7 +76,7 @@ if ($entries != 2040) {
 }
 echo "step 3: done\n";
 
-// 4. A folder is deleted before the walk reaches it. The loop should throw an `IOError` there.
+// 4. The program deletes a folder before the walk reaches it. The loop should throw an `IOError` there.
 bool $vanished = false;
 uint $seen = 0;
 try {
@@ -111,7 +112,7 @@ while ($folder < 39) {
 $partner->removeDirectory('wide');
 echo "step 4: done\n";
 
-// 5. Start folders outside the block's folder, or with a line break. Each should throw a `RuntimeError`.
+// 5. The program walks start folders outside the block's folder, or with a line break. Each should throw a `RuntimeError`.
 array<string> $outside = ['..', '/', 'deep/../..', "wide\r\nRMD .", "\0"];
 foreach ($outside as string $badStart) {
     try {

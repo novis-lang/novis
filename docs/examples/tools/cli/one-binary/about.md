@@ -11,5 +11,5 @@ the binary, and `nvs --version` prints the version. `nvs --help` lists every com
 Every command takes `--config <PATH>`, `--data <PATH>` and `--help`. `--data` sets the data
 folder, where Novis keeps its own files.
 
-**Good to know:** the short options `-i`, `-a`, `-r` and `-f` do not exist. Each task has its own
+**Good to know:** the short options `-i`, `-a`, `-r`, `-f` and `-v` (lower case) do not exist. Each task has its own
 command, such as `nvs run` or `nvs info`.

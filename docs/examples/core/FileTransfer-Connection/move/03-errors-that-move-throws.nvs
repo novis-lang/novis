@@ -3,8 +3,8 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// Every path is inside the folder of the block. A `..` part throws a `RuntimeError`.
-// Nothing is sent to the server.
+// Every path must stay inside the folder of the block. `../readme.txt` has a `..` part,
+// so `move` throws a `RuntimeError` and this prints its message. Nothing is sent to the server.
 try {
     $partner->move('readme.txt', '../readme.txt');
 } catch (RuntimeError $outside) {

@@ -6,10 +6,10 @@ use Core\FileTransfer;
 use Core\FileTransfer\Entry;
 use Core\Str;
 
-// `open` takes the name of the block `[file_transfer.partner]` in `nvs.toml`.
+// `open` takes the name of a block in `nvs.toml`. The block `[file_transfer.partner]` has the name `partner`.
 var $partner = FileTransfer::open('partner');
 
-// The server sends the names, so each name is a `tainted string`.
+// The server sends the names, so each name is a `tainted string`: it must be checked before some uses.
 array<tainted string> $lines = [];
 foreach ($partner->list('inbox') as Entry $entry) {
     if ($entry->isDirectory()) {

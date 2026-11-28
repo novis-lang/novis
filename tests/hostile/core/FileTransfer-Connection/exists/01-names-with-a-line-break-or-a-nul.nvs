@@ -7,7 +7,7 @@
 var $partner = Core\FileTransfer::open('partner');
 
 // 1. Names with CR and LF, followed by a second FTP command.
-// Each error is caught, so the steps after it still run.
+// The loop catches and counts each `RuntimeError`. All 5 names must throw one.
 array<string> $commands = [
     "readme.txt\r\nDELE readme.txt",
     "readme.txt\nRMD .",
@@ -39,7 +39,8 @@ foreach ($nul as string $name) {
 }
 echo "step 2: done\n";
 
-// 3. A name of one million letters. It should return `false` or throw, and not stop the program.
+// 3. A name of one million letters. The result may be `false`, a `RuntimeError` or an `IOError`.
+// The program must go on to step 4.
 try {
     bool $found = $partner->exists(Core\Str::repeat('a', 1000000));
     echo 'step 3: ', $found ? 'found' : 'not found', "\n";

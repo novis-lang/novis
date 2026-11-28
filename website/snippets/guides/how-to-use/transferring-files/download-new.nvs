@@ -12,8 +12,8 @@ var $partner = FileTransfer::open('partner');
 // The program saves the orders in the folder `downloads` beside this file.
 string $downloads = Path::thisDirectory('downloads');
 
-// The server chose each name, so `name()` is tainted.
-// The program accepts only a name such as `order-1.csv`. Then it can trust the name.
+// `name()` is tainted: the server chose it, so the program checks it before it uses it in a path.
+// A name such as `order-1.csv` passes, and `assertTrusted` returns it as a trusted string.
 array<string> $orders = [];
 foreach ($partner->list('inbox') as Entry $entry) {
     if ($entry->isFile() && Path::matches('order-*.csv', $entry->name())) {

@@ -14,7 +14,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The loop opens a different block each time it runs: `partner`, then `archive`.
+            // Each round opens a different block from the round before: `partner`, then `archive`, then `partner`.
             Connection $connection = FileTransfer::open($blocks[($total % 2) as int]);
             $total = $total + 1;
             $i = $i + 1;

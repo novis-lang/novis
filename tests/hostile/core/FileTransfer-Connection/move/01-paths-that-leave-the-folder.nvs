@@ -1,6 +1,7 @@
 <?nvs
-// Attack: a request chooses the old or the new path of `move`, and tries to move a file out of the folder or into it.
-// Every such path must throw an error before anything moves.
+// Attack: a request chooses the old or the new path of `move`.
+// It tries to move a file out of the folder, a file from outside into it, and a folder into itself.
+// Each of these moves must throw an error, and no file or folder moves.
 
 var $partner = Core\FileTransfer::open('partner');
 array<string> $escapes = [
@@ -26,7 +27,7 @@ foreach ($escapes as string $to) {
 }
 echo "step 1: done\n";
 
-// 2. Moves each path above into the folder, as `taken.txt`.
+// 2. Moves each path above to `taken.txt`, which is inside the folder.
 foreach ($escapes as string $from) {
     try {
         $partner->move($from, 'taken.txt');
@@ -46,7 +47,8 @@ $partner->removeDirectory('loop/inner');
 $partner->removeDirectory('loop');
 echo "step 3: done\n";
 
-// Nothing moved: both files are where they were, and no new file exists.
+// Nothing moved: `readme.txt` and `outside.txt` are where they were.
+// `taken.txt` and `stolen.txt` do not exist.
 if (!$partner->exists('readme.txt') || $partner->exists('taken.txt')) {
     throw new LogicError('a refused move changed the folder');
 }

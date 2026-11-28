@@ -6,7 +6,7 @@ var $partner = Core\FileTransfer::open('partner');
 $partner->write('report.csv', "month,total\n2026-03,1410\n" as bytes);
 $partner->setPermissions('report.csv', 0o640);
 
-// `permissions()` returns `null` when the server does not send the bits. `?? 0` uses 0 instead.
+// `permissions()` returns `null` when the server does not send the bits. `??` replaces `null` with 0.
 uint $bits = $partner->metadata('report.csv')->permissions() ?? 0;
 
 // Each digit adds 4 for read, 2 for write and 1 to run the file.

@@ -5,10 +5,11 @@ use Core\FileTransfer;
 
 var $partner = FileTransfer::open('partner');
 
-// `readBytes` throws an `IOError`. The program catches it and goes on.
+// `readBytes` throws an `IOError`. The program catches the error and prints its message.
+// Then the program continues with the next line.
 try {
     $partner->readBytes('inbox/returns.csv');
 } catch (IOError $missing) {
     echo $missing->message, "\n";
 }
-echo "The import goes on with the next file.\n";
+echo "The import continues with the next file.\n";

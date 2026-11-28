@@ -5,7 +5,7 @@
 
 class Tree
 {
-    // Deletes everything the attack created, so the next run starts with the same folder.
+    // This function deletes everything the attack created, so the next run starts with the same folder.
     public static function clean(Core\FileTransfer\Connection $partner): void
     {
         uint $i = 0;
@@ -28,7 +28,7 @@ class Tree
         }
     }
 
-    // Deletes the file or the empty folder at `$path`, if there is one.
+    // This function deletes the file or the empty folder at `$path`, if there is one.
     public static function drop(Core\FileTransfer\Connection $partner, string $path): void
     {
         if (!$partner->exists($path)) {
@@ -67,8 +67,8 @@ try {
     }
     echo 'step 1: done', "\n";
 
-    // 2. During the walk, the program replaces a later file with a folder that has a file in it.
-    // The entry must still say "file", and the walk must not go into the new folder.
+    // 2. During the walk, the program replaces a later file with a folder that has a file in it. The walk
+    // read the folder before, so the entry must still say "file", and the walk must not list the new file.
     $partner->makeDirectory('attack/swap');
     $partner->write('attack/swap/first.txt', 'x' as bytes);
     $partner->write('attack/swap/later.txt', 'x' as bytes);
@@ -87,7 +87,8 @@ try {
     }
     echo 'step 2: done', "\n";
 
-    // 3. An entry from before the change still says "file". Reading it now throws an `IOError`, which is caught.
+    // 3. The program reads the entry of a file, and then replaces the file with a folder.
+    // The old entry still says "file". Reading the path now throws an `IOError`, which is caught.
     var $old = $partner->metadata('attack/swap/first.txt');
     $partner->remove('attack/swap/first.txt');
     $partner->makeDirectory('attack/swap/first.txt');

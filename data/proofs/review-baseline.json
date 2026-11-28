@@ -8381,7 +8381,6 @@
   "help:tools:cli/nvs-build-compile": "d9718d0b858a8e4a",
   "help:tools:cli/nvs-build-openapi": "2e9b2817c6503748",
   "help:tools:cli/nvs-check": "b8e15e5c5b9f5884",
-  "help:tools:cli/nvs-config-check-and-nvs-config-dump": "fdd37849e4cc75f0",
   "help:tools:cli/nvs-debug-to-test": "1c0061f10e65fd8a",
   "help:tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin": "3db97143b10632c7",
   "help:tools:cli/nvs-ext-new-and-nvs-ext-build": "e1c9dbd271bfeb85",

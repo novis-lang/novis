@@ -4,6 +4,7 @@
 use Core\Time\Instant;
 
 var $partner = Core\FileTransfer::open('partner');
+// The program writes three files. Then it sets the modified time of each file to the last day of its month.
 $partner->makeDirectory('reports-02');
 $partner->write('reports-02/january.csv', "1\n" as bytes);
 $partner->write('reports-02/february.csv', "2\n" as bytes);
@@ -12,9 +13,11 @@ $partner->setModifiedAt('reports-02/january.csv', Instant::fromIso('2026-01-31T1
 $partner->setModifiedAt('reports-02/february.csv', Instant::fromIso('2026-02-28T18:00:00Z'));
 $partner->setModifiedAt('reports-02/march.csv', Instant::fromIso('2026-03-31T18:00:00Z'));
 
-// `compareTo` returns a negative number when the time is earlier than the cutoff.
-// This prints "february.csv is older" and "january.csv is older".
+// `$cutoff` is the date to compare with: midnight at the start of 1 March 2026.
 var $cutoff = Instant::fromIso('2026-03-01T00:00:00Z');
+
+// `compareTo` compares two times. It returns a negative number when the first time is earlier.
+// This prints "february.csv is older" and "january.csv is older".
 foreach ($partner->list('reports-02') as Core\FileTransfer\Entry $entry) {
     var $modified = $entry->modifiedAt();
     if ($modified != null && $modified->compareTo($cutoff) < 0) {

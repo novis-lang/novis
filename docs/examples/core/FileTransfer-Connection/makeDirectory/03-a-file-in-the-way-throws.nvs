@@ -12,7 +12,7 @@ try {
     echo "notes-03 is a file\n";
 }
 
-// The file has not changed. This prints "a file".
+// `makeDirectory` did not change the file. `readBytes` returns its content, so this prints "a file".
 echo $partner->readBytes('notes-03') as string;
 
 $partner->remove('notes-03');

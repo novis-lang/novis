@@ -5,7 +5,8 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. Names with CR, LF or NUL. On FTP, a CR and LF would start a second command.
+// 1. Names with CR, LF or NUL. On FTP, a line break in a name would end the command.
+//    The rest of the name would then run as a second command.
 array<string> $controls = ["a\r\nDELE readme.txt", "line\nbreak.txt", "nul\0byte.txt", "\r"];
 foreach ($controls as string $name) {
     try {
@@ -53,7 +54,8 @@ if ($public->readBytes('notice.txt') as string != "This file must not change.\n"
 }
 echo "step 3: done\n";
 
-// 4. Empty content 5000 times, then 8000000 bytes, then one more byte. The size must be exact.
+// 4. Appends empty content 5000 times, then 8000000 bytes, then one more byte.
+//    The file must then be exactly 8000001 bytes.
 uint $i = 0;
 while ($i < 5000) {
     $partner->append('big.bin', '' as bytes);

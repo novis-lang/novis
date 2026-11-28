@@ -1,12 +1,13 @@
 <?nvs
 // Attack: a request sets the modified time of a file to a time long ago, such as the year 1.
-// Some systems cannot store such a time. `setModifiedAt` must then throw an `IOError`, and the program must go on.
+// Windows cannot store a time before the year 1601 on a file. There, `setModifiedAt` should throw an `IOError`.
+// The program catches the error and continues with the next step.
 
 use Core\Time\Instant;
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. One second before 1601, the year 1, and the earliest time an `Instant` can have.
+// 1. The program sets the time to one second before 1601, to the year 1, and to the earliest time an `Instant` can have.
 array<int> $seconds = [-11644473601, -62135596800, -377705023201];
 foreach ($seconds as int $at) {
     try {
@@ -16,7 +17,7 @@ foreach ($seconds as int $at) {
 }
 echo "step 1: done\n";
 
-// 2. The content of the file has not changed.
+// 2. The program checks that the content of the file has not changed.
 if ($partner->readBytes('old.txt') as string != "This file is old.\n") {
     throw new LogicError('setModifiedAt changed the content of the file');
 }

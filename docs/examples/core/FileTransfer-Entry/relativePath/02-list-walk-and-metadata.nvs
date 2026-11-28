@@ -4,11 +4,13 @@
 var $partner = Core\FileTransfer::open('partner');
 
 // `list` reads one folder, so each relative path is only a name.
+// This prints "list: 2025-12.csv".
 foreach ($partner->list('reports/archive') as Core\FileTransfer\Entry $entry) {
     echo 'list: ', $entry->relativePath(), "\n";
 }
 
-// `walk` from the root gives the folders above the file too.
+// This walk starts at the root, so the relative path includes the folders `reports/archive/`.
+// This prints "walk: reports/archive/2025-12.csv".
 foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
     if ($entry->name() == '2025-12.csv') {
         echo 'walk: ', $entry->relativePath(), "\n";
@@ -16,4 +18,5 @@ foreach ($partner->walk() as Core\FileTransfer\Entry $entry) {
 }
 
 // For `metadata`, the relative path is the same as `path()`.
+// This prints "metadata: reports/archive/2025-12.csv".
 echo 'metadata: ', $partner->metadata('reports/archive/2025-12.csv')->relativePath(), "\n";

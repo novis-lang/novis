@@ -10,6 +10,7 @@ var $partner = FileTransfer::open('partner');
 uint $saved = 14;
 
 // The second argument is the first byte to read. So this run reads only the rest of the file.
+// This prints the last three lines of the file, then "read 57 more bytes, 71 in total".
 uint $rest = 0;
 foreach ($partner->readStream('logs/access.log', $saved) as tainted bytes $chunk) {
     $rest = $rest + Bytes::length($chunk);

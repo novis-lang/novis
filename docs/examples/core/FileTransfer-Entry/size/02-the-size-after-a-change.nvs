@@ -7,6 +7,8 @@ var $before = $partner->metadata('upload.csv');
 
 // The file gets longer after the first `metadata` call. `$before` still has the old size.
 $partner->append('upload.csv', "1,30\n" as bytes);
+
+// A second `metadata` call reads the new size into `$after`.
 var $after = $partner->metadata('upload.csv');
 
 // This prints "before: 9" and "after: 14".

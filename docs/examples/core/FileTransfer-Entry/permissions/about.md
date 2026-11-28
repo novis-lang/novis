@@ -1,8 +1,8 @@
 Returns the Unix permission bits of a file or folder on the server, such as `0o644`.
 
-The bits say who can read, write and run the file. There are three digits in base 8: one for the
-owner, one for the group and one for all other users. Each digit adds 4 for read, 2 for write and 1
-to run. `0o640` means that the owner can read and write, the group can read, and others can do
+The bits say who can read, write and run the file. They are written as an octal number (base 8),
+such as `0o640`, with three digits. The first digit is for the owner, the second for the group, and
+the third for all other users. Each digit adds 4 for read, 2 for write and 1 to run. `0o640` means that the owner can read and write, the group can read, and others can do
 nothing.
 
 `$entry->permissions()` returns a `uint`, or `null` when the server does not send the bits. Some

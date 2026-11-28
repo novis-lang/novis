@@ -5,7 +5,7 @@
 
 var $partner = Core\FileTransfer::open('partner');
 
-// 1. Folders that climb out of the block's folder, or start at the top of the disk.
+// 1. Folders that leave the block's folder, and paths that start with `/`, a drive letter or `\`.
 // Each error is caught, so the steps after it still run.
 array<string> $outside = ['..', '../..', 'inbox/../..', '/', '/etc', 'C:', 'C:/Windows', '..\\..', '\\\\server\\share'];
 foreach ($outside as string $folder) {
@@ -19,7 +19,8 @@ foreach ($outside as string $folder) {
 }
 echo "step 1: done\n";
 
-// 2. Folder names with a line break or a NUL. On FTP a line break would start a second command.
+// 2. Folder names with a line break or a NUL. Each should throw a `RuntimeError`, and no file is deleted.
+//    On FTP, a line break in a name would end the command, and the rest would run as a second command.
 array<string> $broken = ["inbox\r\nDELE readme.txt", "inbox\nRMD .", "inbox\0", "\r\n"];
 foreach ($broken as string $folder) {
     try {

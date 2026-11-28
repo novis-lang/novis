@@ -1,5 +1,5 @@
 <?nvs
-// Shows how to go through every file and folder below one folder of a partner's server.
+// Shows how to list every file and folder below one folder of a partner's server.
 
 use Core\FileTransfer;
 use Core\FileTransfer\Entry;

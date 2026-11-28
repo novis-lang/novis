@@ -10,7 +10,7 @@ if ($partner->exists('mode.txt')) {
 }
 
 try {
-    // 1. Each mode is set on the file, then read back. An error is caught, so the next mode is tried.
+    // 1. The program sets each mode on the file, and then reads the bits back. An error is caught, so the next mode is tried.
     $partner->write('mode.txt', 'x' as bytes);
     array<uint> $modes = [0o7777, 0o170644, 0xFFFFFFFF, 0x100000644, 0xFFFFFFFFFFFFFFFF, 0o600];
     foreach ($modes as uint $mode) {
@@ -26,7 +26,8 @@ try {
     }
     echo 'step 1: done', "\n";
 
-    // 2. A mode without the owner's write bit. The program must still be able to give it back and delete the file.
+    // 2. The program sets `0o444`, so the owner cannot write the file, and then sets `0o644` again.
+    // Both calls must work, so the program can still delete the file at the end.
     $partner->setPermissions('mode.txt', 0o444);
     $partner->setPermissions('mode.txt', 0o644);
     echo 'step 2: done', "\n";
