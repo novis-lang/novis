@@ -115,10 +115,13 @@ impl Sealer {
         rng: &SystemRandom,
         out: &mut Vec<u8>,
     ) -> Result<(), Error> {
-        // The length field counts towards the block alignment, except under GCM.
+        // The length field counts towards the block alignment of a clear packet only. Under an
+        // AEAD it is additional data, outside the encrypted blocks, so OpenSSH aligns the rest
+        // alone: 8 bytes for ChaCha20-Poly1305 and 16 for AES-GCM.
         let (block, counted) = match self {
             Self::Gcm(..) => (16, 1 + payload.len()),
-            Self::Clear | Self::ChaCha(_) => (8, 4 + 1 + payload.len()),
+            Self::ChaCha(_) => (8, 1 + payload.len()),
+            Self::Clear => (8, 4 + 1 + payload.len()),
         };
         let mut padding = block - counted % block;
         if padding < 4 {
@@ -218,7 +221,7 @@ impl Opener {
                 Ok(Some((payload_of(body)?, 4 + length)))
             }
             Self::ChaCha(key) => {
-                let length = judged_length(key.decrypt_packet_length(seq, *head), 8, true)?;
+                let length = judged_length(key.decrypt_packet_length(seq, *head), 8, false)?;
                 let total = 4 + length + TAG_LEN;
                 if input.len() < total {
                     return Ok(None);

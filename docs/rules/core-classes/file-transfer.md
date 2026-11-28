@@ -138,6 +138,14 @@ when its reply belongs to a request sent after the previous counted wait began; 
 download each wait 9 times against the test server, under the bound of 16 MiB / (64 × 32 KiB) + 2.
 A short read drops the reads after it, and reading goes on from where it stopped.
 
+**Interop.** `crates/nvs-cli/tests/file_transfer_interop.rs` runs one program over every member
+against OpenSSH's `sshd` and against `vsftpd` over explicit FTPS, implicit FTPS and anonymous FTP,
+on Linux, where CI installs both. Each server runs unprivileged, one process per connection on a
+loopback port the test owns. An unprivileged server cannot check a local password, so `sshd` signs in
+with keys and `vsftpd` with `anonymous`; the password sign-ins are the in-process servers' cases.
+vsftpd refuses `SITE CHMOD` to an anonymous user and has no `MFMT`, so there `setPermissions` and
+`setModifiedAt` throw `IOError`.
+
 **The pool.** Signing in to SFTP or FTPS costs several round trips and a key exchange, so a block's
 connections are kept in `nvs_runtime::pool` under `file_transfer:<name>`, with `[mail.<name>]`'s
 defaults; `pool = false` opens one per `open`. **Request isolation comes first:** a connection returns

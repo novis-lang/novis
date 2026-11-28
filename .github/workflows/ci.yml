@@ -335,6 +335,17 @@ jobs:
           tar -xzf nextest.tar.gz
           echo "$RUNNER_TEMP/nextest" >> "$GITHUB_PATH"
 
+      # The servers `crates/nvs-cli/tests/file_transfer_interop.rs` runs `Core\FileTransfer`
+      # against: OpenSSH's `sshd` and `vsftpd`. The test starts each one itself, unprivileged, one
+      # process per connection. `NVS_INTEROP` makes its cases fail when a server is missing, and
+      # not skip.
+      - name: The file transfer servers (Linux)
+        if: runner.os == 'Linux' && matrix.part != 'conformance'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openssh-server vsftpd
+          echo "NVS_INTEROP=1" >> "$GITHUB_ENV"
+
       - if: matrix.part != 'conformance'
         run: cargo build --workspace --all-targets
 

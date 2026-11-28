@@ -43,6 +43,12 @@ after each `NEWKEYS`.
 **Rekeying** happens after 1 GiB in either direction or one hour, as OpenSSH does, and whenever the
 server asks. A message sent during a key exchange waits in a queue and goes out under the new keys.
 
+**Padding.** A clear packet is padded so its length field, padding length, payload and padding are a
+whole number of 8-byte blocks. Under an AEAD the length field is additional data outside the
+encrypted blocks, so it is left out of the count, as OpenSSH's `packet.c` leaves it out: the rest is
+a whole number of 8-byte blocks under ChaCha20-Poly1305 and of 16-byte blocks under AES-GCM. A packet
+read that breaks this ends the connection.
+
 **Bounds.** A packet longer than 256 KiB, OpenSSH's own maximum, is refused when its first four bytes
 are read, before a buffer is made for it. At most 64 KiB is read before the server's version line, as
 `Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2).
@@ -85,7 +91,11 @@ service speak, with the `posix-rename@openssh.com` and `fsync@openssh.com` exten
 
 **Tests.** A test-only server role behind the crate feature `test-server` runs key exchange from the
 server's side, the three sign-ins and an SFTP server over a temporary folder, so every SSH and SFTP
-test runs on every CI runner. Interop against a real OpenSSH `sshd` runs on Linux.
+test runs on every CI runner. The test server shares the client's packet code, so it cannot catch a
+mistake both sides make. Interop against a real OpenSSH `sshd` runs on Linux
+(`crates/nvs-cli/tests/file_transfer_interop.rs`): one case under ChaCha20-Poly1305 with a pinned
+Ed25519 host key and an Ed25519 key, one under AES-GCM with an RSA host key from a `known_hosts` file
+and an encrypted ECDSA key.
 
 What it spends: per connection, the bytes read and not yet a whole packet (at most one packet of
 256 KiB), the bytes not yet sent, the cipher and key-exchange state, the messages queued during a
