@@ -25,6 +25,7 @@ const ALLOWED: Record<string, string> = {
   "tools/nv/cmd/ci.ts": "`--push` runs `cargo build` as the step just before the checks that read `target/debug`",
   "tools/nv/cmd/close.ts": "its middle phase runs `cargo build` just before the goal proofs that read `target/debug`",
   "tools/nv/cmd/deep.ts": "each step that reads `target/debug` runs `cargo build` first, as the CI job it copies does",
+  "tools/nv/cmd/viewer.ts": "`--demo` runs `cargo build --example debug_demo` just before it copies that example out of `target/debug`",
   "tools/nv/lib/nvs-binary.ts": "`target/debug` is one of the builds it compares, and it reads only the newest, so a stale build loses to a fresher one",
 };
 
