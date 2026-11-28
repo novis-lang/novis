@@ -32,7 +32,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 8
     title: the help, the reference and the website say which files parse reads
-    status: open
+    status: done
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
@@ -430,14 +430,14 @@ changed `.nvs`, then runs each example once.
 
 ### 8. the help, the reference and the website say which files parse reads
 
-- [ ] `crates/nvs-stdlib/src/mail/receive.rs:299`: `PARSE_DOC` says which files `parse` reads.
+- [x] `crates/nvs-stdlib/src/mail/receive.rs:299`: `PARSE_DOC` says which files `parse` reads.
   `RAW_DOC` says `raw()` returns the bytes as given. `TEXT_DOC`, `HTML_DOC` and `ATTACHMENTS_DOC`
   say what an Outlook file, `winmail.dat` and a uuencoded block give.
-- [ ] `website/src/data/changes.json`: `changed` `Core\Mail\Message::parse` (reads `.msg` and `.oft`
+- [x] `website/src/data/changes.json`: `changed` `Core\Mail\Message::parse` (reads `.msg` and `.oft`
   files, `winmail.dat`, opaque signed mail and uuencoded files).
-- [ ] Every handwritten website page about receiving mail is reread and stamped (`bun nv site
+- [x] Every handwritten website page about receiving mail is reread and stamped (`bun nv site
   --stamp`). An `Explore` subagent lists them first.
-- [ ] `bun nv site --check stale` and `changes` are green.
+- [x] `bun nv site --check stale` and `changes` are green.
 
 ### 9. the goal is verified once, and every failure is fixed
 
@@ -453,38 +453,32 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 to 7 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested`, `tnef`,
-`smime-uuencode` and `uuencode-case` are green. Stage 7 added examples 04 to 06 under
-`docs/examples/core/Mail-Message/parse/` with `files/` from the test builders, the attack
-`tests/hostile/core/Mail-Message/parse/02-a-broken-outlook-file.nvs` (it runs in 0.15 s; the
-looping FAT gives an empty message, because the loop is in the directory chain itself), a `.msg`
-case in `parse.nvs` and a `winmail.dat` growing by files in `parse.scale.nvs`. `bun nv proofs
---run --id 'Core\Mail\Message::parse'` passed: 6 examples, 2 attacks. `proofs --owed` names only
-`perf` and `parse`'s `reviewed`, which stage 9 pays. `rule:core-classes/mail-outlook` is a designed
-rule owned by this goal. `receive::parse` (`receive.rs:555`) routes bytes that start with
-`outlook::SIGNATURE` to `outlook::parsed`. Every MIME root's bodies and attachments come from
-`receive::bodied(root, depth)` (`receive.rs:587`). It replaces a TNEF part by its files, and a
-pkcs7 part by the entity `smime::content` takes out, parsed again one level deeper while under
-`MAX_DEPTH`. After the `MAX_PARTS` cut, `uuencode::cut` takes blocks out of `text` into the room
-left. `received` (`receive.rs:804`) decodes an `x-uuencode` part with `uuencode::decoded`.
-`outlook::opaque_content` (`outlook.rs:664`) opens an `IPM.Note.SMIME` `.msg`. The seeds
-`fuzz/seeds/mail_parse/fa211b5c…` (opaque signed, BER with indefinite lengths and chunked
-eContent) and `3da9c421…` (uuencode) are in, and the seed test is green. Every failure of
-nightly run `46138941811` was already fixed on `main` (checked again this session: the miri
-shards `ccebb85ae1`, the Imap search `a8ba601cd5`, `code move` `33731b2482`, the live-edit boot
-bound `0b84ef6303`, the viewer's missing-run test `bc0ef4dc86`).
+Stages 1 to 8 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested`, `tnef`,
+`smime-uuencode` and `uuencode-case` are green. Stage 8 rewrote the help cards `PARSE_DOC`,
+`TEXT_DOC`, `HTML_DOC`, `ATTACHMENTS_DOC` and `RAW_DOC` (`receive.rs:311` to `:446`), rendered
+`core.json` and `llms-full.txt` again, added the section *Outlook files and other forms* to
+`website/src/content/docs/guides/how-to-use/receiving-mail.mdx`, a sentence or two to the
+`about.md` of `text`, `html`, `attachments` and `raw`, and the first entry of `changes.json`.
+The Explore listing found `receiving-mail.mdx` as the one handwritten page about received mail;
+`sending-mail.mdx` and the guide index only link to it. Every stale text of the mail features is
+stamped, and `site --check stale` and `changes` are green. Stage 7 added examples 04 to 06 under
+`docs/examples/core/Mail-Message/parse/` and the attack `02-a-broken-outlook-file.nvs`.
+`proofs --owed` names only `perf` and the `reviewed` stamps, which stage 9 pays.
+`rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse`
+(`receive.rs:555`) routes a compound file to `outlook::parsed`, and `receive::bodied`
+(`receive.rs:587`) opens TNEF, pkcs7 and uuencode under `MAX_DEPTH` and `MAX_PARTS`. Every
+failure of nightly run `46138941811` was already fixed on `main` (the miri shards `ccebb85ae1`,
+the Imap search `a8ba601cd5`, `code move` `33731b2482`, the boot bound `0b84ef6303`, the viewer
+test `bc0ef4dc86`).
 
 ### Next
 
-Stage 8 from its first item: `PARSE_DOC` (`receive.rs:299`), `RAW_DOC`, `TEXT_DOC`, `HTML_DOC`
-and `ATTACHMENTS_DOC`, then the `changes.json` entry. It needs a test with a `covers:
-Core\Mail\Message::parse` marker that changed; the `tnef/tests.rs` tests have one. Then an
-`Explore` subagent lists the handwritten website pages about receiving mail, each is reread and
-stamped, and `site --check stale` and `changes` go green. When the rule ships, set
-`rule:core-classes/mail-outlook`'s record `status` to `shipped` and drop its `goal`. Run
-`NVS_BIN=target/debug/nvs.exe bun nv names --check` if a stage adds a member. Stage 9 then
-does the newcomer review, records the stale perf figures last (its second item) and closes. No
-existing test is expected to go red.
+Stage 9 from its first item: `bun nv site --review` lists the texts this goal changed (the five
+help cards, the four `about.md` files, `parse`'s `about.md` and examples, and
+`receiving-mail.mdx`), then the newcomer review in batches to `reader` subagents, fixes, and
+`--review --stamp`. Before closing, set `rule:core-classes/mail-outlook`'s record `status` to
+`shipped` and drop its `goal`. Then the perf figures last (its second item), and the check the
+pack names for this stage. No existing test is expected to go red.
 
 ### Backlog
 
