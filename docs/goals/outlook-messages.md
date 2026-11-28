@@ -25,7 +25,7 @@ stages:
     status: done
   - id: 6
     title: "an opaque S/MIME signed message is opened, and uuencoded blocks are attachments"
-    status: open
+    status: done
   - id: 7
     title: the feature proofs of parse cover every new form
     status: open
@@ -386,16 +386,16 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session. It can run as a side goal once stage 2 is done.
 
-- [ ] `crates/nvs-stdlib/src/mail/receive/smime.rs:1`: the bounded BER reader and the unwrap. It is
+- [x] `crates/nvs-stdlib/src/mail/receive/smime.rs:1`: the bounded BER reader and the unwrap. It is
   reached from `parse` for a pkcs7 part, and from stage 4's `IPM.Note.SMIME`.
-- [ ] `crates/nvs-stdlib/src/mail/receive/uuencode.rs:1`: inline blocks in the text body, and the
+- [x] `crates/nvs-stdlib/src/mail/receive/uuencode.rs:1`: inline blocks in the text body, and the
   `x-uuencode` transfer encoding. The text left after a block is cut out, and blocks count toward
   `MAX_PARTS`.
-- [ ] `crates/nvs-stdlib/src/mail/receive.rs:602`: `text` and `attachments` go through both.
-- [ ] `tests/conformance/core/mail-message-a-uuencoded-file-is-an-attachment.nvst:1`: a message with
+- [x] `crates/nvs-stdlib/src/mail/receive.rs:602`: `text` and `attachments` go through both.
+- [x] `tests/conformance/core/mail-message-a-uuencoded-file-is-an-attachment.nvst:1`: a message with
   one good block and one block with a bad line. The check `uuencode-case` runs it.
-- [ ] `fuzz/seeds/mail_parse/`: an opaque signed `.eml` and a uuencoded one.
-- [ ] The tests the check `smime-uuencode` names, in each module's tests.
+- [x] `fuzz/seeds/mail_parse/`: an opaque signed `.eml` and a uuencoded one.
+- [x] The tests the check `smime-uuencode` names, in each module's tests.
 
 ### 7. the feature proofs of parse cover every new form
 
@@ -445,36 +445,33 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 to 5 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested` and `tnef` are
-green. `rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse`
-routes bytes that start with `outlook::SIGNATURE` to `outlook::parsed`; every MIME root's bodies
-and attachments come from `receive::bodied` (`receive.rs:582`), which `parse` and
-`outlook::signed_content` both call. Stage 5: `receive/tnef.rs` has `is_tnef`, `read` (the
-attribute loop, `tnef.rs:88`) and `props` (TNEF's MAPI framing, named properties and
-multi-values passed over, `tnef.rs:201`). `bodied` replaces a TNEF part by `Tnef::files` and
-fills `text` and `html` only where they are `None`; a part `read` gives `None` for stays as it
-was, and the list is cut at `MAX_PARTS`. A file is built by `outlook::by_value` (now
-`pub(crate)`), with `attAttachData` and the title put into its `Props` when they are missing.
-`outlook::bodies(props, encoding)` gives the HTML and text of a `.msg` and of TNEF. Without
-`PidTagBody`, the TNEF text is `attBody`; the rule and the standing decisions say so. The
-`.eml` with a `winmail.dat` seed is `fuzz/seeds/mail_parse/18a339e1…`, and the seed test is
-green. Every failure of nightly run `46138941811` was already fixed on `main` (the miri shards
-went 12 → 14, the Imap search, `code move`, the live-edit boot bound, the viewer's missing-run
-test).
+Stages 1 to 6 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested`, `tnef`,
+`smime-uuencode` and `uuencode-case` are green. `rule:core-classes/mail-outlook` is a designed
+rule owned by this goal. `receive::parse` (`receive.rs:555`) routes bytes that start with
+`outlook::SIGNATURE` to `outlook::parsed`. Every MIME root's bodies and attachments come from
+`receive::bodied(root, depth)` (`receive.rs:587`). It replaces a TNEF part by its files, and a
+pkcs7 part by the entity `smime::content` takes out, parsed again one level deeper while under
+`MAX_DEPTH`. After the `MAX_PARTS` cut, `uuencode::cut` takes blocks out of `text` into the room
+left. `received` (`receive.rs:804`) decodes an `x-uuencode` part with `uuencode::decoded`.
+`outlook::opaque_content` (`outlook.rs:664`) opens an `IPM.Note.SMIME` `.msg`. The seeds
+`fuzz/seeds/mail_parse/fa211b5c…` (opaque signed, BER with indefinite lengths and chunked
+eContent) and `3da9c421…` (uuencode) are in, and the seed test is green. Every failure of
+nightly run `46138941811` was already fixed on `main` before stage 5 (the miri shards, the Imap
+search, `code move`, the live-edit boot bound, the viewer's missing-run test).
 
 ### Next
 
-Stage 6 from its first item: `receive/smime.rs` (the bounded BER reader and the unwrap) and
-`receive/uuencode.rs`, each with one `#[cfg(test)] mod tests` in its own `<module>/tests.rs`, as
-`tnef` has. Both join `receive::bodied` (`receive.rs:582`): a pkcs7 part is checked in the same
-loop as `tnef::is_tnef`, and its unwrapped entity goes through `mime_parser()` and `bodied`
-again, with the depth counted; uuencode cuts blocks out of `text` and appends attachments before
-the `MAX_PARTS` cut. `outlook::signed_content` is where `IPM.Note.SMIME` meets the unwrap. The
-`tnef/tests.rs` builder shape (`eml`, base64 of the part) is the model for the S/MIME tests. A
-seed is written by a throwaway test into `.agent-tmp/`, then moved under its SHA-1. When the
-rule ships (stage 8), set its record's `status` to `shipped` and drop its `goal`. The checks
-`smime-uuencode` and `uuencode-case` stay red until stage 6 writes their tests. No existing test
-is expected to go red.
+Stage 7 from its first item, by its split: two writing subagents side by side, one for the three
+examples and `about.md` under `docs/examples/core/Mail-Message/parse/` (model:
+`02-read-an-eml-file.nvs`), one for the attack `tests/hostile/core/Mail-Message/parse/02-a-broken-outlook-file.nvs`
+and its `files/`. The `.msg` files come from stage 3's test builder in `outlook/tests.rs`,
+written by a throwaway test into `.agent-tmp/`, under neutral names. The session itself adds the
+`.msg` case to `benches/members/core/Mail-Message/parse.nvs` and `parse.scale.nvs`, builds, runs
+`bun nv proofs --comments` over every new `.nvs`, runs each example once, then
+`bun nv proofs --owed --goal outlook-messages` and pays every feature it names (the `smime` and
+`uuencode` modules may make `attachments` and `text` owe too). Subagents that run `proofs --bless`
+pass `--nvs target/debug/nvs.exe`. When the rule ships (stage 8), set its record's `status` to
+`shipped` and drop its `goal`. No existing test is expected to go red.
 
 ### Backlog
 
