@@ -1,0 +1,56 @@
+--TEST--
+A `Core\FileTransfer\Entry` from `list`, `walk` and `metadata` gives its path below the root, its path below the folder it was listed from, its name, its kind, its size, its modified time and its permissions — `rule:core-classes/file-transfer`
+--FILE--
+<?nvs
+// covers: Core\FileTransfer\Entry::path, Core\FileTransfer\Entry::relativePath, Core\FileTransfer\Entry::name, Core\FileTransfer\Entry::isFile, Core\FileTransfer\Entry::isDirectory, Core\FileTransfer\Entry::isLink, Core\FileTransfer\Entry::size, Core\FileTransfer\Entry::modifiedAt, Core\FileTransfer\Entry::permissions
+var $partner = Core\FileTransfer::open("partner");
+
+// `walk` gives every entry below `inbox`, depth-first, siblings in name order.
+foreach ($partner->walk("inbox") as Core\FileTransfer\Entry $entry) {
+    echo $entry->path(), " | ", $entry->relativePath(), " | ", $entry->name(),
+        " file ", $entry->isFile() ? "yes" : "no",
+        " folder ", $entry->isDirectory() ? "yes" : "no",
+        " link ", $entry->isLink() ? "yes" : "no", "\n";
+}
+
+// A folder's `relativePath` from `list` is its name.
+foreach ($partner->list("inbox") as Core\FileTransfer\Entry $entry) {
+    echo "list ", $entry->relativePath(), " ", $entry->path(), "\n";
+}
+
+// The size of a file is its length in bytes. An entry from `metadata` has its path below the root as its `relativePath`.
+var $order = $partner->metadata("inbox/2026/order.csv");
+echo "size ", $order->size(), " name ", $order->name(), " relative ", $order->relativePath(), "\n";
+
+// The modified time is the one the program set, to the second.
+$partner->setModifiedAt("inbox/2026/order.csv", Core\Time\Instant::fromIso("2026-03-01T12:00:00Z"));
+echo "modified ", $partner->metadata("inbox/2026/order.csv")->modifiedAt()?->toEpochSeconds(), "\n";
+
+// Windows has no Unix permission bits, so there `permissions` is `null`.
+$partner->setPermissions("inbox/2026/order.csv", 0o640);
+?uint $mode = $partner->metadata("inbox/2026/order.csv")->permissions();
+echo "permissions ", $mode == null || $mode == 0o640 ? "as set" : "changed", "\n";
+--FILE partner/inbox/2026/order.csv--
+id,total
+1,30
+--FILE partner/inbox/readme.txt--
+Orders from the partner.
+--FILE nvs.toml--
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]
+--EXPECT--
+inbox/2026 | 2026 | 2026 file no folder yes link no
+inbox/2026/order.csv | 2026/order.csv | order.csv file yes folder no link no
+inbox/readme.txt | readme.txt | readme.txt file yes folder no link no
+list 2026 inbox/2026
+list readme.txt inbox/readme.txt
+size 14 name order.csv relative inbox/2026/order.csv
+modified 1772366400
+permissions as set

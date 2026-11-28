@@ -1094,6 +1094,7 @@ fn the_memory_of_a_connection_and_a_transfer_is_bounded() {
 
 /// Each listing form, with odd names: spaces, a name starting with `-`, a byte that is not UTF-8,
 /// a link, a listing without the group column, and a line in no form.
+// covers: Core\FileTransfer\Entry::name, Core\FileTransfer\Entry::isFile, Core\FileTransfer\Entry::isDirectory, Core\FileTransfer\Entry::isLink, Core\FileTransfer\Entry::size, Core\FileTransfer\Entry::modifiedAt, Core\FileTransfer\Entry::permissions
 #[test]
 fn every_listing_form_is_parsed() {
     let now = list::timestamp("20240601000000").expect("a time");

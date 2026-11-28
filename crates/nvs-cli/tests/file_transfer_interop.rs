@@ -456,7 +456,7 @@ fn ftp_settings(port: u16, protocol: &str, extra: &str) -> String {
     )
 }
 
-// covers: Core\FileTransfer::open, Core\FileTransfer\Connection::list, Core\FileTransfer\Connection::walk, Core\FileTransfer\Connection::exists, Core\FileTransfer\Connection::metadata, Core\FileTransfer\Connection::readBytes, Core\FileTransfer\Connection::readStream, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::append, Core\FileTransfer\Connection::move, Core\FileTransfer\Connection::remove, Core\FileTransfer\Connection::makeDirectory, Core\FileTransfer\Connection::removeDirectory, Core\FileTransfer\Connection::setPermissions, Core\FileTransfer\Connection::setModifiedAt, Core\FileTransfer\Connection::close
+// covers: Core\FileTransfer::open, Core\FileTransfer\Connection::list, Core\FileTransfer\Connection::walk, Core\FileTransfer\Connection::exists, Core\FileTransfer\Connection::metadata, Core\FileTransfer\Connection::readBytes, Core\FileTransfer\Connection::readStream, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::append, Core\FileTransfer\Connection::move, Core\FileTransfer\Connection::remove, Core\FileTransfer\Connection::makeDirectory, Core\FileTransfer\Connection::removeDirectory, Core\FileTransfer\Connection::setPermissions, Core\FileTransfer\Connection::setModifiedAt, Core\FileTransfer\Connection::close, Core\FileTransfer\Entry::path, Core\FileTransfer\Entry::relativePath, Core\FileTransfer\Entry::name, Core\FileTransfer\Entry::isFile, Core\FileTransfer\Entry::isDirectory, Core\FileTransfer\Entry::size, Core\FileTransfer\Entry::modifiedAt, Core\FileTransfer\Entry::permissions
 /// Over OpenSSH, with a pinned Ed25519 host key, an Ed25519 key sign-in and ChaCha20-Poly1305,
 /// every member works.
 #[test]
