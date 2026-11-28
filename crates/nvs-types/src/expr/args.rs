@@ -150,6 +150,7 @@ fn check_arg_list(
                 secret: admits_secret_argument(sig.qual_at(index)),
                 core: !sig.param_quals.is_empty(),
                 everywhere: sig.reads_whole_arguments(),
+                launders: sig.qual_at(index) == Some(Qual::Launder),
             },
             // A `...` hands over a subject's entries rather than the subject,
             // so the qualifier is on the array and not on what fills the
@@ -790,6 +791,10 @@ struct Admitted {
     /// The call reads every argument whole ([`MethodSig::reads_whole_arguments`]),
     /// so `tainted` is admitted at every depth of it.
     everywhere: bool,
+    /// The parameter is [`Qual::Launder`], so an array literal written there
+    /// is checked against the tainted form of its type
+    /// ([`check_arg_admitting_quals`]).
+    launders: bool,
 }
 
 impl Admitted {
@@ -799,6 +804,7 @@ impl Admitted {
         secret: false,
         core: false,
         everywhere: false,
+        launders: false,
     };
 
     /// Whether the narrowed comparison is worth making at all: a qualifier
@@ -841,7 +847,19 @@ fn check_arg_admitting_quals(
     env: &mut Env<'_>,
 ) -> TypeId {
     let refused_before = env.refused_exprs;
-    let actual = infer(value, Some(expected), live, scope, ctx, env);
+    // An array literal takes the type it is checked against, and each element
+    // is checked against that type's element. At a laundering parameter, such
+    // as `Core\Html::attributes`' map, it is checked against the tainted form,
+    // so a tainted entry is admitted where it is written. A launderer's answer
+    // carries no qualifier of its argument, so the literal's wider type reaches
+    // nothing. Each element's own type stays recorded at its span.
+    let expectation =
+        if admitted.launders && matches!(value.unparenthesized().kind, ExprKind::ArrayLiteral(_)) {
+            super::quals::tainted_result(expected, env.interner)
+        } else {
+            expected
+        };
+    let actual = infer(value, Some(expectation), live, scope, ctx, env);
     if env.refused_exprs != refused_before {
         return actual;
     }
@@ -2036,6 +2054,7 @@ pub(crate) fn check_generic_args(
                 secret: admits_secret_argument(sig.qual_at(param)),
                 core: !sig.param_quals.is_empty(),
                 everywhere: sig.reads_whole_arguments(),
+                launders: sig.qual_at(param) == Some(Qual::Launder),
             },
             _ => Admitted::NONE,
         };

@@ -1496,10 +1496,11 @@ impl CoreTy {
     ///
     /// A [`Self::Union`] answers the mark its arms declare — that variant's own
     /// docs hold the rule and what a disagreement answers. A [`Self::Array`]
-    /// answers [`Qual::Contagious`] when its element is written contagious and
-    /// `None` for every other element, `Neutral` and `Sink` included: a
-    /// contagious element is the one mark whose admission carries the bit back
-    /// out to the result, and every other `array<…>` parameter refuses a
+    /// answers [`Qual::Contagious`] or [`Qual::Launder`] when its element is
+    /// written with that mark, and `None` for every other element, `Neutral`
+    /// and `Sink` included. A contagious element carries the bit back out to
+    /// the result, and a laundered one is escaped into it, so those are the two
+    /// whose admission is sound. Every other `array<…>` parameter refuses a
     /// tainted entry until its own row says otherwise.
     #[must_use]
     pub const fn classification(&self) -> Option<Qual> {
@@ -1529,8 +1530,12 @@ impl CoreTy {
             // `Core\Str::join`'s parts: every entry's bytes are in the answer,
             // so a tainted entry is admitted exactly where the answer can
             // carry the bit, as a contagious `string` parameter is.
+            // `Core\Html::attributes`'s map: every entry is escaped on the way
+            // into the answer, so a tainted entry is admitted, as a launderer's
+            // `string` parameter admits one.
             Self::Array(elem) => match elem.classification() {
                 Some(Qual::Contagious) => Some(Qual::Contagious),
+                Some(Qual::Launder) => Some(Qual::Launder),
                 _ => None,
             },
             // `Core\IO::writeStream`'s chunks: a walk whose element is written
