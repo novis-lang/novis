@@ -36,6 +36,9 @@ css-inline.workspace = true
 # `Core\Mail\Message::parse` reads a received message with it. The workspace row
 # says why this parser and which features are off.
 mail-parser.workspace = true
+# `Core\Mail\Message::parse` opens an Outlook `.msg` file's compound file with
+# it. The workspace row says why this crate.
+cfb.workspace = true
 # `Core\Imap` encodes its commands and decodes the server's responses with it.
 # The workspace row says what it adds.
 imap-codec.workspace = true

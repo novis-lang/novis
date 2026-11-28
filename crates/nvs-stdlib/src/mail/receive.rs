@@ -970,6 +970,7 @@ pub(crate) fn fetched_message(raw: &[u8], uid: u32) -> Value {
 }
 
 pub(crate) mod classify;
+pub(crate) mod outlook;
 
 #[cfg(test)]
 mod tests;

@@ -1097,6 +1097,16 @@ css-inline = { version = "0.25", default-features = false }
 # is read as its bytes. It never fails on malformed input, and its own depth and
 # part limits are the two bounds `crate::mail::receive` sets.
 mail-parser = { version = "1", default-features = false }
+# `cfb`, MIT, pure Rust and maintained: reads and writes the compound file
+# container of an Outlook `.msg` or `.oft` file ([MS-CFB]), from an in-memory
+# cursor, so `crate::mail::receive::outlook` opens the bytes `parse` was given
+# and writes an embedded message out as a standalone `.msg`. It rejects a
+# sector chain that loops and a stream past the file with an error. It adds
+# `web-time`, MIT OR Apache-2.0, which is `std::time` off the web; `fnv` and
+# `uuid` were already in the lock file. It has no network or async code, and
+# its file functions are not called. A reader of our own, about 500 lines, is
+# declined while this one is kept up.
+cfb = "0.16"
 
 # --- Reading a mailbox (`Core\Imap`) ---
 # `imap-codec`, MIT OR Apache-2.0, pure Rust and fuzzed by its authors: encodes
