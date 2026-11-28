@@ -1459,6 +1459,79 @@ pub fn remove_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<(), Fault> {
     crate::beneath::remove_dir(&at).map_err(|err| io_failure(member, path, &err))
 }
 
+/// The attribute door: the permission bits, the modified time, or both, of the file at `path`
+/// set, once [`Cap::FsWrite`] has been shown to cover it. `Core\FileTransfer`'s directory block
+/// is its caller (`rule:core-classes/file-transfer`).
+///
+/// Changing a file's attributes is a write, for [`remove_file`]'s reason. The file is opened
+/// beneath its folder as [`open`] opens one, so a link at the name or above it fails the change,
+/// and the attributes are set on that handle. On Unix the handle is opened for reading, since
+/// `fchmod` and `futimens` need the owner and not write access. On Windows it is opened for
+/// writing, which is what setting the attributes needs. A folder is not a file, and fails.
+///
+/// `mode` is the Unix permission bits. On Windows only its owner-write bit is read: the file is
+/// read-only when that bit is clear.
+///
+/// # Errors
+///
+/// [`require`]'s catchable `RuntimeError` when the configuration does not grant `fs.write` for
+/// `path`, or [`io_failure`]'s `IOError` when the open or the change fails.
+pub fn set_attributes(
+    ctx: &Ctx,
+    path: &Path,
+    mode: Option<u32>,
+    modified: Option<std::time::SystemTime>,
+    member: &str,
+) -> Result<(), Fault> {
+    let at = resolve_file(ctx, path, &[Cap::FsWrite], member)?;
+    let how = crate::beneath::Open {
+        read: cfg!(unix),
+        write: !cfg!(unix),
+        ..crate::beneath::Open::default()
+    };
+    let changed = crate::beneath::open_with(&at, how).and_then(|file| {
+        if let Some(mode) = mode {
+            file.set_permissions(permissions_of(&file, mode)?)?;
+        }
+        if let Some(at) = modified {
+            file.set_modified(at)?;
+        }
+        Ok(())
+    });
+    changed.map_err(|err| io_failure(member, path, &err))
+}
+
+/// The permissions `mode` names, for [`set_attributes`].
+#[cfg(unix)]
+fn permissions_of(_file: &File, mode: u32) -> std::io::Result<std::fs::Permissions> {
+    use std::os::unix::fs::PermissionsExt;
+    Ok(std::fs::Permissions::from_mode(mode & 0o7777))
+}
+
+/// The permissions `mode` names, for [`set_attributes`]: read-only when the owner-write bit is
+/// clear.
+#[cfg(not(unix))]
+fn permissions_of(file: &File, mode: u32) -> std::io::Result<std::fs::Permissions> {
+    let mut permissions = file.metadata()?.permissions();
+    permissions.set_readonly(mode & 0o200 == 0);
+    Ok(permissions)
+}
+
+/// The Unix permission bits of `metadata`, `None` on a platform that has none.
+#[must_use]
+pub fn mode_of(metadata: &Metadata) -> Option<u32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        Some(metadata.permissions().mode() & 0o7777)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        None
+    }
+}
+
 /// The temporary-directory door: a new, empty, private directory under the root Novis owns, once
 /// [`Cap::FsWrite`] has been shown to cover **the path it is about to create**.
 ///
