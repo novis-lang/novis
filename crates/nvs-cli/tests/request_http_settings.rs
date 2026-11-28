@@ -523,6 +523,13 @@ fn stopped(outcome: &Outcome) -> bool {
     outcome.answer.status() == 500 && !outcome.answer.body.contains("work-done")
 }
 
+/// Whether admission shed the request before any program ran: `503`, `Retry-After: 1`, no body.
+fn shed(answer: &Answer) -> bool {
+    answer.status() == 503
+        && answer.head.to_ascii_lowercase().contains("retry-after: 1")
+        && answer.body.is_empty()
+}
+
 /// Whether the body has `text` in it.
 fn printed(outcome: &Outcome, text: &str) -> bool {
     outcome.answer.body.contains(text)
@@ -829,7 +836,16 @@ fn waited(mut ready: impl FnMut() -> bool) -> bool {
 fn run(server: &Server, index: usize, probe: &Probe, on: bool) -> Result<Outcome, String> {
     let tag = format!("tag-{index}-{}", u8::from(on));
     let from = server.said().len();
-    let answer = server.send(&format!("/?n={index}&set={}", u8::from(on)), probe.body);
+    let path = format!("/?n={index}&set={}", u8::from(on));
+    // A loaded host may shed a request before any program runs: a fixed `503` with
+    // `Retry-After: 1`. Nothing ran, so it says nothing about the probe, and it is sent again
+    // until the server admits it, as the header asks a client to.
+    let mut answer = server.send(&path, probe.body);
+    let until = Instant::now() + ANSWER;
+    while shed(&answer) && Instant::now() < until {
+        std::thread::park_timeout(POLL);
+        answer = server.send(&path, probe.body);
+    }
     let since = |server: &Server| server.said().get(from..).unwrap_or_default().to_owned();
     let settled = match probe.settle {
         Settle::Answered => true,
