@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-stdlib/src/byte_source.rs, crates/nvs-runtime/src/ctx/held.rs]
   - id: 8
     title: interop tests run against OpenSSH and vsftpd on Linux, and fuzz targets cover every parser
-    status: open
+    status: done
     context: [.github/workflows/ci.yml, fuzz/Cargo.toml, docs/agent/testing.md]
   - id: 9
     title: connections are pooled per block, and nvs prints a server's host key for the operator to pin
@@ -262,6 +262,24 @@ recorded in `rule:core-classes/file-transfer`):
   An encrypted key pays bcrypt again per connection; stage 9's pool makes that rare.
 - **`setModifiedAt` sets the access time too**, since `SETSTAT` sets both.
 - **Measured**: about 36 KiB per connection, at most about 196 KiB per download on loopback.
+
+**Stage 8's choices, as built** (`crates/nvs-cli/tests/file_transfer_interop.rs`, recorded in
+`rule:core-classes/file-transfer` § *Interop* and `rule:core-classes/ssh-client` § *Padding*):
+
+- **The interop test is in `nvs-cli` and runs a real program through `nvs run`**, not through
+  `Sftp::over` in `nvs-stdlib`, whose backends are private. It reaches `open`, the grant and the
+  block's boot checks too, and it needs no new public seam.
+- **Each server runs in inetd mode** (`sshd -i`, `vsftpd` with `listen=NO`): the test accepts on its
+  own loopback port and starts one server per connection on the socket. No port is guessed, and
+  nothing waits for a server to be ready.
+- **vsftpd signs in as `anonymous`, and `sshd` with keys only.** An unprivileged server cannot check
+  a local password (`run_as_launching_user`, and `sshd` without root). The FTPS cases force TLS on the
+  sign-in and on data, with `require_ssl_reuse`. The password sign-ins stay the in-process servers'.
+- **`NVS_INTEROP=1` in CI's Linux `tests` leg** makes a missing server fail the case. Elsewhere the
+  case prints why and passes. The file is `#![cfg(unix)]`, since a socket is the server's stdin.
+- **It found a real bug:** ChaCha20-Poly1305 packets counted the length field in their 8-byte
+  alignment, which OpenSSH does not, so every connection to OpenSSH failed at its first encrypted
+  packet. The test server shares the code, so stages 5 to 7 could not see it.
 
 **Stage 6's choices, as built** (`crates/nvs-ssh/src/`, recorded in `rule:core-classes/ssh-client`):
 
@@ -604,16 +622,21 @@ around only when the server is one stage 8 names.
 
 **Split:** the fuzz targets go to one writing subagent while the session writes the interop tests.
 
-- [ ] `crates/nvs-stdlib/tests/file_transfer_interop.rs:1`: starts `sshd` with a temporary config and
+- [x] `crates/nvs-cli/tests/file_transfer_interop.rs:1`: starts `sshd` with a temporary config and
   host key, unprivileged on a random port, and `vsftpd` with `ssl_enable`, `require_ssl_reuse` and a
   test user, and runs every member against each. Its environment is declared the way
   [testing.md](../agent/testing.md) § *A test holds on every CI runner* says, so it runs where both
   binaries are installed and says why it did not run elsewhere. The check `interop` runs it in WSL.
-- [ ] `.github/workflows/ci.yml`: the Linux job installs `openssh-server` and `vsftpd` and runs the
+  - [x] both servers in inetd mode, one process per connection, on the test's own loopback port
+  - [x] two `sshd` cases (ChaCha20 with a pin, AES-GCM with `known_hosts`) and three `vsftpd` cases
+  - [x] green in WSL, after fixing the ChaCha20 padding it found
+- [x] `.github/workflows/ci.yml`: the Linux job installs `openssh-server` and `vsftpd` and runs the
   interop test.
-- [ ] `fuzz/fuzz_targets/ssh_packet.rs:1`, `sftp_message.rs:1`, `ftp_reply.rs:1` and
+- [x] `fuzz/fuzz_targets/ssh_packet.rs:1`, `sftp_message.rs:1`, `ftp_reply.rs:1` and
   `ftp_listing.rs:1`, with seeds under `fuzz/seeds/`, registered in `fuzz/Cargo.toml` as
   `reply_head.rs` is.
+  - [x] the four checks in `crates/nvs-fuzz-checks/src/`, replayed by its tests
+  - [x] the three FTP parser bugs they found fixed, with regression seeds
 
 ### 9. connections are pooled per block, and nvs prints a server's host key for the operator to pin
 
@@ -677,37 +700,38 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 7 are done. Stage 4's FTP and FTPS backend is in
-`crates/nvs-stdlib/src/file_transfer/ftp.rs`, and its check `ftps` is green.
+Stages 1 to 8 are done. Stage 4's FTP and FTPS backend is `crates/nvs-stdlib/src/file_transfer/ftp.rs`,
+stage 7's SFTP backend is `file_transfer/sftp.rs` over `crates/nvs-ssh`, and *Standing decisions*
+records each stage's choices.
 
-Stage 7: `crates/nvs-ssh/src/sftp.rs` is the SFTP v3 codec (`Request`, `Reply`, `Framer`,
-`Session`), and `crates/nvs-ssh/src/server/sftp.rs` is `SftpServer`, the test server's SFTP side over
-a folder. `crates/nvs-stdlib/src/file_transfer/sftp.rs` is the backend (`Sftp`, `Wire`, `Link`,
-`SftpDownload`, `SftpUpload`), and `open` in `mod.rs` reaches it. The check `sftp`
-(`cargo test --lib file_transfer::sftp`) is green with 7 tests, and `nvs-ssh`'s 5 `sftp::tests`
-unit tests are green. *Standing decisions* § *Stage 7's choices* records what was decided.
+Stage 8: `crates/nvs-cli/tests/file_transfer_interop.rs` runs every member through `nvs run` against
+a real `sshd` (two cases) and `vsftpd` (three cases). The check `interop` is green in WSL, where
+`openssh-server` and `vsftpd` are now installed, with their system services disabled. CI's Linux
+`tests` leg installs both and sets `NVS_INTEROP=1`. The test found that ChaCha20-Poly1305 packets
+were misaligned for OpenSSH, fixed in `crates/nvs-ssh/src/cipher.rs`; `ssh_transport` (12) and
+`ssh_auth` (11) are green after it. The fuzz targets `ssh_packet`, `sftp_message`, `ftp_reply` and
+`ftp_listing` are in `fuzz/`, with checks in `crates/nvs-fuzz-checks/src/`, and found three FTP
+parser bugs, fixed. `cargo test --lib file_transfer` is green (17).
 
-The nightly sweep's failures (run 45992349212, at 8520fecd83) were fixed on main after that run.
+Nightly run 45992349212's failures are fixed on main; its Miri shard timeout by 14 shards (ccebb85ae1).
 
-**Tests that may go red at the next full gate**, none run here: `ssh_transport` (the test server's
-`HostKey` now wraps `PrivateKey`, and the client's first `KEXINIT` lists `ext-info-c`; both are
-read by its tests but neither was run after the change), `key.rs`'s two unit tests (`modulo`,
-`minus_one`, written and not run), the registry's roster tests
-(`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the
-`instance.rs` roster tests, and the `nvs-host` TLS tests, if a test lists `NvsTls`'s public
-methods. Also a test that expects an `sftp` block's `open` to throw "reaches FTP, FTPS and
-`directory` blocks only" (none was found, but none was searched outside `crates/`). `bun nv proofs
---owed --goal file-transfer` will name every new member and the changed `tls.rs`, and stage 10 pays
-them.
+**Tests that may go red at the next full gate**, none run here: `key.rs`'s two unit tests
+(`modulo`, `minus_one`), the registry's roster tests (`HANDLES` at
+`crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the `instance.rs`
+roster tests, and the `nvs-host` TLS tests, if a test lists `NvsTls`'s public methods. The fuzz
+workspace (`fuzz/`, nightly) was not built here; its four targets copy `reply_head.rs`'s shape, and
+CI's fuzz clippy builds them. `bun nv proofs --owed --goal file-transfer` will name every new member
+and the changed `tls.rs`, and stage 10 pays them.
 
 ### Next
 
-1. Stage 8: `tests/file_transfer_interop.rs` (crate `nvs-stdlib` or `nvs-cli`) starts OpenSSH
-   `sshd` and `vsftpd` unprivileged on a random port under `bun nv linux-test`, and runs every
-   member through `Sftp::over` / `Ftp::over` (both `fn over(.., Server, member)`; the SFTP `Server`
-   is at `crates/nvs-stdlib/src/file_transfer/sftp.rs:68`). Fuzz targets for `nvs_ssh::sftp::Session::feed`,
-   the transport's packet reader and `ftp/list.rs`.
-2. Stage 9: the pool (`nvs_runtime::pool`, key `file_transfer:<name>`). An SFTP connection is
-   returnable when `Wire::sent_in` and `ignored` are empty and no transfer holds a handle.
+1. Stage 9: `crates/nvs-stdlib/src/file_transfer/pool.rs`, the pool (`nvs_runtime::pool`, key
+   `file_transfer:<name>`, `[mail]`'s defaults), modelled on `crates/nvs-stdlib/src/mail/pool.rs`. An
+   SFTP connection is returnable when `Wire::sent_in` and `ignored` are empty and no transfer holds a
+   handle; an FTP one when no data connection is open and it is not `broken`. `open` in
+   `file_transfer/mod.rs` (`fn open`, which files a `Held` with `hold_open_connection(None, None, ..)`)
+   is where the pool is asked.
+2. Stage 9's CLI subcommand that prints an SFTP host's key fingerprints. `nvs_ssh::Client` runs the
+   key exchange; it needs a way to stop after the host key and report it, with no sign-in.
 
 ### Backlog
