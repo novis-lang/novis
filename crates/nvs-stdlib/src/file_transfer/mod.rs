@@ -1469,13 +1469,17 @@ fn state_key(receiver: *mut ObjHeader, class: &CoreClass, member: &str) -> Resul
     })
 }
 
+/// One step of an iterator's state under its key: the next value, or `None` at the end, and the
+/// key the state is filed under after the step.
+type Step = fn(&mut Ctx, u64, &str) -> Result<(Option<Value>, u64), Fault>;
+
 /// One `advance()` of the iterator `value` of `class`: the next value into its second slot and
 /// `true`, or `false` at its end, where its state is dropped. A failure ends it as the end does.
 fn advance(
     ctx: &mut Ctx,
     value: Value,
     class: &'static CoreClass,
-    step: fn(&mut Ctx, u64, &str) -> Result<(Option<Value>, u64), Fault>,
+    step: Step,
 ) -> Result<Value, Fault> {
     let member = nvs_runtime::sequence::ADVANCE;
     let receiver = crate::instance::receiver(value, class, member)?;

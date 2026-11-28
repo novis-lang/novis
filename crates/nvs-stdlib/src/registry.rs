@@ -2610,6 +2610,12 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
         "open",
         Some(nvs_config::Cap::ImapConnect),
     ),
+    // A file server, by the block's name alone, as `Core\Imap::open` opens a mailbox.
+    (
+        crate::file_transfer::NAME,
+        "open",
+        Some(nvs_config::Cap::FileTransferConnect),
+    ),
     // `rule:core-classes/schema-apply-capability`'s split, and the reason `Core\Db\Schema` is a
     // capability-bearing class at all: reaching a database is not permission to
     // change its shape. `db.schema` gates whether this program may issue DDL to
@@ -4530,6 +4536,17 @@ pub const ITERABLES: &[(&str, &CoreTy)] = &[
     // `Core\IO::stdinStream`'s chunks, `tainted` as `stdin`'s text is: the
     // bytes are whatever the invoker piped in.
     (crate::io::STDIN_STREAM_NAME, &CoreTy::TaintedBytes),
+    // A remote listing and a remote walk give one `Core\FileTransfer\Entry`
+    // per step, and a remote file's chunks are `tainted`: the server chose them.
+    (
+        crate::file_transfer::LISTING_NAME,
+        &CoreTy::Instance(crate::file_transfer::ENTRY_NAME),
+    ),
+    (
+        crate::file_transfer::WALK_NAME,
+        &CoreTy::Instance(crate::file_transfer::ENTRY_NAME),
+    ),
+    (crate::file_transfer::CHUNKS_NAME, &CoreTy::TaintedBytes),
     // A streamed reply's three framings, whose elements are `tainted` for the
     // reason every byte of a reply is: pinning says where the octets came from
     // and nothing about what is in them.
@@ -7854,6 +7871,9 @@ mod tests {
             crate::jwt::KEY_SET_NAME,
             crate::cache::SECRET_ENTRY_NAME,
             crate::ldap::CHANGE_NAME,
+            crate::file_transfer::LISTING_NAME,
+            crate::file_transfer::WALK_NAME,
+            crate::file_transfer::CHUNKS_NAME,
         ];
         for class in CLASSES {
             if HANDLES.contains(&class.name) {

@@ -169,6 +169,7 @@ mod hash;
 mod heap;
 pub mod html;
 mod http;
+mod file_transfer;
 mod identity_store;
 mod imap;
 mod instance;
@@ -494,6 +495,7 @@ fn lookup(symbol: &str) -> Option<nvs_runtime::Entry> {
         .or_else(|| jwe::address(symbol))
         .or_else(|| jwt::address(symbol))
         .or_else(|| imap::address(symbol))
+        .or_else(|| file_transfer::address(symbol))
         .or_else(|| ldap::address(symbol))
         .or_else(|| log::address(symbol))
         .or_else(|| markdown::address(symbol))

@@ -99,7 +99,7 @@ fn item_of(name: String, metadata: &nvs_runtime::capability::Metadata) -> Item {
     Item {
         name,
         kind,
-        size: (kind == Kind::File).then(|| metadata.len()),
+        size: (kind == Kind::File).then_some(metadata.len()),
         modified: metadata.modified().ok(),
         permissions: nvs_runtime::capability::mode_of(metadata),
     }

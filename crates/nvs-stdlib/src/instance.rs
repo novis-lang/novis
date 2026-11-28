@@ -207,6 +207,12 @@ const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
     // A mailbox and each of its folders hold the session's key.
     &crate::imap::MAILBOX,
     &crate::imap::FOLDER_CLASS,
+    // A connection holds its transport's key, and each of its three walks the
+    // key of the state it reads its next item from.
+    &crate::file_transfer::CONNECTION,
+    &crate::file_transfer::LISTING,
+    &crate::file_transfer::WALK_CLASS,
+    &crate::file_transfer::CHUNKS,
 ];
 
 /// Every `Core` class whose instance frees its filed state when it dies — the
@@ -220,6 +226,9 @@ const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] = &[
     (&crate::markdown::LIVE, crate::markdown::free_live),
     (&crate::io::WALK, crate::io::free_walk),
     (&crate::io::LINES, crate::io::free_lines),
+    (&crate::file_transfer::LISTING, crate::file_transfer::free_state),
+    (&crate::file_transfer::WALK_CLASS, crate::file_transfer::free_state),
+    (&crate::file_transfer::CHUNKS, crate::file_transfer::free_state),
 ];
 
 /// What one [`SLOT_TYPES`] row says about a `Core` class's slots.
@@ -318,6 +327,23 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
     (&crate::io::LINES, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::STDIN_STREAM, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::WALK, Slots::NotReadBack(RUNNING_STATE)),
+    (&crate::file_transfer::LISTING, Slots::NotReadBack(RUNNING_STATE)),
+    (&crate::file_transfer::WALK_CLASS, Slots::NotReadBack(RUNNING_STATE)),
+    (&crate::file_transfer::CHUNKS, Slots::NotReadBack(RUNNING_STATE)),
+    // A remote entry's path, relative path and kind, then its size, its
+    // modified time in nanoseconds and its permission bits, each `null` when
+    // the server did not send it.
+    (
+        &crate::file_transfer::ENTRY,
+        Slots::Typed(&[
+            CoreTy::Str,
+            CoreTy::Str,
+            CoreTy::Int,
+            CoreTy::Nullable(&CoreTy::Uint),
+            CoreTy::Nullable(&CoreTy::Int),
+            CoreTy::Nullable(&CoreTy::Uint),
+        ]),
+    ),
     // `walk_advance` fills all three: the start folder, the relative path and
     // the kind's `int`, which every member reads only by comparing.
     (
@@ -1017,6 +1043,32 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
             (sequence::ITERATE, crate::ldap::CHANGES_ITERATE_SYMBOL),
             (sequence::ADVANCE, crate::ldap::CHANGES_ADVANCE_SYMBOL),
             (sequence::CURRENT, crate::ldap::CHANGES_CURRENT_SYMBOL),
+        ],
+    ),
+    // And `Core\FileTransfer`'s three walks: a listing, a walked tree and a
+    // file's chunks, each read from the server while the loop runs.
+    (
+        crate::file_transfer::LISTING_NAME,
+        &[
+            (sequence::ITERATE, crate::file_transfer::LISTING_ITERATE_SYMBOL),
+            (sequence::ADVANCE, crate::file_transfer::LISTING_ADVANCE_SYMBOL),
+            (sequence::CURRENT, crate::file_transfer::LISTING_CURRENT_SYMBOL),
+        ],
+    ),
+    (
+        crate::file_transfer::WALK_NAME,
+        &[
+            (sequence::ITERATE, crate::file_transfer::WALK_ITERATE_SYMBOL),
+            (sequence::ADVANCE, crate::file_transfer::WALK_ADVANCE_SYMBOL),
+            (sequence::CURRENT, crate::file_transfer::WALK_CURRENT_SYMBOL),
+        ],
+    ),
+    (
+        crate::file_transfer::CHUNKS_NAME,
+        &[
+            (sequence::ITERATE, crate::file_transfer::CHUNKS_ITERATE_SYMBOL),
+            (sequence::ADVANCE, crate::file_transfer::CHUNKS_ADVANCE_SYMBOL),
+            (sequence::CURRENT, crate::file_transfer::CHUNKS_CURRENT_SYMBOL),
         ],
     ),
     // And `Core\Csv`'s walk over a CSV file's records, which makes the same
