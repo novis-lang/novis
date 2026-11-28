@@ -14,7 +14,7 @@ stages:
     context: [Cargo.toml, crates/nvs-stdlib/Cargo.toml]
   - id: 3
     title: "parse reads a .msg file into a Core\\Mail\\Message"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/mail/receive/classify.rs, crates/nvs-stdlib/src/mail/parts.rs]
   - id: 4
     title: "an embedded message is a .msg attachment, a signed .msg is opened, and the bounds hold"
@@ -167,9 +167,9 @@ through `encoding_rs`, which is already in the tree.
     because it is an embedded Office object and not a file.
 - **`kind()` of a `.msg`** is classified from its transport headers when it has them. A bounce saved
   from Outlook has no RFC 3464 parts, so it is `Other`. A program handles bounces through
-  `Core\Imap`, where mail is always MIME. `classify::classified` (`classify.rs:490`) takes a root
-  `mail-parser` message. Stage 3 gives it the parsed transport headers, or a header-only entry when
-  there are none.
+  `Core\Imap`, where mail is always MIME. `classify::classified` (`classify.rs:490`) takes
+  `Option<&MessageRef>`: the root of the parsed transport headers, or `None` when there are none,
+  which is simpler than a made-up header block. `report()` of a `.msg` is `null`.
 - **Named properties are not read.** No reader needs one.
 
 **An embedded message (method 5) is a `.msg` attachment (my call).** Its sub-storage is written out as
@@ -340,15 +340,15 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/mail/receive.rs:842`: `nvs_core_mail_message_parse` routes bytes that
+- [x] `crates/nvs-stdlib/src/mail/receive.rs:842`: `nvs_core_mail_message_parse` routes bytes that
   start with the compound file signature to the `.msg` path. The result goes through the same
   `built` (`receive.rs:760`).
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook.rs`: transport headers parsed with `mail-parser`
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook.rs`: transport headers parsed with `mail-parser`
   first, then the MAPI readers as the standing decisions list them. Recipients, the date, the bodies
   and attachments by value.
-- [ ] `crates/nvs-stdlib/src/mail/receive/classify.rs:490`: `classified` is reached for a `.msg`. It
-  gets the transport headers' root, or a header-only entry when there are none.
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook/tests.rs`: the tests the check `msg-read` names.
+- [x] `crates/nvs-stdlib/src/mail/receive/classify.rs:490`: `classified` is reached for a `.msg`. It
+  gets the transport headers' root, or `None` when there are none.
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook/tests.rs`: the tests the check `msg-read` names.
 
 ### 4. an embedded message is a .msg attachment, a signed .msg is opened, and the bounds hold
 
@@ -442,27 +442,32 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 and 2 are done. `rule:core-classes/mail-outlook` is a designed rule owned by this goal.
-`cfb` 0.16 (MIT, the latest release) is in the workspace `Cargo.toml` beside `mail-parser`, and
-`THIRD-PARTY-LICENSES.txt` is regenerated (it was also stale from the `nvs-ssh` crates). The MAPI
-reader is `receive/outlook.rs` (`Compound`, `message_of`, `value`, `Props`, `Message::encoding`)
-and `outlook/rtf.rs` (`decompress`, `html_of`). Its tests in `outlook/tests.rs` pass, with every
-test the check `mapi-reader` names. `Fixture` there writes a `.msg` from properties, recipients
-and attachments, Unicode or ANSI; stage 4 adds embedded storages to it. `outlook.rs` has
-`#![cfg_attr(not(test), expect(dead_code))]` until `parse` routes to it. Stage 3 removes it.
+Stages 1 to 3 are done, and the checks `mapi-reader` and `msg-read` are green.
+`rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse` routes
+bytes that start with `outlook::SIGNATURE` to `outlook::parsed`, so `parse`, `message_of` and
+`fetched_message` all read a `.msg`. `parse` is split: `mime_parser()` (the bounded parser),
+`headed(root)` (every header reader), then the bodies, the attachments and `classified`.
+`outlook::parsed` runs `headed` over the transport headers, fills the gaps from MAPI (`sender`,
+`recipients`, `date_of`, `id_list`, `by_value`) and sets `report` to `None`. `bare_id` in
+`receive.rs` trims a Content-ID or a message id for both paths. `classify::classified` takes
+`Option<&MessageRef>`. `Props::len` and `Props::boolean` are `#[cfg(test)]`, as nothing else reads
+them yet.
 
 The nightly sweep's failures (run `46138941811`, head `289e54ac`) were fixed on `main` after that
-run, as the last handoff recorded: Miri shards, the `code move` tests, the browser test, the Imap
+run, as two handoffs recorded: Miri shards, the `code move` tests, the browser test, the Imap
 hostile case and the Windows `live_edit` boot timeout (`0b84ef6303`).
 
 ### Next
 
-Stage 3 from its first item: `receive.rs:842` routes bytes that start with `outlook::SIGNATURE` to
-a new `.msg` mapping in `outlook.rs`, which turns `message_of`'s `Message` into the slots `parse`
-fills (transport headers through `mail-parser` first, then the MAPI properties in *Standing
-decisions*). Then `classify.rs:490`, and the tests the check `msg-read` names. When the rule ships,
-set its record's `status` to `shipped` and drop its `goal`. The checks `msg-read` to
-`uuencode-case` stay red until stages 3 to 6 write their tests.
+Stage 4 from its first item. `Fixture` (`outlook/tests.rs:32`) gains embedded storages
+(`__substg1.0_3701000D` with a 24-byte header). `outlook::by_value` (`outlook.rs`) is where method
+5 joins: rebuild the sub-storage as a standalone compound file with `cfb` (32-byte header, the
+root's `__nameid_version1.0` copied), type `application/vnd.ms-outlook`, name the subject plus
+`.msg`. Depth counts toward `MAX_DEPTH`, so `parsed` needs a depth argument when it reads its own
+attachment again. The signed `.msg` reads its attachment through `super::mime_parser()`. When the
+rule ships (stage 8), set its record's `status` to `shipped` and drop its `goal`. The checks
+`msg-nested` to `uuencode-case` stay red until stages 4 to 6 write their tests. No existing test
+is expected to go red.
 
 ### Backlog
 
