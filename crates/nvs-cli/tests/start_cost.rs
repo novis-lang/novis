@@ -10,12 +10,13 @@
 use std::process::Command;
 
 /// Each phase's allocation bound, in the order the line prints them. The measured figures on
-/// Windows are 418, 5,726, 25, 6,099, 1,166 and 9,508.
+/// Windows are 476, 5,811, 27, 6,853, 1,197 and 9,751. `core` reads every `Core` class's
+/// signatures, so each class added to `Core` adds to it, and its bound is measured again then.
 const ALLOCATIONS: [(&str, u64); 6] = [
     ("configuration", 500),
     ("built_in", 6_300),
     ("grants", 60),
-    ("core", 6_800),
+    ("core", 7_600),
     ("collection", 1_300),
     ("check", 10_500),
 ];
