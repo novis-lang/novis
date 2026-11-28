@@ -6,7 +6,7 @@ use Core\Http\Method;
 if (Core\Env::context() == Core\Env::Context::Request) {
     // This part is the page. It merges the `attr[...]` parameters into the button's attributes.
     array<tainted string> $extra = Core\Request::queryParameters('attr');
-    var $merged = Core\Html::mergeAttributes(["type" => "button", "class" => "btn"], $extra);
+    var $merged = Core\Html::mergeAttributes(['type' => 'button', 'class' => 'btn'], $extra);
     try {
         Core\Html\Markup $attrs = Core\Html::attributes($merged);
         echo html`<button{$attrs}>Save</button>`, "\n";

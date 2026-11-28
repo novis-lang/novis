@@ -7,11 +7,11 @@ class Bench
 {
     public static function run(uint $size): uint
     {
-        array<string|int|uint|float|bool|null|array<?string>> $defaults = ["type" => "button", "class" => "btn"];
+        array<string|int|uint|float|bool|null|array<?string>> $defaults = ['type' => 'button', 'class' => 'btn'];
         array<string|int|uint|float|bool|null|array<?string>> $extra = [];
         uint $n = 0;
         while ($n < $size) {
-            $extra[Core\Str::format('data-n%d', $n)] = "x";
+            $extra[Core\Str::format('data-n%d', $n)] = 'x';
             $n = $n + 1;
         }
         uint $total = 0;

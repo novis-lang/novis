@@ -7,10 +7,10 @@ class Form
     {
         // `true` writes the name alone. `false` leaves the attribute out.
         var $attrs = Core\Html::attributes([
-            "type" => "email",
-            "name" => "email",
-            "required" => true,
-            "disabled" => $locked,
+            'type' => 'email',
+            'name' => 'email',
+            'required' => true,
+            'disabled' => $locked,
         ]);
         return html`<input{$attrs}>`;
     }

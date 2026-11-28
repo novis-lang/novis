@@ -2,14 +2,14 @@
 // Shows how to write `data-*` and `aria-*` attributes from a map that the program builds.
 
 array<string|int|bool> $menu = [
-    "type" => "button",
-    "data-menu-id" => 7,
-    "data-label" => "Tom & Jerry",
+    'type' => 'button',
+    'data-menu-id' => 7,
+    'data-label' => 'Tom & Jerry',
 ];
 
 // An `aria-*` attribute writes `true` and `false` as words.
-$menu["aria-expanded"] = false;
-$menu["aria-haspopup"] = true;
+$menu['aria-expanded'] = false;
+$menu['aria-haspopup'] = true;
 
 // The attributes are written in the order of the map. The `&` is written as `&amp;`.
 var $attrs = Core\Html::attributes($menu);

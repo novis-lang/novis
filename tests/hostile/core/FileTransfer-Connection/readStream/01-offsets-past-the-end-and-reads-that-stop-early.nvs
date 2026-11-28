@@ -40,7 +40,7 @@ while ($round < 10000) {
 echo "step 3: done\n";
 
 // 4. The program reads paths with a line break, a NUL, a `..` part or a `/` at the start. Each should throw a `RuntimeError`.
-array<string> $broken = ["data.bin\r\nDELE data.bin", "data.bin\0", "../data.bin", '/data.bin'];
+array<string> $broken = ["data.bin\r\nDELE data.bin", "data.bin\0", '../data.bin', '/data.bin'];
 foreach ($broken as string $path) {
     try {
         foreach ($partner->readStream($path) as tainted bytes $chunk) {

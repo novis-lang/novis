@@ -6,6 +6,6 @@ array<string> $websites = ['https://example.com/blog', 'javascript:alert(1)'];
 // Each address is read as `tainted`, which means it came from outside the program.
 foreach ($websites as tainted string $website) {
     // An `https` address is written. A `javascript:` address leaves `href` out.
-    var $attrs = Core\Html::attributes(["href" => $website, "rel" => "nofollow"]);
+    var $attrs = Core\Html::attributes(['href' => $website, 'rel' => 'nofollow']);
     echo html`<a{$attrs}>Website</a>`, "\n";
 }

@@ -1,8 +1,8 @@
 <?nvs
 // Shows how the `style` values of two maps are joined into one `style` attribute.
 
-array<string|int|uint|float|bool|null|array<?string>> $base = ["style" => "color: navy; margin: 0"];
-array<string|int|uint|float|bool|null|array<?string>> $extra = ["style" => ["font-weight: bold", null]];
+array<string|int|uint|float|bool|null|array<?string>> $base = ['style' => 'color: navy; margin: 0'];
+array<string|int|uint|float|bool|null|array<?string>> $extra = ['style' => ['font-weight: bold', null]];
 
 // The result has a list for `style`. A `null` entry is left out.
 var $merged = Core\Html::mergeAttributes($base, $extra);

@@ -22,6 +22,7 @@ tree examples
 tree extensions
 tree packages
 tree tests
+tree viewer/demo
 tree website/guides
 tree website/snippets
 

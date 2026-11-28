@@ -8,11 +8,11 @@ class Bench
 {
     public static function run(uint $rounds): uint
     {
-        array<string|int|uint|float|bool|null|array<?string>> $defaults = ["type" => "button", "class" => "btn", "disabled" => true];
+        array<string|int|uint|float|bool|null|array<?string>> $defaults = ['type' => 'button', 'class' => 'btn', 'disabled' => true];
         array<array<string|int|uint|float|bool|null|array<?string>>> $extras = [
-            ["class" => "btn-primary", "id" => "save"],
-            ["disabled" => false, "style" => "color: white"],
-            ["type" => "submit", "class" => ["wide", null], "title" => "Send"],
+            ['class' => 'btn-primary', 'id' => 'save'],
+            ['disabled' => false, 'style' => 'color: white'],
+            ['type' => 'submit', 'class' => ['wide', null], 'title' => 'Send'],
         ];
         uint $total = 0;
         uint $i = 0;

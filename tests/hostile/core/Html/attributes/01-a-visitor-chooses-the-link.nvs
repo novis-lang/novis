@@ -9,7 +9,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     tainted string $name = Core\Request::formField('name') ?? 'title';
     tainted string $class = Core\Request::formField('class') ?? 'plain';
     try {
-        var $attrs = Core\Html::attributes(["href" => $url, $name => "alert(1)", "class" => $class]);
+        var $attrs = Core\Html::attributes(['href' => $url, $name => 'alert(1)', 'class' => $class]);
         echo html`<a{$attrs}>link</a>`;
     } catch (LogicError $logic) {
         echo 'LogicError: ', $logic->message;
@@ -18,18 +18,18 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     }
 } else {
     // 1. The link is `javascript:`, written with a tab and mixed case. The page leaves `href` out.
-    var $link = Core\Test::request(Method::Post, '/', { form: ["url" => "JaVa\tScRiPt:alert(1)"] });
+    var $link = Core\Test::request(Method::Post, '/', { form: ['url' => "JaVa\tScRiPt:alert(1)"] });
     echo 'step 1 ', $link->status(), "\n", $link->body(), "\n";
 
     // 2. The attribute name is `onmouseover`. The page throws a `LogicError` and writes no link.
-    var $handler = Core\Test::request(Method::Post, '/', { form: ["url" => "/home", "name" => "onmouseover"] });
+    var $handler = Core\Test::request(Method::Post, '/', { form: ['url' => '/home', 'name' => 'onmouseover'] });
     echo 'step 2 ', $handler->status(), "\n", $handler->body(), "\n";
 
     // 3. The class has a quote and a new attribute after it. The quote is written as `&quot;`, so the class does not end.
-    var $quote = Core\Test::request(Method::Post, '/', { form: ["class" => "x\"onclick=\"alert(1)"] });
+    var $quote = Core\Test::request(Method::Post, '/', { form: ['class' => "x\"onclick=\"alert(1)"] });
     echo 'step 3 ', $quote->status(), "\n", $quote->body(), "\n";
 
     // 4. The class has a space before the new attribute. It is written as two classes, and each quote as `&quot;`.
-    var $space = Core\Test::request(Method::Post, '/', { form: ["class" => "x\" onclick=\"alert(1)"] });
+    var $space = Core\Test::request(Method::Post, '/', { form: ['class' => "x\" onclick=\"alert(1)"] });
     echo 'step 4 ', $space->status(), "\n", $space->body(), "\n";
 }

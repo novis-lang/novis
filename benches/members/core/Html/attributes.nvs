@@ -14,11 +14,11 @@ class Bench
         while ($i < $rounds) {
             // Each round picks its field from the result of the round before. So every round runs.
             $total = $total + Core\Str::length(Core\Html::toSource(Core\Html::attributes([
-                "type" => "text",
-                "name" => $names[($total % 3) as int],
-                "class" => ["field", "wide"],
-                "required" => true,
-                "disabled" => false,
+                'type' => 'text',
+                'name' => $names[($total % 3) as int],
+                'class' => ['field', 'wide'],
+                'required' => true,
+                'disabled' => false,
             ]), 'measuring the written attributes'));
             $i = $i + 1;
         }
