@@ -17,7 +17,9 @@ on each save.
 
 1. Builds the `debug_demo` example of `nvs-cli` (`crates/nvs-cli/examples/debug_demo.rs`).
 2. Copies `app/` to `.cache/nv-demo/app/`, deleting the previous run's folder first, so a request
-   that writes never touches this folder and every run starts from the weeks before now.
+   that writes never touches this folder and every run starts from the weeks before now. It copies
+   the newest built `nvs` and `debug_demo` to `.cache/nv-demo/bin/` and runs those copies, so
+   `cargo build` can replace the files in `target/` while the demo runs, on Windows too.
 3. Runs `debug_demo`, which writes the history into the copy's data folder,
    `.cache/nv-demo/data/debug/spool/`, as the spool files a server writes.
 4. Serves the copy with the newest built `nvs`, in development with `[debug] store` on and

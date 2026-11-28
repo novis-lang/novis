@@ -33,9 +33,12 @@
 // serves the copy with the newest built `nvs` in development with `[debug] store` on, so the server
 // starts `nvs debug`, which reads the history. A second `debug_demo --follow` writes one request
 // every few seconds while it runs. Ctrl+C stops all of it. `viewer/demo/README.md` is the home.
+// Both programs run from copies in `.cache/nv-demo/bin/`, never from `target/`: Windows cannot replace
+// a running program's file, so a demo running `target/debug/nvs.exe` made every `cargo build` fail
+// until it stopped. The copies cost about 170 MB of disk while the demo's folder exists.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 import { build, DIST, VIEWER, type Bundle } from "../../../viewer/build.ts";
 import { newestNvs } from "../lib/nvs-binary.ts";
 import { passthrough, run as runProc } from "../lib/proc.ts";
@@ -276,20 +279,26 @@ async function demo(weeksText: string, open: boolean): Promise<number> {
     console.error("nv viewer: --weeks takes a number from 1 to 12");
     return 2;
   }
-  const nvs = newestNvs();
-  if (!nvs) {
+  const built = newestNvs();
+  if (!built) {
     console.error("nv viewer: no `nvs` is built: run `cargo build`");
     return 1;
   }
   console.log(`nv viewer: building the demo's history writer (cargo build --example debug_demo)`);
   if ((await passthrough(["cargo", "build", "--quiet", "--example", "debug_demo"], { timeoutMs: 20 * 60_000 })) !== 0) return 1;
-  const writer = join(ROOT, "target", "debug", "examples", process.platform === "win32" ? "debug_demo.exe" : "debug_demo");
+  const builtWriter = join(ROOT, "target", "debug", "examples", process.platform === "win32" ? "debug_demo.exe" : "debug_demo");
 
   // Each run starts from an empty folder, so the history is always the weeks before now.
   rmSync(DEMO_DIR, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   const app = join(DEMO_DIR, "app");
   const data = join(DEMO_DIR, "data");
-  mkdirSync(DEMO_DIR, { recursive: true });
+  const bin = join(DEMO_DIR, "bin");
+  mkdirSync(bin, { recursive: true });
+  // `nvs serve` starts `nvs debug` from its own path, so the copy is what both run.
+  const nvs = join(bin, basename(built));
+  const writer = join(bin, basename(builtWriter));
+  copyFileSync(built, nvs);
+  copyFileSync(builtWriter, writer);
   cpSync(DEMO_APP, app, { recursive: true, filter: (p) => !/\.sqlite(-\w+)?$/.test(p) });
   writeFileSync(join(DEMO_DIR, "demo.toml"), demoToml(weeks));
   if ((await passthrough([writer, "--app", app, "--data", data, "--weeks", String(weeks)], { timeoutMs: 10 * 60_000 })) !== 0) return 1;
@@ -309,7 +318,7 @@ async function demo(weeksText: string, open: boolean): Promise<number> {
       shown = true;
       const origin = new URL(link).origin;
       console.log(
-        `\nnv viewer: the demo runs until Ctrl+C. It uses ${relative(ROOT, nvs).replace(/\\/g, "/")}.\n` +
+        `\nnv viewer: the demo runs until Ctrl+C. It uses a copy of ${relative(ROOT, built).replace(/\\/g, "/")}.\n` +
           `  viewer:  ${link}\n` +
           `  shop:    http://127.0.0.1:8150/  (requests you make here are recorded too)\n` +
           `  viewer source, reloaded on save:  bun nv viewer --dev --debug ${origin}\n`,
