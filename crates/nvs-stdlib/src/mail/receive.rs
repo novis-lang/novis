@@ -46,7 +46,9 @@
 //! to 3 times the file for a `.msg` or `winmail.dat`, charged to the request and freed with the
 //! instance's last reference. Nothing runs for a program that never calls `parse`.
 
-use mail_parser::{HeaderForm, MessageParser, MessagePart, PartFlags, PartKind, PartRole};
+use mail_parser::{
+    HeaderForm, MessageParser, MessagePart, MessageRef, PartFlags, PartKind, PartRole,
+};
 use nvs_runtime::{Fault, NvsArray, NvsStr, Value};
 
 use crate::registry::{
@@ -548,15 +550,54 @@ pub(crate) struct Received {
 }
 
 /// `raw` read into a [`Parsed`]. It never fails: bytes the parser cannot read at all are an
-/// empty message.
+/// empty message. Bytes that start with the compound file signature are an Outlook `.msg` or
+/// `.oft` file, which [`outlook::parsed`] reads.
 pub(crate) fn parse(raw: &[u8]) -> Parsed {
-    let parser = MessageParser::new()
-        .max_depth(MAX_DEPTH)
-        .max_parts(MAX_PARTS);
-    let Some(message) = parser.parse(raw) else {
+    if raw.starts_with(&outlook::SIGNATURE) {
+        return outlook::parsed(raw);
+    }
+    let Some(message) = mime_parser().parse(raw) else {
         return Parsed::default();
     };
     let root = message.root();
+    let mut parsed = headed(&root);
+    let within = |part: &MessagePart<'_>| !part.flags().contains(PartFlags::LIMIT_REACHED);
+    parsed.text = root
+        .text_body()
+        .filter(within)
+        .find(|part| matches!(part.kind(), PartKind::Text))
+        .and_then(|part| part.text().map(|text| text.into_owned()));
+    parsed.html = root
+        .html_body()
+        .filter(within)
+        .find(|part| matches!(part.kind(), PartKind::Html))
+        .and_then(|part| part.text().map(|html| html.into_owned()));
+    parsed.attachments = root
+        .parts()
+        .filter(within)
+        .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody))
+        .map(|part| received(&part))
+        .collect();
+    parsed.classified = classify::classified(
+        Some(&root),
+        &parsed.headers,
+        parsed.in_reply_to.as_deref(),
+        &parsed.references,
+        &parsed.to,
+    );
+    parsed
+}
+
+/// The parser of every MIME entity this module reads, with its bounds.
+pub(crate) fn mime_parser() -> MessageParser {
+    MessageParser::new()
+        .max_depth(MAX_DEPTH)
+        .max_parts(MAX_PARTS)
+}
+
+/// What the header lines of `root` give: the addresses, the subject, the date, the ids and the
+/// headers themselves. The bodies, the attachments and the kind are left empty.
+pub(crate) fn headed(root: &MessageRef<'_>) -> Parsed {
     let fields: Vec<mail_parser::Header<'_>> = root.headers().iter().take(MAX_HEADERS).collect();
     let field = |name: &str| {
         fields
@@ -608,28 +649,6 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
             (field.raw_name().to_ascii_lowercase(), value)
         })
         .collect();
-    let within = |part: &MessagePart<'_>| !part.flags().contains(PartFlags::LIMIT_REACHED);
-    let text = root
-        .text_body()
-        .filter(within)
-        .find(|part| matches!(part.kind(), PartKind::Text))
-        .and_then(|part| part.text().map(|text| text.into_owned()));
-    let html = root
-        .html_body()
-        .filter(within)
-        .find(|part| matches!(part.kind(), PartKind::Html))
-        .and_then(|part| part.text().map(|html| html.into_owned()));
-    let attachments = root
-        .parts()
-        .filter(within)
-        .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody))
-        .map(|part| received(&part))
-        .collect();
-    let to = addresses("to");
-    let in_reply_to = ids("in-reply-to").into_iter().next();
-    let references = ids("references");
-    let classified =
-        classify::classified(&root, &headers, in_reply_to.as_deref(), &references, &to);
     Parsed {
         message_id: field("message-id")
             .and_then(|value| match value.as_text_list() {
@@ -638,7 +657,7 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
             })
             .map(str::to_owned),
         from: addresses("from").into_iter().next(),
-        to,
+        to: addresses("to"),
         cc: addresses("cc"),
         reply_to: addresses("reply-to"),
         subject: field("subject")
@@ -647,12 +666,9 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
             .to_owned(),
         date,
         headers,
-        in_reply_to,
-        references,
-        text,
-        html,
-        attachments,
-        classified,
+        in_reply_to: ids("in-reply-to").into_iter().next(),
+        references: ids("references"),
+        ..Parsed::default()
     }
 }
 
@@ -738,17 +754,19 @@ fn received(part: &MessagePart<'_>) -> Received {
             super::parts::type_of(&written, "").ok()
         })
         .unwrap_or_else(|| "application/octet-stream".to_owned());
-    let content_id = part
-        .content_id()
-        .map(|id| id.trim().trim_start_matches('<').trim_end_matches('>'))
-        .filter(|id| !id.is_empty() && !id.chars().any(char::is_control))
-        .map(str::to_owned);
     Received {
         name: part.attachment_name().and_then(file_name),
         media_type,
         data: part.decoded().into_owned(),
-        content_id,
+        content_id: part.content_id().and_then(bare_id),
     }
+}
+
+/// A Content-ID or a message id as written, without its spaces and angle brackets, or `None`
+/// when nothing is left or it has a control character.
+pub(crate) fn bare_id(written: &str) -> Option<String> {
+    let id = written.trim().trim_start_matches('<').trim_end_matches('>');
+    (!id.is_empty() && !id.chars().any(char::is_control)).then(|| id.to_owned())
 }
 
 /// A received file name, repaired: its last path segment with every control character

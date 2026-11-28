@@ -486,16 +486,17 @@ pub(crate) const AUTO_REPLY: &[(&str, Option<&str>)] = &[
 ];
 
 /// `root` classified. `headers` are its first header lines, lowercased names and decoded values,
-/// as [`super::parse`] read them, and `to` its `To` addresses.
+/// as [`super::parse`] read them, and `to` its `To` addresses. `root` is `None` for an Outlook
+/// `.msg` with no transport headers, which is classified from its headers alone.
 pub(crate) fn classified(
-    root: &MessageRef<'_>,
+    root: Option<&MessageRef<'_>>,
     headers: &[(String, String)],
     in_reply_to: Option<&str>,
     references: &[String],
     to: &[super::Mailbox],
 ) -> Classified {
     let report_type = root
-        .content_type()
+        .and_then(|root| root.content_type())
         .filter(|kind| {
             kind.ctype().eq_ignore_ascii_case("multipart")
                 && kind
@@ -506,7 +507,7 @@ pub(crate) fn classified(
         .map(str::to_ascii_lowercase);
     let delivery = report_type.as_deref() == Some("delivery-status");
     let feedback = report_type.as_deref() == Some("feedback-report");
-    let report = delivery.then(|| report_of(root));
+    let report = root.filter(|_| delivery).map(report_of);
     let has = |action: Action| {
         report
             .as_ref()
@@ -525,7 +526,7 @@ pub(crate) fn classified(
     } else {
         Kind::Other
     };
-    let original = (delivery || feedback).then(|| original_id(root)).flatten();
+    let original = root.filter(|_| delivery || feedback).and_then(original_id);
     let answers = original
         .or_else(|| in_reply_to.map(str::to_owned))
         .or_else(|| references.last().cloned());

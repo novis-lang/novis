@@ -9,6 +9,12 @@
 //! when it does not. A value that does not fit is the stream `__substg1.0_<id><type>` beside it.
 //! [`message_at`] reads one message storage into a [`Message`] of [`Props`].
 //!
+//! **[`parsed`] maps a message to what an `.eml` gives.** A message that arrived over SMTP has
+//! its transport headers, and they are parsed exactly as an `.eml`'s, so they decide every
+//! header reader. The MAPI properties fill only what the headers lack, and a draft or an `.oft`
+//! is read from them alone. The bodies are `PidTagHtml`, else the HTML inside the compressed RTF,
+//! and `PidTagBody`. Only attachments by value are files in the message, so only they are read.
+//!
 //! **The value decoding is one function, [`value`],** which TNEF calls too, because a
 //! `winmail.dat` carries the same property types in its own framing.
 //!
@@ -24,11 +30,6 @@
 //!
 //! **What it spends** (`rule:programs/memory-priority`): the decoded values of one message,
 //! about the size of the file, held while `parse` builds the instance and freed after it.
-
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`parse` does not route a compound file here yet")
-)]
 
 pub(crate) mod rtf;
 
@@ -88,20 +89,35 @@ pub(crate) enum Prop {
 /// one is the whole value. Both forms of text lose their trailing NULs.
 pub(crate) fn value(kind: u16, bytes: &[u8]) -> Option<Prop> {
     match kind {
-        PT_LONG => Some(Prop::Long(i32::from_le_bytes(bytes.get(..4)?.try_into().ok()?))),
-        PT_BOOLEAN => Some(Prop::Bool(u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?) != 0)),
+        PT_LONG => Some(Prop::Long(i32::from_le_bytes(
+            bytes.get(..4)?.try_into().ok()?,
+        ))),
+        PT_BOOLEAN => Some(Prop::Bool(
+            u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?) != 0,
+        )),
         PT_SYSTIME => {
             let ticks = u64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
             let seconds = i64::try_from(ticks / 10_000_000).ok()?;
             Some(Prop::Time(seconds - FILETIME_TO_UNIX))
         }
         PT_UNICODE => {
-            let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
-            let end = units.iter().rposition(|&unit| unit != 0).map_or(0, |last| last + 1);
+            let units: Vec<u16> = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&pair| u16::from_le_bytes(pair))
+                .collect();
+            let end = units
+                .iter()
+                .rposition(|&unit| unit != 0)
+                .map_or(0, |last| last + 1);
             Some(Prop::Text(String::from_utf16_lossy(&units[..end])))
         }
         PT_STRING8 => {
-            let end = bytes.iter().rposition(|&byte| byte != 0).map_or(0, |last| last + 1);
+            let end = bytes
+                .iter()
+                .rposition(|&byte| byte != 0)
+                .map_or(0, |last| last + 1);
             Some(Prop::Ansi(bytes[..end].to_vec()))
         }
         PT_BINARY => Some(Prop::Binary(bytes.to_vec())),
@@ -173,6 +189,7 @@ impl Props {
     }
 
     /// The number of properties read.
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.0.len()
     }
@@ -210,7 +227,9 @@ impl Props {
         }
     }
 
-    /// Property `id` as a flag, if it is `PT_BOOLEAN`.
+    /// Property `id` as a flag, if it is `PT_BOOLEAN`. No reader needs one yet, so only the
+    /// tests read it.
+    #[cfg(test)]
     pub(crate) fn boolean(&self, id: u16) -> Option<bool> {
         match self.get(id)? {
             Prop::Bool(flag) => Some(*flag),
@@ -267,13 +286,21 @@ impl<'a> Compound<'a> {
             return None;
         }
         let file = cfb::CompoundFile::open(Cursor::new(raw)).ok()?;
-        Some(Self { file, limit: raw.len() as u64 })
+        Some(Self {
+            file,
+            limit: raw.len() as u64,
+        })
     }
 
     /// The whole stream at `path`, or `None` when it is missing, unreadable, or declares more
     /// bytes than the input has.
     pub(crate) fn stream(&mut self, path: &Path) -> Option<Vec<u8>> {
-        let declared = self.file.entry(path).ok().filter(cfb::Entry::is_stream)?.len();
+        let declared = self
+            .file
+            .entry(path)
+            .ok()
+            .filter(cfb::Entry::is_stream)?
+            .len();
         if declared > self.limit {
             return None;
         }
@@ -315,7 +342,8 @@ impl<'a> Compound<'a> {
             let read = match kind {
                 PT_STRING8 | PT_UNICODE | PT_BINARY => {
                     let name = format!("__substg1.0_{id:04X}{kind:04X}");
-                    self.stream(&path.join(name)).and_then(|bytes| value(kind, &bytes))
+                    self.stream(&path.join(name))
+                        .and_then(|bytes| value(kind, &bytes))
                 }
                 _ => value(kind, inline),
             };
@@ -338,9 +366,16 @@ impl<'a> Compound<'a> {
         let attachments = self
             .storages(path, "__attach_version1.0_#", super::MAX_PARTS)
             .into_iter()
-            .map(|storage| Attachment { props: self.props(&storage, 8), storage })
+            .map(|storage| Attachment {
+                props: self.props(&storage, 8),
+                storage,
+            })
             .collect();
-        Message { props, recipients, attachments }
+        Message {
+            props,
+            recipients,
+            attachments,
+        }
     }
 }
 
@@ -348,6 +383,221 @@ impl<'a> Compound<'a> {
 pub(crate) fn message_of(raw: &[u8]) -> Option<Message> {
     let mut file = Compound::open(raw)?;
     Some(file.message_at(Path::new("/"), 32))
+}
+
+/// `PidTagTransportMessageHeaders`: the headers of a message that arrived over SMTP.
+const TRANSPORT_HEADERS: u16 = 0x007D;
+/// `PidTagSubject`.
+const SUBJECT: u16 = 0x0037;
+/// `PidTagInternetMessageId`.
+const MESSAGE_ID: u16 = 0x1035;
+/// `PidTagInReplyToId`.
+const IN_REPLY_TO: u16 = 0x1042;
+/// `PidTagInternetReferences`.
+const REFERENCES: u16 = 0x1039;
+/// `PidTagClientSubmitTime`, then `PidTagMessageDeliveryTime`: the date, first choice first.
+const DATES: [u16; 2] = [0x0039, 0x0E06];
+/// `PidTagSentRepresentingName`, then `PidTagSenderName`.
+const SENDER_NAMES: [u16; 2] = [0x0042, 0x0C1A];
+/// `PidTagBody`.
+const BODY: u16 = 0x1000;
+/// `PidTagHtml`.
+const HTML: u16 = 0x1013;
+/// `PidTagRtfCompressed`.
+const RTF_COMPRESSED: u16 = 0x1009;
+/// `PidTagRecipientType`: 1 is `To`, 2 is `Cc`, 3 is `Bcc`.
+const RECIPIENT_TYPE: u16 = 0x0C15;
+/// `PidTagDisplayName` of a recipient.
+const RECIPIENT_NAME: u16 = 0x3001;
+/// `PidTagSmtpAddress` of a recipient.
+const RECIPIENT_SMTP: u16 = 0x39FE;
+/// `PidTagAddressType` and `PidTagEmailAddress` of a recipient.
+const RECIPIENT_ADDRESS: (u16, u16) = (0x3002, 0x3003);
+/// `PidTagAttachMethod`: 1 is by value, the one form this reader reads.
+const ATTACH_METHOD: u16 = 0x3705;
+/// `PidTagAttachDataBinary`.
+const ATTACH_DATA: u16 = 0x3701;
+/// `PidTagAttachLongFilename`, then `PidTagAttachFilename`.
+const ATTACH_NAMES: [u16; 2] = [0x3707, 0x3704];
+/// `PidTagAttachMimeTag`.
+const ATTACH_TYPE: u16 = 0x370E;
+/// `PidTagAttachContentId`.
+const ATTACH_CONTENT_ID: u16 = 0x3712;
+
+/// The compound file `raw` read as a message, into what `parse` reads from an `.eml`.
+///
+/// The transport headers, when the message has them, are parsed as an `.eml`'s headers are, and
+/// decide every header reader. The MAPI properties fill only what they lack. A compound file
+/// that is not a message, such as a `.doc`, has no properties and is an empty message.
+pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
+    let Some(message) = message_of(raw) else {
+        return super::Parsed::default();
+    };
+    let encoding = message.encoding();
+    let props = &message.props;
+    let text = |id: u16| props.text(id, encoding).filter(|text| !text.is_empty());
+    let block = text(TRANSPORT_HEADERS).map(|headers| format!("{}\r\n\r\n", headers.trim_end()));
+    let mime = block
+        .as_deref()
+        .and_then(|block| super::mime_parser().parse(block.as_bytes()));
+    let root = mime.as_ref().map(mail_parser::Message::root);
+    let mut parsed = root.as_ref().map(super::headed).unwrap_or_default();
+    if parsed.subject.is_empty() {
+        parsed.subject = text(SUBJECT).unwrap_or_default();
+    }
+    if parsed.message_id.is_none() {
+        parsed.message_id = text(MESSAGE_ID).as_deref().and_then(super::bare_id);
+    }
+    if parsed.in_reply_to.is_none() {
+        parsed.in_reply_to = text(IN_REPLY_TO).as_deref().and_then(super::bare_id);
+    }
+    if parsed.references.is_empty() {
+        parsed.references = text(REFERENCES)
+            .map(|ids| id_list(&ids))
+            .unwrap_or_default();
+    }
+    if parsed.from.is_none() {
+        parsed.from = sender(props, encoding);
+    }
+    if parsed.to.is_empty() && parsed.cc.is_empty() {
+        (parsed.to, parsed.cc) = recipients(&message.recipients, encoding);
+    }
+    if parsed.date.is_none() {
+        parsed.date = DATES
+            .into_iter()
+            .find_map(|id| props.time(id))
+            .and_then(date_of);
+    }
+    parsed.html = text(HTML)
+        .or_else(|| props.binary(HTML).map(|bytes| decode(bytes, encoding)))
+        .filter(|html| !html.is_empty())
+        .or_else(|| {
+            let rtf = rtf::decompress(props.binary(RTF_COMPRESSED)?)?;
+            rtf::html_of(&rtf)
+        });
+    parsed.text = text(BODY);
+    parsed.attachments = message
+        .attachments
+        .iter()
+        .filter_map(|attachment| by_value(&attachment.props, encoding))
+        .collect();
+    parsed.classified = super::classify::classified(
+        root.as_ref(),
+        &parsed.headers,
+        parsed.in_reply_to.as_deref(),
+        &parsed.references,
+        &parsed.to,
+    );
+    // A `.msg` has no MIME parts, so a delivery report's recipients are not in it.
+    parsed.classified.report = None;
+    parsed
+}
+
+/// The ids of a `References` value, each without its angle brackets, at most
+/// [`super::MAX_LIST`].
+fn id_list(written: &str) -> Vec<String> {
+    written
+        .split(|each: char| each.is_whitespace() || each == ',')
+        .filter_map(super::bare_id)
+        .take(super::MAX_LIST)
+        .collect()
+}
+
+/// `address` when the address type `kind` of the same object is `SMTP`.
+fn smtp(props: &Props, (kind, address): (u16, u16), encoding: &'static Encoding) -> Option<String> {
+    props
+        .text(kind, encoding)
+        .filter(|kind| kind.trim().eq_ignore_ascii_case("SMTP"))
+        .and_then(|_| props.text(address, encoding))
+}
+
+/// The sender as the `From` header names it: the sent-representing sender's SMTP address, then
+/// the sender's, and the first name of [`SENDER_NAMES`]. `None` when no address is a received
+/// address, such as an Exchange address alone.
+fn sender(props: &Props, encoding: &'static Encoding) -> Option<super::Mailbox> {
+    let address = [
+        props.text(0x5D02, encoding),
+        smtp(props, (0x0064, 0x0065), encoding),
+        props.text(0x5D01, encoding),
+        smtp(props, (0x0C1E, 0x0C1F), encoding),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|address| address.trim().to_owned())
+    .find(|address| super::is_address(address))?;
+    let name = SENDER_NAMES
+        .into_iter()
+        .find_map(|id| props.text(id, encoding).filter(|name| !name.is_empty()))
+        .unwrap_or_default();
+    Some(super::Mailbox { address, name })
+}
+
+/// The `To` and `Cc` recipients of the recipient table, each by its SMTP address. A recipient
+/// with none, such as an Exchange address alone, is left out, and `Bcc` is not read.
+fn recipients(
+    table: &[Props],
+    encoding: &'static Encoding,
+) -> (Vec<super::Mailbox>, Vec<super::Mailbox>) {
+    let (mut to, mut cc) = (Vec::new(), Vec::new());
+    for recipient in table {
+        // The high bits are flags, such as `0x10000000` for a recipient already sent to.
+        let list = match recipient
+            .long(RECIPIENT_TYPE)
+            .map(|kind| kind & 0x0FFF_FFFF)
+        {
+            Some(1) => &mut to,
+            Some(2) => &mut cc,
+            _ => continue,
+        };
+        let address = [
+            recipient.text(RECIPIENT_SMTP, encoding),
+            smtp(recipient, RECIPIENT_ADDRESS, encoding),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|address| address.trim().to_owned())
+        .find(|address| super::is_address(address));
+        if let Some(address) = address {
+            let name = recipient.text(RECIPIENT_NAME, encoding).unwrap_or_default();
+            list.push(super::Mailbox { address, name });
+        }
+    }
+    (to, cc)
+}
+
+/// `seconds` since 1970-01-01 UTC as a `Date` in UTC, or `None` outside the years 1900 to 3000.
+fn date_of(seconds: i64) -> Option<(mail_parser::DateTime, i32)> {
+    let at = mail_parser::DateTime::from_timestamp(seconds);
+    (1900..=3000).contains(&at.year).then_some((at, 0))
+}
+
+/// An attachment by value as a received attachment, or `None` for any other method or one with
+/// no data. A hidden attachment is kept, because an inline image is hidden.
+fn by_value(props: &Props, encoding: &'static Encoding) -> Option<super::Received> {
+    if props.long(ATTACH_METHOD) != Some(1) {
+        return None;
+    }
+    let data = props.binary(ATTACH_DATA)?.to_vec();
+    let name = ATTACH_NAMES.into_iter().find_map(|id| {
+        props
+            .text(id, encoding)
+            .as_deref()
+            .and_then(super::file_name)
+    });
+    let media_type = props
+        .text(ATTACH_TYPE, encoding)
+        .and_then(|written| super::super::parts::type_of(written.trim(), "").ok())
+        .unwrap_or_else(|| crate::mime::detect_media(&data).media_type().to_owned());
+    let content_id = props
+        .text(ATTACH_CONTENT_ID, encoding)
+        .as_deref()
+        .and_then(super::bare_id);
+    Some(super::Received {
+        name,
+        media_type,
+        data,
+        content_id,
+    })
 }
 
 #[cfg(test)]

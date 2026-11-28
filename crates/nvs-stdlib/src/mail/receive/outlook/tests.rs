@@ -50,7 +50,10 @@ impl Fixture {
         }
         header.extend_from_slice(&[0; 8]);
         write_props(&mut file, Path::new("/"), header, &self.props, self.ansi);
-        let objects = [("__recip_version1.0_#", &self.recipients), ("__attach_version1.0_#", &self.attachments)];
+        let objects = [
+            ("__recip_version1.0_#", &self.recipients),
+            ("__attach_version1.0_#", &self.attachments),
+        ];
         for (prefix, list) in objects {
             for (n, props) in list.iter().enumerate() {
                 let storage = Path::new("/").join(format!("{prefix}{n:08X}"));
@@ -116,7 +119,10 @@ fn write_props(
         }
     }
     let name = path.join("__properties_version1.0");
-    file.create_stream(name).unwrap().write_all(&stream).unwrap();
+    file.create_stream(name)
+        .unwrap()
+        .write_all(&stream)
+        .unwrap();
 }
 
 fn text(value: &str) -> Written {
@@ -127,9 +133,18 @@ fn text(value: &str) -> Written {
 fn sample(ansi: bool) -> Fixture {
     Fixture {
         ansi,
-        props: vec![(0x0037, text("Grüße from Shop")), (0x1000, text("Your order ships today."))],
-        recipients: vec![vec![(0x3001, text("Ada Lovelace")), (0x0C15, Written::Long(1))]],
-        attachments: vec![vec![(0x3707, text("Bestätigung.pdf")), (0x3705, Written::Long(1))]],
+        props: vec![
+            (0x0037, text("Grüße from Shop")),
+            (0x1000, text("Your order ships today.")),
+        ],
+        recipients: vec![vec![
+            (0x3001, text("Ada Lovelace")),
+            (0x0C15, Written::Long(1)),
+        ]],
+        attachments: vec![vec![
+            (0x3707, text("Bestätigung.pdf")),
+            (0x3705, Written::Long(1)),
+        ]],
     }
 }
 
@@ -139,14 +154,26 @@ fn a_unicode_and_an_ansi_property_stream_read_the_same_text() {
     let ansi = message_of(&sample(true).build()).unwrap();
     for message in [&unicode, &ansi] {
         let encoding = message.encoding();
-        assert_eq!(message.props.text(0x0037, encoding).as_deref(), Some("Grüße from Shop"));
-        assert_eq!(message.props.text(0x1000, encoding).as_deref(), Some("Your order ships today."));
+        assert_eq!(
+            message.props.text(0x0037, encoding).as_deref(),
+            Some("Grüße from Shop")
+        );
+        assert_eq!(
+            message.props.text(0x1000, encoding).as_deref(),
+            Some("Your order ships today.")
+        );
         assert_eq!(message.recipients.len(), 1);
-        assert_eq!(message.recipients[0].text(0x3001, encoding).as_deref(), Some("Ada Lovelace"));
+        assert_eq!(
+            message.recipients[0].text(0x3001, encoding).as_deref(),
+            Some("Ada Lovelace")
+        );
         assert_eq!(message.recipients[0].long(0x0C15), Some(1));
         assert_eq!(message.attachments.len(), 1);
         let attachment = &message.attachments[0].props;
-        assert_eq!(attachment.text(0x3707, encoding).as_deref(), Some("Bestätigung.pdf"));
+        assert_eq!(
+            attachment.text(0x3707, encoding).as_deref(),
+            Some("Bestätigung.pdf")
+        );
     }
     assert!(matches!(unicode.props.get(0x0037), Some(Prop::Text(_))));
     assert!(matches!(ansi.props.get(0x0037), Some(Prop::Ansi(_))));
@@ -157,12 +184,25 @@ fn an_ansi_string_is_decoded_with_the_internet_code_page_then_the_message_code_p
     let subject_of = |pages: &[(u16, i32)]| {
         let mut props = vec![(0x0037, Written::Ansi(vec![0xC4]))];
         props.extend(pages.iter().map(|&(id, page)| (id, Written::Long(page))));
-        let message = message_of(&Fixture { props, ..Fixture::default() }.build()).unwrap();
+        let message = message_of(
+            &Fixture {
+                props,
+                ..Fixture::default()
+            }
+            .build(),
+        )
+        .unwrap();
         message.props.text(0x0037, message.encoding()).unwrap()
     };
-    assert_eq!(subject_of(&[(INTERNET_CODEPAGE, 1251), (MESSAGE_CODEPAGE, 1253)]), "Д");
+    assert_eq!(
+        subject_of(&[(INTERNET_CODEPAGE, 1251), (MESSAGE_CODEPAGE, 1253)]),
+        "Д"
+    );
     assert_eq!(subject_of(&[(MESSAGE_CODEPAGE, 1253)]), "Δ");
-    assert_eq!(subject_of(&[(INTERNET_CODEPAGE, 99_999), (MESSAGE_CODEPAGE, 1253)]), "Δ");
+    assert_eq!(
+        subject_of(&[(INTERNET_CODEPAGE, 99_999), (MESSAGE_CODEPAGE, 1253)]),
+        "Δ"
+    );
     assert_eq!(subject_of(&[]), "Ä");
 }
 
@@ -183,7 +223,10 @@ fn a_property_larger_than_eight_bytes_is_read_from_its_own_stream() {
     };
     let message = message_of(&fixture.build()).unwrap();
     assert_eq!(message.props.binary(0x1013), Some(large.as_slice()));
-    assert_eq!(message.props.binary(0x0FFF), Some(&[1, 2, 3, 4, 5, 6, 7, 8, 9][..]));
+    assert_eq!(
+        message.props.binary(0x0FFF),
+        Some(&[1, 2, 3, 4, 5, 6, 7, 8, 9][..])
+    );
     assert_eq!(message.props.long(0x0E07), Some(-7));
     assert_eq!(message.props.boolean(0x0E1B), Some(true));
     assert_eq!(message.props.time(0x0039), Some(unix));
@@ -194,13 +237,28 @@ fn a_property_larger_than_eight_bytes_is_read_from_its_own_stream() {
 fn a_declared_stream_size_past_the_input_reads_no_further_than_the_input() {
     let subject = "Shop ".repeat(1_000);
     let fixture = Fixture {
-        props: vec![(0x0037, Written::Text(subject.clone())), (0x0E07, Written::Long(42))],
+        props: vec![
+            (0x0037, Written::Text(subject.clone())),
+            (0x0E07, Written::Long(42)),
+        ],
         ..Fixture::default()
     };
     let mut raw = fixture.build();
-    assert_eq!(message_of(&raw).unwrap().props.text(0x0037, encoding_rs::UTF_8), Some(subject));
-    let name: Vec<u8> = "__substg1.0_0037001F".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let entry = raw.windows(name.len()).position(|window| window == name).unwrap();
+    assert_eq!(
+        message_of(&raw)
+            .unwrap()
+            .props
+            .text(0x0037, encoding_rs::UTF_8),
+        Some(subject)
+    );
+    let name: Vec<u8> = "__substg1.0_0037001F"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let entry = raw
+        .windows(name.len())
+        .position(|window| window == name)
+        .unwrap();
     let declared = u64::try_from(raw.len()).unwrap() * 4;
     raw[entry + 120..entry + 128].copy_from_slice(&declared.to_le_bytes());
     let mut file = Compound::open(&raw).unwrap();
@@ -248,8 +306,14 @@ fn compressed_rtf_matches_the_spec_examples() {
         decompress(SIMPLE).as_deref(),
         Some(&b"{\\rtf1\\ansi\\ansicpg1252\\pard hello world}\r\n"[..])
     );
-    assert_eq!(decompress(CROSSING).as_deref(), Some(&b"{\\rtf1 WXYZWXYZWXYZWXYZWXYZ}"[..]));
-    assert_eq!(decompress(&stored(b"{\\rtf1 plain}")).as_deref(), Some(&b"{\\rtf1 plain}"[..]));
+    assert_eq!(
+        decompress(CROSSING).as_deref(),
+        Some(&b"{\\rtf1 WXYZWXYZWXYZWXYZWXYZ}"[..])
+    );
+    assert_eq!(
+        decompress(&stored(b"{\\rtf1 plain}")).as_deref(),
+        Some(&b"{\\rtf1 plain}"[..])
+    );
 }
 
 #[test]
@@ -288,6 +352,335 @@ fn encapsulated_html_is_taken_out_of_rtf() {
     let cyrillic = format!(r"{{\rtf1\ansi\ansicpg1251\fromhtml1 {{\*\htmltag <p>}}\'c4{euro}}}");
     let cyrillic = html_of(cyrillic.as_bytes());
     assert_eq!(cyrillic.as_deref(), Some("<p>Д€"));
+}
+
+/// `fixture` read by `parse`, as a program's `Core\Mail\Message::parse` reads it.
+fn parsed_of(fixture: &Fixture) -> crate::mail::receive::Parsed {
+    crate::mail::receive::parse(&fixture.build())
+}
+
+/// The addresses of `list`, in order.
+fn addresses(list: &[crate::mail::receive::Mailbox]) -> Vec<&str> {
+    list.iter()
+        .map(|mailbox| mailbox.address.as_str())
+        .collect()
+}
+
+/// A recipient of type `kind` (1 is `To`, 2 is `Cc`, 3 is `Bcc`) with a display name and an
+/// SMTP address.
+fn recipient(kind: i32, name: &str, address: &str) -> Written16 {
+    vec![
+        (0x0C15, Written::Long(kind)),
+        (0x3001, text(name)),
+        (0x39FE, text(address)),
+    ]
+}
+
+/// `unix` as a FILETIME.
+fn filetime(unix: i64) -> Written {
+    Written::Time(u64::try_from((unix + 11_644_473_600) * 10_000_000).unwrap())
+}
+
+#[test]
+fn a_received_msg_reads_its_transport_headers_first() {
+    let headers = concat!(
+        "From: Shop <orders@example.com>\r\n",
+        "To: Ada <ada@example.com>, bob@example.com\r\n",
+        "Subject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\r\n",
+        "Date: Tue, 3 Nov 2026 10:00:00 +0100\r\n",
+        "Message-ID: <1f2e@example.com>\r\n",
+        "In-Reply-To: <0a0b@example.com>\r\n",
+        "X-Shop: one\r\n",
+    );
+    for ansi in [false, true] {
+        let fixture = Fixture {
+            ansi,
+            props: vec![
+                (0x007D, text(headers)),
+                (0x0037, text("The MAPI subject")),
+                (0x1035, text("<mapi@example.com>")),
+                (0x5D02, text("mapi@example.com")),
+                (0x0039, filetime(1_700_000_000)),
+                (0x1000, text("Hello Ada.")),
+            ],
+            recipients: vec![recipient(1, "Carol", "carol@example.com")],
+            ..Fixture::default()
+        };
+        let parsed = parsed_of(&fixture);
+        assert_eq!(parsed.subject, "Grüße");
+        assert_eq!(parsed.message_id.as_deref(), Some("1f2e@example.com"));
+        assert_eq!(parsed.in_reply_to.as_deref(), Some("0a0b@example.com"));
+        assert_eq!(
+            parsed.from.as_ref().map(|from| from.address.as_str()),
+            Some("orders@example.com")
+        );
+        assert_eq!(
+            parsed.from.as_ref().map(|from| from.name.as_str()),
+            Some("Shop")
+        );
+        assert_eq!(
+            addresses(&parsed.to),
+            ["ada@example.com", "bob@example.com"]
+        );
+        let (at, offset) = parsed.date.unwrap();
+        assert_eq!(
+            (at.year, at.month, at.day, at.hour, offset),
+            (2026, 11, 3, 10, 3600)
+        );
+        assert!(
+            parsed
+                .headers
+                .contains(&("x-shop".to_owned(), "one".to_owned()))
+        );
+        assert_eq!(parsed.text.as_deref(), Some("Hello Ada."));
+        assert_eq!(
+            parsed.classified.kind,
+            crate::mail::receive::classify::Kind::Reply
+        );
+        assert_eq!(
+            parsed.classified.answers.as_deref(),
+            Some("0a0b@example.com")
+        );
+        assert_eq!(parsed.classified.report, None);
+    }
+}
+
+#[test]
+fn a_draft_msg_reads_its_recipient_table_and_has_no_date() {
+    let fixture = Fixture {
+        props: vec![
+            (0x0037, text("Your order")),
+            (0x1035, text("<draft@example.com>")),
+            (0x1042, text("<asked@example.com>")),
+            (0x1039, text("<first@example.com> <asked@example.com>")),
+            (0x5D02, text("orders@example.com")),
+            (0x0042, text("Shop")),
+        ],
+        recipients: vec![
+            recipient(1, "Ada", "ada@example.com"),
+            recipient(2, "Bob", "bob@example.com"),
+            recipient(3, "Hidden", "hidden@example.com"),
+            recipient(0x1000_0001, "Carol", "carol@example.com"),
+        ],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&fixture);
+    assert_eq!(parsed.subject, "Your order");
+    assert_eq!(parsed.message_id.as_deref(), Some("draft@example.com"));
+    assert_eq!(parsed.in_reply_to.as_deref(), Some("asked@example.com"));
+    assert_eq!(
+        parsed.references,
+        ["first@example.com", "asked@example.com"]
+    );
+    assert_eq!(
+        parsed.from.as_ref().map(|from| from.name.as_str()),
+        Some("Shop")
+    );
+    assert_eq!(
+        addresses(&parsed.to),
+        ["ada@example.com", "carol@example.com"]
+    );
+    assert_eq!(parsed.to[0].name, "Ada");
+    assert_eq!(addresses(&parsed.cc), ["bob@example.com"]);
+    assert_eq!(parsed.date, None);
+    assert!(parsed.headers.is_empty());
+    assert!(parsed.reply_to.is_empty());
+    assert_eq!(
+        parsed.classified.kind,
+        crate::mail::receive::classify::Kind::Reply
+    );
+
+    let mut sent = fixture;
+    sent.props.push((0x0E06, filetime(1_793_711_109)));
+    let (at, offset) = parsed_of(&sent).date.unwrap();
+    assert_eq!((at.year, at.month, at.day, offset), (2026, 11, 3, 0));
+    sent.props.push((0x0039, filetime(1_700_000_000)));
+    let (at, _) = parsed_of(&sent).date.unwrap();
+    assert_eq!((at.year, at.month, at.day), (2023, 11, 14));
+}
+
+#[test]
+fn an_exchange_sender_is_read_by_its_smtp_address() {
+    let fixture = Fixture {
+        props: vec![
+            (0x0064, text("EX")),
+            (0x0065, text("/O=SHOP/OU=FIRST/CN=RECIPIENTS/CN=ADA")),
+            (0x0C1E, text("EX")),
+            (0x0C1F, text("/O=SHOP/OU=FIRST/CN=RECIPIENTS/CN=ADA")),
+            (0x5D01, text("ada@example.com")),
+            (0x0C1A, text("Ada")),
+        ],
+        recipients: vec![vec![
+            (0x0C15, Written::Long(1)),
+            (0x3002, text("EX")),
+            (0x3003, text("/O=SHOP/CN=BOB")),
+            (0x39FE, text("bob@example.com")),
+        ]],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&fixture);
+    let from = parsed.from.unwrap();
+    assert_eq!(
+        (from.address.as_str(), from.name.as_str()),
+        ("ada@example.com", "Ada")
+    );
+    assert_eq!(addresses(&parsed.to), ["bob@example.com"]);
+
+    let smtp = Fixture {
+        props: vec![(0x0064, text("SMTP")), (0x0065, text("shop@example.com"))],
+        recipients: vec![vec![
+            (0x0C15, Written::Long(2)),
+            (0x3002, text("smtp")),
+            (0x3003, text("carol@example.com")),
+        ]],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&smtp);
+    assert_eq!(
+        parsed.from.map(|from| from.address),
+        Some("shop@example.com".to_owned())
+    );
+    assert_eq!(addresses(&parsed.cc), ["carol@example.com"]);
+}
+
+#[test]
+fn an_exchange_sender_with_no_smtp_address_is_null() {
+    let fixture = Fixture {
+        props: vec![
+            (0x0064, text("EX")),
+            (0x0065, text("/O=SHOP/OU=FIRST/CN=RECIPIENTS/CN=ADA")),
+            (0x0042, text("Ada")),
+        ],
+        recipients: vec![
+            vec![
+                (0x0C15, Written::Long(1)),
+                (0x3002, text("EX")),
+                (0x3003, text("/O=SHOP/CN=BOB")),
+            ],
+            recipient(1, "Carol", "carol@example.com"),
+        ],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&fixture);
+    assert_eq!(parsed.from, None);
+    assert_eq!(addresses(&parsed.to), ["carol@example.com"]);
+}
+
+#[test]
+fn the_body_is_html_then_rtf_html_then_text() {
+    let rtf = stored(br"{\rtf1\ansi\fromhtml1 {\*\htmltag <p>}from rtf{\*\htmltag </p>}}");
+    let body = |props: Written16| {
+        parsed_of(&Fixture {
+            props,
+            ..Fixture::default()
+        })
+    };
+
+    let all = body(vec![
+        (0x1013, Written::Binary(b"<p>from html</p>".to_vec())),
+        (0x1009, Written::Binary(rtf.clone())),
+        (0x1000, text("plain")),
+    ]);
+    assert_eq!(all.html.as_deref(), Some("<p>from html</p>"));
+    assert_eq!(all.text.as_deref(), Some("plain"));
+
+    let ansi_html = body(vec![
+        (0x1013, Written::Binary(vec![b'<', b'p', b'>', 0xC4])),
+        (0x3FDE, Written::Long(1251)),
+    ]);
+    assert_eq!(ansi_html.html.as_deref(), Some("<p>Д"));
+
+    let from_rtf = body(vec![
+        (0x1009, Written::Binary(rtf)),
+        (0x1000, text("plain")),
+    ]);
+    assert_eq!(from_rtf.html.as_deref(), Some("<p>from rtf</p>"));
+    assert_eq!(from_rtf.text.as_deref(), Some("plain"));
+
+    let plain_rtf = body(vec![
+        (0x1009, Written::Binary(SIMPLE.to_vec())),
+        (0x1000, text("plain")),
+    ]);
+    assert_eq!(plain_rtf.html, None);
+    assert_eq!(plain_rtf.text.as_deref(), Some("plain"));
+
+    let nothing = body(vec![(0x0037, text("Empty"))]);
+    assert_eq!((nothing.html, nothing.text), (None, None));
+}
+
+#[test]
+fn attachments_by_value_keep_name_type_and_content_id() {
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    let fixture = Fixture {
+        attachments: vec![
+            vec![
+                (0x3705, Written::Long(1)),
+                (0x3701, Written::Binary(png.clone())),
+                (0x3704, text("LOGO~1.PNG")),
+                (0x3707, text("logo.png")),
+                (0x370E, text("Image/PNG")),
+                (0x3712, text("<logo@example.com>")),
+                (0x7FFE, Written::Bool(true)),
+            ],
+            vec![
+                (0x3705, Written::Long(1)),
+                (0x3701, Written::Binary(b"%PDF-1.7\n".to_vec())),
+                (0x3704, text("..\\..\\invoice\u{7}.pdf")),
+            ],
+            vec![(0x3705, Written::Long(1)), (0x3707, text("no-data.txt"))],
+        ],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&fixture);
+    assert_eq!(parsed.attachments.len(), 2);
+    let logo = &parsed.attachments[0];
+    assert_eq!(logo.name.as_deref(), Some("logo.png"));
+    assert_eq!(logo.media_type, "image/png");
+    assert_eq!(logo.content_id.as_deref(), Some("logo@example.com"));
+    assert_eq!(logo.data, png);
+    let invoice = &parsed.attachments[1];
+    assert_eq!(invoice.name.as_deref(), Some("invoice.pdf"));
+    assert_eq!(invoice.media_type, "application/pdf");
+    assert_eq!(invoice.content_id, None);
+}
+
+#[test]
+fn an_attachment_by_reference_or_ole_is_left_out() {
+    let attachment = |method: i32| {
+        vec![
+            (0x3705, Written::Long(method)),
+            (0x3701, Written::Binary(b"data".to_vec())),
+            (0x3707, text(&format!("file-{method}.txt"))),
+        ]
+    };
+    let fixture = Fixture {
+        attachments: [2, 4, 7, 6, 1].into_iter().map(attachment).collect(),
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&fixture);
+    let names: Vec<_> = parsed
+        .attachments
+        .iter()
+        .map(|a| a.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("file-1.txt")]);
+}
+
+#[test]
+fn a_compound_file_that_is_not_a_message_is_an_empty_message() {
+    let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    file.create_stream("/WordDocument")
+        .unwrap()
+        .write_all(b"not a message")
+        .unwrap();
+    file.flush().unwrap();
+    let document = file.into_inner().into_inner();
+    let empty = crate::mail::receive::Parsed::default();
+    assert_eq!(crate::mail::receive::parse(&document), empty);
+    assert_eq!(crate::mail::receive::parse(&SIGNATURE), empty);
+    let mut broken = sample(false).build();
+    broken.truncate(600);
+    assert_eq!(crate::mail::receive::parse(&broken), empty);
 }
 
 #[test]

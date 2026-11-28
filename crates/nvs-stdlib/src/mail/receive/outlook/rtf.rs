@@ -47,7 +47,11 @@ const CRC_TABLE: [u32; 256] = {
         let mut crc = i;
         let mut bit = 0;
         while bit < 8 {
-            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
             bit += 1;
         }
         table[i as usize] = crc;
@@ -107,14 +111,18 @@ fn inflate(body: &[u8], raw_size: usize) -> Vec<u8> {
                 return out;
             }
             if control & (1 << bit) == 0 {
-                let Some(&byte) = body.get(at) else { return out };
+                let Some(&byte) = body.get(at) else {
+                    return out;
+                };
                 at += 1;
                 out.push(byte);
                 window[write] = byte;
                 write = (write + 1) % WINDOW;
                 continue;
             }
-            let Some(pair) = body.get(at..at + 2) else { return out };
+            let Some(pair) = body.get(at..at + 2) else {
+                return out;
+            };
             at += 2;
             let token = usize::from(u16::from_be_bytes([pair[0], pair[1]]));
             let offset = token >> 4;
@@ -189,7 +197,8 @@ impl Walk {
 
     fn flush(&mut self) {
         if !self.pending.is_empty() {
-            self.html.push_str(&super::decode(&self.pending, self.encoding));
+            self.html
+                .push_str(&super::decode(&self.pending, self.encoding));
             self.pending.clear();
         }
     }
@@ -235,7 +244,10 @@ impl Walk {
             b"uc" => self.group.uc = param.and_then(|n| usize::try_from(n).ok()).unwrap_or(1),
             b"u" => {
                 let unit = param.map_or(0, |n| if n < 0 { n + 0x1_0000 } else { n });
-                let char = u32::try_from(unit).ok().and_then(char::from_u32).unwrap_or('\u{FFFD}');
+                let char = u32::try_from(unit)
+                    .ok()
+                    .and_then(char::from_u32)
+                    .unwrap_or('\u{FFFD}');
                 self.text(char.encode_utf8(&mut [0; 4]));
                 self.skip_chars = self.group.uc;
             }
@@ -248,7 +260,12 @@ impl Walk {
 
 /// The HTML inside `rtf`, or `None` when `rtf` was not written from HTML (`\fromhtml1`).
 pub(crate) fn html_of(rtf: &[u8]) -> Option<String> {
-    let start = Group { skip: false, tag: false, rtf_only: false, uc: 1 };
+    let start = Group {
+        skip: false,
+        tag: false,
+        rtf_only: false,
+        uc: 1,
+    };
     let mut walk = Walk {
         groups: Vec::new(),
         group: start,
@@ -305,7 +322,9 @@ pub(crate) fn html_of(rtf: &[u8]) -> Option<String> {
                 match next {
                     b'*' => walk.starred = true,
                     b'\'' => {
-                        let hex = rtf.get(at..at + 2).and_then(|pair| std::str::from_utf8(pair).ok());
+                        let hex = rtf
+                            .get(at..at + 2)
+                            .and_then(|pair| std::str::from_utf8(pair).ok());
                         if let Some(value) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
                             at += 2;
                             walk.opened = false;
