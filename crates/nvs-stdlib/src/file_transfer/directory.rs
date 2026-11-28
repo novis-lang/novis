@@ -12,6 +12,13 @@
 //! separator or a drive, and the same block behaves the same way on every system. Then each part
 //! is joined to the folder as one name.
 //!
+//! **A link is reported and never followed.** A listing reads each name's kind without following
+//! a link, so a link is an entry whose `isLink()` is `true`, with no size, time or permissions,
+//! and `walk` does not enter it. `metadata` and `exists` read the kind from the listing of the
+//! parent folder, so a link there is reported the same way. A link whose target the program may
+//! not read is left out of the listing, as `Core\IO::list` leaves it out, so `exists` is `false`
+//! for it. That costs one listing of the parent folder per `metadata` or `exists` call.
+//!
 //! **What differs from a server.** A listing comes in name order, because the door sorts it. The
 //! permissions are `null` on Windows, which has no Unix permission bits, and `setPermissions` on
 //! Windows sets the file read-only when the owner's write bit is clear. `setPermissions` and
@@ -105,6 +112,17 @@ fn item_of(name: String, metadata: &nvs_runtime::capability::Metadata) -> Item {
     }
 }
 
+/// The [`Item`] of a link named `name`: a link is not followed, so nothing about its target is read.
+fn link_item(name: String) -> Item {
+    Item {
+        name,
+        kind: Kind::Link,
+        size: None,
+        modified: None,
+        permissions: None,
+    }
+}
+
 /// The last part of `path`, as an item's name.
 fn name_of(path: &Path) -> String {
     path.file_name()
@@ -118,6 +136,10 @@ impl Transport for Directory {
         let names = nvs_runtime::capability::read_dir(ctx, &at, member)?;
         let mut items = Vec::with_capacity(names.len());
         for entry in names {
+            if entry.kind == nvs_runtime::capability::Kind::Link {
+                items.push(link_item(entry.name.to_string_lossy().into_owned()));
+                continue;
+            }
             let path = at.join(&entry.name);
             // A name removed since the listing was read is left out, as a server's listing
             // would not have it.
@@ -135,6 +157,22 @@ impl Transport for Directory {
 
     fn stat(&mut self, ctx: &mut Ctx, path: &str, member: &str) -> Result<Option<Item>, Fault> {
         let at = self.at(path, member)?;
+        if let (Some(parent), false) = (at.parent(), path.is_empty()) {
+            let name = at.file_name().unwrap_or_default();
+            // A parent that is missing or not a folder has no entry of that name.
+            let folder = nvs_runtime::capability::metadata_if_present(ctx, parent, member)?;
+            if !folder.is_some_and(|folder| folder.is_dir()) {
+                return Ok(None);
+            }
+            let listed = nvs_runtime::capability::read_dir(ctx, parent, member)?;
+            match listed.iter().find(|entry| entry.name == name) {
+                None => return Ok(None),
+                Some(entry) if entry.kind == nvs_runtime::capability::Kind::Link => {
+                    return Ok(Some(link_item(name_of(&at))));
+                }
+                Some(_) => {}
+            }
+        }
         Ok(
             nvs_runtime::capability::metadata_if_present(ctx, &at, member)?
                 .map(|metadata| item_of(name_of(&at), &metadata)),

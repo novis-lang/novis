@@ -100,6 +100,7 @@ impl Mode {
             create: false,
             exclusive: false,
             truncate: false,
+            attributes: false,
         };
         match self {
             Self::Read => Open { read: true, ..none },
@@ -155,6 +156,10 @@ pub struct Open {
     pub exclusive: bool,
     /// What was there is emptied. It needs `write`.
     pub truncate: bool,
+    /// The file's attributes may be changed: its permissions and its times. On Windows this is
+    /// `FILE_WRITE_ATTRIBUTES`, which a read-only file allows, where `write` would be refused. On
+    /// Unix it adds nothing, since `fchmod` and `futimens` need the owner and not an access mode.
+    pub attributes: bool,
 }
 
 /// The file at `path`, opened as `mode` says.
@@ -720,7 +725,7 @@ mod sys {
         FILE_DISPOSITION_INFO_EX, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_FULL_DIR_INFO, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_LIST_DIRECTORY,
         FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE,
-        FILE_WRITE_DATA, FileAttributeTagInfo, FileDispositionInfo, FileDispositionInfoEx,
+        FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FileAttributeTagInfo, FileDispositionInfo, FileDispositionInfoEx,
         FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandle,
         GetFileInformationByHandleEx, SYNCHRONIZE, SetFileInformationByHandle,
     };
@@ -769,6 +774,9 @@ mod sys {
             access |= FILE_GENERIC_WRITE;
         } else if how.append {
             access |= FILE_GENERIC_WRITE & !FILE_WRITE_DATA;
+        }
+        if how.attributes {
+            access |= FILE_WRITE_ATTRIBUTES;
         }
         let disposition = if how.exclusive {
             FILE_CREATE

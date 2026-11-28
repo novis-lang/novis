@@ -903,6 +903,7 @@ impl Budget for Spent {
             create: how.create,
             exclusive: how.exclusive,
             truncate: how.truncate,
+            attributes: false,
         };
         nvs_runtime::guest_files::open_with(path, how)
     }

@@ -835,8 +835,8 @@ const ENTRY_CARD: ClassDoc = ClassDoc {
 };
 
 const ENTRY_PATH_DOC: MethodDoc = MethodDoc {
-    short: "Returns the path relative to the block's `root`. You can pass it to every member \
-            of the connection.",
+    short: "Returns the path relative to the block's `root`. The server sends it, so it is \
+            `tainted`. Check it before you pass it to a method of the connection.",
     params: &[],
     ret: "The path, with `/` between folders.",
     errors: &[],
@@ -1217,10 +1217,12 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
             .get(endpoint)
             .cloned()
     });
+    // A table with no key is dropped when the settings load, so an empty block reaches this
+    // branch too, and the message names what the block lacks.
     let Some(block) = block else {
         return Err(Fault::thrown(format!(
-            "{OPEN}: no `[file_transfer.{endpoint}]` block is in nvs.toml, so there is no \
-             connection of that name to open"
+            "{OPEN}: no `[file_transfer.{endpoint}]` block sets `protocol` or `directory`, so \
+             there is no connection of that name to open"
         )));
     };
     let protocol = match nvs_config::file_transfer::protocol_of(&block) {
@@ -1808,7 +1810,23 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `$connection->setModifiedAt(string $path, Core\Time\Instant $at): void`.
     fn nvs_core_file_transfer_connection_set_modified_at(ctx, args: [3]) {
-        let at = SystemTime::from(crate::time::instant_of(args, 2, SET_MODIFIED_AT)?);
+        let instant = crate::time::instant_of(args, 2, SET_MODIFIED_AT)?;
+        // `SystemTime::from` panics for a time the system clock cannot hold, such as one
+        // before 1601 on Windows, so the conversion is checked and that time is an `IOError`.
+        let since = Duration::new(
+            instant.as_second().unsigned_abs(),
+            instant.subsec_nanosecond().unsigned_abs(),
+        );
+        let at = if instant.as_second() >= 0 && instant.subsec_nanosecond() >= 0 {
+            SystemTime::UNIX_EPOCH.checked_add(since)
+        } else {
+            SystemTime::UNIX_EPOCH.checked_sub(since)
+        };
+        let Some(at) = at else {
+            return Err(io(format!(
+                "{SET_MODIFIED_AT}: {instant} is outside the times this system can set on a file"
+            )));
+        };
         change(ctx, args, SET_MODIFIED_AT, |transport, ctx, path| {
             transport.set_modified(ctx, path, at, SET_MODIFIED_AT)
         })

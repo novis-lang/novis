@@ -1466,8 +1466,9 @@ pub fn remove_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<(), Fault> {
 /// Changing a file's attributes is a write, for [`remove_file`]'s reason. The file is opened
 /// beneath its folder as [`open`] opens one, so a link at the name or above it fails the change,
 /// and the attributes are set on that handle. On Unix the handle is opened for reading, since
-/// `fchmod` and `futimens` need the owner and not write access. On Windows it is opened for
-/// writing, which is what setting the attributes needs. A folder is not a file, and fails.
+/// `fchmod` and `futimens` need the owner and not write access. On Windows it is opened with
+/// `FILE_WRITE_ATTRIBUTES` alone, so a read-only file can be made writable again. A folder is
+/// not a file, and fails with `IsADirectory` on both.
 ///
 /// `mode` is the Unix permission bits. On Windows only its owner-write bit is read: the file is
 /// read-only when that bit is clear.
@@ -1486,10 +1487,17 @@ pub fn set_attributes(
     let at = resolve_file(ctx, path, &[Cap::FsWrite], member)?;
     let how = crate::beneath::Open {
         read: cfg!(unix),
-        write: !cfg!(unix),
+        attributes: true,
         ..crate::beneath::Open::default()
     };
     let changed = crate::beneath::open_with(&at, how).and_then(|file| {
+        // A Unix read-only open takes a folder too, and a folder is not a file.
+        if file.metadata()?.is_dir() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::IsADirectory,
+                "a folder is not a file",
+            ));
+        }
         if let Some(mode) = mode {
             file.set_permissions(permissions_of(&file, mode)?)?;
         }
