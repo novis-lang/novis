@@ -750,11 +750,11 @@ Every stage is done, and the goal is closed for its `DONE`. *Standing decisions*
 stage's choices.
 
 - Session 1669's WIP is kept (f334a31714, 27f27f9da0): both rules are `shipped`.
-- The second refused `DONE` was caused only by uncommitted debug-viewer work in the tree. That
-  work is not this goal's, and someone was editing it while the checks ran. `config` and `ftps`
-  were void because `crates/nvs-cli/src/debug/` changed mid-run. Rerun, both are green. `close` is
-  red only in that work: rustfmt in `crates/nvs-cli/tests/debug_api.rs`, and the stale stamps of
-  `tools:cli/the-debug-viewer`. This session left those files alone. `close` goes green once that work is committed and stamped.
+- The second and third refused `DONE`s came only from uncommitted debug-viewer work in the
+  tree (`crates/nvs-cli/src/debug/`, `viewer/`). Someone else is still editing it. Checks that ran
+  while it changed are void. Rerun, `config` and `ftps` are green. `close` is red only in that work:
+  rustfmt in `crates/nvs-cli/tests/debug_api.rs`, and the stale stamps of
+  `tools:cli/the-debug-viewer`. Parked decision d15 asks for that work to be committed. Until it is, the loop is BLOCKED.
   `.agent-tmp/nvs-held-by-demo.exe` can be deleted once the old demo stops.
 - The sweep's `directory-round-trip` and `root` were red only because `nv suite` could not replace
   `target/covws/.../nvs.exe`, which a running process held. Each passes when run alone.
