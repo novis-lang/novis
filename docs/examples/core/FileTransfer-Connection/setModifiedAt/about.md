@@ -2,7 +2,7 @@ Sets the modified time of a file on the server. An upload gives a file the curre
 `setModifiedAt` to give it the time of the original file instead.
 
 Over SFTP, `setModifiedAt` also sets the access time of the file to the same time. SFTP can set a
-time from 1970 to 2106, in whole seconds, and another time throws an `IOError`. FTP and FTPS send
+time from 1970 to 2106, in whole seconds. Any other time throws an `IOError`. FTP and FTPS send
 the `MFMT` command, also in whole seconds. When the server does not have this command,
 `setModifiedAt` throws an `IOError` that names `MFMT`.
 

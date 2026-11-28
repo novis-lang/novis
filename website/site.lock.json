@@ -5379,20 +5379,20 @@
     "Core\\Test::sentMail": "aa0753226043c48d"
   },
   "guides/how-to-use/transferring-files.mdx": {
-    "Core\\FileTransfer::open": "2efbb8e373396333",
+    "Core\\FileTransfer::open": "e4f2293f8c5110ee",
     "Core\\FileTransfer\\Connection::append": "a5aaceb30661ff78",
     "Core\\FileTransfer\\Connection::close": "36fa9960f68aa491",
     "Core\\FileTransfer\\Connection::exists": "baf0881d609ae410",
-    "Core\\FileTransfer\\Connection::list": "4a7120ad9a9bdf80",
-    "Core\\FileTransfer\\Connection::makeDirectory": "81073d9df642903e",
-    "Core\\FileTransfer\\Connection::metadata": "a9413193dbc87bf6",
+    "Core\\FileTransfer\\Connection::list": "f96cb68a33a87689",
+    "Core\\FileTransfer\\Connection::makeDirectory": "77ae8b5f40d83b0d",
+    "Core\\FileTransfer\\Connection::metadata": "1e14aee87f0d5bf3",
     "Core\\FileTransfer\\Connection::move": "42e22d3afabd1388",
     "Core\\FileTransfer\\Connection::readBytes": "e9d1461fdefede2b",
     "Core\\FileTransfer\\Connection::readStream": "5dc46e23f71fca57",
     "Core\\FileTransfer\\Connection::remove": "83757e96243756d6",
     "Core\\FileTransfer\\Connection::removeDirectory": "b0a194c0cb0748f0",
-    "Core\\FileTransfer\\Connection::setModifiedAt": "d43ae2ce34ddb7e5",
-    "Core\\FileTransfer\\Connection::setPermissions": "78613bca6cf96142",
+    "Core\\FileTransfer\\Connection::setModifiedAt": "e3d0fbf41b0d5565",
+    "Core\\FileTransfer\\Connection::setPermissions": "eae933fecccacc3d",
     "Core\\FileTransfer\\Connection::walk": "ac548053b0b00612",
     "Core\\FileTransfer\\Connection::write": "f14529994b6bf2d9",
     "Core\\FileTransfer\\Entry::isFile": "8aef89729a40fd77",
@@ -6308,7 +6308,7 @@
     "Core\\Fatal::onUncaughtThrow": "17d7f0ddb53c6746"
   },
   "help:Core\\FileTransfer::open": {
-    "Core\\FileTransfer::open": "afb0e8aedde374e6"
+    "Core\\FileTransfer::open": "9230bb75aef76654"
   },
   "help:Core\\FileTransfer\\Connection::append": {
     "Core\\FileTransfer\\Connection::append": "98eaf00e398cf812"
@@ -6320,13 +6320,13 @@
     "Core\\FileTransfer\\Connection::exists": "dd65d6b534d848de"
   },
   "help:Core\\FileTransfer\\Connection::list": {
-    "Core\\FileTransfer\\Connection::list": "ab547be5dc80e755"
+    "Core\\FileTransfer\\Connection::list": "6002f9705cd07cfd"
   },
   "help:Core\\FileTransfer\\Connection::makeDirectory": {
-    "Core\\FileTransfer\\Connection::makeDirectory": "4402db63d7a4a65c"
+    "Core\\FileTransfer\\Connection::makeDirectory": "57328bae712393cf"
   },
   "help:Core\\FileTransfer\\Connection::metadata": {
-    "Core\\FileTransfer\\Connection::metadata": "7ea4e6644551315f"
+    "Core\\FileTransfer\\Connection::metadata": "5d2cd94970d69983"
   },
   "help:Core\\FileTransfer\\Connection::move": {
     "Core\\FileTransfer\\Connection::move": "c0e82a36d6c00b37"
@@ -6344,10 +6344,10 @@
     "Core\\FileTransfer\\Connection::removeDirectory": "9785d6f118382f9f"
   },
   "help:Core\\FileTransfer\\Connection::setModifiedAt": {
-    "Core\\FileTransfer\\Connection::setModifiedAt": "196875c8b845b781"
+    "Core\\FileTransfer\\Connection::setModifiedAt": "c70d04b3d6faa717"
   },
   "help:Core\\FileTransfer\\Connection::setPermissions": {
-    "Core\\FileTransfer\\Connection::setPermissions": "f169d0a85bb1dd2a"
+    "Core\\FileTransfer\\Connection::setPermissions": "6791d763cae39e8f"
   },
   "help:Core\\FileTransfer\\Connection::walk": {
     "Core\\FileTransfer\\Connection::walk": "b4b7ee686fc13150"
@@ -6371,7 +6371,7 @@
     "Core\\FileTransfer\\Entry::name": "f88934e13ca092c2"
   },
   "help:Core\\FileTransfer\\Entry::path": {
-    "Core\\FileTransfer\\Entry::path": "fd42f2bb684a32ca"
+    "Core\\FileTransfer\\Entry::path": "defb95ee3034f9c8"
   },
   "help:Core\\FileTransfer\\Entry::permissions": {
     "Core\\FileTransfer\\Entry::permissions": "e587084b42ea48f1"
@@ -10160,7 +10160,7 @@
     "tools:config/auditing-a-tree": "a3b76a0e8602c9f5"
   },
   "help:tools:config/capabilities": {
-    "tools:config/capabilities": "05db85cf8e7cd059"
+    "tools:config/capabilities": "be52c2eae5b3316c"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
     "tools:config/extension-grants-what-a-component-may-reach": "28edf5cbee8149b9"

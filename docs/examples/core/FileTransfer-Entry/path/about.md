@@ -6,10 +6,10 @@ link (a name that points to another file or folder). `$entry->path()` is the who
 `reports/2026-01.csv` for that file. The parts are separated by `/` on every system.
 
 The server sends the names in the path, so the path is a `tainted` string. Tainted means that the
-value comes from outside your program and must be checked before some uses. You can print it. Passed
-to `Core\IO::write` as a local path, it does not compile. Check it first with `Core\IO::within`,
-which checks that a path stays inside a folder you name. Passed to a method of the connection, such
-as `remove`, it does not compile either. Check the path yourself, then pass it through
+value comes from outside your program and must be checked before some uses. You can print it. A program
+that passes it to `Core\IO::write` as a local path does not compile. Check it first with `Core\IO::within`,
+which checks that a path stays inside a folder you name. A program that passes it to a method of
+the connection, such as `remove`, does not compile either. Check the path yourself, then pass it through
 `Core\Taint::assertTrusted`.
 
 `relativePath()` gives the path below the folder that `list` or `walk` started in. `name()` gives

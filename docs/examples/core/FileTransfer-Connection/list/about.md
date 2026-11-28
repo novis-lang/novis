@@ -9,7 +9,7 @@ the path between two `/` that is empty or `..` also throws. Then nothing is sent
 
 The items come in the order the server sends them. Sort the names when the order matters. On SFTP
 the size, the time and the permissions come with the list. An FTP or FTPS server sends them when it
-supports the `MLSD` command. Otherwise `list` reads the plain text list of the server. A value the
+supports the `MLSD` command. Otherwise `list` reads the plain text list that the server sends. A value the
 server does not send is `null`.
 
 **Good to know:** the names come from the server, so each one is a `tainted string`. A tainted value
