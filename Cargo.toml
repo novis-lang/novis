@@ -64,7 +64,7 @@ nvs-render = { path = "crates/nvs-render", version = "0.0.5" }
 nvs-runtime = { path = "crates/nvs-runtime", version = "0.0.5" }
 nvs-host = { path = "crates/nvs-host", version = "0.0.5" }
 # The one internal entry that turns a member's defaults off. `nvs-server`'s
-# `exporter` is the workspace's only feature, and turning it off here is what makes
+# `exporter` is the workspace's only feature on by default, and turning it off here is what makes
 # the dependent's own feature the single switch for it: `nvs-cli` is the only
 # dependent, its `exporter` — on by default — forwards to this one, and
 # `cargo tree -p nvs-cli --no-default-features -f "{p} feats={f}"` is what shows
@@ -75,6 +75,7 @@ nvs-config = { path = "crates/nvs-config", version = "0.0.5" }
 nvs-ext = { path = "crates/nvs-ext", version = "0.0.5", default-features = false }
 nvs-db = { path = "crates/nvs-db", version = "0.0.5" }
 nvs-ldap = { path = "crates/nvs-ldap", version = "0.0.5" }
+nvs-ssh = { path = "crates/nvs-ssh", version = "0.0.5" }
 nvs-stdlib = { path = "crates/nvs-stdlib", version = "0.0.5" }
 nvs-test = { path = "crates/nvs-test", version = "0.0.5" }
 # Dev-only: how a test reaches a file outside its own package, recorded for `bun nv verify`.
@@ -897,7 +898,23 @@ pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 # with the RustCrypto block above; this crate signs and verifies and does
 # nothing else here. `nvs-cli` reaches it for the same Ed25519: the registry
 # log's checkpoints are signed notes (`crates/nvs-cli/src/package/note.rs`).
+# `nvs-ssh` is the one crate that reaches it for more than signatures: the SSH
+# transport takes its key agreement, its AEADs and its digests from it too,
+# because `chacha20-poly1305@openssh.com` exists in this graph only as `ring`'s
+# one construction, and a second implementation of the other primitives beside
+# it would be a second record to answer for (`crates/nvs-ssh/Cargo.toml`).
 ring = "0.17"
+
+# --- SSH private keys (`nvs-ssh`'s sign-in) ---
+# `ssh-key`, MIT OR Apache-2.0, RustCrypto's parser of the OpenSSH private-key
+# format. Its `encryption` feature decrypts a passphrase-protected key
+# (bcrypt-pbkdf, then AES-CTR or ChaCha20-Poly1305), and `ecdsa` parses a
+# NIST-curve key. Its `rsa`, `ed25519`, `p256` and `p384` features are off:
+# `ring` makes every signature, and the `rsa` crate carries RUSTSEC-2023-0071.
+# 0.6 is the last release that is not a release candidate, and it is on the
+# `digest 0.10` trait set beside the tree's 0.11, so `sha2` 0.10 and `aes` 0.8
+# are in the lock file for it as they are for wasmtime.
+ssh-key = { version = "0.6", default-features = false, features = ["std", "ecdsa", "encryption"] }
 
 # --- base64 (`Core\Encoding`'s base64 pair and its URL-safe variant) ---
 # RFC 4648's alphabets, its padding rules and its URL-safe variant are an

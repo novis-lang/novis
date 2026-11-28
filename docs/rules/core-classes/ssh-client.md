@@ -8,25 +8,44 @@ loop (`rule:concurrency/one-scheduler`). It opens the `sftp` subsystem and nothi
 `chacha20-poly1305@openssh.com`, AES-GCM, SHA-256/512 and HMAC, and verification and signing for
 Ed25519, ECDSA P-256/P-384 and RSA with SHA-256/512. **Keys are parsed with the `ssh-key` crate**,
 parsing only, with its `encryption` feature for passphrase-protected OpenSSH keys (bcrypt-pbkdf); every
-signature is made and checked by `ring`. If `ssh-key` or a feature of it fails `deny.toml`, the key
-formats are parsed by hand in `nvs-ssh`.
+signature is made and checked by `ring`. `ssh-key` 0.6 with `std`, `ecdsa` and `encryption` passes
+`deny.toml`. It is on the `digest 0.10` generation of RustCrypto, beside the tree's 0.11, so it brings
+older copies of `sha2`, `aes` and their siblings; the crate moves to `ssh-key` 0.7 once a release that
+is not a release candidate exists, and the copies leave with it.
 
 **What is offered, in this order.** Key exchange: `curve25519-sha256`, `curve25519-sha256@libssh.org`,
 `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`. Host keys: `ssh-ed25519`, `ecdsa-sha2-nistp256`,
 `ecdsa-sha2-nistp384`, `rsa-sha2-512`, `rsa-sha2-256`. Ciphers: `chacha20-poly1305@openssh.com`,
 `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`. No MAC is negotiated, since every cipher is an
-AEAD. Compression: `none`. This covers OpenSSH 6.5 and later, AWS Transfer Family, Azure Blob SFTP and
-Windows' OpenSSH server.
+AEAD. The MAC lists still name `hmac-sha2-256-etm@openssh.com` and `hmac-sha2-256`, which are never
+used, because some servers refuse a `KEXINIT` with no MAC name they know. Compression: `none`. This
+covers OpenSSH 6.5 and later, AWS Transfer Family, Azure Blob SFTP and Windows' OpenSSH server.
 
 **The host key is verified on every connection**, against the block's `host_key` fingerprints or its
-`known_hosts_file`, before sign-in. A key that matches neither ends the connection.
+`known_hosts_file`, before sign-in. A key that matches neither, or matches an `@revoked` line, ends the
+connection, and the check runs before the server's signature is checked and before any key is derived.
+When `known_hosts_file` names keys, the host-key algorithms of their types are offered first, as
+OpenSSH orders them, so a server with several keys presents a known one. A `SHA256:` fingerprint does
+not say its key type, so with `host_key` the order is the list above, and the key to pin is the one the
+server presents for it.
 
 **Strict key exchange is always offered** (`kex-strict-c-v00@openssh.com`), which closes the Terrapin
 prefix-truncation attack. When the server does not offer it, ChaCha20-Poly1305 is not used, and an
-AES-GCM cipher is, which Terrapin does not affect.
+AES-GCM cipher is, which Terrapin does not affect. To know which, **the client reads the server's
+`KEXINIT` before it sends its own**, and leaves ChaCha20-Poly1305 out of its list when the server's has
+no `kex-strict-s-v00@openssh.com`. That costs no round trip, since the client cannot send its
+key-exchange value before it knows the server's list. A server that waits for the client's `KEXINIT`
+first would wait until the block's `timeout`; OpenSSH, Go's `x/crypto/ssh`, libssh and Paramiko all
+send theirs at once. Under strict key exchange the server's `KEXINIT` must be its first packet, no
+other message may arrive during the first key exchange, and each sequence number restarts at zero
+after each `NEWKEYS`.
 
 **Rekeying** happens after 1 GiB in either direction or one hour, as OpenSSH does, and whenever the
-server asks.
+server asks. A message sent during a key exchange waits in a queue and goes out under the new keys.
+
+**Bounds.** A packet longer than 256 KiB, OpenSSH's own maximum, is refused when its first four bytes
+are read, before a buffer is made for it. At most 64 KiB is read before the server's version line, as
+`Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2).
 
 **Sign-in** tries what the block holds, in the server's order of `publickey`, then `password`, then
 `keyboard-interactive`, which answers each prompt with the password, since many servers offer only
@@ -39,8 +58,9 @@ service speak, with the `posix-rename@openssh.com` and `fsync@openssh.com` exten
 server's side, the three sign-ins and an SFTP server over a temporary folder, so every SSH and SFTP
 test runs on every CI runner. Interop against a real OpenSSH `sshd` runs on Linux.
 
-What it spends: per connection, two packet buffers of 256 KiB and the cipher and key-exchange state,
-freed when the connection closes.
+What it spends: per connection, the bytes read and not yet a whole packet (at most one packet of
+256 KiB), the bytes not yet sent, the cipher and key-exchange state, and the messages queued during a
+key exchange, all freed when the connection closes.
 
 **Declined:**
 - **`russh`.** It needs a tokio runtime, which `rule:concurrency/one-scheduler` declines, as `sqlx` is.

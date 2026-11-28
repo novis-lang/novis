@@ -1,0 +1,57 @@
+[package]
+name = "nvs-ssh"
+build = "../../tools/build/tests_without_pdb.rs"
+description = "The SSH client of Core\\FileTransfer: the transport, sans-I/O, over primitives from ring"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+# No doc comment in this crate has a runnable example, so `cargo test` does
+# not run rustdoc over it. A crate that gains one deletes this table.
+doctest = false
+
+[features]
+# The server side of the transport, for tests only: `src/server.rs`. It lets
+# every SSH test run in one process on every CI runner, Windows and macOS
+# included. Nothing outside this crate's tests and `nvs-stdlib`'s tests turns
+# it on, and the `nvs` binary never compiles it.
+test-server = []
+
+# `rule:core-classes/ssh-client` is why this crate exists and what it offers.
+#
+# This crate is sans-I/O: bytes in, bytes and events out. `nvs-stdlib` drives
+# it over the host's parking stream, as it drives `imap-codec`, so no second
+# event loop and no async runtime is needed. Two crates were declined for
+# that reason. `russh` needs a tokio runtime, which
+# `rule:concurrency/one-scheduler` declines, as the workspace manifest's
+# database comment declines `sqlx`. `ssh2` binds libssh2, a C library with its
+# own record of memory-safety advisories, and needs a raw socket the reactor
+# does not own.
+[dependencies]
+# Every primitive: X25519 and P-256/P-384 key agreement, the
+# `chacha20-poly1305@openssh.com` construction (`ring::aead::
+# chacha20_poly1305_openssh`, which no RustCrypto crate has as one piece),
+# AES-GCM, SHA-2, and the host-key signatures. `ring` is already linked as the
+# TLS provider, so this adds no crate, and the workspace manifest's `ring` row
+# answers `rule:packaging/a-c-dependency-answers-two-questions` for it.
+ring.workspace = true
+# The private-key formats a sign-in reads (OpenSSH, and its passphrase
+# encryption with bcrypt-pbkdf). It parses and never signs: `ring` makes every
+# signature. The workspace manifest's `ssh-key` row says which features.
+ssh-key.workspace = true
+# A host key's `SHA256:` fingerprint, unpadded base64 as `ssh-keygen -l` prints.
+base64.workspace = true
+
+[dev-dependencies]
+# The integration tests drive a client against the test server in the same
+# process, so they need this crate with `test-server` on.
+nvs-ssh = { path = ".", features = ["test-server"] }
+
+[lints]
+workspace = true

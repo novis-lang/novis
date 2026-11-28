@@ -161,7 +161,8 @@ const C_DEPENDENCIES: Record<string, Entry> = {
     record:
       "The one genuine C dependency in the default binary: BoringSSL's pregenerated assembly behind a " +
       "Rust API. It is rustls's crypto provider, and `nvs-stdlib` reaches it directly for JWS's four " +
-      "signature algorithms — RSASSA-PKCS1-v1_5, RSASSA-PSS, ECDSA over P-256 and Ed25519. Question 1 is " +
+      "signature algorithms — RSASSA-PKCS1-v1_5, RSASSA-PSS, ECDSA over P-256 and Ed25519 — and `nvs-ssh` " +
+      "takes the SSH transport's key agreement, AEADs, digests and host-key signatures from it. Question 1 is " +
       "yes on both counts — a TLS record layer and a token verifier are each exactly where attacker bytes " +
       "land — and question 2 is answered once for both by OSS-Fuzz and BoringSSL's formally verified " +
       "field arithmetic. Cargo.toml's `rustls` comment is the home of the transport decision, including " +
