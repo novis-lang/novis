@@ -17,7 +17,7 @@ stages:
     status: done
   - id: 4
     title: "the checker refuses a literal that would throw, and a tainted map under allowAnyUrl"
-    status: open
+    status: done
   - id: 5
     title: the feature proofs of both members
     status: open
@@ -195,6 +195,20 @@ with traffic.
   need its own sink row next to `Markup`.
 - **`Markup` as a value.**
 
+**What stage 4 settled for the checks (my calls).**
+- **The checker calls the runtime's own checks.** `nvs_stdlib::html::literal_fault` takes a literal
+  key and value and runs the checks `attribute` runs, so `E1023`'s message is the thrown one and each
+  check has one home. Only an entry whose key is a literal is read. A literal value is a string or a
+  list of strings; any other value only has its name checked.
+- **`E1024` is one code for both `allowAnyUrl` refusals**: a computed value, and `true` over a
+  tainted map. Both say the same thing: the option must be visible and the map the program's own.
+- **A literal map is read entry by entry** for `tainted`, nested lists included, because its own type
+  is the tainted one its laundering parameter gave it. A spread counts as tainted.
+- **A literal at a contagious parameter** is checked against the tainted type, and its type keeps
+  `tainted` only when an entry has it (`literal_entries_carry_taint`, `nvs-types/src/expr/args.rs`).
+  The checker now records every element of an argument literal in `argument_element_types`, not only
+  the keyed ones.
+
 **Lanes.** The stages run in order. Stages 2 and 3 share `html.rs`. Stage 4 is in the checker and
 needs stage 2's rows. Stage 5's proof files are disjoint and go to writing subagents.
 
@@ -256,16 +270,16 @@ sessions writes what holds it in the handoff, and the next session splits it.
 check `toSource` or `Core\Config::set` uses for a literal is the model) and the diagnostic table's next
 free error codes. Its answer is `file.rs:NN` and one line each.
 
-- [ ] The checker: a literal key or a literal value in an `attributes` call that would throw at run
+- [x] The checker: a literal key or a literal value in an `attributes` call that would throw at run
   time is a compile error, with the same message the runtime gives. A computed one is checked at run
   time only.
-- [ ] The checker: `allowAnyUrl` takes a literal `bool`, and a map whose type has a `tainted` element
+- [x] The checker: `allowAnyUrl` takes a literal `bool`, and a map whose type has a `tainted` element
   under `allowAnyUrl: true` is a compile error that names the option.
-- [ ] The two new error codes, each with its help in the binary and its row in the diagnostic table.
-- [ ] `tests/conformance/core/html-attributes-a-literal-that-would-throw-does-not-compile.nvst:1`:
+- [x] The two new error codes, each with its help in the binary and its row in the diagnostic table.
+- [x] `tests/conformance/core/html-attributes-a-literal-that-would-throw-does-not-compile.nvst:1`:
   both errors and a computed value that compiles. The check `attributes-compile` runs it.
-- [ ] `docs/rules/core-classes/html-attributes.md`: the two codes are named in the rule.
-- [ ] The checker: an array literal with a `tainted` entry compiles at a `Qual::Contagious` array
+- [x] `docs/rules/core-classes/html-attributes.md`: the two codes are named in the rule.
+- [x] The checker: an array literal with a `tainted` entry compiles at a `Qual::Contagious` array
   parameter, and the call's answer is tainted only when an entry is. Today
   `Core\Html::mergeAttributes($defaults, ["href" => $url])` does not compile, and neither does
   `Core\Str::join(["a", $tainted], ",")`. A new conformance case covers both.
@@ -317,33 +331,30 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### State
 
-Stages 1, 2 and 3 are done. `Core\Html::attributes` and `Core\Html::mergeAttributes` are registry rows
-in `html.rs`'s `CLASS`, and their code is `crates/nvs-stdlib/src/html/attributes.rs`: `written` and
-`merged`, with 16 Rust tests there. Both stage 2 cases and the stage 3 case
-(`tests/conformance/core/html-merge-attributes-the-later-set-wins.nvst`) pass when run alone with
-`target/debug/nvs.exe test <case>`. `bun nv names --check` and clippy are green. Stage 3's own calls
-are under Standing decisions.
+Stages 1 to 4 are done. `Core\Html::attributes` and `Core\Html::mergeAttributes` are registry rows in
+`html.rs`'s `CLASS`, and their code is `crates/nvs-stdlib/src/html/attributes.rs`, with 17 Rust tests
+there. Stage 4's checks are `crates/nvs-types/src/html_attributes.rs` (`E1023`, `E1024`, cards in
+`nvs-diagnostics/src/code/types_e10.rs`), and the contagious literal is `literal_entries_carry_taint`
+in `nvs-types/src/expr/args.rs`. Stage 4's calls are under Standing decisions.
 
-What stage 3 found: **a literal set with a `tainted` entry does not compile at `mergeAttributes`.**
-Its sets are `Qual::Contagious`, and `check_arg_admitting_quals` (`nvs-types/src/expr/args.rs:840`)
-checks a literal against the parameter's untainted type, so `["href" => $url]` with a tainted `$url`
-is refused. That fails closed, but it is the common call. Stage 4 now has an item for it. A set held
-in a variable, `array<tainted string> $x`, compiles, and the answer is tainted (probed).
+Each of the five cases passes alone with `target/debug/nvs.exe test <case>`: the two stage 2 cases,
+the stage 3 case, `html-attributes-a-literal-that-would-throw-does-not-compile.nvst` and
+`a-tainted-entry-in-an-array-literal-reaches-a-contagious-parameter.nvst`. Clippy is green.
 
-The nightly run the sweep named (`46138941811`, commit `289e54a`) is the one the session before last
-fixed; its `live_edit` boot timeout on Windows is still open, seen once.
+The nightly run the sweep named (`46138941811`) ran on commit `289e54a`, many commits behind `main`,
+and the session before last fixed its failures; its `live_edit` boot timeout on Windows was seen once.
 
 ### Next
 
-Stage 4, in the checker. Its split line names the `Explore` question. The new contagious-literal item
-sits beside the `Launder` branch at `nvs-types/src/expr/args.rs:856`: at a contagious parameter, check
-the literal against `quals::tainted_result(expected)`, then answer the tainted type only when an
-element recorded in `env.argument_element_types` (filled by `check_array_literal`,
-`nvs-types/src/expr/literals.rs`) is tainted, so an untainted literal still gives an untainted answer
-and `allowAnyUrl: true` still takes a merged literal. Expected red until stage 5: `bun nv proofs
---owed` names every `Core\Html` member for `perf`, and `attributes` and `mergeAttributes` for every
-proof. The `attributes-compile` and `proofs` checks fail until their stages write them. When the rule
-ships in stage 7, its record's status becomes `shipped` and its `guardedBy` gains the conformance cases.
+Stage 5, the feature proofs, by its split line: one writing subagent per member, each passing `--nvs
+target/debug/nvs.exe`, and the session builds and runs `bun nv proofs --comments` once they end. An
+example must not write a literal entry that would throw: it no longer compiles (`E1023`). The attack
+for `attributes` reads its bad values from a request, so they stay computed. Widen
+`crates/nvs-stdlib/tests/launderer_matrix.rs` as the Backlog says. Expected red until stage 5:
+`bun nv proofs --owed` names every `Core\Html` member for `perf`, and `attributes` and
+`mergeAttributes` for every proof, and the `proofs` check fails. Any test that enumerates diagnostic
+codes may want rows for `E1023` and `E1024`; the gate names it. When the rule ships in stage 7, its
+record's status becomes `shipped` and its `guardedBy` gains the conformance cases.
 
 ### Backlog
 
