@@ -9,7 +9,10 @@
     "security/one-tls-client"
   ],
   "guardedBy": [
-    "crates/nvs-config/tests/file_transfer_config.rs"
+    "crates/nvs-config/tests/file_transfer_config.rs",
+    "tests/conformance/core/file-transfer-a-directory-block-runs-every-member.nvst",
+    "tests/conformance/core/file-transfer-a-path-that-leaves-the-root-throws.nvst",
+    "tests/conformance/core/file-transfer-open-without-the-grant-throws.nvst"
   ],
   "goal": "file-transfer"
 }

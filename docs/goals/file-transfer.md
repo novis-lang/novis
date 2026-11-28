@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-config/src/imap.rs, crates/nvs-config/src/capability.rs, crates/nvs-config/src/secret.rs, crates/nvs-config/src/lib.rs]
   - id: 3
     title: "Core\\FileTransfer, its connection and its entries work over a directory block"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/imap/mod.rs, crates/nvs-stdlib/src/imap/directory.rs, crates/nvs-stdlib/src/io.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/byte_source.rs]
   - id: 4
     title: every member works over FTPS and anonymous FTP
@@ -195,14 +195,28 @@ renames every use in this file.
 - **The TLS relaxations on a non-`ftps` block are refused by `crates/nvs-config/src/tls_relax.rs`**,
   which every client block shares, not by `file_transfer.rs`.
 
+**Stage 3's choices, as built** (`crates/nvs-stdlib/src/file_transfer/`):
+
+- **`readStream` returns a new class, `Core\FileTransfer\Chunks`.** A return type cannot be the
+  `Core\Bytes::Chunks` alias, which is for parameters only, as `Core\Http\Chunks` shows. Its elements
+  are `tainted bytes`, so it feeds every member that takes `Core\Bytes::Chunks`.
+- **A server block's `open` throws `IOError`** until stages 4 and 7 add its backend.
+- **A directory block also refuses a `.` part and a part with `\` or `:`**, so the same block behaves
+  the same way on Windows, where those are a separator or a drive.
+- **`setPermissions` and `setModifiedAt` on a directory block change files only**, through
+  `nvs_runtime::capability::set_attributes`, which opens the file beneath its folder.
+- **A closed connection throws `LogicError`** naming the member, as a closed `Core\IO\File` does.
+
 **The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
 open, as `[capabilities.imap] connect` does (`crates/nvs-config/src/capability.rs:201`). The host is
 written by the operator, so it is not judged by `rule:security/net-address-policy`, exactly as an
 `[imap]` host is not (`crates/nvs-stdlib/src/imap/mod.rs:918`).
 
 **The connection's members.** The names follow `Core\IO`'s (`crates/nvs-stdlib/src/io.rs:100`-`:331`),
-so a programmer who knows one knows the other. Every path is a `CoreTy::Path(Qual::Sink)`, as every
-`Core\IO` path is, so a `tainted` value from a request does not compile until the program cleans it.
+so a programmer who knows one knows the other. Every path is a `CoreTy::Text(Qual::Sink)`, so a
+`tainted` value from a request does not compile until the program cleans it, as a `Core\IO` path does
+not. It is not `CoreTy::Path`, which makes a relative string literal absolute against the script's
+folder: right for a local path, wrong for a path below a server's root (stage 3 found it).
 
 - `list(string $folder = ''): Core\FileTransfer\Listing` gives one `Entry` per item in the folder,
   without `.` and `..`, as the server sends them. It is an iterator, as `Core\IO\Walk` is in the
@@ -419,26 +433,26 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/file_transfer/mod.rs:1`: `Core\FileTransfer::open`, the
+- [x] `crates/nvs-stdlib/src/file_transfer/mod.rs:1`: `Core\FileTransfer::open`, the
   `Connection`, `Entry`, `Listing` and `Walk` classes, their registry rows and reference cards
   (`rule:core-api/reference-card`), the grant check, and the path judge. A protocol behind a trait
   with one implementation per backend, so stages 4 and 7 add a file each.
   - [x] the six class rows, their cards, the `Transport`, `Download` and `Upload` traits, the path
     judge, the atomic write and the three iterators are written
-  - [ ] `mod file_transfer;` and its `address` arm in `crates/nvs-stdlib/src/lib.rs`, and the
+  - [x] `mod file_transfer;` and its `address` arm in `crates/nvs-stdlib/src/lib.rs`, and the
     classes in `crates/nvs-stdlib/src/classes.rs`
-  - [ ] the rosters in `crates/nvs-stdlib/src/instance.rs` and `registry.rs` (see the handoff)
-  - [ ] `cargo build` and `cargo clippy --all-targets -- -D warnings` green with the module compiled
-- [ ] `crates/nvs-stdlib/src/file_transfer/directory.rs:1`: every member over a local folder through
+  - [x] the rosters in `crates/nvs-stdlib/src/instance.rs` and `registry.rs` (see the handoff)
+  - [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` green with the module compiled
+- [x] `crates/nvs-stdlib/src/file_transfer/directory.rs:1`: every member over a local folder through
   the `fs.*` beneath-handle code `Core\IO` uses, as `crates/nvs-stdlib/src/imap/directory.rs` backs
   `Core\Imap`. `$atomic` writes and renames the part file the same way the remote backends will.
   - [x] the `nvs_runtime::capability::set_attributes` and `mode_of` doors, built and clippy-clean
   - [x] `Directory` implements `Transport`, written
-  - [ ] compiled with the module
-- [ ] `crates/nvs-stdlib/src/registry.rs`: the door table names `file_transfer.connect` for `open`.
-- [ ] The connection is held by the request through `hold_open_connection`
+  - [x] compiled with the module
+- [x] `crates/nvs-stdlib/src/registry.rs`: the door table names `file_transfer.connect` for `open`.
+- [x] The connection is held by the request through `hold_open_connection`
   (`crates/nvs-runtime/src/ctx/held.rs:793`), so it closes when the request or run ends.
-- [ ] `tests/conformance/core/file-transfer-a-directory-block-runs-every-member.nvst:1` and
+- [x] `tests/conformance/core/file-transfer-a-directory-block-runs-every-member.nvst:1` and
   `tests/conformance/core/file-transfer-a-path-that-leaves-the-root-throws.nvst:1`: the checks
   `directory-round-trip` and `root` run them. A third case,
   `file-transfer-open-without-the-grant-throws.nvst`, opens a block the grant does not list.
@@ -582,62 +596,42 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stage 3 is part written. `crates/nvs-stdlib/src/file_transfer/mod.rs` and `directory.rs` are
-committed but **not compiled yet**: nothing declares `mod file_transfer;`, so they have never met
-the compiler. Expect type errors on the first build. `crates/nvs-runtime/src/capability.rs` has two
-new doors, built and clippy-clean: `set_attributes` (mode and modified time, through a handle opened
-beneath the folder; files only) and `mode_of`. The nightly sweep's five failures (run 45992349212)
-were already fixed on main after that run, as the previous handoff says.
+Stages 1, 2 and 3 are done. `Core\FileTransfer` compiles and is registered. `open`, the
+`Connection`, `Entry`, `Listing`, `Walk` and `Chunks` classes run over a `directory` block. The
+checks `config`, `directory-round-trip` and `root` are green (`looper check --name ...`). There are
+three conformance cases under `tests/conformance/core/file-transfer-*.nvst`, and all three are in
+the rule's `guardedBy`.
 
-Stages 1 and 2 are done. `nvs.toml` reads `[file_transfer.<name>]` (`FileTransferBlock` in
-`crates/nvs-config/src/tree.rs`, judged in `crates/nvs-config/src/file_transfer.rs`) and
-`[capabilities.file_transfer] connect` (`Cap::FileTransferConnect`). The check `config` is green
-(`cargo test --test file_transfer_config`, 5 cases). `rule:core-classes/file-transfer` names that
-test in `guardedBy` and states stage 2's choices (*Standing decisions* § *Stage 2's choices*).
-The same session added `tls_verify` and `tls_verify_host` default rows for every client block in
-`crates/nvs-config/src/defaults.rs`. Without them, `tests/defaults.rs` was red on main since goal
-`tls-relax-every-client`. The nightly sweep's five jobs (run 45992349212, at 8520fecd83) were
-fixed on main by 215257ff46, 606701259f, 544711a8fb and 79322f0a10, all after that run.
+Stage 3 found one bug in the design. A path parameter was `CoreTy::Path(Qual::Sink)`, and that type
+makes a relative string literal absolute against the script's folder. Every remote path is now
+`REMOTE_PATH` = `CoreTy::Text(Qual::Sink)` (`crates/nvs-stdlib/src/file_transfer/mod.rs`, above
+`member`). *Standing decisions* § *The connection's members* and the rule fragment say so, and
+§ *Stage 3's choices* records the rest.
+
+The nightly sweep's five failures (run 45992349212, at 8520fecd83) were fixed on main after that
+run, as the previous two handoffs said. Nothing in this session touched them.
+
+**Tests that may go red at the next full gate**, none run here: the registry's roster tests
+(`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks) and the
+`instance.rs` roster tests now see six new classes. `bun nv proofs --owed --goal file-transfer` will
+name every new member; stage 10 pays them. `NVS_BIN=target/debug/nvs.exe bun nv names --check` is
+green with `Connection::metadata` under `reads`.
 
 ### Next
 
-Stage 3, from the unticked checkpoints of its first item. The wiring, in order:
+Stage 4 (FTPS and anonymous FTP) and stages 5 and 6 (`nvs-ssh`) can now run side by side, as
+*Lanes* says. Take stage 4 first, since it is one session and `nvs-stdlib` is loaded:
 
-1. `crates/nvs-stdlib/src/lib.rs:173`: `mod file_transfer;`, and `.or_else(||
-   file_transfer::address(symbol))` beside `imap::address` at `:496`.
-2. `crates/nvs-stdlib/src/classes.rs:116`: `CLASS`, `CONNECTION`, `ENTRY`, `LISTING`,
-   `WALK_CLASS`, `CHUNKS` of `crate::file_transfer`.
-3. `crates/nvs-stdlib/src/instance.rs`: `HOST_HANDLE_CLASSES` (`:160`, `CONNECTION`, `LISTING`,
-   `WALK_CLASS`, `CHUNKS`); `FREES_STATE` (`:219`, the three iterators with `free_state`);
-   `SLOT_TYPES` (`:320`, the iterators `NotReadBack(RUNNING_STATE)`; `ENTRY` typed `Str, Str, Int`
-   then three nullables); the dispatch roster (`:918`, each iterator's three `*_SYMBOL`s).
-4. `crates/nvs-stdlib/src/registry.rs`: the door row `(crate::file_transfer::NAME, "open",
-   Some(Cap::FileTransferConnect))` after the imap row at `:2609`; `ITERABLES` (`:4527`) rows
-   `LISTING_NAME` and `WALK_NAME` → `Instance(ENTRY_NAME)`, `CHUNKS_NAME` → `TaintedBytes`; the
-   test's `HANDLES` list (`:7835`) gains the three iterator names.
-5. `tools/data/api-names.json`: `Core\\FileTransfer\\Connection::metadata` under `reads`, then
-   `NVS_BIN=target/debug/nvs.exe bun nv names --check`.
-6. The three conformance cases of the last item, modelled on
-   `tests/conformance/core/imap-a-directory-folder-flags-and-deletes-a-message.nvst` and
-   `imap-open-without-a-grant-throws.nvst`. Print `modifiedAt()->toEpochSeconds()`, never
-   `permissions()`, which is `null` on Windows.
-
-**Choices this session made**, to record under *Standing decisions* once they build:
-`readStream` returns a new class `Core\FileTransfer\Chunks` (a return type cannot be the
-`Core\Bytes::Chunks` alias, which is parameter position only, as `Core\Http\Chunks` shows); a server
-block's `open` throws `IOError` until stages 4 and 7; a directory block also refuses a `.` part and a
-part with `\` or `:`; `setPermissions` and `setModifiedAt` on a directory block change files only.
-
-The reader of the block is `nvs_config::file_transfer`:
-`protocol_of`, `port_of`, `timeout_for`, `pool_for`, `host_keys_of`, `fingerprint` and
-`known_hosts_for`. An empty block (`protocol_of` gives `None`) makes `open` throw. Model the class on
-`crates/nvs-stdlib/src/imap/mod.rs` and its `directory` module. The grant is asked as
-`crates/nvs-stdlib/src/imap/mod.rs:817` asks `ImapConnect`, and the registry row is
-`crates/nvs-stdlib/src/registry.rs:2611`'s shape. Stage 3 also adds the `reads` row for
-`Connection::metadata` (stage 1's names item) and runs `NVS_BIN=target/debug/nvs.exe bun nv names
---check` once its members exist. Each stage that ships a part adds its files to the two rules'
-`guardedBy`, and stage 12 sets both to `shipped` and drops their `goal`. Every acceptance check but
-`config` fails until its stage writes the test or case it names. No existing test is expected to go
-red from stage 2.
+1. `crates/nvs-host/src/tls.rs:113`: a client config with its own session-resumption store, for
+   one FTPS connection's control and data connections.
+2. `crates/nvs-stdlib/src/file_transfer/ftp.rs`: a `Transport` for `Protocol::Ftps(_)` and
+   `Protocol::Ftp`. Wire it in `open` (`crates/nvs-stdlib/src/file_transfer/mod.rs`, the
+   `Some(Protocol::Sftp | Protocol::Ftps(_) | Protocol::Ftp)` arm that throws `IOError` now). The
+   trait is `Transport` in the same file: `list`, `stat`, `read_from`, `write_to`, `rename`,
+   `remove`, `make_directory`, `remove_directory`, `set_permissions`, `set_modified`. Paths arrive
+   judged and relative to the root, joined with `/`.
+3. Note that stage 4's item still says `none` for `tls`; stage 2 removed `tls = "none"` (`ftp` is
+   plain FTP). Build `explicit` and `implicit` for `ftps`, and plain for `ftp`.
+4. `ftp/tests.rs`: the in-process server, with the test TLS config from `crate::mail::localhost`.
 
 ### Backlog

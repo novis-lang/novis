@@ -1,0 +1,47 @@
+--TEST--
+Core\FileTransfer::open checks `file_transfer.connect` for the block's name before it reads the block, so a name the grant does not list throws `RuntimeError` and does not show which blocks exist — `rule:core-classes/file-transfer`
+--FILE--
+<?nvs
+// covers: Core\FileTransfer::open
+// `file_transfer.connect` lists `partner` and nothing else. `archive` is a block in `nvs.toml`,
+// but it is not listed, so `open` throws.
+try {
+    var $archive = Core\FileTransfer::open("archive");
+    echo "opened archive", "\n";
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+
+// A name with no block throws the same error.
+try {
+    var $nothing = Core\FileTransfer::open("nothing");
+    echo "opened nothing", "\n";
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+
+// A block the grant lists opens.
+var $partner = Core\FileTransfer::open("partner");
+echo $partner->exists("hello.txt") ? "partner has hello.txt" : "partner is empty", "\n";
+--FILE partner/hello.txt--
+Hello.
+--FILE archive/old.txt--
+Old.
+--FILE nvs.toml--
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner", "archive"]
+
+[file_transfer.partner]
+directory = "partner"
+
+[file_transfer.archive]
+directory = "archive"
+--EXPECT--
+Core\FileTransfer::open needs the capability `file_transfer.connect` for archive, which is not granted
+help: add `connect = ["archive"]` under `[capabilities.file_transfer]` in nvs.toml
+Core\FileTransfer::open needs the capability `file_transfer.connect` for nothing, which is not granted
+help: add `connect = ["nothing"]` under `[capabilities.file_transfer]` in nvs.toml
+partner has hello.txt

@@ -4217,7 +4217,9 @@ not judged by [`security/net-address-policy`](security.md#security-net-address-p
 block needs `fs.read` for its folder when it opens and `fs.write` before each change.
 
 **The connection.** The members take `Core\IO`'s names, so a programmer who knows one knows the other.
-Every path is a `Qual::Sink`, as every `Core\IO` path is.
+Every path is a `Qual::Sink`, as every `Core\IO` path is. It is a plain classified string and not a
+local path parameter, so a relative string literal is not made absolute against the script's folder:
+a path names a place below the block's root on the server.
 
 - `list(string $folder = ''): Core\FileTransfer\Listing` gives one `Entry` per item, without `.` and
   `..`, in the server's order, and reads the listing while the loop runs.

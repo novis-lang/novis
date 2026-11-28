@@ -74,8 +74,8 @@ impl Directory {
         for part in path.split('/') {
             if part == "." || part.contains(['\\', ':']) {
                 return Err(Fault::thrown(format!(
-                    "{member}: the path {path:?} is not allowed: a `directory` block takes no \
-                     `.` part, and no part with a `\\` or a `:`"
+                    "{member}: the path {path:?} is not allowed: a `directory` block does not \
+                     allow a `.` part, or a part with `\\` or `:`"
                 )));
             }
             at.push(part);

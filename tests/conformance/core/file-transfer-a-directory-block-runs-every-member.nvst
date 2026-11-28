@@ -1,0 +1,89 @@
+--TEST--
+Over a `directory` block, every member of a `Core\FileTransfer\Connection` lists, walks, reads, writes, appends, moves, removes and changes files, and a file written reads back — `rule:core-classes/file-transfer`
+--FILE--
+<?nvs
+// covers: Core\FileTransfer::open, Core\FileTransfer\Connection::list, Core\FileTransfer\Connection::walk, Core\FileTransfer\Connection::exists, Core\FileTransfer\Connection::metadata, Core\FileTransfer\Connection::readBytes, Core\FileTransfer\Connection::readStream, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::append, Core\FileTransfer\Connection::move, Core\FileTransfer\Connection::remove, Core\FileTransfer\Connection::makeDirectory, Core\FileTransfer\Connection::removeDirectory, Core\FileTransfer\Connection::setPermissions, Core\FileTransfer\Connection::setModifiedAt, Core\FileTransfer\Connection::close
+// This script sends a report to a partner's folder and reads back what it sent.
+var $partner = Core\FileTransfer::open("partner");
+
+// `list` gives one entry per item in the folder, in name order.
+foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
+    echo $entry->name(), " file ", $entry->isFile() ? "yes" : "no", " folder ", $entry->isDirectory() ? "yes" : "no", "\n";
+}
+
+// `write` returns the number of bytes it wrote.
+$partner->makeDirectory("outbox/2026");
+echo "wrote ", $partner->write("outbox/2026/report.csv", "id,total\n1,30\n" as bytes), "\n";
+echo "appended ", $partner->append("outbox/2026/report.csv", "2,45\n" as bytes), "\n";
+echo $partner->readBytes("outbox/2026/report.csv") as string;
+
+// `readStream` starts at the offset it is given.
+foreach ($partner->readStream("outbox/2026/report.csv", 9) as tainted bytes $chunk) {
+    echo "from 9: ", $chunk as string;
+}
+
+// `walk` gives every entry below the folder, with its path relative to that folder.
+foreach ($partner->walk("outbox") as Core\FileTransfer\Entry $entry) {
+    echo "walk ", $entry->relativePath(), "\n";
+}
+
+var $info = $partner->metadata("outbox/2026/report.csv");
+echo "size ", $info->size(), " path ", $info->path(), "\n";
+
+// The modified time is set to the second.
+$partner->setModifiedAt("outbox/2026/report.csv", Core\Time\Instant::fromIso("2026-03-01T12:00:00Z"));
+echo "modified ", $partner->metadata("outbox/2026/report.csv")->modifiedAt()?->toEpochSeconds(), "\n";
+$partner->setPermissions("outbox/2026/report.csv", 0o644);
+
+// `move` replaces a file that already exists at the new path.
+$partner->write("outbox/2026/sent.csv", "old\n" as bytes);
+$partner->move("outbox/2026/report.csv", "outbox/2026/sent.csv");
+echo "report ", $partner->exists("outbox/2026/report.csv") ? "yes" : "no", "\n";
+echo $partner->readBytes("outbox/2026/sent.csv") as string;
+
+$partner->remove("outbox/2026/sent.csv");
+$partner->removeDirectory("outbox/2026");
+echo "outbox/2026 ", $partner->exists("outbox/2026") ? "yes" : "no", "\n";
+
+// After `close`, every method throws a `LogicError`.
+$partner->close();
+try {
+    $partner->exists("hello.txt");
+} catch (LogicError $closed) {
+    echo $closed->message, "\n";
+}
+--FILE partner/hello.txt--
+Hello.
+--FILE partner/outbox/readme.txt--
+Files for the partner.
+--FILE nvs.toml--
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]
+--EXPECT--
+hello.txt file yes folder no
+outbox file no folder yes
+wrote 14
+appended 5
+id,total
+1,30
+2,45
+from 9: 1,30
+2,45
+walk 2026
+walk 2026/report.csv
+walk readme.txt
+size 19 path outbox/2026/report.csv
+modified 1772366400
+report no
+id,total
+1,30
+2,45
+outbox/2026 no
+Core\FileTransfer\Connection::exists: this connection is closed

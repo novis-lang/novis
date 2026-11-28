@@ -124,6 +124,14 @@ const CONTENT: CoreTy = CoreTy::Union(&[
     ),
 ]);
 
+/// A path on the server, relative to the block's `root`: a [`Qual::Sink`], so a `tainted` path
+/// does not compile, as a `Core\IO` path does not.
+///
+/// It is [`CoreTy::Text`] and not [`CoreTy::Path`], which makes a relative string literal absolute
+/// against the folder of the file that wrote it. That is right for a path on this machine and wrong
+/// for one on the server, where [`judge`] refuses every absolute path.
+const REMOTE_PATH: CoreTy = CoreTy::Text(Qual::Sink);
+
 /// One instance member of [`CONNECTION`].
 const fn member(
     name: &'static str,
@@ -176,7 +184,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "list",
             &["folder"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[Const::Str("")],
             CoreTy::Instance(LISTING_NAME),
             "nvs_core_file_transfer_connection_list",
@@ -185,7 +193,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "walk",
             &["folder"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[Const::Str("")],
             CoreTy::Instance(WALK_NAME),
             "nvs_core_file_transfer_connection_walk",
@@ -194,7 +202,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "exists",
             &["path"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[],
             CoreTy::Bool,
             "nvs_core_file_transfer_connection_exists",
@@ -203,7 +211,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "metadata",
             &["path"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[],
             CoreTy::Instance(ENTRY_NAME),
             "nvs_core_file_transfer_connection_metadata",
@@ -212,7 +220,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "readBytes",
             &["path"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[],
             CoreTy::TaintedBytes,
             "nvs_core_file_transfer_connection_read_bytes",
@@ -221,7 +229,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "readStream",
             &["path", "offset"],
-            &[CoreTy::Path(Qual::Sink), CoreTy::Uint],
+            &[REMOTE_PATH, CoreTy::Uint],
             &[Const::Uint(0)],
             CoreTy::Instance(CHUNKS_NAME),
             "nvs_core_file_transfer_connection_read_stream",
@@ -230,7 +238,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "write",
             &["path", "content", "atomic"],
-            &[CoreTy::Path(Qual::Sink), CONTENT, CoreTy::Bool],
+            &[REMOTE_PATH, CONTENT, CoreTy::Bool],
             &[Const::Bool(true)],
             CoreTy::Uint,
             "nvs_core_file_transfer_connection_write",
@@ -239,7 +247,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "append",
             &["path", "content"],
-            &[CoreTy::Path(Qual::Sink), CONTENT],
+            &[REMOTE_PATH, CONTENT],
             &[],
             CoreTy::Uint,
             "nvs_core_file_transfer_connection_append",
@@ -248,7 +256,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "move",
             &["from", "to"],
-            &[CoreTy::Path(Qual::Sink), CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH, REMOTE_PATH],
             &[],
             CoreTy::Void,
             "nvs_core_file_transfer_connection_move",
@@ -257,7 +265,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "remove",
             &["path"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[],
             CoreTy::Void,
             "nvs_core_file_transfer_connection_remove",
@@ -266,7 +274,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "makeDirectory",
             &["path"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[],
             CoreTy::Void,
             "nvs_core_file_transfer_connection_make_directory",
@@ -275,7 +283,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "removeDirectory",
             &["path"],
-            &[CoreTy::Path(Qual::Sink)],
+            &[REMOTE_PATH],
             &[],
             CoreTy::Void,
             "nvs_core_file_transfer_connection_remove_directory",
@@ -284,7 +292,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "setPermissions",
             &["path", "mode"],
-            &[CoreTy::Path(Qual::Sink), CoreTy::Uint],
+            &[REMOTE_PATH, CoreTy::Uint],
             &[],
             CoreTy::Void,
             "nvs_core_file_transfer_connection_set_permissions",
@@ -294,7 +302,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
             "setModifiedAt",
             &["path", "at"],
             &[
-                CoreTy::Path(Qual::Sink),
+                REMOTE_PATH,
                 CoreTy::Instance(crate::time::INSTANT_NAME),
             ],
             &[],

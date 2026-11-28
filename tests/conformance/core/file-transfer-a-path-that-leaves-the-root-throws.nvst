@@ -1,0 +1,74 @@
+--TEST--
+A `Core\FileTransfer\Connection` checks every path before it uses it: a path that starts with `/`, has a `..` or empty part, or has a NUL, CR or LF throws `RuntimeError`, and a file outside the root is not changed — `rule:core-classes/file-transfer`
+--FILE--
+<?nvs
+// covers: Core\FileTransfer\Connection::readBytes, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::remove, Core\FileTransfer\Connection::list
+// Each path below tries to reach a file outside the partner's folder, or to add a second command.
+var $partner = Core\FileTransfer::open("partner");
+
+final class Try {
+    public static function remove(Core\FileTransfer\Connection $partner, string $path): void {
+        try {
+            $partner->remove($path);
+            echo "removed\n";
+        } catch (RuntimeError $refused) {
+            echo $refused->message, "\n";
+        }
+    }
+}
+
+Try::remove($partner, "../secret.txt");
+Try::remove($partner, "inbox/../../secret.txt");
+Try::remove($partner, "/secret.txt");
+Try::remove($partner, "inbox//order.txt");
+Try::remove($partner, "inbox/");
+Try::remove($partner, "order.txt\r\nDELE secret.txt");
+Try::remove($partner, "order.txt\0");
+Try::remove($partner, "");
+
+// A `directory` block also does not allow a `.` part, a `\` or a `:`.
+Try::remove($partner, "./order.txt");
+Try::remove($partner, "..\\secret.txt");
+Try::remove($partner, "C:secret.txt");
+
+// A folder path is checked the same way.
+try {
+    foreach ($partner->list("..") as Core\FileTransfer\Entry $entry) {
+        echo $entry->name(), "\n";
+    }
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+
+// The file outside the folder is still there, and a path inside it works.
+echo Core\IO::read("secret.txt");
+echo $partner->readBytes("inbox/order.txt") as string;
+--FILE secret.txt--
+Not for the partner.
+--FILE partner/inbox/order.txt--
+Order 1.
+--FILE nvs.toml--
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+Core\FileTransfer\Connection::remove: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::remove: the path "inbox/../../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::remove: the path "/secret.txt" is not allowed: it starts with `/`, and every path is relative to the block's `root`
+Core\FileTransfer\Connection::remove: the path "inbox//order.txt" is not allowed: it has an empty part between two `/`, or ends with `/`
+Core\FileTransfer\Connection::remove: the path "inbox/" is not allowed: it has an empty part between two `/`, or ends with `/`
+Core\FileTransfer\Connection::remove: the path "order.txt\r\nDELE secret.txt" is not allowed: it has a NUL, CR or LF character
+Core\FileTransfer\Connection::remove: the path "order.txt\0" is not allowed: it has a NUL, CR or LF character
+Core\FileTransfer\Connection::remove: the path "" is not allowed: it is empty, and a file path names a file below the block's `root`
+Core\FileTransfer\Connection::remove: the path "./order.txt" is not allowed: a `directory` block does not allow a `.` part, or a part with `\` or `:`
+Core\FileTransfer\Connection::remove: the path "..\\secret.txt" is not allowed: a `directory` block does not allow a `.` part, or a part with `\` or `:`
+Core\FileTransfer\Connection::remove: the path "C:secret.txt" is not allowed: a `directory` block does not allow a `.` part, or a part with `\` or `:`
+Core\FileTransfer\Connection::list: the path ".." is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Not for the partner.
+Order 1.
