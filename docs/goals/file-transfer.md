@@ -26,7 +26,7 @@ stages:
     context: [Cargo.toml, deny.toml, crates/nvs-host/src/net.rs]
   - id: 6
     title: nvs-ssh signs in with a password, keyboard-interactive or a key, and opens the SFTP subsystem
-    status: open
+    status: done
     context: [Cargo.toml, crates/nvs-config/src/secret.rs]
   - id: 7
     title: every member works over SFTP, with pipelined reads and writes
@@ -246,6 +246,28 @@ renames every use in this file.
   because `ring` cannot generate RSA keys. Its Ed25519 and ECDSA keys are generated per test.
 - **`Config::rekey_after_bytes` and `rekey_after` are public fields**, so a test sets a small
   threshold. Neither is an `nvs.toml` key.
+
+**Stage 6's choices, as built** (`crates/nvs-ssh/src/`, recorded in `rule:core-classes/ssh-client`):
+
+- **`nvs_ssh::Client` is the one type stage 7 drives**: `Client::new(Config, HostKeys,
+  Credentials)`, then `feed`, `take_output`, `next_event` (a `ChannelEvent`: `Open`, `Data`, `Eof`,
+  `Closed`), `send` for SFTP bytes, `pending` and `close`. It runs the transport, then `auth.rs`'s
+  `SignIn`, then `channel.rs`'s `Channel`. `PrivateKey::from_file(text, passphrase)` is in
+  `key.rs`, and the test server's `HostKey` wraps it, so signing is written once.
+- **No `none` request and no `PK_OK` query.** The first method the credentials hold is sent at
+  once, and a refusal's list picks the next. Each method is tried once. A password-only block on a
+  server with only keyboard-interactive costs one refused `password` request first.
+- **RSA without `server-sig-algs` signs `rsa-sha2-512`**, and a list with neither SHA-2 name skips
+  `publickey`.
+- **An encrypted PKCS#8 key is declined**, and `nvs-config`'s boot check now refuses its label
+  with the `ssh-keygen -p` that converts it. A passphrase beside an unencrypted key is an error.
+- **`d mod (p-1)` and `d mod (q-1)` are computed in `key.rs`'s `modulo`**, shift and masked
+  subtract, so its steps depend only on the sizes.
+- **The channel grants 2 MiB and takes 32 KiB packets**, as OpenSSH does, and grants again when
+  half is taken by the layer above. Data sent before the subsystem opens waits, so stage 7 can
+  queue `SSH_FXP_INIT` early.
+- **The client keys under `crates/nvs-ssh/tests/keys/`** are fixtures made with `ssh-keygen` and
+  `openssl genpkey`. The encrypted ones take the passphrase `correct horse`.
 
 **The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
 open, as `[capabilities.imap] connect` does (`crates/nvs-config/src/capability.rs:201`). The host is
@@ -538,13 +560,13 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-ssh/src/auth.rs:1`: `publickey` for Ed25519, ECDSA P-256/P-384 and RSA with
+- [x] `crates/nvs-ssh/src/auth.rs:1`: `publickey` for Ed25519, ECDSA P-256/P-384 and RSA with
   SHA-256/512, OpenSSH and PKCS#8 key files, encrypted keys with their passphrase; `password`;
   `keyboard-interactive`; the order of *Standing decisions*.
-- [ ] `crates/nvs-ssh/src/channel.rs:1`: one session channel, its window and flow control, and the
+- [x] `crates/nvs-ssh/src/channel.rs:1`: one session channel, its window and flow control, and the
   `sftp` subsystem request. No other channel or request type is sent, and one the server opens is
   refused.
-- [ ] The test server signs in each way, and `crates/nvs-ssh/tests/ssh_auth.rs:1` covers every key
+- [x] The test server signs in each way, and `crates/nvs-ssh/tests/ssh_auth.rs:1` covers every key
   type, an encrypted key with the right and the wrong passphrase, a server that offers only
   keyboard-interactive, and a wrong password. The check `ssh-auth` runs it.
 
@@ -639,23 +661,25 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 5 are done. Stage 4's FTP and FTPS backend is in
+Stages 1 to 6 are done. Stage 4's FTP and FTPS backend is in
 `crates/nvs-stdlib/src/file_transfer/ftp.rs`, and its check `ftps` is green.
 
-Stage 5 added the crate `crates/nvs-ssh`, sans-I/O. `Transport::client(Config, HostKeys)` and,
-behind `test-server`, `Transport::server(ServerConfig)` (`src/server.rs`) take bytes with `feed`,
-give bytes with `take_output`, and report `Event::Ready` and `Event::Message(payload)`. `send`
-queues a message during a key exchange. `session_id()` is the exchange hash a sign-in signs.
-Messages 5, 6 and 7 (service request, accept, `EXT_INFO`) and everything from 50 up go to the
-layer above as `Event::Message`. The check `ssh-transport` (`cargo test --test ssh_transport`) is
-green with 11 tests. `cargo deny check` is green. `rule:core-classes/ssh-client` and *Standing
-decisions* § *Stage 5's choices* record what was decided. The workspace `Cargo.toml` has the
-`nvs-ssh` and `ssh-key` rows. `tools/nv/cmd/gen-attribution.ts`'s `ring` record names `nvs-ssh`.
+`crates/nvs-ssh` (stages 5 and 6) is sans-I/O. `nvs_ssh::Client` (`src/client.rs`) is the type
+stage 7 drives: it runs the transport, the sign-in (`src/auth.rs`) and the session channel with the
+`sftp` subsystem (`src/channel.rs`). `PrivateKey` (`src/key.rs`) reads OpenSSH and PKCS#8 key files.
+Behind `test-server`, `nvs_ssh::server::Session` with an `Account` is the server's end of all
+three, and `ServerEvent::Channel(ChannelEvent::Data)` gives what the client sent on the channel.
+The check `ssh-auth` (`cargo test --test ssh_auth`) is green with 12 tests, and `file_transfer_config`
+is green with its new encrypted-PKCS#8 case. *Standing decisions* § *Stage 6's choices* and
+`rule:core-classes/ssh-client` record what was decided.
 
 The nightly sweep's five failures (run 45992349212, at 8520fecd83) were fixed on main after that
 run, as the earlier handoffs said. `git log 8520fecd83..HEAD` shows the fixes.
 
-**Tests that may go red at the next full gate**, none run here: the registry's roster tests
+**Tests that may go red at the next full gate**, none run here: `ssh_transport` (the test server's
+`HostKey` now wraps `PrivateKey`, and the client's first `KEXINIT` lists `ext-info-c`; both are
+read by its tests but neither was run after the change), `key.rs`'s two unit tests (`modulo`,
+`minus_one`, written and not run), the registry's roster tests
 (`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the
 `instance.rs` roster tests, and the `nvs-host` TLS tests, if a test lists `NvsTls`'s public
 methods. `bun nv proofs --owed --goal file-transfer` will name every new member and the changed
@@ -663,21 +687,18 @@ methods. `bun nv proofs --owed --goal file-transfer` will name every new member 
 
 ### Next
 
-1. Stage 6 (`crates/nvs-ssh/src/auth.rs`, `channel.rs`, `tests/ssh_auth.rs`), over
-   `Transport::send` and `Event::Message` (`crates/nvs-ssh/src/transport.rs`). Three traps to
-   handle first:
-   - **RSA client keys need `server-sig-algs`.** Add `ext-info-c` to the client's first `kex`
-     list in `Transport::offer` (`transport.rs`), and read the server's `EXT_INFO` (message 7)
-     in `auth.rs`, so `rsa-sha2-512` or `rsa-sha2-256` is chosen and never `ssh-rsa`.
-   - **`ring` signs RSA only from PKCS#8 or from `rsa::KeyPairComponents`**, which needs `dP` and
-     `dQ`. An OpenSSH RSA key file has `n`, `e`, `d`, `iqmp`, `p` and `q`, so `d mod (p-1)` and
-     `d mod (q-1)` must be computed once when the key loads. `ssh-key`'s `rsa` feature is off
-     (RUSTSEC-2023-0071), so write that reduction in `auth.rs`, or re-encode the key as PKCS#1
-     with the two values.
-   - **The test server's sign-in side goes in `src/server.rs`**, behind `test-server`, and reads
-     messages through the same `Event::Message`.
-2. Stage 7 (`crates/nvs-ssh/src/sftp.rs`, `crates/nvs-stdlib/src/file_transfer/sftp.rs`) once
-   stage 6 lands. It fills `nvs_ssh::HostKeys` from the block's `host_key` or from
-   `nvs_config::file_transfer::known_hosts_for`'s blobs.
+1. Stage 7, in two halves:
+   - `crates/nvs-ssh/src/sftp.rs`: SFTP v3 encoding and decoding over `Client::send` and
+     `ChannelEvent::Data` (a message may span `Data` events, and one event may hold several
+     messages), request ids, the 256 KiB message bound, and the two extensions. The test
+     server's SFTP side goes beside `Session` in `src/server.rs` (or a new `src/server/sftp.rs`),
+     over a temporary folder, fed from `ServerEvent::Channel(ChannelEvent::Data)`.
+   - `crates/nvs-stdlib/src/file_transfer/sftp.rs`: drive `Client` over `NvsTcp` as `ftp.rs` drives
+     its socket. `HostKeys` comes from the block's `host_key` or from
+     `nvs_config::file_transfer::known_hosts_for`'s blobs; `Credentials.key` from
+     `PrivateKey::from_file(key_file text, key_passphrase)`. Use `Client::pending` to keep at most
+     64 writes of 32 KiB in flight. `nvs-stdlib`'s dev-dependency on `nvs-ssh` needs
+     `features = ["test-server"]`.
+2. Stage 8 (interop on Linux) and stage 9 (pool) once stage 7 lands.
 
 ### Backlog
