@@ -227,6 +227,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&ATTRIBUTES_DOC),
         },
         CoreMethod {
+            name: "mergeAttributes",
+            names: &["sets"],
+            params: &[CoreTy::Variadic(&CoreTy::Array(&attributes::MERGED_VALUE))],
+            defaults: &[],
+            return_ty: CoreTy::Array(&attributes::MERGED_VALUE),
+            text: TextOrigin::Derived,
+            symbol: "nvs_core_html_merge_attributes",
+            doc: Some(&MERGE_ATTRIBUTES_DOC),
+        },
+        CoreMethod {
             name: "join",
             names: &["parts", "separator"],
             // A `Markup` per element rather than a `string`: the answer is the
@@ -466,6 +476,22 @@ const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
     ],
 };
 
+/// `Core\Html::mergeAttributes`'s reference card — `rule:core-api/reference-card`.
+const MERGE_ATTRIBUTES_DOC: MethodDoc = MethodDoc {
+    short: "Merges maps of HTML attributes into one map. A later map's value replaces an earlier \
+            one. The values of `class` and `style` are joined.",
+    params: &[ParamDoc {
+        name: "sets",
+        desc: "The maps to merge, in order. A later `false` or `null` replaces an earlier value, \
+               so `\"disabled\" => false` removes `disabled`. For `class` and `style`, `null` \
+               adds nothing.",
+        shape: &[],
+    }],
+    ret: "A new map. Each name is in the place where it first appears. `class` and `style` are \
+          lists. Pass the map to `Core\\Html::attributes` to write it.",
+    errors: &[],
+};
+
 /// `Core\Html::join`'s reference card — `rule:core-api/reference-card`.
 const JOIN_DOC: MethodDoc = MethodDoc {
     short: "Joins a list of `Core\\Html\\Markup` fragments in order, with `$separator` between \
@@ -623,6 +649,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_html_escape" => (nvs_core_html_escape as *const ()).cast(),
         "nvs_core_html_attributes" => (attributes::nvs_core_html_attributes as *const ()).cast(),
+        "nvs_core_html_merge_attributes" => {
+            (attributes::nvs_core_html_merge_attributes as *const ()).cast()
+        }
         "nvs_core_html_join" => (nvs_core_html_join as *const ()).cast(),
         "nvs_core_html_later" => (nvs_core_html_later as *const ()).cast(),
         "nvs_core_html_parse" => (nvs_core_html_parse as *const ()).cast(),

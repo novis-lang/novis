@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/markdown.rs]
   - id: 3
     title: "Core\\Html::mergeAttributes merges sets of attributes"
-    status: open
+    status: done
   - id: 4
     title: "the checker refuses a literal that would throw, and a tainted map under allowAnyUrl"
     status: open
@@ -167,6 +167,17 @@ set's value replaces the earlier one, `false` and `null` included, so a later `"
 removes an earlier `true`. A later `"class" => null` adds nothing and removes nothing. `mergeAttributes`
 checks nothing. `attributes` checks the result, so each check has one home.
 
+**What stage 3 settled for `mergeAttributes` (my calls).**
+- **A merge launders nothing.** Its sets and its answer use `attributes::MERGED_VALUE`, which is
+  `VALUE` with `Qual::Contagious` text, and the row is `TextOrigin::Derived`. A tainted set gives a
+  tainted map, so stage 4's `allowAnyUrl` check still sees it after a merge.
+- **A `class` string is cut at each space** into list entries, because `attributes` throws on a list
+  entry with a space. A `style` string stays one entry, because `attributes` reads every declaration
+  in an entry. A `style` string of only spaces and `;` adds nothing.
+- `class` and `style` are found without case, as `attributes` finds them. A joined name that never
+  got an entry is `null` in the answer, so it keeps its place and writes nothing.
+- An `int` key is kept under its key. `attributes` throws on it, which is its check, not the merge's.
+
 **What it costs** (`rule:programs/memory-priority`). `attributes` is one pass over the map that
 writes the output bytes. `mergeAttributes` makes one new array per call. Both are per request and
 freed with it. The checks are one scan of each name and value. Nothing is cached, and nothing grows
@@ -232,10 +243,10 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/html.rs`: the `mergeAttributes` row, its card and the runtime function.
-- [ ] Rust tests: the later value wins for a string, `true`, `false` and `null`; `class` and `style`
+- [x] `crates/nvs-stdlib/src/html.rs`: the `mergeAttributes` row, its card and the runtime function.
+- [x] Rust tests: the later value wins for a string, `true`, `false` and `null`; `class` and `style`
   join from strings and lists; the order of first appearance; no sets and one set.
-- [ ] `tests/conformance/core/html-merge-attributes-the-later-set-wins.nvst:1`: a default set for a
+- [x] `tests/conformance/core/html-merge-attributes-the-later-set-wins.nvst:1`: a default set for a
   button merged with a caller's set, then written through `attributes`. The check
   `attributes-merged` runs it.
 
@@ -254,6 +265,10 @@ free error codes. Its answer is `file.rs:NN` and one line each.
 - [ ] `tests/conformance/core/html-attributes-a-literal-that-would-throw-does-not-compile.nvst:1`:
   both errors and a computed value that compiles. The check `attributes-compile` runs it.
 - [ ] `docs/rules/core-classes/html-attributes.md`: the two codes are named in the rule.
+- [ ] The checker: an array literal with a `tainted` entry compiles at a `Qual::Contagious` array
+  parameter, and the call's answer is tainted only when an entry is. Today
+  `Core\Html::mergeAttributes($defaults, ["href" => $url])` does not compile, and neither does
+  `Core\Str::join(["a", $tainted], ",")`. A new conformance case covers both.
 
 ### 5. the feature proofs of both members
 
@@ -302,38 +317,33 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### State
 
-Stages 1 and 2 are done. `Core\Html::attributes` is a registry row (`html.rs`, after `escape`) whose
-writer and checks are `crates/nvs-stdlib/src/html/attributes.rs`, with 12 Rust tests there. `tel` is on
-`SCHEMES`, and `addressable` calls the new `scheme_allowed` beside its host check; `sanitize` and
-`Core\Markdown` each have a `tel:` test. Both stage 2 conformance cases pass when run alone with
-`target/debug/nvs.exe test <case>`. `bun nv names --check` is green.
+Stages 1, 2 and 3 are done. `Core\Html::attributes` and `Core\Html::mergeAttributes` are registry rows
+in `html.rs`'s `CLASS`, and their code is `crates/nvs-stdlib/src/html/attributes.rs`: `written` and
+`merged`, with 16 Rust tests there. Both stage 2 cases and the stage 3 case
+(`tests/conformance/core/html-merge-attributes-the-later-set-wins.nvst`) pass when run alone with
+`target/debug/nvs.exe test <case>`. `bun nv names --check` and clippy are green. Stage 3's own calls
+are under Standing decisions.
 
-Three things stage 2 found, each built on:
-- **The option is written `{allowAnyUrl: true}`**, an options bag, not a named argument. The rule's
-  signature line and the standing decision now say `{ allowAnyUrl?: bool }`.
-- **A tainted value in an array literal argument was refused** at every `array<…>` parameter,
-  `Core\Str::join`'s too, because a literal takes the parameter's type and each element is checked
-  against it. `CoreTy::classification` now gives `Launder` for an array of laundered elements
-  (`registry.rs`), and `check_arg_admitting_quals` (`nvs-types/src/expr/args.rs`) checks a literal at
-  a `Launder` parameter against the tainted form of its type. `Core\Str::join`'s literal is unchanged,
-  because a contagious answer would read the literal's wider type.
-- **The literal's type is the parameter's**, so it never says whether an element is tainted. Stage
-  4's tainted-map check reads each element's own type from `env.argument_element_types`, which
-  `check_array_literal` (`nvs-types/src/expr/literals.rs`) fills at each keyed element's span inside
-  a call argument. A map held in a variable keeps its declared type, `array<tainted string>`.
+What stage 3 found: **a literal set with a `tainted` entry does not compile at `mergeAttributes`.**
+Its sets are `Qual::Contagious`, and `check_arg_admitting_quals` (`nvs-types/src/expr/args.rs:840`)
+checks a literal against the parameter's untainted type, so `["href" => $url]` with a tainted `$url`
+is refused. That fails closed, but it is the common call. Stage 4 now has an item for it. A set held
+in a variable, `array<tainted string> $x`, compiles, and the answer is tainted (probed).
 
-The nightly run the sweep named (`46138941811`, commit `289e54a`) is the one the last session fixed;
-its `live_edit` boot timeout on Windows is still open, seen once.
+The nightly run the sweep named (`46138941811`, commit `289e54a`) is the one the session before last
+fixed; its `live_edit` boot timeout on Windows is still open, seen once.
 
 ### Next
 
-Stage 3: the `mergeAttributes` row after `attributes` in `html.rs`'s `CLASS`, with its `Variadic`
-parameter of `attributes::VALUE` maps. Its function goes into `html/attributes.rs` beside `written`,
-and `html.rs`'s `address` table gains its symbol (a missing entry panics every run, not only this
-member's). Expected red until stage 5: `bun nv proofs --owed` names every `Core\Html` member for
-`perf`, because `html.rs` changed, and `attributes` for every proof. The `attributes-merged`,
-`attributes-compile` and `proofs` checks fail until their stages write them. When the rule ships in
-stage 7, its record's status becomes `shipped` and its `guardedBy` gains the conformance cases.
+Stage 4, in the checker. Its split line names the `Explore` question. The new contagious-literal item
+sits beside the `Launder` branch at `nvs-types/src/expr/args.rs:856`: at a contagious parameter, check
+the literal against `quals::tainted_result(expected)`, then answer the tainted type only when an
+element recorded in `env.argument_element_types` (filled by `check_array_literal`,
+`nvs-types/src/expr/literals.rs`) is tainted, so an untainted literal still gives an untainted answer
+and `allowAnyUrl: true` still takes a merged literal. Expected red until stage 5: `bun nv proofs
+--owed` names every `Core\Html` member for `perf`, and `attributes` and `mergeAttributes` for every
+proof. The `attributes-compile` and `proofs` checks fail until their stages write them. When the rule
+ships in stage 7, its record's status becomes `shipped` and its `guardedBy` gains the conformance cases.
 
 ### Backlog
 
@@ -342,5 +352,3 @@ stage 7, its record's status becomes `shipped` and its `guardedBy` gains the con
 - `crates/nvs-stdlib/tests/launderer_matrix.rs`'s roster reads only a direct `string`, `bytes` or path
   `Launder` parameter, so `attributes` is not on it. Stage 5 widens the roster to
   `classification() == Some(Qual::Launder)` and gives `attributes` a row whose input is one value.
-- `Core\Str::join(["a", $tainted], ",")` does not compile, and `$parts` held in a variable does. A
-  contagious literal needs its type built from its elements, not from the parameter.

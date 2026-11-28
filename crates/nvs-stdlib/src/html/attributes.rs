@@ -26,7 +26,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use nvs_runtime::{Fault, SlotKey, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsArray, NvsStr, SlotKey, Tag, ThrownClass, Value};
 
 use super::{MARKUP, MARKUP_NAME, scheme_allowed};
 use crate::registry::{CoreTy, Qual};
@@ -49,8 +49,27 @@ const ARMS: &[CoreTy] = &[
     CoreTy::Array(&CoreTy::Nullable(&CoreTy::Text(Qual::Launder))),
 ];
 
+/// The type of one value in a set `mergeAttributes` reads and answers:
+/// [`VALUE`] with its text [`Qual::Contagious`], because a merge launders
+/// nothing. A `tainted` set gives a `tainted` map, and the escape is still
+/// `attributes`'s.
+pub(super) const MERGED_VALUE: CoreTy = CoreTy::Nullable(&CoreTy::Union(MERGED_ARMS));
+
+/// [`MERGED_VALUE`]'s arms other than `null`.
+const MERGED_ARMS: &[CoreTy] = &[
+    CoreTy::Text(Qual::Contagious),
+    CoreTy::Int,
+    CoreTy::Uint,
+    CoreTy::Float,
+    CoreTy::Bool,
+    CoreTy::Array(&CoreTy::Nullable(&CoreTy::Text(Qual::Contagious))),
+];
+
 /// The member's name, as every message starts.
 const MEMBER: &str = r"Core\Html::attributes";
+
+/// `mergeAttributes`'s name, as its messages start.
+const MERGE: &str = r"Core\Html::mergeAttributes";
 
 /// The attributes whose value is a URL, lowercase.
 const URL: &[&str] = &[
@@ -92,6 +111,17 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+nvs_runtime::nvs_helper! {
+    /// `Core\Html::mergeAttributes(array ...$sets): array` —
+    /// `rule:core-classes/html-attributes`.
+    ///
+    /// The variadic tail arrives as one array of the sets, in the order the
+    /// call wrote them, and [`merged`] answers one new map.
+    fn nvs_core_html_merge_attributes(_ctx, args: [1]) {
+        merged(args[0])
+    }
+}
+
 /// Every attribute of `map`, written in the map's order.
 fn written(map: Value, any_url: bool) -> Result<String, Fault> {
     let Some(pointer) = map.array_ptr() else {
@@ -116,6 +146,158 @@ fn written(map: Value, any_url: bool) -> Result<String, Fault> {
         attribute(&mut out, &name, value, any_url)?;
     }
     Ok(out)
+}
+
+/// A key of a set `mergeAttributes` reads, as its bytes or its index.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Key {
+    Str(Vec<u8>),
+    Index(i64),
+}
+
+/// What one name of the merged map holds while the sets are read.
+enum Merged {
+    /// The later set's value, borrowed from the set it came from.
+    Value(Value),
+    /// The joined entries of `class` or `style`.
+    Joined(Vec<Entry>),
+}
+
+/// One joined entry: a piece of a `class` string, or a value borrowed from a
+/// set as it was given.
+enum Entry {
+    Text(String),
+    Borrowed(Value),
+}
+
+/// Every set of `tail`, the variadic argument, merged into one new map.
+///
+/// The sets are read in order, and each name keeps the place where it first
+/// appears. For `class` and `style` the entries join: a `class` string is cut
+/// at each space, a `style` string is one entry, a list adds each entry that
+/// is not `null`, and `null` adds nothing. Every other name takes the later
+/// set's value, `false` and `null` included. Nothing is checked here: the
+/// result goes to [`written`], which checks every name and value once.
+fn merged(tail: Value) -> Result<Value, Fault> {
+    let Some(pointer) = tail.array_ptr() else {
+        return Err(logic(format!("{MERGE}: the sets must be arrays.")));
+    };
+    let sets = crate::arr::borrowed(pointer);
+    let mut order: Vec<(Key, Merged)> = Vec::new();
+    let mut places: std::collections::HashMap<Key, usize> = std::collections::HashMap::new();
+    let mut from = 0;
+    while let Some(slot) = sets.next_slot(from) {
+        from = slot + 1;
+        let set = sets.value_at(slot).unwrap_or_else(Value::null);
+        let Some(pointer) = set.array_ptr() else {
+            return Err(logic(format!("{MERGE}: each set must be an array.")));
+        };
+        let set = crate::arr::borrowed(pointer);
+        let mut at = 0;
+        while let Some(slot) = set.next_slot(at) {
+            at = slot + 1;
+            let key = match set.slot_key(slot) {
+                Some(SlotKey::Str(key)) => Key::Str(key.as_bytes().to_vec()),
+                Some(SlotKey::Index(index)) => Key::Index(index),
+                None => continue,
+            };
+            let value = set.value_at(slot).unwrap_or_else(Value::null);
+            let joins = matches!(&key, Key::Str(bytes)
+                if bytes.eq_ignore_ascii_case(b"class") || bytes.eq_ignore_ascii_case(b"style"));
+            let place = *places.entry(key.clone()).or_insert_with(|| {
+                order.push((
+                    key,
+                    if joins {
+                        Merged::Joined(Vec::new())
+                    } else {
+                        Merged::Value(Value::null())
+                    },
+                ));
+                order.len() - 1
+            });
+            let class = is_class(&order[place].0);
+            match &mut order[place].1 {
+                Merged::Value(held) => *held = value,
+                Merged::Joined(entries) => joined(entries, value, class),
+            }
+        }
+    }
+    let mut out = NvsArray::new();
+    for (key, held) in order {
+        let value = match held {
+            Merged::Value(value) => borrowed_copy(value),
+            Merged::Joined(entries) if entries.is_empty() => Value::null(),
+            Merged::Joined(entries) => {
+                let mut list = NvsArray::new();
+                for entry in entries {
+                    list.append(match entry {
+                        Entry::Text(text) => Value::text(&text),
+                        Entry::Borrowed(value) => borrowed_copy(value),
+                    });
+                }
+                Value::array(list)
+            }
+        };
+        match key {
+            Key::Str(bytes) => out.set(NvsStr::new(&bytes), value),
+            Key::Index(index) => out.set_index(index, value),
+        }
+    }
+    Ok(Value::array(out))
+}
+
+/// Whether a joined name is `class`, which cuts a string at each space.
+fn is_class(key: &Key) -> bool {
+    matches!(key, Key::Str(bytes) if bytes.eq_ignore_ascii_case(b"class"))
+}
+
+/// Adds `value`'s entries to the joined `class` or `style` entries.
+fn joined(entries: &mut Vec<Entry>, value: Value, class: bool) {
+    match value.tag() {
+        None | Some(Tag::Null) => {}
+        Some(Tag::Str) if class => entries.extend(
+            value
+                .as_text()
+                .unwrap_or_default()
+                .split_ascii_whitespace()
+                .map(|token| Entry::Text(token.to_owned())),
+        ),
+        Some(Tag::Str)
+            if value
+                .as_text()
+                .unwrap_or_default()
+                .trim_matches(|ch: char| ch.is_ascii_whitespace() || ch == ';')
+                .is_empty() => {}
+        Some(Tag::Array) => {
+            let Some(pointer) = value.array_ptr() else {
+                return;
+            };
+            let list = crate::arr::borrowed(pointer);
+            let mut from = 0;
+            while let Some(slot) = list.next_slot(from) {
+                from = slot + 1;
+                let entry = list.value_at(slot).unwrap_or_else(Value::null);
+                if !matches!(entry.tag(), None | Some(Tag::Null)) {
+                    entries.push(Entry::Borrowed(entry));
+                }
+            }
+        }
+        _ => entries.push(Entry::Borrowed(value)),
+    }
+}
+
+/// A value borrowed from an argument, with a reference of its own so that the
+/// merged map can hold it.
+fn borrowed_copy(value: Value) -> Value {
+    #[expect(
+        unsafe_code,
+        reason = "the value belongs to an argument that outlives this call, so \
+                  the copy the merged map stores needs a reference of its own"
+    )]
+    unsafe {
+        value.retain();
+    }
+    value
 }
 
 /// One attribute, written into `out`, or nothing when its value leaves it out.
@@ -487,8 +669,6 @@ fn logic(message: String) -> Fault {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{NvsArray, NvsStr};
-
     use super::*;
 
     /// A value the test builds, which [`run`] frees after the call.
@@ -812,5 +992,101 @@ mod tests {
             list.release();
             map.release();
         }
+    }
+
+    /// `merged` over `sets`, as its keys in order and the result `written`.
+    fn merge(sets: &[&[(&str, V)]]) -> (Vec<String>, String) {
+        let mut tail = NvsArray::new();
+        for set in sets {
+            let mut map = NvsArray::new();
+            for (name, v) in *set {
+                map.set(NvsStr::new(name.as_bytes()), value(v));
+            }
+            tail.append(Value::array(map));
+        }
+        let tail = Value::array(tail);
+        let result = merged(tail).expect("a merge of arrays succeeds");
+        let pointer = result.array_ptr().expect("a merge answers an array");
+        let array = crate::arr::borrowed(pointer);
+        let mut keys = Vec::new();
+        let mut from = 0;
+        while let Some(slot) = array.next_slot(from) {
+            from = slot + 1;
+            if let Some(SlotKey::Str(key)) = array.slot_key(slot) {
+                keys.push(String::from_utf8_lossy(key.as_bytes()).into_owned());
+            }
+        }
+        let text = written(result, false).expect("the merged attributes are valid");
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference to the sets and to the result"
+        )]
+        unsafe {
+            tail.release();
+            result.release();
+        }
+        (keys, text)
+    }
+
+    // covers: Core\Html::mergeAttributes
+    #[test]
+    fn the_later_set_wins_for_a_string_true_false_and_null() {
+        let (keys, text) = merge(&[
+            &[
+                ("type", V::S("button")),
+                ("disabled", V::B(true)),
+                ("hidden", V::B(false)),
+                ("title", V::S("Save")),
+            ],
+            &[
+                ("type", V::S("submit")),
+                ("disabled", V::B(false)),
+                ("hidden", V::B(true)),
+                ("title", V::N),
+            ],
+        ]);
+        assert_eq!(keys, ["type", "disabled", "hidden", "title"]);
+        assert_eq!(text, " type=\"submit\" hidden");
+    }
+
+    #[test]
+    fn class_and_style_join_from_strings_and_lists() {
+        let (_, text) = merge(&[
+            &[
+                ("class", V::S("btn  btn-primary")),
+                ("style", V::S("color: red;")),
+            ],
+            &[
+                ("class", V::L(&[Some("wide"), None, Some("btn")])),
+                ("style", V::L(&[Some("margin: 0"), None])),
+            ],
+            &[("class", V::N), ("style", V::S(" ; "))],
+            &[("class", V::S("md:flex"))],
+        ]);
+        assert_eq!(
+            text,
+            " class=\"btn btn-primary wide md:flex\" style=\"color: red; margin: 0\""
+        );
+    }
+
+    #[test]
+    fn each_name_keeps_the_place_where_it_first_appears() {
+        let (keys, _) = merge(&[
+            &[("id", V::S("a")), ("class", V::N)],
+            &[("href", V::S("/x")), ("id", V::S("b")), ("class", V::S("c"))],
+        ]);
+        assert_eq!(keys, ["id", "class", "href"]);
+    }
+
+    #[test]
+    fn no_sets_give_an_empty_map_and_one_set_gives_its_own_attributes() {
+        assert_eq!(merge(&[]), (Vec::new(), String::new()));
+        let (keys, text) = merge(&[&[
+            ("class", V::S("a b")),
+            ("title", V::S("x")),
+            ("open", V::B(true)),
+        ]]);
+        assert_eq!(keys, ["class", "title", "open"]);
+        assert_eq!(text, " class=\"a b\" title=\"x\" open");
     }
 }

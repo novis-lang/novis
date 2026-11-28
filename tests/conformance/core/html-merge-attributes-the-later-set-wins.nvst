@@ -1,0 +1,46 @@
+--TEST--
+`Core\Html::mergeAttributes` merges sets of attributes in order: a later value replaces an earlier one, `false` and `null` included, `class` and `style` are joined, and each name keeps the place where it first appears -- `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+// A button's default attributes. A caller may add to them or change them.
+class Button {
+    public static function write(string $label, array<string|int|uint|float|bool|null|array<?string>> $extra): Core\Html\Markup {
+        array<string|int|uint|float|bool|null|array<?string>> $defaults = [
+            "type" => "button",
+            "class" => "btn",
+            "style" => "padding: 4px",
+            "disabled" => true,
+        ];
+        var $attrs = Core\Html::mergeAttributes($defaults, $extra);
+        return html`<button<?= Core\Html::attributes($attrs) ?>>{$label}</button>`;
+    }
+}
+
+// The later `type` replaces the default. `class` and `style` are joined.
+// `"disabled" => false` removes the default `true`.
+echo Button::write("Save", [
+    "type" => "submit",
+    "class" => ["btn-primary", null],
+    "style" => "color: white;",
+    "disabled" => false,
+    "id" => "save",
+]), "\n";
+
+// `null` for `class` adds nothing. A repeated class is written once.
+echo Button::write("Back", ["class" => null, "title" => "Go back"]), "\n";
+echo Button::write("Again", ["class" => "btn wide"]), "\n";
+
+// With no sets the result is an empty map. With one set it has the same attributes.
+echo "[", Core\Html::attributes(Core\Html::mergeAttributes()), "]\n";
+echo "<p", Core\Html::attributes(Core\Html::mergeAttributes(["lang" => "en", "hidden" => true])), "></p>\n";
+
+// Three sets: each name stays where it first appears.
+var $merged = Core\Html::mergeAttributes(["id" => "a"], ["href" => "/x"], ["id" => "b", "class" => "c"]);
+echo Core\Str::join(Core\Arr::keys($merged), ","), "\n";
+--EXPECT--
+<button type="submit" class="btn btn-primary" style="padding: 4px; color: white" id="save">Save</button>
+<button type="button" class="btn" style="padding: 4px" disabled title="Go back">Back</button>
+<button type="button" class="btn wide" style="padding: 4px" disabled>Again</button>
+[]
+<p lang="en" hidden></p>
+id,href,class
