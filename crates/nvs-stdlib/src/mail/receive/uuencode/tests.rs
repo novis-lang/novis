@@ -5,13 +5,24 @@ use crate::mail::receive::{MAX_PARTS, Parsed, parse};
 
 /// `data` as a uuencoded block named `name`, each line ending in CRLF.
 fn encoded(name: &str, data: &[u8]) -> String {
-    let character = |bits: u8| if bits == 0 { '`' } else { char::from(bits + b' ') };
+    let character = |bits: u8| {
+        if bits == 0 {
+            '`'
+        } else {
+            char::from(bits + b' ')
+        }
+    };
     let mut out = format!("begin 644 {name}\r\n");
     for line in data.chunks(45) {
         out.push(character(u8::try_from(line.len()).unwrap()));
         for group in line.chunks(3) {
             let [a, b, c] = [0, 1, 2].map(|at| group.get(at).copied().unwrap_or(0));
-            for bits in [a >> 2, (a << 4 | b >> 4) & 0x3F, (b << 2 | c >> 6) & 0x3F, c & 0x3F] {
+            for bits in [
+                a >> 2,
+                (a << 4 | b >> 4) & 0x3F,
+                (b << 2 | c >> 6) & 0x3F,
+                c & 0x3F,
+            ] {
                 out.push(character(bits));
             }
         }
@@ -57,7 +68,10 @@ fn report() -> Vec<u8> {
 #[test]
 fn a_uuencoded_block_becomes_an_attachment_and_leaves_the_text() {
     // The worked example: "Cat" is the one data line `#0V%T`.
-    assert_eq!(encoded("cat.txt", b"Cat"), "begin 644 cat.txt\r\n#0V%T\r\n`\r\nend\r\n");
+    assert_eq!(
+        encoded("cat.txt", b"Cat"),
+        "begin 644 cat.txt\r\n#0V%T\r\n`\r\nend\r\n"
+    );
 
     let body = format!(
         "The report is below.\r\n{}{}Thanks.\r\n",
@@ -128,10 +142,7 @@ fn an_x_uuencode_part_is_decoded() {
         encoded("report.pdf", &report())
     );
     let parsed = parse(raw.as_bytes());
-    assert_eq!(
-        files(&parsed),
-        [(Some("report.pdf"), report().as_slice())]
-    );
+    assert_eq!(files(&parsed), [(Some("report.pdf"), report().as_slice())]);
     assert_eq!(parsed.attachments[0].media_type, "application/pdf");
     assert_eq!(
         parsed.text.as_deref().map(str::trim),

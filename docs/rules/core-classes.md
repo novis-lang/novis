@@ -3,8 +3,6 @@
 
 # The Core classes
 
-*1 of 137 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -4245,7 +4243,7 @@ Both enums live in the class that returns them ([`enums/an-enum-lives-in-the-cla
 
 <a id="core-classes-mail-outlook"></a>
 
-## `Core\Mail\Message::parse` reads an Outlook `.msg` or `.oft` file and a `winmail.dat` attachment into the same message an `.eml` gives, within bounds  *(designed — owned by goal outlook-messages)*
+## `Core\Mail\Message::parse` reads an Outlook `.msg` or `.oft` file and a `winmail.dat` attachment into the same message an `.eml` gives, within bounds
 
 `rule:core-classes/mail-outlook`
 
@@ -4314,8 +4312,11 @@ an embedded Office object. Named properties are not read, because no reader need
 **An embedded message** (method 5) is a `.msg` attachment. Its sub-storage is written out as a
 standalone compound file: the property stream header grows from 24 to 32 bytes, and the root's
 `__nameid_version1.0` is copied in, so Outlook opens the file. Its type is
-`application/vnd.ms-outlook`, and its name is its subject plus `.msg`, repaired. `parse` reads its
-bytes again, as a forwarded `.eml` is read from its `message/rfc822` attachment.
+`application/vnd.ms-outlook`, and its name is its subject plus `.msg`, repaired, or `message.msg` when
+the subject gives no name. `parse` reads its bytes again, as a forwarded `.eml` is read from its
+`message/rfc822` attachment, whose bytes are the whole message it forwards. The root is level 1, and
+each embedded message one more: a message past level 16 is left out of the file written for the one
+above it, so the count holds however many times a program parses an attachment again.
 
 **A signed `.msg`.** Message class `IPM.Note.SMIME.MultipartSigned` has an attachment whose bytes are
 a whole `multipart/signed` MIME entity. `mail-parser` parses it, and its text, HTML and attachments
@@ -4328,7 +4329,8 @@ its name is `winmail.dat`, and its bytes start with `78 9F 3E 22`:
   `attAttachData`, and its name is the long file name in `attAttachment`'s MAPI properties, else
   `attAttachTitle` decoded with `attOemCodepage`.
 - Its MAPI body (`0x1013`, `0x1009`, `0x1000`) fills `html()` only when the MIME message has none,
-  and `text()` only when the MIME message has none.
+  and `text()` only when the MIME message has none. Without `0x1000`, the text is the legacy
+  `attBody`, decoded with `attOemCodepage`, because older writers put the plain body only there.
 - The MAPI properties of `attMSGProps` and `attAttachment` are decoded by the `.msg` property code,
   through a TNEF framing.
 - An attribute with a bad checksum is skipped. A length past the input stops the read, and the part

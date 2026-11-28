@@ -910,7 +910,12 @@ fn opaque_blob(content: &[u8]) -> Vec<u8> {
         out.extend(contents);
         out
     }
-    let oid = |last: u8| tlv(0x06, &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, last]);
+    let oid = |last: u8| {
+        tlv(
+            0x06,
+            &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, last],
+        )
+    };
     let mut encapsulated = oid(1);
     encapsulated.extend(tlv(0xA0, &tlv(0x04, content)));
     let mut signed = tlv(0x02, &[1]);

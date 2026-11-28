@@ -87,7 +87,10 @@ fn bare(line: &str) -> &str {
 fn decode_line(line: &str, out: &mut Vec<u8>) -> Option<()> {
     let bytes = line.as_bytes();
     let (&first, rest) = bytes.split_first()?;
-    if !bytes.iter().all(|&b| b == b'`' || (b' '..=b'_').contains(&b)) {
+    if !bytes
+        .iter()
+        .all(|&b| b == b'`' || (b' '..=b'_').contains(&b))
+    {
         return None;
     }
     let count = usize::from(value(first));

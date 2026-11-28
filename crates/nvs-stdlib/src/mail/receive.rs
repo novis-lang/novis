@@ -622,9 +622,7 @@ pub(crate) fn bodied(
             tnef::read(&part.data).map(|inside| (inside.text, inside.html, inside.files))
         } else if smime::is_pkcs7(&part) && depth < MAX_DEPTH {
             smime::content(&part.data).and_then(|content| {
-                let entity = mime_parser()
-                    .max_depth(MAX_DEPTH - depth)
-                    .parse(&content)?;
+                let entity = mime_parser().max_depth(MAX_DEPTH - depth).parse(&content)?;
                 Some(bodied(&entity.root(), depth + 1))
             })
         } else {
@@ -643,11 +641,15 @@ pub(crate) fn bodied(
     let room = MAX_PARTS - attachments.len();
     if let Some((kept, files)) = text.as_deref().and_then(|text| uuencode::cut(text, room)) {
         text = (!kept.is_empty()).then_some(kept);
-        attachments.extend(files.into_iter().map(|file| Received {
-            media_type: crate::mime::detect_media(&file.data).media_type().to_owned(),
-            name: file.name,
-            data: file.data,
-            content_id: None,
+        attachments.extend(files.into_iter().map(|file| {
+            Received {
+                media_type: crate::mime::detect_media(&file.data)
+                    .media_type()
+                    .to_owned(),
+                name: file.name,
+                data: file.data,
+                content_id: None,
+            }
         }));
     }
     (text, html, attachments)
