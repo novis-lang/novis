@@ -254,6 +254,84 @@ impl<T: Read + Write> NvsTls<T> {
         upgraded(stream, name, config_for(policy, identity)?)
     }
 
+    /// [`NvsTls::over_policy`] under a [`Resuming`] configuration: the session
+    /// resumes one that an earlier connection of the same [`Resuming`] stored,
+    /// where the server agrees.
+    ///
+    /// # Errors
+    ///
+    /// [`NvsTls::over_policy`]'s, after the policy was already read by
+    /// [`Resuming::for_policy`].
+    pub fn over_resuming(stream: T, name: &str, resuming: &Resuming) -> io::Result<Self> {
+        upgraded(stream, name, Arc::clone(&resuming.config))
+    }
+
+    /// Whether the handshake resumed an earlier session.
+    #[must_use]
+    pub fn resumed(&self) -> bool {
+        self.inner.conn.handshake_kind() == Some(rustls::HandshakeKind::Resumed)
+    }
+
+    /// Sends the TLS `close_notify` alert, so the peer reads the end of the
+    /// stream as complete and not as cut off. The socket stays open and can
+    /// still be read.
+    ///
+    /// # Errors
+    ///
+    /// The socket's own, as [`Write::flush`] reports it.
+    pub fn close_notify(&mut self) -> io::Result<()> {
+        self.inner.conn.send_close_notify();
+        self.inner.flush()
+    }
+}
+
+/// A client configuration with a session store of its own, for one protocol
+/// connection whose later connections must resume the first one's TLS session.
+///
+/// FTPS is that caller. vsftpd's `require_ssl_reuse` and `FileZilla` Server
+/// refuse a data connection whose session is not the control connection's, so
+/// the control connection and every data connection share one [`Resuming`].
+/// Every other caller keeps the process's configuration from
+/// [`NvsTls::over_policy`].
+///
+/// **The store is never shared between connections of the protocol.** A
+/// session one FTPS connection stored is resumed only by that connection's
+/// data connections, so nothing one request negotiated reaches another one.
+/// The verifier, the versions and the anchors are [`config_for`]'s, read from
+/// the same [`CallPolicy`], so a resuming session verifies what a fresh one
+/// does (`rule:security/one-tls-client`).
+///
+/// **What it spends:** one `ClientConfig` per FTPS connection, which shares the
+/// anchors and the verifier with the configuration it was copied from, about
+/// a kilobyte, and the store's sessions: at most [`RESUMING_SESSIONS`] server
+/// names, and up to eight TLS 1.3 tickets for one name, a few hundred bytes each.
+/// It is freed with the connection.
+#[derive(Clone, Debug)]
+pub struct Resuming {
+    config: Arc<ClientConfig>,
+}
+
+/// How many server names one [`Resuming`] keeps sessions for. A connection
+/// reaches one host, so two is room for that one and nothing more.
+const RESUMING_SESSIONS: usize = 2;
+
+impl Resuming {
+    /// The configuration `policy` names, with a session store of its own.
+    ///
+    /// # Errors
+    ///
+    /// [`NvsTls::over_policy`]'s errors for a policy that does not build: a
+    /// bundle that cannot be read or a pin that is not `sha256//` and a hash.
+    pub fn for_policy(policy: &CallPolicy) -> io::Result<Self> {
+        let mut config = ClientConfig::clone(config_for(policy, None)?.as_ref());
+        config.resumption = rustls::client::Resumption::in_memory_sessions(RESUMING_SESSIONS);
+        Ok(Self {
+            config: Arc::new(config),
+        })
+    }
+}
+
+impl<T: Read + Write> NvsTls<T> {
     /// What this session negotiated: the protocol version, the cipher suite and
     /// the peer's certificate chain.
     ///
