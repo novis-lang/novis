@@ -42,7 +42,7 @@
 
 mod list;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::cell::RefCell;
 use std::io::{Read, Write};
@@ -912,7 +912,7 @@ impl Ftp {
     }
 
     /// The connection to `server`, signed in.
-    fn over(server: Server, member: &str) -> Result<Self, Fault> {
+    pub(super) fn over(server: Server, member: &str) -> Result<Self, Fault> {
         for (key, text) in [
             ("user", &server.user),
             ("password", &server.password),
@@ -1024,6 +1024,33 @@ impl Ftp {
 }
 
 impl Transport for Ftp {
+    /// No download or upload holds the control connection, no data connection is open, no reply
+    /// byte is unread, and the session did not fail.
+    fn is_poolable(&self) -> bool {
+        Rc::strong_count(&self.control) == 1
+            && self.control.try_borrow().is_ok_and(|control| {
+                control.transfer == 0
+                    && control
+                        .session
+                        .as_ref()
+                        .is_some_and(|session| !session.broken && session.lines.held.is_empty())
+            })
+    }
+
+    /// `TYPE I` again, over the kept session, never a new one.
+    fn reset(&mut self, ctx: &mut Ctx, member: &str) -> Result<(), Fault> {
+        let mut control = self.control.borrow_mut();
+        let until = Instant::now() + control.server.timeout;
+        let until = ctx
+            .off_core_deadline()
+            .map_or(until, |wall| until.min(wall));
+        let Some(session) = control.session.as_mut().filter(|session| !session.broken) else {
+            return Err(io(format!("{member}: the kept FTP connection is closed")));
+        };
+        session.set_deadline(until);
+        session.expect("TYPE I", "", &[200], member).map(drop)
+    }
+
     fn list(&mut self, _ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
         self.listing(folder, member)?.ok_or_else(|| {
             io(format!(

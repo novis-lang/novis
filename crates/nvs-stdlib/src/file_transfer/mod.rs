@@ -19,10 +19,13 @@
 //! that starts with `/`. A backend gets the judged path, relative to the block's root and written
 //! with `/`, and joins it to the root itself.
 //!
-//! **One connection per `open`, closed with the request.** The connection is filed with
-//! [`Ctx::hold_open_connection`] under no memo and no lease, so the request's teardown drops it,
-//! and `close()` drops it early. A [`Held`]'s backend is taken out of it for the length of each
-//! call ([`with_transport`]), so a backend reads `ctx` through the doors while it runs.
+//! **One connection per `open`, released with the request.** The connection is filed with
+//! [`Ctx::hold_open_connection`] under no memo. A server block's connection carries a lease of
+//! its block's pool ([`pool`]), so the request's teardown, or `close()` before it, gives it back
+//! to the pool when nothing the request began on it is open, and closes it otherwise. A directory
+//! block's connection has no lease and is dropped. A [`Held`]'s backend is taken out of it for the
+//! length of each call ([`with_transport`]), so a backend reads `ctx` through the doors while it
+//! runs.
 //!
 //! **What it spends:** per connection, what its backend holds; a directory holds its path. A
 //! listing or walk holds the listings of the folders on its current path. A download holds one
@@ -43,6 +46,7 @@ use crate::registry::{
 mod directory;
 // `pub(crate)` for `crate::fuzz`, which reads FTP replies and listings through it.
 pub(crate) mod ftp;
+mod pool;
 mod sftp;
 
 use directory::Directory;
@@ -1007,6 +1011,16 @@ pub(crate) trait Transport: std::fmt::Debug {
         at: SystemTime,
         member: &str,
     ) -> Result<(), Fault>;
+    /// Whether the connection may wait in its block's pool for the next request: nothing a
+    /// request began on it is still open, and it did not fail. A backend with no pool says no.
+    fn is_poolable(&self) -> bool {
+        false
+    }
+    /// Readies a kept connection for the next request with one round trip. An error means the
+    /// connection cannot be used again, and it is closed.
+    fn reset(&mut self, _ctx: &mut Ctx, _member: &str) -> Result<(), Fault> {
+        Ok(())
+    }
 }
 
 /// One download a backend began. It is filed on the request while its chunks are read.
@@ -1044,6 +1058,13 @@ impl nvs_runtime::HeldConnection for Held {
 
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any> {
         self
+    }
+
+    /// [`Transport::is_poolable`] of the backend. A backend a call still has out is not.
+    fn is_poolable(&self) -> bool {
+        self.transport
+            .as_ref()
+            .is_some_and(|transport| transport.is_poolable())
     }
 }
 
@@ -1202,7 +1223,7 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
              connection of that name to open"
         )));
     };
-    let transport: Box<dyn Transport> = match nvs_config::file_transfer::protocol_of(&block) {
+    let protocol = match nvs_config::file_transfer::protocol_of(&block) {
         None => {
             return Err(Fault::thrown(format!(
                 "{OPEN}: `[file_transfer.{endpoint}]` sets no `protocol` and no `directory`, so \
@@ -1211,17 +1232,34 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
         }
         Some(Protocol::Directory) => {
             let root = std::path::PathBuf::from(block.directory.unwrap_or_default());
-            Box::new(Directory::open(ctx, root, endpoint, OPEN)?)
+            let held = Held {
+                transport: Some(Box::new(Directory::open(ctx, root, endpoint, OPEN)?)),
+            };
+            return Ok(ctx.hold_open_connection(None, None, Box::new(held)));
         }
-        Some(protocol @ (Protocol::Ftps(_) | Protocol::Ftp)) => {
-            Box::new(ftp::Ftp::open(ctx, endpoint, &block, protocol, OPEN)?)
-        }
-        Some(Protocol::Sftp) => Box::new(sftp::Sftp::open(ctx, endpoint, &block, OPEN)?),
+        Some(protocol) => protocol,
     };
+    let generation = ctx
+        .config()
+        .map(|config| std::sync::Arc::clone(config.snapshot()));
+    let ticket = pool::ticket(generation.as_ref(), endpoint, &block);
+    let timeout = nvs_config::file_transfer::timeout_for(
+        endpoint,
+        &block,
+        &std::collections::BTreeMap::new(),
+    )
+    .unwrap_or(nvs_config::defaults::FILE_TRANSFER_TIMEOUT);
+    let (lease, transport) = pool::connect(ctx, ticket, timeout, endpoint, OPEN, |ctx| {
+        let transport: Box<dyn Transport> = match protocol {
+            Protocol::Sftp => Box::new(sftp::Sftp::open(ctx, endpoint, &block, OPEN)?),
+            protocol => Box::new(ftp::Ftp::open(ctx, endpoint, &block, protocol, OPEN)?),
+        };
+        Ok(transport)
+    })?;
     let held = Held {
         transport: Some(transport),
     };
-    Ok(ctx.hold_open_connection(None, None, Box::new(held)))
+    Ok(ctx.hold_open_connection(None, Some(lease), Box::new(held)))
 }
 
 /// The key of the connection `value`, a [`CONNECTION`], names.

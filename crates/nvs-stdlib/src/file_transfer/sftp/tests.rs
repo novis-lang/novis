@@ -35,10 +35,14 @@ fn host_key() -> HostKey {
 }
 
 /// What the server thread gives back when it ends: the SFTP side of its last connection.
-type Served = std::thread::JoinHandle<Option<SftpServer>>;
+pub(in crate::file_transfer) type Served = std::thread::JoinHandle<Option<SftpServer>>;
 
 /// Serves `connections` SSH connections over the folder `root`: the address and the thread.
-fn serve(root: &Path, posix_rename: bool, connections: usize) -> (SocketAddr, Served) {
+pub(in crate::file_transfer) fn serve(
+    root: &Path,
+    posix_rename: bool,
+    connections: usize,
+) -> (SocketAddr, Served) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
     let address = listener.local_addr().expect("its address");
     let root = root.to_path_buf();
@@ -93,7 +97,7 @@ fn converse(mut socket: TcpStream, mut session: Session, mut sftp: SftpServer) -
 }
 
 /// A block for the server at `address`, with its host key pinned.
-fn server(address: SocketAddr) -> Server {
+pub(in crate::file_transfer) fn server(address: SocketAddr) -> Server {
     Server {
         name: "partner".to_owned(),
         host: "localhost".to_owned(),
@@ -110,7 +114,7 @@ fn server(address: SocketAddr) -> Server {
 }
 
 /// A scratch folder for one test's server.
-fn scratch(name: &str) -> (nvs_repo::Scratch, PathBuf) {
+pub(in crate::file_transfer) fn scratch(name: &str) -> (nvs_repo::Scratch, PathBuf) {
     let dir = nvs_repo::scratch(&format!("sftp-{name}"));
     let path = dir.path().to_path_buf();
     (dir, path)

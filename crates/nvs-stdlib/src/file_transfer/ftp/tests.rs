@@ -38,16 +38,16 @@ struct File {
 
 /// The fake's files and folders, and every command it read.
 #[derive(Debug, Default)]
-struct State {
+pub(in crate::file_transfer) struct State {
     files: BTreeMap<String, File>,
     folders: BTreeSet<String>,
-    heard: Vec<String>,
+    pub(in crate::file_transfer) heard: Vec<String>,
     /// How many data connections resumed the control connection's TLS session.
     resumed: usize,
 }
 
 /// What the fake server does.
-struct Fake {
+pub(in crate::file_transfer) struct Fake {
     tls: Option<FtpsTls>,
     certificate: Option<Arc<rustls::ServerConfig>>,
     /// The lines `FEAT` lists.
@@ -92,7 +92,7 @@ const MODERN: &[&str] = &[
 /// The features vsftpd offers: no `MLST` and no `MFMT`.
 const CLASSIC: &[&str] = &["SIZE", "MDTM", "UTF8"];
 
-fn locked(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
+pub(in crate::file_transfer) fn locked(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -636,7 +636,7 @@ fn server(address: SocketAddr, tls: Option<FtpsTls>, ca: Option<std::path::PathB
 }
 
 /// The fake for `tls`, with a certificate the block trusts, and the block that reaches it.
-fn started(
+pub(in crate::file_transfer) fn started(
     mut fake: Fake,
     tls: Option<FtpsTls>,
 ) -> (

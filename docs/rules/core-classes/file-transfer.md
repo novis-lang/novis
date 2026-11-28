@@ -148,11 +148,19 @@ vsftpd refuses `SITE CHMOD` to an anonymous user and has no `MFMT`, so there `se
 
 **The pool.** Signing in to SFTP or FTPS costs several round trips and a key exchange, so a block's
 connections are kept in `nvs_runtime::pool` under `file_transfer:<name>`, with `[mail.<name>]`'s
-defaults; `pool = false` opens one per `open`. **Request isolation comes first:** a connection returns
-to the pool only with no open SFTP handle, no unfinished FTP data connection and no unread reply, and
-one that fails any of these is closed. Nothing a request does survives into the next: FTP never sends
-`CWD`, since every path is sent whole, and the reset sends `TYPE I` again. A block's credentials are
-the pool's key, so a reload that changes them starts a new pool.
+defaults; `pool = false` opens one per `open`, and a `directory` block is never pooled. **Request
+isolation comes first:** a connection returns to the pool only when no download or upload holds it,
+with no unfinished FTP data connection, no unread FTP reply and no SFTP request waiting on a reply
+except a `CLOSE` already sent, and one that fails any of these is closed. A request that still holds
+a download when it ends closes its connection. The reset runs at acquire, as
+`rule:security/db-pool-reset-is-a-boundary` says, because a release does no I/O: FTP sends `TYPE I`
+again, and SFTP reads the replies of the `CLOSE`s the last request sent, drops every reply nobody took,
+and sends `SSH_FXP_STAT` of `.`. Either is one round trip, and a connection that fails it is closed and
+a new one opened. FTP never sends `CWD`, since every path is sent whole, so no folder survives into the
+next request. The key is scoped to the configuration generation, as a `[db]` block's is, so a reload
+that changes a block starts a new pool; the block alone decides its TLS policy, so the key needs no
+policy hash. A kept SFTP connection keeps the host key it checked until the pool's `lifetime` retires
+it, even when `known_hosts_file` changed; a reload retires it at once. `crates/nvs-stdlib/src/file_transfer/pool.rs`.
 
 What it spends: per transfer in progress, up to 2 MiB of SFTP pipeline buffers, or one 64 KiB block on
 FTP, charged to the request's memory ceiling and freed when the transfer ends. Per connection, two SSH

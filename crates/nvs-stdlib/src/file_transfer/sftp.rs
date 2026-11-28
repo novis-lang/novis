@@ -42,7 +42,7 @@
 //! `the_memory_of_a_connection_and_a_transfer_is_bounded` measures both.
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -346,6 +346,21 @@ impl Wire {
         }
     }
 
+    /// Sends what waits and reads every reply still on its way, then throws away every reply
+    /// nobody took. A kept connection starts the next request with nothing of the last one.
+    fn settle(&mut self, member: &str) -> Result<(), Fault> {
+        while !self.sent_in.is_empty() {
+            self.read_once(member).map_err(|failure| match failure {
+                Failure::Ssh(why) => io(format!("{member}: the SFTP session failed: {why}")),
+                Failure::Fault(fault) => fault,
+            })?;
+        }
+        self.flush(member)?;
+        self.arrived.clear();
+        self.ignored.clear();
+        Ok(())
+    }
+
     /// Sends `SSH_FXP_CLOSE` for `handle` and throws its reply away.
     fn close_quietly(&mut self, handle: &[u8], member: &str) {
         if let Ok(id) = self.send(&Request::Close(handle), member) {
@@ -610,7 +625,7 @@ impl Sftp {
     }
 
     /// The connection to `server`, signed in.
-    fn over(ctx: &Ctx, server: Server, member: &str) -> Result<Self, Fault> {
+    pub(super) fn over(ctx: &Ctx, server: Server, member: &str) -> Result<Self, Fault> {
         let mut link = Link {
             server,
             wire: None,
@@ -685,6 +700,32 @@ impl Sftp {
 }
 
 impl Transport for Sftp {
+    /// No download or upload holds the connection, every request without a reply is one whose
+    /// reply is thrown away (a `CLOSE`), and the connection did not fail. A release does no I/O,
+    /// so [`Self::reset`] reads those replies.
+    fn is_poolable(&self) -> bool {
+        Rc::strong_count(&self.link) == 1
+            && self.link.try_borrow().is_ok_and(|link| {
+                link.wire.as_ref().is_some_and(|wire| {
+                    !wire.broken && wire.sent_in.keys().all(|id| wire.ignored.contains(id))
+                })
+            })
+    }
+
+    /// Reads the replies the last request threw away ([`Wire::settle`]), then sends
+    /// `SSH_FXP_STAT` of `.` over the kept connection, never a new one. Any reply shows the
+    /// connection is open and in step.
+    fn reset(&mut self, ctx: &mut Ctx, member: &str) -> Result<(), Fault> {
+        let mut link = self.link.borrow_mut();
+        let until = link.until(ctx);
+        let Some(wire) = link.wire.as_mut().filter(|wire| !wire.broken) else {
+            return Err(io(format!("{member}: the kept SFTP connection is closed")));
+        };
+        wire.socket.set_deadline(Some(until));
+        wire.settle(member)?;
+        wire.call(&Request::Stat(b"."), member).map(drop)
+    }
+
     fn list(&mut self, ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
         self.with(ctx, member, |wire, remote| {
             let reply = wire.call(&Request::Opendir(&remote(folder)), member)?;
