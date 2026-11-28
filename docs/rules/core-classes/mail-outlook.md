@@ -80,7 +80,8 @@ its name is `winmail.dat`, and its bytes start with `78 9F 3E 22`:
   `attAttachData`, and its name is the long file name in `attAttachment`'s MAPI properties, else
   `attAttachTitle` decoded with `attOemCodepage`.
 - Its MAPI body (`0x1013`, `0x1009`, `0x1000`) fills `html()` only when the MIME message has none,
-  and `text()` only when the MIME message has none.
+  and `text()` only when the MIME message has none. Without `0x1000`, the text is the legacy
+  `attBody`, decoded with `attOemCodepage`, because older writers put the plain body only there.
 - The MAPI properties of `attMSGProps` and `attAttachment` are decoded by the `.msg` property code,
   through a TNEF framing.
 - An attribute with a bad checksum is skipped. A length past the input stops the read, and the part

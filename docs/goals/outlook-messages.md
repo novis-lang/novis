@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-stdlib/src/fuzz.rs, crates/nvs-fuzz-checks/src/mail_parse.rs]
   - id: 5
     title: "a winmail.dat attachment is replaced by the files and the body inside it"
-    status: open
+    status: done
   - id: 6
     title: "an opaque S/MIME signed message is opened, and uuencoded blocks are attachments"
     status: open
@@ -200,7 +200,10 @@ is `winmail.dat`, and its bytes start with `78 9F 3E 22`:
 - The name is the long file name from `attAttachment`'s MAPI properties, else `attAttachTitle`,
   decoded with `attOemCodepage`.
 - Its MAPI body (`0x1013`, `0x1009`, `0x1000`) fills `html()` only when the MIME message has none,
-  and `text()` only when the MIME message has none.
+  and `text()` only when the MIME message has none. Without `0x1000`, the text is the legacy
+  `attBody` (stage 5's call): older writers put the plain body only there, and it is one line.
+- A long file name (`0x3707`) wins over `attAttachTitle`, and the title over the short name
+  (`0x3704`), because the title is usually the 8.3 form.
 - An attribute with a bad checksum is skipped.
 - A length past the input stops the read, and the part stays as it was, because a half-read
   `winmail.dat` must not hide the original.
@@ -371,13 +374,13 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session. It can run as a side goal once stage 2 is done.
 
-- [ ] `crates/nvs-stdlib/src/mail/receive/tnef.rs:1`: the TNEF reader. The signature, attributes with
+- [x] `crates/nvs-stdlib/src/mail/receive/tnef.rs:1`: the TNEF reader. The signature, attributes with
   their level, id, length and checksum, `attAttachRendData`, `attAttachTitle`, `attAttachData`,
   `attAttachment`, `attMSGProps` and `attOemCodepage`. MAPI values go through stage 2's decoder.
-- [ ] `crates/nvs-stdlib/src/mail/receive.rs:612`: a TNEF part in the attachment list is replaced by
+- [x] `crates/nvs-stdlib/src/mail/receive.rs:612`: a TNEF part in the attachment list is replaced by
   its files. Its body fills `html()` and `text()` only where they are `null`.
-- [ ] `fuzz/seeds/mail_parse/`: an `.eml` with a `winmail.dat`.
-- [ ] `crates/nvs-stdlib/src/mail/receive/tnef.rs`: the tests the check `tnef` names.
+- [x] `fuzz/seeds/mail_parse/`: an `.eml` with a `winmail.dat`.
+- [x] `crates/nvs-stdlib/src/mail/receive/tnef.rs`: the tests the check `tnef` names.
 
 ### 6. an opaque S/MIME signed message is opened, and uuencoded blocks are attachments
 
@@ -442,39 +445,38 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stages 1 to 4 are done, and the checks `mapi-reader`, `msg-read` and `msg-nested` are green.
-`rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse` routes
-bytes that start with `outlook::SIGNATURE` to `outlook::parsed`, so `parse`, `message_of` and
-`fetched_message` all read a `.msg`. `parse` is split: `mime_parser()` (the bounded parser),
-`headed(root)` (every header reader), then the bodies, the attachments and `classified`.
-`outlook::parsed` runs `headed` over the transport headers, fills the gaps from MAPI (`sender`,
-`recipients`, `date_of`, `id_list`, `by_value`) and sets `report` to `None`. `bare_id` in
-`receive.rs` trims a Content-ID or a message id for both paths. `classify::classified` takes
-`Option<&MessageRef>`. `Props::len`, `Props::boolean` and `outlook::message_of` are
-`#[cfg(test)]`, as nothing else reads them. Stage 4: `receive::bodied(root)` gives the text, the HTML and the attachments of a MIME root, and
-both `parse` and `outlook::signed_content` call it. `outlook::parsed` keeps its `Compound` open,
-and method 5 goes to `Compound::embedded`, which writes the storage out through `rebuilt` and
-`copied` (a V3 compound file, the 24-byte header grown to 32, the root's `__nameid_version1.0`
-copied). The depth is absolute: the root is level 1, and `copied` leaves out an embedded storage
-past `MAX_DEPTH`, so a file parsed again and again never passes 16 levels and `parsed` needs no
-depth argument. `MAX_NESTING` (48 storages) stops a copy of a crafted deep tree. A message with no
-subject is named `message.msg`; the rule says so. `Fixture` gained `messages`, written as method 5
-attachments, and every fixture has a root `__nameid_version1.0`. The forwarded `.eml` needed no
-change: `received` already gives the whole inner message. Three `.msg` seeds are in
-`fuzz/seeds/mail_parse/` (plain, embedded, compressed RTF), and the seed check is green. Run `46138941811` predates `main`'s fixes.
+Stages 1 to 5 are done, and the checks `mapi-reader`, `msg-read`, `msg-nested` and `tnef` are
+green. `rule:core-classes/mail-outlook` is a designed rule owned by this goal. `receive::parse`
+routes bytes that start with `outlook::SIGNATURE` to `outlook::parsed`; every MIME root's bodies
+and attachments come from `receive::bodied` (`receive.rs:582`), which `parse` and
+`outlook::signed_content` both call. Stage 5: `receive/tnef.rs` has `is_tnef`, `read` (the
+attribute loop, `tnef.rs:88`) and `props` (TNEF's MAPI framing, named properties and
+multi-values passed over, `tnef.rs:201`). `bodied` replaces a TNEF part by `Tnef::files` and
+fills `text` and `html` only where they are `None`; a part `read` gives `None` for stays as it
+was, and the list is cut at `MAX_PARTS`. A file is built by `outlook::by_value` (now
+`pub(crate)`), with `attAttachData` and the title put into its `Props` when they are missing.
+`outlook::bodies(props, encoding)` gives the HTML and text of a `.msg` and of TNEF. Without
+`PidTagBody`, the TNEF text is `attBody`; the rule and the standing decisions say so. The
+`.eml` with a `winmail.dat` seed is `fuzz/seeds/mail_parse/18a339e1…`, and the seed test is
+green. Every failure of nightly run `46138941811` was already fixed on `main` (the miri shards
+went 12 → 14, the Imap search, `code move`, the live-edit boot bound, the viewer's missing-run
+test).
 
 ### Next
 
-Stage 5 from its first item: `receive/tnef.rs` is new, with one `#[cfg(test)] mod tests`. The MAPI
-values of `attMSGProps` and `attAttachment` go through `outlook::value` and `outlook::Props`
-(`outlook.rs:90`, `outlook.rs:178`). It joins in `receive::bodied` (`receive.rs`), where each
-attachment is built by `received`: a TNEF part is replaced there by its files, and its body fills
-`text` and `html` in `parse` only where they are `None`. Stage 6 (`smime.rs`, `uuencode.rs`) joins
-`bodied` too. When the rule ships (stage 8), set its record's `status` to `shipped` and drop its
-`goal`. The checks `tnef` to `uuencode-case` stay red until stages 5 and 6 write their tests. No
-existing test is expected to go red.
+Stage 6 from its first item: `receive/smime.rs` (the bounded BER reader and the unwrap) and
+`receive/uuencode.rs`, each with one `#[cfg(test)] mod tests` in its own `<module>/tests.rs`, as
+`tnef` has. Both join `receive::bodied` (`receive.rs:582`): a pkcs7 part is checked in the same
+loop as `tnef::is_tnef`, and its unwrapped entity goes through `mime_parser()` and `bodied`
+again, with the depth counted; uuencode cuts blocks out of `text` and appends attachments before
+the `MAX_PARTS` cut. `outlook::signed_content` is where `IPM.Note.SMIME` meets the unwrap. The
+`tnef/tests.rs` builder shape (`eml`, base64 of the part) is the model for the S/MIME tests. A
+seed is written by a throwaway test into `.agent-tmp/`, then moved under its SHA-1. When the
+rule ships (stage 8), set its record's `status` to `shipped` and drop its `goal`. The checks
+`smime-uuencode` and `uuencode-case` stay red until stage 6 writes their tests. No existing test
+is expected to go red.
 
 ### Backlog
 
-- A `.msg` written by real Outlook (Unicode, ANSI, signed, with an embedded message) as an extra
-  fixture, when the user supplies one under neutral names.
+- A `.msg` and a `winmail.dat` written by real Outlook (Unicode, ANSI, signed, with an embedded
+  message) as extra fixtures, when the user supplies them under neutral names.
