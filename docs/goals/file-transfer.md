@@ -750,11 +750,15 @@ Every stage is done, and the goal is closed for its `DONE`. *Standing decisions*
 stage's choices.
 
 - Session 1669's WIP is kept (f334a31714, 27f27f9da0): both rules are `shipped`.
-- The refused `DONE`'s `close` was red only at its `cargo build`, which could not replace
-  `target/debug/nvs.exe`. A `bun nv viewer --demo` started from a terminal was serving that file.
-  `--demo` now runs copies from `.cache/nv-demo/bin/` (22108970a2). The running demo's file was
-  moved to `.agent-tmp/nvs-held-by-demo.exe`, which can be deleted once that demo stops. After
-  that, `looper check --name close` is green.
+- The second refused `DONE` was caused only by uncommitted debug-viewer work in the tree. That
+  work is not this goal's, and someone was editing it while the checks ran. `config` and `ftps`
+  were void because `crates/nvs-cli/src/debug/` changed mid-run. Rerun, both are green. `close` is
+  red only in that work: rustfmt in `crates/nvs-cli/tests/debug_api.rs`, and the stale stamps of
+  `tools:cli/the-debug-viewer`. Its rustdoc link to `super::calls` resolved once `mod calls` landed.
+  This session left those files alone. `close` goes green once that work is committed and stamped.
+- `bun nv viewer --demo` runs copies from `.cache/nv-demo/bin/` (22108970a2), so `cargo build`
+  can replace `target/debug/nvs.exe` while a demo runs. `.agent-tmp/nvs-held-by-demo.exe` can be
+  deleted once the old demo stops.
 - The sweep's `directory-round-trip` and `root` were red only because `nv suite` could not replace
   `target/covws/.../nvs.exe`, which a running process held. Each passes when run alone.
 - The nightly run 46138941811: the `code_move_*`, Windows `serve.rs:80` and browser failures are
