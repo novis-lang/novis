@@ -4315,11 +4315,19 @@ vsftpd refuses `SITE CHMOD` to an anonymous user and has no `MFMT`, so there `se
 
 **The pool.** Signing in to SFTP or FTPS costs several round trips and a key exchange, so a block's
 connections are kept in `nvs_runtime::pool` under `file_transfer:<name>`, with `[mail.<name>]`'s
-defaults; `pool = false` opens one per `open`. **Request isolation comes first:** a connection returns
-to the pool only with no open SFTP handle, no unfinished FTP data connection and no unread reply, and
-one that fails any of these is closed. Nothing a request does survives into the next: FTP never sends
-`CWD`, since every path is sent whole, and the reset sends `TYPE I` again. A block's credentials are
-the pool's key, so a reload that changes them starts a new pool.
+defaults; `pool = false` opens one per `open`, and a `directory` block is never pooled. **Request
+isolation comes first:** a connection returns to the pool only when no download or upload holds it,
+with no unfinished FTP data connection, no unread FTP reply and no SFTP request waiting on a reply
+except a `CLOSE` already sent, and one that fails any of these is closed. A request that still holds
+a download when it ends closes its connection. The reset runs at acquire, as
+[`security/db-pool-reset-is-a-boundary`](security.md#security-db-pool-reset-is-a-boundary) says, because a release does no I/O: FTP sends `TYPE I`
+again, and SFTP reads the replies of the `CLOSE`s the last request sent, drops every reply nobody took,
+and sends `SSH_FXP_STAT` of `.`. Either is one round trip, and a connection that fails it is closed and
+a new one opened. FTP never sends `CWD`, since every path is sent whole, so no folder survives into the
+next request. The key is scoped to the configuration generation, as a `[db]` block's is, so a reload
+that changes a block starts a new pool; the block alone decides its TLS policy, so the key needs no
+policy hash. A kept SFTP connection keeps the host key it checked until the pool's `lifetime` retires
+it, even when `known_hosts_file` changed; a reload retires it at once. `crates/nvs-stdlib/src/file_transfer/pool.rs`.
 
 What it spends: per transfer in progress, up to 2 MiB of SFTP pipeline buffers, or one 64 KiB block on
 FTP, charged to the request's memory ceiling and freed when the transfer ends. Per connection, two SSH
@@ -4341,7 +4349,11 @@ opens no block pays nothing.
   shell, port forwarding or agent forwarding. `Core\Process` runs a real `ssh` for the rest, and
   OpenSSH itself deprecates SCP.
 - **An SSH agent.** A key comes from a secret file only ([`security/secret-has-no-ambient-source`](security.md#security-secret-has-no-ambient-source)).
-- **Trust on first use.** `nvs` prints a server's host key for the operator to pin.
+- **Trust on first use.** `nvs config host-key <host> [--port <n>]` prints the `SHA256:` fingerprint of
+  each host key the server has, one connection per key type, and the `host_key = [...]` line to paste,
+  and says to compare each with the provider's published fingerprint. It signs in to nothing. It takes
+  the host and not a block name, because an `sftp` block without a pin does not boot
+  (`crates/nvs-cli/src/host_key.rs`).
 - **FTPS client certificates, SOCKS and HTTP CONNECT proxies, and FTP over HTTP.** Nobody has asked
   for one; each is additive later, and no block key is reserved for it.
 - **A `Core\Storage` disk on a remote server.** [`programs/framework-core-half`](programs.md#programs-framework-core-half) keeps remote
@@ -4386,6 +4398,11 @@ When `known_hosts_file` names keys, the host-key algorithms of their types are o
 OpenSSH orders them, so a server with several keys presents a known one. A `SHA256:` fingerprint does
 not say its key type, so with `host_key` the order is the list above, and the key to pin is the one the
 server presents for it.
+
+**A scan reads a host key and trusts none** (`Transport::scan`). It offers one host-key algorithm, checks
+that the server's signature over the exchange hash is made by the key presented, keeps that key and
+sends `SSH_MSG_DISCONNECT` before any key is derived, so it can never sign in. A server without the
+algorithm fails the key exchange. `nvs config host-key` runs one scan per key type.
 
 **Strict key exchange is always offered** (`kex-strict-c-v00@openssh.com`), which closes the Terrapin
 prefix-truncation attack. When the server does not offer it, ChaCha20-Poly1305 is not used, and an

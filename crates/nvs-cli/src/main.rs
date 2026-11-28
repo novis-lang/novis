@@ -51,7 +51,9 @@
 //!   's offline audit, which exists because `rule:config/later-wins-and-every-override-is-recorded`'s later-wins precedence is
 //!   only safe while it is auditable. It compiles nothing and needs no server;
 //!   see [`config`], which also holds the reader `run` resolves that tree
-//!   through.
+//!   through. `nvs config host-key <host>` prints an SFTP server's host-key
+//!   fingerprints and the `host_key` line that pins them, signing in to
+//!   nothing; see [`host_key`].
 //! * `nvs info` — build, host and third-party licensing facts, `php -i` in
 //!   shape and in purpose but not in spelling:
 //!   `rule:packaging/the-cli-surface-is-novis-own` leaves it a subcommand and
@@ -254,6 +256,7 @@ mod events;
 mod ext;
 mod extensions;
 mod fmt;
+mod host_key;
 mod in_place;
 mod info;
 mod init;

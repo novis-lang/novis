@@ -9,6 +9,12 @@
 //! first `KEXINIT`, that `KEXINIT` must be the first packet the peer sent, no other message may
 //! arrive during the first key exchange, and each sequence number starts at zero again after
 //! each `NEWKEYS`.
+//!
+//! **A scan** ([`Transport::scan`]) is a client that offers one host-key algorithm and trusts no
+//! key. It checks that the server's signature over the exchange hash is made by the key it
+//! presents, keeps that key, and disconnects before any key is derived. `nvs` prints the key's
+//! fingerprint with it, for an operator to compare and pin. Nothing is sent after the key exchange,
+//! so a scan can never sign in.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -26,6 +32,8 @@ use crate::wire::{Reader, Writer};
 use crate::{Error, MAX_PREAMBLE};
 
 const MSG_DISCONNECT: u8 = 1;
+/// RFC 4253 § 11.1's `SSH_DISCONNECT_BY_APPLICATION`, which a scan ends with.
+const DISCONNECT_BY_APPLICATION: u32 = 11;
 const MSG_IGNORE: u8 = 2;
 const MSG_UNIMPLEMENTED: u8 = 3;
 const MSG_DEBUG: u8 = 4;
@@ -62,6 +70,8 @@ pub enum Event {
 
 pub(crate) enum Role {
     Client(HostKeys),
+    /// A client that offers this one host-key algorithm, keeps the key and disconnects.
+    Scan(&'static str),
     #[cfg(feature = "test-server")]
     Server(Box<crate::server::ServerSide>),
 }
@@ -165,8 +175,17 @@ impl Transport {
         Self::new(Role::Client(host_keys), config, version)
     }
 
+    /// A client that offers only the host-key algorithm `algorithm`, one of
+    /// [`hostkey::HOST_KEY_ALGORITHMS`]. Once the server's signature checks out it disconnects, and
+    /// [`Transport::host_key`] is the key. A server without the algorithm fails the key exchange
+    /// with [`Error::Negotiation`].
+    pub fn scan(algorithm: &'static str) -> Self {
+        let version = format!("SSH-2.0-Novis_{}", env!("CARGO_PKG_VERSION"));
+        Self::new(Role::Scan(algorithm), Config::default(), version)
+    }
+
     fn is_client(&self) -> bool {
-        matches!(self.role, Role::Client(_))
+        matches!(self.role, Role::Client(_) | Role::Scan(_))
     }
 
     /// Reads what the peer sent. An error ends the connection, and every later call returns
@@ -417,31 +436,31 @@ impl Transport {
     /// be on.
     fn offer(&self) -> Offer {
         let first = self.first_kex();
-        match &self.role {
-            Role::Client(host_keys) => {
-                let strict = if first {
-                    self.peer_offered_strict()
-                } else {
-                    self.strict
-                };
-                let mut kex: Vec<&'static str> = KEY_EXCHANGES.to_vec();
-                if first {
-                    kex.push(STRICT_CLIENT);
-                    kex.push(EXT_INFO_CLIENT);
-                }
-                let ciphers = CIPHERS
-                    .iter()
-                    .copied()
-                    .filter(|c| strict || *c != "chacha20-poly1305@openssh.com")
-                    .collect();
-                Offer {
-                    kex,
-                    host_key: host_keys.offered(),
-                    ciphers,
-                }
-            }
+        let host_key = match &self.role {
+            Role::Client(host_keys) => host_keys.offered(),
+            Role::Scan(algorithm) => vec![*algorithm],
             #[cfg(feature = "test-server")]
-            Role::Server(server) => server.offer(first),
+            Role::Server(server) => return server.offer(first),
+        };
+        let strict = if first {
+            self.peer_offered_strict()
+        } else {
+            self.strict
+        };
+        let mut kex: Vec<&'static str> = KEY_EXCHANGES.to_vec();
+        if first {
+            kex.push(STRICT_CLIENT);
+            kex.push(EXT_INFO_CLIENT);
+        }
+        let ciphers = CIPHERS
+            .iter()
+            .copied()
+            .filter(|c| strict || *c != "chacha20-poly1305@openssh.com")
+            .collect();
+        Offer {
+            kex,
+            host_key,
+            ciphers,
         }
     }
 
@@ -471,11 +490,11 @@ impl Transport {
             self.send_kexinit()?;
         }
         let first = self.first_kex();
+        let client_side = self.is_client();
         let kex = self.kex.as_mut().ok_or(Error::Crypto)?;
         let (local, peer) = (kex.local_init.as_deref(), kex.peer_init.as_deref());
         let local = PeerOffer::parse(local.ok_or(Error::Crypto)?)?;
         let peer = PeerOffer::parse(peer.ok_or(Error::Crypto)?)?;
-        let client_side = matches!(self.role, Role::Client(_));
         let (client, server) = if client_side {
             (&local, &peer)
         } else {
@@ -528,11 +547,14 @@ impl Transport {
         );
         let mut r = Reader::new(&payload[1..]);
         match (&self.role, payload[0]) {
-            (Role::Client(host_keys), MSG_KEX_ECDH_REPLY) => {
+            (role @ (Role::Client(_) | Role::Scan(_)), MSG_KEX_ECDH_REPLY) => {
                 let k_s = r.string()?;
                 let q_s = r.string()?;
                 let signature = r.string()?;
-                host_keys.judge(k_s)?;
+                let scan = matches!(role, Role::Scan(_));
+                if let Role::Client(host_keys) = role {
+                    host_keys.judge(k_s)?;
+                }
                 let (private, q_c) = kex
                     .ephemeral
                     .take()
@@ -551,6 +573,10 @@ impl Transport {
                 );
                 hostkey::verify(algorithms.host_key, k_s, signature, &hash)?;
                 self.host_key = Some(k_s.to_vec());
+                if scan {
+                    self.disconnect(DISCONNECT_BY_APPLICATION, "host key read");
+                    return Ok(());
+                }
                 self.switch_keys(&algorithms, exchange, &secret, &hash)
             }
             #[cfg(feature = "test-server")]

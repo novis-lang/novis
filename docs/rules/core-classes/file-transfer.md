@@ -182,7 +182,11 @@ opens no block pays nothing.
   shell, port forwarding or agent forwarding. `Core\Process` runs a real `ssh` for the rest, and
   OpenSSH itself deprecates SCP.
 - **An SSH agent.** A key comes from a secret file only (`rule:security/secret-has-no-ambient-source`).
-- **Trust on first use.** `nvs` prints a server's host key for the operator to pin.
+- **Trust on first use.** `nvs config host-key <host> [--port <n>]` prints the `SHA256:` fingerprint of
+  each host key the server has, one connection per key type, and the `host_key = [...]` line to paste,
+  and says to compare each with the provider's published fingerprint. It signs in to nothing. It takes
+  the host and not a block name, because an `sftp` block without a pin does not boot
+  (`crates/nvs-cli/src/host_key.rs`).
 - **FTPS client certificates, SOCKS and HTTP CONNECT proxies, and FTP over HTTP.** Nobody has asked
   for one; each is additive later, and no block key is reserved for it.
 - **A `Core\Storage` disk on a remote server.** `rule:programs/framework-core-half` keeps remote

@@ -29,6 +29,11 @@ OpenSSH orders them, so a server with several keys presents a known one. A `SHA2
 not say its key type, so with `host_key` the order is the list above, and the key to pin is the one the
 server presents for it.
 
+**A scan reads a host key and trusts none** (`Transport::scan`). It offers one host-key algorithm, checks
+that the server's signature over the exchange hash is made by the key presented, keeps that key and
+sends `SSH_MSG_DISCONNECT` before any key is derived, so it can never sign in. A server without the
+algorithm fails the key exchange. `nvs config host-key` runs one scan per key type.
+
 **Strict key exchange is always offered** (`kex-strict-c-v00@openssh.com`), which closes the Terrapin
 prefix-truncation attack. When the server does not offer it, ChaCha20-Poly1305 is not used, and an
 AES-GCM cipher is, which Terrapin does not affect. To know which, **the client reads the server's

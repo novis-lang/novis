@@ -62,7 +62,8 @@ pub(crate) struct Args {
 /// `nvs config`'s own subcommands.
 ///
 /// `rule:config/check-and-dump-audit-the-tree-offline` names `check` and `dump`, and this enum
-/// holds both.
+/// holds both. `host-key` is here because its output is a line of `nvs.toml`. It is the one
+/// subcommand that reads the network, and it reads no configuration file.
 #[derive(clap::Subcommand)]
 enum Command {
     /// Resolve the configuration tree and report what it holds, exiting
@@ -128,6 +129,20 @@ enum Command {
         #[arg(long, conflicts_with = "origin")]
         toml: bool,
     },
+    /// Print the host keys of an SFTP server, and the `host_key` line that pins them.
+    ///
+    /// A `[file_transfer.<name>]` block with `protocol = "sftp"` needs `host_key`. This
+    /// command connects to the server and prints the SHA-256 fingerprint of each host key.
+    /// It does not sign in. Compare each fingerprint with the one your provider publishes.
+    /// Then copy the `host_key` line into the block.
+    // `rule:core-classes/file-transfer`; how it reads the keys is `crate::host_key`'s doc.
+    HostKey {
+        /// The server's host name or address, as the block's `host` names it.
+        host: String,
+        /// The server's SSH port.
+        #[arg(long, default_value_t = 22)]
+        port: u16,
+    },
 }
 
 impl Args {
@@ -145,6 +160,7 @@ impl Args {
                 origin,
                 toml,
             } => dump(config, &files, origin, toml),
+            Command::HostKey { host, port } => crate::host_key::run(&host, port),
         }
     }
 }

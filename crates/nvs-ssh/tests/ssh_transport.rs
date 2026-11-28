@@ -133,6 +133,44 @@ fn a_known_hosts_key_type_is_offered_first() {
     assert_eq!(client.algorithms().unwrap().host_key, "rsa-sha2-512");
 }
 
+/// A scan trusts no key: for each algorithm the server has, it keeps the key the server signed
+/// with and disconnects before any key is derived. An algorithm the server lacks fails the key
+/// exchange.
+#[test]
+fn a_scan_reads_each_host_key_and_never_finishes_the_key_exchange() {
+    for (algorithm, expected) in [
+        ("ssh-ed25519", Some(0)),
+        ("ecdsa-sha2-nistp256", Some(1)),
+        ("ecdsa-sha2-nistp384", None),
+    ] {
+        let keys = vec![HostKey::ed25519().unwrap(), HostKey::ecdsa(false).unwrap()];
+        let blobs: Vec<Vec<u8>> = keys.iter().map(|k| k.blob().to_vec()).collect();
+        let expected = expected.map(|at| &blobs[at]);
+        let mut server = Transport::server(ServerConfig::new(keys));
+        let mut scan = Transport::scan(algorithm);
+        let outcome = pump(&mut scan, &mut server);
+        match expected {
+            Some(blob) => {
+                // The server reads the scan's `DISCONNECT` as the end of the connection.
+                if let Err((side, error)) = outcome {
+                    assert_eq!(side, "server", "{algorithm}: {error}");
+                    assert!(matches!(error, Error::Disconnected { reason: 11, .. }));
+                }
+                assert_eq!(scan.host_key(), Some(blob.as_slice()), "{algorithm}");
+            }
+            None => {
+                let (side, error) = outcome.unwrap_err();
+                assert_eq!(side, "client");
+                assert!(matches!(error, Error::Negotiation(_)), "{error}");
+                assert!(scan.host_key().is_none());
+            }
+        }
+        assert!(!scan.is_ready(), "{algorithm}");
+        assert_eq!(events(&mut scan), [], "{algorithm}");
+        assert_eq!(events(&mut server), [], "{algorithm}");
+    }
+}
+
 #[test]
 fn an_unpinned_host_key_is_refused_before_the_keys_are_derived() {
     let other = HostKey::ed25519().unwrap();
