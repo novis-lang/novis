@@ -19,6 +19,12 @@ use std::time::Duration;
 /// How long `nvs serve` has to compile its program and bind its port.
 pub const BOOT: Duration = Duration::from_secs(60);
 
+/// How long `nvs serve` has to boot when the test's program is slow to
+/// compile on purpose. Beside every other test binary on a loaded runner,
+/// such a compile can take many times longer than [`BOOT`]. The wait still
+/// ends at the `listening on` line, so a quick boot takes no longer.
+pub const SLOW_BOOT: Duration = Duration::from_secs(180);
+
 /// The time between two requests of one poll.
 pub const POLL: Duration = Duration::from_millis(50);
 
@@ -44,6 +50,15 @@ impl Served {
     /// When the process cannot start, or names no address within [`BOOT`];
     /// the message carries what it wrote to standard error.
     pub fn spawn(command: &mut Command, dir: PathBuf) -> Self {
+        Self::spawn_within(command, dir, BOOT)
+    }
+
+    /// [`Served::spawn`], which waits up to `boot` for the address.
+    ///
+    /// # Panics
+    ///
+    /// As [`Served::spawn`] does, with `boot` as the bound.
+    pub fn spawn_within(command: &mut Command, dir: PathBuf, boot: Duration) -> Self {
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -76,9 +91,9 @@ impl Served {
             dir,
             stderr,
         };
-        let Ok(addr) = bound.recv_timeout(BOOT) else {
+        let Ok(addr) = bound.recv_timeout(boot) else {
             panic!(
-                "`nvs serve` did not start listening within {BOOT:?}: {}",
+                "`nvs serve` did not start listening within {boot:?}: {}",
                 served.said()
             );
         };

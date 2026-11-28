@@ -137,7 +137,14 @@ impl Server {
             );
         }
 
-        let served = Served::spawn(
+        // A program with `heavy.nvs` is slow to compile on purpose, and the
+        // server compiles it before it listens.
+        let boot = if files.iter().any(|(path, _)| path.ends_with("heavy.nvs")) {
+            serve::SLOW_BOOT
+        } else {
+            serve::BOOT
+        };
+        let served = Served::spawn_within(
             Command::new(env!("CARGO_BIN_EXE_nvs"))
                 .arg("--data")
                 .arg(&*data)
@@ -146,6 +153,7 @@ impl Server {
                 .args(["--listen", "127.0.0.1:0"])
                 .current_dir(&dir),
             dir,
+            boot,
         );
         Self {
             served,
