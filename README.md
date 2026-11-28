@@ -133,6 +133,7 @@ The work is in the order it is planned. The order can change.
 1. **Send and receive files over FTP, FTPS and SFTP.** *Working on it now.* `Core\FileTransfer::open` connects to a server that the person who runs the program configures in `nvs.toml`. The same code works with FTP, FTPS, SFTP and a local folder. In tests, the folder replaces the server.
 2. **Write HTML attributes from a map.** `Core\Html::attributes` writes a map of attributes and escapes every value. A value that is `true` writes the bare name, and `false` or `null` leaves the attribute out. It leaves out an unsafe URL. `Core\Html::mergeAttributes` merges sets of attributes, and joins the `class` and `style` lists.
 3. **Read Outlook messages.** `Core\Mail\Message::parse` reads an Outlook `.msg` file, a `winmail.dat` attachment, signed S/MIME mail and uuencoded files. The result is the same `Core\Mail\Message` that an ordinary email gives.
+4. **Clear messages when a TLS connection fails.** When a secure connection fails, the error message says what went wrong and who can fix it. It names the setting or the certificate to change. An expired certificate shows its dates, and a wrong pin shows the hash the server sent.
 <!-- roadmap:end -->
 
 ## Contributing

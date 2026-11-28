@@ -1,6 +1,6 @@
 {
   "title": "A `[file_transfer.<name>]` block is a remote folder over SFTP, FTPS or anonymous FTP, or a local directory, and `Core\\FileTransfer` reads and writes it with `Core\\IO`'s names and every path judged against the block's root",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "core-classes/ssh-client",
     "core-classes/imap",
@@ -12,7 +12,10 @@
     "crates/nvs-config/tests/file_transfer_config.rs",
     "tests/conformance/core/file-transfer-a-directory-block-runs-every-member.nvst",
     "tests/conformance/core/file-transfer-a-path-that-leaves-the-root-throws.nvst",
-    "tests/conformance/core/file-transfer-open-without-the-grant-throws.nvst"
-  ],
-  "goal": "file-transfer"
+    "tests/conformance/core/file-transfer-open-without-the-grant-throws.nvst",
+    "crates/nvs-stdlib/src/file_transfer/ftp.rs",
+    "crates/nvs-stdlib/src/file_transfer/sftp.rs",
+    "crates/nvs-stdlib/src/file_transfer/pool.rs",
+    "crates/nvs-cli/tests/file_transfer_interop.rs"
+  ]
 }

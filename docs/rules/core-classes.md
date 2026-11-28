@@ -3,8 +3,6 @@
 
 # The Core classes
 
-*2 of 135 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -4161,7 +4159,7 @@ when it ends. An app that never opens a block pays nothing.
 
 <a id="core-classes-file-transfer"></a>
 
-## A `[file_transfer.<name>]` block is a remote folder over SFTP, FTPS or anonymous FTP, or a local directory, and `Core\FileTransfer` reads and writes it with `Core\IO`'s names and every path judged against the block's root  *(designed — owned by goal file-transfer)*
+## A `[file_transfer.<name>]` block is a remote folder over SFTP, FTPS or anonymous FTP, or a local directory, and `Core\FileTransfer` reads and writes it with `Core\IO`'s names and every path judged against the block's root
 
 `rule:core-classes/file-transfer`
 
@@ -4244,7 +4242,9 @@ a path names a place below the block's root on the server.
 - `move(string $from, string $to): void` replaces `$to`: SFTP uses `posix-rename@openssh.com` where
   offered, else removes `$to` first; FTP uses `RNFR` and `RNTO`.
 - `remove`, `makeDirectory` and `removeDirectory`, each `(string $path): void`, behave as `Core\IO`'s
-  members of the same name do, recursion included.
+  members of the same name do: `makeDirectory` makes every missing folder above the path, and a
+  folder already there is not an error; `removeDirectory` deletes an empty folder only, so one wrong
+  argument cannot delete a tree.
 - `setPermissions(string $path, uint $mode): void` (SFTP `SETSTAT`, FTP `SITE CHMOD`) and
   `setModifiedAt(string $path, Core\Time\Instant $at): void` (SFTP `SETSTAT`, FTP `MFMT`). A server
   without the command throws `IOError` naming it.
@@ -4364,7 +4364,7 @@ opens no block pays nothing.
 
 <a id="core-classes-ssh-client"></a>
 
-## The SSH client is sans-I/O Rust in `nvs-ssh`, with every primitive from `ring`, a verified host key, strict key exchange and SFTP version 3  *(designed — owned by goal file-transfer)*
+## The SSH client is sans-I/O Rust in `nvs-ssh`, with every primitive from `ring`, a verified host key, strict key exchange and SFTP version 3
 
 `rule:core-classes/ssh-client`
 
