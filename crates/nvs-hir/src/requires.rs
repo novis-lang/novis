@@ -793,9 +793,51 @@ pub fn canonicalize(path: &Path) -> Option<PathBuf> {
     nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Resolved);
     let found = path.canonicalize().ok();
     if found.is_none() {
-        return planned(path);
+        return planned(path).or_else(|| through_planned(path));
     }
     found
+}
+
+/// `path` found through a planned directory that a `..` leaves again, when
+/// [`with_planned`] holds one.
+///
+/// A file moved into a new directory keeps a `require '../x.nvs'` that names
+/// a file outside it. Until the move is written, that directory does not
+/// exist, and on Linux and macOS the kernel cannot resolve `new/..`, where
+/// Windows removes the `..` before it looks. So a `..` is removed here by its
+/// text, and only directly after a directory that does not exist and that a
+/// planned path lies in. That directory will be a plain directory once the
+/// move is written, so its `..` is its parent. Every other `..` is left for
+/// the kernel, which follows a symbolic link before it. Outside a planned
+/// check this costs one look at an empty list.
+fn through_planned(path: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    let in_plan = |dir: &Path| {
+        if dir.symlink_metadata().is_ok() {
+            return false;
+        }
+        let Some(key) = planned_key(dir) else {
+            return false;
+        };
+        PLANNED.with(|planned| planned.borrow().iter().any(|path| path.starts_with(&key)))
+    };
+    if PLANNED.with(|planned| planned.borrow().is_empty()) {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    let mut changed = false;
+    for part in path.components() {
+        if part == Component::ParentDir && in_plan(&out) {
+            out.pop();
+            changed = true;
+        } else {
+            out.push(part);
+        }
+    }
+    if !changed {
+        return None;
+    }
+    out.canonicalize().ok().or_else(|| planned(&out))
 }
 
 thread_local! {
