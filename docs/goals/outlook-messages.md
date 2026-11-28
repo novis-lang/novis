@@ -10,7 +10,7 @@ stages:
     context: [docs/agent/doc-style.md]
   - id: 2
     title: "the MAPI reader: the compound file, property streams, code pages, compressed RTF and HTML inside RTF"
-    status: open
+    status: done
     context: [Cargo.toml, crates/nvs-stdlib/Cargo.toml]
   - id: 3
     title: "parse reads a .msg file into a Core\\Mail\\Message"
@@ -322,18 +322,18 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `Cargo.toml:1073`: check `cfb`'s latest release and maintenance, and that it reads and writes in
+- [x] `Cargo.toml:1073`: check `cfb`'s latest release and maintenance, and that it reads and writes in
   memory. Add it with its comment, or record the fallback here and write the reader instead.
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook.rs:1`: open a compound file from bytes. Read the
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook.rs:1`: open a compound file from bytes. Read the
   top-level, recipient and attachment property streams, with headers of 32, 8 and 8 bytes. Read each
   16-byte entry, and the `__substg1.0_<id><type>` stream of a value larger than 8 bytes. Decode
   `PT_UNICODE`, `PT_STRING8` with the code page order, `PT_BINARY`, `PT_SYSTIME`, `PT_LONG` and
   `PT_BOOLEAN`. The property-value decoding is a function that TNEF calls in stage 5. Every read
   stops at the input's length.
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook/rtf.rs:1`: LZFu and MELA with the CRC and the
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook/rtf.rs:1`: LZFu and MELA with the CRC and the
   `rawSize` limit. HTML is taken out of `\fromhtml1` RTF: the `\*\htmltag` groups give HTML,
   `\htmlrtf` groups are skipped, and `\par`, `\tab`, `\'hh` and `\uN` are read in the HTML parts.
-- [ ] `crates/nvs-stdlib/src/mail/receive/outlook/tests.rs:1`: the fixture builder, and the tests the
+- [x] `crates/nvs-stdlib/src/mail/receive/outlook/tests.rs:1`: the fixture builder, and the tests the
   check `mapi-reader` names.
 
 ### 3. parse reads a .msg file into a Core\Mail\Message
@@ -442,23 +442,27 @@ changed `.nvs`, then runs each example once.
 
 ### State
 
-Stage 1 is done. `rule:core-classes/mail-outlook` is a designed rule owned by this goal
-(`data/rules/core-classes/mail-outlook.json`, after `mail-receive` in `data/rules/core-classes.json`).
-`mail-receive.md` points to it, has the opaque S/MIME and uuencode paragraphs, the shared depth and
-the new Declined rows. `receive.rs`'s module doc names the forms. No code is built yet. The user's
-calls in *Standing decisions* are not reopened.
+Stages 1 and 2 are done. `rule:core-classes/mail-outlook` is a designed rule owned by this goal.
+`cfb` 0.16 (MIT, the latest release) is in the workspace `Cargo.toml` beside `mail-parser`, and
+`THIRD-PARTY-LICENSES.txt` is regenerated (it was also stale from the `nvs-ssh` crates). The MAPI
+reader is `receive/outlook.rs` (`Compound`, `message_of`, `value`, `Props`, `Message::encoding`)
+and `outlook/rtf.rs` (`decompress`, `html_of`). Its tests in `outlook/tests.rs` pass, with every
+test the check `mapi-reader` names. `Fixture` there writes a `.msg` from properties, recipients
+and attachments, Unicode or ANSI; stage 4 adds embedded storages to it. `outlook.rs` has
+`#![cfg_attr(not(test), expect(dead_code))]` until `parse` routes to it. Stage 3 removes it.
 
-The nightly sweep's failures are handled: Miri shards, the two `code move` tests, the browser test
-and the Imap hostile case were fixed on `main` after that run (the hostile case passes in 2.1s on a
-debug binary). The Windows `live_edit` boot timeout was load, and `0b84ef6303` gives a program
-with `heavy.nvs` `serve::SLOW_BOOT` (180s).
+The nightly sweep's failures (run `46138941811`, head `289e54ac`) were fixed on `main` after that
+run, as the last handoff recorded: Miri shards, the `code move` tests, the browser test, the Imap
+hostile case and the Windows `live_edit` boot timeout (`0b84ef6303`).
 
 ### Next
 
-Stage 2 from its first item: `Cargo.toml:1073` for `cfb`, then `receive/outlook.rs`,
-`outlook/rtf.rs` and `outlook/tests.rs`. When the rule ships, set its record's `status` to
-`shipped` and drop its `goal`. The checks `mapi-reader` to `uuencode-case` stay red until stages 2 to
-6 write their tests.
+Stage 3 from its first item: `receive.rs:842` routes bytes that start with `outlook::SIGNATURE` to
+a new `.msg` mapping in `outlook.rs`, which turns `message_of`'s `Message` into the slots `parse`
+fills (transport headers through `mail-parser` first, then the MAPI properties in *Standing
+decisions*). Then `classify.rs:490`, and the tests the check `msg-read` names. When the rule ships,
+set its record's `status` to `shipped` and drop its `goal`. The checks `msg-read` to
+`uuencode-case` stay red until stages 3 to 6 write their tests.
 
 ### Backlog
 
