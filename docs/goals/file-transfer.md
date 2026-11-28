@@ -50,7 +50,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/guides/how-to-use/receiving-mail.mdx]
   - id: 12
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: config
@@ -736,46 +736,40 @@ over every new `.nvs` once they all end.
 
 - [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
-- [ ] Once the review's fixes are in, `bun nv relink --build`, then `bun nv proofs --record-perf
+- [x] Once the review's fixes are in, `bun nv relink --build`, then `bun nv proofs --record-perf
   --nvs target/release/nvs.exe --only` the 25 features `bun nv proofs --owed --goal file-transfer`
   names, and the check `proofs` is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 11 are done, and stage 12's newcomer review is done (52a4f32e74). *Standing
-decisions* records each stage's choices.
+Every stage is done, and the goal is closed for its `DONE`. *Standing decisions* records each
+stage's choices.
 
-The review read all 196 texts `bun nv site --review` named, in 14 reader batches, plus the
-introductions `docs/reference/core/FileTransfer-{Chunks,Listing,Walk}.md`. Every finding was
-fixed in the text: each about.md lists the cards' path errors (`/`, an empty or `..` part, NUL,
-CR, LF); each bench's loop comment says what a round uses; "tainted", `Core\IO::within` and
-"part" are explained where first used. Cards changed in `crates/nvs-stdlib/src/file_transfer/mod.rs`:
-`PATH_PARAM`, `CONTENT_PARAM`, and the docs of `walk`, `readBytes`, `readStream`, `append`,
-`move`, `remove`, `makeDirectory`, `removeDirectory`, `setPermissions` (mode range, Windows bit
-`0o200`), `setModifiedAt`, `Entry::path` (`Core\Taint::assertTrusted` after a check) and
-`Entry::modifiedAt`. Only `readBytes/02`'s `.out` changed ("continues"). `core.json` and
-`llms-full.txt` are rendered again. `site --check stale`, `questions`, `review`, `changes`,
-`prose` and `snippets` (with `--nvs target/debug/nvs.exe`) are green, and so are the build and clippy.
+- The cut-off session 1667's WIP (33b1b863d7) was eight about pages written more plainly. It is
+  kept: three more findings were fixed, the eight are reviewed and stamped, and their guide and
+  help are stamped (27499073aa). `site --check stale`, `review`, `prose` and `changes` are green.
+- `target/release/nvs.exe` is relinked, and all 25 features' perf figures are recorded after the
+  last card changed (76262098d2). `bun nv proofs --gate --goal file-transfer` owes nothing.
+- The build and clippy are green. The tests the last handoff named as at risk ran by name:
+  `key::tests`, `registry::`, `instance::`, `beneath`, `file_transfer` (unit) and
+  `tier_boundary`. One was red, `every_core_class_with_instances_says_what_its_slots_hold`: the
+  three walk classes, and file-scan's `Core\IO\Lines` and `Walk`, had both a host-handle entry and a
+  slot row. The rows are gone (52c8ae5451), and `beneath.rs` is rustfmt-clean.
+- The sweep's five nightly failures (run 45992349212) were all fixed on `main` after that run:
+  215257ff46 (Miri), 544711a8fb (`serve` stack bound), 606701259f (the Runs shot) and 79322f0a10
+  (the Windows `reload_outcomes` hang).
 
-**Tests that may go red at the next full gate**, none run here: `key.rs`'s two unit tests
-(`modulo`, `minus_one`), the registry's roster tests (`HANDLES` at
-`crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the `instance.rs`
-roster tests, the `nvs-runtime` `beneath` tests (a new `Open::attributes` field), and
-`file_transfer::ftp`/`sftp` tests if one checks a directory block's link handling. The
-`permissions/01` example's `.out` was written by hand for Unix and is first run by Linux CI. The
-fuzz workspace (`fuzz/`) was not built here.
+**May go red at the next full gate**, none run here: the `permissions/01` example's `.out`, written
+by hand for Unix and first run by Linux CI, and the fuzz workspace (`fuzz/`), not built here.
 
 ### Next
 
-1. `bun nv relink --build`, then `bun nv proofs --record-perf --nvs target/release/nvs.exe
-   --only <the 25 features>` (list them with `bun nv proofs --owed --goal file-transfer`). Every
-   card changed after stage 10, so every figure is recorded now and none before.
-2. Then the check `proofs` (`bun nv proofs --gate --goal file-transfer`), a build and the goal's
-   own tests by name, and `bun nv close --goal file-transfer`; then `DONE`.
+1. The driver runs the acceptance checks for `DONE`. A red one comes back with its reasons, and its
+   retry reruns that check alone with `looper check --name <id>`.
 
 ### Backlog
 
