@@ -18,5 +18,13 @@ the same hole, `{$part}`. That value is already HTML, so it is not escaped a sec
 
 You do not need to remember an escape function. The safe way is the only way to write it.
 
+Escaping is not enough for a link. In `href="{$url}"`, a URL that starts with `javascript:` runs a
+script when a visitor clicks the link. [`Core\Html::attributes`](/reference/core/html/attributes/)
+writes a map of attributes into a tag. It leaves out a link with an unsafe URL:
+
+<Snippet src="guides/why-novis/html-attributes.nvs" />
+
+The second link has no `href`, so it does nothing when a visitor clicks it.
+
 Read more in [Reference: `Core\Html`](/reference/core/html/) and in step 9 of the
 [Tour](/guides/tour/09-html/).

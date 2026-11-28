@@ -1124,6 +1124,9 @@
   "docs/examples/core/Heap/push/about.md": {
     "Core\\Heap::push": "73c4d8a438d6ec5d"
   },
+  "docs/examples/core/Html/attributes/about.md": {
+    "Core\\Html::attributes": "a5eb339efe3a9d75"
+  },
   "docs/examples/core/Html/escape/about.md": {
     "Core\\Html::escape": "c30e96c471907626"
   },
@@ -1133,11 +1136,14 @@
   "docs/examples/core/Html/later/about.md": {
     "Core\\Html::later": "095acb9dc5cdd0da"
   },
+  "docs/examples/core/Html/mergeAttributes/about.md": {
+    "Core\\Html::mergeAttributes": "83474450abbc4b0f"
+  },
   "docs/examples/core/Html/parse/about.md": {
     "Core\\Html::parse": "70bdb4478ce56747"
   },
   "docs/examples/core/Html/sanitize/about.md": {
-    "Core\\Html::sanitize": "817f73e319bdb585"
+    "Core\\Html::sanitize": "e71cf0cb3dba3031"
   },
   "docs/examples/core/Html/toSource/about.md": {
     "Core\\Html::toSource": "3d1a65f4ffcd9022"
@@ -1950,7 +1956,7 @@
     "Core\\Markdown::live": "b9cfcaa6e8816fa8"
   },
   "docs/examples/core/Markdown/toHtml/about.md": {
-    "Core\\Markdown::toHtml": "0c86deeb41e57fa0"
+    "Core\\Markdown::toHtml": "c5eee7f1343e0347"
   },
   "docs/examples/core/Markdown/toHtmlEach/about.md": {
     "Core\\Markdown::toHtmlEach": "efc292a606603279"
@@ -6418,8 +6424,11 @@
   "help:Core\\Heap::push": {
     "Core\\Heap::push": "846b32d5af081ece"
   },
+  "help:Core\\Html::attributes": {
+    "Core\\Html::attributes": "eaf59cd0d792daf3"
+  },
   "help:Core\\Html::escape": {
-    "Core\\Html::escape": "53d95266c017aa0a"
+    "Core\\Html::escape": "d06268228c4dfd3b"
   },
   "help:Core\\Html::join": {
     "Core\\Html::join": "b0460ff250e29e3d"
@@ -6427,11 +6436,14 @@
   "help:Core\\Html::later": {
     "Core\\Html::later": "dfe0c7e099d4b14e"
   },
+  "help:Core\\Html::mergeAttributes": {
+    "Core\\Html::mergeAttributes": "1aa55c484a10aea3"
+  },
   "help:Core\\Html::parse": {
     "Core\\Html::parse": "c2191d2f3d8a1347"
   },
   "help:Core\\Html::sanitize": {
-    "Core\\Html::sanitize": "237f0ce7ee2f442f"
+    "Core\\Html::sanitize": "d8805a7ef3889d90"
   },
   "help:Core\\Html::toSource": {
     "Core\\Html::toSource": "f643df14ac43f2a4"
@@ -7274,7 +7286,7 @@
     "Core\\Markdown::live": "0c06399607ef50c3"
   },
   "help:Core\\Markdown::toHtml": {
-    "Core\\Markdown::toHtml": "8f66ddab98bffaa5"
+    "Core\\Markdown::toHtml": "a75aa177e69b6e38"
   },
   "help:Core\\Markdown::toHtmlEach": {
     "Core\\Markdown::toHtmlEach": "5eb7b3cff2da5433"

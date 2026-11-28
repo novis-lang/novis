@@ -537,6 +537,7 @@ fn rendered_by(markdown: &str, hooks: &mut Hooks) -> String {
 
 /// `tel:` is on the one scheme list `Core\Html::sanitize` reads too, so a link
 /// to a phone number is written.
+// covers: Core\Markdown::toHtml
 #[test]
 fn a_tel_link_is_written() {
     assert_eq!(

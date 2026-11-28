@@ -182,8 +182,9 @@ pub use attributes::{LiteralKey, LiteralValue, literal_fault};
 
 /// `Core\Html`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
-    short: "Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, and \
-            parses HTML documents.",
+    short: "Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, writes \
+            attributes from a map with `attributes`, merges sets of them with \
+            `mergeAttributes`, and parses HTML documents.",
 };
 
 /// `Core\Html\Markup`'s class card — `rule:core-api/reference-card`.
@@ -4062,6 +4063,7 @@ mod tests {
 
     /// `tel:` is on [`SCHEMES`]: it opens a phone's dialer and runs nothing, so
     /// a link to a phone number is kept, as a `mailto:` one is.
+    // covers: Core\Html::sanitize
     #[test]
     fn a_tel_link_is_kept_beside_a_mailto_one() {
         for document in [

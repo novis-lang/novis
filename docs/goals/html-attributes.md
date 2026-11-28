@@ -24,7 +24,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 6
     title: the help, the reference and the website say how to write attributes
-    status: open
+    status: done
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
@@ -313,17 +313,17 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### 6. the help, the reference and the website say how to write attributes
 
-- [ ] `crates/nvs-stdlib/src/html.rs`: the `Core\Html` class card names `attributes` and
+- [x] `crates/nvs-stdlib/src/html.rs`: the `Core\Html` class card names `attributes` and
   `mergeAttributes`.
-- [ ] `docs/examples/core/Html/escape/about.md` says that `Core\Html::attributes` writes a whole
+- [x] `docs/examples/core/Html/escape/about.md` says that `Core\Html::attributes` writes a whole
   attribute, URL attributes included.
-- [ ] `website/src/data/changes.json`: `new` `Core\Html::attributes`, `new`
+- [x] `website/src/data/changes.json`: `new` `Core\Html::attributes`, `new`
   `Core\Html::mergeAttributes`, `changed` `Core\Html::sanitize` (`tel:` links), `changed`
   `Core\Markdown::toHtml` (`tel:` links).
-- [ ] Every handwritten website page that writes an attribute from a variable, or explains escaping,
+- [x] Every handwritten website page that writes an attribute from a variable, or explains escaping,
   is reread and stamped (`bun nv site --stamp`), and its attribute code uses `Core\Html::attributes`
   where a URL or a boolean attribute comes from data. An `Explore` subagent lists them first.
-- [ ] `bun nv site --check stale` and `changes` are green.
+- [x] `bun nv site --check stale` and `changes` are green.
 
 ### 7. the goal is verified once, and every failure is fixed
 

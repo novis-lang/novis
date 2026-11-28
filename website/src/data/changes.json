@@ -4,6 +4,35 @@
       "kind": "new",
       "highlight": true,
       "features": [
+        "Core\\Html::attributes"
+      ],
+      "text": "`Core\\Html::attributes` writes a map of attributes into a tag, such as `<input<?= Core\\Html::attributes(['value' => $name, 'disabled' => true]) ?>>`. Every value is escaped and quoted, `true` writes the name alone, and `false` and `null` leave the attribute out. A link such as `href` is left out when its URL starts with `javascript:`, and an invalid name, class or `style` throws an error."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "Core\\Html::mergeAttributes"
+      ],
+      "text": "`Core\\Html::mergeAttributes` merges sets of attributes into one map. For each name, the value of the later set is used. `class` and `style` are joined, so a component can add its own classes to the classes of its caller."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Html::sanitize"
+      ],
+      "text": "`Core\\Html::sanitize` keeps a link that starts with `tel:`. On a phone, such a link opens the dialer with the number."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Markdown::toHtml"
+      ],
+      "text": "`Core\\Markdown::toHtml` keeps a link that starts with `tel:`. On a phone, such a link opens the dialer with the number."
+    },
+    {
+      "kind": "new",
+      "highlight": true,
+      "features": [
         "tools:cli/the-debug-viewer"
       ],
       "text": "The debug viewer has a Debug page that lists every `Core\\Debug::dump` value and every profile, newest first. You can filter the list, and its By site tab groups the dumps by the line that made them. The Stream page, which lists every record, also shows the value of each dump."

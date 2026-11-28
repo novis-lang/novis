@@ -1,0 +1,8 @@
+<?nvs
+// This program writes a link for each URL. The second URL runs a script.
+array<string> $urls = ["https://example.com/", "javascript:alert(1)"];
+
+foreach ($urls as string $url) {
+    // `Core\Html::attributes` writes `href` only when the URL is safe.
+    echo html`<a<?= Core\Html::attributes(["href" => $url, "class" => ["button", "big"]]) ?>>Open</a>`, "\n";
+}
