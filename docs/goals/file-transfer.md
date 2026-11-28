@@ -423,9 +423,18 @@ around only when the server is one stage 8 names.
   `Connection`, `Entry`, `Listing` and `Walk` classes, their registry rows and reference cards
   (`rule:core-api/reference-card`), the grant check, and the path judge. A protocol behind a trait
   with one implementation per backend, so stages 4 and 7 add a file each.
+  - [x] the six class rows, their cards, the `Transport`, `Download` and `Upload` traits, the path
+    judge, the atomic write and the three iterators are written
+  - [ ] `mod file_transfer;` and its `address` arm in `crates/nvs-stdlib/src/lib.rs`, and the
+    classes in `crates/nvs-stdlib/src/classes.rs`
+  - [ ] the rosters in `crates/nvs-stdlib/src/instance.rs` and `registry.rs` (see the handoff)
+  - [ ] `cargo build` and `cargo clippy --all-targets -- -D warnings` green with the module compiled
 - [ ] `crates/nvs-stdlib/src/file_transfer/directory.rs:1`: every member over a local folder through
   the `fs.*` beneath-handle code `Core\IO` uses, as `crates/nvs-stdlib/src/imap/directory.rs` backs
   `Core\Imap`. `$atomic` writes and renames the part file the same way the remote backends will.
+  - [x] the `nvs_runtime::capability::set_attributes` and `mode_of` doors, built and clippy-clean
+  - [x] `Directory` implements `Transport`, written
+  - [ ] compiled with the module
 - [ ] `crates/nvs-stdlib/src/registry.rs`: the door table names `file_transfer.connect` for `open`.
 - [ ] The connection is held by the request through `hold_open_connection`
   (`crates/nvs-runtime/src/ctx/held.rs:793`), so it closes when the request or run ends.
@@ -573,6 +582,13 @@ over every new `.nvs` once they all end.
 
 ### State
 
+Stage 3 is part written. `crates/nvs-stdlib/src/file_transfer/mod.rs` and `directory.rs` are
+committed but **not compiled yet**: nothing declares `mod file_transfer;`, so they have never met
+the compiler. Expect type errors on the first build. `crates/nvs-runtime/src/capability.rs` has two
+new doors, built and clippy-clean: `set_attributes` (mode and modified time, through a handle opened
+beneath the folder; files only) and `mode_of`. The nightly sweep's five failures (run 45992349212)
+were already fixed on main after that run, as the previous handoff says.
+
 Stages 1 and 2 are done. `nvs.toml` reads `[file_transfer.<name>]` (`FileTransferBlock` in
 `crates/nvs-config/src/tree.rs`, judged in `crates/nvs-config/src/file_transfer.rs`) and
 `[capabilities.file_transfer] connect` (`Cap::FileTransferConnect`). The check `config` is green
@@ -585,7 +601,34 @@ fixed on main by 215257ff46, 606701259f, 544711a8fb and 79322f0a10, all after th
 
 ### Next
 
-Stage 3 from its first item. The reader of the block is `nvs_config::file_transfer`:
+Stage 3, from the unticked checkpoints of its first item. The wiring, in order:
+
+1. `crates/nvs-stdlib/src/lib.rs:173`: `mod file_transfer;`, and `.or_else(||
+   file_transfer::address(symbol))` beside `imap::address` at `:496`.
+2. `crates/nvs-stdlib/src/classes.rs:116`: `CLASS`, `CONNECTION`, `ENTRY`, `LISTING`,
+   `WALK_CLASS`, `CHUNKS` of `crate::file_transfer`.
+3. `crates/nvs-stdlib/src/instance.rs`: `HOST_HANDLE_CLASSES` (`:160`, `CONNECTION`, `LISTING`,
+   `WALK_CLASS`, `CHUNKS`); `FREES_STATE` (`:219`, the three iterators with `free_state`);
+   `SLOT_TYPES` (`:320`, the iterators `NotReadBack(RUNNING_STATE)`; `ENTRY` typed `Str, Str, Int`
+   then three nullables); the dispatch roster (`:918`, each iterator's three `*_SYMBOL`s).
+4. `crates/nvs-stdlib/src/registry.rs`: the door row `(crate::file_transfer::NAME, "open",
+   Some(Cap::FileTransferConnect))` after the imap row at `:2609`; `ITERABLES` (`:4527`) rows
+   `LISTING_NAME` and `WALK_NAME` → `Instance(ENTRY_NAME)`, `CHUNKS_NAME` → `TaintedBytes`; the
+   test's `HANDLES` list (`:7835`) gains the three iterator names.
+5. `tools/data/api-names.json`: `Core\\FileTransfer\\Connection::metadata` under `reads`, then
+   `NVS_BIN=target/debug/nvs.exe bun nv names --check`.
+6. The three conformance cases of the last item, modelled on
+   `tests/conformance/core/imap-a-directory-folder-flags-and-deletes-a-message.nvst` and
+   `imap-open-without-a-grant-throws.nvst`. Print `modifiedAt()->toEpochSeconds()`, never
+   `permissions()`, which is `null` on Windows.
+
+**Choices this session made**, to record under *Standing decisions* once they build:
+`readStream` returns a new class `Core\FileTransfer\Chunks` (a return type cannot be the
+`Core\Bytes::Chunks` alias, which is parameter position only, as `Core\Http\Chunks` shows); a server
+block's `open` throws `IOError` until stages 4 and 7; a directory block also refuses a `.` part and a
+part with `\` or `:`; `setPermissions` and `setModifiedAt` on a directory block change files only.
+
+The reader of the block is `nvs_config::file_transfer`:
 `protocol_of`, `port_of`, `timeout_for`, `pool_for`, `host_keys_of`, `fingerprint` and
 `known_hosts_for`. An empty block (`protocol_of` gives `None`) makes `open` throw. Model the class on
 `crates/nvs-stdlib/src/imap/mod.rs` and its `directory` module. The grant is asked as
