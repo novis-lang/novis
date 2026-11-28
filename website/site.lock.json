@@ -5361,7 +5361,7 @@
     "Core\\Mail\\Message::html": "34a8de2ec22f1843",
     "Core\\Mail\\Message::kind": "8635b0f8f7af6b73",
     "Core\\Mail\\Message::Kind": "87c3945630bfec45",
-    "Core\\Mail\\Message::parse": "b69293232467a98e",
+    "Core\\Mail\\Message::parse": "032b9c62d437ffe0",
     "Core\\Mail\\Message::report": "947495d73ad83503",
     "Core\\Mail\\Report::recipients": "c809e51b6ea38706",
     "Core\\Mail\\ReportRecipient::action": "84ca37f94f67f2cf",
@@ -7187,7 +7187,7 @@
     "Core\\Mail\\Message::answers": "e1de27f65e916e8c"
   },
   "help:Core\\Mail\\Message::attachments": {
-    "Core\\Mail\\Message::attachments": "660c637635ac5f18"
+    "Core\\Mail\\Message::attachments": "28d2fc3ff36b5fd9"
   },
   "help:Core\\Mail\\Message::bounceTag": {
     "Core\\Mail\\Message::bounceTag": "6ce3f8eec5db5895"
@@ -7220,7 +7220,7 @@
     "Core\\Mail\\Message::messageId": "3e37cbf7cbacc7df"
   },
   "help:Core\\Mail\\Message::parse": {
-    "Core\\Mail\\Message::parse": "e44f68387daf8f2b"
+    "Core\\Mail\\Message::parse": "499edafb4bb17c0c"
   },
   "help:Core\\Mail\\Message::raw": {
     "Core\\Mail\\Message::raw": "e479002ce940711a"

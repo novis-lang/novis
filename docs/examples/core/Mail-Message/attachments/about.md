@@ -1,21 +1,16 @@
-Returns the files attached to a received message. The images shown inside its HTML body are
-attachments too, so they are in the result.
+Returns the files attached to a received message, and the images shown inside its HTML body.
 
 Each file is a `Core\Mail\Attachment`, in the order of the message. `name()`, `type()` and `bytes()`
-read its file name, its media type (such as `image/png`) and its content. The plain text and HTML
-bodies are not in the array. A message with no files gives an empty array.
+read its file name, its media type (such as `image/png`) and its content. A message with no files
+gives an empty array.
 
-The sender chose every file name and every byte, so all of them are tainted. Tainted means that the
-value comes from outside your program, so you must check or escape it before you use it. Novis does
-not allow a tainted name in a file path. When your program saves a file, it chooses the file name.
+Every file name and byte is tainted: it comes from outside your program. Novis does not allow a
+tainted name in a file path, so your program chooses the name when it saves a file. A name such as
+`../../etc/passwd` is shortened to `passwd`. When nothing is left, `name()` returns `null`.
 
-A name with a folder in it, such as `../../etc/passwd`, is shortened to its last part, `passwd`.
-When nothing is left, `name()` returns `null`.
-
-Outlook sometimes packs the files of a mail into one file, `winmail.dat`. That file is not in the
-array. The files inside it are in its place. An Outlook `.msg` file can contain another mail. That
-mail is an attachment of type `application/vnd.ms-outlook`, and `parse` can read its bytes. A file
-written as uuencode in the text, an old way to write a file as text, is an attachment too.
+Outlook sometimes packs the files of a mail into one file, `winmail.dat`. The array has the files
+inside it instead. A mail inside a `.msg` file is a `.msg` attachment, and `parse` can read it. A
+file written as uuencode (an old way to write a file as text) is an attachment too.
 
 **Good to know:** you can pass a received attachment to `Core\Mail::send`. An attachment with no
 name throws an error there.
