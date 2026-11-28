@@ -11,7 +11,7 @@ Message $invoice = Message::parse(Core\IO::readBytes('files/invoice-from-outlook
 echo $invoice->subject(), "\n";
 echo 'Text: ', Core\Str::trim($invoice->text() ?? ''), "\n";
 
-// This prints the two files from inside `winmail.dat`. The list has no `winmail.dat`.
+// `attachments()` returns the two files from inside `winmail.dat`. It does not return `winmail.dat` itself.
 foreach ($invoice->attachments() as Attachment $file) {
     echo 'File: ', $file->name() ?? 'no name', ', ', $file->type(), "\n";
 }

@@ -1,13 +1,15 @@
 {
   "title": "`Core\\Mail\\Message::parse` reads an Outlook `.msg` or `.oft` file and a `winmail.dat` attachment into the same message an `.eml` gives, within bounds",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "core-classes/mail-receive",
     "errors/ambiguous-input-refused",
     "programs/memory-priority"
   ],
   "guardedBy": [
-    "crates/nvs-stdlib/src/mail/receive.rs"
-  ],
-  "goal": "outlook-messages"
+    "crates/nvs-stdlib/src/mail/receive.rs",
+    "crates/nvs-stdlib/src/mail/receive/outlook.rs",
+    "crates/nvs-stdlib/src/mail/receive/tnef.rs",
+    "tests/conformance/core/mail-message-a-uuencoded-file-is-an-attachment.nvst"
+  ]
 }

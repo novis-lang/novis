@@ -313,8 +313,9 @@ const PARSE_DOC: MethodDoc = MethodDoc {
             Outlook `.msg` or `.oft` file into the same kind of message. A broken message is \
             not an error. A header that is missing is `null` or an empty array. A part (one \
             piece of a message, such as the text, the HTML or a file) that cannot be read is \
-            skipped. A `winmail.dat` file in the message is replaced by the files inside it. A \
-            signed message that has its content inside a `smime.p7m` file is opened.",
+            skipped. A `winmail.dat` file in the message is replaced by the files inside it. \
+            Some signed messages have their content inside a `smime.p7m` file. `parse` opens \
+            that file and returns its content.",
     params: &[ParamDoc {
         name: "raw",
         desc: "The whole message, headers and body, as `bytes` or a `string`. For an Outlook \
@@ -415,7 +416,8 @@ const REFERENCES_DOC: MethodDoc = MethodDoc {
 
 /// `text`'s card.
 const TEXT_DOC: MethodDoc = MethodDoc {
-    short: "Returns the plain text body of the message: its first `text/plain` part. A \
+    short: "Returns the plain text body of the message. This is its first part of type \
+            `text/plain`. A \
             uuencoded file in the text (a block from `begin` to `end`) is removed from it and is \
             an attachment. The result is tainted, because the sender wrote it.",
     params: &[],
@@ -430,15 +432,16 @@ const HTML_DOC: MethodDoc = MethodDoc {
             pass it to `Core\\Html::sanitize` first.",
     params: &[],
     ret: "The HTML, or `null` when the message has no HTML part. For an Outlook file, it is the \
-          HTML body, or the HTML that Outlook saved inside its RTF body, or `null`.",
+          HTML body. Outlook sometimes saves the HTML inside a rich text (RTF) body instead, and \
+          then it is that HTML.",
     errors: &[],
 };
 
 /// `attachments`' card.
 const ATTACHMENTS_DOC: MethodDoc = MethodDoc {
     short: "Returns the files of the message and the images shown inside its HTML. The files \
-            inside a `winmail.dat` file are listed in its place. A message attached to an \
-            Outlook file is a `.msg` attachment, and `parse` can read it.",
+            inside a `winmail.dat` file are listed in its place. An Outlook `.msg` file can \
+            contain another mail. That mail is a `.msg` attachment, and `parse` can read it.",
     params: &[],
     ret: "One attachment for each file part, in order. A part is one piece of a message, such \
           as the text, the HTML or a file. The array is empty when there is none.",

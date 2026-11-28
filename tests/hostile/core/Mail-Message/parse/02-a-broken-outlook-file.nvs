@@ -6,7 +6,7 @@
 use Core\Mail\Attachment;
 use Core\Mail\Message;
 
-// 1. A file whose list of sectors points back to itself, so a reader could loop forever.
+// 1. A file whose table of blocks points back to itself. A reader could loop forever.
 Message $loop = Message::parse(Core\IO::readBytes('files/fat-chain-loops.msg'));
 echo '1 [', $loop->subject(), '] ', $loop->text() ?? 'no text', "\n";
 
@@ -14,11 +14,11 @@ echo '1 [', $loop->subject(), '] ', $loop->text() ?? 'no text', "\n";
 Message $huge = Message::parse(Core\IO::readBytes('files/stream-declares-4-gib.msg'));
 echo '2 [', $huge->subject(), '] ', $huge->text() ?? 'no text', "\n";
 
-// 3. Compressed RTF that says it is about 4 GiB when unpacked.
+// 3. A compressed rich text (RTF) body that says it is about 4 GiB when unpacked.
 Message $rtf = Message::parse(Core\IO::readBytes('files/rtf-size-is-wrong.msg'));
 echo '3 [', $rtf->subject(), '] ', $rtf->text() ?? 'no text', ' ', $rtf->html() == null ? 'no html' : 'html', "\n";
 
-// 4. Messages inside messages, 100 levels deep. Each level is opened with `parse` until none is left.
+// 4. 100 messages, each one attached to the one before it. The loop opens each one with `parse`.
 Message $level = Message::parse(Core\IO::readBytes('files/embedded-100-deep.msg'));
 uint $depth = 1;
 bool $found = true;

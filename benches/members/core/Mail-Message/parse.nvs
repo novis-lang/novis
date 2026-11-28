@@ -1,5 +1,5 @@
 <?nvs
-// Measures how a short reply and a saved Outlook file are read from their raw bytes, as a webhook or an upload form does.
+// Measures how three short replies and a saved Outlook file are read from their raw bytes, as a webhook or an upload form does.
 // bench: iterations 256
 // bench: complexity linear
 
@@ -13,7 +13,7 @@ class Bench
             . "Date: Tue, 3 Nov 2026 14:05:09 +0100\r\nMessage-ID: <r1@example.org>\r\n"
             . "In-Reply-To: <order-42@example.com>\r\n";
         // An Outlook `.msg` file with its mail headers, a text body and two attached files.
-        // The file is compressed with zstd and then encoded as Base64, so it fits in this program.
+        // The file is compressed with `Core\Compress` and then encoded as Base64, so it fits in this program as text.
         string $msg = 'KLUv/QQ45UcALCwA0M8R4KGxGuEAAAAAAD4ABAD+/wwABgEAAAABAAAAARAAAAL+///////////9/////v////5SAG8A'
             . 'bwB0ACAARQBuAHQAcgB5FgAFAQQDAAAAgAVfAF8AbgBhAG0AZQBpAGQAXwB2AGUAcgBzAGkAbwBuADEALgAwKAABAuTR'
             . 'WFOFf90BXwBfAHMAdQBiAHMAdABnXwAwADAAMAAyADAAMSoAAv8QNwBEMQBGAQAAAGQzADcBAAAABQAAAAcAAAA0MTAA'
@@ -57,7 +57,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The loop uses `$total` to choose one of the four messages, so it does not always read the same message.
+            // Each round reads one of the four messages above. The choice depends on `$total`, so the rounds do not repeat one message.
             Message $mail = Message::parse($raws[(($total + $i) % 4) as int]);
             $total = $total + Core\Str::length($mail->subject());
             $i = $i + 1;

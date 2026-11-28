@@ -15,6 +15,6 @@ foreach ($news->attachments() as Attachment $file) {
     }
 }
 
-// `Core\Html::sanitize` removes anything unsafe. It keeps the image with its new URL,
-// so the result has `<img src="/mail/42/files/logo.png" alt="Shop logo">`.
+// `Core\Html::sanitize` removes scripts and other unsafe HTML. It keeps the image with its new URL.
+// This prints `<img src="/mail/42/files/logo.png" alt="Shop logo">`.
 echo Core\Html::sanitize($html), "\n";
