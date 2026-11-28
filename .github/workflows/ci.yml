@@ -1695,18 +1695,20 @@ jobs:
         include:
           - { crate: nvs-runtime, shard: 1, of: 2, features: --features nvs-runtime/sanitizer }
           - { crate: nvs-runtime, shard: 2, of: 2, features: --features nvs-runtime/sanitizer }
-          - { crate: nvs-stdlib, shard: 1, of: 12 }
-          - { crate: nvs-stdlib, shard: 2, of: 12 }
-          - { crate: nvs-stdlib, shard: 3, of: 12 }
-          - { crate: nvs-stdlib, shard: 4, of: 12 }
-          - { crate: nvs-stdlib, shard: 5, of: 12 }
-          - { crate: nvs-stdlib, shard: 6, of: 12 }
-          - { crate: nvs-stdlib, shard: 7, of: 12 }
-          - { crate: nvs-stdlib, shard: 8, of: 12 }
-          - { crate: nvs-stdlib, shard: 9, of: 12 }
-          - { crate: nvs-stdlib, shard: 10, of: 12 }
-          - { crate: nvs-stdlib, shard: 11, of: 12 }
-          - { crate: nvs-stdlib, shard: 12, of: 12 }
+          - { crate: nvs-stdlib, shard: 1, of: 14 }
+          - { crate: nvs-stdlib, shard: 2, of: 14 }
+          - { crate: nvs-stdlib, shard: 3, of: 14 }
+          - { crate: nvs-stdlib, shard: 4, of: 14 }
+          - { crate: nvs-stdlib, shard: 5, of: 14 }
+          - { crate: nvs-stdlib, shard: 6, of: 14 }
+          - { crate: nvs-stdlib, shard: 7, of: 14 }
+          - { crate: nvs-stdlib, shard: 8, of: 14 }
+          - { crate: nvs-stdlib, shard: 9, of: 14 }
+          - { crate: nvs-stdlib, shard: 10, of: 14 }
+          - { crate: nvs-stdlib, shard: 11, of: 14 }
+          - { crate: nvs-stdlib, shard: 12, of: 14 }
+          - { crate: nvs-stdlib, shard: 13, of: 14 }
+          - { crate: nvs-stdlib, shard: 14, of: 14 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@2c76c034f9e32a5d6e2c104dc4df23a22476db04 # nightly branch
