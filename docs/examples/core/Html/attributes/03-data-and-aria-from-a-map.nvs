@@ -11,6 +11,6 @@ array<string|int|bool> $menu = [
 $menu["aria-expanded"] = false;
 $menu["aria-haspopup"] = true;
 
-// The attributes are written in the order of the map. The `&` is escaped.
+// The attributes are written in the order of the map. The `&` is written as `&amp;`.
 var $attrs = Core\Html::attributes($menu);
 echo html`<button{$attrs}>Menu</button>`, "\n";

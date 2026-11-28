@@ -16,8 +16,8 @@ class Form
     }
 }
 
-// This prints `<input type="email" name="email" required disabled>`.
+// With `true`, this prints `<input type="email" name="email" required disabled>`.
 echo Form::emailField(true), "\n";
 
-// Here `disabled` is `false`, so the result has no `disabled`.
+// With `false`, this prints `<input type="email" name="email" required>`.
 echo Form::emailField(false), "\n";

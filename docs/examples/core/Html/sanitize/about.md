@@ -8,8 +8,8 @@ content. Every attribute that could run code or change your page is removed, for
 starts with `http:`, `https:`, `mailto:` or `tel:`. A link to a page on the same site, such as
 `/about`, is kept too.
 
-The result is a `Core\Html\Markup` value, so a page writes it exactly as it is. The list cannot be
-changed.
+The result is a `Core\Html\Markup` value, so a page writes it exactly as it is. A program cannot
+change the list of safe elements.
 
 **Good to know:** cleaning the result a second time gives the same result. If you want to show the
 HTML as plain text, use `Core\Html::escape` instead.

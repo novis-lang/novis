@@ -3,8 +3,6 @@
 
 # The Core classes
 
-*1 of 136 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -1191,7 +1189,7 @@ says the approved document is the one a browser will build.
 
 <a id="core-classes-html-attributes"></a>
 
-## `Core\Html::attributes` writes a map of attributes as `Markup`, quoted and checked, and `mergeAttributes` merges sets of them  *(designed — owned by goal html-attributes)*
+## `Core\Html::attributes` writes a map of attributes as `Markup`, quoted and checked, and `mergeAttributes` merges sets of them
 
 `rule:core-classes/html-attributes`
 
@@ -1246,8 +1244,9 @@ never a list of known names, so a framework's own attributes — `x-data`, `@cli
 An invalid name, `on*` or `srcdoc` throws `LogicError`, because a name is always the program's own.
 An invalid class, `id` or `style` value throws `RuntimeError`, because a value may come from data;
 the message names the attribute and the first character that is wrong. That is the split
-[`core-classes/ldap-error`](core-classes.md#core-classes-ldap-error) already makes. Each check a literal argument would fail is refused at
-compile time, with the same message.
+[`core-classes/ldap-error`](core-classes.md#core-classes-ldap-error) already makes. An entry of a map written as an array literal, whose
+key is a literal, is checked at compile time by the same code, and one that would throw is `E1023`
+with the same message. A computed key or value is checked when the call runs.
 
 **URL attributes.** `href`, `src`, `action`, `formaction`, `cite`, `poster`, `background`, `data`,
 `codebase`, `manifest`, `icon`, `ping`, `xlink:href` and `srcset` hold URLs, and `ping` and `srcset`
@@ -1260,13 +1259,14 @@ leaves the whole attribute out, so a visitor's bad input never fails the request
 
 **`allowAnyUrl: true` writes every URL attribute as given**, still escaped: `javascript:`, `data:`,
 `blob:` and an application's own `myapp:` alike, because they carry the same risk and one switch is
-simpler than one per scheme. Two compile-time limits keep it explicit:
+simpler than one per scheme. Two compile-time limits keep it explicit, both `E1024`:
 
 - The option takes a literal `true` or `false`; a computed value does not compile, so a reader sees
   the choice at the call.
 - A map whose type has a `tainted` element does not compile with `allowAnyUrl: true`. A visitor's
   `javascript:` URL is the attack the default stops. Element qualifiers are part of the array type,
-  `array<string, tainted string>`, so the checker reads them from the argument's type.
+  `array<string, tainted string>`, so the checker reads them from the argument's type. A map written
+  as an array literal is read entry by entry, so a literal of the program's own text takes the option.
 
 **How `mergeAttributes` merges.** The sets are read in order, and the answer keeps the order in which
 each name first appears. For `class` and `style` the values join: a string and a list both become

@@ -1125,7 +1125,7 @@
     "Core\\Heap::push": "73c4d8a438d6ec5d"
   },
   "docs/examples/core/Html/attributes/about.md": {
-    "Core\\Html::attributes": "a5eb339efe3a9d75"
+    "Core\\Html::attributes": "68f6b50c45b89e06"
   },
   "docs/examples/core/Html/escape/about.md": {
     "Core\\Html::escape": "c30e96c471907626"
@@ -6425,10 +6425,10 @@
     "Core\\Heap::push": "846b32d5af081ece"
   },
   "help:Core\\Html::attributes": {
-    "Core\\Html::attributes": "eaf59cd0d792daf3"
+    "Core\\Html::attributes": "4140d50d5be7b318"
   },
   "help:Core\\Html::escape": {
-    "Core\\Html::escape": "d06268228c4dfd3b"
+    "Core\\Html::escape": "8be53c39b36d5770"
   },
   "help:Core\\Html::join": {
     "Core\\Html::join": "b0460ff250e29e3d"
@@ -6443,7 +6443,7 @@
     "Core\\Html::parse": "c2191d2f3d8a1347"
   },
   "help:Core\\Html::sanitize": {
-    "Core\\Html::sanitize": "d8805a7ef3889d90"
+    "Core\\Html::sanitize": "99893b66f1650cb8"
   },
   "help:Core\\Html::toSource": {
     "Core\\Html::toSource": "f643df14ac43f2a4"

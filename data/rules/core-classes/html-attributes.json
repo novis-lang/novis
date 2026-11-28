@@ -1,13 +1,17 @@
 {
   "title": "`Core\\Html::attributes` writes a map of attributes as `Markup`, quoted and checked, and `mergeAttributes` merges sets of them",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "core-classes/html-template",
     "core-classes/html-sanitize",
     "core-classes/html-auto-escape"
   ],
   "guardedBy": [
-    "crates/nvs-stdlib/src/html.rs"
-  ],
-  "goal": "html-attributes"
+    "tests/conformance/core/html-attributes-are-written-escaped-and-quoted.nvst",
+    "tests/conformance/core/html-attributes-an-invalid-name-or-value-throws.nvst",
+    "tests/conformance/core/html-merge-attributes-the-later-set-wins.nvst",
+    "tests/conformance/core/html-attributes-a-literal-that-would-throw-does-not-compile.nvst",
+    "crates/nvs-stdlib/src/html.rs",
+    "crates/nvs-types/src/html_attributes.rs"
+  ]
 }

@@ -458,8 +458,8 @@ const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "allowAnyUrl",
             desc: "With `true`, a URL attribute such as `href` is written with any scheme, \
-                   including `javascript:`. The default is `false`. Then a URL whose scheme is \
-                   not `http`, `https`, `mailto` or `tel` leaves its attribute out.",
+                   including `javascript:`. The default is `false`. With `false`, a URL whose \
+                   scheme is not `http`, `https`, `mailto` or `tel` leaves its attribute out.",
             shape: &[],
         },
     ],
@@ -473,8 +473,9 @@ const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "When a `class` or `id` value has a space or a control character in the wrong \
-                   place, or a `style` value is not a list of CSS declarations.",
+            desc: "When an `id`, or one class in a `class` value, is empty or has a control \
+                   character. An `id` and a class in a `class` list may not have a space. It is \
+                   also thrown when a `style` value is not a list of CSS declarations.",
         },
     ],
 };

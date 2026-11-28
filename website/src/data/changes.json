@@ -6,7 +6,7 @@
       "features": [
         "Core\\Html::attributes"
       ],
-      "text": "`Core\\Html::attributes` writes a map of attributes into a tag, such as `<input<?= Core\\Html::attributes(['value' => $name, 'disabled' => true]) ?>>`. Every value is escaped and quoted, `true` writes the name alone, and `false` and `null` leave the attribute out. A link such as `href` is left out when its URL starts with `javascript:`, and an invalid name, class or `style` throws an error."
+      "text": "`Core\\Html::attributes` writes a map of attributes into a tag, such as `<input<?= Core\\Html::attributes(['value' => $name, 'disabled' => true]) ?>>`. Every value is escaped and quoted, `true` writes the name alone, and `false` and `null` leave the attribute out. A URL attribute such as `href` is left out when its URL starts with `javascript:`."
     },
     {
       "kind": "new",

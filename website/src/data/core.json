@@ -14184,7 +14184,7 @@
     {
       "id": "Html",
       "name": "Core\\Html",
-      "summary": "Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, and parses HTML documents.",
+      "summary": "Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, writes attributes from a map with `attributes`, merges sets of them with `mergeAttributes`, and parses HTML documents.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -14222,6 +14222,91 @@
           "slug": "escape",
           "url": "/reference/core/html/escape/",
           "examples": "core/Html/escape"
+        },
+        {
+          "id": "Html.attributes",
+          "name": "attributes",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "attributes(array<?string|int|uint|float|bool|array<?string>> $attributes, { allowAnyUrl?: bool }): Core\\Html\\Markup",
+          "params": [
+            {
+              "kind": "param",
+              "name": "attributes",
+              "type": "array<?string|int|uint|float|bool|array<?string>>",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "allowAnyUrl",
+              "type": "bool"
+            }
+          ],
+          "returnType": "Core\\Html\\Markup",
+          "doc": {
+            "shortHtml": "Writes a map of HTML attributes as <code>Core\\Html\\Markup</code>. Each attribute is written as <code> name=&quot;value&quot;</code>, with one space in front. Every value is escaped and written in double quotes.",
+            "params": [
+              {
+                "name": "attributes",
+                "descHtml": "The attributes, from name to value, in the order to write them. <code>true</code> writes the name alone. <code>false</code> and <code>null</code> leave the attribute out. A list is joined with spaces, and a <code>style</code> list is joined with <code>; </code>."
+              },
+              {
+                "name": "allowAnyUrl",
+                "descHtml": "With <code>true</code>, a URL attribute such as <code>href</code> is written with any scheme, including <code>javascript:</code>. The default is <code>false</code>. With <code>false</code>, a URL whose scheme is not <code>http</code>, <code>https</code>, <code>mailto</code> or <code>tel</code> leaves its attribute out."
+              }
+            ],
+            "returnHtml": "A <code>Core\\Html\\Markup</code> to write right after a tag name, as in `<code>html</code>&lt;input{$attrs}&gt;<code> </code>`. An empty map gives empty markup.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "When a name is empty, has a space, a control character or one of <code>&quot; ' &lt; &gt; / = </code><code> </code> `<code>, or starts with </code>on<code>, or is </code>srcdoc`."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "When an <code>id</code>, or one class in a <code>class</code> value, is empty or has a control character. An <code>id</code> and a class in a <code>class</code> list may not have a space. It is also thrown when a <code>style</code> value is not a list of CSS declarations."
+              }
+            ]
+          },
+          "slug": "attributes",
+          "url": "/reference/core/html/attributes/",
+          "examples": "core/Html/attributes"
+        },
+        {
+          "id": "Html.mergeAttributes",
+          "name": "mergeAttributes",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "mergeAttributes(array<?string|int|uint|float|bool|array<?string>> ...$sets): array<?string|int|uint|float|bool|array<?string>>",
+          "params": [
+            {
+              "kind": "param",
+              "name": "sets",
+              "type": "array<?string|int|uint|float|bool|array<?string>>",
+              "default": null,
+              "optional": false,
+              "variadic": true
+            }
+          ],
+          "options": [],
+          "returnType": "array<?string|int|uint|float|bool|array<?string>>",
+          "doc": {
+            "shortHtml": "Merges maps of HTML attributes into one map. A later map's value replaces an earlier one. The values of <code>class</code> and <code>style</code> are joined.",
+            "params": [
+              {
+                "name": "sets",
+                "descHtml": "The maps to merge, in order. A later <code>false</code> or <code>null</code> replaces an earlier value, so <code>&quot;disabled&quot; =&gt; false</code> removes <code>disabled</code>. For <code>class</code> and <code>style</code>, <code>null</code> adds nothing."
+              }
+            ],
+            "returnHtml": "A new map. Each name is in the place where it first appears. <code>class</code> and <code>style</code> are lists. Pass the map to <code>Core\\Html::attributes</code> to write it."
+          },
+          "slug": "mergeattributes",
+          "url": "/reference/core/html/mergeattributes/",
+          "examples": "core/Html/mergeAttributes"
         },
         {
           "id": "Html.join",
@@ -14454,14 +14539,14 @@
       "url": "/reference/core/html/",
       "summaryBlocks": [
         {
-          "html": "<p>Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, and parses HTML documents.</p>\n<p><code>Core\\Html\\Markup</code> is the one type an HTTP request writes raw; every <code>string</code> written into a page is escaped. A <code>Markup</code> is made in three ways: an `<code>html</code>…<code> </code><code> template, whose text is trusted because it was written in the source and whose </code>{$…}<code> holes are escaped; </code>Core\\Html::escape<code>, which escapes a string; and </code>Core\\Html::sanitize<code>, which rebuilds an untrusted document with only its safe parts. </code>+<code> joins two </code>Markup<code> values and </code>Core\\Html::join<code> joins a list; </code>.<code> on a </code>Markup<code> is a compile error. </code>Core\\Html::toSource<code> is the only way back to a </code>string<code>, and it takes a written reason. </code>Core\\Html::parse<code> reads any document onto a </code>Core\\Xml\\Node` tree and never fails.</p>"
+          "html": "<p>Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, writes attributes from a map with <code>attributes</code>, merges sets of them with <code>mergeAttributes</code>, and parses HTML documents.</p>\n<p><code>Core\\Html\\Markup</code> is the one type an HTTP request writes raw; every <code>string</code> written into a page is escaped. A <code>Markup</code> is made in three ways: an `<code>html</code>…<code> </code><code> template, whose text is trusted because it was written in the source and whose </code>{$…}<code> holes are escaped; </code>Core\\Html::escape<code>, which escapes a string; and </code>Core\\Html::sanitize<code>, which rebuilds an untrusted document with only its safe parts. </code>+<code> joins two </code>Markup<code> values and </code>Core\\Html::join<code> joins a list; </code>.<code> on a </code>Markup<code> is a compile error. </code>Core\\Html::toSource<code> is the only way back to a </code>string<code>, and it takes a written reason. </code>Core\\Html::parse<code> reads any document onto a </code>Core\\Xml\\Node` tree and never fails.</p>\n<p><code>Core\\Html::attributes</code> writes a map of attributes for a tag. Every value is escaped and quoted, and an unsafe URL is left out. <code>Core\\Html::mergeAttributes</code> merges several maps. A later value replaces an earlier one, and <code>class</code> and <code>style</code> are joined.</p>"
         },
         {
-          "code": "<?nvs\ntainted string $name = '<script>alert(1)</script>';\nstring $bio = '<p>likes <b>tea</b></p><img src=x onerror=alert(1)>';\nCore\\Html\\Markup $badge = html`<span class=\"badge\">new</span>`;\nCore\\Html\\Markup $line = html`<p>{$name} {$badge}</p>`;\nCore\\Html\\Markup $safe = Core\\Html::sanitize($bio);\necho $line + $safe, \"\\n\";\necho Core\\Html::join([$badge, $badge], html`, `), \"\\n\";\necho Core\\Html::toSource($badge, 'logging the fragment'), \"\\n\";",
+          "code": "<?nvs\ntainted string $name = '<script>alert(1)</script>';\nstring $bio = '<p>likes <b>tea</b></p><img src=x onerror=alert(1)>';\nCore\\Html\\Markup $badge = html`<span class=\"badge\">new</span>`;\nCore\\Html\\Markup $line = html`<p>{$name} {$badge}</p>`;\nCore\\Html\\Markup $safe = Core\\Html::sanitize($bio);\necho $line + $safe, \"\\n\";\necho Core\\Html::join([$badge, $badge], html`, `), \"\\n\";\necho Core\\Html::toSource($badge, 'logging the fragment'), \"\\n\";\nvar $attrs = Core\\Html::mergeAttributes(['class' => 'btn', 'disabled' => true], ['class' => 'wide', 'disabled' => false]);\necho html`<button<?= Core\\Html::attributes($attrs) ?>>Save</button>`, \"\\n\";\necho html`<a<?= Core\\Html::attributes(['href' => 'javascript:alert(1)', 'title' => 'A \"quote\"']) ?>>link</a>`, \"\\n\";",
           "lang": "nvs"
         },
         {
-          "code": "<p>&lt;script&gt;alert(1)&lt;/script&gt; <span class=\"badge\">new</span></p><p>likes <b>tea</b></p><img src=\"x\">\n<span class=\"badge\">new</span>, <span class=\"badge\">new</span>\n<span class=\"badge\">new</span>",
+          "code": "<p>&lt;script&gt;alert(1)&lt;/script&gt; <span class=\"badge\">new</span></p><p>likes <b>tea</b></p><img src=\"x\">\n<span class=\"badge\">new</span>, <span class=\"badge\">new</span>\n<span class=\"badge\">new</span>\n<button class=\"btn wide\">Save</button>\n<a title=\"A &quot;quote&quot;\">link</a>",
           "lang": "output"
         }
       ],
@@ -14495,6 +14580,10 @@
         {
           "name": "Core\\Html::escape",
           "url": "/reference/core/html/escape/"
+        },
+        {
+          "name": "Core\\Html::attributes",
+          "url": "/reference/core/html/attributes/"
         },
         {
           "name": "Core\\Html::join",

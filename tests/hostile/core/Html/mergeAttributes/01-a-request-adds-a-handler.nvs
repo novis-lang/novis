@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a request sends its own attributes, and a page merges them into a button.
-// The request tries to add JavaScript. `Core\Html::attributes` should throw an error and write nothing.
+// The request tries to add JavaScript. Each attempt should throw an error or be written as plain text.
 use Core\Http\Method;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
@@ -26,7 +26,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $page = Core\Test::request(Method::Get, '/?attr[srcdoc]=%3Cscript%3Ealert(1)%3C/script%3E');
     echo 'step 3 ', $page->status(), "\n", $page->body();
 
-    // 4. The request puts a quote and `onclick` in the class. The quote is escaped, so the value does not end.
+    // 4. The request puts a quote and `onclick` in the class. The quote is written as `&quot;`, so the class does not end.
     var $quote = Core\Test::request(Method::Get, '/?attr[class]=x%22%20onclick=%22alert(1)');
     echo 'step 4 ', $quote->status(), "\n", $quote->body();
 }

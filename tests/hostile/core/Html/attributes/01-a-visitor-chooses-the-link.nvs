@@ -25,11 +25,11 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $handler = Core\Test::request(Method::Post, '/', { form: ["url" => "/home", "name" => "onmouseover"] });
     echo 'step 2 ', $handler->status(), "\n", $handler->body(), "\n";
 
-    // 3. The class has a quote and a new attribute after it. The quote is escaped.
+    // 3. The class has a quote and a new attribute after it. The quote is written as `&quot;`, so the class does not end.
     var $quote = Core\Test::request(Method::Post, '/', { form: ["class" => "x\"onclick=\"alert(1)"] });
     echo 'step 3 ', $quote->status(), "\n", $quote->body(), "\n";
 
-    // 4. The class has a space before the new attribute. It is written as two classes, with the quotes escaped.
+    // 4. The class has a space before the new attribute. It is written as two classes, and each quote as `&quot;`.
     var $space = Core\Test::request(Method::Post, '/', { form: ["class" => "x\" onclick=\"alert(1)"] });
     echo 'step 4 ', $space->status(), "\n", $space->body(), "\n";
 }
