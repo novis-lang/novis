@@ -30,7 +30,7 @@ stages:
     context: [Cargo.toml, crates/nvs-config/src/secret.rs]
   - id: 7
     title: every member works over SFTP, with pipelined reads and writes
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/byte_source.rs, crates/nvs-runtime/src/ctx/held.rs]
   - id: 8
     title: interop tests run against OpenSSH and vsftpd on Linux, and fuzz targets cover every parser
@@ -246,6 +246,22 @@ renames every use in this file.
   because `ring` cannot generate RSA keys. Its Ed25519 and ECDSA keys are generated per test.
 - **`Config::rekey_after_bytes` and `rekey_after` are public fields**, so a test sets a small
   threshold. Neither is an `nvs.toml` key.
+
+**Stage 7's choices, as built** (`crates/nvs-ssh/src/sftp.rs`, `crates/nvs-stdlib/src/file_transfer/sftp.rs`,
+recorded in `rule:core-classes/file-transfer`):
+
+- **A round trip is counted by generation**: a wait counts when its request was sent after the
+  previous counted wait began (`Wire::waits`), so the count does not depend on how the socket splits
+  the bytes. A 16 MiB upload and download each wait 9 times; the bound is 10.
+- **Calls share the connection.** Unlike FTP, a call during a download does not end it. A dropped
+  download or upload queues `CLOSE` and discards the replies still in flight (`Wire::forget`).
+- **A download reads to `EOF`, with no `STAT` first.** A short read drops the later reads and goes
+  on from where it stopped.
+- **An append `FSTAT`s the handle** and writes at the size, because some servers ignore `APPEND`.
+- **The key file is parsed per new connection**, since `PrivateKey` (ring key pairs) is not `Clone`.
+  An encrypted key pays bcrypt again per connection; stage 9's pool makes that rare.
+- **`setModifiedAt` sets the access time too**, since `SETSTAT` sets both.
+- **Measured**: about 36 KiB per connection, at most about 196 KiB per download on loopback.
 
 **Stage 6's choices, as built** (`crates/nvs-ssh/src/`, recorded in `rule:core-classes/ssh-client`):
 
@@ -574,12 +590,12 @@ around only when the server is one stage 8 names.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-ssh/src/sftp.rs:1`: SFTP v3 messages, request ids, the message bound, and the two
+- [x] `crates/nvs-ssh/src/sftp.rs:1`: SFTP v3 messages, request ids, the message bound, and the two
   extensions; the test server's SFTP side over a temporary folder.
-- [ ] `crates/nvs-stdlib/src/file_transfer/sftp.rs:1`: every member over `nvs-ssh` on `NvsTcp`, with
+- [x] `crates/nvs-stdlib/src/file_transfer/sftp.rs:1`: every member over `nvs-ssh` on `NvsTcp`, with
   reads and writes pipelined 64 deep, `move` with and without `posix-rename@openssh.com`, and the
   request deadline polled while a transfer runs.
-- [ ] Rust tests beside it: each member against the test server, a 16 MiB `readStream` and `write`
+- [x] Rust tests beside it: each member against the test server, a 16 MiB `readStream` and `write`
   counted at no more than 16 MiB / (64 × 32 KiB) + 2 round-trip waits (a count, never a clock,
   `rule:programs/less-work-is-taken`), a reply with an unknown request id refused, and the memory of
   one connection and one transfer measured and written into the rule. The check `sftp` runs them.
@@ -661,20 +677,17 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 6 are done. Stage 4's FTP and FTPS backend is in
+Stages 1 to 7 are done. Stage 4's FTP and FTPS backend is in
 `crates/nvs-stdlib/src/file_transfer/ftp.rs`, and its check `ftps` is green.
 
-`crates/nvs-ssh` (stages 5 and 6) is sans-I/O. `nvs_ssh::Client` (`src/client.rs`) is the type
-stage 7 drives: it runs the transport, the sign-in (`src/auth.rs`) and the session channel with the
-`sftp` subsystem (`src/channel.rs`). `PrivateKey` (`src/key.rs`) reads OpenSSH and PKCS#8 key files.
-Behind `test-server`, `nvs_ssh::server::Session` with an `Account` is the server's end of all
-three, and `ServerEvent::Channel(ChannelEvent::Data)` gives what the client sent on the channel.
-The check `ssh-auth` (`cargo test --test ssh_auth`) is green with 12 tests, and `file_transfer_config`
-is green with its new encrypted-PKCS#8 case. *Standing decisions* § *Stage 6's choices* and
-`rule:core-classes/ssh-client` record what was decided.
+Stage 7: `crates/nvs-ssh/src/sftp.rs` is the SFTP v3 codec (`Request`, `Reply`, `Framer`,
+`Session`), and `crates/nvs-ssh/src/server/sftp.rs` is `SftpServer`, the test server's SFTP side over
+a folder. `crates/nvs-stdlib/src/file_transfer/sftp.rs` is the backend (`Sftp`, `Wire`, `Link`,
+`SftpDownload`, `SftpUpload`), and `open` in `mod.rs` reaches it. The check `sftp`
+(`cargo test --lib file_transfer::sftp`) is green with 7 tests, and `nvs-ssh`'s 5 `sftp::tests`
+unit tests are green. *Standing decisions* § *Stage 7's choices* records what was decided.
 
-The nightly sweep's five failures (run 45992349212, at 8520fecd83) were fixed on main after that
-run, as the earlier handoffs said. `git log 8520fecd83..HEAD` shows the fixes.
+The nightly sweep's failures (run 45992349212, at 8520fecd83) were fixed on main after that run.
 
 **Tests that may go red at the next full gate**, none run here: `ssh_transport` (the test server's
 `HostKey` now wraps `PrivateKey`, and the client's first `KEXINIT` lists `ext-info-c`; both are
@@ -682,23 +695,19 @@ read by its tests but neither was run after the change), `key.rs`'s two unit tes
 `minus_one`, written and not run), the registry's roster tests
 (`HANDLES` at `crates/nvs-stdlib/src/registry.rs`, the reference-card and door-table checks), the
 `instance.rs` roster tests, and the `nvs-host` TLS tests, if a test lists `NvsTls`'s public
-methods. `bun nv proofs --owed --goal file-transfer` will name every new member and the changed
-`tls.rs`, and stage 10 pays them.
+methods. Also a test that expects an `sftp` block's `open` to throw "reaches FTP, FTPS and
+`directory` blocks only" (none was found, but none was searched outside `crates/`). `bun nv proofs
+--owed --goal file-transfer` will name every new member and the changed `tls.rs`, and stage 10 pays
+them.
 
 ### Next
 
-1. Stage 7, in two halves:
-   - `crates/nvs-ssh/src/sftp.rs`: SFTP v3 encoding and decoding over `Client::send` and
-     `ChannelEvent::Data` (a message may span `Data` events, and one event may hold several
-     messages), request ids, the 256 KiB message bound, and the two extensions. The test
-     server's SFTP side goes beside `Session` in `src/server.rs` (or a new `src/server/sftp.rs`),
-     over a temporary folder, fed from `ServerEvent::Channel(ChannelEvent::Data)`.
-   - `crates/nvs-stdlib/src/file_transfer/sftp.rs`: drive `Client` over `NvsTcp` as `ftp.rs` drives
-     its socket. `HostKeys` comes from the block's `host_key` or from
-     `nvs_config::file_transfer::known_hosts_for`'s blobs; `Credentials.key` from
-     `PrivateKey::from_file(key_file text, key_passphrase)`. Use `Client::pending` to keep at most
-     64 writes of 32 KiB in flight. `nvs-stdlib`'s dev-dependency on `nvs-ssh` needs
-     `features = ["test-server"]`.
-2. Stage 8 (interop on Linux) and stage 9 (pool) once stage 7 lands.
+1. Stage 8: `tests/file_transfer_interop.rs` (crate `nvs-stdlib` or `nvs-cli`) starts OpenSSH
+   `sshd` and `vsftpd` unprivileged on a random port under `bun nv linux-test`, and runs every
+   member through `Sftp::over` / `Ftp::over` (both `fn over(.., Server, member)`; the SFTP `Server`
+   is at `crates/nvs-stdlib/src/file_transfer/sftp.rs:68`). Fuzz targets for `nvs_ssh::sftp::Session::feed`,
+   the transport's packet reader and `ftp/list.rs`.
+2. Stage 9: the pool (`nvs_runtime::pool`, key `file_transfer:<name>`). An SFTP connection is
+   returnable when `Wire::sent_in` and `ignored` are empty and no transfer holds a handle.
 
 ### Backlog
