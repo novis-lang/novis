@@ -15,6 +15,12 @@
 //! is read from them alone. The bodies are `PidTagHtml`, else the HTML inside the compressed RTF,
 //! and `PidTagBody`. Only attachments by value are files in the message, so only they are read.
 //!
+//! **An embedded message is a `.msg` attachment.** [`Compound::embedded`] writes its storage out
+//! as a compound file of its own, with the 32-byte header of a root message and the root's named
+//! property mapping, so `parse` reads its bytes again as a forwarded `.eml` is read. A message
+//! signed by Outlook (`IPM.Note.SMIME.MultipartSigned`) has its signed MIME entity as an
+//! attachment, and that entity's bodies and attachments replace the message's own.
+//!
 //! **The value decoding is one function, [`value`],** which TNEF calls too, because a
 //! `winmail.dat` carries the same property types in its own framing.
 //!
@@ -25,16 +31,19 @@
 //! **Bounds.** A stream is read no further than the input's length, whatever size its directory
 //! entry declares, and a stream that would need more is skipped. A property stream gives at most
 //! [`MAX_PROPERTIES`] entries, and a message at most [`super::MAX_LIST`] recipients and
-//! [`super::MAX_PARTS`] attachments. `cfb` stops a sector chain that loops or runs past the file
-//! with an error, and an error skips only the stream or storage it was met in.
+//! [`super::MAX_PARTS`] attachments. The root message is level 1 of [`super::MAX_DEPTH`], each
+//! embedded message one more, and a message past the last level is left out of the attachment
+//! that is written for the one above it. `cfb` stops a sector chain that loops or runs past the
+//! file with an error, and an error skips only the stream or storage it was met in.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): the decoded values of one message,
-//! about the size of the file, held while `parse` builds the instance and freed after it.
+//! about the size of the file, held while `parse` builds the instance and freed after it. An
+//! embedded message is one more copy of its own bytes, kept as its attachment's.
 
 pub(crate) mod rtf;
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
 use encoding_rs::Encoding;
@@ -194,6 +203,16 @@ impl Props {
         self.0.len()
     }
 
+    /// The encoding of these properties' `PT_STRING8` values: the internet code page, else the
+    /// message code page, else windows-1252. A code page this reader does not know is passed
+    /// over.
+    pub(crate) fn encoding(&self) -> &'static Encoding {
+        [INTERNET_CODEPAGE, MESSAGE_CODEPAGE]
+            .into_iter()
+            .find_map(|id| self.long(id).and_then(code_page))
+            .unwrap_or(encoding_rs::WINDOWS_1252)
+    }
+
     /// Property `id` as text: `PT_UNICODE` as it is, `PT_STRING8` decoded with `encoding`.
     pub(crate) fn text(&self, id: u16, encoding: &'static Encoding) -> Option<String> {
         match self.get(id)? {
@@ -261,16 +280,24 @@ pub(crate) struct Message {
 }
 
 impl Message {
-    /// The encoding of the message's `PT_STRING8` values: the internet code page, else the
-    /// message code page, else windows-1252. A code page this reader does not know is passed
-    /// over.
+    /// The encoding of the message's `PT_STRING8` values, by [`Props::encoding`].
     pub(crate) fn encoding(&self) -> &'static Encoding {
-        [INTERNET_CODEPAGE, MESSAGE_CODEPAGE]
-            .into_iter()
-            .find_map(|id| self.props.long(id).and_then(code_page))
-            .unwrap_or(encoding_rs::WINDOWS_1252)
+        self.props.encoding()
     }
 }
+
+/// A compound file being written in memory.
+type Writer = cfb::CompoundFile<Cursor<Vec<u8>>>;
+
+/// The property stream of every object.
+const PROPERTIES: &str = "__properties_version1.0";
+/// `PidTagAttachDataObject` as a storage: the message embedded in an attachment by method 5.
+const EMBEDDED: &str = "__substg1.0_3701000D";
+/// The root's named property mapping, which Outlook needs to open a file.
+const NAMEID: &str = "__nameid_version1.0";
+/// The most storages nested in one another that a copy follows. A real `.msg` nests two per
+/// embedded message, so this bound is met only by a file written to exhaust the stack.
+const MAX_NESTING: usize = 3 * super::MAX_DEPTH;
 
 /// An open compound file over the bytes `parse` was given.
 pub(crate) struct Compound<'a> {
@@ -329,7 +356,7 @@ impl<'a> Compound<'a> {
     /// every value larger than 8 bytes read from its own stream.
     pub(crate) fn props(&mut self, path: &Path, header: usize) -> Props {
         let mut props = Props::default();
-        let Some(stream) = self.stream(&path.join("__properties_version1.0")) else {
+        let Some(stream) = self.stream(&path.join(PROPERTIES)) else {
             return props;
         };
         let Some(entries) = stream.get(header..) else {
@@ -377,9 +404,95 @@ impl<'a> Compound<'a> {
             attachments,
         }
     }
+
+    /// The message embedded in `attachment` as a received `.msg` file, or `None` when the
+    /// attachment has none or the message would be past level [`super::MAX_DEPTH`]. `level` is
+    /// the embedded message's own level, the root being 1.
+    ///
+    /// Its name is its subject plus `.msg`, repaired by [`super::file_name`], and `message.msg`
+    /// when the subject gives no name.
+    fn embedded(&mut self, attachment: &Attachment, level: usize) -> Option<super::Received> {
+        if level > super::MAX_DEPTH {
+            return None;
+        }
+        let storage = attachment.storage.join(EMBEDDED);
+        if !self.file.is_storage(&storage) {
+            return None;
+        }
+        let props = self.props(&storage, 24);
+        let data = self.rebuilt(&storage, level)?;
+        let name = props
+            .text(SUBJECT, props.encoding())
+            .and_then(|subject| super::file_name(&format!("{}.msg", subject.trim())))
+            .filter(|name| name != ".msg")
+            .unwrap_or_else(|| "message.msg".to_owned());
+        Some(super::Received {
+            name: Some(name),
+            media_type: "application/vnd.ms-outlook".to_owned(),
+            data,
+            content_id: None,
+        })
+    }
+
+    /// The message storage at `storage`, of level `level`, written as a standalone compound file:
+    /// every stream and storage under it, the root's named property mapping, and the property
+    /// stream's header grown from the 24 bytes of an embedded message to the 32 of a root one.
+    fn rebuilt(&mut self, storage: &Path, level: usize) -> Option<Vec<u8>> {
+        let mut out =
+            Writer::create_with_version(cfb::Version::V3, Cursor::new(Vec::new())).ok()?;
+        let root = Path::new("/");
+        self.copied(storage, root, &mut out, level, 0);
+        let nameid = root.join(NAMEID);
+        if self.file.is_storage(&nameid) && out.create_storage(&nameid).is_ok() {
+            self.copied(&nameid, &nameid, &mut out, level, 1);
+        }
+        out.flush().ok()?;
+        Some(out.into_inner().into_inner())
+    }
+
+    /// Every stream and storage under `from`, written under `to` in `out`. `level` is the level
+    /// of the message `from` belongs to, and `nesting` the storages above `from` in the copy.
+    ///
+    /// A message storage past level [`super::MAX_DEPTH`] is left out, and so is a storage past
+    /// [`MAX_NESTING`]. A stream that cannot be read is skipped. The property stream at the top
+    /// of the copy gets the 32-byte header of a root message.
+    fn copied(&mut self, from: &Path, to: &Path, out: &mut Writer, level: usize, nesting: usize) {
+        let Ok(entries) = self.file.read_storage(from) else {
+            return;
+        };
+        let entries: Vec<(String, bool)> = entries
+            .map(|entry| (entry.name().to_owned(), entry.is_storage()))
+            .collect();
+        for (name, is_storage) in entries {
+            let (source, target) = (from.join(&name), to.join(&name));
+            if is_storage {
+                let inner = if name == EMBEDDED { level + 1 } else { level };
+                if inner > super::MAX_DEPTH
+                    || nesting >= MAX_NESTING
+                    || out.create_storage(&target).is_err()
+                {
+                    continue;
+                }
+                self.copied(&source, &target, out, inner, nesting + 1);
+                continue;
+            }
+            let Some(mut bytes) = self.stream(&source) else {
+                continue;
+            };
+            if nesting == 0 && name == PROPERTIES && bytes.len() >= 24 {
+                bytes.splice(24..24, [0; 8]);
+            }
+            if let Ok(mut stream) = out.create_stream(&target) {
+                // A write to memory fails only when memory does, and then the copy is short.
+                let _ = stream.write_all(&bytes);
+            }
+        }
+    }
 }
 
 /// The root message of the compound file `raw`, or `None` when `raw` is not a compound file.
+/// [`parsed`] keeps the file open to write embedded messages, so only the tests read this.
+#[cfg(test)]
 pub(crate) fn message_of(raw: &[u8]) -> Option<Message> {
     let mut file = Compound::open(raw)?;
     Some(file.message_at(Path::new("/"), 32))
@@ -387,6 +500,10 @@ pub(crate) fn message_of(raw: &[u8]) -> Option<Message> {
 
 /// `PidTagTransportMessageHeaders`: the headers of a message that arrived over SMTP.
 const TRANSPORT_HEADERS: u16 = 0x007D;
+/// `PidTagMessageClass`, such as `IPM.Note`.
+const MESSAGE_CLASS: u16 = 0x001A;
+/// The message class of a message signed by Outlook, whose attachment is the signed MIME entity.
+const SIGNED_CLASS: &str = "IPM.Note.SMIME.MultipartSigned";
 /// `PidTagSubject`.
 const SUBJECT: u16 = 0x0037;
 /// `PidTagInternetMessageId`.
@@ -429,10 +546,15 @@ const ATTACH_CONTENT_ID: u16 = 0x3712;
 /// The transport headers, when the message has them, are parsed as an `.eml`'s headers are, and
 /// decide every header reader. The MAPI properties fill only what they lack. A compound file
 /// that is not a message, such as a `.doc`, has no properties and is an empty message.
+///
+/// An embedded message is a `.msg` attachment, by [`Compound::embedded`]. A message of class
+/// [`SIGNED_CLASS`] takes its bodies and attachments from its signed MIME entity, when that
+/// entity parses.
 pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
-    let Some(message) = message_of(raw) else {
+    let Some(mut file) = Compound::open(raw) else {
         return super::Parsed::default();
     };
+    let message = file.message_at(Path::new("/"), 32);
     let encoding = message.encoding();
     let props = &message.props;
     let text = |id: u16| props.text(id, encoding).filter(|text| !text.is_empty());
@@ -476,11 +598,18 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
             rtf::html_of(&rtf)
         });
     parsed.text = text(BODY);
-    parsed.attachments = message
-        .attachments
-        .iter()
-        .filter_map(|attachment| by_value(&attachment.props, encoding))
-        .collect();
+    for attachment in &message.attachments {
+        let read = match attachment.props.long(ATTACH_METHOD) {
+            Some(5) => file.embedded(attachment, 2),
+            _ => by_value(&attachment.props, encoding),
+        };
+        parsed.attachments.extend(read);
+    }
+    let signed =
+        text(MESSAGE_CLASS).is_some_and(|class| class.trim().eq_ignore_ascii_case(SIGNED_CLASS));
+    if signed {
+        signed_content(&mut parsed);
+    }
     parsed.classified = super::classify::classified(
         root.as_ref(),
         &parsed.headers,
@@ -491,6 +620,26 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
     // A `.msg` has no MIME parts, so a delivery report's recipients are not in it.
     parsed.classified.report = None;
     parsed
+}
+
+/// The bodies and attachments of `parsed` replaced by those of the signed MIME entity among its
+/// attachments: the first one that parses as a `multipart/signed` message. Without one, `parsed`
+/// stays as it is.
+fn signed_content(parsed: &mut super::Parsed) {
+    let parser = super::mime_parser();
+    let entity = parsed.attachments.iter().find_map(|attachment| {
+        let entity = parser.parse(&attachment.data)?;
+        let root = entity.root();
+        let kind = root.content_type()?;
+        let signed = kind.ctype().eq_ignore_ascii_case("multipart")
+            && kind
+                .subtype()
+                .is_some_and(|sub| sub.eq_ignore_ascii_case("signed"));
+        signed.then(|| super::bodied(&root))
+    });
+    if let Some((text, html, attachments)) = entity {
+        (parsed.text, parsed.html, parsed.attachments) = (text, html, attachments);
+    }
 }
 
 /// The ids of a `References` value, each without its angle brackets, at most

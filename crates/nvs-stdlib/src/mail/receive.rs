@@ -561,23 +561,7 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
     };
     let root = message.root();
     let mut parsed = headed(&root);
-    let within = |part: &MessagePart<'_>| !part.flags().contains(PartFlags::LIMIT_REACHED);
-    parsed.text = root
-        .text_body()
-        .filter(within)
-        .find(|part| matches!(part.kind(), PartKind::Text))
-        .and_then(|part| part.text().map(|text| text.into_owned()));
-    parsed.html = root
-        .html_body()
-        .filter(within)
-        .find(|part| matches!(part.kind(), PartKind::Html))
-        .and_then(|part| part.text().map(|html| html.into_owned()));
-    parsed.attachments = root
-        .parts()
-        .filter(within)
-        .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody))
-        .map(|part| received(&part))
-        .collect();
+    (parsed.text, parsed.html, parsed.attachments) = bodied(&root);
     parsed.classified = classify::classified(
         Some(&root),
         &parsed.headers,
@@ -586,6 +570,30 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
         &parsed.to,
     );
     parsed
+}
+
+/// The first `text/plain` body, the first `text/html` body and the attachments of `root`, each
+/// within the parser's bounds. A forwarded message is an attachment whose bytes are the whole
+/// message it forwards.
+pub(crate) fn bodied(root: &MessageRef<'_>) -> (Option<String>, Option<String>, Vec<Received>) {
+    let within = |part: &MessagePart<'_>| !part.flags().contains(PartFlags::LIMIT_REACHED);
+    let text = root
+        .text_body()
+        .filter(within)
+        .find(|part| matches!(part.kind(), PartKind::Text))
+        .and_then(|part| part.text().map(|text| text.into_owned()));
+    let html = root
+        .html_body()
+        .filter(within)
+        .find(|part| matches!(part.kind(), PartKind::Html))
+        .and_then(|part| part.text().map(|html| html.into_owned()));
+    let attachments = root
+        .parts()
+        .filter(within)
+        .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody))
+        .map(|part| received(&part))
+        .collect();
+    (text, html, attachments)
 }
 
 /// The parser of every MIME entity this module reads, with its bounds.

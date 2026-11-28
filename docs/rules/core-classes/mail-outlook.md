@@ -63,8 +63,11 @@ an embedded Office object. Named properties are not read, because no reader need
 **An embedded message** (method 5) is a `.msg` attachment. Its sub-storage is written out as a
 standalone compound file: the property stream header grows from 24 to 32 bytes, and the root's
 `__nameid_version1.0` is copied in, so Outlook opens the file. Its type is
-`application/vnd.ms-outlook`, and its name is its subject plus `.msg`, repaired. `parse` reads its
-bytes again, as a forwarded `.eml` is read from its `message/rfc822` attachment.
+`application/vnd.ms-outlook`, and its name is its subject plus `.msg`, repaired, or `message.msg` when
+the subject gives no name. `parse` reads its bytes again, as a forwarded `.eml` is read from its
+`message/rfc822` attachment, whose bytes are the whole message it forwards. The root is level 1, and
+each embedded message one more: a message past level 16 is left out of the file written for the one
+above it, so the count holds however many times a program parses an attachment again.
 
 **A signed `.msg`.** Message class `IPM.Note.SMIME.MultipartSigned` has an attachment whose bytes are
 a whole `multipart/signed` MIME entity. `mail-parser` parses it, and its text, HTML and attachments

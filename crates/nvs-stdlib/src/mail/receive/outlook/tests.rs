@@ -1,8 +1,8 @@
 //! The MAPI reader: property streams in both string forms, code pages, values in their own
 //! streams, compressed RTF and the HTML inside it, and a stream that declares more than the input.
 //!
-//! [`Fixture`] writes a `.msg` from a list of properties, recipients and attachments, in the
-//! Unicode or the ANSI form, so no file from a real mailbox enters the tree.
+//! [`Fixture`] writes a `.msg` from a list of properties, recipients, attachments and embedded
+//! messages, in the Unicode or the ANSI form, so no file from a real mailbox enters the tree.
 
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -27,7 +27,8 @@ pub(super) enum Written {
 /// One object's properties, by id.
 pub(super) type Written16 = Vec<(u16, Written)>;
 
-/// A `.msg` file to write: the message's properties, its recipients and its attachments.
+/// A `.msg` file to write: the message's properties, its recipients, its attachments, and the
+/// messages embedded in it, which follow the attachments as attachments by method 5.
 #[derive(Default)]
 pub(super) struct Fixture {
     /// Text is written as `PT_STRING8` in windows-1252.
@@ -35,34 +36,61 @@ pub(super) struct Fixture {
     pub props: Written16,
     pub recipients: Vec<Written16>,
     pub attachments: Vec<Written16>,
+    pub messages: Vec<Fixture>,
 }
 
+/// The stream the root's named property mapping is checked by.
+const NAMEID_STREAM: &str = "/__nameid_version1.0/__substg1.0_00020102";
+
 impl Fixture {
-    /// The fixture as the bytes of a compound file.
+    /// The fixture as the bytes of a compound file, with a named property mapping at the root.
     pub(super) fn build(&self) -> Vec<u8> {
         let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+        file.create_storage("/__nameid_version1.0").unwrap();
+        file.create_stream(NAMEID_STREAM)
+            .unwrap()
+            .write_all(&[7; 16])
+            .unwrap();
+        self.write(&mut file, Path::new("/"), true);
+        file.flush().unwrap();
+        file.into_inner().into_inner()
+    }
+
+    /// The message written at `path`: with the 32-byte header of a root message, or the 24-byte
+    /// header of an embedded one.
+    fn write(&self, file: &mut cfb::CompoundFile<Cursor<Vec<u8>>>, path: &Path, root: bool) {
+        let attachments = self.attachments.len() + self.messages.len();
         let mut header = vec![0u8; 8];
-        for count in [self.recipients.len(), self.attachments.len()] {
-            header.extend_from_slice(&u32::try_from(count).unwrap().to_le_bytes());
+        for _ in 0..2 {
+            for count in [self.recipients.len(), attachments] {
+                header.extend_from_slice(&u32::try_from(count).unwrap().to_le_bytes());
+            }
         }
-        for count in [self.recipients.len(), self.attachments.len()] {
-            header.extend_from_slice(&u32::try_from(count).unwrap().to_le_bytes());
+        if root {
+            header.extend_from_slice(&[0; 8]);
         }
-        header.extend_from_slice(&[0; 8]);
-        write_props(&mut file, Path::new("/"), header, &self.props, self.ansi);
+        write_props(file, path, header, &self.props, self.ansi);
         let objects = [
             ("__recip_version1.0_#", &self.recipients),
             ("__attach_version1.0_#", &self.attachments),
         ];
         for (prefix, list) in objects {
             for (n, props) in list.iter().enumerate() {
-                let storage = Path::new("/").join(format!("{prefix}{n:08X}"));
+                let storage = path.join(format!("{prefix}{n:08X}"));
                 file.create_storage(&storage).unwrap();
-                write_props(&mut file, &storage, vec![0; 8], props, self.ansi);
+                write_props(file, &storage, vec![0; 8], props, self.ansi);
             }
         }
-        file.flush().unwrap();
-        file.into_inner().into_inner()
+        for (n, message) in self.messages.iter().enumerate() {
+            let number = self.attachments.len() + n;
+            let storage = path.join(format!("__attach_version1.0_#{number:08X}"));
+            file.create_storage(&storage).unwrap();
+            let props = [(0x3705, Written::Long(5))];
+            write_props(file, &storage, vec![0; 8], &props, self.ansi);
+            let inner = storage.join("__substg1.0_3701000D");
+            file.create_storage(&inner).unwrap();
+            message.write(file, &inner, false);
+        }
     }
 }
 
@@ -145,6 +173,7 @@ fn sample(ansi: bool) -> Fixture {
             (0x3707, text("Bestätigung.pdf")),
             (0x3705, Written::Long(1)),
         ]],
+        ..Fixture::default()
     }
 }
 
@@ -681,6 +710,251 @@ fn a_compound_file_that_is_not_a_message_is_an_empty_message() {
     let mut broken = sample(false).build();
     broken.truncate(600);
     assert_eq!(crate::mail::receive::parse(&broken), empty);
+}
+
+/// The attachments of `parsed` that are `.msg` files.
+fn messages(parsed: &crate::mail::receive::Parsed) -> Vec<&crate::mail::receive::Received> {
+    parsed
+        .attachments
+        .iter()
+        .filter(|attachment| attachment.media_type == "application/vnd.ms-outlook")
+        .collect()
+}
+
+/// An order message from Shop, with a recipient and an invoice, in either form.
+fn order(ansi: bool) -> Fixture {
+    Fixture {
+        ansi,
+        props: vec![
+            (0x0037, text("Order 42: Bestätigung")),
+            (0x1000, text("Your order ships today.")),
+            (0x5D02, text("orders@example.com")),
+        ],
+        recipients: vec![recipient(1, "Ada", "ada@example.com")],
+        attachments: vec![vec![
+            (0x3705, Written::Long(1)),
+            (0x3701, Written::Binary(b"%PDF-1.7\n".to_vec())),
+            (0x3707, text("invoice.pdf")),
+        ]],
+        ..Fixture::default()
+    }
+}
+
+#[test]
+fn an_embedded_message_is_a_msg_attachment_that_parses_again() {
+    for ansi in [false, true] {
+        let fixture = Fixture {
+            props: vec![(0x0037, text("Fwd: Order 42"))],
+            attachments: vec![vec![
+                (0x3705, Written::Long(1)),
+                (0x3701, Written::Binary(b"note".to_vec())),
+                (0x3707, text("note.txt")),
+            ]],
+            messages: vec![order(ansi)],
+            ..Fixture::default()
+        };
+        let parsed = parsed_of(&fixture);
+        assert_eq!(parsed.attachments.len(), 2);
+        let embedded = messages(&parsed);
+        assert_eq!(embedded.len(), 1);
+        assert_eq!(
+            embedded[0].name.as_deref(),
+            Some("Order 42: Bestätigung.msg")
+        );
+        assert!(embedded[0].data.starts_with(&SIGNATURE));
+        let file = cfb::CompoundFile::open(Cursor::new(&embedded[0].data)).unwrap();
+        assert!(file.is_stream(NAMEID_STREAM));
+        let inner = crate::mail::receive::parse(&embedded[0].data);
+        assert_eq!(inner.subject, "Order 42: Bestätigung");
+        assert_eq!(inner.text.as_deref(), Some("Your order ships today."));
+        assert_eq!(
+            inner.from.as_ref().map(|from| from.address.as_str()),
+            Some("orders@example.com")
+        );
+        assert_eq!(addresses(&inner.to), ["ada@example.com"]);
+        let names: Vec<_> = inner
+            .attachments
+            .iter()
+            .map(|a| a.name.as_deref())
+            .collect();
+        assert_eq!(names, [Some("invoice.pdf")]);
+    }
+    let untitled = Fixture {
+        messages: vec![Fixture::default()],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&untitled);
+    assert_eq!(messages(&parsed)[0].name.as_deref(), Some("message.msg"));
+}
+
+#[test]
+fn embedded_messages_past_sixteen_levels_are_left_out() {
+    let mut fixture = order(false);
+    for level in (1..20).rev() {
+        fixture = Fixture {
+            props: vec![(0x0037, text(&format!("Level {level}")))],
+            messages: vec![fixture],
+            ..Fixture::default()
+        };
+    }
+    let mut raw = fixture.build();
+    let mut subjects = Vec::new();
+    loop {
+        let parsed = crate::mail::receive::parse(&raw);
+        subjects.push(parsed.subject.clone());
+        let Some(next) = messages(&parsed)
+            .first()
+            .map(|message| message.data.clone())
+        else {
+            break;
+        };
+        raw = next;
+    }
+    let expected: Vec<String> = (1..=16).map(|level| format!("Level {level}")).collect();
+    assert_eq!(subjects, expected);
+}
+
+/// A `multipart/signed` entity as Outlook keeps it in a signed message's attachment: a text and
+/// an HTML body, an invoice, and the signature.
+const SIGNED_ENTITY: &str = concat!(
+    "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\";\r\n",
+    " micalg=sha-256; boundary=\"outer\"\r\n",
+    "\r\n",
+    "--outer\r\n",
+    "Content-Type: multipart/mixed; boundary=\"mixed\"\r\n",
+    "\r\n",
+    "--mixed\r\n",
+    "Content-Type: multipart/alternative; boundary=\"alt\"\r\n",
+    "\r\n",
+    "--alt\r\n",
+    "Content-Type: text/plain; charset=utf-8\r\n",
+    "\r\n",
+    "Signed hello.\r\n",
+    "--alt\r\n",
+    "Content-Type: text/html; charset=utf-8\r\n",
+    "\r\n",
+    "<p>Signed hello.</p>\r\n",
+    "--alt--\r\n",
+    "--mixed\r\n",
+    "Content-Type: application/pdf; name=\"invoice.pdf\"\r\n",
+    "Content-Disposition: attachment; filename=\"invoice.pdf\"\r\n",
+    "Content-Transfer-Encoding: base64\r\n",
+    "\r\n",
+    "JVBERi0xLjcK\r\n",
+    "--mixed--\r\n",
+    "--outer\r\n",
+    "Content-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n",
+    "Content-Disposition: attachment; filename=\"smime.p7s\"\r\n",
+    "Content-Transfer-Encoding: base64\r\n",
+    "\r\n",
+    "MIIB\r\n",
+    "--outer--\r\n",
+);
+
+#[test]
+fn a_multipart_signed_msg_gives_the_body_and_files_of_its_signed_content() {
+    let signed = |class: &str| Fixture {
+        props: vec![
+            (0x001A, text(class)),
+            (0x0037, text("Order 42")),
+            (0x5D02, text("orders@example.com")),
+            (0x1000, text("This message is signed.")),
+        ],
+        attachments: vec![vec![
+            (0x3705, Written::Long(1)),
+            (0x3701, Written::Binary(SIGNED_ENTITY.as_bytes().to_vec())),
+            (0x3707, text("smime.p7m")),
+            (0x370E, text("multipart/signed")),
+        ]],
+        ..Fixture::default()
+    };
+    let parsed = parsed_of(&signed("IPM.Note.SMIME.MultipartSigned"));
+    assert_eq!(parsed.subject, "Order 42");
+    assert_eq!(
+        parsed.from.as_ref().map(|from| from.address.as_str()),
+        Some("orders@example.com")
+    );
+    assert_eq!(parsed.text.as_deref().map(str::trim), Some("Signed hello."));
+    assert_eq!(
+        parsed.html.as_deref().map(str::trim),
+        Some("<p>Signed hello.</p>")
+    );
+    let names: Vec<_> = parsed
+        .attachments
+        .iter()
+        .map(|a| a.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("invoice.pdf"), Some("smime.p7s")]);
+    assert_eq!(parsed.attachments[0].data, b"%PDF-1.7\n");
+    let plain = parsed_of(&signed("IPM.Note"));
+    assert_eq!(plain.text.as_deref(), Some("This message is signed."));
+    let names: Vec<_> = plain
+        .attachments
+        .iter()
+        .map(|a| a.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("smime.p7m")]);
+}
+
+#[test]
+fn a_forwarded_eml_attachment_parses_again() {
+    let inner = concat!(
+        "From: Shop <orders@example.com>\r\n",
+        "To: ada@example.com\r\n",
+        "Subject: Order 42\r\n",
+        "Content-Type: multipart/mixed; boundary=\"inner\"\r\n",
+        "\r\n",
+        "--inner\r\n",
+        "Content-Type: text/plain; charset=utf-8\r\n",
+        "\r\n",
+        "Your order ships today.\r\n",
+        "--inner\r\n",
+        "Content-Type: application/pdf; name=\"invoice.pdf\"\r\n",
+        "Content-Disposition: attachment; filename=\"invoice.pdf\"\r\n",
+        "Content-Transfer-Encoding: base64\r\n",
+        "\r\n",
+        "JVBERi0xLjcK\r\n",
+        "--inner--\r\n",
+    );
+    let outer = format!(
+        concat!(
+            "From: ada@example.com\r\n",
+            "To: bob@example.com\r\n",
+            "Subject: Fwd: Order 42\r\n",
+            "Content-Type: multipart/mixed; boundary=\"outer\"\r\n",
+            "\r\n",
+            "--outer\r\n",
+            "Content-Type: text/plain\r\n",
+            "\r\n",
+            "See below.\r\n",
+            "--outer\r\n",
+            "Content-Type: message/rfc822\r\n",
+            "Content-Disposition: attachment; filename=\"order.eml\"\r\n",
+            "\r\n",
+            "{}",
+            "--outer--\r\n",
+        ),
+        inner
+    );
+    let parsed = crate::mail::receive::parse(outer.as_bytes());
+    let forwarded = parsed
+        .attachments
+        .iter()
+        .find(|attachment| attachment.media_type == "message/rfc822")
+        .unwrap();
+    assert_eq!(forwarded.name.as_deref(), Some("order.eml"));
+    let again = crate::mail::receive::parse(&forwarded.data);
+    assert_eq!(again.subject, "Order 42");
+    assert_eq!(
+        again.text.as_deref().map(str::trim),
+        Some("Your order ships today.")
+    );
+    let names: Vec<_> = again
+        .attachments
+        .iter()
+        .map(|a| a.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("invoice.pdf")]);
 }
 
 #[test]
