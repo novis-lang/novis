@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **On Windows, a `cargo build` that fails with `failed to remove file ... nvs.exe` (os error 5)
+  means a running program holds that file.** Find it with PowerShell's `Get-CimInstance
+  Win32_Process | Where-Object Name -eq "nvs.exe"`. It may be the user's own `bun nv viewer
+  --demo`, so do not kill it. Windows allows renaming a running program's file, so move it under
+  `.agent-tmp/` and build again. In `file-transfer` stage 12 this made `close` red. A tool that runs
+  a built binary for a long time runs a copy instead. See `tools/nv/cmd/viewer.ts`.
 - **In the loop, a session that reaches its goal writes `DONE` and leaves the goal file in place.**
   The driver runs the acceptance checks from that file, then deletes it and drops the slug from the
   chain in its own `chore(goals): <slug> is reached and retired` commit. In `test-only` stage 6, a

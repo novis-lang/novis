@@ -752,7 +752,12 @@ stage's choices.
 - The cut-off session 1669's WIP (f334a31714) is kept: the `nvs-ssh` layout row, the guide's
   `key_file` stub in `site --check code`, the restamped questions and the `tls-failure-messages`
   roadmap theme. Its uncommitted rest is 27f27f9da0: both rules are `shipped` with their guards,
-  and the rulebook is rendered. `bun nv close --goal file-transfer` is green (68 s).
+  and the rulebook is rendered.
+- The refused `DONE`'s `close` was red only at its `cargo build`, which could not replace
+  `target/debug/nvs.exe`. A `bun nv viewer --demo` started from a terminal was serving that file.
+  `--demo` now runs copies from `.cache/nv-demo/bin/` (22108970a2). The running demo's file was
+  moved to `.agent-tmp/nvs-held-by-demo.exe`, which can be deleted once that demo stops. After
+  that, `looper check --name close` is green.
 - The sweep's `directory-round-trip` and `root` were red only because `nv suite` could not replace
   `target/covws/.../nvs.exe`, which a running process held. Each passes when run alone.
 - The nightly run 46138941811: the `code_move_*`, Windows `serve.rs:80` and browser failures are
