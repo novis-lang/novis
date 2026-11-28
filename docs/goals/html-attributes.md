@@ -327,7 +327,7 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
@@ -336,41 +336,45 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 landed in `test(html): Core\Html::attributes and mergeAttributes have
-their examples, benches and attacks`: each member's `about.md`, three examples, bench and `.scale.nvs`
-and attack, the `tel:` sentence in `sanitize`'s and `toHtml`'s `about.md`, both members named in
-`docs/reference/core/Html.md` (its fence was run and its output recorded), every `Core\Html` bench
-measured again, and `launderer_matrix.rs`'s roster read through `classification()`, with a row for
-`attributes` (its 3 tests pass). `bun nv proofs --owed --goal html-attributes` names only `reviewed`,
-for `attributes`, `mergeAttributes`, `sanitize` and `Markdown::toHtml`: the newcomer review is stage
-7's first item, and stage 6 still changes texts it reads, so the review waits for it.
+Stages 1 to 6 are done, and stage 7's newcomer review is done. Stage 6 landed in `docs(html): the
+Core\Html card, escape's page, the changes list and the escaping guide name attributes`: the class
+card names both members, `escape`'s `about.md` sends a whole attribute to `attributes`,
+`changes.json` has the four entries, and the guide page
+`website/src/content/docs/guides/why-novis/html-escapes.mdx` shows a `javascript:` link losing its
+`href` (snippet `website/snippets/guides/why-novis/html-attributes.nvs`). Its `.out` was written by
+hand from a run of `target/debug/nvs.exe`, because `site --bless` needs Docker and this host's
+Docker was not running. The `tel:` tests in `html.rs` and `markdown/tests.rs` gained `covers:`
+markers, so `--check changes` sees `sanitize` and `toHtml` move.
 
-Before stage 5: `Core\Html::attributes` and `Core\Html::mergeAttributes` are registry rows in
-`html.rs`'s `CLASS`, and their code is `crates/nvs-stdlib/src/html/attributes.rs`, with 17 Rust tests
-there. Stage 4's checks are `crates/nvs-types/src/html_attributes.rs` (`E1023`, `E1024`, cards in
-`nvs-diagnostics/src/code/types_e10.rs`), and the contagious literal is `literal_entries_carry_taint`
-in `nvs-types/src/expr/args.rs`. Stage 4's calls are under Standing decisions.
+The other handwritten pages that write an attribute from a variable stay as they are. They write a
+CSRF token into a fixed URL (`cookbook/upload-file.mdx`), a token value (`example-apps/notes.mdx`)
+and a mail `cid:` image (`sending-mail/attachments.nvs`). None of them takes a URL scheme or a
+boolean from data.
 
-Each of the five cases passes alone with `target/debug/nvs.exe test <case>`: the two stage 2 cases,
-the stage 3 case, `html-attributes-a-literal-that-would-throw-does-not-compile.nvst` and
-`a-tainted-entry-in-an-array-literal-reaches-a-contagious-parameter.nvst`. Clippy is green.
-
-The nightly run the sweep named (`46138941811`) ran on commit `289e54a`, many commits behind `main`,
-and the session before last fixed its failures; its `live_edit` boot timeout on Windows was seen once.
+The review (`d448488`) read all 22 texts in two batches, and every finding is fixed and stamped.
+`rule:core-classes/html-attributes` is `shipped` in `data/rules/core-classes/html-attributes.json`,
+guarded by its four conformance cases. `bun nv owners --closes html-attributes`, `site --check
+stale`, `changes` and `review` are green. The rulebook, `core.json` and `llms-full.txt` are rendered
+from a binary built after the last card edit.
 
 ### Next
 
-Stage 6, then stage 7 in the same session if it fits. Stage 6's anchors: the `Core\Html` class card
-is `html.rs`'s `CLASS` doc (`bun nv peek --locate CLASS` in `crates/nvs-stdlib/src/html.rs`),
-`docs/examples/core/Html/escape/about.md`, `website/src/data/changes.json` (four entries, the item
-names them), and an `Explore` subagent lists the handwritten pages under `website/src/` that write an
-attribute from a variable. Stage 7 starts with the newcomer review over the four `about.md` files
-above, both members' cards and every page stage 6 touched, then `bun nv close --goal html-attributes`.
+Finish stage 7, then write `DONE`.
 
-Expected red until stage 7: the `proofs` check (`reviewed` only) and `bun nv site --check review`.
-Any test that enumerates diagnostic codes may want rows for `E1023` and `E1024`; the gate names it.
-When the rule ships in stage 7, its record's status becomes `shipped` and its `guardedBy` gains the
-conformance cases.
+1. `bun nv site --check questions` names five pages whose search questions are stale:
+   `/reference/core/html/`, `/reference/core/html/escape/`, `/reference/core/html/sanitize/`,
+   `/reference/core/markdown/tohtml/` and `/guides/why-novis/html-escapes/`. Reread each page,
+   rewrite its questions, and run `bun nv site --questions --stamp <url>` for each. The command
+   prints where the questions live.
+2. Run `bun nv close --goal html-attributes` and fix each red it names. Its first run, before the
+   review, was red on owners, rulebook pages, website render, goal proofs (`reviewed`) and the
+   questions. All but the questions are fixed since then.
+3. Build, then run the goal's five cases by name (see the stage 5 note above for the list), and
+   `cargo test --lib html::attributes`. This goal is not the chain's full gate.
+
+Any test that enumerates diagnostic codes may want rows for `E1023` and `E1024`; the full gate names
+it. The `live_edit` boot timeout on Windows from nightly run `46138941811` was seen once. That run
+was on `289e54a`, and its other failures were fixed before this session.
 
 ### Backlog
 

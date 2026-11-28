@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `changed` entry in `changes.json` needs a test with a `covers:` marker that changed.**
+  `site --check changes` reads a feature's behaviour from its tests alone, and a test with no
+  marker counts for no feature. In `html-attributes` stage 6, the `tel:` tests of `sanitize` and
+  `Markdown::toHtml` existed but had no marker, so both entries were refused as "not moved". Add the
+  marker to the test that pins the change. See `tools/nv/lib/texts.ts`.
 - **On Windows, a `cargo build` that fails with `failed to remove file ... nvs.exe` (os error 5)
   means a running program holds that file.** Find it with PowerShell's `Get-CimInstance
   Win32_Process | Where-Object Name -eq "nvs.exe"`. It may be the user's own `bun nv viewer
