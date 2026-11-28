@@ -314,7 +314,8 @@ fn message_path(ctx: &Ctx, dir: &Path, uid: u32, member: &str) -> Result<PathBuf
     )))
 }
 
-/// The bytes of message `uid` in `dir`, when its size is at most `ceiling`.
+/// The bytes of message `uid` in `dir`, when its size is at most `ceiling`. One `stat` both finds
+/// the file and gives its size, so a search pays one per message it reads.
 fn read_message(
     ctx: &Ctx,
     dir: &Path,
@@ -322,8 +323,15 @@ fn read_message(
     ceiling: u64,
     member: &str,
 ) -> Result<Vec<u8>, Fault> {
-    let path = message_path(ctx, dir, uid, member)?;
-    let size = capability::metadata(ctx, &path, member)?.len();
+    let path = dir.join(format!("{uid}.eml"));
+    let Some(found) =
+        capability::metadata_if_present(ctx, &path, member)?.filter(std::fs::Metadata::is_file)
+    else {
+        return Err(io(format!(
+            "{member}: the folder has no message with the UID {uid}"
+        )));
+    };
+    let size = found.len();
     if size > ceiling {
         return Err(io(format!(
             "{member}: the message with the UID {uid} is {size} bytes, and the request can hold \
