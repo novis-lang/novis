@@ -754,11 +754,8 @@ stage's choices.
   work is not this goal's, and someone was editing it while the checks ran. `config` and `ftps`
   were void because `crates/nvs-cli/src/debug/` changed mid-run. Rerun, both are green. `close` is
   red only in that work: rustfmt in `crates/nvs-cli/tests/debug_api.rs`, and the stale stamps of
-  `tools:cli/the-debug-viewer`. Its rustdoc link to `super::calls` resolved once `mod calls` landed.
-  This session left those files alone. `close` goes green once that work is committed and stamped.
-- `bun nv viewer --demo` runs copies from `.cache/nv-demo/bin/` (22108970a2), so `cargo build`
-  can replace `target/debug/nvs.exe` while a demo runs. `.agent-tmp/nvs-held-by-demo.exe` can be
-  deleted once the old demo stops.
+  `tools:cli/the-debug-viewer`. This session left those files alone. `close` goes green once that work is committed and stamped.
+  `.agent-tmp/nvs-held-by-demo.exe` can be deleted once the old demo stops.
 - The sweep's `directory-round-trip` and `root` were red only because `nv suite` could not replace
   `target/covws/.../nvs.exe`, which a running process held. Each passes when run alone.
 - The nightly run 46138941811: the `code_move_*`, Windows `serve.rs:80` and browser failures are
