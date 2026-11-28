@@ -116,13 +116,14 @@ impl Server {
                 self.name
             ))
         })?;
-        let found = nvs_config::file_transfer::known_hosts_for(&text, &self.host, self.address.port())
-            .map_err(|why| {
-                io(format!(
-                    "{member}: `[file_transfer.{}] known_hosts_file`: {why}",
-                    self.name
-                ))
-            })?;
+        let found =
+            nvs_config::file_transfer::known_hosts_for(&text, &self.host, self.address.port())
+                .map_err(|why| {
+                    io(format!(
+                        "{member}: `[file_transfer.{}] known_hosts_file`: {why}",
+                        self.name
+                    ))
+                })?;
         Ok(HostKeys {
             fingerprints: Vec::new(),
             keys: found.keys.into_iter().map(|key| key.blob).collect(),
@@ -206,7 +207,9 @@ impl Wire {
         let mut client = Client::new(Config::default(), host_keys, credentials);
         let session = sftp::Session::new();
         // The client keeps it until the subsystem runs.
-        client.send(&session.init()).map_err(|why| ssh_failed(server, &why, member))?;
+        client
+            .send(&session.init())
+            .map_err(|why| ssh_failed(server, &why, member))?;
         let mut wire = Self {
             socket,
             client,
@@ -233,7 +236,9 @@ impl Wire {
             let out = self.client.take_output();
             if let Err(why) = self.socket.write_all(&out) {
                 self.broken = true;
-                return Err(io(format!("{member}: sending to the SFTP server failed: {why}")));
+                return Err(io(format!(
+                    "{member}: sending to the SFTP server failed: {why}"
+                )));
             }
         }
         Ok(())
@@ -410,7 +415,13 @@ impl Link {
     }
 
     /// The connection a transfer of `epoch` began on, with its deadline set.
-    fn current(&mut self, ctx: &Ctx, epoch: u64, path: &str, member: &str) -> Result<&mut Wire, Fault> {
+    fn current(
+        &mut self,
+        ctx: &Ctx,
+        epoch: u64,
+        path: &str,
+        member: &str,
+    ) -> Result<&mut Wire, Fault> {
         let until = self.until(ctx);
         match self.wire.as_mut() {
             Some(wire) if self.epoch == epoch && !wire.broken => {
@@ -426,7 +437,8 @@ impl Link {
 
     fn until(&self, ctx: &Ctx) -> Instant {
         let until = Instant::now() + self.server.timeout;
-        ctx.off_core_deadline().map_or(until, |wall| until.min(wall))
+        ctx.off_core_deadline()
+            .map_or(until, |wall| until.min(wall))
     }
 
     /// `path` joined to `root`, as a request sends it.
@@ -613,7 +625,11 @@ impl Sftp {
     /// The round trips this connection waited for, for the tests' counts.
     #[cfg(test)]
     fn waits(&self) -> u64 {
-        self.link.borrow().wire.as_ref().map_or(0, |wire| wire.waits)
+        self.link
+            .borrow()
+            .wire
+            .as_ref()
+            .map_or(0, |wire| wire.waits)
     }
 
     /// Runs `run` over the ready connection, with `remote` joining a path to the root.
@@ -630,7 +646,13 @@ impl Sftp {
     }
 
     /// Opens `path` with `flags`: its handle, and the connection's number.
-    fn open_file(&self, ctx: &Ctx, path: &str, flags: u32, member: &str) -> Result<(Vec<u8>, u64), Fault> {
+    fn open_file(
+        &self,
+        ctx: &Ctx,
+        path: &str,
+        flags: u32,
+        member: &str,
+    ) -> Result<(Vec<u8>, u64), Fault> {
         let mut link = self.link.borrow_mut();
         let target = link.remote(path);
         let wire = link.ready(ctx, member)?;
@@ -809,7 +831,8 @@ impl Transport for Sftp {
                 wire.call(&Request::Mkdir(&remote(at)), member)
             })
         };
-        let is_ok = |reply: &Reply| matches!(reply, Reply::Status { code, .. } if *code == status::OK);
+        let is_ok =
+            |reply: &Reply| matches!(reply, Reply::Status { code, .. } if *code == status::OK);
         // One round trip where every folder above it exists.
         if is_ok(&made(self, ctx, path)?) {
             return Ok(());

@@ -161,6 +161,7 @@ mod encoding;
 mod env;
 pub mod ext_record;
 mod fatal;
+mod file_transfer;
 pub mod format;
 #[doc(hidden)]
 pub mod fuzz;
@@ -169,7 +170,6 @@ mod hash;
 mod heap;
 pub mod html;
 mod http;
-mod file_transfer;
 mod identity_store;
 mod imap;
 mod instance;

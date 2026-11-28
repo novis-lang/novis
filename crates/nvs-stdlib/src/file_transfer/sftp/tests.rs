@@ -175,18 +175,43 @@ fn every_member_works_over_sftp() {
     let (ctx, sftp) = opened(address);
     let (mut ctx, key) = filed(ctx, sftp);
 
-    on(&mut ctx, key, |t, ctx| t.make_directory(ctx, "in/deep", MEMBER)).expect("mkdir -p");
-    on(&mut ctx, key, |t, ctx| t.make_directory(ctx, "in/deep", MEMBER)).expect("it exists");
-    let written = send(&mut ctx, key, "in/deep/a.txt", bytes(b"hello"), WriteMode::Replace, true, WRITE)
-        .expect("an atomic write");
+    on(&mut ctx, key, |t, ctx| {
+        t.make_directory(ctx, "in/deep", MEMBER)
+    })
+    .expect("mkdir -p");
+    on(&mut ctx, key, |t, ctx| {
+        t.make_directory(ctx, "in/deep", MEMBER)
+    })
+    .expect("it exists");
+    let written = send(
+        &mut ctx,
+        key,
+        "in/deep/a.txt",
+        bytes(b"hello"),
+        WriteMode::Replace,
+        true,
+        WRITE,
+    )
+    .expect("an atomic write");
     assert_eq!(written, 5);
     assert_eq!(std::fs::read(root.join("in/deep/a.txt")).unwrap(), b"hello");
     assert_eq!(read(&mut ctx, key, "in/deep/a.txt", 0).unwrap(), b"hello");
     assert_eq!(read(&mut ctx, key, "in/deep/a.txt", 3).unwrap(), b"lo");
 
-    send(&mut ctx, key, "in/deep/a.txt", bytes(b", world"), WriteMode::Append, false, WRITE)
-        .expect("an append");
-    assert_eq!(read(&mut ctx, key, "in/deep/a.txt", 0).unwrap(), b"hello, world");
+    send(
+        &mut ctx,
+        key,
+        "in/deep/a.txt",
+        bytes(b", world"),
+        WriteMode::Append,
+        false,
+        WRITE,
+    )
+    .expect("an append");
+    assert_eq!(
+        read(&mut ctx, key, "in/deep/a.txt", 0).unwrap(),
+        b"hello, world"
+    );
 
     let listed = on(&mut ctx, key, |t, ctx| t.list(ctx, "in/deep", MEMBER)).unwrap();
     let names: Vec<&str> = listed.iter().map(|item| item.name.as_str()).collect();
@@ -200,28 +225,58 @@ fn every_member_works_over_sftp() {
         .unwrap()
         .expect("it exists");
     assert_eq!((item.name.as_str(), item.size), ("a.txt", Some(12)));
-    assert!(on(&mut ctx, key, |t, ctx| t.stat(ctx, "in/none", MEMBER)).unwrap().is_none());
+    assert!(
+        on(&mut ctx, key, |t, ctx| t.stat(ctx, "in/none", MEMBER))
+            .unwrap()
+            .is_none()
+    );
     let missing = read(&mut ctx, key, "in/none", 0).unwrap_err();
     assert!(said(&missing).contains("nothing exists"), "{missing:?}");
 
     let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-    on(&mut ctx, key, |t, ctx| t.set_modified(ctx, "in/deep/a.txt", at, MEMBER)).unwrap();
-    on(&mut ctx, key, |t, ctx| t.set_permissions(ctx, "in/deep/a.txt", 0o600, MEMBER)).unwrap();
+    on(&mut ctx, key, |t, ctx| {
+        t.set_modified(ctx, "in/deep/a.txt", at, MEMBER)
+    })
+    .unwrap();
+    on(&mut ctx, key, |t, ctx| {
+        t.set_permissions(ctx, "in/deep/a.txt", 0o600, MEMBER)
+    })
+    .unwrap();
     let item = on(&mut ctx, key, |t, ctx| t.stat(ctx, "in/deep/a.txt", MEMBER))
         .unwrap()
         .expect("it exists");
     assert_eq!(item.modified, Some(at));
     #[cfg(unix)]
     assert_eq!(item.permissions, Some(0o600));
-    on(&mut ctx, key, |t, ctx| t.set_permissions(ctx, "in/deep/a.txt", 0o644, MEMBER)).unwrap();
+    on(&mut ctx, key, |t, ctx| {
+        t.set_permissions(ctx, "in/deep/a.txt", 0o644, MEMBER)
+    })
+    .unwrap();
 
-    send(&mut ctx, key, "in/b.txt", bytes(b"old"), WriteMode::Replace, false, WRITE).unwrap();
-    on(&mut ctx, key, |t, ctx| t.rename(ctx, "in/deep/a.txt", "in/b.txt", MEMBER))
-        .expect("a move over a file");
+    send(
+        &mut ctx,
+        key,
+        "in/b.txt",
+        bytes(b"old"),
+        WriteMode::Replace,
+        false,
+        WRITE,
+    )
+    .unwrap();
+    on(&mut ctx, key, |t, ctx| {
+        t.rename(ctx, "in/deep/a.txt", "in/b.txt", MEMBER)
+    })
+    .expect("a move over a file");
     assert_eq!(read(&mut ctx, key, "in/b.txt", 0).unwrap(), b"hello, world");
     on(&mut ctx, key, |t, ctx| t.remove(ctx, "in/b.txt", MEMBER)).unwrap();
-    on(&mut ctx, key, |t, ctx| t.remove_directory(ctx, "in/deep", MEMBER)).unwrap();
-    on(&mut ctx, key, |t, ctx| t.remove_directory(ctx, "in", MEMBER)).unwrap();
+    on(&mut ctx, key, |t, ctx| {
+        t.remove_directory(ctx, "in/deep", MEMBER)
+    })
+    .unwrap();
+    on(&mut ctx, key, |t, ctx| {
+        t.remove_directory(ctx, "in", MEMBER)
+    })
+    .unwrap();
     assert!(!root.join("in").exists());
     drop(ctx);
     let served = thread.join().expect("the server").expect("one connection");
@@ -239,8 +294,10 @@ fn a_move_without_posix_rename_replaces_the_target() {
     std::fs::write(root.join("to.txt"), b"old").unwrap();
     let (address, thread) = serve(&root, false, 1);
     let (mut ctx, mut sftp) = opened(address);
-    sftp.rename(&mut ctx, "from.txt", "to.txt", MEMBER).expect("the move");
-    sftp.rename(&mut ctx, "to.txt", "fresh.txt", MEMBER).expect("a move to a new name");
+    sftp.rename(&mut ctx, "from.txt", "to.txt", MEMBER)
+        .expect("the move");
+    sftp.rename(&mut ctx, "to.txt", "fresh.txt", MEMBER)
+        .expect("a move to a new name");
     drop(sftp);
     drop(ctx);
     let served = thread.join().expect("the server").expect("one connection");
@@ -279,15 +336,23 @@ fn a_16_mib_read_and_write_wait_for_the_counted_round_trips() {
     assert_eq!(std::fs::read(root.join("big.bin")).unwrap(), content);
 
     let before = sftp.waits();
-    let download = sftp.read_from(&mut ctx, "big.bin", 0, MEMBER).expect("a download");
+    let download = sftp
+        .read_from(&mut ctx, "big.bin", 0, MEMBER)
+        .expect("a download");
     let back = drained(&mut ctx, download).expect("every chunk");
     let read_waits = sftp.waits() - before;
     assert!(back == content, "the download is the upload");
     drop(sftp);
     drop(ctx);
     let served = thread.join().expect("the server").expect("one connection");
-    assert!(write_waits <= bound, "the upload waited {write_waits} times, the bound is {bound}");
-    assert!(read_waits <= bound, "the download waited {read_waits} times, the bound is {bound}");
+    assert!(
+        write_waits <= bound,
+        "the upload waited {write_waits} times, the bound is {bound}"
+    );
+    assert!(
+        read_waits <= bound,
+        "the download waited {read_waits} times, the bound is {bound}"
+    );
     let pieces = SIZE / READ_LENGTH as usize;
     assert_eq!(served.requests(FXP_WRITE), pieces);
     let reads = served.requests(FXP_READ);
@@ -310,7 +375,10 @@ fn a_host_key_that_is_not_pinned_is_refused() {
     let ctx = Ctx::new(OutputSink::Sink);
     let refused = Sftp::over(&ctx, block, MEMBER).unwrap_err();
     assert!(said(&refused).contains("host key"), "{refused:?}");
-    assert!(said(&refused).contains("host_key"), "the message names the key: {refused:?}");
+    assert!(
+        said(&refused).contains("host_key"),
+        "the message names the key: {refused:?}"
+    );
     drop(thread.join());
 }
 
@@ -329,7 +397,10 @@ fn a_download_dropped_before_its_end_closes_its_handle() {
     drop(download);
     // The next call sends the close, reads past the replies the dropped reads still get, and
     // works.
-    let item = sftp.stat(&mut ctx, "a.bin", MEMBER).unwrap().expect("it exists");
+    let item = sftp
+        .stat(&mut ctx, "a.bin", MEMBER)
+        .unwrap()
+        .expect("it exists");
     assert_eq!(item.size, Some(1 << 20));
     drop(sftp);
     drop(ctx);
@@ -360,10 +431,15 @@ fn the_memory_of_a_connection_and_a_transfer_is_bounded() {
     let before = nvs_runtime::budget::thread_live_bytes();
     let mut sftp = Sftp::over(&ctx, server(address), MEMBER).expect("the connection opens");
     let connection = nvs_runtime::budget::thread_live_bytes() - before;
-    let mut download = sftp.read_from(&mut ctx, "big.bin", 0, MEMBER).expect("a download");
+    let mut download = sftp
+        .read_from(&mut ctx, "big.bin", 0, MEMBER)
+        .expect("a download");
     let mut transfer = 0;
     for _ in 0..16 {
-        let chunk = download.next(&mut ctx, MEMBER).expect("a chunk").expect("bytes");
+        let chunk = download
+            .next(&mut ctx, MEMBER)
+            .expect("a chunk")
+            .expect("bytes");
         transfer = transfer.max(nvs_runtime::budget::thread_live_bytes() - before - connection);
         drop(chunk);
     }
@@ -374,6 +450,12 @@ fn the_memory_of_a_connection_and_a_transfer_is_bounded() {
     // The figures in `rule:core-classes/file-transfer` § *What it spends*: 36 KiB and 196 KiB
     // measured on loopback. A transfer's bound is its whole pipeline, which a slower network
     // fills.
-    assert!(connection < 64 << 10, "one SFTP connection holds {connection} bytes");
-    assert!(transfer < (2 << 20) + (512 << 10), "one SFTP transfer holds {transfer} bytes");
+    assert!(
+        connection < 64 << 10,
+        "one SFTP connection holds {connection} bytes"
+    );
+    assert!(
+        transfer < (2 << 20) + (512 << 10),
+        "one SFTP transfer holds {transfer} bytes"
+    );
 }

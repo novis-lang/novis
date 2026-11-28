@@ -121,9 +121,13 @@ impl Transport for Directory {
             let path = at.join(&entry.name);
             // A name removed since the listing was read is left out, as a server's listing
             // would not have it.
-            if let Some(metadata) = nvs_runtime::capability::metadata_if_present(ctx, &path, member)?
+            if let Some(metadata) =
+                nvs_runtime::capability::metadata_if_present(ctx, &path, member)?
             {
-                items.push(item_of(entry.name.to_string_lossy().into_owned(), &metadata));
+                items.push(item_of(
+                    entry.name.to_string_lossy().into_owned(),
+                    &metadata,
+                ));
             }
         }
         Ok(items)
@@ -131,8 +135,10 @@ impl Transport for Directory {
 
     fn stat(&mut self, ctx: &mut Ctx, path: &str, member: &str) -> Result<Option<Item>, Fault> {
         let at = self.at(path, member)?;
-        Ok(nvs_runtime::capability::metadata_if_present(ctx, &at, member)?
-            .map(|metadata| item_of(name_of(&at), &metadata)))
+        Ok(
+            nvs_runtime::capability::metadata_if_present(ctx, &at, member)?
+                .map(|metadata| item_of(name_of(&at), &metadata)),
+        )
     }
 
     fn read_from(
@@ -230,7 +236,9 @@ impl Download for FileDownload {
                 Ok(read) => filled += read,
                 Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(err) => {
-                    return Err(nvs_runtime::capability::io_failure(member, &self.path, &err));
+                    return Err(nvs_runtime::capability::io_failure(
+                        member, &self.path, &err,
+                    ));
                 }
             }
         }

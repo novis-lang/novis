@@ -706,7 +706,10 @@ mod tests {
         let mut session = ready();
         let (id, _) = session.request(&Request::Stat(b"a"));
         session.feed(&ok.encode(id)).unwrap();
-        assert!(session.feed(&ok.encode(id)).is_err(), "a second reply to one request");
+        assert!(
+            session.feed(&ok.encode(id)).is_err(),
+            "a second reply to one request"
+        );
     }
 
     #[test]
@@ -726,7 +729,10 @@ mod tests {
             attrs: Attrs::default(),
         }
         .encode(9);
-        assert_eq!(&open[..4], &u32::try_from(open.len() - 4).unwrap().to_be_bytes());
+        assert_eq!(
+            &open[..4],
+            &u32::try_from(open.len() - 4).unwrap().to_be_bytes()
+        );
         assert_eq!(open[4], super::FXP_OPEN);
         assert_eq!(&open[5..9], &9_u32.to_be_bytes());
     }

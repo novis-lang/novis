@@ -273,8 +273,7 @@ impl SftpServer {
             FXP_EXTENDED => {
                 let name = r.string()?;
                 if name == POSIX_RENAME.as_bytes() && self.posix_rename {
-                    let (Some(from), Some(to)) =
-                        (self.local(r.string()?), self.local(r.string()?))
+                    let (Some(from), Some(to)) = (self.local(r.string()?), self.local(r.string()?))
                     else {
                         return Ok(denied());
                     };
@@ -386,7 +385,9 @@ fn attrs_of(meta: &std::fs::Metadata) -> Attrs {
     let seconds = |at: std::io::Result<SystemTime>| {
         at.ok()
             .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .map_or(0, |since| u32::try_from(since.as_secs()).unwrap_or(u32::MAX))
+            .map_or(0, |since| {
+                u32::try_from(since.as_secs()).unwrap_or(u32::MAX)
+            })
     };
     Attrs {
         size: Some(meta.len()),
@@ -440,7 +441,11 @@ fn names_in(path: &Path) -> std::io::Result<Vec<Name>> {
     for entry in std::fs::read_dir(path)? {
         let entry = entry?;
         let meta = std::fs::symlink_metadata(entry.path())?;
-        let filename = entry.file_name().to_string_lossy().into_owned().into_bytes();
+        let filename = entry
+            .file_name()
+            .to_string_lossy()
+            .into_owned()
+            .into_bytes();
         names.push(Name {
             longname: filename.clone(),
             filename,

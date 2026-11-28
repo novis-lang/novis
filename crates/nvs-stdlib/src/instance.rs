@@ -226,9 +226,18 @@ const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] = &[
     (&crate::markdown::LIVE, crate::markdown::free_live),
     (&crate::io::WALK, crate::io::free_walk),
     (&crate::io::LINES, crate::io::free_lines),
-    (&crate::file_transfer::LISTING, crate::file_transfer::free_state),
-    (&crate::file_transfer::WALK_CLASS, crate::file_transfer::free_state),
-    (&crate::file_transfer::CHUNKS, crate::file_transfer::free_state),
+    (
+        &crate::file_transfer::LISTING,
+        crate::file_transfer::free_state,
+    ),
+    (
+        &crate::file_transfer::WALK_CLASS,
+        crate::file_transfer::free_state,
+    ),
+    (
+        &crate::file_transfer::CHUNKS,
+        crate::file_transfer::free_state,
+    ),
 ];
 
 /// What one [`SLOT_TYPES`] row says about a `Core` class's slots.
@@ -327,9 +336,18 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
     (&crate::io::LINES, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::STDIN_STREAM, Slots::NotReadBack(RUNNING_STATE)),
     (&crate::io::WALK, Slots::NotReadBack(RUNNING_STATE)),
-    (&crate::file_transfer::LISTING, Slots::NotReadBack(RUNNING_STATE)),
-    (&crate::file_transfer::WALK_CLASS, Slots::NotReadBack(RUNNING_STATE)),
-    (&crate::file_transfer::CHUNKS, Slots::NotReadBack(RUNNING_STATE)),
+    (
+        &crate::file_transfer::LISTING,
+        Slots::NotReadBack(RUNNING_STATE),
+    ),
+    (
+        &crate::file_transfer::WALK_CLASS,
+        Slots::NotReadBack(RUNNING_STATE),
+    ),
+    (
+        &crate::file_transfer::CHUNKS,
+        Slots::NotReadBack(RUNNING_STATE),
+    ),
     // A remote entry's path, relative path and kind, then its size, its
     // modified time in nanoseconds and its permission bits, each `null` when
     // the server did not send it.
@@ -1050,9 +1068,18 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
     (
         crate::file_transfer::LISTING_NAME,
         &[
-            (sequence::ITERATE, crate::file_transfer::LISTING_ITERATE_SYMBOL),
-            (sequence::ADVANCE, crate::file_transfer::LISTING_ADVANCE_SYMBOL),
-            (sequence::CURRENT, crate::file_transfer::LISTING_CURRENT_SYMBOL),
+            (
+                sequence::ITERATE,
+                crate::file_transfer::LISTING_ITERATE_SYMBOL,
+            ),
+            (
+                sequence::ADVANCE,
+                crate::file_transfer::LISTING_ADVANCE_SYMBOL,
+            ),
+            (
+                sequence::CURRENT,
+                crate::file_transfer::LISTING_CURRENT_SYMBOL,
+            ),
         ],
     ),
     (
@@ -1066,9 +1093,18 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
     (
         crate::file_transfer::CHUNKS_NAME,
         &[
-            (sequence::ITERATE, crate::file_transfer::CHUNKS_ITERATE_SYMBOL),
-            (sequence::ADVANCE, crate::file_transfer::CHUNKS_ADVANCE_SYMBOL),
-            (sequence::CURRENT, crate::file_transfer::CHUNKS_CURRENT_SYMBOL),
+            (
+                sequence::ITERATE,
+                crate::file_transfer::CHUNKS_ITERATE_SYMBOL,
+            ),
+            (
+                sequence::ADVANCE,
+                crate::file_transfer::CHUNKS_ADVANCE_SYMBOL,
+            ),
+            (
+                sequence::CURRENT,
+                crate::file_transfer::CHUNKS_CURRENT_SYMBOL,
+            ),
         ],
     ),
     // And `Core\Csv`'s walk over a CSV file's records, which makes the same
