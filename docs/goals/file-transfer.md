@@ -749,19 +749,19 @@ over every new `.nvs` once they all end.
 Every stage is done, and the goal is closed for its `DONE`. *Standing decisions* records each
 stage's choices.
 
-- The cut-off session 1667's WIP (33b1b863d7) was eight about pages written more plainly. It is
-  kept: three more findings were fixed, the eight are reviewed and stamped, and their guide and
-  help are stamped (27499073aa). `site --check stale`, `review`, `prose` and `changes` are green.
-- `target/release/nvs.exe` is relinked, and all 25 features' perf figures are recorded after the
-  last card changed (76262098d2). `bun nv proofs --gate --goal file-transfer` owes nothing.
-- The build and clippy are green. The tests the last handoff named as at risk ran by name:
-  `key::tests`, `registry::`, `instance::`, `beneath`, `file_transfer` (unit) and
-  `tier_boundary`. One was red, `every_core_class_with_instances_says_what_its_slots_hold`: the
-  three walk classes, and file-scan's `Core\IO\Lines` and `Walk`, had both a host-handle entry and a
-  slot row. The rows are gone (52c8ae5451), and `beneath.rs` is rustfmt-clean.
-- The sweep's five nightly failures (run 45992349212) were all fixed on `main` after that run:
-  215257ff46 (Miri), 544711a8fb (`serve` stack bound), 606701259f (the Runs shot) and 79322f0a10
-  (the Windows `reload_outcomes` hang).
+- The cut-off session 1669's WIP (f334a31714) is kept: the `nvs-ssh` layout row, the guide's
+  `key_file` stub in `site --check code`, the restamped questions and the `tls-failure-messages`
+  roadmap theme. Its uncommitted rest is 27f27f9da0: both rules are `shipped` with their guards,
+  and the rulebook is rendered. `bun nv close --goal file-transfer` is green (68 s).
+- The sweep's `directory-round-trip` and `root` were red only because `nv suite` could not replace
+  `target/covws/.../nvs.exe`, which a running process held. Each passes when run alone.
+- The nightly run 46138941811: the `code_move_*`, Windows `serve.rs:80` and browser failures are
+  the Backlog's other goals'. Its Windows hostile failure was
+  `Imap-Folder/search/01-…limits.nvs` past 10 s in step 5. A directory search now stats each
+  message once, not twice (528473d69e). If it is still slow there, step 5's 3000 searches are the
+  next suspect. Miri was `cancelled`, not failed.
+- `bun nv proofs --gate --goal file-transfer` owes nothing, and the perf figures are recorded
+  after the last card changed (76262098d2).
 
 **May go red at the next full gate**, none run here: the `permissions/01` example's `.out`, written
 by hand for Unix and first run by Linux CI, and the fuzz workspace (`fuzz/`), not built here.
