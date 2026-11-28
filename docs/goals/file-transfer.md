@@ -749,10 +749,7 @@ over every new `.nvs` once they all end.
 Every stage is done, and the goal is closed for its `DONE`. *Standing decisions* records each
 stage's choices.
 
-- The cut-off session 1669's WIP (f334a31714) is kept: the `nvs-ssh` layout row, the guide's
-  `key_file` stub in `site --check code`, the restamped questions and the `tls-failure-messages`
-  roadmap theme. Its uncommitted rest is 27f27f9da0: both rules are `shipped` with their guards,
-  and the rulebook is rendered.
+- Session 1669's WIP is kept (f334a31714, 27f27f9da0): both rules are `shipped`.
 - The refused `DONE`'s `close` was red only at its `cargo build`, which could not replace
   `target/debug/nvs.exe`. A `bun nv viewer --demo` started from a terminal was serving that file.
   `--demo` now runs copies from `.cache/nv-demo/bin/` (22108970a2). The running demo's file was
