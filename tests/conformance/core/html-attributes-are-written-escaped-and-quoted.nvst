@@ -1,0 +1,56 @@
+--TEST--
+`Core\Html::attributes` escapes and double-quotes every value, writes `true` as the bare name, leaves `false`, `null` and an unsafe URL out, joins `class` and `style` lists, and writes any URL under `allowAnyUrl: true` -- `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+// Each value kind once. `false` and `null` leave their attribute out.
+echo "<input", Core\Html::attributes([
+    "type" => "text",
+    "value" => "Tom & \"Jerry\" <3",
+    "maxlength" => 40,
+    "data-ratio" => 1.5,
+    "required" => true,
+    "disabled" => false,
+    "placeholder" => null,
+]), ">\n";
+
+// An `aria-*` attribute takes the words `true` and `false`.
+echo "<div", Core\Html::attributes(["aria-hidden" => false, "draggable" => true]), "></div>\n";
+
+// A list is joined with spaces. A `null` entry and a repeated entry are left out.
+bool $active = false;
+echo "<a", Core\Html::attributes([
+    "class" => ["link", $active ? "on" : null, "md:flex", "link"],
+    "rel" => ["noopener", "noreferrer"],
+    "style" => ["color: red;", "--gap: 4px"],
+    "href" => "/docs?a=1&b=2",
+]), ">docs</a>\n";
+
+// A visitor's URL is checked. An unsafe scheme leaves the attribute out.
+tainted string $visitor = "JaVa\tScRiPt:alert(1)";
+echo "<a", Core\Html::attributes(["href" => $visitor, "title" => $visitor]), ">x</a>\n";
+echo "<img", Core\Html::attributes(["src" => "data:image/png;base64,AA==", "alt" => ""]), ">\n";
+echo "<img", Core\Html::attributes(["srcset" => "a.png 1x, javascript:x 2x"]), ">\n";
+echo "<a", Core\Html::attributes(["href" => "tel:+15550100"]), ">call</a>\n";
+echo "<a", Core\Html::attributes(["href" => "//cdn.example.com/a.js"]), ">cdn</a>\n";
+
+// `allowAnyUrl: true` writes the URL as given. It is still escaped.
+echo "<a", Core\Html::attributes(["href" => "javascript:go(\"x\")"], {allowAnyUrl: true}), ">go</a>\n";
+
+// The result is `Core\Html\Markup`, so an html template writes it as it is.
+var $attrs = Core\Html::attributes(["name" => "q", "autofocus" => true]);
+echo html`<input{$attrs}>`, "\n";
+
+// An empty map gives empty markup.
+echo "[", Core\Html::attributes([]), "]\n";
+--EXPECT--
+<input type="text" value="Tom &amp; &quot;Jerry&quot; &lt;3" maxlength="40" data-ratio="1.5" required>
+<div aria-hidden="false" draggable="true"></div>
+<a class="link md:flex" rel="noopener noreferrer" style="color: red; --gap: 4px" href="/docs?a=1&amp;b=2">docs</a>
+<a title="JaVa	ScRiPt:alert(1)">x</a>
+<img alt="">
+<img>
+<a href="tel:+15550100">call</a>
+<a href="//cdn.example.com/a.js">cdn</a>
+<a href="javascript:go(&quot;x&quot;)">go</a>
+<input name="q" autofocus>
+[]

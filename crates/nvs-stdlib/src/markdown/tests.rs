@@ -535,6 +535,16 @@ fn rendered_by(markdown: &str, hooks: &mut Hooks) -> String {
     rendered_with(markdown, "a test", hooks).expect("no limit in a test")
 }
 
+/// `tel:` is on the one scheme list `Core\Html::sanitize` reads too, so a link
+/// to a phone number is written.
+#[test]
+fn a_tel_link_is_written() {
+    assert_eq!(
+        rendered("[call](tel:+15550100)\n", "a test").expect("no limit in a test"),
+        "<p><a href=\"tel:+15550100\">call</a></p>\n"
+    );
+}
+
 #[test]
 fn a_link_callback_cannot_produce_a_javascript_url() {
     let markdown = "[a](https://example.com/a) and www.example.com and <https://example.com/b>\n";

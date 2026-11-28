@@ -176,6 +176,8 @@ use crate::registry::{
 };
 use crate::xml::{DEPTH_CEILING, Kind, Parsed};
 
+mod attributes;
+
 /// `Core\Html`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
     short: "Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, and \
@@ -210,6 +212,19 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_html_escape",
             doc: Some(&ESCAPE_DOC),
+        },
+        CoreMethod {
+            name: "attributes",
+            names: &["attributes"],
+            params: &[
+                CoreTy::Array(&attributes::VALUE),
+                CoreTy::Options(ATTRIBUTES_OPTIONS),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Instance(MARKUP_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_html_attributes",
+            doc: Some(&ATTRIBUTES_DOC),
         },
         CoreMethod {
             name: "join",
@@ -407,6 +422,50 @@ const ESCAPE_DOC: MethodDoc = MethodDoc {
     errors: &[],
 };
 
+/// `Core\Html::attributes`'s options, in the order the ABI passes them.
+const ATTRIBUTES_OPTIONS: &[CoreOption] = &[CoreOption {
+    name: "allowAnyUrl",
+    ty: CoreTy::Bool,
+    default: Const::Bool(false),
+}];
+
+/// `Core\Html::attributes`'s reference card — `rule:core-api/reference-card`.
+const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
+    short: "Writes a map of HTML attributes as `Core\\Html\\Markup`. Each attribute is written as \
+            ` name=\"value\"`, with one space in front. Every value is escaped and written in \
+            double quotes.",
+    params: &[
+        ParamDoc {
+            name: "attributes",
+            desc: "The attributes, from name to value, in the order to write them. `true` writes \
+                   the name alone. `false` and `null` leave the attribute out. A list is joined \
+                   with spaces, and a `style` list is joined with `; `.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "allowAnyUrl",
+            desc: "With `true`, a URL attribute such as `href` is written with any scheme, \
+                   including `javascript:`. The default is `false`. Then a URL whose scheme is \
+                   not `http`, `https`, `mailto` or `tel` leaves its attribute out.",
+            shape: &[],
+        },
+    ],
+    ret: "A `Core\\Html\\Markup` to write right after a tag name, as in \
+          ``html`<input{$attrs}>` ``. An empty map gives empty markup.",
+    errors: &[
+        ErrorDoc {
+            error: "LogicError",
+            desc: "When a name is empty, has a space, a control character or one of \
+                   `\" ' < > / = `` ` ``, or starts with `on`, or is `srcdoc`.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "When a `class` or `id` value has a space or a control character in the wrong \
+                   place, or a `style` value is not a list of CSS declarations.",
+        },
+    ],
+};
+
 /// `Core\Html::join`'s reference card — `rule:core-api/reference-card`.
 const JOIN_DOC: MethodDoc = MethodDoc {
     short: "Joins a list of `Core\\Html\\Markup` fragments in order, with `$separator` between \
@@ -563,6 +622,7 @@ const SANITIZE_DOC: MethodDoc = MethodDoc {
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_html_escape" => (nvs_core_html_escape as *const ()).cast(),
+        "nvs_core_html_attributes" => (attributes::nvs_core_html_attributes as *const ()).cast(),
         "nvs_core_html_join" => (nvs_core_html_join as *const ()).cast(),
         "nvs_core_html_later" => (nvs_core_html_later as *const ()).cast(),
         "nvs_core_html_parse" => (nvs_core_html_parse as *const ()).cast(),
@@ -2182,13 +2242,16 @@ fn inert_checkbox(node: &Parsed) -> bool {
 /// has an opinion about.
 const URL: &[&str] = &["cite", "href", "src"];
 
-/// The schemes a URL attribute may name.
+/// The schemes a URL attribute may name: the one list `sanitize`,
+/// `Core\Markdown` and `Core\Html::attributes` read
+/// (`rule:core-classes/html-sanitize`).
 ///
-/// The two that fetch and the one that composes a message. `javascript:` and
-/// `data:` are the two that *run*, and there is no version of this list that
-/// admits either — which is why the test is a list of what may run rather than
-/// a list of what may not, the same shape as the element list one level up.
-const SCHEMES: &[&str] = &["http", "https", "mailto"];
+/// The two that fetch, the one that composes a message and the one that opens
+/// a phone's dialer. `javascript:` and `data:` are the two that *run*, and
+/// there is no version of this list that admits either — which is why the test
+/// is a list of what may run rather than a list of what may not, the same
+/// shape as the element list one level up.
+pub(crate) const SCHEMES: &[&str] = &["http", "https", "mailto", "tel"];
 
 /// The attributes `name` may carry, or `None` for an element the allowlist
 /// does not hold.
@@ -2211,22 +2274,38 @@ fn allowed(name: &str) -> Option<&'static [&'static str]> {
 /// scheme-relative and names whatever host follows, and a browser reads a
 /// backslash there as a slash. `/path`, `?q` and `#frag` stay.
 ///
-/// Tab, line feed and carriage return come out before either is read, because
-/// every browser removes them from a URL and `java&#9;script:` is the oldest
-/// bypass there is. A colon that arrives after a `/`, `?` or `#` is
-/// punctuation inside a path rather than a scheme's own, which is how a URL
-/// parser reads it too.
+/// The scheme half is [`scheme_allowed`], which `Core\Html::attributes` reads
+/// alone, and the host half is this function's.
 pub(crate) fn addressable(value: &str) -> bool {
-    let value: String = value
+    let value = url_read(value);
+    let slash = |ch: Option<char>| matches!(ch, Some('/' | '\\'));
+    let mut first = value.chars();
+    !(slash(first.next()) && slash(first.next())) && scheme_allowed(&value)
+}
+
+/// `value` as a browser reads a URL attribute's text: tab, line feed and
+/// carriage return removed, because every browser removes them from a URL and
+/// `java&#9;script:` is the oldest bypass there is, and the leading spaces and
+/// control characters trimmed.
+fn url_read(value: &str) -> Cow<'_, str> {
+    let value = value.trim_start_matches(|ch: char| ch <= ' ');
+    if !value.contains(['\t', '\n', '\r']) {
+        return Cow::Borrowed(value);
+    }
+    let kept: String = value
         .chars()
         .filter(|ch| !matches!(ch, '\t' | '\n' | '\r'))
         .collect();
-    let value = value.trim_start_matches(|ch: char| ch <= ' ');
-    let slash = |ch: Option<char>| matches!(ch, Some('/' | '\\'));
-    let mut first = value.chars();
-    if slash(first.next()) && slash(first.next()) {
-        return false;
-    }
+    Cow::Owned(kept.trim_start_matches(|ch: char| ch <= ' ').to_owned())
+}
+
+/// Whether `value` names no scheme, or one on [`SCHEMES`].
+///
+/// It reads the URL as [`url_read`] says. A colon that arrives after a `/`,
+/// `?` or `#` is punctuation inside a path rather than a scheme's own, which is
+/// how a URL parser reads it too, so `/a:b` names no scheme.
+pub(crate) fn scheme_allowed(value: &str) -> bool {
+    let value = url_read(value);
     let Some(colon) = value.find(':') else {
         return true;
     };
@@ -3948,6 +4027,23 @@ mod tests {
             "an element with no place in the grammar leaves no tag, escaped or \
              otherwise: {escaped:?}"
         );
+    }
+
+    /// `tel:` is on [`SCHEMES`]: it opens a phone's dialer and runs nothing, so
+    /// a link to a phone number is kept, as a `mailto:` one is.
+    #[test]
+    fn a_tel_link_is_kept_beside_a_mailto_one() {
+        for document in [
+            "<a href=\"tel:+15550100\">call</a>",
+            "<a href=\"TEL:+15550100\">call</a>",
+            "<a href=\"mailto:a@example.com\">mail</a>",
+        ] {
+            assert_eq!(
+                source(&rebuilt(&parse_in_page(document))),
+                document,
+                "sanitizing {document:?}"
+            );
+        }
     }
 
     /// HTML-2: a reference that starts with two slashes names a host, and a

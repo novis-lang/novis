@@ -1201,7 +1201,7 @@ attribute whose name or value comes from data, the position a template hole does
 ([`core-classes/html-template`](core-classes.md#core-classes-html-template)).
 
 ```nvs
-Core\Html::attributes(array<string, string|int|uint|float|bool|null|array<?string>> $attributes, allowAnyUrl: bool = false): Core\Html\Markup
+Core\Html::attributes(array<string, string|int|uint|float|bool|null|array<?string>> $attributes, { allowAnyUrl?: bool }): Core\Html\Markup
 Core\Html::mergeAttributes(array<string, string|int|uint|float|bool|null|array<?string>> ...$sets): array<string, string|int|uint|float|bool|null|array<?string>>
 ```
 

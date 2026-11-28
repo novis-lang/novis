@@ -1,0 +1,56 @@
+--TEST--
+`Core\Html::attributes` throws `LogicError` for an invalid name and for an `on*` or `srcdoc` name, and `RuntimeError` for an invalid `class`, `id` or `style` value, with a message that names the attribute and the wrong character -- `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+// This function writes one attribute and prints the error it throws.
+// The name and the value come from variables, so the checker does not see them.
+class Page {
+    public static function attempt(string $name, tainted string $value, bool $asList): void {
+        try {
+            if ($asList) {
+                echo Core\Html::attributes([$name => [$value]]), "\n";
+            } else {
+                echo Core\Html::attributes([$name => $value]), "\n";
+            }
+        } catch (LogicError $logic) {
+            echo "LogicError: ", $logic->message, "\n";
+        } catch (RuntimeError $runtime) {
+            echo "RuntimeError: ", $runtime->message, "\n";
+        }
+    }
+}
+
+// A name is the program's own, so a bad one is a `LogicError`.
+Page::attempt("data x", "1", false);
+Page::attempt("a\"b", "1", false);
+Page::attempt("onclick", "go()", false);
+Page::attempt("OnLoad", "go()", false);
+Page::attempt("srcdoc", "<p>hi</p>", false);
+Page::attempt("", "1", false);
+
+// A framework's own attribute name is written like any other.
+Page::attempt("@click", "open = true", false);
+
+// A value can come from a visitor, so a bad one is a `RuntimeError`.
+Page::attempt("class", "a b", true);
+Page::attempt("id", "a b", false);
+Page::attempt("id", "", false);
+Page::attempt("style", "color: red} body {x: y", false);
+Page::attempt("style", "color red", true);
+
+// A class string is split on spaces, so it may have several classes.
+Page::attempt("class", "a b", false);
+--EXPECT--
+LogicError: Core\Html::attributes: an attribute name contains a space at character 5. A name cannot contain whitespace, a control character, or any of " ' < > / = `.
+LogicError: Core\Html::attributes: an attribute name contains `"` at character 2. A name cannot contain whitespace, a control character, or any of " ' < > / = `.
+LogicError: Core\Html::attributes: the attribute `onclick` is not allowed. Its value runs as JavaScript, and escaping does not make it safe.
+LogicError: Core\Html::attributes: the attribute `OnLoad` is not allowed. Its value runs as JavaScript, and escaping does not make it safe.
+LogicError: Core\Html::attributes: the attribute `srcdoc` is not allowed. Its value is a whole HTML document, and escaping does not make it safe.
+LogicError: Core\Html::attributes: an attribute name is empty.
+ @click="open = true"
+RuntimeError: Core\Html::attributes: a `class` entry contains a space at character 2. One entry is one class, and a class cannot contain whitespace or a control character.
+RuntimeError: Core\Html::attributes: the `id` value contains a space at character 2. An `id` cannot contain whitespace or a control character.
+RuntimeError: Core\Html::attributes: the `id` value is empty.
+RuntimeError: Core\Html::attributes: the `style` value contains `}` at character 11. A declaration cannot contain a brace outside quotes.
+RuntimeError: Core\Html::attributes: the declaration at character 1 of a `style` entry has no `:`. A declaration is written `property: value`.
+ class="a b"

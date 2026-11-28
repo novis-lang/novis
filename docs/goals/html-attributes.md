@@ -10,7 +10,7 @@ stages:
     context: [docs/agent/doc-style.md, docs/rules/core-classes/html-sanitize.md]
   - id: 2
     title: "Core\\Html::attributes writes a map of attributes, and sanitize shares its scheme list"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/markdown.rs]
   - id: 3
     title: "Core\\Html::mergeAttributes merges sets of attributes"
@@ -86,7 +86,7 @@ and `rule:core-classes/html-template` names it as the sink's blind spot that no 
 allow for `javascript:` URLs, `style` as a string or a list, and basic validity checks).**
 
 ```nvs
-Core\Html::attributes(array<string, Value> $attributes, allowAnyUrl: bool = false): Core\Html\Markup
+Core\Html::attributes(array<string, Value> $attributes, { allowAnyUrl?: bool }): Core\Html\Markup
 Core\Html::mergeAttributes(array<string, Value> ...$sets): array<string, Value>
 ```
 
@@ -211,22 +211,22 @@ sessions writes what holds it in the handoff, and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/html.rs:2188`: `tel` joins `SCHEMES`. `addressable` is split, so the
+- [x] `crates/nvs-stdlib/src/html.rs:2188`: `tel` joins `SCHEMES`. `addressable` is split, so the
   scheme check is a function of its own that `attributes` calls, and `addressable` calls it beside its
   host check.
-- [ ] `crates/nvs-stdlib/src/html.rs:197`: the `attributes` row after `escape`, its `allowAnyUrl`
+- [x] `crates/nvs-stdlib/src/html.rs:197`: the `attributes` row after `escape`, its `allowAnyUrl`
   option, its reference card (`rule:core-api/reference-card`) and the runtime function. If the writer
   and its checks pass about 400 lines, they go into `crates/nvs-stdlib/src/html/attributes.rs`.
-- [ ] Rust tests: each value kind, the `aria-*` words, list joining and repeats, `style` from a string
+- [x] Rust tests: each value kind, the `aria-*` words, list joining and repeats, `style` from a string
   and a list, each URL attribute with `javascript:`, `JaVaScRiPt:`, `java\tscript:`, `data:` and
   `//host`, `srcset` with one unsafe candidate, `allowAnyUrl`, and each check's error with its
   message. `tel:` and `mailto:` are written.
-- [ ] `crates/nvs-stdlib/src/html.rs`: a `sanitize` test that keeps a `tel:` link, and a
+- [x] `crates/nvs-stdlib/src/html.rs`: a `sanitize` test that keeps a `tel:` link, and a
   `markdown.rs` test that keeps one too.
-- [ ] `tests/conformance/core/html-attributes-are-written-escaped-and-quoted.nvst:1` and
+- [x] `tests/conformance/core/html-attributes-are-written-escaped-and-quoted.nvst:1` and
   `tests/conformance/core/html-attributes-an-invalid-name-or-value-throws.nvst:1`: the checks
   `attributes-written` and `attributes-checked` run them.
-- [ ] `bun nv names --check` is green for the new member.
+- [x] `bun nv names --check` is green for the new member.
 
 ### 3. Core\Html::mergeAttributes merges sets of attributes
 
@@ -302,28 +302,45 @@ member's signature and card from stages 2 and 3, § *Text an end user reads* in 
 
 ### State
 
-Stage 1 is done: `rule:core-classes/html-attributes` is written as a designed rule owned by this goal
-(`data/rules/core-classes/html-attributes.json`, listed after `html-sanitize`). `html-sanitize.md`
-names `SCHEMES` with `tel` on it, but `html.rs:2188` does not have `tel` yet, so stage 2 makes the rule
-true. The template rule points to the new rule, and `html.rs`'s module doc names `attributes`.
+Stages 1 and 2 are done. `Core\Html::attributes` is a registry row (`html.rs`, after `escape`) whose
+writer and checks are `crates/nvs-stdlib/src/html/attributes.rs`, with 12 Rust tests there. `tel` is on
+`SCHEMES`, and `addressable` calls the new `scheme_allowed` beside its host check; `sanitize` and
+`Core\Markdown` each have a `tel:` test. Both stage 2 conformance cases pass when run alone with
+`target/debug/nvs.exe test <case>`. `bun nv names --check` is green.
 
-The same session fixed four of the nightly's causes, each in its own commit: `nvs code move` into a new
-directory on Linux and macOS (`nvs-hir/src/requires.rs`, `through_planned`), the browser test that
-read "Loading.", and the Imap-Folder search attack's 10 s bound on Windows (`imap/directory.rs` looks up
-only the flags files its listing shows). The miri cancel was already fixed by 14 shards.
-One cause is open: `live_edit`'s `a_file_that_changes_during_a_compile_discards_that_compile` did not
-boot `nvs serve` within 60 s on Windows (tests 2/3), once, where it passes in 2.5 s locally. If a
-nightly shows it again, read the server's stderr in the report and look for what blocks boot.
+Three things stage 2 found, each built on:
+- **The option is written `{allowAnyUrl: true}`**, an options bag, not a named argument. The rule's
+  signature line and the standing decision now say `{ allowAnyUrl?: bool }`.
+- **A tainted value in an array literal argument was refused** at every `array<…>` parameter,
+  `Core\Str::join`'s too, because a literal takes the parameter's type and each element is checked
+  against it. `CoreTy::classification` now gives `Launder` for an array of laundered elements
+  (`registry.rs`), and `check_arg_admitting_quals` (`nvs-types/src/expr/args.rs`) checks a literal at
+  a `Launder` parameter against the tainted form of its type. `Core\Str::join`'s literal is unchanged,
+  because a contagious answer would read the literal's wider type.
+- **The literal's type is the parameter's**, so it never says whether an element is tainted. Stage
+  4's tainted-map check reads each element's own type from `env.argument_element_types`, which
+  `check_array_literal` (`nvs-types/src/expr/literals.rs`) fills at each keyed element's span inside
+  a call argument. A map held in a variable keeps its declared type, `array<tainted string>`.
+
+The nightly run the sweep named (`46138941811`, commit `289e54a`) is the one the last session fixed;
+its `live_edit` boot timeout on Windows is still open, seen once.
 
 ### Next
 
-Stage 2 from its first item: `tel` into `SCHEMES` (`html.rs:2188`), the scheme check split out of
-`addressable` (`html.rs:2216`), then the `attributes` row after `escape` (`html.rs:197`). The checks
-name cases and proofs that do not exist yet, and they fail until stages 2 to 5 write them. When the
-rule ships in stage 7, its record's status becomes `shipped` and its `guardedBy` gains the
-conformance cases.
+Stage 3: the `mergeAttributes` row after `attributes` in `html.rs`'s `CLASS`, with its `Variadic`
+parameter of `attributes::VALUE` maps. Its function goes into `html/attributes.rs` beside `written`,
+and `html.rs`'s `address` table gains its symbol (a missing entry panics every run, not only this
+member's). Expected red until stage 5: `bun nv proofs --owed` names every `Core\Html` member for
+`perf`, because `html.rs` changed, and `attributes` for every proof. The `attributes-merged`,
+`attributes-compile` and `proofs` checks fail until their stages write them. When the rule ships in
+stage 7, its record's status becomes `shipped` and its `guardedBy` gains the conformance cases.
 
 ### Backlog
 
 - A call to `attributes` whose arguments are all literals could be computed at compile time, as a
   template with no holes is. Taken once a bench shows `attributes` on a page's hot path.
+- `crates/nvs-stdlib/tests/launderer_matrix.rs`'s roster reads only a direct `string`, `bytes` or path
+  `Launder` parameter, so `attributes` is not on it. Stage 5 widens the roster to
+  `classification() == Some(Qual::Launder)` and gives `attributes` a row whose input is one value.
+- `Core\Str::join(["a", $tainted], ",")` does not compile, and `$parts` held in a variable does. A
+  contagious literal needs its type built from its elements, not from the parameter.
