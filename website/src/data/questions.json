@@ -5859,7 +5859,7 @@
   },
   "/reference/core/html/attributes/": {
     "feature": "Core\\Html::attributes",
-    "hash": "8b6370db64b1bc9b",
+    "hash": "70f9dfb53b74d9ef",
     "questions": [
       "Write HTML attributes from an array",
       "Add a CSS class to a tag only when a condition is true",

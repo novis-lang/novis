@@ -1125,7 +1125,7 @@
     "Core\\Heap::push": "73c4d8a438d6ec5d"
   },
   "docs/examples/core/Html/attributes/about.md": {
-    "Core\\Html::attributes": "68f6b50c45b89e06"
+    "Core\\Html::attributes": "72668e0c8f1d7dd3"
   },
   "docs/examples/core/Html/escape/about.md": {
     "Core\\Html::escape": "c30e96c471907626"
@@ -6425,7 +6425,7 @@
     "Core\\Heap::push": "846b32d5af081ece"
   },
   "help:Core\\Html::attributes": {
-    "Core\\Html::attributes": "4140d50d5be7b318"
+    "Core\\Html::attributes": "0263135115ab0e74"
   },
   "help:Core\\Html::escape": {
     "Core\\Html::escape": "8be53c39b36d5770"
