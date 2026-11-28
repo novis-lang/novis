@@ -6,7 +6,7 @@
       "features": [
         "tools:cli/the-debug-viewer"
       ],
-      "text": "The debug viewer has a Debug page. It lists every dump and profile from every request and run, newest first, and you can filter it by kind, line, route and words in a value. Its By site tab has one row for each line that called `Core\\Debug::dump`, with the number of dumps and the newest value. The Stream page shows the value of each dump."
+      "text": "The debug viewer has a Debug page that lists every `Core\\Debug::dump` value and every profile, newest first. You can filter the list, and its By site tab groups the dumps by the line that made them. The Stream page, which lists every record, also shows the value of each dump."
     },
     {
       "kind": "new",

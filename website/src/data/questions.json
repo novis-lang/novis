@@ -20902,12 +20902,12 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "8f291fc12ad5de5e",
+    "hash": "82750e64599aa575",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
       "See the emails my program sent during development without sending them",
-      "Preview the HTML of an email and find CSS rules that match nothing",
+      "Where do I see every value my code wrote with Core\\Debug::dump?",
       "Why did my scheduled job fail, and which of its records were deleted?",
       "Send a recorded request to my server again, or make a test from it"
     ]

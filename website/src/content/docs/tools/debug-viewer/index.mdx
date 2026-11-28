@@ -57,7 +57,7 @@ is the number of exceptions that were thrown after you opened the viewer. **Debu
 of dumps and profiles that were recorded after you opened the viewer. In a narrow window, the list
 shows only its icons.
 
-The **Stream** page lists every record, newest first. A dump's row shows its value on one line after
+The **Stream** page lists every record of every kind in one list, newest first. A dump's row shows its value on one line after
 the file and line of the dump. Click the row to see the whole value below the list.
 
 The bar at the top has the search box, the live state and the theme button. The live state shows
@@ -249,7 +249,7 @@ Here, three requests were for an invoice that does not exist. Each one threw the
 
 The **Debug** page lists what your code recorded with `Core\Debug`, from every request and every
 run. A dump is a value that `Core\Debug::dump` wrote. A profile is a file that
-`Core\Debug::startProfile` wrote.
+`Core\Debug::startProfile` wrote. It shows which calls took the most time.
 
 The **Newest** tab lists every dump and profile, newest first. New ones show at the top while the
 page is open. Each row shows the time, the file and line, the value on one line, and the request or
@@ -258,13 +258,13 @@ file in VS Code or download it.
 
 <Shot src="tools/debug-viewer/debug.shot" alt="The Debug page at its Newest tab with four dumps from public/index.nvs line 7. Each row shows the dumped path and price and its GET request. The newest dump's value is shown as a tree below the list." />
 
-You can filter the list by kind, by file and line, by route, and by words in the value. Write the
+You can filter the list by kind (dump or profile), by file and line, by route, and by words in the value. Write the
 file and line as `src/Shop.nvs:12`.
 
 The **By site** tab has one row for each line that called `Core\Debug::dump`. Each row shows how
 many dumps the viewer has from that line, the first and last time, and the newest value. Click a row
-to see its dumps in the **Newest** tab. A profile does not record its line yet, so profiles are only in
-the **Newest** tab.
+to see its dumps in the **Newest** tab. A profile has no line, so you find profiles in the **Newest**
+tab only.
 
 ## Compare two requests
 

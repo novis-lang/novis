@@ -140,6 +140,10 @@ keys true could not run `bun nv site --stamp` of them, so the user allowed it fo
 The next session ran it for `tools:cli/the-debug-viewer`'s page, `about.md` and help, and
 committed `website/site.lock.json`.
 
+**A loop session finishes the debug viewer's website checks (the user's call, d17).** After the
+stamp, `close` named four more reds from the same commits. The changes entry, the newcomer review
+of the page, its snippet and `changes.json`, and the page's questions are the loop's to do and stamp.
+
 **FTP and SFTP are in `Core`, Native (the user's call: reverse the decline).** The roster places
 `Core\FileTransfer` with `Core\Imap` and `Core\Mail`'s transport: Native by test 3, because it waits on
 the outside world, over the runtime's own reactor (`crates/nvs-host/src/net.rs:246`) and its one TLS
@@ -759,10 +763,8 @@ Every stage is done, and the goal is closed for its `DONE`. *Standing decisions*
 stage's choices.
 
 - Session 1669's WIP is kept (f334a31714, 27f27f9da0): both rules are `shipped`.
-- The refused `DONE`s came only from the debug-viewer work (d15). It is now committed
-  (3738c0b4ba, b038ed3dcd), and `debug_api.rs` passes rustfmt. `close` is still red on one thing:
-  `site --check stale` named `tools:cli/the-debug-viewer`'s page, `about.md` and help, unstamped.
-  They are stamped now (d16), and `website/site.lock.json` is committed.
+- The last reds in `close` came from the debug-viewer work. The stamp (d16), the roadmap theme for
+  `viewer-reaches-servers`, and the changes entry, newcomer review and questions (d17) are committed.
 - `.agent-tmp/nvs-held-by-demo.exe` can be deleted once the old demo stops.
 - The nightly run 46138941811: the `code_move_*`, Windows `serve.rs:80` and browser failures are
   the Backlog's other goals'. Its Windows hostile failure was
@@ -778,8 +780,9 @@ by hand for Unix and first run by Linux CI, and the fuzz workspace (`fuzz/`), no
 ### Next
 
 1. Claim `DONE`. If the sweep's `config` comes back void again, the viewer files another
-   session edits changed while it ran; rerun it alone with `looper check --name config`. The driver runs the acceptance checks for `DONE`. A red one comes back with its reasons, and its
-   retry reruns that check alone with `looper check --name <id>`.
+   session edits changed while it ran; rerun it alone with `looper check --name config`. A red
+   check comes back with its reasons. `looper check --name <id>` does not rewrite its log under
+   `.looper/loops/main/checks/`, so `bun nv close --goal file-transfer` prints `close`'s reasons.
 
 ### Backlog
 
