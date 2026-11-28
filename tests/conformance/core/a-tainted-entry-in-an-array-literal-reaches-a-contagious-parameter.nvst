@@ -1,0 +1,28 @@
+--TEST--
+An array literal with a tainted entry compiles at a contagious `Core` parameter, and the call's answer is tainted only when an entry is -- `rule:security/sink-predicate`
+--FILE--
+<?nvs
+tainted string $t = "b" as tainted string;
+
+// `Core\Str::join`'s list is contagious. A tainted entry makes the answer tainted.
+tainted string $joined = Core\Str::join(["a", $t], ",");
+echo $joined, "\n";
+
+// The same call with no tainted entry gives a plain `string`.
+string $plain = Core\Str::join(["a", "c"], ",");
+echo $plain, "\n";
+
+// `Core\Html::mergeAttributes` takes a set written in place. A tainted value
+// makes the merged map tainted. `Core\Html::attributes` still checks its URL.
+array<string|int|uint|float|bool|null|array<?string>> $defaults = ["class" => "btn"];
+var $merged = Core\Html::mergeAttributes($defaults, ["href" => $t, "title" => "x"]);
+echo Core\Html::attributes($merged), "\n";
+
+// A merged map with no tainted entry is plain, so `allowAnyUrl: true` takes it.
+var $own = Core\Html::mergeAttributes($defaults, ["href" => "javascript:go()"]);
+echo Core\Html::attributes($own, { allowAnyUrl: true }), "\n";
+--EXPECT--
+a,b
+a,c
+ class="btn" href="b" title="x"
+ class="btn" href="javascript:go()"

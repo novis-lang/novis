@@ -1383,7 +1383,7 @@ pub(crate) fn check_array_literal(
         let outer_widened = std::mem::replace(&mut env.widened_element, widened);
         let elem_ty = check_expr(&item.value, elem_expected, live, scope, ctx, env);
         env.widened_element = outer_widened;
-        if item.key.is_some() && outer_in_argument {
+        if outer_in_argument {
             env.argument_element_types.insert(item.value.span, elem_ty);
         }
         env.dispatched_literal = false;

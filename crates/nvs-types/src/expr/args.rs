@@ -151,6 +151,7 @@ fn check_arg_list(
                 core: !sig.param_quals.is_empty(),
                 everywhere: sig.reads_whole_arguments(),
                 launders: sig.qual_at(index) == Some(Qual::Launder),
+                contagious: sig.qual_at(index) == Some(Qual::Contagious),
             },
             // A `...` hands over a subject's entries rather than the subject,
             // so the qualifier is on the array and not on what fills the
@@ -795,6 +796,11 @@ struct Admitted {
     /// is checked against the tainted form of its type
     /// ([`check_arg_admitting_quals`]).
     launders: bool,
+    /// The parameter is [`Qual::Contagious`], so an array literal written
+    /// there is checked against the tainted form of its type, and its type
+    /// keeps `tainted` only where one of its entries has it
+    /// ([`check_arg_admitting_quals`]).
+    contagious: bool,
 }
 
 impl Admitted {
@@ -805,6 +811,7 @@ impl Admitted {
         core: false,
         everywhere: false,
         launders: false,
+        contagious: false,
     };
 
     /// Whether the narrowed comparison is worth making at all: a qualifier
@@ -853,15 +860,32 @@ fn check_arg_admitting_quals(
     // so a tainted entry is admitted where it is written. A launderer's answer
     // carries no qualifier of its argument, so the literal's wider type reaches
     // nothing. Each element's own type stays recorded at its span.
-    let expectation =
-        if admitted.launders && matches!(value.unparenthesized().kind, ExprKind::ArrayLiteral(_)) {
-            super::quals::tainted_result(expected, env.interner)
-        } else {
-            expected
-        };
-    let actual = infer(value, Some(expectation), live, scope, ctx, env);
+    //
+    // A contagious parameter, such as `Core\Html::mergeAttributes`' sets or
+    // `Core\Str::join`'s list, takes the literal the same way. Its answer
+    // carries the argument's `tainted`, so the literal's type keeps it only
+    // when an entry has it, and an untainted literal still gives an untainted
+    // answer.
+    let literal = match &value.unparenthesized().kind {
+        ExprKind::ArrayLiteral(items) => Some(items),
+        _ => None,
+    };
+    let contagious = admitted.contagious && admitted.tainted;
+    let widened = literal.is_some() && (admitted.launders || contagious);
+    let expectation = if widened {
+        super::quals::tainted_result(expected, env.interner)
+    } else {
+        expected
+    };
+    let mut actual = infer(value, Some(expectation), live, scope, ctx, env);
     if env.refused_exprs != refused_before {
         return actual;
+    }
+    if contagious
+        && let Some(items) = literal
+        && !literal_entries_carry_taint(items, env)
+    {
+        actual = super::quals::untainted_toward(actual, expected, env.interner);
     }
     let mut compared = actual;
     if admitted.tainted {
@@ -900,6 +924,21 @@ fn check_arg_admitting_quals(
         report_mismatch(value.span, expected, actual, env);
     }
     actual
+}
+
+/// Whether an array literal at a contagious parameter has an entry whose type
+/// carries `tainted`. Each entry's type is the one
+/// `check_array_literal` recorded in [`Env::argument_element_types`]. A spread,
+/// or an entry with no recorded type, counts as tainted, so a doubt keeps the
+/// qualifier.
+fn literal_entries_carry_taint(items: &[ArrayItem], env: &Env<'_>) -> bool {
+    items.iter().any(|item| {
+        item.spread
+            || env
+                .argument_element_types
+                .get(&item.value.span)
+                .is_none_or(|&ty| carries_tainted(ty, env.interner))
+    })
 }
 
 /// Whether a `Core` parameter declared as a walk, such as
@@ -2055,6 +2094,7 @@ pub(crate) fn check_generic_args(
                 core: !sig.param_quals.is_empty(),
                 everywhere: sig.reads_whole_arguments(),
                 launders: sig.qual_at(param) == Some(Qual::Launder),
+                contagious: sig.qual_at(param) == Some(Qual::Contagious),
             },
             _ => Admitted::NONE,
         };

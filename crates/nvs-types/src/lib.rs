@@ -785,7 +785,9 @@ pub(crate) struct Env<'a> {
     /// a call argument, by the element value's span. A `Core\Router` link
     /// reads it for its `$params` literal, to hold each value to the type of
     /// the parameter it fills (`rule:routing/link-target-and-params-are-checked`).
-    /// One entry per keyed argument element of the file, held for its check.
+    /// `check_arg_admitting_quals` reads it for a literal at a contagious
+    /// parameter, to keep `tainted` only where an entry has it. One entry per
+    /// element of an array literal written as an argument, held for the file.
     pub argument_element_types: rustc_hash::FxHashMap<Span, TypeId>,
     /// A `spawn script` entry's written `Class::method`
     /// (`rule:security/isolate-shares-nothing`). The entry lowers to its own
