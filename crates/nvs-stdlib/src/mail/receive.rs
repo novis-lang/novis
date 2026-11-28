@@ -309,13 +309,16 @@ const CARD: ClassDoc = ClassDoc {
 
 /// `parse`'s card.
 const PARSE_DOC: MethodDoc = MethodDoc {
-    short: "Reads a raw message, such as the content of an `.eml` file. A broken message is \
+    short: "Reads a raw message, such as the content of an `.eml` file. It also reads an \
+            Outlook `.msg` or `.oft` file into the same kind of message. A broken message is \
             not an error. A header that is missing is `null` or an empty array. A part (one \
             piece of a message, such as the text, the HTML or a file) that cannot be read is \
-            skipped.",
+            skipped. A `winmail.dat` file in the message is replaced by the files inside it. A \
+            signed message that has its content inside a `smime.p7m` file is opened.",
     params: &[ParamDoc {
         name: "raw",
-        desc: "The whole message, headers and body, as `bytes` or a `string`.",
+        desc: "The whole message, headers and body, as `bytes` or a `string`. For an Outlook \
+               file, pass its bytes.",
         shape: &[],
     }],
     ret: "The message. Novis reads the first 16 levels of nesting and the first 1,000 parts, \
@@ -412,10 +415,12 @@ const REFERENCES_DOC: MethodDoc = MethodDoc {
 
 /// `text`'s card.
 const TEXT_DOC: MethodDoc = MethodDoc {
-    short: "Returns the plain text body of the message: its first `text/plain` part. The \
-            result is tainted, because the sender wrote it.",
+    short: "Returns the plain text body of the message: its first `text/plain` part. A \
+            uuencoded file in the text (a block from `begin` to `end`) is removed from it and is \
+            an attachment. The result is tainted, because the sender wrote it.",
     params: &[],
-    ret: "The text, or `null` when the message has no `text/plain` part.",
+    ret: "The text, or `null` when the message has no `text/plain` part. For an Outlook file, \
+          it is the plain text body that Outlook saved, or `null`.",
     errors: &[],
 };
 
@@ -424,13 +429,16 @@ const HTML_DOC: MethodDoc = MethodDoc {
     short: "Returns the HTML body of the message, as a `tainted` string. To show it on a page, \
             pass it to `Core\\Html::sanitize` first.",
     params: &[],
-    ret: "The HTML, or `null` when the message has no HTML part.",
+    ret: "The HTML, or `null` when the message has no HTML part. For an Outlook file, it is the \
+          HTML body, or the HTML that Outlook saved inside its RTF body, or `null`.",
     errors: &[],
 };
 
 /// `attachments`' card.
 const ATTACHMENTS_DOC: MethodDoc = MethodDoc {
-    short: "Returns the files of the message and the images shown inside its HTML.",
+    short: "Returns the files of the message and the images shown inside its HTML. The files \
+            inside a `winmail.dat` file are listed in its place. A message attached to an \
+            Outlook file is a `.msg` attachment, and `parse` can read it.",
     params: &[],
     ret: "One attachment for each file part, in order. A part is one piece of a message, such \
           as the text, the HTML or a file. The array is empty when there is none.",
@@ -439,7 +447,8 @@ const ATTACHMENTS_DOC: MethodDoc = MethodDoc {
 
 /// `raw`'s card.
 const RAW_DOC: MethodDoc = MethodDoc {
-    short: "Returns the message exactly as `parse` read it.",
+    short: "Returns the bytes exactly as `parse` read them. For an Outlook file, these are the \
+            bytes of the `.msg` file.",
     params: &[],
     ret: "The raw bytes, as `tainted bytes`, because the sender wrote them.",
     errors: &[],

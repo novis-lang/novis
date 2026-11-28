@@ -26484,11 +26484,11 @@
           "options": [],
           "returnType": "Core\\Mail\\Message",
           "doc": {
-            "shortHtml": "Reads a raw message, such as the content of an <code>.eml</code> file. A broken message is not an error. A header that is missing is <code>null</code> or an empty array. A part (one piece of a message, such as the text, the HTML or a file) that cannot be read is skipped.",
+            "shortHtml": "Reads a raw message, such as the content of an <code>.eml</code> file. It also reads an Outlook <code>.msg</code> or <code>.oft</code> file into the same kind of message. A broken message is not an error. A header that is missing is <code>null</code> or an empty array. A part (one piece of a message, such as the text, the HTML or a file) that cannot be read is skipped. A <code>winmail.dat</code> file in the message is replaced by the files inside it. A signed message that has its content inside a <code>smime.p7m</code> file is opened.",
             "params": [
               {
                 "name": "raw",
-                "descHtml": "The whole message, headers and body, as <code>bytes</code> or a <code>string</code>."
+                "descHtml": "The whole message, headers and body, as <code>bytes</code> or a <code>string</code>. For an Outlook file, pass its bytes."
               }
             ],
             "returnHtml": "The message. Novis reads the first 16 levels of nesting and the first 1,000 parts, and skips the rest. Only the first 1,000 header lines of a part are read."
@@ -26703,8 +26703,8 @@
           "options": [],
           "returnType": "?string",
           "doc": {
-            "shortHtml": "Returns the plain text body of the message: its first <code>text/plain</code> part. The result is tainted, because the sender wrote it.",
-            "returnHtml": "The text, or <code>null</code> when the message has no <code>text/plain</code> part."
+            "shortHtml": "Returns the plain text body of the message: its first <code>text/plain</code> part. A uuencoded file in the text (a block from <code>begin</code> to <code>end</code>) is removed from it and is an attachment. The result is tainted, because the sender wrote it.",
+            "returnHtml": "The text, or <code>null</code> when the message has no <code>text/plain</code> part. For an Outlook file, it is the plain text body that Outlook saved, or <code>null</code>."
           },
           "slug": "text",
           "url": "/reference/core/mail-message/text/",
@@ -26722,7 +26722,7 @@
           "returnType": "?string",
           "doc": {
             "shortHtml": "Returns the HTML body of the message, as a <code>tainted</code> string. To show it on a page, pass it to <code>Core\\Html::sanitize</code> first.",
-            "returnHtml": "The HTML, or <code>null</code> when the message has no HTML part."
+            "returnHtml": "The HTML, or <code>null</code> when the message has no HTML part. For an Outlook file, it is the HTML body, or the HTML that Outlook saved inside its RTF body, or <code>null</code>."
           },
           "slug": "html",
           "url": "/reference/core/mail-message/html/",
@@ -26739,7 +26739,7 @@
           "options": [],
           "returnType": "array<Core\\Mail\\Attachment>",
           "doc": {
-            "shortHtml": "Returns the files of the message and the images shown inside its HTML.",
+            "shortHtml": "Returns the files of the message and the images shown inside its HTML. The files inside a <code>winmail.dat</code> file are listed in its place. A message attached to an Outlook file is a <code>.msg</code> attachment, and <code>parse</code> can read it.",
             "returnHtml": "One attachment for each file part, in order. A part is one piece of a message, such as the text, the HTML or a file. The array is empty when there is none."
           },
           "slug": "attachments",
@@ -26757,7 +26757,7 @@
           "options": [],
           "returnType": "bytes",
           "doc": {
-            "shortHtml": "Returns the message exactly as <code>parse</code> read it.",
+            "shortHtml": "Returns the bytes exactly as <code>parse</code> read them. For an Outlook file, these are the bytes of the <code>.msg</code> file.",
             "returnHtml": "The raw bytes, as <code>tainted bytes</code>, because the sender wrote them."
           },
           "slug": "raw",
