@@ -1,0 +1,85 @@
+--TEST--
+After `close`, every member of a `Core\FileTransfer\Connection` throws a `LogicError` that names the member, closing a second time is not an error, and nothing in the folder changes; before the close, a folder's `Core\FileTransfer\Entry` from `metadata` has no size, is a folder and not a file or a link, and has a modified time — `rule:core-classes/file-transfer`
+--FILE--
+<?nvs
+// covers: Core\FileTransfer\Connection::close, Core\FileTransfer\Connection::exists, Core\FileTransfer\Connection::metadata, Core\FileTransfer\Connection::list, Core\FileTransfer\Connection::walk, Core\FileTransfer\Connection::readBytes, Core\FileTransfer\Connection::readStream, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::append, Core\FileTransfer\Connection::move, Core\FileTransfer\Connection::remove, Core\FileTransfer\Connection::makeDirectory, Core\FileTransfer\Connection::removeDirectory, Core\FileTransfer\Connection::setModifiedAt, Core\FileTransfer\Connection::setPermissions
+// covers: Core\FileTransfer\Entry::path, Core\FileTransfer\Entry::relativePath, Core\FileTransfer\Entry::isFile, Core\FileTransfer\Entry::isDirectory, Core\FileTransfer\Entry::isLink, Core\FileTransfer\Entry::size, Core\FileTransfer\Entry::modifiedAt, Core\FileTransfer\Entry::permissions
+var $partner = Core\FileTransfer::open("partner");
+
+// A folder has no size. Its modified time and its permissions may be read.
+var $inbox = $partner->metadata("inbox");
+echo $inbox->path(), " | ", $inbox->relativePath(),
+    " file ", $inbox->isFile() ? "yes" : "no",
+    " folder ", $inbox->isDirectory() ? "yes" : "no",
+    " link ", $inbox->isLink() ? "yes" : "no",
+    " size ", $inbox->size() == null ? "none" : "some",
+    " time ", $inbox->modifiedAt() == null ? "none" : "some", "\n";
+?uint $mode = $inbox->permissions();
+echo "permissions ", $mode == null || $mode > 0 ? "read" : "zero", "\n";
+
+// Closing twice is not an error.
+$partner->close();
+$partner->close();
+echo "closed twice\n";
+
+// Each method below throws a `LogicError` with its own name in the message.
+final class Closed {
+    public static function show(LogicError $e): void {
+        echo $e->message, "\n";
+    }
+}
+try { $partner->exists("inbox/order.csv"); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->metadata("inbox/order.csv"); } catch (LogicError $e) { Closed::show($e); }
+try { foreach ($partner->list("inbox") as Core\FileTransfer\Entry $entry) { echo $entry->name(), "\n"; } } catch (LogicError $e) { Closed::show($e); }
+try { foreach ($partner->walk("inbox") as Core\FileTransfer\Entry $entry) { echo $entry->name(), "\n"; } } catch (LogicError $e) { Closed::show($e); }
+try { $partner->readBytes("inbox/order.csv"); } catch (LogicError $e) { Closed::show($e); }
+try { foreach ($partner->readStream("inbox/order.csv", 0) as tainted bytes $chunk) { echo $chunk as string; } } catch (LogicError $e) { Closed::show($e); }
+try { $partner->write("inbox/new.csv", "x" as bytes); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->append("inbox/order.csv", "x" as bytes); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->move("inbox/order.csv", "inbox/moved.csv"); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->remove("inbox/order.csv"); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->makeDirectory("inbox/new"); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->removeDirectory("inbox"); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->setModifiedAt("inbox/order.csv", Core\Time\Instant::fromIso("2026-03-01T12:00:00Z")); } catch (LogicError $e) { Closed::show($e); }
+try { $partner->setPermissions("inbox/order.csv", 0o600); } catch (LogicError $e) { Closed::show($e); }
+
+// The folder is the same as before.
+echo Core\IO::readText("partner/inbox/order.csv");
+echo "new.csv ", Core\IO::exists("partner/inbox/new.csv") ? "yes" : "no", "\n";
+
+// A new connection to the same block works.
+var $again = Core\FileTransfer::open("partner");
+echo "again ", $again->exists("inbox/order.csv") ? "yes" : "no", "\n";
+--FILE partner/inbox/order.csv--
+id,total
+--FILE nvs.toml--
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["partner"]
+write = ["partner"]
+--EXPECT--
+inbox | inbox file no folder yes link no size none time some
+permissions read
+closed twice
+Core\FileTransfer\Connection::exists: this connection is closed
+Core\FileTransfer\Connection::metadata: this connection is closed
+Core\FileTransfer\Connection::list: this connection is closed
+Core\FileTransfer\Connection::walk: this connection is closed
+Core\FileTransfer\Connection::readBytes: this connection is closed
+Core\FileTransfer\Connection::readStream: this connection is closed
+Core\FileTransfer\Connection::write: this connection is closed
+Core\FileTransfer\Connection::append: this connection is closed
+Core\FileTransfer\Connection::move: this connection is closed
+Core\FileTransfer\Connection::remove: this connection is closed
+Core\FileTransfer\Connection::makeDirectory: this connection is closed
+Core\FileTransfer\Connection::removeDirectory: this connection is closed
+Core\FileTransfer\Connection::setModifiedAt: this connection is closed
+Core\FileTransfer\Connection::setPermissions: this connection is closed
+id,total
+new.csv no
+again yes

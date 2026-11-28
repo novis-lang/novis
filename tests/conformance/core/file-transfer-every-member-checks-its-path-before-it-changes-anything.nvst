@@ -1,0 +1,82 @@
+--TEST--
+Every member of a `Core\FileTransfer\Connection` that takes a path throws a `RuntimeError` naming itself for a path that leaves the block's root, `move` checks both of its paths, and the file outside the root is unchanged; a file's `Core\FileTransfer\Entry` from `metadata` afterwards has its size, kind, time and permissions — `rule:core-classes/file-transfer`
+--FILE--
+<?nvs
+// covers: Core\FileTransfer\Connection::exists, Core\FileTransfer\Connection::metadata, Core\FileTransfer\Connection::walk, Core\FileTransfer\Connection::readBytes, Core\FileTransfer\Connection::readStream, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::append, Core\FileTransfer\Connection::move, Core\FileTransfer\Connection::remove, Core\FileTransfer\Connection::makeDirectory, Core\FileTransfer\Connection::removeDirectory, Core\FileTransfer\Connection::setModifiedAt, Core\FileTransfer\Connection::setPermissions, Core\FileTransfer\Connection::close
+// covers: Core\FileTransfer\Entry::path, Core\FileTransfer\Entry::relativePath, Core\FileTransfer\Entry::isFile, Core\FileTransfer\Entry::isDirectory, Core\FileTransfer\Entry::isLink, Core\FileTransfer\Entry::size, Core\FileTransfer\Entry::modifiedAt, Core\FileTransfer\Entry::permissions
+var $partner = Core\FileTransfer::open("partner");
+string $out = "../secret.txt";
+
+// Each method below throws a `RuntimeError` with its own name in the message.
+final class Outside {
+    public static function show(RuntimeError $e): void {
+        echo $e->message, "\n";
+    }
+}
+try { $partner->exists($out); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->metadata($out); } catch (RuntimeError $e) { Outside::show($e); }
+try { foreach ($partner->walk("..") as Core\FileTransfer\Entry $entry) { echo $entry->name(), "\n"; } } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->readBytes($out); } catch (RuntimeError $e) { Outside::show($e); }
+try { foreach ($partner->readStream($out, 0) as tainted bytes $chunk) { echo $chunk as string; } } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->write($out, "replaced\n" as bytes); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->append($out, "added\n" as bytes); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->move("order.csv", $out); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->move($out, "order.csv"); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->remove($out); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->makeDirectory("../made"); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->removeDirectory(".."); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->setModifiedAt($out, Core\Time\Instant::fromIso("2026-03-01T12:00:00Z")); } catch (RuntimeError $e) { Outside::show($e); }
+try { $partner->setPermissions($out, 0o600); } catch (RuntimeError $e) { Outside::show($e); }
+
+// The file outside the folder is unchanged, and `order.csv` was not moved.
+echo Core\IO::readText("secret.txt");
+echo "made ", Core\IO::exists("made") ? "yes" : "no", "\n";
+
+// A file's entry has a size, a time and one kind.
+$partner->setModifiedAt("order.csv", Core\Time\Instant::fromIso("2026-03-01T12:00:00Z"));
+$partner->setPermissions("order.csv", 0o600);
+var $order = $partner->metadata("order.csv");
+echo $order->path(), " | ", $order->relativePath(),
+    " file ", $order->isFile() ? "yes" : "no",
+    " folder ", $order->isDirectory() ? "yes" : "no",
+    " link ", $order->isLink() ? "yes" : "no",
+    " size ", $order->size(),
+    " time ", $order->modifiedAt()?->toIso(), "\n";
+
+// Windows has no Unix permission bits, so there `permissions` is `null`.
+?uint $mode = $order->permissions();
+echo "permissions ", $mode == null || $mode == 0o600 ? "as set" : "changed", "\n";
+$partner->close();
+--FILE secret.txt--
+Not for the partner.
+--FILE partner/order.csv--
+id,total
+--FILE nvs.toml--
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+Core\FileTransfer\Connection::exists: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::metadata: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::walk: the path ".." is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::readBytes: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::readStream: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::write: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::append: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::move: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::move: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::remove: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::makeDirectory: the path "../made" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::removeDirectory: the path ".." is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::setModifiedAt: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Core\FileTransfer\Connection::setPermissions: the path "../secret.txt" is not allowed: it has a `..` part, and a path cannot leave the block's `root`
+Not for the partner.
+made no
+order.csv | order.csv file yes folder no link no size 9 time 2026-03-01T12:00:00Z
+permissions as set

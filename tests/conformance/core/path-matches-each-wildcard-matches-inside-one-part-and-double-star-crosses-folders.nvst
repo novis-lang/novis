@@ -1,0 +1,67 @@
+--TEST--
+`Core\Path::matches`'s wildcards: `*` and `?` match inside one part and never a separator, `**` alone in a part matches any number of folders or none, `[abc]`, `[a-z]` and `[!abc]` match one character, `{a,b}` matches one of the words, and a wildcard written in brackets matches itself — `rule:core-classes/path-matches-is-one-pattern-syntax`
+--FILE--
+<?nvs
+// covers: Core\Path::matches
+class Check {
+    public static function show(string $pattern, string $path): void {
+        echo $pattern, " ~ ", $path, ": ", Core\Path::matches($pattern, $path) ? "yes" : "no", "\n";
+    }
+}
+
+// `*` matches any text inside one part, and no separator.
+Check::show("src/*", "src/a.nvs");
+Check::show("src/*", "src/lib/a.nvs");
+Check::show("src/*.nvs", "src/.nvs");
+
+// `?` matches exactly one character.
+Check::show("img?.png", "img1.png");
+Check::show("img?.png", "img12.png");
+Check::show("img?.png", "img.png");
+
+// `**` matches any number of folders, or none.
+Check::show("src/**/a.nvs", "src/a.nvs");
+Check::show("src/**/a.nvs", "src/x/y/z/a.nvs");
+Check::show("src/**", "src/x/y");
+Check::show("**/test/*.nvs", "lib/test/a.nvs");
+Check::show("**/test/*.nvs", "test/a.nvs");
+
+// A set in brackets matches one character.
+Check::show("file[abc].txt", "fileb.txt");
+Check::show("file[abc].txt", "filed.txt");
+Check::show("v[0-9].log", "v7.log");
+Check::show("v[0-9].log", "vx.log");
+Check::show("v[!0-9].log", "vx.log");
+Check::show("v[!0-9].log", "v7.log");
+
+// Braces match one of the words.
+Check::show("*.{jpg,png}", "a.png");
+Check::show("*.{jpg,png}", "a.gif");
+
+// A wildcard in brackets matches itself.
+Check::show("[*].txt", "*.txt");
+Check::show("[*].txt", "a.txt");
+Check::show("what[?].md", "what?.md");
+--EXPECT--
+src/* ~ src/a.nvs: yes
+src/* ~ src/lib/a.nvs: no
+src/*.nvs ~ src/.nvs: yes
+img?.png ~ img1.png: yes
+img?.png ~ img12.png: no
+img?.png ~ img.png: no
+src/**/a.nvs ~ src/a.nvs: yes
+src/**/a.nvs ~ src/x/y/z/a.nvs: yes
+src/** ~ src/x/y: yes
+**/test/*.nvs ~ lib/test/a.nvs: yes
+**/test/*.nvs ~ test/a.nvs: yes
+file[abc].txt ~ fileb.txt: yes
+file[abc].txt ~ filed.txt: no
+v[0-9].log ~ v7.log: yes
+v[0-9].log ~ vx.log: no
+v[!0-9].log ~ vx.log: yes
+v[!0-9].log ~ v7.log: no
+*.{jpg,png} ~ a.png: yes
+*.{jpg,png} ~ a.gif: no
+[*].txt ~ *.txt: yes
+[*].txt ~ a.txt: no
+what[?].md ~ what?.md: yes

@@ -1,0 +1,51 @@
+--TEST--
+`Core\Path::matches` compares a pattern without a separator with the file name alone, a pattern with a separator from the first part, and a pattern that starts with a separator from the root only; `/` and `\` are both separators on every platform, a leading `/` or drive in the path is ignored, and case counts — `rule:core-classes/path-matches-is-one-pattern-syntax`
+--FILE--
+<?nvs
+// covers: Core\Path::matches
+class Check {
+    public static function show(string $pattern, string $path): void {
+        echo $pattern, " ~ ", $path, ": ", Core\Path::matches($pattern, $path) ? "yes" : "no", "\n";
+    }
+}
+
+// A pattern without a separator is compared with the file name only.
+Check::show("*.jpg", "photos/2024/a.jpg");
+Check::show("*.jpg", "a.jpg");
+Check::show("*.jpg", "photos/a.jpg/notes.txt");
+
+// A pattern with a separator is compared from the first part.
+Check::show("src/*.nvs", "src/a.nvs");
+Check::show("src/*.nvs", "lib/src/a.nvs");
+Check::show("src/*.nvs", "src/deep/a.nvs");
+
+// A pattern that starts with a separator matches from the root only.
+Check::show("/build", "build");
+Check::show("/build", "src/build");
+
+// Both separators work in the pattern and in the path.
+Check::show("src\\*.nvs", "src/a.nvs");
+Check::show("src/*.nvs", "src\\a.nvs");
+
+// A `/` or a drive at the start of the path is ignored.
+Check::show("src/*.nvs", "/src/a.nvs");
+Check::show("src/*.nvs", "C:\\src\\a.nvs");
+
+// Upper and lower case are different.
+Check::show("*.jpg", "A.JPG");
+Check::show("*.{jpg,JPG}", "A.JPG");
+--EXPECT--
+*.jpg ~ photos/2024/a.jpg: yes
+*.jpg ~ a.jpg: yes
+*.jpg ~ photos/a.jpg/notes.txt: no
+src/*.nvs ~ src/a.nvs: yes
+src/*.nvs ~ lib/src/a.nvs: no
+src/*.nvs ~ src/deep/a.nvs: no
+/build ~ build: yes
+/build ~ src/build: no
+src\*.nvs ~ src/a.nvs: yes
+src/*.nvs ~ src\a.nvs: yes
+src/*.nvs ~ /src/a.nvs: yes
+src/*.nvs ~ C:\src\a.nvs: yes
+*.jpg ~ A.JPG: no
+*.{jpg,JPG} ~ A.JPG: yes

@@ -1,0 +1,44 @@
+--TEST--
+For an ordinary tree, each `Core\IO\Entry`'s `isFile`, `isDirectory` and `isLink` agree with what `Core\IO::isFile` and `Core\IO::isDirectory` say about its `path()`, at every depth and for an empty folder; a walk that starts at a folder with one file gives one entry, and its `path()` opens that file — `rule:core-classes/io-walk-reads-while-the-loop-runs`
+--FILE--
+<?nvs
+// covers: Core\IO\Entry::isFile
+// covers: Core\IO\Entry::isDirectory
+// covers: Core\IO\Entry::isLink
+// covers: Core\IO\Entry::path
+string $root = Core\Path::join(Core\Path::thisDirectory(), "site");
+Core\IO::makeDirectory(Core\Path::join($root, "drafts"));
+
+// The entry's kind must be the same as the kind of the file on disk at its path.
+foreach (Core\IO::walk($root) as Core\IO\Entry $entry) {
+    bool $same = $entry->isFile() == Core\IO::isFile($entry->path())
+        && $entry->isDirectory() == Core\IO::isDirectory($entry->path());
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, "/"), ": ",
+         $entry->isDirectory() ? "folder" : "file", ", link ", $entry->isLink() ? "yes" : "no",
+         ", ", $same ? "same on disk" : "differs on disk", "\n";
+}
+
+// A folder with one file gives one entry. Its path reads the file.
+foreach (Core\IO::walk(Core\Path::join($root, "pages", "blog", "2026")) as Core\IO\Entry $entry) {
+    echo "one entry: ", $entry->name(), ", ", $entry->isFile() ? "file" : "not a file", ", ",
+         Core\IO::readText($entry->path());
+}
+--FILE site/index.html--
+home
+--FILE site/pages/about.html--
+about
+--FILE site/pages/blog/2026/first.html--
+first post
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+drafts: folder, link no, same on disk
+index.html: file, link no, same on disk
+pages: folder, link no, same on disk
+pages/about.html: file, link no, same on disk
+pages/blog: folder, link no, same on disk
+pages/blog/2026: folder, link no, same on disk
+pages/blog/2026/first.html: file, link no, same on disk
+one entry: first.html, file, first post

@@ -1,0 +1,39 @@
+--TEST--
+`Core\IO\Entry::isLink` is `true` for a link to a folder, and then `isFile` and `isDirectory` are both `false`; the walk gives the link as one entry and does not enter it, and the link's `path()` is the start folder joined to the link's own name, not the folder it points to — `rule:core-classes/io-walk-reads-while-the-loop-runs`
+--FILE--
+<?nvs
+// covers: Core\IO\Entry::isLink
+// covers: Core\IO\Entry::isFile
+// covers: Core\IO\Entry::isDirectory
+// covers: Core\IO\Entry::path
+string $photos = Core\Path::join(Core\Path::thisDirectory(), "photos");
+string $year = Core\Path::join($photos, "2025");
+string $latest = Core\Path::join($photos, "latest");
+
+// "latest" is a link to the folder "2025". Windows makes a junction, a link to a folder.
+if (Core\Path::SEPARATOR == "\\") {
+    Core\Process::run("C:\\Windows\\System32\\cmd.exe", ["/C", "mklink", "/J", $latest, $year]);
+} else {
+    Core\Process::run("/bin/ln", ["-s", $year, $latest]);
+}
+
+// Each entry has exactly one kind. "forest.jpg" is printed once, because the walk does not enter "latest".
+foreach (Core\IO::walk($photos) as Core\IO\Entry $entry) {
+    echo Core\Str::replace($entry->relativePath(), Core\Path::SEPARATOR, "/"), ":",
+         $entry->isLink() ? " link" : "", $entry->isFile() ? " file" : "", $entry->isDirectory() ? " folder" : "",
+         $entry->path() == Core\Path::join($photos, $entry->relativePath()) ? ", path joined" : ", path differs",
+         "\n";
+}
+--FILE photos/2025/forest.jpg--
+forest
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+
+[capabilities.process]
+exec = true
+--EXPECT--
+2025: folder, path joined
+2025/forest.jpg: file, path joined
+latest: link, path joined

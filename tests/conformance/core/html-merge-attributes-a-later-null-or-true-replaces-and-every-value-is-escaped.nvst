@@ -1,0 +1,27 @@
+--TEST--
+`Core\Html::mergeAttributes` lets a later `null` remove an ordinary attribute and a later `true` replace a text value, joins `class` lists from every set in order with each class once, and the merged values are escaped when `Core\Html::attributes` writes them — `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+// covers: Core\Html::mergeAttributes
+array<string|int|uint|float|bool|null|array<?string>> $base = [
+    "title" => "Base",
+    "hidden" => "until-found",
+    "class" => ["card", "wide"],
+    "data-id" => 7,
+];
+
+// A later `null` removes `title`. A later `true` replaces the text of `hidden`.
+var $merged = Core\Html::mergeAttributes($base, ["title" => null, "hidden" => true]);
+echo "<div", Core\Html::attributes($merged), "></div>\n";
+
+// `class` from three sets is joined in order, and a class that repeats is written once.
+var $classes = Core\Html::mergeAttributes($base, ["class" => "wide dark"], ["class" => ["card", "large"]]);
+echo "<div", Core\Html::attributes($classes), "></div>\n";
+
+// A value with quotes and `<` is escaped when the merged map is written.
+var $quoted = Core\Html::mergeAttributes($base, ["title" => "Say \"hi\" <now>", "data-id" => "a&b"]);
+echo "<div", Core\Html::attributes($quoted), "></div>\n";
+--EXPECT--
+<div hidden class="card wide" data-id="7"></div>
+<div title="Base" hidden="until-found" class="card wide dark large" data-id="7"></div>
+<div title="Say &quot;hi&quot; &lt;now&gt;" hidden="until-found" class="card wide" data-id="a&amp;b"></div>

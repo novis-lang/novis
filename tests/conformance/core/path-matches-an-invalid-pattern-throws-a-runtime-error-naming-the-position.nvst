@@ -1,0 +1,30 @@
+--TEST--
+`Core\Path::matches` throws a `RuntimeError` for a pattern that is not valid, whatever the path: an empty pattern, one of separators only, a `[` or `{` with no closing bracket and an empty set, each with a message that names the pattern and the character where the problem starts — `rule:core-classes/path-matches-is-one-pattern-syntax`
+--FILE--
+<?nvs
+// covers: Core\Path::matches
+class Check {
+    public static function show(string $pattern): void {
+        try {
+            bool $hit = Core\Path::matches($pattern, "photos/a.jpg");
+            echo "matched: ", $hit ? "yes" : "no", "\n";
+        } catch (RuntimeError $e) {
+            echo $e->message, "\n";
+        }
+    }
+}
+
+// A valid pattern returns a result. Each pattern after it is not valid.
+Check::show("*.jpg");
+Check::show("");
+Check::show("//");
+Check::show("photos/[abc");
+Check::show("*.{jpg,png");
+Check::show("a[]b");
+--EXPECT--
+matched: yes
+Core\Path::matches(): the pattern is empty.
+Core\Path::matches(): the pattern `//` is not valid. It has only separators.
+Core\Path::matches(): the pattern `photos/[abc` is not valid. At character 8, `[` has no closing `]`.
+Core\Path::matches(): the pattern `*.{jpg,png` is not valid. At character 3, `{` has no closing `}`.
+Core\Path::matches(): the pattern `a[]b` is not valid. At character 2, the set in brackets is empty.
