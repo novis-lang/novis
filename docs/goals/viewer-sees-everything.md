@@ -1,0 +1,562 @@
+---
+looper: 1
+title: "the debug viewer shows everything Novis records about a program"
+summary: "Reached when the debug viewer is the one place a developer opens for everything Novis records about their program: every Core\\Debug dump, profile and trace is listed with its call site and grouped by site, and the rail's count reads one counting endpoint; the server's own log lines (start, reload, compile errors and warnings, keys not applied, components that did not load, a queue schema behind, a lease warning, a scheduler that stopped) reach the spool without nvs debug --tail; every refused request names its cause and the request list filters by it; nvs test and nvs run record each test's result, its failure message and the run's output, and the run page draws them with the profiles, copies and coverage a run records; the scheduler's armed entries, their next runs and the entries that did not start, and each queue's pending, due, failed and dead-letter jobs have a page; outbound calls have a page by target and outcome, and search finds them; LDAP, IMAP, file transfer, Redis, database transactions, migrations and schema applies emit trace events; WebSocket and server-sent event connections record their lifecycle and a bounded sample of frames; panics, limit hits and TLS failures are events with a cause; copies and coverage have views across requests; a production record keeps no dumped value, a recorded body that may hold a password is replaced and marked, every sign-in to the viewer is logged, and [debug] mode has its reference page; the demo writes every new kind, and the rules, the feature proofs and the website say so."
+context: [crates/nvs-runtime/src/spool.rs, crates/nvs-cli/src/debug/ingest.rs, crates/nvs-cli/src/debug/index.rs, crates/nvs-cli/examples/debug_demo.rs, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md]
+stages:
+  - id: 1
+    title: "every Core\\Debug profile and trace is recorded with its call site, and the API lists and counts them"
+    status: open
+    context: [crates/nvs-stdlib/src/debug.rs, crates/nvs-cli/src/debug/calls.rs, crates/nvs-cli/tests/debug_api.rs]
+  - id: 2
+    title: the Debug page lists traces, groups every kind by site, and its count reads the counting endpoint
+    status: open
+    context: [viewer/src/views/debug.tsx, viewer/src/views/health.tsx, viewer/src/api.ts, viewer/test/runs.browser.test.ts]
+  - id: 3
+    title: the server's own log lines reach the spool and the Logs page without nvs debug --tail
+    status: open
+    context: [crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/reload.rs, crates/nvs-cli/src/debug/tail.rs, viewer/src/views/log.tsx]
+  - id: 4
+    title: every refused request names its cause, and the request list and search filter by it
+    status: open
+    context: [crates/nvs-server/src/spooled.rs, crates/nvs-server/src/serve.rs, viewer/src/views/requests.tsx, crates/nvs-cli/src/debug/search.rs]
+  - id: 5
+    title: nvs test records each test's result, and nvs test and nvs run record their output
+    status: open
+    context: [crates/nvs-cli/src/runner.rs, docs/rules/testing/a-run-is-recorded-like-a-request.md, crates/nvs-cli/src/debug/runs.rs]
+  - id: 6
+    title: the run page draws a run's tests, output, profiles, copies and coverage
+    status: open
+    context: [viewer/src/views/run.tsx, viewer/src/api.ts, crates/nvs-cli/src/debug/runs.rs]
+  - id: 7
+    title: the scheduler's entries and each queue's jobs have a page
+    status: open
+    context: [crates/nvs-cli/src/serve.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-cli/src/queue.rs]
+  - id: 8
+    title: outbound calls have a page by target and outcome, and the stream and search show them
+    status: open
+    context: [crates/nvs-cli/src/debug/summary.rs, crates/nvs-cli/src/debug/search.rs, viewer/src/views/statements.tsx, docs/rules/observability/trace-events-carry-a-kind.md]
+  - id: 9
+    title: "LDAP, IMAP and file transfer calls emit trace events"
+    status: open
+    context: [crates/nvs-runtime/src/ctx/trace.rs, crates/nvs-stdlib/src/ldap/mod.rs, crates/nvs-stdlib/src/imap/mod.rs, crates/nvs-stdlib/src/file_transfer/mod.rs]
+  - id: 10
+    title: "Redis, database transactions, migrations and schema applies emit trace events"
+    status: open
+    context: [crates/nvs-runtime/src/ctx/trace.rs, crates/nvs-stdlib/src/cache/redis.rs]
+  - id: 11
+    title: WebSocket and server-sent event connections record their lifecycle and a bounded sample of frames
+    status: open
+    context: [crates/nvs-host/src/isolate.rs, docs/rules/concurrency/a-connection-is-a-root-isolate.md, crates/nvs-stdlib/src/sse.rs]
+  - id: 12
+    title: panics, limit hits and TLS failures are recorded as events with a cause
+    status: open
+    context: [crates/nvs-server/src/spooled.rs, crates/nvs-stdlib/src/tls_fix.rs]
+  - id: 13
+    title: copies and coverage have views across requests
+    status: open
+    context: [viewer/src/views/coverage.tsx, crates/nvs-cli/src/debug/summary.rs]
+  - id: 14
+    title: "a record on a server keeps no secret: no dumped value in production, credential fields replaced, every viewer sign-in logged"
+    status: open
+    context: [docs/examples/config/debug-store/about.md, docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md, docs/rules/testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path.md, crates/nvs-cli/src/debug/secure.rs]
+  - id: 15
+    title: "the feature proofs of every feature the goal reached, and [debug] mode's reference page"
+    status: open
+    context: [docs/agent/testing.md, docs/agent/prose.md, docs/rules/testing/debug-mode-directive.md]
+  - id: 16
+    title: the help, the reference and the website say what the viewer shows
+    status: open
+    context: [docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/tools/debug-viewer/index.mdx]
+  - id: 17
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: debug-calls
+    stage: 1
+    name: "a profile and a trace carry their call site through the spool, the index and GET /api/debug, By site groups all three kinds, and the counting endpoint counts them"
+    run: [cargo, test, --test, debug_api, debug_calls]
+    timeout: 1800
+  - id: server-log
+    stage: 3
+    name: "a reload's outcome, a key not applied and a start-up warning reach the index as server log rows with no request"
+    run: [cargo, test, server_log_reaches_the_spool]
+    timeout: 1800
+  - id: refusal-cause
+    stage: 4
+    name: "each refused request is recorded with its cause, and the list filters by it"
+    run: [cargo, test, refusal_cause]
+    timeout: 1800
+  - id: test-results
+    stage: 5
+    name: "nvs test records each test's result and failure message under its run, and a run's output is kept within its bound"
+    run: [cargo, test, test_results_recorded]
+    timeout: 1800
+  - id: schedule-state
+    stage: 7
+    name: "the schedule and queue records list every entry and every queue, with the entries that did not start and their reasons"
+    run: [cargo, test, schedule_state]
+    timeout: 1800
+  - id: client-events
+    stage: 10
+    name: "every client stages 9 and 10 name emits one trace event per call, with its target and outcome"
+    run: [cargo, test, --lib, client_trace_event]
+    timeout: 1800
+  - id: connections
+    stage: 11
+    name: "a WebSocket and a server-sent event connection record their open, close and cause, and the frame sample stops at its bound"
+    run: [cargo, test, connection_record]
+    timeout: 1800
+  - id: production-record
+    stage: 14
+    name: "a production record keeps no dumped value, a credential field of a recorded body is replaced and marked, and a viewer sign-in is logged"
+    run: [cargo, test, production_record_keeps_no_secret]
+    timeout: 1800
+  - id: proofs
+    stage: 15
+    name: "every feature the goal's work reaches has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, viewer-sees-everything]
+    timeout: 600
+  - id: close
+    stage: 17
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, viewer-sees-everything]
+    timeout: 900
+---
+
+# the debug viewer shows everything Novis records about a program
+
+## Why
+
+The user's words: "The viewer will be the only and main place a dev will open all novis related
+stuff." Everything Novis produces for a developer about their program is recorded and easy to find
+in the debug viewer (`viewer/`, served by `nvs debug`, API under `crates/nvs-cli/src/debug/`, spool
+`crates/nvs-runtime/src/spool.rs`, ingest `crates/nvs-cli/src/debug/ingest.rs`). A thing a developer
+sets by hand and then tracks has one place to find it.
+
+**Where it starts.** Commit 3738c0b4ba added the Debug page at `/debug`: *Newest* lists dumps and
+profiles live, with filters by kind, site, route and text, and *By site* lists each call site with its
+count, which triggers keep in the `debug_sites` table (`crates/nvs-cli/src/debug/index.rs:42`, index
+schema 18 at `index.rs:118`). `GET /api/debug` and `GET /api/debug/sites` serve it
+(`crates/nvs-cli/src/debug/calls.rs:1`, `viewer/src/views/debug.tsx`), and a stream dump row carries
+its value. `bun nv viewer --demo` (`viewer/demo/README.md:1`) serves a demo shop with weeks of every
+record kind, and `crates/nvs-cli/examples/debug_demo.rs:438` matches every spool `Record` exhaustively,
+so a new record kind fails the build until the demo writes it.
+
+**What is still missing, as the audit found it:**
+
+- **A profile has no call site** (`crates/nvs-runtime/src/spool.rs:977` has only `path`, written at
+  `crates/nvs-stdlib/src/debug.rs:683`), so `calls.rs:253`'s `SOURCES` marks it `sited: false` and
+  *By site* lists dumps alone. **`Core\Debug::startTrace` writes no spool record at all**
+  (`debug.rs:632`). The rail's count reads the newest 100 records of `GET /api/debug` and shows
+  `100+` past them (`viewer/src/views/health.tsx:10`).
+- **The server's own lines reach only stderr or `[log] target`.** Start-up warnings and errors are
+  `eprintln!` (`crates/nvs-cli/src/serve.rs:274`, `:475`, `:575`, `:607`, `:621`), and so are a queue
+  schema behind (`serve.rs:1934`), a lease that was not taken (`serve.rs:2074`) and a stopped ticker or
+  scheduler (`serve.rs:1599`, `:1733`). A reload's outcome and each key not applied go to `[log]
+  target` (`crates/nvs-cli/src/reload.rs:711`, `:908`, `:922`). The viewer sees them only when
+  `nvs debug --tail <file>` reads that file (`crates/nvs-cli/src/debug/tail.rs:1`).
+- **A refused request records its status and no reason** (`crates/nvs-server/src/spooled.rs:273`).
+- **`nvs test` records one run and no test** (`crates/nvs-cli/src/runner.rs:1157`). The failed tests
+  go to a file only (`runner.rs:1375`), and a run's output is not kept. The run page has no Coverage
+  tab, and its records are events, dumps and logs (`viewer/src/api.ts:426`,
+  `viewer/src/views/run.tsx:8`).
+- **The scheduler's and the queues' state is not recorded.** An entry that did not start is a stderr
+  warning (`serve.rs:2235`, `:2330`), and `nvs queue` only migrates (`crates/nvs-cli/src/queue.rs:1`).
+- **Outbound calls have no page**, and search knows the kinds `query`, `request`, `dump`, `log` and
+  `exception` only (`crates/nvs-cli/src/debug/search.rs:13`).
+- **The trace kinds are ten** (`spool.rs:876`): call, gc, spawn, query, http, cache, session, file,
+  mail and queue. LDAP, IMAP, file transfer, Redis outside the cache store, transactions,
+  migrations and schema applies emit none.
+- **A WebSocket or event-stream connection records nothing after its upgrade**
+  (`crates/nvs-host/src/isolate.rs:627`, `rule:concurrency/a-connection-is-a-root-isolate`).
+- **A panic, a memory or time limit hit and a TLS failure** show only as a request's status or an
+  exception message.
+- **Copies and coverage are per request** (`viewer/src/views/coverage.tsx:1`).
+- **On a server:** production keeps no headers and no body (`docs/examples/config/debug-store/about.md:12`)
+  but keeps every dumped value, a development body keeps a password typed into a form, and the one
+  viewer token leaves no record of who opened it. `[debug] mode` has no reference page under
+  `docs/examples/config/`, where every other `[debug]` key has one.
+
+## Standing decisions
+
+**The viewer is the one place (the user's call).** Everything Novis records for a developer about
+their program reaches the spool and a viewer page. A new record is written under `[debug] store`, as
+every record is, and never needs `nvs debug --tail`.
+
+**The ranking of the stages is the user's**, and so are the Debug page's name and shape: *Newest* and
+*By site*, with profiles in it. This goal follows `tls-failure-messages` on the chain (the user's
+call).
+
+**The rail's count reads a counting endpoint (my call).** `GET /api/debug/count?since=<us>` returns
+the number of `Core\Debug` records newer than a time, from the `debug_sites` rows' counts and their
+`last_us` index, with no cap. It replaces reading the newest 100 records. Spends one indexed read per
+poll.
+
+**Every new record kind and event kind extends the demo (my call).** The stage that adds it adds the
+kind to `debug_demo.rs`'s names and generator and to the demo app under `viewer/demo/app/`, in the
+same slice. The exhaustive match fails the build otherwise.
+
+**A trace and a profile name their call site the way a dump does (my call).** `spool::Profile` gains
+`file` and `line`. A new record kind `Trace` carries `path`, `file` and `line`, written once when
+`startTrace` creates its file. The index gains a `traces` table, and the profiles and traces triggers
+keep `debug_sites` as the dumps triggers do. `SOURCES` lists three sources, all `sited: true`.
+
+**The index schema rises by one in each stage that changes a table (my call).** A file with another
+schema is a cache miss and is rebuilt from the spool (`index.rs:117`), so no migration code is
+written.
+
+**The server's own lines are `Log` records with no request (my call).** `spool::Log` gains an
+optional `source`: `start`, `reload`, `compile`, `schedule`, `queue` or `lease`. One function in
+`nvs-cli` writes a line to stderr, as today, and the same line to the spool. The Logs page gets a
+*Server* filter. A line written before the spool opens waits in a buffer of at most 256 lines, and
+the buffer is written when the spool opens or dropped with a count when `[debug] store` is off.
+
+**A refusal cause is one field on the `Request` record (my call).** `refused` is one of `csrf`,
+`origin`, `access`, `rate_limit`, `body_limit`, `not_found`, `host`, `capability` and `taint`. The
+door writes the causes it decides. A program's uncaught capability or taint error sets the last two
+from its exception class. The `requests` table gains an indexed `refused` column, and search gains
+`refused:<cause>`.
+
+**Test results are a record kind of their own (my call).** `Test` has the run's trace id, the test's
+name, class, file, line, outcome (`passed`, `failed` or `skipped`), duration and failure message, at
+most 4 KiB. A run's output is kept as `Body` parts of the run, at most 64 KiB of its newest bytes, in
+development only. Spends one line per test and at most 64 KiB per run, where the store is on.
+
+**The schedule and the queues are snapshots (my call).** A `Schedule` record lists each entry with
+its schedule, its next run, and whether it armed or why it did not. It is written at start, at each
+reload and after each scheduled run. A `Queue` record has each queue's pending, due, failed and
+dead-letter counts and its newest 20 dead-letter jobs, each error cut to its first line. The queue
+worker writes it at most once a minute, and only when a count changed. Spends one count query per
+queue per minute, and nothing where no queue is configured.
+
+**An event names its target and outcome (my call).** Every outbound event kind carries `target` (a
+host and port, a block name, or a database) and `outcome` (`ok` or the error's class). The outbound
+page reads them, so the kinds stages 9 and 10 add appear on it with no change to the page. The page is
+`/outbound`, beside `/queries`.
+
+**The new trace kinds (my call).** `ldap`, `imap`, `file_transfer`, `redis` and `transaction`, and
+`migration` for a migration or a schema apply. Each is one event per call. A message read from IMAP
+is part of the IMAP call's event. Parsing a `Core\Mail\Message` (`crates/nvs-stdlib/src/mail/receive.rs:1`)
+reads bytes already in memory, so it emits no event. Redis events come from the commands a program
+sends. The cache store's reads and writes keep the `cache` kind.
+
+**A connection records a bounded sample (my call).** A `Connection` record is written at open and at
+close, with the kind (`websocket` or `event_stream`), the route, the duration, the frame counts each
+way and the close cause. The first 32 frames each way are kept, each cut to 1 KiB, in development
+only. Spends at most 64 KiB per open connection while it is open, and nothing in production.
+
+**Panics, limits and TLS failures are events (my call).** A `fault` event has the cause (`panic`,
+`memory_limit`, `cpu_time`, `timeout` or `tls`) and the message. A TLS failure's message is the one
+`tls-failure-messages` builds (`crates/nvs-stdlib/src/tls_fix.rs`). This goal records it and writes no
+wording of its own.
+
+**What a record on a server keeps (my call, stage 14).**
+- **Production keeps no dumped value.** A dump record keeps its call site, its value's type and its
+  size. The value is left out, as headers and bodies already are. A program that needs a value in
+  production writes it with `Core\Log`, which the operator controls. Fallback if a check forces a
+  value: the type and size alone, never a partial value.
+- **A credential in a recorded body is replaced and marked.** In development, a form or JSON field
+  whose name is `password`, `passwd`, `secret`, `token`, `api_key` or `apikey`, in any case, has its
+  value replaced with `[redacted]`, as the four credential headers are
+  (`rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`). The record lists the
+  fields it replaced, and the viewer shows a mark. A plain-text body is kept and marked *not checked*.
+  The user asked for a mark. Security comes first, so the value is replaced as well.
+- **Every sign-in to the viewer is logged.** Each request that presents the token and sets the
+  viewer's cookie writes a `Log` record with source `viewer`, with the time, the address and the user
+  agent. The Settings page lists the newest 50.
+- **Per-person access is declined for this goal.** It adds accounts and stored credentials to a tool
+  whose one token file the operator owns. That is more surface for the same check. It goes to the
+  Backlog.
+
+**What it costs** (`rule:programs/memory-priority`). Every new record is written only where `[debug]
+store` is on, and each is bounded: a call site per profile and trace, one field per refused request,
+one line per test, 64 KiB of output per run, one snapshot per schedule change and per queue minute,
+one event per client call, 64 KiB per open connection in development, and one event per fault.
+Nothing grows with traffic past the spool's cap and the index's `index_max`.
+
+**Declined, for the rules' Declined lists:**
+- **The viewer reading a queue's table directly.** The debug service would need every `[db.<name>]`
+  credential. The server writes snapshots instead.
+- **Keeping every WebSocket frame.** It grows with traffic and records user data. The sample is bounded.
+- **Per-person access to the viewer**, above.
+
+**Lanes.** Stages 1, 3, 4, 5, 7, 8, 9, 10, 11, 12 and 14 each add to `spool.rs`, `ingest.rs`,
+`index.rs` and `debug_demo.rs`, so they run in order. Stage 2 needs stage 1, and stage 6 needs
+stage 5. Stages 2, 6 and 13 touch only the viewer and the API, and can run as side goals once the
+stage they need is committed. Stage 9's file transfer events wait for `file-transfer` to be reached:
+its gate is that `docs/goals/file-transfer.md` no longer exists. Stage 15's proof files are disjoint
+and go to writing subagents.
+
+**What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage
+that does not close in two sessions writes what holds it in the handoff, and the next session splits
+it. **A stage that would record data without a bound per request, or a change that weakens request
+isolation, stops and is redesigned before it lands:** the session writes the bound into its standing
+decision first. No item is added to a stage after it starts.
+
+## Stages
+
+### 1. every Core\Debug profile and trace is recorded with its call site, and the API lists and counts them
+
+**Split:** none, one session.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:977`: `Profile` gains `file` and `line`, and a new `Trace`
+  record kind carries `path`, `file` and `line`. `crates/nvs-stdlib/src/debug.rs:683` writes the call
+  site, and `debug.rs:632` writes the `Trace` record when its file is created.
+- [ ] `crates/nvs-cli/src/debug/ingest.rs:1` and `crates/nvs-cli/src/debug/index.rs:289`: the
+  `traces` table, `file` and `line` on `profiles`, the profiles and traces triggers that keep
+  `debug_sites`, and `SCHEMA` 19 (`index.rs:118`). The index module doc says what each spends.
+- [ ] `crates/nvs-cli/src/debug/calls.rs:253`: `SOURCES` lists dumps, profiles and traces, all sited.
+  `KINDS` (`calls.rs:37`) gains `trace`, and the module doc is rewritten as a whole.
+- [ ] `GET /api/debug/count?since=<us>`, routed beside `/api/debug` in
+  `crates/nvs-cli/src/debug/listen.rs:372`.
+- [ ] `crates/nvs-cli/examples/debug_demo.rs:438`: the `Trace` kind, and the generator writes profiles
+  and traces with call sites. The demo app calls `startTrace`.
+- [ ] Rust tests in `crates/nvs-cli/tests/debug_api.rs`, each named with `debug_calls`: a profile and
+  a trace with their sites, *By site* with all three kinds, and the count. The check `debug-calls`
+  runs them.
+
+### 2. the Debug page lists traces, groups every kind by site, and its count reads the counting endpoint
+
+**Split:** none, one session.
+
+- [ ] `viewer/src/views/debug.tsx:1`: traces in *Newest* with their file and call site, the kind
+  filter's third kind, and *By site* rows for each kind.
+- [ ] `viewer/src/views/health.tsx:10`: the count reads `GET /api/debug/count`, with no `100+`.
+- [ ] `viewer/test/debug.browser.test.ts:1`: a browser test in the shape of
+  `viewer/test/runs.browser.test.ts`, for *Newest*, its filters and *By site*. It runs once, by name:
+  `NV_BROWSER=1 bun test viewer/test/debug.browser.test.ts`.
+- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:1`: the Debug
+  page's paragraph names traces, the sites of every kind and the count. Then `bun nv rules --render`
+  and `bun nv rules --check` are green.
+
+### 3. the server's own log lines reach the spool and the Logs page without nvs debug --tail
+
+**Split:** an `Explore` subagent lists every `eprintln!` in `crates/nvs-cli/src/serve.rs` and
+`crates/nvs-cli/src/reload.rs` that a running server prints, as `file.rs:NN` and one line each.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:141`: `Log` gains `source`. The ingest writes it to the `logs`
+  table, and `SCHEMA` rises by one.
+- [ ] One function in `nvs-cli` writes a server line to stderr and to the spool, with the 256-line
+  buffer for the lines before the spool opens. Every site the subagent listed calls it, among them
+  `serve.rs:274`, `:475`, `:575`, `:607`, `:621`, `:1599`, `:1733`, `:1934`, `:2074` and `:2330`.
+- [ ] `crates/nvs-cli/src/reload.rs:711`, `:347` and `:366`, and `reload.rs:1047`: each reload
+  record and each key not applied also goes to the spool, with source `reload`. A compile error or
+  warning on a reload or an incremental recompile has source `compile`.
+- [ ] `viewer/src/views/log.tsx:1`: the *Server* filter, and a server line shows its source where a
+  request line shows its request.
+- [ ] `debug_demo.rs`: server lines of each source.
+- [ ] Rust tests, each named with `server_log_reaches_the_spool`: a reload's outcome, a key not
+  applied and a start-up warning each reach the index with no request. The check `server-log` runs
+  them.
+
+### 4. every refused request names its cause, and the request list and search filter by it
+
+**Split:** an `Explore` subagent lists every place in `crates/nvs-server/src/` where the door answers
+a request without running its program (CSRF, origin, access, rate limit, body limit, 404, a host it
+does not know), as `file.rs:NN` and one line each.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:242`: `Request` gains `refused`.
+  `crates/nvs-server/src/spooled.rs:273` writes it, from a cause each door site the subagent listed
+  passes.
+- [ ] A program's uncaught capability or taint error sets `capability` or `taint` from its exception
+  class.
+- [ ] The `requests` table's `refused` column and its index, and `SCHEMA` rises by one.
+- [ ] `viewer/src/views/requests.tsx:1`: a filter by cause, and a refused row shows its cause.
+  `crates/nvs-cli/src/debug/search.rs:13`: the `refused:` field term, with the module doc rewritten.
+- [ ] `debug_demo.rs`: refused requests of every cause.
+- [ ] Rust tests, each named with `refusal_cause`, one per cause. The check `refusal-cause` runs them.
+
+### 5. nvs test records each test's result, and nvs test and nvs run record their output
+
+**Split:** none, one session.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:131`: the `Test` record kind. `crates/nvs-cli/src/runner.rs:1157`
+  writes one per test case under the run's trace id, with the failure message.
+- [ ] A run's output, in development, as `Body` parts of the run within 64 KiB, for `nvs test` and
+  `nvs run`. An `Explore` subagent finds where `nvs run` writes its `Run` record first.
+- [ ] The ingest's `tests` table and the run's output, and `SCHEMA` rises by one.
+  `crates/nvs-cli/src/debug/runs.rs:1`: `GET /api/run` returns them.
+- [ ] `debug_demo.rs`: test runs with passed, failed and skipped tests, and run output.
+- [ ] Rust tests, each named with `test_results_recorded`. The check `test-results` runs them.
+
+### 6. the run page draws a run's tests, output, profiles, copies and coverage
+
+**Split:** none, one session.
+
+- [ ] `crates/nvs-cli/src/debug/runs.rs:1`: read which of profiles, copies and coverage
+  `GET /api/run` returns for a run today, and return the rest the index holds for its trace id.
+- [ ] `viewer/src/api.ts:426`: `Records` and the run's types gain tests, output, profiles, copies and
+  coverage.
+- [ ] `viewer/src/views/run.tsx:8`: a *Tests* tab with each result and its failure message, an
+  *Output* tab, and the *Profiles*, *Copies* and *Coverage* tabs the request page has. The module doc
+  is rewritten as a whole.
+- [ ] `viewer/test/runs.browser.test.ts:1`: a case for the *Tests* tab, run once by name with
+  `NV_BROWSER=1`.
+
+### 7. the scheduler's entries and each queue's jobs have a page
+
+**Split:** none, one session.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:131`: the `Schedule` and `Queue` record kinds.
+- [ ] `crates/nvs-cli/src/serve.rs:2235`: the scheduler writes `Schedule` at start, at each reload and
+  after each run, with the entries that did not start and why (`serve.rs:2240`, `:2330`).
+- [ ] The queue worker writes `Queue` at most once a minute when a count changed. An `Explore`
+  subagent finds where the worker polls in `crates/nvs-stdlib/src/queue.rs` first.
+- [ ] The ingest keeps the newest snapshot of each, `SCHEMA` rises by one, and `GET /api/schedule`
+  and `GET /api/queues` serve them, routed in `crates/nvs-cli/src/debug/listen.rs:372`.
+- [ ] `viewer/src/views/schedule.tsx:1`: one page, `/schedule`, with the entries and their next runs,
+  the entries that did not start, and each queue's counts and dead-letter jobs. Its rail entry in
+  `viewer/src/app.tsx:43`.
+- [ ] `debug_demo.rs`: schedule and queue snapshots.
+- [ ] Rust tests, each named with `schedule_state`. The check `schedule-state` runs them.
+
+### 8. outbound calls have a page by target and outcome, and the stream and search show them
+
+**Split:** none, one session.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:755`: `Event` gains `target` and `outcome`, and the HTTP, mail,
+  cache and queue events fill them. The ingest stores both, and `SCHEMA` rises by one.
+- [ ] `GET /api/outbound` in `crates/nvs-cli/src/debug/summary.rs:1`, beside `/api/statements`
+  (`crates/nvs-cli/src/debug/listen.rs:390`): calls grouped by kind and target, with counts, failures
+  and total time.
+- [ ] `viewer/src/views/outbound.tsx:1`: the page `/outbound`, built the way
+  `viewer/src/views/statements.tsx` is, and its rail entry in `viewer/src/app.tsx:43`.
+- [ ] The stream's event rows show the target and the outcome. `crates/nvs-cli/src/debug/search.rs:13`
+  gains `kind:http` and the other outbound kinds, and `target:`.
+- [ ] `debug_demo.rs`: events with targets and failures.
+
+### 9. LDAP, IMAP and file transfer calls emit trace events
+
+**Gate:** `docs/goals/file-transfer.md` no longer exists. Until then, the file transfer item waits and
+the other two go ahead.
+
+**Split:** an `Explore` subagent lists each network call site in `crates/nvs-stdlib/src/ldap/`,
+`crates/nvs-stdlib/src/imap/` and `crates/nvs-stdlib/src/file_transfer/`, as `file.rs:NN` and one
+line each.
+
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:112` and `spool.rs:876`: the kinds `ldap`, `imap` and
+  `file_transfer`, with `target` and `outcome`.
+- [ ] `crates/nvs-stdlib/src/ldap/mod.rs:1` and `crates/nvs-stdlib/src/imap/mod.rs:1`: one event per
+  call, with the call site (`Ctx::record_site_event`).
+- [ ] `crates/nvs-stdlib/src/file_transfer/mod.rs:1`: one event per call, after the gate holds.
+- [ ] `debug_demo.rs`'s `EVENTS` (`debug_demo.rs:482`) and the demo app.
+- [ ] Rust tests, each named with `client_trace_event`.
+
+### 10. Redis, database transactions, migrations and schema applies emit trace events
+
+**Split:** an `Explore` subagent lists where a program's Redis command, a transaction's begin and
+end, a migration and a schema apply run, as `file.rs:NN` and one line each.
+
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:112` and `spool.rs:876`: the kinds `redis`,
+  `transaction` and `migration`.
+- [ ] Each site the subagent listed emits one event per call. `crates/nvs-stdlib/src/cache/redis.rs`'s
+  store reads and writes keep `cache`.
+- [ ] `debug_demo.rs` and the demo app.
+- [ ] Rust tests, each named with `client_trace_event`. The check `client-events` runs every test of
+  stages 9 and 10.
+
+### 11. WebSocket and server-sent event connections record their lifecycle and a bounded sample of frames
+
+**Split:** none, one session.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:131`: the `Connection` record kind.
+- [ ] `crates/nvs-host/src/isolate.rs:627` and the WebSocket handover beside it: open and close, with
+  the cause, and the frame sample in development. The rule
+  `docs/rules/concurrency/a-connection-is-a-root-isolate.md:1` states what it spends.
+- [ ] The ingest, `SCHEMA` rises by one, and the stream and the request page show a connection.
+- [ ] `debug_demo.rs` and the demo app open both kinds.
+- [ ] Rust tests, each named with `connection_record`: open, close, cause, and the sample stops at 32
+  frames. The check `connections` runs them.
+
+### 12. panics, limit hits and TLS failures are recorded as events with a cause
+
+**Gate:** `docs/goals/tls-failure-messages.md` no longer exists.
+
+- [ ] `crates/nvs-runtime/src/spool.rs:876`: the `fault` kind with its cause.
+- [ ] Where a request's isolate panics or stops at its memory or time limit, the event is written. An
+  `Explore` subagent lists those sites first.
+- [ ] Each TLS failure writes the event with `tls_fix`'s message.
+- [ ] *Errors* (`viewer/src/views/exceptions.tsx:1`) lists faults beside exceptions.
+- [ ] `debug_demo.rs` and the demo app.
+
+### 13. copies and coverage have views across requests
+
+- [ ] `crates/nvs-cli/src/debug/summary.rs:1`: `GET /api/copies` (copy sites over every recorded
+  request, the most copies first, on the `copies_site` index) and `GET /api/coverage` (each file's
+  lines summed over the recorded requests).
+- [ ] `viewer/src/views/coverage.tsx:1`: the coverage view reads the summed counts when no request is
+  named, and a copies view lists the sites.
+
+### 14. a record on a server keeps no secret: no dumped value in production, credential fields replaced, every viewer sign-in logged
+
+**Split:** none, one session.
+
+- [ ] The `Dump` record (`spool.rs:139`): in production it keeps the site, the type and the size. An
+  `Explore` subagent finds where `Core\Debug::dump` builds it in `crates/nvs-stdlib/src/debug.rs` first.
+- [ ] `crates/nvs-server/src/spooled.rs:1`: the credential fields of a recorded form or JSON body are
+  replaced, the record lists them, and a plain-text body is marked. The viewer's request page shows
+  the mark.
+- [ ] `crates/nvs-cli/src/debug/secure.rs:1`: each sign-in with the token writes its `Log` record, and
+  the Settings page (`viewer/src/views/settings.tsx:1`) lists the newest 50.
+- [ ] `docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md:1` and
+  `docs/rules/testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path.md:1`: what this stage
+  decided, with per-person access in the Declined list. `docs/examples/config/debug-store/about.md:12`
+  says a production record keeps no dumped value.
+- [ ] Rust tests, each named with `production_record_keeps_no_secret`. The check `production-record`
+  runs them.
+
+### 15. the feature proofs of every feature the goal reached, and [debug] mode's reference page
+
+**Split:** one writing subagent per feature `bun nv proofs --owed --goal viewer-sees-everything`
+names, side by side, and none of them builds. Each gets § *Text an end user reads* in AGENTS.md and
+the feature's current proofs. The session builds and runs `bun nv proofs --comments` over every new
+or changed `.nvs` once they all end.
+
+- [ ] `docs/examples/config/debug-mode/about.md:1`: `[debug] mode`'s reference page, with its examples,
+  in the shape of `docs/examples/config/debug-store/`.
+- [ ] `Core\Debug::startProfile` and `Core\Debug::startTrace`: each `about.md` says the viewer lists
+  the file under its call site.
+- [ ] `bun nv proofs --owed --goal viewer-sees-everything` names nothing, and the check `proofs` is
+  green. Each feature it names is paid here, new or changed, listed above or not.
+
+### 16. the help, the reference and the website say what the viewer shows
+
+- [ ] `website/src/content/docs/tools/debug-viewer/index.mdx:1`: a section for each page this goal
+  added or changed: Debug, Logs, Requests, Runs, Schedule, Outbound, Errors and the views across
+  requests, and what a production record keeps. Reread and stamped (`bun nv site --stamp`).
+- [ ] `website/src/content/docs/tools/profiler/index.mdx:1` and
+  `website/src/content/docs/syntax/errors/assert-and-dump.mdx:1` say the viewer lists profiles, traces
+  and dumps by call site. Reread and stamped.
+- [ ] `docs/reference/tools/20-config.md`: `[debug] mode` links to its new reference page.
+- [ ] `website/src/data/changes.json`: a `changed` entry for `nvs debug` for each stage that changed a
+  page, a `changed` entry for `Core\Debug::startProfile` and `Core\Debug::startTrace`, a `changed`
+  entry for `nvs test`, and a `changed` entry for what a production record keeps.
+- [ ] `bun nv site --check stale` and `changes` are green.
+
+### 17. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+  `about.md` and help text this goal changed, and `bun nv site --check review` is green.
+- [ ] `bun nv viewer --demo --no-open` serves every new record and event kind, and each new page
+  shows rows.
+- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Written by the session that planned the viewer with the user. Nothing is built yet. The user's calls
+and the author's calls are marked under *Standing decisions*.
+
+### Next
+
+Stage 1 from its first item. The checks name tests that do not exist yet, and they fail until the
+stages write them.
+
+### Backlog
+
+- Per-person access to the debug viewer: accounts or per-person tokens, each revocable. Declined for
+  this goal in stage 14's decision, and its own goal if the user wants it.

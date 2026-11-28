@@ -29,6 +29,13 @@
       "goals": [
         "tls-failure-messages"
       ]
+    },
+    {
+      "title": "See everything about your program in the debug viewer",
+      "text": "The debug viewer shows every dump, profile and trace with the line that made it. It also shows the server's own log lines, the reason a request was rejected, each test result, scheduled jobs and queues, and outbound calls. On a server, a record keeps no dumped value and no password.",
+      "goals": [
+        "viewer-sees-everything"
+      ]
     }
   ]
 }

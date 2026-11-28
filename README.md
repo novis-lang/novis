@@ -134,6 +134,7 @@ The work is in the order it is planned. The order can change.
 2. **Write HTML attributes from a map.** `Core\Html::attributes` writes a map of attributes and escapes every value. A value that is `true` writes the bare name, and `false` or `null` leaves the attribute out. It leaves out an unsafe URL. `Core\Html::mergeAttributes` merges sets of attributes, and joins the `class` and `style` lists.
 3. **Read Outlook messages.** `Core\Mail\Message::parse` reads an Outlook `.msg` file, a `winmail.dat` attachment, signed S/MIME mail and uuencoded files. The result is the same `Core\Mail\Message` that an ordinary email gives.
 4. **Clear messages when a TLS connection fails.** When a secure connection fails, the error message says what went wrong and who can fix it. It names the setting or the certificate to change. An expired certificate shows its dates, and a wrong pin shows the hash the server sent.
+5. **See everything about your program in the debug viewer.** The debug viewer shows every dump, profile and trace with the line that made it. It also shows the server's own log lines, the reason a request was rejected, each test result, scheduled jobs and queues, and outbound calls. On a server, a record keeps no dumped value and no password.
 <!-- roadmap:end -->
 
 ## Contributing
