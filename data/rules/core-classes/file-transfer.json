@@ -1,0 +1,13 @@
+{
+  "title": "A `[file_transfer.<name>]` block is a remote folder over SFTP, FTPS or anonymous FTP, or a local directory, and `Core\\FileTransfer` reads and writes it with `Core\\IO`'s names and every path judged against the block's root",
+  "status": "designed",
+  "seeAlso": [
+    "core-classes/ssh-client",
+    "core-classes/imap",
+    "core-classes/mail-transport",
+    "core-classes/net-one-api-three-transports",
+    "security/one-tls-client"
+  ],
+  "guardedBy": [],
+  "goal": "file-transfer"
+}

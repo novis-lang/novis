@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/imap/mod.rs, crates/nvs-config/src/imap.rs, docs
 stages:
   - id: 1
     title: the rules say what Core\FileTransfer is, and the roster no longer declines FTP and SSH
-    status: open
+    status: done
     context: [docs/rules/core-classes/imap.md, docs/rules/core-classes/mail-transport.md, docs/rules/security/one-tls-client.md, docs/rules/security/net-address-policy.md, docs/rules/programs/framework-core-half.md, crates/nvs-stdlib/src/storage.rs, docs/agent/doc-style.md]
   - id: 2
     title: "nvs.toml reads [file_transfer.<name>] blocks and the file_transfer.connect grant"
@@ -355,21 +355,26 @@ around only when the server is one stage 8 names.
 
 ### 1. the rules say what Core\FileTransfer is, and the roster no longer declines FTP and SSH
 
-- [ ] `docs/rules/core-classes/file-transfer.md:1`: the rule, added the way `docs/agent/doc-style.md`
+- [x] `docs/rules/core-classes/file-transfer.md:1`: the rule, added the way `docs/agent/doc-style.md`
   says, from this file's standing decisions: one API over a block, the block and what fails at boot,
   the grant, the members and `Entry`, paths judged before joined, the bounds, pipelining, the pool and
   its reset, and what each costs. Its Declined list is this file's.
-- [ ] `docs/rules/core-classes/ssh-client.md:1`: the SSH client's rule: sans-I/O in `nvs-ssh`, `ring`
+- [x] `docs/rules/core-classes/ssh-client.md:1`: the SSH client's rule: sans-I/O in `nvs-ssh`, `ring`
   for every primitive, `ssh-key` for parsing only, the algorithm lists in order, strict key exchange,
   rekeying, sign-in order, SFTP v3 and its two extensions, and the declined algorithms with reasons.
-- [ ] `docs/rules/core-api/tier-roster.md:61`: `ftp` and `ssh2` leave the Declined list, which keeps
+- [x] `docs/rules/core-api/tier-roster.md:61`: `ftp` and `ssh2` leave the Declined list, which keeps
   `soap` alone, and `Core\FileTransfer` joins the Native placement at `:23`. The sentence claiming
   `Core\Storage` covers FTP is gone.
-- [ ] `docs/rules/programs/framework-core-half.md:13` and `crates/nvs-stdlib/src/storage.rs:5`:
+- [x] `docs/rules/programs/framework-core-half.md:13` and `crates/nvs-stdlib/src/storage.rs:5`:
   unchanged in meaning (remote backends stay out of `Core\Storage`), and each points to
   `Core\FileTransfer` for a program that reaches a remote server.
-- [ ] `bun nv names --check` over the new class and member names, and the result recorded here.
-- [ ] `bun nv rules --render`, then `bun nv rules --check` is green.
+- [x] `bun nv names --check` over the new class and member names, and the result recorded here.
+  The check reads `nvs meta --json`, which has no `Core\FileTransfer` until stage 3, so the names
+  were judged against `tools/data/api-names.json` by hand. Every name passes but one:
+  `Connection::metadata(string $path)` is a noun that takes an argument, which part 2 flags. It keeps
+  `Core\IO::metadata`'s name, so stage 3 adds the `reads` row `Core\FileTransfer\Connection::metadata`,
+  as `Core\Imap\Mailbox::folder` has, and runs `bun nv names --check` on the built binary.
+- [x] `bun nv rules --render`, then `bun nv rules --check` is green.
 
 ### 2. nvs.toml reads [file_transfer.<name>] blocks and the file_transfer.connect grant
 
@@ -545,13 +550,20 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Written by the session that took the user's reversal of the `ftp` and `ssh2` decline. Nothing is
-built yet. Every design choice is above, under *Standing decisions*. The one marked as the user's call
-is not reopened.
+Stage 1 is done. `rule:core-classes/file-transfer` and `rule:core-classes/ssh-client` are designed
+rules owned by this goal, with empty `guardedBy` lists. The roster places `Core\FileTransfer` Native
+and declines `soap` alone. `rule:programs/framework-core-half`'s `Core\Storage` row and
+`crates/nvs-stdlib/src/storage.rs`'s header point to `Core\FileTransfer`. Main had already fixed all
+five nightly failures: 215257ff46 (the two Miri timeouts), 606701259f (the Runs shot), 544711a8fb (the
+aarch64 stack bound) and 79322f0a10 (the Windows reload hang).
 
 ### Next
 
-Stage 1 from its first item. The checks name tests and cases that do not exist yet, and they fail
-until stages 2 to 10 write them.
+Stage 2 from its first item: `crates/nvs-config/src/file_transfer.rs:1`, modelled on
+`crates/nvs-config/src/imap.rs`, then `crates/nvs-config/src/lib.rs:87` and
+`crates/nvs-config/src/capability.rs:201`. Each stage that ships a part adds its files to the two
+rules' `guardedBy`, and stage 12 sets both to `shipped` and drops their `goal`. Stage 3 adds the
+`reads` row for `Connection::metadata` (stage 1's names item). Every acceptance check fails until its
+stage writes the test or case it names.
 
 ### Backlog

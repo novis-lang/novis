@@ -1,0 +1,10 @@
+{
+  "title": "The SSH client is sans-I/O Rust in `nvs-ssh`, with every primitive from `ring`, a verified host key, strict key exchange and SFTP version 3",
+  "status": "designed",
+  "seeAlso": [
+    "core-classes/file-transfer",
+    "concurrency/one-scheduler"
+  ],
+  "guardedBy": [],
+  "goal": "file-transfer"
+}

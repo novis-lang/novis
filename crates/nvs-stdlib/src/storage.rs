@@ -4,7 +4,9 @@
 //!
 //! `rule:programs/framework-core-half`'s row is one sentence — "local-filesystem object storage over `rule:core-api/tier-placement`'s existing
 //! `fs.*` capabilities. Remote backends (S3 and friends) are a package or an extension, never
-//! Core" — and the decisions it does not write are below.
+//! Core" — and the decisions it does not write are below. A program that reaches an FTP or SFTP
+//! server uses `Core\FileTransfer` (`rule:core-classes/file-transfer`), which is a connection to a
+//! remote folder and not a disk of this class.
 //!
 //! # It declares no capability, and that is the design rather than an omission
 //!

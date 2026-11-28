@@ -149,7 +149,8 @@ The placements the tests produce, beyond the `Core` classes the registry already
 - **Native, by test 1 or test 3.** `Core\Db` and the shared-cache backend behind `Core\Cache` hold
   connections across requests; `Core\Ldap` holds a bound directory session, and its escaper is in `Core`
   by test 2. `Core\Crypto` (AEAD only, TLS over `rustls`), `Core\Http\Client`, `Core\Net`, `Core\Mail`'s
-  transport, `Core\Imap` ([`core-classes/imap`](core-classes.md#core-classes-imap)), `Core\Storage`'s backends and `Core\Process` wait on the outside world, the network ones
+  transport, `Core\Imap` ([`core-classes/imap`](core-classes.md#core-classes-imap)), `Core\FileTransfer` over SFTP, FTPS and anonymous FTP
+  ([`core-classes/file-transfer`](core-classes.md#core-classes-file-transfer), its SSH client [`core-classes/ssh-client`](core-classes.md#core-classes-ssh-client)), `Core\Storage`'s backends and `Core\Process` wait on the outside world, the network ones
   over the runtime's own reactor rather than a second event loop. A MongoDB client would be Native or
   nothing, and is unscheduled: its query surface shares nothing with `Core\Db`'s, so it would be a
   second database API rather than another driver.
@@ -187,9 +188,7 @@ animated format of the roster ([`core-classes/image-format-roster`](core-classes
   `Core\Cache`, SQLite, `Core\Html`'s sanitizer and `Core\Queue` already do each job. Repairing markup
   is the wrong direction ([`errors/ambiguous-input-refused`](errors.md#errors-ambiguous-input-refused)), and `Core\Queue`'s transactional
   enqueue is stronger than a broker's ([`concurrency/enqueue-commits-with-your-write`](concurrency.md#concurrency-enqueue-commits-with-your-write)).
-- **`soap`, `ftp` and `ssh2`, by test 1 and a thin audience.** `Core\Xml` with `Core\Http\Client`
-  covers SOAP; `Core\Storage` and the outbound address policy cover FTP; `Core\Process` runs a real
-  `ssh` binary, so SSH credential handling is not owned here.
+- **`soap`, by test 1 and a thin audience.** `Core\Xml` with `Core\Http\Client` covers SOAP.
 - **`snmp` and `enchant`.** Outside [`programs/audience`](programs.md#programs-audience); metrics come from `Core\Metrics`, and a
   third-party component can carry spelling dictionaries.
 - **Ports of what the runtime already is.** `opcache`

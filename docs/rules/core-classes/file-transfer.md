@@ -1,0 +1,136 @@
+A `[file_transfer.<name>]` block is a whole remote folder: an SFTP server, an FTPS or anonymous FTP
+server, or a local directory that replaces the server. A program names the block and nothing else:
+`Core\FileTransfer::open('partner')` returns a `Core\FileTransfer\Connection`, and the block's
+`protocol` says which transport that is, so the same code runs against a directory in a test and
+against the partner's server in production (`rule:core-classes/net-one-api-three-transports`'s shape).
+The block name is a `Qual::Sink`, so a `tainted` name does not compile, for `Core\Mail`'s reason: it
+chooses between deployments. The roster places the class Native, as `Core\Imap` is, over the runtime's
+own reactor and its one TLS client (`rule:security/one-tls-client`).
+
+**The block**, in `[imap.<name>]`'s shape, every key checked at boot as an `E0601` settings error:
+`protocol` (`sftp`, `ftps` or `ftp`; unset with `directory` set, the block is a directory); `host` and
+`port` (22 for `sftp`, 21 for `ftps` and `ftp`, 990 for `ftps` with `tls = "implicit"`); `tls`, FTP
+only (`explicit`, the default, which is `AUTH TLS`; `implicit`; or `none`); `user` (unset on FTP, the
+sign-in is `anonymous`; required on SFTP); `password` or `password_file`, read as `[imap]` reads a
+secret; `key_file` and `key_passphrase_file`, SFTP only, an OpenSSH or PKCS#8 private key; `host_key`,
+SFTP only, one or more `SHA256:` fingerprints, or `known_hosts_file` instead; `tls_ca_file`, FTPS only,
+which replaces the trust anchors for the block; `tls_pin`, `tls_verify_host`, `tls_verify` and
+`tls_min_version`, FTPS only, each under its `[capabilities.tls]` grant
+(`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`), applied to the control and the data
+connections alike; `root`, the remote folder every path is relative to (unset, the login folder);
+`directory`, made absolute against the file that wrote it; `timeout`, the idle time per operation; and
+`pool` with `[mail.<name>]`'s pool bounds.
+
+**What fails at boot**, each with a message naming the key:
+
+- an `sftp` block with neither `host_key` nor `known_hosts_file`. There is no trust on first use: the
+  first connection that trusts the key it sees is the one an attacker in the middle answers;
+- `tls = "none"` beside a `password` or `password_file`, `rule:core-classes/mail-transport`'s rule for
+  SMTP. Plain FTP is allowed for an anonymous sign-in only, so no password crosses the network in
+  clear text, and the message names FTPS and SFTP;
+- an SFTP key, `host_key` or `known_hosts_file` on an FTP block, or `tls` on an SFTP block, since each
+  would be read and never used;
+- `directory` beside `host`.
+
+**The grant.** `[capabilities.file_transfer] connect = ["partner"]` lists the blocks a program may
+open, as `[capabilities.imap] connect` does. The host is the operator's, written in the block, so it is
+not judged by `rule:security/net-address-policy`, exactly as an `[imap]` host is not. A directory
+block needs `fs.read` for its folder when it opens and `fs.write` before each change.
+
+**The connection.** The members take `Core\IO`'s names, so a programmer who knows one knows the other.
+Every path is a `Qual::Sink`, as every `Core\IO` path is.
+
+- `list(string $folder = ''): Core\FileTransfer\Listing` gives one `Entry` per item, without `.` and
+  `..`, in the server's order, and reads the listing while the loop runs.
+- `walk(string $folder = ''): Core\FileTransfer\Walk` gives every entry below the folder, depth-first,
+  siblings in name order, one folder read per step, as `rule:core-classes/io-walk-reads-while-the-loop-runs`
+  says of `Core\IO::walk`. A link is reported and never followed.
+- `exists(string $path): bool`, and `metadata(string $path): Core\FileTransfer\Entry`, which throws
+  `IOError` for a path that does not exist.
+- `readBytes(string $path): tainted bytes` asks the server for the size first, and a file larger than
+  the request's remaining memory is an `IOError` before a byte is read, as `Core\Imap`'s `fetch` is.
+- `readStream(string $path, uint $offset = 0): Core\Bytes::Chunks` gives tainted chunks of at most
+  64 KiB from `$offset`, so a cut-off download resumes.
+- `write(string $path, Core\Bytes::Source|Core\Bytes::Chunks $content, bool $atomic = true): uint`
+  takes every source `rule:core-api/a-member-takes-the-source-the-program-holds` names and returns the
+  bytes written. With `$atomic`, it writes `<name>.<16 hex>.part` in the same folder and renames it over
+  `$path` once the last byte is acknowledged, so a partner polling the folder never reads half a file;
+  a failed write removes the part file. `$atomic = false` writes `$path` directly, for a server that
+  forbids renames.
+- `append(string $path, Core\Bytes::Source|Core\Bytes::Chunks $content): uint` writes at the end, so a
+  cut-off upload resumes after `metadata($path)->size()`.
+- `move(string $from, string $to): void` replaces `$to`: SFTP uses `posix-rename@openssh.com` where
+  offered, else removes `$to` first; FTP uses `RNFR` and `RNTO`.
+- `remove`, `makeDirectory` and `removeDirectory`, each `(string $path): void`, behave as `Core\IO`'s
+  members of the same name do, recursion included.
+- `setPermissions(string $path, uint $mode): void` (SFTP `SETSTAT`, FTP `SITE CHMOD`) and
+  `setModifiedAt(string $path, Core\Time\Instant $at): void` (SFTP `SETSTAT`, FTP `MFMT`). A server
+  without the command throws `IOError` naming it.
+- `close(): void` ends the connection early; otherwise it ends with its request or run.
+
+**`Core\FileTransfer\Entry`** has `path()`, `relativePath()`, `name()`, `isFile()`, `isDirectory()`
+and `isLink()` with `Core\IO\Entry`'s meaning, and `size(): ?uint`, `modifiedAt():
+?Core\Time\Instant` and `permissions(): ?uint`. A remote listing already carries those three (MLSD
+facts, SFTP attributes), so they cost nothing extra; each is `null` when the server does not send it.
+Every string is `tainted`, because the server chose it.
+
+**Paths are judged before they are joined** (`rule:security/writes-open-beneath-a-handle`'s order).
+Each path is split on `/`, and a part that is `..`, empty, or holds NUL, CR or LF is a `RuntimeError`
+before a byte is sent; an absolute path is too, since every path is relative to `root`. CR and LF
+matter most on FTP, where a file name is part of a command line and `a\r\nDELE b` would be a second
+command. The judged path is joined to `root` on the client. A symbolic link inside `root` on the server
+is the server's own access control, and the client does not resolve it.
+
+**FTP** is written by hand, as SMTP is: `FEAT` once after sign-in, then `OPTS UTF8 ON` where offered.
+`explicit` sends `AUTH TLS`, `PBSZ 0` and `PROT P`; `implicit` is TLS from the first byte; both are
+verified, and a data connection is never `PROT C`. Every data connection resumes the control
+connection's TLS session, because vsftpd's `require_ssl_reuse` and FileZilla Server refuse one that
+does not; that is a per-connection resumption store in this caller's rustls config. Passive mode only,
+`EPSV` first, then `PASV`. **The address a `PASV` reply names is ignored**: the data connection goes to
+the control connection's peer address with the reply's port, because a server that names another
+address is how FTP bounce and server-side request forgery work, and curl does the same. Listings use
+`MLSD` and `MLST` where `FEAT` names them, else `LIST` in the Unix `ls -l` form and the DOS form, and a
+line in neither is skipped and counted. `SIZE` and `MDTM` fill `metadata` without `MLST`, `REST`
+resumes `readStream` and `APPE` is `append`. Every transfer is `TYPE I`.
+
+**SFTP** runs over the SSH client of `rule:core-classes/ssh-client`, on the runtime's own TCP stream.
+
+**Bounds**, each a named constant with its reason, none an `nvs.toml` key: an FTP reply line at most
+8 KiB, a multi-line reply at most 1 MiB and a listing line at most 64 KiB; an SSH packet and an SFTP
+message at most 256 KiB, OpenSSH's own maximum; the SSH version line and banner at most 64 KiB, as
+`Core\Imap`'s greeting is; a `walk` at most 64 folders deep.
+
+**Pipelining.** An SFTP read or write keeps up to 64 requests of 32 KiB in flight, as OpenSSH's `sftp`
+does, so a transfer over a 50 ms link is not one round trip per 32 KiB.
+
+**The pool.** Signing in to SFTP or FTPS costs several round trips and a key exchange, so a block's
+connections are kept in `nvs_runtime::pool` under `file_transfer:<name>`, with `[mail.<name>]`'s
+defaults; `pool = false` opens one per `open`. **Request isolation comes first:** a connection returns
+to the pool only with no open SFTP handle, no unfinished FTP data connection and no unread reply, and
+one that fails any of these is closed. Nothing a request does survives into the next: FTP never sends
+`CWD`, since every path is sent whole, and `TYPE I` precedes each transfer. A block's credentials are
+the pool's key, so a reload that changes them starts a new pool.
+
+What it spends: per transfer in progress, up to 2 MiB of SFTP pipeline buffers, or one 64 KiB block on
+FTP, charged to the request's memory ceiling and freed when the transfer ends. Per connection, two SSH
+packet buffers of 256 KiB and the cipher state, or an FTP line buffer and, on FTPS, two rustls
+connections. Between requests, at most the pool's `idle` connections per block per core. An app that
+opens no block pays nothing.
+
+**Declined:**
+- **Plain FTP with a password.** It sends the password in clear text. Anonymous plain FTP is allowed.
+- **Active-mode FTP (`PORT`, `EPRT`).** The server would connect in to the program, which needs an open
+  inbound port and breaks behind NAT. Passive mode reaches every server a web host can reach.
+- **ASCII transfer mode.** Changing line endings corrupts binary files, and a program converts text
+  itself.
+- **FXP and a remote `copy`.** SFTP v3 and FTP have no portable copy command.
+- **SCP and commands over SSH.** The client opens the `sftp` subsystem and nothing else: no `exec`,
+  shell, port forwarding or agent forwarding. `Core\Process` runs a real `ssh` for the rest, and
+  OpenSSH itself deprecates SCP.
+- **An SSH agent.** A key comes from a secret file only (`rule:security/secret-has-no-ambient-source`).
+- **Trust on first use.** `nvs` prints a server's host key for the operator to pin.
+- **FTPS client certificates, SOCKS and HTTP CONNECT proxies, and FTP over HTTP.** Nobody has asked
+  for one; each is additive later, and no block key is reserved for it.
+- **A `Core\Storage` disk on a remote server.** `rule:programs/framework-core-half` keeps remote
+  backends out of `Core\Storage`; a program that wants both writes to the connection.
+- **A new limit key.** Every bound above is a constant.

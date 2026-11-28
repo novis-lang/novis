@@ -10,7 +10,7 @@ standard-library tier test rather than by convenience:
 | `Core\Queue` | privilege | enqueue, claim, retry, dead-letter |
 | `Core\Socket` / `Core\Sse` | privilege, waits | persistent connections as isolates |
 | `Core\Mail` | waits | **the transport and the message** — an SMTP endpoint the operator names in root-owned configuration under a `mail.send` capability (`rule:core-classes/mail-transport`), and every part and header a program can set as a typed parameter, so `Core` writes every line break of the message (`rule:core-classes/mail-message`) |
-| `Core\Storage` | waits | local-filesystem object storage over the existing `fs.*` capabilities; remote backends are a package or an extension, never `Core` |
+| `Core\Storage` | waits | local-filesystem object storage over the existing `fs.*` capabilities; remote backends are a package or an extension, never `Core`; a program that reaches an FTP or SFTP server uses `Core\FileTransfer` (`rule:core-classes/file-transfer`) |
 | `Core\Cldr::pluralCategory` | data nothing else carries | the cardinal plural categories and, beside them, the ordinal forms a place takes, over a **closed** roster of languages — one outside it is refused rather than given another language's rules (`rule:errors/ambiguous-input-refused`) |
 
 `Core\Cache`, `Core\RateLimit`, `Core\Metrics`, `Core\Task`, `Core\Db` and `Core\Test` are `Core` on
