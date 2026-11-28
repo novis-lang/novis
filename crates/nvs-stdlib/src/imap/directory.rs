@@ -114,15 +114,15 @@ impl Directory {
             || filter.from.is_some()
             || filter.subject.is_some();
         let mut found = Vec::new();
-        for uid in uids(ctx, &dir, member)? {
+        for (uid, flagged) in listed(ctx, &dir, member)? {
             if filter.limit.is_some_and(|limit| found.len() >= limit) {
                 break;
             }
-            if filter.unseen && has(&flags(ctx, &dir, uid, member)?, "\\Seen") {
+            if filter.unseen && flagged && has(&flags(ctx, &dir, uid, member)?, "\\Seen") {
                 continue;
             }
             if reads_headers {
-                let raw = read_message(ctx, &dir, uid, ceiling, member)?;
+                let raw = read_listed(ctx, &dir, uid, ceiling, member)?;
                 if !matches(&crate::mail::receive::parse(&raw), filter) {
                     continue;
                 }
@@ -287,13 +287,37 @@ fn is_file(ctx: &Ctx, path: &Path, member: &str) -> Result<bool, Fault> {
 
 /// The UID of every `<uid>.eml` file in `dir`, sorted.
 fn uids(ctx: &Ctx, dir: &Path, member: &str) -> Result<Vec<u32>, Fault> {
-    let mut found: Vec<u32> = capability::read_dir(ctx, dir, member)?
+    Ok(listed(ctx, dir, member)?
         .into_iter()
-        .filter(|entry| entry.kind == Kind::File)
-        .filter_map(|entry| uid_of_file(&entry.name.to_string_lossy()))
-        .collect();
-    found.sort_unstable();
-    Ok(found)
+        .map(|(uid, _)| uid)
+        .collect())
+}
+
+/// The UID of every `<uid>.eml` file in `dir`, sorted, each with whether the listing has a
+/// `<uid>.flags` entry beside it.
+///
+/// A search reads the flags of a message only when that entry is listed, so a message without
+/// flags costs no lookup. The listing is the one `read_dir` the search makes anyway, and the set
+/// of flag entries it keeps is freed when the search returns.
+fn listed(ctx: &Ctx, dir: &Path, member: &str) -> Result<Vec<(u32, bool)>, Fault> {
+    let mut messages: Vec<u32> = Vec::new();
+    let mut flagged: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    for entry in capability::read_dir(ctx, dir, member)? {
+        let name = entry.name.to_string_lossy();
+        if let Some(uid) = name
+            .strip_suffix(".flags")
+            .and_then(|stem| uid_of_file(&format!("{stem}.eml")))
+        {
+            flagged.insert(uid);
+        } else if entry.kind == Kind::File {
+            messages.extend(uid_of_file(&name));
+        }
+    }
+    messages.sort_unstable();
+    Ok(messages
+        .into_iter()
+        .map(|uid| (uid, flagged.contains(&uid)))
+        .collect())
 }
 
 /// The UID a file named `<uid>.eml` has, when the number is 1 or more and has no leading zero.
@@ -339,6 +363,34 @@ fn read_message(
         )));
     }
     let mut file = capability::open_read(ctx, &path, member)?;
+    crate::byte_source::read_bounded(ctx, &mut file, member, &path)
+}
+
+/// The bytes of message `uid` in `dir`, which [`listed`] found as a file, when its size is at most
+/// `ceiling`.
+///
+/// The file is opened first and its size read from the open handle, so a search pays one path
+/// lookup per message it reads, where [`read_message`] pays two. A file deleted after the listing
+/// fails the open with its `IOError`.
+fn read_listed(
+    ctx: &Ctx,
+    dir: &Path,
+    uid: u32,
+    ceiling: u64,
+    member: &str,
+) -> Result<Vec<u8>, Fault> {
+    let path = dir.join(format!("{uid}.eml"));
+    let mut file = capability::open_read(ctx, &path, member)?;
+    let size = file
+        .metadata()
+        .map_err(|err| io(format!("{member}: {}: {err}", path.display())))?
+        .len();
+    if size > ceiling {
+        return Err(io(format!(
+            "{member}: the message with the UID {uid} is {size} bytes, and the request can hold \
+             {ceiling} more. Its body was not read."
+        )));
+    }
     crate::byte_source::read_bounded(ctx, &mut file, member, &path)
 }
 
