@@ -22,11 +22,11 @@ stages:
     context: [crates/nvs-ldap/src/conn.rs, crates/nvs-stdlib/src/ldap/mod.rs, crates/nvs-stdlib/src/mail/smtp.rs, crates/nvs-stdlib/src/imap/session.rs, crates/nvs-stdlib/src/cache/redis.rs, crates/nvs-stdlib/src/tls_fix.rs, crates/nvs-cli/tests/client_roots.rs]
   - id: 5
     title: the feature proofs, the help, the reference and the website say so
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: config
@@ -245,52 +245,41 @@ names `Core\Db::Tls`, `tls_ca_file` or `capabilities.tls`. The pages then go to 
   password warning from the standing decisions.
 - [x] `website/src/data/changes.json:1`: `removed` `Core\Db::Tls`, `changed` `Core\Db::open`, `changed`
   `Core\Ldap::open`, and `changed` for each block and for `[capabilities.tls]`.
-- [ ] `bun nv proofs --owed --goal tls-relax-every-client` names nothing.
+- [x] `bun nv proofs --owed --goal tls-relax-every-client` names nothing.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*), so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] The newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*), so `bun nv site --check review` is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done, and stage 5 has one item left: the perf records and four help reviews. The
-`clients`, `config`, `db`, `tds` and `db-open` acceptance checks were green at stage 4. This
-session changed no runtime code, only the text of two cards and one `default.toml` comment.
+Every stage is done. `bun nv close --goal tls-relax-every-client` is green, and
+`bun nv proofs --gate --goal tls-relax-every-client` owes nothing across 515 features. The goal's
+acceptance tests pass by name: `client_relax` (12), `tls_relax` (6), `tds::prelogin` (10) and the
+`db-open-tls-options-need-their-host-grant` conformance case.
 
-What landed: the rule's pool sentence says IMAP pools no session. The `Core\Db::open` and
-`Core\Ldap::open` cards warn what `tlsVerify: false` costs. New `docs/examples/core/{Db,Ldap}/open/details.md`
-say what each option skips and which `[capabilities.tls]` key it needs. `docs/reference/tools/20-config.md`
-has a table of the block TLS keys and a `tls.*` row in the capability table. The mail, cache,
-`tls.client` and capabilities texts name the keys. `enums.mdx` drops `Core\Db::Tls`, and
-`changes.json` has the three entries. `data/rules/core-classes/db-safe-connection-defaults.json`'s
-`guardedBy` names the renamed case, so `bun nv rules --check` is green. `site --check stale`,
-`questions`, `changes` and `snippets` are green. The newcomer review is done for eight texts, and
-their findings are fixed and stamped.
+What landed this session: the four help cards, the config chapter, two `about.md` files and
+`enums.mdx` passed the newcomer review and are stamped. The capability table lists every
+capability, and the blocks table has `[ldap.<name>]` and `[tls.client]`. Six pages' questions are
+reread and stamped, and `docs/rules/security.md` is rendered. The 177 stale perf figures are
+recorded. Recording them found `Core\Db::open` at 14 allocations against its declared 12: the pool
+lookup built an owned TLS policy for every `[db.<name>]` block. `nvs_host::tls::PolicyView` now
+borrows the fields and is the one definition of a policy's hash, and the bench is back at 12.
+
+The nightly failures the sweep named were all fixed on main after the run's commit `8520fecd83`:
+the Miri mail test by `215257ff46`, the aarch64 stack bound by `544711a8fb`, the Runs shot by
+`606701259f` and the Windows pipe hang by `79322f0a10`. `miri units (nvs-stdlib 1/12)` hit its
+45-minute job limit with no failure.
 
 ### Next
 
-Stage 5's last item, then stage 6.
+- [ ] `docs/goals/README.md:1`: the loop retires this goal and moves to `file-transfer`, which
+  builds its FTPS client on `NvsTls::over_policy` and gives its block the same five TLS keys.
 
-- [ ] `website/src/data/changes.json:1`: run `bun nv site --review`, which lists five texts with
-  no review: `help:Core\Db::open`, `help:Core\Ldap::open`, `help:tools:config/capabilities`,
-  `help:tools:config/the-blocks-the-binary-accepts` and `website/src/content/docs/syntax/values/enums.mdx`.
-  The last review's findings on the four help cards came from text this goal did not write. Examples:
-  the Db card's "Use it when a `[db.<name>]` block does not work", the capabilities card's "needs a
-  line", and the blocks table's long `[mail.<name>]` and `[db] pool` cells. Fix them, then
-  `bun nv site --review --stamp <key>`.
-- [ ] `crates/nvs-stdlib/src/db/registry.rs:2104`: measure last. `bun nv proofs --owed --goal
-  tls-relax-every-client --limit 0` names 175 stale `perf` records and nothing else but the reviews.
-  Do every text edit first. Then run `bun nv relink --build` and record the list in one run, as the
-  playbook's perf bullet says: `--record-perf --nvs target/release/nvs.exe --only`.
-- [ ] `docs/goals/tls-relax-every-client.md:1`: stage 6, `bun nv close --goal tls-relax-every-client`.
-
-Expect red until then: the `proofs` acceptance check (perf, reviewed), and `site --check review`.
-`data/proofs/review-baseline.json` still has four `Db-Tls` keys and `data/proofs/released.json`
-names `Core\Db::Tls`. The second is the release snapshot and stays. Delete the first four only if
-`close` names them.
+No test is expected to go red.
 
 ### Backlog

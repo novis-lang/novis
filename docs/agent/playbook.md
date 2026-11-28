@@ -406,6 +406,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A field added to a pool key can add allocations to every `Core\Db::open`.** The open's pool
+  lookup builds the settings key of every `[db.<name>]` block, so an owned value in that key
+  allocates once per block per call. The perf recording found it as a declared `allocations`
+  bound that failed, two stages after the stage that added it. Hash a borrowed form, as
+  `nvs_host::tls::PolicyView` does. See `crates/nvs-stdlib/src/db/pool.rs`.
+  `until: gone crates/nvs-stdlib/src/db/pool.rs:block_settings_key`
 - **`bun nv linux-test` can build a stale crate from its WSL copy.** In `refactor-commands`
   stage 1, the copy had the current `nvs-config/src/viewer.rs`, but cargo there kept an older
   build of it, and `nvs-runtime` failed with `cannot find function linkable`. Touch that crate's
