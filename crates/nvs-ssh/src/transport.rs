@@ -193,6 +193,13 @@ impl Transport {
         !self.output.is_empty()
     }
 
+    /// The bytes read that are not yet a whole packet or line. Only the fuzz check
+    /// `ssh_packet` calls it, to hold it under [`crate::MAX_PACKET`] and [`MAX_PREAMBLE`].
+    #[doc(hidden)]
+    pub fn buffered(&self) -> usize {
+        self.input.len()
+    }
+
     /// The next thing that happened, oldest first.
     pub fn next_event(&mut self) -> Option<Event> {
         self.events.pop_front()

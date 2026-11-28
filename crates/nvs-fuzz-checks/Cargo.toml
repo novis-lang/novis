@@ -28,6 +28,9 @@ nvs-ir.workspace = true
 nvs-types.workspace = true
 nvs-runtime.workspace = true
 nvs-server.workspace = true
+# The `ssh_packet` and `sftp_message` checks read the SSH transport and the
+# SFTP session.
+nvs-ssh.workspace = true
 nvs-stdlib.workspace = true
 nvs-syntax.workspace = true
 # The `request_head` check's oracle: the head reader `hyper` uses.

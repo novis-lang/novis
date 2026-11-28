@@ -1,0 +1,4 @@
+type=file;size=12;modify=20240102030405;UNIX.mode=0644; notes.txt
+type=dir;modify=20240102030405; photos
+type=cdir; .
+type=pdir; ..

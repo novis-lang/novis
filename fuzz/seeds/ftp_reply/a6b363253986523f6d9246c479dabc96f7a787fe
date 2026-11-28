@@ -1,0 +1,8 @@
+211-Features:
+ MLST type*;size*;modify*;UNIX.mode*;
+ UTF8
+ AUTH TLS
+ PBSZ
+ PROT
+ EPSV
+211 End

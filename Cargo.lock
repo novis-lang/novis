@@ -4852,6 +4852,7 @@ dependencies = [
  "nvs-repo",
  "nvs-runtime",
  "nvs-server",
+ "nvs-ssh",
  "nvs-stdlib",
  "nvs-syntax",
  "nvs-types",

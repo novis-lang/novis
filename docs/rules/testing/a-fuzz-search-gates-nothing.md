@@ -27,6 +27,8 @@ the same, and `markdown_to_html_to_markdown_keeps_the_meaning` holds the round t
 the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/seeds/<target>/`. So the
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
+`ssh_packet`, `sftp_message`, `ftp_reply` and `ftp_listing` start from hand-written seeds, and the
+first search of each adds its corpus.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser
 or the next search a person runs, where a search in every run might have found it sooner. The seeds

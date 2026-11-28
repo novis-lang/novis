@@ -4,9 +4,9 @@
 //! (`rule:testing/a-fuzz-search-gates-nothing`).
 //!
 //! **One hidden module rather than a wider visibility on each parser.** The
-//! multipart, cookie, reply-head, XML and decompression readers stay
-//! `pub(crate)` where they live, so nothing outside this crate builds on them,
-//! and the fuzz crate reaches all of them through the one door here. Each
+//! multipart, cookie, reply-head, XML, decompression, FTP reply and FTP
+//! listing readers stay `pub(crate)` where they live, so nothing outside this
+//! crate builds on them, and the fuzz crate reaches all of them through the one door here. Each
 //! wrapper takes plain bytes and answers plain data, so a target needs no
 //! knowledge of `Ctx`, `Fault` or a module's internal types. Nothing here is
 //! called on a request path, and it spends nothing until a target calls it.
@@ -209,6 +209,110 @@ pub fn check_fields(value: Value) -> Result<(), String> {
 #[must_use]
 pub fn reply_head(head: &[u8]) -> Option<ReplyHead> {
     crate::http::transport::reply_head(head)
+}
+
+/// The longest FTP reply line, without its CR LF.
+pub const FTP_REPLY_LINE: usize = crate::file_transfer::ftp::REPLY_LINE;
+
+/// The longest whole FTP reply, every line together.
+pub const FTP_REPLY_MAX: usize = crate::file_transfer::ftp::REPLY_MAX;
+
+/// The longest FTP listing line, without its CR LF.
+pub const FTP_LISTING_LINE: usize = crate::file_transfer::ftp::LISTING_LINE;
+
+/// One FTP reply: its three-digit code, and its lines as the server wrote
+/// them, lossily decoded, the code still on the first and the last.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FtpReply {
+    /// The code its first line starts with.
+    pub code: u16,
+    /// Every line, without its CR LF.
+    pub lines: Vec<String>,
+}
+
+/// Every reply in `bytes`, read one after another as an FTP control
+/// connection reads them, and whether the reading stopped at the end of
+/// `bytes` (`true`) or at a refused reply (`false`).
+#[must_use]
+pub fn ftp_replies(bytes: &[u8]) -> (Vec<FtpReply>, bool) {
+    let (replies, clean) = crate::file_transfer::ftp::replies_in(bytes);
+    let replies = replies
+        .into_iter()
+        .map(|(code, lines)| FtpReply { code, lines })
+        .collect();
+    (replies, clean)
+}
+
+/// The kind of an [`FtpEntry`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FtpKind {
+    /// A file.
+    File,
+    /// A folder.
+    Directory,
+    /// A symbolic link.
+    Link,
+    /// A device, a socket or anything else.
+    Other,
+}
+
+/// One item an FTP listing line reads as.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FtpEntry {
+    /// The name, without its folder.
+    pub name: String,
+    /// What it is.
+    pub kind: FtpKind,
+    /// The size in bytes, where the line gave one.
+    pub size: Option<u64>,
+    /// The modified time, where the line gave one.
+    pub modified: Option<std::time::SystemTime>,
+    /// The Unix permission bits, where the line gave them.
+    pub permissions: Option<u32>,
+}
+
+impl From<crate::file_transfer::Item> for FtpEntry {
+    fn from(item: crate::file_transfer::Item) -> Self {
+        use crate::file_transfer::Kind;
+        Self {
+            name: item.name,
+            kind: match item.kind {
+                Kind::File => FtpKind::File,
+                Kind::Directory => FtpKind::Directory,
+                Kind::Link => FtpKind::Link,
+                Kind::Other => FtpKind::Other,
+            },
+            size: item.size,
+            modified: item.modified,
+            permissions: item.permissions,
+        }
+    }
+}
+
+/// What an FTP listing reads as.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FtpListing {
+    /// Its lines as a data connection's reader cuts them, without CR LF.
+    pub lines: Vec<Vec<u8>>,
+    /// The items the lines read as in a `LIST` reply (the Unix and DOS forms).
+    pub items: Vec<FtpEntry>,
+    /// The lines of the `LIST` reply that are in no form the reader knows.
+    pub skipped: usize,
+    /// The items the lines read as in an `MLSD` reply.
+    pub facts: Vec<FtpEntry>,
+}
+
+/// `bytes` read as an FTP listing with the clock at `now`, or `None` where a
+/// line is longer than [`FTP_LISTING_LINE`].
+#[must_use]
+pub fn ftp_listing(bytes: &[u8], now: std::time::SystemTime) -> Option<FtpListing> {
+    let read = crate::file_transfer::ftp::listing_in(bytes, now)?;
+    Some(FtpListing {
+        lines: read.lines,
+        items: read.items.into_iter().map(FtpEntry::from).collect(),
+        skipped: read.skipped,
+        facts: read.facts.into_iter().map(FtpEntry::from).collect(),
+    })
 }
 
 /// `document` parsed by `Core\Xml`'s strict reader, or the sentence saying what

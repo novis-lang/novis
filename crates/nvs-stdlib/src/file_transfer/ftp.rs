@@ -59,15 +59,15 @@ use nvs_runtime::{Ctx, Fault};
 use super::{CHUNK, Download, Item, Kind, Transport, Upload, WriteMode, io, joined};
 
 /// The longest reply line: 8 KiB. RFC 959 sets no bound, and a real reply line is under 200 bytes.
-const REPLY_LINE: usize = 8 << 10;
+pub(crate) const REPLY_LINE: usize = 8 << 10;
 
 /// The longest whole reply, every line of a multi-line reply together: 1 MiB. `FEAT` and `HELP`
 /// are the longest a server sends, a few kilobytes.
-const REPLY_MAX: usize = 1 << 20;
+pub(crate) const REPLY_MAX: usize = 1 << 20;
 
 /// The longest listing line: 64 KiB. A listing line is a name and its facts, and a name on any
 /// file system is at most a few kilobytes.
-const LISTING_LINE: usize = 64 << 10;
+pub(crate) const LISTING_LINE: usize = 64 << 10;
 
 /// The password an anonymous sign-in sends, as browsers and `curl` send one.
 const ANONYMOUS_PASSWORD: &str = "anonymous@";
@@ -175,6 +175,10 @@ impl Lines {
                 if line.last() == Some(&b'\r') {
                     line.pop();
                 }
+                // The check above lets a CR through; this one holds the line itself to `bound`.
+                if line.len() > bound {
+                    return Err(too_long(bound));
+                }
                 return Ok(Some(line));
             }
             searched = self.held.len();
@@ -184,6 +188,7 @@ impl Lines {
             let mut buffer = [0_u8; 4096];
             match from.read(&mut buffer) {
                 Ok(0) if self.held.is_empty() => return Ok(None),
+                Ok(0) if self.held.len() > bound => return Err(too_long(bound)),
                 Ok(0) => return Ok(Some(std::mem::take(&mut self.held))),
                 Ok(read) => self.held.extend_from_slice(&buffer[..read]),
                 Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
@@ -223,6 +228,122 @@ impl Reply {
     const fn ok(&self) -> bool {
         self.code >= 200 && self.code < 300
     }
+}
+
+/// Why [`read_reply`] read no reply.
+#[derive(Debug)]
+enum ReplyError {
+    /// The stream ended before a reply.
+    Closed,
+    /// The stream failed, or sent a line longer than [`REPLY_LINE`].
+    Read(std::io::Error),
+    /// The reply's lines together are longer than [`REPLY_MAX`].
+    TooLong,
+    /// The first line does not start with a three-digit code; it is the line, lossily decoded.
+    NoCode(String),
+}
+
+/// The next reply of `from`, its lines bounded by [`REPLY_LINE`] and the whole by [`REPLY_MAX`].
+///
+/// A reply whose first line has `-` after its code goes on to the line that starts with the same
+/// code and a space, or with the code alone.
+fn read_reply(lines: &mut Lines, from: &mut impl Read) -> Result<Reply, ReplyError> {
+    let mut read = Vec::new();
+    let mut total = 0_usize;
+    let mut code = None;
+    loop {
+        let line = match lines.next(from, REPLY_LINE) {
+            Ok(Some(line)) => line,
+            Ok(None) => return Err(ReplyError::Closed),
+            Err(why) => return Err(ReplyError::Read(why)),
+        };
+        total += line.len();
+        if total > REPLY_MAX {
+            return Err(ReplyError::TooLong);
+        }
+        let text = String::from_utf8_lossy(&line).into_owned();
+        let starts = text
+            .get(..3)
+            .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|digits| digits.parse::<u16>().ok());
+        match code {
+            None => {
+                let Some(first) = starts else {
+                    return Err(ReplyError::NoCode(text));
+                };
+                let more = text.as_bytes().get(3) == Some(&b'-');
+                read.push(text);
+                if !more {
+                    return Ok(Reply {
+                        code: first,
+                        lines: read,
+                    });
+                }
+                code = Some(first);
+            }
+            Some(first) => {
+                let last = starts == Some(first)
+                    && (text.len() == 3 || text.as_bytes().get(3) == Some(&b' '));
+                read.push(text);
+                if last {
+                    return Ok(Reply {
+                        code: first,
+                        lines: read,
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Every reply in `bytes`, read one after another as the control connection reads them, each as
+/// its code and its lines. The `bool` is whether the reading stopped at the end of `bytes`, and
+/// not at an error. Only `crate::fuzz` calls it.
+pub(crate) fn replies_in(bytes: &[u8]) -> (Vec<(u16, Vec<String>)>, bool) {
+    let mut from = bytes;
+    let mut lines = Lines::default();
+    let mut out = Vec::new();
+    loop {
+        match read_reply(&mut lines, &mut from) {
+            Ok(reply) => out.push((reply.code, reply.lines)),
+            Err(ReplyError::Closed) => return (out, true),
+            Err(_) => return (out, false),
+        }
+    }
+}
+
+/// What [`listing_in`] reads.
+pub(crate) struct ReadListing {
+    /// The lines, as a data connection's reader cuts them.
+    pub(crate) lines: Vec<Vec<u8>>,
+    /// The items [`list::listing`] reads from them as a `LIST` reply.
+    pub(crate) items: Vec<Item>,
+    /// The lines [`list::listing`] skipped.
+    pub(crate) skipped: usize,
+    /// The items [`list::fact_line`] reads from them as an `MLSD` reply.
+    pub(crate) facts: Vec<Item>,
+}
+
+/// What a listing in `bytes` reads as, with the clock at `now`, in both the `LIST` and the `MLSD`
+/// forms. `None` where a line is longer than [`LISTING_LINE`]. Only `crate::fuzz` calls it.
+pub(crate) fn listing_in(bytes: &[u8], now: SystemTime) -> Option<ReadListing> {
+    let mut from = bytes;
+    let mut reader = Lines::default();
+    let mut lines = Vec::new();
+    while let Some(line) = reader.next(&mut from, LISTING_LINE).ok()? {
+        lines.push(line);
+    }
+    let read = list::listing(&lines, now);
+    let facts = lines
+        .iter()
+        .filter_map(|line| list::fact_line(line))
+        .collect();
+    Some(ReadListing {
+        lines,
+        items: read.items,
+        skipped: read.skipped,
+        facts,
+    })
 }
 
 /// What `FEAT` said the server offers.
@@ -390,58 +511,30 @@ impl Session {
         }
     }
 
-    /// The next reply, its lines bounded by [`REPLY_LINE`] and the whole by [`REPLY_MAX`].
+    /// The next reply, its lines bounded by [`REPLY_LINE`] and the whole by [`REPLY_MAX`]. Every
+    /// error marks the connection [`Self::broken`].
     fn reply(&mut self, member: &str) -> Result<Reply, Fault> {
-        let mut lines = Vec::new();
-        let mut total = 0_usize;
-        let mut code = None;
-        loop {
-            let line = match self.lines.next(&mut self.wire, REPLY_LINE) {
-                Ok(Some(line)) => line,
-                Ok(None) => {
-                    self.broken = true;
-                    return Err(io(format!(
-                        "{member}: the server closed the connection before it replied"
-                    )));
-                }
-                Err(why) => return Err(self.failed("reading a reply", &why, member)),
-            };
-            total += line.len();
-            if total > REPLY_MAX {
+        match read_reply(&mut self.lines, &mut self.wire) {
+            Ok(reply) => Ok(reply),
+            Err(ReplyError::Read(why)) => Err(self.failed("reading a reply", &why, member)),
+            Err(ReplyError::Closed) => {
                 self.broken = true;
-                return Err(io(format!(
-                    "{member}: the server sent a reply longer than {REPLY_MAX} bytes"
-                )));
+                Err(io(format!(
+                    "{member}: the server closed the connection before it replied"
+                )))
             }
-            let text = String::from_utf8_lossy(&line).into_owned();
-            let starts = text
-                .get(..3)
-                .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
-                .and_then(|digits| digits.parse::<u16>().ok());
-            match code {
-                None => {
-                    let Some(first) = starts else {
-                        self.broken = true;
-                        return Err(io(format!(
-                            "{member}: the server sent a reply with no code: {:?}",
-                            super::shown(&text)
-                        )));
-                    };
-                    let more = text.as_bytes().get(3) == Some(&b'-');
-                    lines.push(text);
-                    if !more {
-                        return Ok(Reply { code: first, lines });
-                    }
-                    code = Some(first);
-                }
-                Some(first) => {
-                    let last = starts == Some(first)
-                        && (text.len() == 3 || text.as_bytes().get(3) == Some(&b' '));
-                    lines.push(text);
-                    if last {
-                        return Ok(Reply { code: first, lines });
-                    }
-                }
+            Err(ReplyError::TooLong) => {
+                self.broken = true;
+                Err(io(format!(
+                    "{member}: the server sent a reply longer than {REPLY_MAX} bytes"
+                )))
+            }
+            Err(ReplyError::NoCode(text)) => {
+                self.broken = true;
+                Err(io(format!(
+                    "{member}: the server sent a reply with no code: {:?}",
+                    super::shown(&text)
+                )))
             }
         }
     }

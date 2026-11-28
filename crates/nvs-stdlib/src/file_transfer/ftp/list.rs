@@ -136,8 +136,9 @@ pub(super) fn written_time(at: SystemTime) -> String {
     )
 }
 
-/// The instant of a date and time in UTC, `None` for a field out of its range or a time before
-/// 1970.
+/// The instant of a date and time in UTC, `None` for a field out of its range, a time before
+/// 1970, or a year past 9999. A Unix listing line's year column can be any number, and the bound
+/// keeps the arithmetic below from overflowing.
 fn instant(
     year: i64,
     month: u32,
@@ -146,7 +147,8 @@ fn instant(
     minute: u32,
     second: u32,
 ) -> Option<SystemTime> {
-    if !(1..=12).contains(&month)
+    if !(1970..=9999).contains(&year)
+        || !(1..=12).contains(&month)
         || !(1..=31).contains(&day)
         || hour > 23
         || minute > 59
@@ -250,7 +252,8 @@ fn unix_line(line: &str, now: SystemTime) -> Option<Item> {
         b'b' | b'c' | b'p' | b's' => Kind::Other,
         _ => return None,
     };
-    let permissions = permission_bits(&mode[1..10])?;
+    // `get`: byte 10 may fall inside a character that is not ASCII.
+    let permissions = permission_bits(mode.get(1..10)?)?;
     // The month is found by its name: the columns before it differ between servers.
     let at = (3..words.len().saturating_sub(3)).find(|&at| {
         month_of(words[at].0).is_some() && words[at - 1].0.bytes().all(|byte| byte.is_ascii_digit())

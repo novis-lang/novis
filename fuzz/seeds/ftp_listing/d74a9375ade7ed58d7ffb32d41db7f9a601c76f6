@@ -1,0 +1,2 @@
+type=OS.unix=slink:/x;modify=20240102030405.250; latest
+type=file;size=3; /srv/data/report.csv

@@ -53,6 +53,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "ftp_listing"
+path = "fuzz_targets/ftp_listing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ftp_reply"
+path = "fuzz_targets/ftp_reply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "image_path"
 path = "fuzz_targets/image_path.rs"
 test = false
@@ -160,6 +174,20 @@ bench = false
 [[bin]]
 name = "serialize"
 path = "fuzz_targets/serialize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sftp_message"
+path = "fuzz_targets/sftp_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ssh_packet"
+path = "fuzz_targets/ssh_packet.rs"
 test = false
 doc = false
 bench = false

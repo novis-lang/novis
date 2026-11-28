@@ -37,12 +37,12 @@ use nvs_config::file_transfer::Protocol;
 use nvs_runtime::{Ctx, Fault, ObjHeader, Tag, ThrownClass, Value};
 
 use crate::registry::{
-    ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual,
-    TextOrigin,
+    ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
 
 mod directory;
-mod ftp;
+// `pub(crate)` for `crate::fuzz`, which reads FTP replies and listings through it.
+pub(crate) mod ftp;
 mod sftp;
 
 use directory::Directory;
@@ -303,10 +303,7 @@ pub(crate) const CONNECTION: CoreClass = CoreClass {
         member(
             "setModifiedAt",
             &["path", "at"],
-            &[
-                REMOTE_PATH,
-                CoreTy::Instance(crate::time::INSTANT_NAME),
-            ],
+            &[REMOTE_PATH, CoreTy::Instance(crate::time::INSTANT_NAME)],
             &[],
             CoreTy::Void,
             "nvs_core_file_transfer_connection_set_modified_at",
@@ -413,7 +410,14 @@ pub(crate) const ENTRY: CoreClass = CoreClass {
             &ENTRY_PERMISSIONS_DOC,
         ),
     ],
-    slots: &["path", "relative", "kind", "size", "modified", "permissions"],
+    slots: &[
+        "path",
+        "relative",
+        "kind",
+        "size",
+        "modified",
+        "permissions",
+    ],
     constants: &[],
 };
 
@@ -1123,7 +1127,9 @@ pub(crate) fn judge(written: &str, folder: bool, member: &str) -> Result<String,
     }
     for part in written.split('/') {
         if part.is_empty() {
-            return Err(refused("it has an empty part between two `/`, or ends with `/`"));
+            return Err(refused(
+                "it has an empty part between two `/`, or ends with `/`",
+            ));
         }
         if part == ".." {
             return Err(refused(
@@ -1182,9 +1188,14 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
         Scope::Name(endpoint),
         OPEN,
     )?;
-    let block = ctx
-        .config()
-        .and_then(|config| config.snapshot().config.file_transfer.get(endpoint).cloned());
+    let block = ctx.config().and_then(|config| {
+        config
+            .snapshot()
+            .config
+            .file_transfer
+            .get(endpoint)
+            .cloned()
+    });
     let Some(block) = block else {
         return Err(Fault::thrown(format!(
             "{OPEN}: no `[file_transfer.{endpoint}]` block is in nvs.toml, so there is no \
@@ -1218,7 +1229,11 @@ fn connection_key(value: Value, member: &str) -> Result<u64, Fault> {
     let object = crate::instance::receiver(value, &CONNECTION, member)?;
     crate::instance::slot(object, HANDLE)
         .as_uint()
-        .ok_or_else(|| Fault::fatal(format!("{member} found a `{CONNECTION_NAME}` it did not build")))
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{member} found a `{CONNECTION_NAME}` it did not build"
+            ))
+        })
 }
 
 /// The text at `args[at]`.
@@ -1232,7 +1247,13 @@ fn text_arg<'a>(args: &'a [Value], at: usize, what: &str, member: &str) -> Resul
 }
 
 /// The judged path at `args[at]`.
-fn path_arg(args: &[Value], at: usize, what: &str, folder: bool, member: &str) -> Result<String, Fault> {
+fn path_arg(
+    args: &[Value],
+    at: usize,
+    what: &str,
+    folder: bool,
+    member: &str,
+) -> Result<String, Fault> {
     judge(text_arg(args, at, what, member)?, folder, member)
 }
 
@@ -1368,12 +1389,7 @@ fn listing(
 }
 
 /// The body of `list` and `walk`: the folder read at the call, and the iterator over it.
-fn begin_walk(
-    ctx: &mut Ctx,
-    args: &[Value],
-    deep: bool,
-    member: &str,
-) -> Result<Value, Fault> {
+fn begin_walk(ctx: &mut Ctx, args: &[Value], deep: bool, member: &str) -> Result<Value, Fault> {
     let key = connection_key(args[0], member)?;
     let start = path_arg(args, 1, "folder", true, member)?;
     let items = listing(ctx, key, &start, deep, member)?;
@@ -1385,7 +1401,10 @@ fn begin_walk(
         descend: None,
     }));
     let class = if deep { &WALK_CLASS } else { &LISTING };
-    Ok(crate::instance::build(class, [Value::uint(walker), Value::null()]))
+    Ok(crate::instance::build(
+        class,
+        [Value::uint(walker), Value::null()],
+    ))
 }
 
 /// The [`Walker`] `key` names.
@@ -1450,7 +1469,11 @@ fn chunk_step(ctx: &mut Ctx, key: u64, member: &str) -> Result<(Option<Value>, u
     let reading = filed
         .as_any_mut()
         .downcast_mut::<Reading>()
-        .ok_or_else(|| Fault::fatal(format!("{CHUNKS_NAME} found another reader under key {key}")))?;
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{CHUNKS_NAME} found another reader under key {key}"
+            ))
+        })?;
     let next = reading.download.next(ctx, member);
     let again = ctx.hold_open_reader(filed);
     let chunk = next.inspect_err(|_| drop(ctx.take_open_reader(again)))?;
@@ -1467,14 +1490,16 @@ fn walk_next(ctx: &mut Ctx, key: u64, member: &str) -> Result<(Option<Value>, u6
 
 /// The key in the first slot of an iterator `receiver` of `class`, `0` once it has ended.
 fn state_key(receiver: *mut ObjHeader, class: &CoreClass, member: &str) -> Result<u64, Fault> {
-    crate::instance::slot(receiver, STATE).as_uint().ok_or_else(|| {
-        Fault::fatal(format!(
-            "{}::{member} expected {:?} in its `{}` slot",
-            class.name,
-            Tag::Uint,
-            class.slots[STATE]
-        ))
-    })
+    crate::instance::slot(receiver, STATE)
+        .as_uint()
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{}::{member} expected {:?} in its `{}` slot",
+                class.name,
+                Tag::Uint,
+                class.slots[STATE]
+            ))
+        })
 }
 
 /// One step of an iterator's state under its key: the next value, or `None` at the end, and the
@@ -1696,7 +1721,9 @@ fn change(
 ) -> Result<Value, Fault> {
     let key = connection_key(args[0], member)?;
     let path = path_arg(args, 1, "path", false, member)?;
-    with_transport(ctx, key, member, |transport, ctx| run(transport, ctx, &path))?;
+    with_transport(ctx, key, member, |transport, ctx| {
+        run(transport, ctx, &path)
+    })?;
     Ok(Value::null())
 }
 

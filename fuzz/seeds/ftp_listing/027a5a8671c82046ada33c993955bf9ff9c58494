@@ -1,0 +1,4 @@
+total 12
+drwxr-xr-x    2 ftp      ftp          4096 Jan 02  2024 a folder
+-rw-r--r--    1 ftp      ftp            12 May 30 13:45 -dash.txt
+lrwxrwxrwx    1 ftp      ftp             7 Jan 02  2024 latest -> 2024/x
