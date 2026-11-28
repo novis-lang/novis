@@ -1,0 +1,15 @@
+From: Shop <orders@example.com>
+To: ada@example.com
+Subject: Two files
+Content-Type: text/plain; charset=utf-8
+
+The file is below.
+begin 644 cat.txt
+#0V%T
+`
+end
+begin 644 bad.txt
+#0V%~
+`
+end
+Thanks.

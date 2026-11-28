@@ -29,7 +29,7 @@ echo $files[0]->type(), "\n";
 echo Core\Encoding::toHex($files[0]->bytes()), "\n";
 
 // The good block is no longer in the text. The bad block is still there.
-string $text = $message->text() ?? "";
+tainted string $text = $message->text() ?? "";
 echo Core\Str::contains($text, "cat.txt") ? "cat.txt in text" : "cat.txt cut", "\n";
 echo Core\Str::contains($text, "bad.txt") ? "bad.txt in text" : "bad.txt cut", "\n";
 echo Core\Str::contains($text, "Thanks.") ? "rest kept" : "rest lost", "\n";
