@@ -1,0 +1,2 @@
+<div class="card shadow wide" role="status" id="hello">Welcome</div>
+<div class="card shadow" role="note">Plain</div>

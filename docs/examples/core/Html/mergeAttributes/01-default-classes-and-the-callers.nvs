@@ -1,0 +1,19 @@
+<?nvs
+// Shows how a component adds the caller's attributes to its own default attributes.
+
+class Card
+{
+    public static function write(string $text, array<string|int|uint|float|bool|null|array<?string>> $extra): Core\Html\Markup
+    {
+        array<string|int|uint|float|bool|null|array<?string>> $defaults = ["class" => "card shadow", "role" => "note"];
+        // The values of `class` are joined. The caller's `role` replaces the default `role`.
+        var $attrs = Core\Html::mergeAttributes($defaults, $extra);
+        return html`<div<?= Core\Html::attributes($attrs) ?>>{$text}</div>`;
+    }
+}
+
+// This prints `class="card shadow wide"` and the caller's `role` and `id`.
+echo Card::write("Welcome", ["class" => "wide", "role" => "status", "id" => "hello"]), "\n";
+
+// With no extra attributes, the card has only its default attributes.
+echo Card::write("Plain", []), "\n";

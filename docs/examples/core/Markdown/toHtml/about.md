@@ -6,7 +6,8 @@ tables, task lists, strikethrough, autolinks and footnotes.
 
 The document may come from a user. HTML inside it is cleaned the same way `Core\Html::sanitize`
 cleans it, so a `<script>` element or an `onclick` attribute is removed. A link with an unsafe URL,
-such as `javascript:`, is written as plain text. An image with an unsafe URL is removed.
+such as `javascript:`, is written as plain text. An image with an unsafe URL is removed. A URL that
+starts with `http:`, `https:`, `mailto:` or `tel:` is safe.
 
 You can pass four optional functions by name. `link` and `image` change each URL, `heading` gives each
 heading an `id`, and `code` writes the HTML of a code block, for example with syntax highlighting.

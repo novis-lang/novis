@@ -1,0 +1,27 @@
+<?nvs
+// Measures `Core\Html::mergeAttributes` on two maps, at a growing number of attributes in the second map.
+// bench: start 64
+// bench: max 1024
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        array<string|int|uint|float|bool|null|array<?string>> $defaults = ["type" => "button", "class" => "btn"];
+        array<string|int|uint|float|bool|null|array<?string>> $extra = [];
+        uint $n = 0;
+        while ($n < $size) {
+            $extra[Core\Str::format('data-n%d', $n)] = "x";
+            $n = $n + 1;
+        }
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            $total = $total + Core\Arr::count(Core\Html::mergeAttributes($defaults, $extra));
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(64), "\n";

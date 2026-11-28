@@ -1,0 +1,2 @@
+<input type="email" name="email" required disabled>
+<input type="email" name="email" required>

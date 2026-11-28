@@ -18,7 +18,7 @@ use std::path::{Component, Path};
 
 use nvs_config::resolve::Disk;
 use nvs_config::tree::{CapFs, Capabilities, Setting};
-use nvs_runtime::{Ctx, Value};
+use nvs_runtime::{Ctx, NvsArray, NvsStr, Value};
 use nvs_stdlib::registry::{CLASSES, CoreTy, Qual};
 
 /// The inputs, each with the words a failure prints for it.
@@ -320,6 +320,30 @@ fn html_escaped(_: &str, answer: &str) -> Result<(), String> {
     html_text(answer, &[])
 }
 
+/// `Core\Html::attributes`'s sink: the attributes of a tag. The answer is the one attribute
+/// ` title="…"`, and the value inside the quotes is element text, with no `"` that could end it.
+fn html_attribute(_: &str, answer: &str) -> Result<(), String> {
+    let value = answer
+        .strip_prefix(" title=\"")
+        .and_then(|rest| rest.strip_suffix('"'))
+        .ok_or_else(|| format!("not one quoted `title` attribute: {answer:?}"))?;
+    if let Some(at) = value.find('"') {
+        return Err(format!("a quote at byte {at} of {value:?}"));
+    }
+    html_text(value, &[])
+}
+
+/// `Core\Html::attributes` over the map `["title" => input]`, with no options.
+fn html_attributes(ctx: &mut Ctx, input: &str) -> Answer {
+    let mut map = NvsArray::new();
+    map.set(NvsStr::new(b"title"), Value::text(input));
+    carrier(
+        ctx,
+        "nvs_core_html_attributes",
+        vec![Value::array(map), Value::null()],
+    )
+}
+
 /// `sanitize` and `toHtml`'s sink: element text, where a paragraph and a line break are the
 /// structure the member writes itself.
 fn html_rebuilt(_: &str, answer: &str) -> Result<(), String> {
@@ -506,6 +530,12 @@ const ROWS: &[Row] = &[
         safe: html_escaped,
     },
     Row {
+        member: r"Core\Html::attributes",
+        sink: "the attributes of an HTML tag",
+        run: html_attributes,
+        safe: html_attribute,
+    },
+    Row {
         member: r"Core\Html::sanitize",
         sink: "HTML element text",
         run: |ctx, input| carrier(ctx, "nvs_core_html_sanitize", vec![Value::text(input)]),
@@ -677,21 +707,18 @@ const ROWS: &[Row] = &[
     },
 ];
 
-/// Every member with a `Qual::Launder` parameter, as `Class::member`, and whether it answers a
-/// plain `string`.
+/// Every member with a parameter whose classification is `Qual::Launder`, as `Class::member`,
+/// and whether it answers a plain `string`. The classification reads through a union, a `?T` and
+/// an array's element, so `Core\Html::attributes`'s map of laundered values is on it.
 fn roster() -> Vec<(String, bool)> {
     CLASSES
         .iter()
         .flat_map(|class| class.members().map(move |method| (class.name, method)))
         .filter(|(_, method)| {
-            method.params.iter().any(|param| {
-                matches!(
-                    param,
-                    CoreTy::Text(Qual::Launder)
-                        | CoreTy::Blob(Qual::Launder)
-                        | CoreTy::Path(Qual::Launder)
-                )
-            })
+            method
+                .params
+                .iter()
+                .any(|param| matches!(param.classification(), Some(Qual::Launder)))
         })
         .map(|(class, method)| {
             (

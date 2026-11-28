@@ -1,0 +1,15 @@
+<?nvs
+// Shows how a later map removes an attribute that an earlier map turned on.
+
+array<string|int|uint|float|bool|null|array<?string>> $defaults = ["type" => "submit", "disabled" => true];
+
+// `"disabled" => true` writes the bare name `disabled`.
+echo html`<button<?= Core\Html::attributes($defaults) ?>>Send</button>`, "\n";
+
+// A later `false` replaces the earlier `true`, so `disabled` is not written.
+var $enabled = Core\Html::mergeAttributes($defaults, ["disabled" => false]);
+echo html`<button<?= Core\Html::attributes($enabled) ?>>Send</button>`, "\n";
+
+// `null` also removes an attribute. Here the button has no `type`.
+var $plain = Core\Html::mergeAttributes($defaults, ["type" => null, "disabled" => false]);
+echo html`<button<?= Core\Html::attributes($plain) ?>>Send</button>`, "\n";

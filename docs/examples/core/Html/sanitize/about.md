@@ -4,7 +4,9 @@ Cleans a piece of HTML that somebody else wrote, so you can show it on your page
 fixed list of safe elements, like `p`, `b`, `em`, `a`, `img`, lists and tables. A tag that is not on
 the list is removed, and its text is kept. A `script` or `style` element is removed together with its
 content. Every attribute that could run code or change your page is removed, for example `onclick`,
-`style`, `class` and `id`. A link to `javascript:` loses its `href`.
+`style`, `class` and `id`. A link to `javascript:` loses its `href`. A link is kept when its URL
+starts with `http:`, `https:`, `mailto:` or `tel:`. A link to a page on the same site, such as
+`/about`, is kept too.
 
 The result is a `Core\Html\Markup` value, so a page writes it exactly as it is. The list cannot be
 changed.

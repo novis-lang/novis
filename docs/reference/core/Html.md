@@ -12,6 +12,10 @@ only its safe parts. `+` joins two `Markup` values and `Core\Html::join` joins a
 takes a written reason. `Core\Html::parse` reads any document onto a `Core\Xml\Node` tree and
 never fails.
 
+`Core\Html::attributes` writes a map of attributes for a tag. Every value is escaped and quoted, and
+an unsafe URL is left out. `Core\Html::mergeAttributes` merges several maps. A later value replaces
+an earlier one, and `class` and `style` are joined.
+
 ```nvs
 <?nvs
 tainted string $name = '<script>alert(1)</script>';
@@ -22,9 +26,14 @@ Core\Html\Markup $safe = Core\Html::sanitize($bio);
 echo $line + $safe, "\n";
 echo Core\Html::join([$badge, $badge], html`, `), "\n";
 echo Core\Html::toSource($badge, 'logging the fragment'), "\n";
+var $attrs = Core\Html::mergeAttributes(['class' => 'btn', 'disabled' => true], ['class' => 'wide', 'disabled' => false]);
+echo html`<button<?= Core\Html::attributes($attrs) ?>>Save</button>`, "\n";
+echo html`<a<?= Core\Html::attributes(['href' => 'javascript:alert(1)', 'title' => 'A "quote"']) ?>>link</a>`, "\n";
 ```
 ```output
 <p>&lt;script&gt;alert(1)&lt;/script&gt; <span class="badge">new</span></p><p>likes <b>tea</b></p><img src="x">
 <span class="badge">new</span>, <span class="badge">new</span>
 <span class="badge">new</span>
+<button class="btn wide">Save</button>
+<a title="A &quot;quote&quot;">link</a>
 ```

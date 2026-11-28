@@ -1,0 +1,28 @@
+<?nvs
+// Measures merging a button's default attributes with the caller's attributes, as a component does each time it is written.
+// bench: iterations 256
+// bench: calls 2
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<string|int|uint|float|bool|null|array<?string>> $defaults = ["type" => "button", "class" => "btn", "disabled" => true];
+        array<array<string|int|uint|float|bool|null|array<?string>>> $extras = [
+            ["class" => "btn-primary", "id" => "save"],
+            ["disabled" => false, "style" => "color: white"],
+            ["type" => "submit", "class" => ["wide", null], "title" => "Send"],
+        ];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The map merged in each round is chosen by the round before, so no round can be left out.
+            $total = $total + Core\Arr::count(Core\Html::mergeAttributes($defaults, $extras[($total % 3) as int]));
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

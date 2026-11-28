@@ -1,0 +1,26 @@
+<?nvs
+// Measures `Core\Html::attributes` on one map, at growing numbers of attributes.
+// bench: start 16
+// bench: max 256
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        array<string> $attributes = [];
+        uint $n = 0;
+        while ($n < $size) {
+            $attributes[Core\Str::format('data-item-%d', $n)] = 'Tom & Jerry';
+            $n = $n + 1;
+        }
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            $total = $total + Core\Str::length(Core\Html::toSource(Core\Html::attributes($attributes), 'measuring the written attributes'));
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(16), "\n";

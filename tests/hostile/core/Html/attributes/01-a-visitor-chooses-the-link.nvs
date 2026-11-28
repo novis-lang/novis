@@ -1,0 +1,35 @@
+<?nvs
+// Attack: a visitor sends a `javascript:` link, an `on*` attribute name and a class with a quote.
+// None of them may run as JavaScript on the page that writes them.
+use Core\Http\Method;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part is the page. It writes a link from the fields of the form.
+    tainted string $url = Core\Request::formField('url') ?? '';
+    tainted string $name = Core\Request::formField('name') ?? 'title';
+    tainted string $class = Core\Request::formField('class') ?? 'plain';
+    try {
+        var $attrs = Core\Html::attributes(["href" => $url, $name => "alert(1)", "class" => $class]);
+        echo html`<a{$attrs}>link</a>`;
+    } catch (LogicError $logic) {
+        echo 'LogicError: ', $logic->message;
+    } catch (RuntimeError $runtime) {
+        echo 'RuntimeError: ', $runtime->message;
+    }
+} else {
+    // 1. The link is `javascript:`, written with a tab and mixed case. The page leaves `href` out.
+    var $link = Core\Test::request(Method::Post, '/', { form: ["url" => "JaVa\tScRiPt:alert(1)"] });
+    echo 'step 1 ', $link->status(), "\n", $link->body(), "\n";
+
+    // 2. The attribute name is `onmouseover`. The page throws a `LogicError` and writes no link.
+    var $handler = Core\Test::request(Method::Post, '/', { form: ["url" => "/home", "name" => "onmouseover"] });
+    echo 'step 2 ', $handler->status(), "\n", $handler->body(), "\n";
+
+    // 3. The class has a quote and a new attribute after it. The quote is escaped.
+    var $quote = Core\Test::request(Method::Post, '/', { form: ["class" => "x\"onclick=\"alert(1)"] });
+    echo 'step 3 ', $quote->status(), "\n", $quote->body(), "\n";
+
+    // 4. The class has a space before the new attribute. It is written as two classes, with the quotes escaped.
+    var $space = Core\Test::request(Method::Post, '/', { form: ["class" => "x\" onclick=\"alert(1)"] });
+    echo 'step 4 ', $space->status(), "\n", $space->body(), "\n";
+}
