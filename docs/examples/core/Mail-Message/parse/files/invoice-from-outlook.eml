@@ -1,0 +1,16 @@
+From: Shop <orders@example.com>
+To: ada@example.com
+Subject: Invoice for order 1042
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+Your invoice and the delivery notes are attached.
+--b
+Content-Type: application/ms-tnef; name="winmail.dat"
+Content-Disposition: attachment; filename="winmail.dat"
+Content-Transfer-Encoding: base64
+
+eJ8+IgEAAQeQBgAIAAAA5AQAAAAAAADoAAICkAYADgAAAAAAAAAAAAAAAAAAAAAAAAACEIABAAwAAABJTlZPSUNFLlBERgAVAwIPgAYAGAAAACVQREYtMS43CiUgSW52b2ljZSAxMDQyCs8FAgWQBgA8AAAAAgAAAAMABTcBAAAAHwAHNwEAAAAiAAAAaQBuAHYAbwBpAGMAZQAtADEAMAA0ADIALgBwAGQAZgAAAAAACwYCApAGAA4AAAAAAAAAAAAAAAAAAAAAAAAAAhCAAQANAAAAREVMSVZFfjEuVFhUAJYDAg+ABgAjAAAATGVhdmUgdGhlIHBhcmNlbCBhdCB0aGUgYmFjayBkb29yLgr4CwIFkAYAQAAAAAIAAAADAAU3AQAAAB8ABzcBAAAAJgAAAGQAZQBsAGkAdgBlAHIAeQAtAG4AbwB0AGUAcwAuAHQAeAB0AAAAAAAOCA==
+--b--

@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to display the HTML of a received mail with its inline images on your own page.
+
+use Core\Mail\Attachment;
+use Core\Mail\Message;
+
+Message $news = Message::parse(Core\IO::readBytes('files/shop-news.msg'));
+tainted string $html = $news->html() ?? '';
+
+// An inline image has a `cid:` URL, and a web browser cannot load it.
+// So each `cid:` URL is replaced with a URL of your app that returns the file.
+foreach ($news->attachments() as Attachment $file) {
+    if ($file->isInline()) {
+        $html = Core\Str::replace($html, $file->src(), '/mail/42/files/' . ($file->name() ?? 'image'));
+    }
+}
+
+// `Core\Html::sanitize` removes anything unsafe. It keeps the image with its new URL,
+// so the result has `<img src="/mail/42/files/logo.png" alt="Shop logo">`.
+echo Core\Html::sanitize($html), "\n";

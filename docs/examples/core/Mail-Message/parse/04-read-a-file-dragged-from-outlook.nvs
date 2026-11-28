@@ -1,0 +1,19 @@
+<?nvs
+// Shows how to read a message that was saved from Outlook as a `.msg` file.
+
+use Core\Mail\Attachment;
+use Core\Mail\Message;
+
+// A user may upload such a file, or drag a mail from Outlook onto your page.
+// `parse` reads a `.msg` file the same way as an `.eml` file.
+Message $question = Message::parse(Core\IO::readBytes('files/question-about-order-1042.msg'));
+
+// This prints the sender `ada@example.org`, the subject and the time the mail was sent.
+echo 'From: ', $question->from()?->address() ?? 'unknown', "\n";
+echo 'Subject: ', $question->subject(), "\n";
+echo 'Sent: ', $question->date()?->format('yyyy-MM-dd HH:mm') ?? 'no date', "\n";
+
+// The mail has a photo and a PDF attached.
+foreach ($question->attachments() as Attachment $file) {
+    echo 'File: ', $file->name() ?? 'no name', ', ', $file->type(), "\n";
+}

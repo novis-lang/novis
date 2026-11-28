@@ -1,0 +1,17 @@
+<?nvs
+// Shows that `parse` replaces a `winmail.dat` attachment with the files inside it.
+
+use Core\Mail\Attachment;
+use Core\Mail\Message;
+
+// Outlook sometimes packs the files of a mail into one attachment, `winmail.dat`.
+// Most mail programs cannot open that file.
+Message $invoice = Message::parse(Core\IO::readBytes('files/invoice-from-outlook.eml'));
+
+echo $invoice->subject(), "\n";
+echo 'Text: ', Core\Str::trim($invoice->text() ?? ''), "\n";
+
+// This prints the two files from inside `winmail.dat`. The list has no `winmail.dat`.
+foreach ($invoice->attachments() as Attachment $file) {
+    echo 'File: ', $file->name() ?? 'no name', ', ', $file->type(), "\n";
+}
