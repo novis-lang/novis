@@ -1661,11 +1661,11 @@
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "bac27de7f16ad665",
+    "hash": "5e1c0f9b4c09bedb",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
-      "Let a script connect only to certain hosts",
+      "Allow a program to connect to a private IP address",
       "Allow running another program or starting a subprocess",
       "Which permissions does a program have by default?",
       "Allow turning off the TLS certificate check for one host"
@@ -1937,14 +1937,14 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "3580a3c81812d368",
+    "hash": "e51a7fe5dac3458f",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
       "Sign outgoing mail with DKIM in the configuration file",
       "Pin the public key of a database or mail server",
       "What does error E0601 mean in my configuration?",
-      "Which keys does an IMAP mailbox section accept?"
+      "Which keys does an LDAP or IMAP section accept?"
     ]
   },
   "/reference/config/the-file-and-where-it-is-read-from/": {
@@ -1960,7 +1960,7 @@
   },
   "/reference/config/tls/": {
     "feature": "directive:tls.client",
-    "hash": "bcb38ea2db68548f",
+    "hash": "9753ac4f12847392",
     "questions": [
       "Trust my company's own certificate authority for every outgoing connection",
       "Connect to an internal LDAP, mail or database server with a private certificate",
@@ -4234,7 +4234,7 @@
   },
   "/reference/core/db/open/": {
     "feature": "Core\\Db::open",
-    "hash": "6f7294b5a881e17c",
+    "hash": "e65a71827c51affe",
     "questions": [
       "How do I connect to a database with host and password?",
       "Open a SQLite database file",
@@ -7246,7 +7246,7 @@
   },
   "/reference/core/ldap/open/": {
     "feature": "Core\\Ldap::open",
-    "hash": "5f74b7b3ba1e44b2",
+    "hash": "6220c77c9e185f28",
     "questions": [
       "How do I connect to an LDAP server at a given URL?",
       "Connect to a directory that each customer sets up",
@@ -20452,7 +20452,7 @@
   },
   "/syntax/values/enums/": {
     "feature": "syntax/values/enums.mdx",
-    "hash": "d267fa40fa2961ce",
+    "hash": "4241d03e1a868dd5",
     "questions": [
       "How do I declare an enum in Novis?",
       "Convert an enum case to its number and back",
