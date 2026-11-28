@@ -81,6 +81,21 @@ request is the whole message. `Core\Mail\Message::parse` reads it:
 `null` or an empty list. The other sections of this page explain `kind()`, `answers()`,
 `bounceTag()` and `report()`.
 
+## Outlook files and other forms
+
+`parse` also reads a `.msg` or `.oft` file that Outlook saved. Pass the bytes of the file. The
+result is a `Core\Mail\Message`, with the same methods as a message from an `.eml` file. `raw()`
+returns the bytes of the `.msg` file.
+
+Some messages contain their parts in another form. `parse` reads these too:
+
+- A `winmail.dat` attachment is a file that Outlook sends. `attachments()` lists the files inside it
+  in its place.
+- A signed message can have its content inside a `smime.p7m` file. `parse` opens it, and the text,
+  HTML and files inside it are the message's own. The signature is not checked.
+- A uuencoded file in the text is a block from a `begin` line to an `end` line. It is removed from
+  `text()` and is an attachment.
+
 ## What kind of message it is
 
 `kind()` returns a `Core\Mail\Message::Kind`. It is one of these:

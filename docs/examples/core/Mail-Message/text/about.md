@@ -10,5 +10,9 @@ it, search it and split it. Before you put it on a page, escape it with `Core\Ht
 
 A message with an HTML body only has no plain text part. `html()` returns its HTML body.
 
+A file written as uuencode (a block from a `begin` line to an `end` line) is removed from the
+text. `attachments()` returns it. For an Outlook `.msg` file, the text is the plain text body
+that Outlook saved.
+
 **The examples below** show the text of a reply, a message with HTML only, and a reply without its
 quoted lines.

@@ -9,5 +9,8 @@ The HTML is decoded. An encoded body, such as quoted-printable, is returned as n
 
 Many messages have a plain text body as well. `text()` returns it.
 
+For an Outlook `.msg` file, the result is its HTML body. When it has none, the result is the HTML
+that Outlook saved inside its RTF body (a rich text format). Otherwise it is `null`.
+
 **The examples below** show an HTML reply made safe for a page, a message with no HTML, and a
 decoded HTML body.

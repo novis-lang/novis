@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "highlight": true,
+      "features": [
+        "Core\\Mail\\Message::parse"
+      ],
+      "text": "`Core\\Mail\\Message::parse` reads Outlook `.msg` and `.oft` files into the same message an `.eml` file gives. A `winmail.dat` attachment is replaced by the files and the body inside it. A signed message with its content inside a `smime.p7m` file is opened, and a uuencoded file in the text is an attachment."
+    },
+    {
       "kind": "new",
       "highlight": true,
       "features": [

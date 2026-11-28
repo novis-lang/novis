@@ -13,6 +13,10 @@ file.
 A name with a folder in it, such as `../../etc/passwd`, is shortened to its last part, `passwd`.
 When nothing is left, `name()` returns `null`.
 
+A `winmail.dat` file from Outlook is not in the array. The files inside it are in its place. A
+message attached to an Outlook `.msg` file is a `.msg` attachment, and `parse` can read its bytes.
+A file written as uuencode in the text is an attachment too.
+
 **Good to know:** you can pass a received attachment to `Core\Mail::send`. An attachment with no
 name throws an error there.
 
