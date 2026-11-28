@@ -734,7 +734,7 @@ over every new `.nvs` once they all end.
 
 ### 12. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
 - [ ] Once the review's fixes are in, `bun nv relink --build`, then `bun nv proofs --record-perf
   --nvs target/release/nvs.exe --only` the 25 features `bun nv proofs --owed --goal file-transfer`
@@ -746,21 +746,20 @@ over every new `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 11 are done. *Standing decisions* records each stage's choices.
+Stages 1 to 11 are done, and stage 12's newcomer review is done (52a4f32e74). *Standing
+decisions* records each stage's choices.
 
-Stage 11 wrote the guide page `website/src/content/docs/guides/how-to-use/transferring-files.mdx`
-(sidebar in `website/astro.config.ts`, listed in `how-to-use/index.mdx`) with three snippets under
-`website/snippets/guides/how-to-use/transferring-files/` over a `directory` block; the config
-reference (`docs/reference/tools/20-config.md`: the block row, its pool row, its key list, the TLS
-keys, `file_transfer.connect`, the secret pairs); `nvs config host-key` in
-`docs/reference/tools/10-cli.md`; five `changes.json` entries (the block and the command entries are
-`highlight`, since their tools features did not move in behaviour); and `core.json`,
-`numbers.json` and `llms-full.txt` from `bun nv render --website`. No about.md or card contradicts the
-rule (a reader checked), every stale key is stamped, and the 32 new pages have questions. `site --check stale`, `changes`,
-`questions`, `snippets`, `prose`, `structure` and `guides` are green.
-
-Nightly run 45992349212's failures were fixed on `main` after its commit (215257ff46,
-606701259f, 544711a8fb).
+The review read all 196 texts `bun nv site --review` named, in 14 reader batches, plus the
+introductions `docs/reference/core/FileTransfer-{Chunks,Listing,Walk}.md`. Every finding was
+fixed in the text: each about.md lists the cards' path errors (`/`, an empty or `..` part, NUL,
+CR, LF); each bench's loop comment says what a round uses; "tainted", `Core\IO::within` and
+"part" are explained where first used. Cards changed in `crates/nvs-stdlib/src/file_transfer/mod.rs`:
+`PATH_PARAM`, `CONTENT_PARAM`, and the docs of `walk`, `readBytes`, `readStream`, `append`,
+`move`, `remove`, `makeDirectory`, `removeDirectory`, `setPermissions` (mode range, Windows bit
+`0o200`), `setModifiedAt`, `Entry::path` (`Core\Taint::assertTrusted` after a check) and
+`Entry::modifiedAt`. Only `readBytes/02`'s `.out` changed ("continues"). `core.json` and
+`llms-full.txt` are rendered again. `site --check stale`, `questions`, `review`, `changes`,
+`prose` and `snippets` (with `--nvs target/debug/nvs.exe`) are green, and so are the build and clippy.
 
 **Tests that may go red at the next full gate**, none run here: `key.rs`'s two unit tests
 (`modulo`, `minus_one`), the registry's roster tests (`HANDLES` at
@@ -772,13 +771,11 @@ fuzz workspace (`fuzz/`) was not built here.
 
 ### Next
 
-1. Stage 12: the newcomer review (prose.md § *A newcomer reads it*) over every card, about.md and
-   page the goal wrote, the new guide page, the introductions
-   `docs/reference/core/FileTransfer-{Chunks,Listing,Walk}.md` and the six tools texts
-   `proofs --owed` names as `reviewed` included. A text rewritten there goes stale again: restamp it with `bun nv site
-   --stamp` and its questions with `--questions --stamp`, after rereading.
-2. Then `bun nv relink --build` and `bun nv proofs --record-perf --nvs target/release/nvs.exe
-   --only <the 25 features>`, then the check `proofs` and `bun nv close --goal file-transfer`.
+1. `bun nv relink --build`, then `bun nv proofs --record-perf --nvs target/release/nvs.exe
+   --only <the 25 features>` (list them with `bun nv proofs --owed --goal file-transfer`). Every
+   card changed after stage 10, so every figure is recorded now and none before.
+2. Then the check `proofs` (`bun nv proofs --gate --goal file-transfer`), a build and the goal's
+   own tests by name, and `bun nv close --goal file-transfer`; then `DONE`.
 
 ### Backlog
 
