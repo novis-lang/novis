@@ -42,19 +42,26 @@
 //! `413`. `POST /api/replay` sends to the [`super::Target`] the service was given, never to an
 //! address in its body ([`replay`]).
 //!
+//! **A wrong connection on the TLS port is named**
+//! (`rule:security/a-failed-tls-connection-names-its-fix`). The first byte is peeked: an ASCII
+//! letter cannot start a TLS record, so it is plain HTTP, and it gets a plain-text `400` that names
+//! the `https://` address. The handshake then runs before `hyper` does, and one that fails writes a
+//! line to standard error with the client's address and the cause. [`Throttle`] writes at most one
+//! such line a minute, and the next line counts the ones it did not write.
+//!
 //! **What it spends:** a thread per open connection, at most [`MAX_CONNECTIONS`], each with its
 //! connection's buffers and the stack `std` gives a thread, and while a settings body is read, that
-//! body. One [`Watermark`] and one [`Api`] for the service. The two embedded files are sent from
-//! the binary's read-only data.
+//! body. One [`Watermark`], one [`Api`] and one [`Throttle`], two counters, for the service. The two
+//! embedded files are sent from the binary's read-only data.
 
 use std::convert::Infallible;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hyper::body::{Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -83,6 +90,13 @@ const STALLED: Duration = Duration::from_secs(30);
 
 /// How often an event stream with nothing new sends a comment, which is how a closed tab is found.
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
+
+/// The least time between two failed handshakes written to standard error.
+const LOG_EVERY: Duration = Duration::from_secs(60);
+
+/// How long the `400` to plain HTTP on the TLS port waits for the browser to close, so the rest
+/// of its request is read and the close does not reset the answer away.
+const LINGER: Duration = Duration::from_secs(2);
 
 /// The page, the same for every view path: the app mounts into `#app` and routes on the path.
 pub(crate) const PAGE: &str = "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\">\
@@ -161,6 +175,7 @@ pub(crate) fn start(
         api,
         settings: Store::new(folder.viewer_settings()),
         target,
+        handshakes: Throttle::new(Instant::now()),
     });
     std::thread::Builder::new()
         .name("nvs-debug-accept".to_owned())
@@ -219,9 +234,9 @@ fn connection(stream: TcpStream, site: &Site) {
     let _ = stream.set_nodelay(true);
     let transport = match site.secure.tls() {
         None => Transport::Plain(stream),
-        Some(tls) => match rustls::ServerConnection::new(tls) {
-            Ok(tls) => Transport::Tls(Box::new(rustls::StreamOwned::new(tls, stream))),
-            Err(_) => return,
+        Some(tls) => match handshake(stream, tls, site) {
+            Some(transport) => transport,
+            None => return,
         },
     };
     let service = service_fn(|request: Request<Incoming>| async move {
@@ -234,8 +249,188 @@ fn connection(stream: TcpStream, site: &Site) {
     );
 }
 
+/// The TLS transport over `stream` once its handshake has finished, or `None` when the
+/// connection ends here.
+///
+/// A first byte that is an ASCII letter cannot start a TLS record (`0x16`), so it is plain HTTP
+/// on the TLS port: it gets [`wrong_port`]'s `400`, and the connection closes. A handshake that
+/// fails writes one line to standard error, at most one each [`LOG_EVERY`] ([`Throttle`]).
+fn handshake(
+    mut stream: TcpStream,
+    tls: Arc<rustls::ServerConfig>,
+    site: &Site,
+) -> Option<Transport> {
+    let mut first = [0u8; 1];
+    if stream.peek(&mut first).ok()? == 0 {
+        return None;
+    }
+    if first[0] != 0x16 && first[0].is_ascii_alphabetic() {
+        let origin = nvs_config::viewer::origin(site.addr);
+        // The head that already arrived is read before the answer, and the rest after it, so
+        // the close is not a reset that loses the answer.
+        let mut scratch = [0u8; 8 * 1024];
+        let _ = stream.read(&mut scratch);
+        let _ = stream.write_all(wrong_port(&origin).as_bytes());
+        let _ = stream.shutdown(Shutdown::Write);
+        let _ = stream.set_read_timeout(Some(LINGER));
+        let mut drained = 0;
+        while drained < 64 * 1024 {
+            match stream.read(&mut scratch) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => drained += read,
+            }
+        }
+        return None;
+    }
+    let mut conn = rustls::ServerConnection::new(tls).ok()?;
+    while conn.is_handshaking() {
+        if let Err(err) = conn.complete_io(&mut stream) {
+            if let Some(skipped) = site.handshakes.admit(Instant::now()) {
+                let origin = nvs_config::viewer::origin(site.addr);
+                eprintln!(
+                    "{}",
+                    failed_handshake(stream.peer_addr().ok(), &err, &origin, skipped)
+                );
+            }
+            return None;
+        }
+    }
+    Some(Transport::Tls(Box::new(rustls::StreamOwned::new(
+        conn, stream,
+    ))))
+}
+
+/// The plain-text `400` that plain HTTP on the TLS port gets: the viewer's `https://` address.
+fn wrong_port(origin: &str) -> String {
+    let body = format!(
+        "This port serves the Novis debug viewer over HTTPS, and this request used plain HTTP.\n\
+         Open this address in your browser: {origin}/\n"
+    );
+    format!(
+        "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// The line standard error gets for a handshake from `peer` that ended with `err`. `origin` is
+/// the viewer's address, and `skipped` the failed handshakes [`Throttle`] did not write.
+fn failed_handshake(
+    peer: Option<SocketAddr>,
+    err: &io::Error,
+    origin: &str,
+    skipped: u64,
+) -> String {
+    let from = peer.map_or_else(|| "a client".to_owned(), |peer| peer.to_string());
+    let fix = "To fix it, set `[debug] tls_cert_file` and `tls_key_file` to a certificate \
+               the browser trusts.";
+    let alert = err
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+        .and_then(|error| match error {
+            rustls::Error::AlertReceived(alert) => Some(*alert),
+            _ => None,
+        });
+    let cause = match alert {
+        Some(
+            rustls::AlertDescription::BadCertificate
+            | rustls::AlertDescription::UnknownCA
+            | rustls::AlertDescription::CertificateUnknown,
+        ) => format!("The browser does not trust the viewer's certificate. {fix}"),
+        _ if matches!(
+            err.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        ) =>
+        {
+            format!(
+                "The client sent nothing more for {} seconds, so the viewer closed the connection.",
+                IDLE.as_secs()
+            )
+        }
+        // A socket closed under the handshake is a plain `io` error and carries no rustls error,
+        // so `diagnosis()` does not read it.
+        _ => match nvs_host::tls::diagnosis(err).or_else(|| {
+            matches!(
+                err.kind(),
+                io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
+            )
+            .then_some(nvs_host::tls::Diagnosis::ClosedDuringHandshake)
+        }) {
+            Some(nvs_host::tls::Diagnosis::ClosedDuringHandshake) => format!(
+                "The client closed the connection during the handshake. A browser does this \
+                 when it does not trust the viewer's certificate. {fix}"
+            ),
+            Some(nvs_host::tls::Diagnosis::NotTls) => {
+                format!("The client sent data that is not TLS. The viewer is at {origin}/.")
+            }
+            Some(nvs_host::tls::Diagnosis::VersionNotAccepted { .. }) => {
+                "The client supports no TLS version the viewer accepts. The viewer accepts \
+                 TLS 1.2 and TLS 1.3, so update the client."
+                    .to_owned()
+            }
+            Some(nvs_host::tls::Diagnosis::NoCommonCipher) => {
+                "The client and the viewer have no cipher in common. Update the client.".to_owned()
+            }
+            _ => format!("The error is: {err}."),
+        },
+    };
+    let skipped = match skipped {
+        0 => String::new(),
+        1 => " 1 earlier failed connection was not written here. \
+               This message appears at most once a minute."
+            .to_owned(),
+        n => format!(
+            " {n} earlier failed connections were not written here. \
+             This message appears at most once a minute."
+        ),
+    };
+    format!("warning: a TLS connection from {from} to the debug viewer failed. {cause}{skipped}")
+}
+
+/// At most one line each [`LOG_EVERY`], and the count of the lines not written since the last
+/// one. Two numbers for a listener's life, whatever the traffic.
+struct Throttle {
+    /// The time the seconds below count from.
+    start: Instant,
+    /// One more than the second since `start` of the last line written, and `0` before the first.
+    last: AtomicU64,
+    /// The lines not written since the last one.
+    skipped: AtomicU64,
+}
+
+impl Throttle {
+    fn new(start: Instant) -> Self {
+        Self {
+            start,
+            last: AtomicU64::new(0),
+            skipped: AtomicU64::new(0),
+        }
+    }
+
+    /// The count of lines not written since the last one when a line may be written at `now`,
+    /// and `None` when it may not, which counts it.
+    fn admit(&self, now: Instant) -> Option<u64> {
+        let at = now.saturating_duration_since(self.start).as_secs() + 1;
+        let last = self.last.load(Ordering::Acquire);
+        let due = last == 0 || at >= last + LOG_EVERY.as_secs();
+        if !due
+            || self
+                .last
+                .compare_exchange(last, at, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+        {
+            self.skipped.fetch_add(1, Ordering::AcqRel);
+            return None;
+        }
+        Some(self.skipped.swap(0, Ordering::AcqRel))
+    }
+}
+
 /// What every connection shares: the bound address, the token and TLS, the watermark, the
-/// index's read connection, the settings file and the replay target.
+/// index's read connection, the settings file, the replay target and the failed-handshake
+/// [`Throttle`].
 struct Site {
     addr: SocketAddr,
     secure: Secure,
@@ -245,6 +440,7 @@ struct Site {
     api: Api,
     settings: Store,
     target: Target,
+    handshakes: Throttle,
 }
 
 impl Site {
@@ -860,5 +1056,65 @@ mod tests {
         assert_eq!(embedded("/requests/x"), None);
         assert!(page("/embed/abc").contains("href=\"/embed/abc/viewer.css\""));
         assert!(page("/embed/abc").contains("src=\"/embed/abc/viewer.js\""));
+    }
+
+    #[test]
+    fn tls_on_the_wrong_port_gets_a_400_that_names_the_https_address() {
+        let answer = wrong_port("https://localhost:8137");
+        let (head, body) = answer.split_once("\r\n\r\n").expect("a head and a body");
+        assert!(head.starts_with("HTTP/1.1 400 Bad Request\r\n"), "{head}");
+        assert!(
+            head.contains("Content-Type: text/plain; charset=utf-8"),
+            "{head}"
+        );
+        assert!(
+            head.contains(&format!("Content-Length: {}", body.len())),
+            "{head}"
+        );
+        assert!(head.contains("Connection: close"), "{head}");
+        assert!(body.contains("https://localhost:8137/"), "{body}");
+    }
+
+    #[test]
+    fn tls_on_the_wrong_port_writes_one_failed_handshake_a_minute() {
+        let start = Instant::now();
+        let throttle = Throttle::new(start);
+        assert_eq!(throttle.admit(start), Some(0));
+        assert_eq!(throttle.admit(start + Duration::from_secs(1)), None);
+        assert_eq!(throttle.admit(start + Duration::from_secs(59)), None);
+        assert_eq!(throttle.admit(start + LOG_EVERY), Some(2));
+        assert_eq!(throttle.admit(start + LOG_EVERY * 2), Some(0));
+    }
+
+    #[test]
+    fn tls_on_the_wrong_port_a_failed_handshake_names_the_client_and_the_fix() {
+        let peer = Some(SocketAddr::from(([192, 0, 2, 7], 50_000)));
+        let origin = "https://localhost:8137";
+        let untrusted = io::Error::new(
+            io::ErrorKind::InvalidData,
+            rustls::Error::AlertReceived(rustls::AlertDescription::UnknownCA),
+        );
+        let line = failed_handshake(peer, &untrusted, origin, 0);
+        assert!(line.contains("192.0.2.7:50000"), "{line}");
+        assert!(line.contains("does not trust"), "{line}");
+        assert!(line.contains("`[debug] tls_cert_file`"), "{line}");
+        assert!(!line.contains("not written"), "{line}");
+
+        let closed = io::Error::from(io::ErrorKind::UnexpectedEof);
+        let line = failed_handshake(peer, &closed, origin, 3);
+        assert!(line.contains("closed the connection"), "{line}");
+        assert!(line.contains("3 earlier failed connections"), "{line}");
+
+        let garbage = io::Error::new(
+            io::ErrorKind::InvalidData,
+            rustls::Error::InvalidMessage(rustls::InvalidMessage::InvalidContentType),
+        );
+        let line = failed_handshake(None, &garbage, origin, 1);
+        assert!(line.contains("not TLS"), "{line}");
+        assert!(line.contains("https://localhost:8137/"), "{line}");
+        assert!(line.contains("1 earlier failed connection was"), "{line}");
+
+        let idle = io::Error::from(io::ErrorKind::TimedOut);
+        assert!(failed_handshake(peer, &idle, origin, 0).contains("60 seconds"));
     }
 }

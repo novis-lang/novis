@@ -4721,6 +4721,7 @@ dependencies = [
  "wasmtime",
  "wat",
  "windows-sys 0.61.2",
+ "x509-parser",
 ]
 
 [[package]]

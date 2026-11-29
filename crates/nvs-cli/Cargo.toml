@@ -154,6 +154,10 @@ object.workspace = true
 hyper.workspace = true
 rustls.workspace = true
 rcgen.workspace = true
+# `src/debug/secure.rs` reads the viewer certificate's expiry and names at start, to warn
+# about one that has expired, expires soon or is not for the bound address. `nvs-host`
+# already links it, so this adds no crate.
+x509-parser.workspace = true
 # `GET /api/request` gives a recorded body that is not UTF-8 as base64
 # (`src/debug/api.rs`). `nvs-stdlib` already links it with the same features.
 base64.workspace = true

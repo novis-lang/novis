@@ -348,10 +348,11 @@ fn off_loopback_it_serves_tls_and_admits_only_the_token() {
 
     let clear = service.plain(&get("/", &host, ""));
     assert_eq!(
-        clear.status, 0,
-        "plain HTTP gets no HTTP answer: {}",
+        clear.status, 400,
+        "plain HTTP gets the 400 that names the https address: {}",
         clear.head
     );
+    assert!(!clear.body.contains("<div id=\"app\">"));
 
     let without = service.tls(&get("/", &host, ""));
     assert_eq!(without.status, 401);
@@ -378,6 +379,32 @@ fn off_loopback_it_serves_tls_and_admits_only_the_token() {
     ));
     assert_eq!(page.status, 200);
     assert!(page.body.contains("<div id=\"app\"></div>"));
+}
+
+#[test]
+fn tls_on_the_wrong_port_plain_http_to_the_viewer_gets_its_https_address() {
+    let service = Service::start("0.0.0.0:0");
+    let host = format!("localhost:{}", service.addr.port());
+    let clear = service.plain(&get("/requests", &host, ""));
+    assert_eq!(clear.status, 400, "{}", clear.head);
+    assert!(
+        clear.has("content-type: text/plain; charset=utf-8"),
+        "{}",
+        clear.head
+    );
+    assert!(clear.has("connection: close"), "{}", clear.head);
+    assert!(
+        clear
+            .body
+            .contains(&format!("https://localhost:{}/", service.addr.port())),
+        "{}",
+        clear.body
+    );
+    assert!(!clear.body.contains(&service.token), "{}", clear.body);
+
+    // The TLS port still serves TLS after the plain request.
+    let after = service.tls(&get("/", &host, ""));
+    assert_eq!(after.status, 401);
 }
 
 #[test]
