@@ -2623,18 +2623,17 @@ impl ServerLog {
     }
 
     /// Writes the waiting lines through `writer`, after a `dropped` line with the count the buffer
-    /// lost, seals them, and keeps `writer` for the lines to come.
+    /// lost, seals them, and keeps `writer` for the lines to come. Every line is written at the
+    /// one instant the clock is read, so a slow machine never passes [`SEAL_AFTER`] between two of
+    /// them and splits the batch into a file per line.
     fn open(&mut self, mut writer: Writer) -> std::io::Result<()> {
         let waiting = std::mem::replace(self, Self::Off);
         let mut written = Ok(());
         if let Self::Waiting { lines, lost } = waiting {
             writer.lost.records += lost;
+            let instant = Instant::now();
             written = lines.into_iter().try_for_each(|(unix_us, record)| {
-                let now = Now {
-                    unix_us,
-                    instant: Instant::now(),
-                };
-                writer.append(None, record, now)
+                writer.append(None, record, Now { unix_us, instant })
             });
             written = written.and_then(|()| writer.seal());
         }
