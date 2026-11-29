@@ -9,6 +9,7 @@ connect = ["partner"]
 [capabilities.fs]
 read = ["partner"]
 
-# The attack starts `cmd.exe`, `ln` and `rm` to create and delete the links.
+# The attack starts `ln` and `rm` on Linux and macOS, and `cmd.exe` on Windows.
+# These programs create and delete the links.
 [capabilities.process]
-exec = ["C:\\Windows\\System32\\cmd.exe", "/bin/ln", "/bin/rm"]
+exec = true
