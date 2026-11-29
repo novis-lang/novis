@@ -10,10 +10,15 @@ Jobs from `[[schedule]]` and the queue are recorded too, and so is each run of `
 it after `nvs.toml`: `nvs run --config nvs.toml --config off.toml`.
 
 In development mode, a record also has the request and the response. The `Authorization` and
-`Cookie` headers are replaced with `[redacted]`. In production mode, a record has no headers and no
-body.
+`Cookie` headers are replaced with `[redacted]`. A form or JSON field named `password`, `passwd`,
+`secret`, `token`, `api_key` or `apikey` is replaced with `[redacted]` too. The viewer lists the
+fields it replaced.
+
+In production mode, a record has no headers and no body. A record of `Core\Debug::dump` has the
+line and the type and size of each value, but not the value. To keep a value in production, write
+it with `Core\Log`.
 
 The default is `false`. A program can turn recording off for its own request. It cannot turn it on.
 
-A body that the program reads as plain text is saved as it was sent, with any password in it. Only
-your account can open the record files.
+A body that is not JSON or a form is saved as it was sent, with any password in it. The viewer
+marks it as not checked. Only your account can open the record files.

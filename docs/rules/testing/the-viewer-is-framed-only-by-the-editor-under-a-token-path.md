@@ -46,8 +46,19 @@ service picks its port. Whether a service runs is learned by taking the lock and
 once. A service starting in that instant would find it taken, so the service tries its lock five
 times, 20 ms apart, before it says another one runs.
 
+**Every sign-in is logged.** A request at the root whose `?token=` is accepted and sets the cookie is
+a sign-in. The service writes it to the spool as a server `log` line from the `viewer` source, with
+its time, the client's IP address and its `User-Agent` cut to 256 bytes, and never the token
+(`crates/nvs-cli/src/debug/secure.rs`). `nvs debug` opens the spool for its own lines at start,
+whatever `[debug] store` says, because it reads that spool already. `GET /api/sign-ins` lists the
+newest 50, and the Settings page draws them, so a developer sees a sign-in that was not theirs. A
+request under `/embed/<token>/` sets no cookie and is not a sign-in: the editor's frame presents the
+token on every request. One token file is shared by every developer of the local viewer, so the
+address and the browser are what tell two sign-ins apart.
+
 - **Spends:** the token is in the frame's URL, where the page's own script can read it. That script
-  can already read everything the token opens. One prefix test per viewer request.
+  can already read everything the token opens. One prefix test per viewer request. Per sign-in, one
+  small sealed spool file and one `logs` row, gone with the index's window.
 
 **Declined:**
 - **A `SameSite=None` cookie.** It sends the token's cookie with a request from every site on the

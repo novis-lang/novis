@@ -2,9 +2,28 @@ With `[debug] store` on, a request served in `development` records its method, p
 the body bytes the program read, up to `[limits] request_body`, and its response's status, headers and
 body, up to the same `[limits] request_body`. Before the record is written, the values of `Authorization`,
 `Cookie`, `Set-Cookie` and `Proxy-Authorization` are replaced with `[redacted]` in the request and the
-response alike, and so is every body field the program decoded into a `secret` property. In
-`production` the record holds the request's outcome, and its trace events and dumps are recorded as in
-development, but no header and no body of the request or the response is.
+response alike, and so is every body field the program decoded into a `secret` property, and every
+request body field named as a credential. In `production` the record holds the request's outcome and
+its trace events as in development, but no header and no body of the request or the response, and no
+dumped value.
+
+**A production dump keeps its site, each value's type and its size.** `Core\Debug::dump` on a
+`production` request writes its `dump` line with `withheld` set and a tree of one `$withheld` node,
+which lists each value's type (`string`, `int`, a class's name) and, for a string or `bytes`, its
+length in bytes and, for an array, its entry count. No byte of a value is in it, and the value tree is
+not rendered at all, so a dump left in shipped code keeps no customer's data and costs no walk. The
+viewer draws the node as *Not recorded in production mode* with the types and sizes. A program that
+needs a value in production writes it with `Core\Log`, which the operator controls.
+
+**A request body field named as a credential is replaced, listed and marked.** Before a recorded
+request body is written, the value of each field named `password`, `passwd`, `secret`, `token`,
+`api_key` or `apikey`, in any case, is replaced with `[redacted]` (quoted in JSON): in a JSON body,
+at any depth, in a URL-encoded form and in a multipart form, as the request's `Content-Type` names it
+(`crates/nvs-runtime/src/spool/credentials.rs`). The scan reads tokens and parses nothing whole, so a
+value the cap cut is replaced to the end of what was kept. The body's record lists the replaced
+names, at most 32, as `replaced`, and the request page shows them. A body of any other type is kept
+as it was sent and is marked `unchecked`, and the request page says it was not checked for
+passwords. A response body is written as the program writes it and is not scanned.
 
 The input is what makes a recorded request comparable with another and replayable, and what
 `request-aware-editor` turns into a `Core\Test::request` case, which writes a placeholder where the
@@ -43,18 +62,24 @@ A derived codec refuses a `secret` property (`rule:security/derived-codec-qualif
 `jsonAs` or `formFieldsAs` decodes reaches one only as a skipped property, which takes no value from the
 body. A whole JSON document read that way is therefore stored as it arrived, and the replacement runs
 on no field of it. A class that reaches a skipped `secret` property still withholds a body whose
-fields cannot be found.
+fields cannot be found. The credential names above still apply to such a body.
 
 - **Memory:** per recorded request, the bytes the program read, up to `request_body`, held until the
-  request's record is written at its end. The response body is written through to the spool, so it
-  adds one write's bytes at a time. A request with the gate off holds nothing more.
+  request's record is written at its end, and one range per credential field found. The response
+  body is written through to the spool, so it adds one write's bytes at a time. A request with the
+  gate off holds nothing more. A production dump writes a few names and numbers in place of its tree.
 
 **Declined:**
 - **Recording input or a response body in production.** A production request's body is a customer's
-  data, and the spool is a debugging aid. The mode, not a second key, decides it. The outcome, the trace
-  events and the dumps are what a production incident needs, and they carry no body.
-- **Redacting a body field by its name, such as `password`.** A list of names misses the field an
-  application named its own way, and the `secret` property is where the program already says which
-  value is a credential.
+  data, and the spool is a debugging aid. The mode, not a second key, decides it. The outcome and the
+  trace events are what a production incident needs, and they carry no body.
+- **A dumped value in production, whole or cut.** A dump is a developer's aid that is easy to leave in
+  shipped code, and any part of a value can be the secret. The type and the size say what was there.
+- **Relying on the `secret` property alone.** It is still the precise way, but a body read as raw
+  bytes or decoded into a plain array has none, and a development login form is the commonest such
+  body. The names catch it, and a field named some other way is no worse off than before.
+- **Scanning the response body.** It is written through to the spool as the program writes it, so a
+  scan would hold the whole body, or carry a tokenizer's state across chunks, on every recorded
+  response.
 - **Replacing a credential with a hash.** A hash of a short token is a token, so a dictionary turns
   the record back into the credential.
