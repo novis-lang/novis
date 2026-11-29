@@ -46,7 +46,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/tools/debug-viewer/index.mdx]
   - id: 11
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: debug-keys
@@ -605,62 +605,38 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 11's two failures from verify 3 are fixed: `registry_build` (`814d1bacc7`) and
-`serve_reload` (`df1ec8c78b`). **Verify 4 (`looper verify`) is green** (718 s), so item 3 is
-ticked. The goal-end checks after it were red, and some are fixed:
-- Fixed: `curve25519-dalek` 5.1.0 for the new RUSTSEC-2026-0620 (`4f54f5add6`), a broken rustdoc
-  link in `debug/listen.rs` (`2e548647e8`), and on `/tools/debug-viewer/` the two TOML examples
-  with `...` keys that did not parse, the `ssh` fence's `skip=`, four paragraphs over six
-  sentences, its questions rewritten for servers and stamped, and `render --website` run
-  (`b2eac6196e`).
-- The 57 owed proofs were `Core\Arr` perf records, stale since `65489fe38d` changed `arr.rs`.
-  `bun nv proofs --record-perf --group 'Core\Arr'` measured them (`a3b468ff04`), and the group
-  owes nothing. `bun nv benches` is refused by the guard, and this narrower command is allowed.
-- **`serve_reload` is fixed (`df1ec8c78b`).** The code generator's pool lowered each thread to
-  `BELOW_NORMAL` on Windows (`crates/nvs-codegen/src/pool.rs`). Windows runs a higher priority
-  first, always, so with every core busy those threads ran only at the starvation boost after
-  about 4 s, and so did the scope's join. That was the 3.0 to 4.1 s compile. Windows now keeps
-  the caller's priority. Linux (nice +10) and macOS (utility QoS) share by weight and keep the
-  lowering. Under 48 busy processes on 16 cores, an edit now takes about 0.95 s, at most 1.8 s,
-  and the case passes in 60 s. Idle: 140 ms per edit, 8.5 s for the case. The rest under load is
-  CPU share. A tried change, the waiting caller running queued jobs itself, did not move it and
-  was reverted. `BOUND` is unchanged.
+**Stage 11 is done, and every goal-end check is green.** Verify 4 (`looper verify`) was green
+(718 s). After it, this session:
+- Reread and stamped the 11 stale texts. `CoreDebug::dump`'s `about.md` now says that a
+  production viewer shows only each dumped value's type and size (`58990ae856`).
+- Wrote `/reference/core/debug/recordifarmed/`'s questions, rewrote and stamped the six stale
+  pages', and added a `changed` entry for `tools:server/what-reaches-a-running-server`.
+- Moved the page's inline `recordIfArmed` fence into the checked snippet
+  `website/snippets/tools/debug-viewer/record-if-armed.nvs`, and regenerated
+  `THIRD-PARTY-LICENSES.txt` for `curve25519-dalek` 5.1.0 (`52dec37195`).
+- `bun nv ci --check`, `bun nv close --goal viewer-reaches-servers` and `bun nv verify --doc`
+  are green.
 
 ### Next
 
-- Reread and stamp the texts the re-render made stale (`bun nv site --check stale`): the
-  `about.md` and help of `directive:debug.remote`, `directive:debug.keep_temporary`,
-  `Core\Debug::dump`, `tools:cli/the-debug-viewer` and `tools:server/what-reaches-a-running-server`,
-  and the page `tools/debug-viewer/index.mdx`. Then `bun nv site --review --stamp
-  website/src/content/docs/tools/debug-viewer/index.mdx` after a newcomer review.
-- `site questions`: rewrite and stamp `/reference/core/debug/`,
-  `/reference/core/filetransfer-entry/modifiedat/`, `/reference/config/debug/` and
-  `/reference/config/the-blocks-the-binary-accepts/`. Write the owed questions of
-  `/reference/core/debug/recordifarmed/` (`bun nv site --questions --owed core`). On Git Bash, a
-  URL argument needs `MSYS_NO_PATHCONV=1`.
-- `site changes`: a `changed` entry in `website/src/data/changes.json` for
-  `tools:server/what-reaches-a-running-server`, whose tests moved.
-- Then `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`, each red fixed,
-  and write `DONE`.
-- **The nightly 46256794684 is covered.** Its proofs, file_scan, clippy and Miri causes were fixed
-  in `8dbdeba373` and `42d1f4ca75`, 111 commits after the run's `2d3b8043d1`.
+- None: the goal is reached. The driver runs the acceptance checks and retires the file.
+- **The nightly 46256794684 is covered.** It ran `2d3b8043d1`, and `8dbdeba373`,
+  `42d1f4ca75` and `65489fe38d` fixed or moved its causes after it.
 
 Tests that may go red: a CI macOS run of `a_served_compare_case_allocates_its_recorded_count` if
-macOS also lost three allocations differently. On Windows CI, `serve_reload` now takes about 1 s
-per edit under load, well inside `BOUND`.
+macOS also lost three allocations differently. On Windows CI, `serve_reload` takes about 1 s per
+edit under load, well inside `BOUND`.
 
 ### Earlier state
 
-- **`registry_build` is fixed (`814d1bacc7`).** The five cases each booted a cold copy of
-  `apps/registry` at once and went past `BOOT` under load. A static `BOOTING` lock now holds from
-  the spawn to `listening on`, so the first boot fills the binary's cache.
-- **FTPS is fixed (`e994137ff8`).** `fb0fa4f056` gave each TLS connection its own resolver, and
-  `rustls` resumes only under the resolver that stored a session, so no outbound connection
-  resumed. One shared `Recording` and `diagnosis::Watching` fix it, pinned by
-  `a_second_connection_under_one_configuration_resumes_the_first_session`.
-- **The nightly 46256794684 is covered:** `8dbdeba373` and `42d1f4ca75` fixed four of its five
-  causes. `65489fe38d` changed the path of the fifth, `Arr/sort/03`'s CPU time on Linux.
-- The `json-api` allocation count is 160, and 161 on macOS, the old difference and not measured.
+- **`serve_reload` is fixed (`df1ec8c78b`).** The code generator's pool lowered each thread to
+  `BELOW_NORMAL` on Windows, so under load its threads ran only at the starvation boost. Windows
+  now keeps the caller's priority, and Linux and macOS keep the lowering.
+- **`registry_build` is fixed (`814d1bacc7`).** A static `BOOTING` lock boots one copy of
+  `apps/registry` at a time, so the first boot fills the binary's cache.
+- **FTPS is fixed (`e994137ff8`).** One shared `Recording` and `diagnosis::Watching` let an
+  outbound TLS connection resume the session the last one stored.
+- The 57 `CoreArr` perf records are measured (`a3b468ff04`).
 
 ### Backlog
 
