@@ -310,10 +310,9 @@ impl Connection {
             return Err(unexpected("StartTLS"));
         };
         if result.code != 0 {
-            let error = Error::from_result("StartTLS", result.code, &result.diagnostic);
             // A server that will not upgrade leaves no encrypted path, which
             // is the condition `EncryptionRequired` names.
-            return Err(Error::new(Kind::EncryptionRequired, error.message()));
+            return Err(Error::start_tls_failed(result.code, &result.diagnostic));
         }
         // A man in the middle who writes a message after the server's answer
         // and before the handshake would have it read later as if the secured

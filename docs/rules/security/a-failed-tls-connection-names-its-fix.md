@@ -58,10 +58,22 @@ driver that keeps a failure beside its own error, as `nvs-ldap`'s does, keeps th
 | `ClientCertificateRequired` | the server asked for a certificate this host had none to send, then any alert or close | the program for HTTP (`identity`); no setting on this host for the other clients |
 | `Other(text)` | every case the rows above do not name | the `rustls` text, worded as a failure this host did not expect |
 
-A server that offers no TLS when the connection needs it (no `STARTTLS` capability, no `AUTH TLS`, an
-`SSLRequest` answered `N`, a MySQL server without `CLIENT_SSL`, a SQL Server `PRELOGIN` without
-encryption, an LDAP server that rejects StartTLS) is not a handshake failure, and its message names
-the setting that holds the `tls` mode and the server's operator, who can turn TLS on.
+A server that offers no TLS when the connection needs it is not a handshake failure, and no handshake
+runs. It is `NotOffered(Upgrade)`, one `Upgrade` per protocol with what the server answered: no
+`STARTTLS` capability (SMTP, IMAP), `AUTH TLS` answered with an error (FTP), StartTLS answered with an
+LDAP result, an `SSLRequest` answered `N`, `E` or another byte (PostgreSQL), a greeting without
+`CLIENT_SSL` with every missing capability in words (MySQL, MariaDB), and a `PRELOGIN` encryption byte
+that is not "on" or "required" (SQL Server). A driver outside `nvs-stdlib` returns it through
+`nvs_host::tls::not_offered`, so `diagnosis()` reads it like any other cause.
+
+Its message names the server's operator, and the setting the server's own manual gives where the
+protocol has one: `ssl = on` with `ssl_cert_file` and `ssl_key_file` for PostgreSQL, `ssl_cert` and
+`ssl_key` for MySQL and MariaDB, and `Force Encryption` with a certificate for SQL Server. Where this
+host can reach the same server over implicit TLS, the message names that too: the block's
+`tls = "implicit"` with the usual port (465 for SMTP, 993 for IMAP, 990 for FTP), or an `ldaps://`
+URL on 636. An `SSLRequest` answered with an error or an unknown byte names the address setting,
+because the port may belong to another kind of server. An LDAP block whose URL did not start TLS moves
+on to its next URL, like one that did not answer.
 
 **How the chain-aware cases are found.** `crates/nvs-host/src/tls/diagnosis.rs` holds the classifier.
 The verifier `floored` builds, the pin verifier `PresentedKey` and `AnyName` are each wrapped in one

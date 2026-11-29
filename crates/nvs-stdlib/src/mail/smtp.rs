@@ -673,12 +673,20 @@ pub(super) fn open(
 
     if endpoint.tls == Tls::StartTls {
         if advertised(&extensions, "STARTTLS").is_none() {
+            let block = format!("mail.{}", endpoint.name);
+            let fix = crate::tls_fix::Settings::Block {
+                block: &block,
+                address: "host",
+                mode: Some("tls"),
+            };
             return Err(Fault::thrown_as(
                 ThrownClass::Io,
-                format!(
-                    "{member}: `[mail]` needs TLS for {} and that endpoint offers no \
-                     `STARTTLS`. Nothing was sent.",
-                    endpoint.host
+                crate::tls_fix::upgrade_failed(
+                    member,
+                    &endpoint.host,
+                    address.port(),
+                    nvs_host::tls::Upgrade::Smtp,
+                    fix,
                 ),
             ));
         }
@@ -1322,6 +1330,33 @@ pub(crate) mod tests {
         assert!(
             !seen.iter().any(|line| line.starts_with("EHLO")),
             "{seen:?}"
+        );
+    }
+
+    /// A relay that does not offer `STARTTLS` names both fixes: the server's operator turns it
+    /// on, or this host's block uses implicit TLS on port 465.
+    // covers: Core\Mail::send
+    #[cfg_attr(miri, ignore = "Miri cannot open a socket")]
+    #[test]
+    fn smtp_no_tls_offered_names_both_fixes() {
+        let endpoint = block(Tls::StartTls);
+        let (address, server) = serve(Fake::default());
+        let Err(Fault::Thrown(_, said)) =
+            send_to(address, &endpoint, "noreply@example.com", &ada(), MESSAGE)
+        else {
+            panic!("a server with no STARTTLS was sent the message");
+        };
+        server.join().expect("the server");
+        assert_eq!(
+            said,
+            format!(
+                "Core\\Mail::send: the TLS connection to `localhost` failed. The server on port {} \
+                 of `localhost` does not offer `STARTTLS`, the command that starts TLS. The \
+                 server's operator can turn on `STARTTLS`. Otherwise, set `[mail.relay] tls` to \
+                 `\"implicit\"` in this host's `nvs.toml`. Then set `[mail.relay] port` to the \
+                 server's TLS port, usually 465.",
+                address.port()
+            )
         );
     }
 

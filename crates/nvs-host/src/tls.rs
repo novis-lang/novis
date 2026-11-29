@@ -170,7 +170,7 @@ use crate::net::NvsTcp;
 
 mod diagnosis;
 
-pub use diagnosis::{Diagnosis, Flaw, diagnosis};
+pub use diagnosis::{Diagnosis, Flaw, Upgrade, diagnosis, not_offered};
 
 /// A TLS client session over the parking stream: plaintext in, plaintext out,
 /// and every wait underneath it hands the core back.

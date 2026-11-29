@@ -377,7 +377,7 @@ impl Session {
     /// # Errors
     ///
     /// A catchable `IOError` for a socket that does not open, a handshake that does not complete,
-    /// a greeting that is not `220`, an `AUTH TLS` the server refuses, and a sign-in it refuses.
+    /// a greeting that is not `220`, an `AUTH TLS` the server does not accept, and a sign-in it refuses.
     fn open(server: &Server, until: Instant, member: &str) -> Result<Self, Fault> {
         let budget = until.saturating_duration_since(Instant::now());
         let mut stream = NvsTcp::connect_timeout(server.address, budget).map_err(|why| {
@@ -421,13 +421,21 @@ impl Session {
         if server.tls == Some(FtpsTls::Explicit) {
             let reply = session.command("AUTH TLS", member)?;
             if reply.code != 234 {
-                return Err(io(format!(
-                    "{member}: `[file_transfer.{}]` needs TLS, and {} refused `AUTH TLS`: {} {}. \
-                     Nothing was sent.",
-                    server.name,
-                    server.host,
-                    reply.code,
-                    reply.text()
+                let block = format!("file_transfer.{}", server.name);
+                let fix = crate::tls_fix::Settings::Block {
+                    block: &block,
+                    address: "host",
+                    mode: Some("tls"),
+                };
+                let upgrade = nvs_host::tls::Upgrade::Ftp {
+                    reply: format!("{} {}", reply.code, reply.text()),
+                };
+                return Err(io(crate::tls_fix::upgrade_failed(
+                    member,
+                    &server.host,
+                    server.address.port(),
+                    upgrade,
+                    fix,
                 )));
             }
             // Bytes sent after the server agreed and before the handshake would be read as if

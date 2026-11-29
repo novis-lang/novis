@@ -206,6 +206,26 @@ impl Error {
         }
     }
 
+    /// [`Kind::EncryptionRequired`] for a server that answered the StartTLS request with
+    /// `result`, carrying [`nvs_host::tls::Diagnosis::NotOffered`] for [`Error::diagnosis`].
+    #[must_use]
+    pub(crate) fn start_tls_failed(code: u32, diagnostic: &str) -> Self {
+        let server = Self::from_result("StartTLS", code, diagnostic);
+        let reply = if diagnostic.is_empty() {
+            format!("LDAP result {code}")
+        } else {
+            format!("LDAP result {code}, `{diagnostic}`")
+        };
+        Self {
+            kind: Kind::EncryptionRequired,
+            code: None,
+            message: server.message,
+            diagnosis: Some(nvs_host::tls::Diagnosis::NotOffered(
+                nvs_host::tls::Upgrade::Ldap { reply },
+            )),
+        }
+    }
+
     /// What went wrong.
     #[must_use]
     pub fn kind(&self) -> Kind {
@@ -243,6 +263,28 @@ impl std::error::Error for Error {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A StartTLS the server answered with an error is `EncryptionRequired`, and carries the
+    /// server's result for `tls_fix` to word. The result code stays off `code`, because the
+    /// failure is the missing TLS, not the operation.
+    #[test]
+    fn ldap_no_tls_offered_carries_the_servers_answer() {
+        let error = Error::start_tls_failed(2, "unsupported extended operation");
+        assert_eq!(error.kind(), Kind::EncryptionRequired);
+        assert_eq!(error.code(), None);
+        assert_eq!(
+            error.message(),
+            "StartTLS failed with LDAP result 2: unsupported extended operation"
+        );
+        assert_eq!(
+            error.diagnosis(),
+            Some(&nvs_host::tls::Diagnosis::NotOffered(
+                nvs_host::tls::Upgrade::Ldap {
+                    reply: "LDAP result 2, `unsupported extended operation`".to_owned()
+                }
+            ))
+        );
+    }
 
     const AD: &str =
         "80090308: LdapErr: DSID-0C09050F, comment: AcceptSecurityContext error, data ";

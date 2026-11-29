@@ -17,7 +17,7 @@
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nvs_host::tls::{Diagnosis, Flaw};
+use nvs_host::tls::{Diagnosis, Flaw, Upgrade};
 
 /// Where the address and the trust of a failed connection were set.
 #[derive(Debug, Clone, Copy)]
@@ -74,6 +74,21 @@ pub(crate) fn handshake_failed(
     settings: Settings<'_>,
 ) -> String {
     format!("{member}: {}", connection_failed(host, port, why, settings))
+}
+
+/// `"<member>: the TLS connection to `<host>` failed."`, then [`explain`], for a server that did
+/// not start TLS when this host asked it to.
+pub(crate) fn upgrade_failed(
+    member: &str,
+    host: &str,
+    port: u16,
+    upgrade: Upgrade,
+    settings: Settings<'_>,
+) -> String {
+    format!(
+        "{member}: {}",
+        failure(&Diagnosis::NotOffered(upgrade), host, port, settings)
+    )
 }
 
 /// [`handshake_failed`] without the member.
@@ -210,6 +225,7 @@ pub(crate) fn explain(
                                       with AES-GCM or ChaCha20."
             .to_owned(),
         Diagnosis::ClientCertificateRequired => client_certificate(settings),
+        Diagnosis::NotOffered(upgrade) => not_offered(upgrade, host, port, settings),
         Diagnosis::Other(text) => format!(
             "This host did not expect this error: {}. The server's operator can look for the \
              reason in the server's log.",
@@ -399,6 +415,119 @@ fn client_certificate(settings: Settings<'_>) -> String {
             "{what} This command cannot send a client certificate. The server's operator must \
              allow connections without one."
         ),
+    }
+}
+
+/// A server that did not start TLS when it was asked, by the protocol that asked. The server's
+/// setting each message names is the one its own manual gives.
+fn not_offered(upgrade: &Upgrade, host: &str, port: u16, settings: Settings<'_>) -> String {
+    match upgrade {
+        Upgrade::Smtp | Upgrade::Imap => format!(
+            "The server on port {port} of `{host}` does not offer `STARTTLS`, the command that \
+             starts TLS. The server's operator can turn on `STARTTLS`. {}",
+            implicit(settings, if *upgrade == Upgrade::Smtp { 465 } else { 993 })
+        ),
+        Upgrade::Ftp { reply } => format!(
+            "The server answered `AUTH TLS`, the command that starts TLS, with `{reply}`. The \
+             server's operator can turn on TLS for FTP. {}",
+            implicit(settings, 990)
+        ),
+        Upgrade::Ldap { reply } => {
+            let fix = match settings {
+                Settings::Block { block, address, .. }
+                | Settings::BlockWithoutCaFile { block, address, .. } => format!(
+                    "Set `[{block}] {address}` in this host's `nvs.toml` to an `ldaps://` URL, \
+                     usually on port 636."
+                ),
+                Settings::Program { .. } => {
+                    "The program can connect to an `ldaps://` URL, usually on port 636.".to_owned()
+                }
+                Settings::Command => {
+                    "You can connect to an `ldaps://` URL, usually on port 636.".to_owned()
+                }
+            };
+            format!(
+                "The server did not start TLS after the StartTLS request. It answered: {reply}. \
+                 {fix} Otherwise, the server's operator must turn on StartTLS."
+            )
+        }
+        Upgrade::PostgresOff => "The server answered that it does not accept TLS. The server's \
+                                 operator must set `ssl = on` in the server's `postgresql.conf`. \
+                                 The settings `ssl_cert_file` and `ssl_key_file` name its \
+                                 certificate and key."
+            .to_owned(),
+        Upgrade::PostgresError => format!(
+            "The server answered the request for TLS with an error. A server that is not \
+             PostgreSQL does this, and so does a PostgreSQL server too old for TLS. {}",
+            which_server(settings, "PostgreSQL")
+        ),
+        Upgrade::PostgresByte(byte) => format!(
+            "The server answered the request for TLS with the byte `0x{byte:02x}`. A PostgreSQL \
+             server answers `S` or `N`, so this port may belong to another kind of server. {}",
+            which_server(settings, "PostgreSQL")
+        ),
+        Upgrade::MySql { missing } => {
+            let what = match missing.as_slice() {
+                [] | ["TLS"] => "The server does not offer TLS.".to_owned(),
+                [rest @ .., last] => format!(
+                    "The server does not offer {} and {last}. This host needs all of them.",
+                    rest.join(", ")
+                ),
+            };
+            format!(
+                "{what} The server's operator must turn on TLS. In MySQL and in MariaDB, the \
+                 server settings `ssl_cert` and `ssl_key` name its certificate and key."
+            )
+        }
+        Upgrade::SqlServer { encryption } => {
+            let offered = match encryption {
+                0x00 => "it encrypts only the login".to_owned(),
+                0x02 => "it does not support encryption".to_owned(),
+                other => format!("its encryption setting is `0x{other:02X}`"),
+            };
+            format!(
+                "The server answered that {offered}. This host needs the whole connection \
+                 encrypted. The server's operator must give the instance a certificate. Then they \
+                 must set `Force Encryption` to `Yes` in SQL Server Configuration Manager."
+            )
+        }
+    }
+}
+
+/// The fix on this host's side for a server that has a port for implicit TLS, usually `usual`.
+fn implicit(settings: Settings<'_>, usual: u16) -> String {
+    match settings {
+        Settings::Block {
+            block,
+            mode: Some(mode),
+            ..
+        } => format!(
+            "Otherwise, set `[{block}] {mode}` to `\"implicit\"` in this host's `nvs.toml`. Then set \
+             `[{block}] port` to the server's TLS port, usually {usual}."
+        ),
+        Settings::Block { block, .. } | Settings::BlockWithoutCaFile { block, .. } => format!(
+            "Otherwise, set `[{block}] port` in this host's `nvs.toml` to the server's TLS port, \
+             usually {usual}."
+        ),
+        Settings::Program { .. } => format!(
+            "Otherwise, the program must connect to the server's TLS port, usually {usual}."
+        ),
+        Settings::Command => {
+            format!("Otherwise, you must connect to the server's TLS port, usually {usual}.")
+        }
+    }
+}
+
+/// The check that the address names a server of the `kind` expected.
+fn which_server(settings: Settings<'_>, kind: &str) -> String {
+    match settings {
+        Settings::Block { block, address, .. }
+        | Settings::BlockWithoutCaFile { block, address, .. } => format!(
+            "Check that `[{block}] {address}` and `port` in this host's `nvs.toml` name a {kind} \
+             server."
+        ),
+        Settings::Program { .. } => format!("Check that the program connects to a {kind} server."),
+        Settings::Command => format!("Check that you connect to a {kind} server."),
     }
 }
 
@@ -808,6 +937,70 @@ mod tests {
         assert_eq!(
             when(UNIX_EPOCH + Duration::from_secs(1_709_251_200)),
             "2024-03-01 at 00:00 UTC"
+        );
+    }
+
+    /// Every directory and database server that did not start TLS names its fix, for a block and
+    /// for a program. The drivers' own `no_tls_offered` tests check that each answer carries the
+    /// [`Upgrade`] worded here. SMTP, IMAP and FTP are pinned whole against a test server.
+    #[test]
+    fn no_tls_offered_every_directory_and_database_names_its_fix() {
+        let ldap = Settings::Block {
+            block: "ldap.corp",
+            address: "url",
+            mode: None,
+        };
+        let db = Settings::Block {
+            block: "db.main",
+            address: "host",
+            mode: None,
+        };
+        let reply = "LDAP result 2, `unsupported extended operation`".to_owned();
+        let cases = [
+            (Upgrade::Ldap { reply: reply.clone() }, ldap),
+            (Upgrade::Ldap { reply }, PROGRAM),
+            (Upgrade::PostgresOff, db),
+            (Upgrade::PostgresError, db),
+            (Upgrade::PostgresByte(b'?'), PROGRAM),
+            (
+                Upgrade::MySql {
+                    missing: vec!["TLS"],
+                },
+                db,
+            ),
+            (
+                Upgrade::MySql {
+                    missing: vec!["authentication plugins", "TLS"],
+                },
+                PROGRAM,
+            ),
+            (Upgrade::SqlServer { encryption: 0x02 }, db),
+            (Upgrade::SqlServer { encryption: 0x00 }, PROGRAM),
+        ];
+        let said: Vec<String> = cases
+            .into_iter()
+            .map(|(upgrade, settings)| {
+                explain(
+                    &Diagnosis::NotOffered(upgrade),
+                    "server.example.com",
+                    389,
+                    settings,
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "The server did not start TLS after the StartTLS request. It answered: LDAP result 2, `unsupported extended operation`. Set `[ldap.corp] url` in this host's `nvs.toml` to an `ldaps://` URL, usually on port 636. Otherwise, the server's operator must turn on StartTLS.",
+                "The server did not start TLS after the StartTLS request. It answered: LDAP result 2, `unsupported extended operation`. The program can connect to an `ldaps://` URL, usually on port 636. Otherwise, the server's operator must turn on StartTLS.",
+                "The server answered that it does not accept TLS. The server's operator must set `ssl = on` in the server's `postgresql.conf`. The settings `ssl_cert_file` and `ssl_key_file` name its certificate and key.",
+                "The server answered the request for TLS with an error. A server that is not PostgreSQL does this, and so does a PostgreSQL server too old for TLS. Check that `[db.main] host` and `port` in this host's `nvs.toml` name a PostgreSQL server.",
+                "The server answered the request for TLS with the byte `0x3f`. A PostgreSQL server answers `S` or `N`, so this port may belong to another kind of server. Check that the program connects to a PostgreSQL server.",
+                "The server does not offer TLS. The server's operator must turn on TLS. In MySQL and in MariaDB, the server settings `ssl_cert` and `ssl_key` name its certificate and key.",
+                "The server does not offer authentication plugins and TLS. This host needs all of them. The server's operator must turn on TLS. In MySQL and in MariaDB, the server settings `ssl_cert` and `ssl_key` name its certificate and key.",
+                "The server answered that it does not support encryption. This host needs the whole connection encrypted. The server's operator must give the instance a certificate. Then they must set `Force Encryption` to `Yes` in SQL Server Configuration Manager.",
+                "The server answered that it encrypts only the login. This host needs the whole connection encrypted. The server's operator must give the instance a certificate. Then they must set `Force Encryption` to `Yes` in SQL Server Configuration Manager.",
+            ]
         );
     }
 }

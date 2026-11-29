@@ -358,12 +358,15 @@ pub(crate) fn error_kind_value(kind: nvs_ldap::Kind) -> Value {
 }
 
 /// Whether `error` is the server refusing the credentials, which stops a
-/// block's URL walk rather than moving it on.
+/// block's URL walk rather than moving it on. A failed TLS connection, a
+/// StartTLS the server did not start included, moves it on, and the last one
+/// is worded by `crate::tls_fix`.
 fn refused_the_bind(error: &nvs_ldap::Error) -> bool {
-    !matches!(
-        error.kind(),
-        nvs_ldap::Kind::Unavailable | nvs_ldap::Kind::Timeout
-    )
+    error.diagnosis().is_none()
+        && !matches!(
+            error.kind(),
+            nvs_ldap::Kind::Unavailable | nvs_ldap::Kind::Timeout
+        )
 }
 
 /// The block's `tls` as the wire crate spells it.

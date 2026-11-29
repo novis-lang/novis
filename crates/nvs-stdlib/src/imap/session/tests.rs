@@ -334,6 +334,30 @@ fn imap_speaks_tls_from_the_first_byte_on_993() {
     assert_eq!(heard.commands, [UNTAGGED]);
 }
 
+/// A server that does not offer `STARTTLS` names both fixes: the server's operator turns it on,
+/// or this host's block uses implicit TLS on port 993.
+// covers: Core\Imap::open
+#[cfg_attr(miri, ignore = "Miri cannot open a socket")]
+#[test]
+fn imap_no_tls_offered_names_both_fixes() {
+    let (address, thread) = serve(Fake::default());
+    let Err(Fault::Thrown(_, said)) = open(address, &server(Tls::StartTls), &password()) else {
+        panic!("a server without STARTTLS was given the password");
+    };
+    thread.join().expect("the fake server");
+    assert_eq!(
+        said,
+        format!(
+            "Core\\Imap::open: the TLS connection to `localhost` failed. The server on port {} of \
+             `localhost` does not offer `STARTTLS`, the command that starts TLS. The server's \
+             operator can turn on `STARTTLS`. Otherwise, set `[imap.inbox] tls` to `\"implicit\"` \
+             in this host's `nvs.toml`. Then set `[imap.inbox] port` to the server's TLS port, \
+             usually 993.",
+            address.port()
+        )
+    );
+}
+
 /// `tls = "starttls"` upgrades before the sign-in. A server that offers no `STARTTLS` gets no
 /// credential, and a certificate the block does not trust names `tls_ca_file` as the fix.
 #[cfg_attr(
@@ -365,7 +389,7 @@ fn imap_starttls_is_required_and_verified() {
         panic!("a server without STARTTLS was given the password");
     };
     assert!(
-        said(&fault).contains("offers no `STARTTLS`"),
+        said(&fault).contains("does not offer `STARTTLS`"),
         "{}",
         said(&fault)
     );

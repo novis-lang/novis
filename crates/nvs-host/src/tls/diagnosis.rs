@@ -21,6 +21,9 @@
 //!   that the server asked. An alert or a close after that ask is
 //!   [`Diagnosis::ClientCertificateRequired`]. In TLS 1.3 the server's alert arrives on the first
 //!   read after the handshake, so `NvsTls`'s first failed read is diagnosed too.
+//! - **A server that did not start TLS.** A protocol that starts in plain text asks the server to
+//!   start TLS, and no handshake runs when it does not. The driver that asked returns
+//!   [`not_offered`] with the [`Upgrade`] the server answered, so the same [`diagnosis`] reads it.
 //! - **Everything else** is read off the `rustls` error or the socket's error kind by
 //!   [`of_io`]. The version floor comes from the configuration the handshake ran under.
 //!
@@ -136,8 +139,61 @@ pub enum Diagnosis {
     /// The server asked for a client certificate, this host sent none, and the server ended the
     /// handshake.
     ClientCertificateRequired,
+    /// The connection started in plain text, and the server did not start TLS when it was asked.
+    /// No handshake ran. [`not_offered`] carries it from a driver to the layer that words it.
+    NotOffered(Upgrade),
     /// A failure none of the causes above names, with the text `rustls` or the socket gave.
     Other(String),
+}
+
+/// How a server that did not start TLS answered the request for it, by protocol.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Upgrade {
+    /// SMTP: the server's `EHLO` reply does not list `STARTTLS`.
+    Smtp,
+    /// IMAP: the server's capabilities do not list `STARTTLS`.
+    Imap,
+    /// FTP: the server answered `AUTH TLS` with this reply, its code and its text.
+    Ftp {
+        /// The server's reply.
+        reply: String,
+    },
+    /// LDAP: the server answered the StartTLS request with this result.
+    Ldap {
+        /// The server's result code and message.
+        reply: String,
+    },
+    /// PostgreSQL: the server answered the `SSLRequest` with `N`, so it has no TLS turned on.
+    PostgresOff,
+    /// PostgreSQL: the server answered the `SSLRequest` with an error message.
+    PostgresError,
+    /// PostgreSQL: the server answered the `SSLRequest` with a byte that is neither `S` nor `N`.
+    PostgresByte(u8),
+    /// MySQL or MariaDB: the server's greeting does not offer `CLIENT_SSL`. `missing` names, in
+    /// words, every capability this host needs and the greeting did not offer.
+    MySql {
+        /// The missing capabilities, TLS among them.
+        missing: Vec<&'static str>,
+    },
+    /// SQL Server: the server's `PRELOGIN` answer has this encryption byte, which is not "on" or
+    /// "required".
+    SqlServer {
+        /// The encryption byte the server sent.
+        encryption: u8,
+    },
+}
+
+/// The error a driver returns when the server did not start TLS, carrying
+/// [`Diagnosis::NotOffered`] for [`diagnosis`] to read back. `shown` is the error's text.
+#[must_use]
+pub fn not_offered(kind: io::ErrorKind, upgrade: Upgrade, shown: impl Into<String>) -> io::Error {
+    io::Error::new(
+        kind,
+        Diagnosed {
+            diagnosis: Diagnosis::NotOffered(upgrade),
+            shown: shown.into(),
+        },
+    )
 }
 
 /// What is wrong with a certificate that [`Diagnosis::BadCertificate`] names.
@@ -156,7 +212,7 @@ pub enum Flaw {
 }
 
 /// The [`Diagnosis`] of a failed TLS connection's error, or `None` for an error that did not come
-/// from a TLS handshake or a TLS session.
+/// from a TLS handshake, a TLS session or [`not_offered`].
 #[must_use]
 pub fn diagnosis(why: &io::Error) -> Option<Diagnosis> {
     let inner = why.get_ref()?;

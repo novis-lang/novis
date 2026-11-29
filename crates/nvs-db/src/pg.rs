@@ -130,7 +130,7 @@ use nvs_config::tree::Database;
 use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
-use nvs_host::tls::{CallPolicy, NvsTls};
+use nvs_host::tls::{CallPolicy, NvsTls, Upgrade, not_offered};
 use nvs_runtime::{Decimal, NotDecimal, NvsArray, NvsStr, Tag, Value};
 use postgres_protocol::authentication::sasl::{ChannelBinding, ScramSha256};
 use postgres_protocol::message::{backend, frontend};
@@ -1223,9 +1223,11 @@ fn say_goodbye<S: Read + Write>(wire: &mut Wire<S>) {
 /// # Errors
 ///
 /// `ConnectionRefused` when the server answers `N` (no TLS configured) on any
-/// other address, or `E` (it is old enough not to understand the request),
-/// `InvalidData` for any other byte, and `UnexpectedEof` when it answers
-/// nothing at all.
+/// other address, or `E` (an error message: a server too old for TLS, or not
+/// PostgreSQL at all), `InvalidData` for any other byte, and `UnexpectedEof`
+/// when it answers nothing at all. Every one but the last carries
+/// [`nvs_host::tls::Diagnosis::NotOffered`], so the caller that knows the block
+/// names the fix.
 fn request_tls<S: Read + Write>(stream: &mut S, loopback: bool) -> io::Result<bool> {
     let mut out = BytesMut::new();
     frontend::ssl_request(&mut out);
@@ -1239,17 +1241,20 @@ fn request_tls<S: Read + Write>(stream: &mut S, loopback: bool) -> io::Result<bo
     match answer[0] {
         b'S' => Ok(true),
         b'N' if loopback => Ok(false),
-        b'N' => Err(io::Error::new(
+        b'N' => Err(not_offered(
             io::ErrorKind::ConnectionRefused,
+            Upgrade::PostgresOff,
             "the server offers no TLS, and a connection to an address that is not loopback \
-             needs it: configure `ssl = on` on the server",
+             needs it",
         )),
-        b'E' => Err(io::Error::new(
+        b'E' => Err(not_offered(
             io::ErrorKind::ConnectionRefused,
-            "the server refused an SSLRequest outright, which is what a pre-8.0 PostgreSQL does",
+            Upgrade::PostgresError,
+            "the server answered the SSLRequest with an error",
         )),
-        other => Err(io::Error::new(
+        other => Err(not_offered(
             io::ErrorKind::InvalidData,
+            Upgrade::PostgresByte(other),
             format!("the answer to an SSLRequest was {other:#04x}, not S or N"),
         )),
     }
@@ -4571,6 +4576,24 @@ mod tests {
             let mut peer = Peer::new(|_: &[u8]| b"S".to_vec());
             assert!(request_tls(&mut peer, loopback).expect("S is the server agreeing"));
             assert_eq!(peer.sent, vec![vec![0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]]);
+        }
+    }
+
+    /// Every answer to the `SSLRequest` that does not start TLS carries the cause `tls_fix` words:
+    /// `N` is a server with no TLS turned on, `E` is an error, and any other byte is named.
+    #[test]
+    fn pg_no_tls_offered_carries_what_the_server_answered() {
+        for (answer, upgrade) in [
+            (b'N', nvs_host::tls::Upgrade::PostgresOff),
+            (b'E', nvs_host::tls::Upgrade::PostgresError),
+            (b'?', nvs_host::tls::Upgrade::PostgresByte(b'?')),
+        ] {
+            let mut peer = Peer::new(move |_: &[u8]| vec![answer]);
+            let failed = request_tls(&mut peer, false).expect_err("no TLS was accepted");
+            assert_eq!(
+                nvs_host::tls::diagnosis(&failed),
+                Some(nvs_host::tls::Diagnosis::NotOffered(upgrade))
+            );
         }
     }
 

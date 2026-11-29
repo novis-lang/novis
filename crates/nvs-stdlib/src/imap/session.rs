@@ -217,10 +217,18 @@ impl Session {
         session.capability(member)?;
         if server.tls == Tls::StartTls {
             if !session.offers("STARTTLS") {
-                return Err(io(format!(
-                    "{member}: `[imap.{}]` needs TLS for {} and that server offers no \
-                     `STARTTLS`. Nothing was sent.",
-                    server.name, server.host
+                let block = format!("imap.{}", server.name);
+                let fix = crate::tls_fix::Settings::Block {
+                    block: &block,
+                    address: "host",
+                    mode: Some("tls"),
+                };
+                return Err(io(crate::tls_fix::upgrade_failed(
+                    member,
+                    &server.host,
+                    address.port(),
+                    nvs_host::tls::Upgrade::Imap,
+                    fix,
                 )));
             }
             session.command(CommandBody::StartTLS, "the upgrade", member, &mut |_| {})?;

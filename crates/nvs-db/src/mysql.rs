@@ -175,7 +175,7 @@ use nvs_config::tree::Database;
 use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
-use nvs_host::tls::{CallPolicy, NvsTls};
+use nvs_host::tls::{CallPolicy, NvsTls, Upgrade, not_offered};
 use nvs_runtime::{Decimal, NotDecimal, NvsStr, Tag, Value};
 
 use crate::conn::{
@@ -1084,6 +1084,24 @@ pub(crate) struct Greeting {
     pub(crate) connection_id: u32,
 }
 
+/// The capabilities in `flags` that [`REQUIRED_CAPABILITIES`] names, in words, TLS last. A
+/// server that lacks TLS is told to turn it on, so its name is the one the reader looks for.
+fn capability_words(flags: CapabilityFlags) -> Vec<&'static str> {
+    [
+        (CapabilityFlags::CLIENT_PROTOCOL_41, "the protocol of MySQL 4.1 and later"),
+        (
+            CapabilityFlags::CLIENT_SECURE_CONNECTION,
+            "password authentication with a challenge",
+        ),
+        (CapabilityFlags::CLIENT_PLUGIN_AUTH, "authentication plugins"),
+        (CapabilityFlags::CLIENT_SSL, "TLS"),
+    ]
+    .into_iter()
+    .filter(|(flag, _)| flags.contains(*flag))
+    .map(|(_, words)| words)
+    .collect()
+}
+
 /// Reads the server's greeting off a plaintext socket, requiring `required` of
 /// it.
 ///
@@ -1094,7 +1112,8 @@ pub(crate) struct Greeting {
 ///
 /// # Errors
 ///
-/// `ConnectionRefused` for a server that offers none of `required`,
+/// `ConnectionRefused` for a server that lacks any of `required`, carrying
+/// [`nvs_host::tls::Diagnosis::NotOffered`] where TLS is among them,
 /// `InvalidData` for a packet that is not a greeting, and the server's own
 /// refusal where it declined the connection before greeting at all.
 pub(crate) fn read_greeting<S: Read + Write>(
@@ -1114,14 +1133,19 @@ pub(crate) fn read_greeting<S: Read + Write>(
     let capabilities = handshake.capabilities();
     let missing = required.difference(capabilities);
     if !missing.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::ConnectionRefused,
-            format!(
-                "the server does not offer {missing:?}, and this driver needs \
-                 {required:?}. A connection without plugin authentication is not allowed, and \
-                 neither is a network connection without TLS"
-            ),
-        ));
+        let words = capability_words(missing);
+        let shown = format!(
+            "the server does not offer {}, and this driver needs every one of them",
+            words.join(", ")
+        );
+        if missing.contains(CapabilityFlags::CLIENT_SSL) {
+            return Err(not_offered(
+                io::ErrorKind::ConnectionRefused,
+                Upgrade::MySql { missing: words },
+                shown,
+            ));
+        }
+        return Err(io::Error::new(io::ErrorKind::ConnectionRefused, shown));
     }
 
     Ok(Greeting {
@@ -5218,6 +5242,51 @@ mod tests {
         assert!(
             wire.peer().sent.is_empty(),
             "the client wrote something to a server it had already refused"
+        );
+    }
+
+    /// A greeting without `CLIENT_SSL` carries the cause `tls_fix` words, with every missing
+    /// capability named in words and TLS last. A greeting that lacks only other capabilities is
+    /// not a TLS failure.
+    #[test]
+    fn mysql_no_tls_offered_names_the_missing_capabilities() {
+        let refusal = |offered: CapabilityFlags| {
+            let mut wire = Wire::new(Peer::new(|_sent: &[u8]| {
+                panic!("the client answered a server it had refused")
+            }));
+            wire.inbox
+                .extend_from_slice(&greeting_bytes(super::CACHING_SHA2_PASSWORD, offered));
+            read_greeting(&mut wire, REQUIRED_CAPABILITIES).expect_err("a refused greeting")
+        };
+        let no_tls = refusal(server_capabilities().difference(CapabilityFlags::CLIENT_SSL));
+        assert_eq!(
+            nvs_host::tls::diagnosis(&no_tls),
+            Some(nvs_host::tls::Diagnosis::NotOffered(
+                nvs_host::tls::Upgrade::MySql {
+                    missing: vec!["TLS"]
+                }
+            ))
+        );
+        let neither = refusal(
+            server_capabilities()
+                .difference(CapabilityFlags::CLIENT_SSL)
+                .difference(CapabilityFlags::CLIENT_PLUGIN_AUTH),
+        );
+        assert_eq!(
+            nvs_host::tls::diagnosis(&neither),
+            Some(nvs_host::tls::Diagnosis::NotOffered(
+                nvs_host::tls::Upgrade::MySql {
+                    missing: vec!["authentication plugins", "TLS"]
+                }
+            ))
+        );
+        let no_plugins =
+            refusal(server_capabilities().difference(CapabilityFlags::CLIENT_PLUGIN_AUTH));
+        assert_eq!(nvs_host::tls::diagnosis(&no_plugins), None);
+        assert_eq!(
+            no_plugins.to_string(),
+            "the server does not offer authentication plugins, and this driver needs every one \
+             of them"
         );
     }
 

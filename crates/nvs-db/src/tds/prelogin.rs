@@ -218,11 +218,17 @@ pub fn prelogin<S: Read + Write>(wire: &mut Wire<S>) -> io::Result<()> {
 
     let offered = encryption_of(&answer.payload)?;
     if !offered.covers_the_session() {
-        return Err(malformed(format!(
-            "this server answered PRELOGIN with encryption 0x{:02X}, which sends everything after \
-             the login in plaintext. A connection without encryption is not allowed",
-            offered.byte()
-        )));
+        return Err(nvs_host::tls::not_offered(
+            io::ErrorKind::InvalidData,
+            nvs_host::tls::Upgrade::SqlServer {
+                encryption: offered.byte(),
+            },
+            format!(
+                "this server answered PRELOGIN with encryption 0x{:02X}, which sends everything \
+                 after the login in plaintext. A connection without encryption is not allowed",
+                offered.byte()
+            ),
+        ));
     }
     Ok(())
 }
@@ -504,6 +510,27 @@ mod tests {
             wire.peer().sent,
             packet(PacketType::PreLogin, Status::EOM, 1, &prelogin_request())
         );
+    }
+
+    /// A `PRELOGIN` answer that leaves the session in plaintext carries the cause `tls_fix`
+    /// words, with the encryption byte the server sent.
+    #[test]
+    fn sql_server_no_tls_offered_carries_the_encryption_byte() {
+        for setting in [Encryption::Off, Encryption::NotSupported] {
+            let mut wire = Wire::new(Script::answering(
+                prelogin_answer(setting.byte()),
+                READ_CHUNK,
+            ));
+            let refused = prelogin(&mut wire).expect_err("a plaintext session is not reachable");
+            assert_eq!(
+                nvs_host::tls::diagnosis(&refused),
+                Some(nvs_host::tls::Diagnosis::NotOffered(
+                    nvs_host::tls::Upgrade::SqlServer {
+                        encryption: setting.byte()
+                    }
+                ))
+            );
+        }
     }
 
     #[test]

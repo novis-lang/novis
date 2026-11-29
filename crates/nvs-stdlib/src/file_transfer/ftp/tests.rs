@@ -591,7 +591,8 @@ fn converse(fake: &Fake, socket: TcpStream, state: &Mutex<State>) {
     };
     while let Some(line) = hear(&mut wire) {
         locked(state).heard.push(line.clone());
-        if line == "AUTH TLS" {
+        // A fake with no certificate offers no TLS, and answers `AUTH TLS` as an unknown command.
+        if line == "AUTH TLS" && fake.certificate.is_some() {
             let (Wire::Plain(plain), Some(config)) = (wire, fake.certificate.as_ref()) else {
                 return;
             };
@@ -861,6 +862,29 @@ fn every_member_works_over_explicit_ftps() {
         ["AUTH TLS", "PBSZ 0", "PROT P", "USER ada"]
     );
     assert!(state.resumed > 5, "{}", state.resumed);
+}
+
+/// A server that answers `AUTH TLS` with an error names both fixes: the server's operator turns
+/// on TLS, or this host's block uses implicit TLS on port 990. Nothing after `AUTH TLS` is sent.
+// covers: Core\FileTransfer::open
+#[cfg_attr(miri, ignore = "Miri cannot open a socket")]
+#[test]
+fn ftp_no_tls_offered_names_both_fixes() {
+    let (address, state, thread) = serve(Fake::default());
+    let block = server(address, Some(FtpsTls::Explicit), None);
+    let Err(Fault::Thrown(_, said)) = Ftp::over(block, MEMBER) else {
+        panic!("a server without TLS was given the password");
+    };
+    thread.join().expect("the fake server");
+    assert_eq!(
+        said,
+        "Core\\FileTransfer\\Connection::list: the TLS connection to `localhost` failed. The \
+         server answered `AUTH TLS`, the command that starts TLS, with `502 Command not \
+         implemented`. The server's operator can turn on TLS for FTP. Otherwise, set \
+         `[file_transfer.partner] tls` to `\"implicit\"` in this host's `nvs.toml`. Then set \
+         `[file_transfer.partner] port` to the server's TLS port, usually 990."
+    );
+    assert_eq!(locked(&state).heard, ["AUTH TLS"]);
 }
 
 /// `tls = "implicit"` starts TLS on the first byte and sends no `AUTH TLS`.
