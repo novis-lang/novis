@@ -96,7 +96,7 @@ pub(crate) const PAGE_MAX: i64 = 500;
 const PROFILES_MAX: i64 = 100;
 
 /// The largest profile `GET /api/profile` sends. A larger one is opened from its path.
-const PROFILE_MAX: u64 = 256 << 20;
+pub(super) const PROFILE_MAX: u64 = 256 << 20;
 
 /// The most trace events in one request's answer.
 const EVENTS_MAX: i64 = 5_000;

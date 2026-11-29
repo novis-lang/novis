@@ -42,6 +42,11 @@
 //! `413`. `POST /api/replay` sends to the [`super::Target`] the service was given, never to an
 //! address in its body ([`replay`]).
 //!
+//! **A request may name a server** (`rule:testing/the-project-lists-its-debug-servers`). On the
+//! viewer's listener, `GET /api/servers` lists the servers the developer reaches, and an `/api/`
+//! route whose query has `server=` or `group=` is sent there by [`super::remote`] once every
+//! check above passed. A remote listener has no server list and sends nothing on.
+//!
 //! **A wrong connection on the TLS port is named**
 //! (`rule:security/a-failed-tls-connection-names-its-fix`). The first byte is peeked: an ASCII
 //! letter cannot start a TLS record, so it is plain HTTP, and it gets a plain-text `400` that names
@@ -88,6 +93,7 @@ use hyper::{Method, Request, Response, StatusCode};
 
 use super::api::Api;
 use super::captures::Captures;
+use super::remote::{Aim, Answer, Servers};
 use super::secure::Remote::{Connected, Refused};
 use super::secure::{Entered, Gate, Listed, Secure};
 use super::settings::{self, Store};
@@ -163,6 +169,7 @@ pub(crate) struct Listen {
 /// `target` is where `POST /api/replay` sends.
 pub(crate) fn start(
     listen: &Listen,
+    snapshot: &nvs_config::Snapshot,
     folder: &nvs_config::data::Folder,
     watermark: Arc<Watermark>,
     signal: mpsc::Sender<Signal>,
@@ -200,6 +207,7 @@ pub(crate) fn start(
         handshakes: Throttle::new(Instant::now()),
         refusals: Throttle::new(Instant::now()),
         captures: Captures::new(folder.run()),
+        servers: Some(Servers::new(snapshot)),
     });
     std::thread::Builder::new()
         .name("nvs-debug-accept".to_owned())
@@ -313,6 +321,7 @@ pub(crate) fn start_remote(
         handshakes: Throttle::new(Instant::now()),
         refusals: Throttle::new(Instant::now()),
         captures: Captures::new(folder.run()),
+        servers: None,
     });
     std::thread::Builder::new()
         .name("nvs-debug-remote".to_owned())
@@ -750,6 +759,9 @@ struct Site {
     refusals: Throttle,
     /// The capture routes, over the data folder's `run/`.
     captures: Captures,
+    /// The servers the viewer's listener sends a request to. `None` on a remote listener, which
+    /// never sends one on.
+    servers: Option<Servers>,
 }
 
 impl Site {
@@ -887,6 +899,27 @@ impl Site {
         let query = request.uri().query();
         let reads = matches!(*request.method(), Method::GET | Method::HEAD);
         let method = request.method();
+        if let Some(servers) = &self.servers
+            && path.starts_with("/api/")
+        {
+            if path == "/api/servers" && reads {
+                return api(servers.list(&self.settings));
+            }
+            match Aim::of(query) {
+                Ok(Aim::Local) => {}
+                Ok(aim) => {
+                    return forwarded(servers.send(
+                        &self.settings,
+                        &aim,
+                        method,
+                        path,
+                        query,
+                        body,
+                    ));
+                }
+                Err(message) => return api(super::api::error(StatusCode::BAD_REQUEST, &message)),
+            }
+        }
         match path {
             "/viewer.js" if reads => file(viewer::JS, "text/javascript; charset=utf-8"),
             "/viewer.css" if reads => file(viewer::CSS, "text/css; charset=utf-8"),
@@ -1036,6 +1069,20 @@ enum Admission<'r> {
 struct Admitted<'r> {
     path: &'r str,
     embedded: bool,
+}
+
+/// The response that passes `answer` on, with its type and its attachment name where it has them.
+fn forwarded(answer: Answer) -> Response<Body> {
+    let mut response = Response::new(Body::Bytes(Some(Bytes::from(answer.body))));
+    *response.status_mut() = answer.status;
+    let headers = response.headers_mut();
+    if let Some(content_type) = answer.content_type {
+        headers.insert(header::CONTENT_TYPE, content_type);
+    }
+    if let Some(disposition) = answer.disposition {
+        headers.insert(header::CONTENT_DISPOSITION, disposition);
+    }
+    response
 }
 
 /// The token segment of a path under [`EMBED`] and the path after it, which is `/` when nothing

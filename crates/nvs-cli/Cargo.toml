@@ -154,6 +154,11 @@ object.workspace = true
 hyper.workspace = true
 rustls.workspace = true
 rcgen.workspace = true
+# `src/debug/remote.rs`, a developer's `nvs debug` as a client to each listed server: `httparse`
+# reads a server's answer, and `webpki-roots` checks a server that pins no fingerprint. `hyper`
+# and `nvs-host` already link both, so the client adds no crate.
+httparse.workspace = true
+webpki-roots.workspace = true
 # `src/debug/secure.rs` reads the viewer certificate's expiry and names at start, to warn
 # about one that has expired, expires soon or is not for the bound address. `nvs-host`
 # already links it, so this adds no crate.

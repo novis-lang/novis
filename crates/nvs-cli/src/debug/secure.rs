@@ -515,7 +515,7 @@ pub(crate) fn developer_key(folder: &Path) -> Result<(rcgen::KeyPair, bool), Str
 }
 
 /// The Ed25519 key pair in the PEM text `pem` from `path`.
-fn read_developer_key(pem: &str, path: &Path) -> Result<rcgen::KeyPair, String> {
+pub(crate) fn read_developer_key(pem: &str, path: &Path) -> Result<rcgen::KeyPair, String> {
     rcgen::KeyPair::from_pem(pem)
         .ok()
         .filter(|pair| pair.is_compatible(&rcgen::PKCS_ED25519))

@@ -4678,6 +4678,7 @@ dependencies = [
  "gix",
  "gix-transport",
  "globset",
+ "httparse",
  "hyper",
  "jiff",
  "jsonschema",
@@ -4720,6 +4721,7 @@ dependencies = [
  "unicode-normalization",
  "wasmtime",
  "wat",
+ "webpki-roots",
  "windows-sys 0.61.2",
  "x509-parser",
 ]

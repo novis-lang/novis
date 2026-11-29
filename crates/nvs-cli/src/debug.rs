@@ -70,6 +70,7 @@ pub(crate) mod ingest;
 pub(crate) mod link;
 pub(crate) mod listen;
 pub(crate) mod mails;
+pub(crate) mod remote;
 pub(crate) mod replay;
 pub(crate) mod runs;
 pub(crate) mod search;
@@ -244,6 +245,7 @@ impl Args {
         if !self.once {
             match listen::start(
                 &listen,
+                &snapshot,
                 folder,
                 Arc::clone(&watermark),
                 signal.clone(),

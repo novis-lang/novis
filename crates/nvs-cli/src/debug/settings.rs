@@ -21,9 +21,16 @@
 //! viewer opens a filter the way it opens its link. Its own link is `/saved/<name>`, with the name
 //! escaped as a path segment.
 //!
+//! **A developer's own servers** (`rule:testing/the-project-lists-its-debug-servers`). `servers`
+//! lists the servers a developer reaches beside the project's `[[debug.server]]` entries, with
+//! the same `name`, `address`, `group` and `fingerprint`. [`super::remote`] reads them on each
+//! request, so an entry saved here is reached at once. A name the project also lists is the
+//! project's server, and `GET /api/servers` shows the developer's entry as hidden by it.
+//!
 //! **What it spends:** one small file in the data folder's private `debug/` directory, read on each
-//! `GET` and written on each `PUT`. Its size is bounded by [`FILTERS_MAX`] filters of at most
-//! [`QUERY_MAX`] bytes each.
+//! `GET` and written on each `PUT`, and on each request sent to one of the developer's own
+//! servers. Its size is bounded by [`FILTERS_MAX`] filters of at most [`QUERY_MAX`] bytes each,
+//! and [`SERVERS_MAX`] servers.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -51,6 +58,9 @@ const MAPPINGS_MAX: usize = 20;
 /// The longest prefix of a path mapping, on either side, in bytes.
 const PREFIX_MAX: usize = 500;
 
+/// The most servers of the developer's own list.
+const SERVERS_MAX: usize = 100;
+
 /// The schemes a template may not have: each runs or embeds content in the viewer's own page.
 const SCHEMES_REFUSED: [&str; 4] = ["javascript", "data", "vbscript", "blob"];
 
@@ -74,6 +84,77 @@ pub(crate) struct Settings {
     theme: Theme,
     #[serde(default)]
     filters: Vec<Saved>,
+    /// The developer's own servers, beside the project's `[[debug.server]]` list.
+    #[serde(default)]
+    servers: Vec<Own>,
+}
+
+/// One server the developer added to their own list: the same keys as a `[[debug.server]]`
+/// entry (`rule:testing/the-project-lists-its-debug-servers`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Own {
+    pub(crate) name: String,
+    pub(crate) address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fingerprint: Option<String>,
+}
+
+impl Own {
+    /// Why this entry cannot be kept, or `None` when it can.
+    fn problem(&self) -> Option<String> {
+        let plain = |text: &str| {
+            (1..=NAME_MAX).contains(&text.chars().count())
+                && text.trim() == text
+                && !text.chars().any(char::is_control)
+        };
+        if !plain(&self.name) {
+            return Some(format!(
+                "A server's name must be 1 to {NAME_MAX} characters, with no control characters \
+                 and no space at either end."
+            ));
+        }
+        if self.group.as_deref().is_some_and(|group| !plain(group)) {
+            return Some(format!(
+                "The server `{}` has a group that is not 1 to {NAME_MAX} plain characters.",
+                self.name
+            ));
+        }
+        if !has_port(&self.address) {
+            return Some(format!(
+                "The server `{}` has the address `{}`. An address is a host and a port that is \
+                 not 0, such as `debug.example.com:7443`.",
+                self.name, self.address
+            ));
+        }
+        if let Some(Err(why)) = self
+            .fingerprint
+            .as_deref()
+            .map(nvs_config::debug_remote::fingerprint)
+        {
+            return Some(format!(
+                "The server `{}` has a fingerprint that is not valid: {why}. Copy the line that \
+                 `nvs debug fingerprint` prints on the server.",
+                self.name
+            ));
+        }
+        None
+    }
+}
+
+/// Whether `address` is a host and a port that is not 0, with no space or control character.
+pub(crate) fn has_port(address: &str) -> bool {
+    let Some((host, port)) = address.rsplit_once(':') else {
+        return false;
+    };
+    !host.is_empty()
+        && address.len() <= PREFIX_MAX
+        && !address
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@'))
+        && port.parse::<u16>().is_ok_and(|port| port != 0)
 }
 
 /// The editors the viewer has a link for, and `custom` for a template.
@@ -137,6 +218,7 @@ impl Default for Settings {
             path_mappings: Vec::new(),
             theme: Theme::System,
             filters: Vec::new(),
+            servers: Vec::new(),
         }
     }
 }
@@ -208,6 +290,20 @@ impl Settings {
                 .any(|other| other.name == filter.name)
             {
                 return Some(format!("Two filters are named `{}`.", filter.name));
+            }
+        }
+        if self.servers.len() > SERVERS_MAX {
+            return Some(format!("There can be at most {SERVERS_MAX} servers."));
+        }
+        for (n, server) in self.servers.iter().enumerate() {
+            if let Some(problem) = server.problem() {
+                return Some(problem);
+            }
+            if self.servers[..n]
+                .iter()
+                .any(|other| other.name == server.name)
+            {
+                return Some(format!("Two servers are named `{}`.", server.name));
             }
         }
         None
@@ -294,6 +390,11 @@ impl Store {
                 ),
             ),
         }
+    }
+
+    /// The developer's own servers, or why the file cannot be read.
+    pub(crate) fn servers(&self) -> Result<Vec<Own>, String> {
+        self.load().map(|settings| settings.servers)
     }
 
     /// The file's settings, the defaults when there is no file, or why it cannot be read.

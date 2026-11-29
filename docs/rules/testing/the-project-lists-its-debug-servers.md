@@ -12,21 +12,27 @@ both.
 **A developer's own entries live in the viewer's settings file**, beside the index, with the same
 fields, shown as their own. The project's entries are shown as *from the project*, and the viewer
 cannot change them. Adding a server in the viewer writes the developer's own entry and shows the
-`[[debug.server]]` lines to copy into `nvs.toml`. A developer's entry and a project's with one `name`
-are two rows: the project's keeps its name, and the developer's is shown with its source.
+`[[debug.server]]` lines to copy into `nvs.toml`. A request names a server by its `name`, so a
+developer's entry with a name the project lists is hidden by the project's: `GET /api/servers`
+names it under `hidden`, and the developer renames it to reach it.
 
 **A developer picks one server, or one group.** The viewer's server selector lists the local service
 first, then each entry. Every view reads the selected server through the local service, under the
-same API shapes.
+same API shapes: `server=<name>` in a route's query sends it to that server. The local token is
+checked first, as for every route, and the server is checked before a byte of the request is sent.
+A server's event stream is not passed on, and a view of a server reads its list again with
+`since=`.
 
 **A group merges.** Servers that share a `group` sit behind one load balancer, so a request may reach
-any of them. A list on a group reads one page from each server and merges the pages by time. The
-next page continues from each server's own cursor. A server that does not answer is shown as
-missing, and the rest are still shown. Arming a group arms each of its servers
+any of them. A list on a group (`group=<name>`, the requests and the captures) reads one page from
+each server at once and merges the pages by time, each row naming its server. No row is dropped, so
+the next page continues from each server's own cursor, `before.<name>=<id>`. A server that does not
+answer is shown as missing, and the rest are still shown. Arming a group arms each of its servers
 (`rule:testing/a-capture-is-armed-for-a-window`).
 
-- **Memory:** the local service holds the parsed list for its life, one TLS connection per open
-  server, and one page of rows per server of a group while a list merges.
+- **Memory:** the local service holds the parsed list for its life and the developer's client
+  certificate once it is first used. Each request sent holds one TLS connection and its answer
+  while it is passed on, and a group's list one page of rows per server and the merged page.
 
 **Declined:**
 - **The viewer writing new servers into `nvs.toml`.** It would change project files on its own, and a
