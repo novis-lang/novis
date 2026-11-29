@@ -9,6 +9,13 @@
 //
 // - A markdown file is rendered by GitHub and by the website, which resolve a link against the file,
 //   so its links are relative (`../agent/conventions.md`).
+// - A markdown file the website renders into a page of its own, a feature's `about.md` or `details.md`
+//   under `docs/examples/` and a chapter under `docs/reference/tools/`, may also link a site page by
+//   its route (`/guides/how-to-use/tls-connections/`), because the site is where it is read
+//   (`website/src/lib/feature.ts` prefixes the base). A route is looked up in the site's sources: a
+//   page under `website/src/content/docs/`, or a file under `website/src/pages/`, where a `[param]`
+//   matches one segment and a `[...rest]` every segment left. A `/docs/…`-style path of the repository
+//   is still `absolute` there.
 // - A source file (`.rs`, `.nvs`, `.nvst`) is rendered by nothing, so its links are absolute from the
 //   repository root (`/docs/agent/conventions.md`). Two shapes there are not paths and are skipped: a
 //   rustdoc intra-doc link has no `/`, and a link to a rustdoc page ends in `.html`. Only a comment's
@@ -132,6 +139,56 @@ export const onDisk: Resolver = (base, target) => {
   return null;
 };
 
+/** The markdown files the website renders as pages, whose `/` links are site routes. See the header. */
+const SITE_RENDERED = [/^docs\/examples\/.+\/(?:about|details)\.md$/, /^docs\/reference\/tools\/[^/]+\.md$/];
+const SITE_CONTENT = join(ROOT, "website", "src", "content", "docs");
+const SITE_PAGES = join(ROOT, "website", "src", "pages");
+const PAGE_EXTS = [".mdx", ".md", ".astro", ".ts"];
+
+/** True when the website renders the file at `relPath`, written with `/`, as a page of its own. */
+export function siteRendered(relPath: string): boolean {
+  return SITE_RENDERED.some((re) => re.test(relPath.split(sep).join("/")));
+}
+
+/** Whether `segs`, a route's segments, name a page under `dir` of the site's `pages/` tree. */
+function pageUnder(dir: string, segs: string[]): boolean {
+  const entries = listing(dir);
+  if (entries === null) return false;
+  const files = [...entries];
+  if (segs.length === 0) return PAGE_EXTS.some((e) => entries.has(`index${e}`));
+  const [seg, ...rest] = segs as [string, ...string[]];
+  if (rest.length === 0 && PAGE_EXTS.some((e) => entries.has(`${seg}${e}`))) return true;
+  if (entries.has(seg) && pageUnder(join(dir, seg), rest)) return true;
+  for (const name of files.filter((n) => n.startsWith("["))) {
+    const stem = PAGE_EXTS.find((e) => name.endsWith(e)) ? name.slice(0, name.lastIndexOf(".")) : null;
+    if (name.startsWith("[...")) {
+      if (stem !== null || pageUnder(join(dir, name), [])) return true;
+    } else if (stem !== null ? rest.length === 0 : pageUnder(join(dir, name), rest)) return true;
+  }
+  return false;
+}
+
+/** Whether the site has a page at `route`, a link target that starts with `/`. */
+export function sitePage(route: string): boolean {
+  const path = unquote(route.split(/[#?]/, 1)[0]!).replace(/^\/+|\/+$/g, "");
+  const segs = path === "" ? [] : path.split("/");
+  if (segs.some((s) => s === "." || s === "..")) return false;
+  if (segs.length > 0) {
+    const base = join(SITE_CONTENT, ...segs);
+    if ([".mdx", ".md"].some((e) => existsSync(base + e)) || ["index.mdx", "index.md"].some((f) => existsSync(join(base, f)))) {
+      return caseExact(SITE_CONTENT, segs.join("/")) || caseExact(SITE_CONTENT, segs.join("/") + ".mdx") || caseExact(SITE_CONTENT, segs.join("/") + ".md");
+    }
+  }
+  return pageUnder(SITE_PAGES, segs);
+}
+
+/** A `/` link in a site-rendered file that names no page and starts with a top directory of the
+ * repository, so it is a repository path in the wrong form. */
+function repositoryPath(route: string): boolean {
+  const first = route.replace(/^\/+/, "").split("/", 1)[0]!;
+  return MENTION_TOPS.includes(first);
+}
+
 /** `%XX` escapes decoded as UTF-8, and a run that does not decode left as it is. */
 function unquote(s: string): string {
   return s.replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => {
@@ -162,8 +219,8 @@ export function deadMentions(text: string): Finding[] {
  * the directory its relative links resolve from. It takes text rather than a file so a body not yet
  * written can be checked, and a `resolve` so the tree it is checked against can be another commit's.
  */
-export function findingsIn(text: string, source: boolean, base: string, resolveTarget: Resolver = onDisk): Finding[] {
-  return resolveLinks(linksIn(text, source), base, resolveTarget);
+export function findingsIn(text: string, source: boolean, base: string, resolveTarget: Resolver = onDisk, site = false): Finding[] {
+  return resolveLinks(linksIn(text, source), base, resolveTarget, site);
 }
 
 /** One link of a text, before its target is looked up: a finding already, or a target to resolve from
@@ -205,11 +262,16 @@ export function linksIn(text: string, source: boolean): Link[] {
   return out;
 }
 
-/** The findings among `links`, each target looked up from the root or from `base`. */
-function resolveLinks(links: Link[], base: string, resolveTarget: Resolver): Finding[] {
+/** The findings among `links`, each target looked up from the root or from `base`. In a file the
+ * website renders (`site`), an `absolute` link that is a route is looked up as a site page. */
+function resolveLinks(links: Link[], base: string, resolveTarget: Resolver, site = false): Finding[] {
   const out: Finding[] = [];
   for (const l of links) {
     if ("kind" in l) {
+      if (site && l.kind === "absolute" && (sitePage(l.raw) || !repositoryPath(l.raw))) {
+        if (!sitePage(l.raw)) out.push({ line: l.line, target: l.raw, kind: "missing" });
+        continue;
+      }
       out.push({ line: l.line, target: l.raw, kind: l.kind });
       continue;
     }
@@ -247,7 +309,7 @@ export function isGenerated(text: string): boolean {
 /** The findings in one file, absolute, read by its extension; empty when it is not UTF-8. */
 export function fileFindings(path: string, text: string): Finding[] {
   const ext = extname(path);
-  return MENTION_EXTS.includes(ext) ? deadMentions(text) : findingsIn(text, SOURCE_EXTS.includes(ext), dirname(path));
+  return MENTION_EXTS.includes(ext) ? deadMentions(text) : findingsIn(text, SOURCE_EXTS.includes(ext), dirname(path), onDisk, siteRendered(rel(path)));
 }
 
 /** Every tracked file this gate reads, absolute, kept to those under one of `paths` when any is given. */
@@ -292,7 +354,7 @@ export async function run(args: string[]): Promise<number> {
     }
     if (text === null) continue;
     const ext = extname(f);
-    const found = MENTION_EXTS.includes(ext) ? deadMentions(text) : resolveLinks(memo.get(rel(f), text, () => linksIn(text, SOURCE_EXTS.includes(ext))), dirname(f), onDisk);
+    const found = MENTION_EXTS.includes(ext) ? deadMentions(text) : resolveLinks(memo.get(rel(f), text, () => linksIn(text, SOURCE_EXTS.includes(ext))), dirname(f), onDisk, siteRendered(rel(f)));
     for (const finding of found) findings.push({ rel: rel(f), finding });
   }
   memo.save();
@@ -311,7 +373,7 @@ export async function run(args: string[]): Promise<number> {
       "",
       `${findings.length} finding(s) across ${checked} file(s)${skipped}: ${tally}.`,
       "A mis-cased link resolves on Windows and macOS and 404s everywhere else.",
-      "A source file cites from the repository root (`/docs/…`), a markdown file from itself.",
+      "A source file cites from the repository root (`/docs/…`), a markdown file from itself, and a page the site renders may name a site route.",
     );
   } else {
     lines.push(`every link in ${checked} file(s) resolves, with matching case and form${skipped}`);
