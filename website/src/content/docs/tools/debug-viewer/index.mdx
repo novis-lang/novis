@@ -5,6 +5,7 @@ description: See the requests your development server handled, find slow routes 
 ---
 
 import Shot from '@components/Shot.astro'
+import Snippet from '@components/Snippet.astro'
 import Terminal from '@components/Terminal.astro'
 
 The debug viewer is a page in your browser. It shows the requests that your server recorded. For each
@@ -531,9 +532,7 @@ developer connected to that server sees a banner. It shows who started the captu
 
 A named point is a call to `Core\Debug::recordIfArmed` in your code:
 
-```nvs
-Core\Debug::recordIfArmed('checkout');
-```
+<Snippet src="tools/debug-viewer/record-if-armed.nvs" />
 
 It records the request only while a developer has started a capture for the point `checkout`.
 Your code cannot start a capture.

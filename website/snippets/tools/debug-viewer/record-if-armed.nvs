@@ -1,0 +1,8 @@
+<?nvs
+// Shows a named point at the start of a checkout.
+
+// Nobody started a capture for `checkout` here, so this returns `false`.
+bool $recorded = Core\Debug::recordIfArmed('checkout');
+
+// This prints: recorded: no.
+echo 'recorded: ', $recorded ? 'yes' : 'no', "\n";
