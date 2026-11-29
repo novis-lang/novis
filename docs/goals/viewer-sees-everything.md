@@ -552,13 +552,19 @@ end, a migration and a schema apply run, as `file.rs:NN` and one line each.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:131`: the `Connection` record kind.
-- [ ] `crates/nvs-host/src/isolate.rs:627` and the WebSocket handover beside it: open and close, with
+- [x] `crates/nvs-runtime/src/spool.rs:131`: the `Connection` record kind.
+- [x] `crates/nvs-host/src/isolate.rs:627` and the WebSocket handover beside it: open and close, with
   the cause, and the frame sample in development. The rule
   `docs/rules/concurrency/a-connection-is-a-root-isolate.md:1` states what it spends.
 - [ ] The ingest, `SCHEMA` rises by one, and the stream and the request page show a connection.
+  - [x] the ingest and the `connections` table, `SCHEMA` 25
+  - [ ] `GET /api/request` lists the request's connections
+  - [ ] the stream lists `connection` rows
+  - [ ] the request page draws them
 - [ ] `debug_demo.rs` and the demo app open both kinds.
-- [ ] Rust tests, each named with `connection_record`: open, close, cause, and the sample stops at 32
+  - [x] the demo history writes both kinds and every cause
+  - [ ] the demo app has a WebSocket route and an event stream route
+- [x] Rust tests, each named with `connection_record`: open, close, cause, and the sample stops at 32
   frames. The check `connections` runs them.
 
 ### 12. panics, limit hits and TLS failures are recorded as events with a cause
@@ -639,38 +645,47 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 10 are done. Stage 10 took one session. The kinds `redis`, `transaction` and
-`migration` exist everywhere stage 9's kinds do: `TraceKind`, `spool::EventKind`, the ingester,
-the stream's and search's lists, the span match and the viewer. `Core\RateLimit::consume`
-(`crates/nvs-stdlib/src/ratelimit.rs`) files `redis` with the peer `shared`,
-`runTransaction` (`db/transaction.rs`) files `transaction`, and `applySafe` and
-`applyIncludingRisky` (`db/schema.rs`, `migrated`) file `migration`, each through
-`site::outbound`. `db::bind::peer_of` reads the block. The standing decision on the new kinds says
-why `redis` is the rate limiter. The demo writes all three. The rules name sixteen kinds. The five
-`client_trace_event` tests, clippy, rustfmt, `bun nv rules --check`, `bun nv viewer --check`,
-`tsc` and a one-week demo run are green.
+Stages 1 to 10 are done. Stage 11 is in its first session, which landed `60973dea61`.
+- `crates/nvs-runtime/src/spool/connection.rs` is the `Connection` record and `Connecting`, the
+  sampler. `Connecting::open` writes the `open` line, and its `Drop` writes the `close` line, so
+  a connection the scheduler unwound closes with `cancelled`. The first cause noted wins.
+- `Ctx` has a `connection` field (`record_connection`, `connection_frame`, `connection_closing` in
+  `ctx/isolate.rs`). `Core\Socket` send and receive and `Core\Sse`'s `onto_the_wire` count frames,
+  and a client close notes `peer`.
+- `nvs_host::Isolate::recording_connection(trace, route)` is the builder. `start` opens the record
+  where the store is on. `finish` notes `returned`, `error` (with the message), `limit` (a `FATAL`
+  ending) or `cancelled` (`note_connection_ending`). `serve.rs` passes the request's `traced` and
+  route label at both doors (`connection_record`, `Recorded`).
+- The index has a `connections` table, one row per line, `SCHEMA` 25, in `BY_TRACE` and `BY_TIME`.
+- The demo history writes a pair from 4% of report requests, routes `/admin/live` and
+  `/admin/sales`, and `Tally` needs both kinds and all five causes.
+- The three `connection_record` tests in `spool.rs`, the build, clippy, rustfmt and
+  `bun nv rules --check` are green. No demo run was made.
 
-Run 46138941811's failures, which the sweep named again, were fixed on `main` after that run, Miri
-by `ccebb85ae1`. A newer push run, 46212908933 at `2d3b8043d1`, failed too and was not read. The
-chain's full gate reads it.
-
-Each earlier stage's checks passed when it landed: `debug-calls`, `server-log`, `refusal-cause`,
-`test-results`, `schedule-state` and `client-events`.
+The sweep's failures in run 46138941811 are fixed on `main`. Run 46212908933's are in the Backlog.
+Every earlier stage's check passed when it landed, and `connections` passes now.
 
 ### Next
 
-Stage 11: WebSocket and server-sent event connections record their lifecycle and a bounded sample
-of frames. Its items name the anchors.
-1. `crates/nvs-runtime/src/spool.rs:131`: a `Connection` record kind, with the kind
-   (`websocket` or `event_stream`), the route, the duration, the frame counts each way, the close
-   cause and at most 32 frames each way, each cut to 1 KiB, in development only.
-2. `crates/nvs-host/src/isolate.rs:627` and the WebSocket handover beside it, and
-   `crates/nvs-stdlib/src/sse.rs`: write the record at open and at close.
-3. `ingest.rs`, `index.rs` (`SCHEMA` rises by one), the stream, and the request page.
-4. `debug_demo.rs`'s `Tally` and generator, and the demo app.
-5. Rust tests named with `connection_record`.
+Stage 11's second session, the last it may take. Its open checkpoints:
+1. `crates/nvs-cli/src/debug/api.rs` (`GET /api/request`, beside the profiles read near
+   `SELECT id, at_us, path FROM profiles`): a `connections` list of the request's rows by trace and
+   span, the close row's `frames` as JSON.
+2. `crates/nvs-cli/src/debug/stream.rs`: a `connections` source (code must be free: 1 to 7 are
+   taken; check `index.rs`'s search rowid codes) with kind `connection`, text `of route`, and
+   `KINDS` gains `connection`.
+3. `viewer/src/views/request.tsx`: a *Connections* list with the cause, counts and the sample;
+   the stream view's kind list; `viewer/src/api.ts` types. `bun nv viewer --check` and `tsc`.
+4. The demo app under `viewer/demo/app/`: one `Core\Socket::upgrade` route and one
+   `Core\Sse::upgrade` route that the generator's `/admin/live` and `/admin/sales` name.
+5. The spool rule's § *What a line is*
+   (`docs/rules/testing/the-debug-stream-reaches-the-service-through-the-disk.md`) names
+   `connection`, and the viewer rule names the request page's connections.
+6. A one-week demo run (`cargo run --example debug_demo`) to prove `Tally` sees every name.
 
-Tests that may go red at the full gate: the `texts()` property tests in
+Tests that may go red at the full gate: a `crates/nvs-server` test that counts every spool line of
+a WebSocket or event stream request now sees two `connection` lines. Any test that opens
+`index.sqlite` with schema 24 rebuilds it. Also the `texts()` property tests in
 `crates/nvs-stdlib/src/queue.rs` (`the_mysql_statements_spell_nothing_only_postgresql_has`,
 `no_sqlite_statement_binds_another_dialects_placeholder`) and `crates/nvs-stdlib/tests/queue.rs`
 (`every_statement_the_queue_sends_has_a_sql_server_text`, `queue_runs_on_every_driver`, and any
@@ -697,6 +712,17 @@ failed argument check in a file transfer member files a failed event. A test of
 event per call, a refused one included.
 
 ### Backlog
+
+- Run 46212908933 (`2d3b8043d1`) failed for five causes. The chain's full gate fixes each one
+  that `HEAD` still has:
+  - `crates/nvs-stdlib/tests/file_scan.rs:559`: the two memory-limit tests of line and walk
+    reading get `FATAL` (2) where a catchable throw is expected, on every runner and ASAN.
+  - `crates/nvs-cli/tests/file_transfer_interop.rs:128` uses `eprintln!`, and lines 364 and 374
+    are unreachable `pub` items, so clippy fails `lint` and `extension sandbox probes`.
+  - `tests/hostile/core/FileTransfer-Entry/isLink/01-links-that-loop-or-leave.nvs` names
+    `C:\Windows\System32\cmd.exe`, so it does not compile on Linux or macOS.
+  - Miri times out at 300 s on the nested-message tests in `mail::receive::smime` and
+    `mail::receive::outlook`.
 
 - `proofs --owed` will name `Core\RateLimit::consume`, `runTransaction`, `applySafe` and
   `applyIncludingRisky`, which stage 10 wrapped. Stage 15 pays them.
