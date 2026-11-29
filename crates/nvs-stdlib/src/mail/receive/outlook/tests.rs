@@ -787,7 +787,10 @@ fn an_embedded_message_is_a_msg_attachment_that_parses_again() {
     assert_eq!(messages(&parsed)[0].name.as_deref(), Some("message.msg"));
 }
 
-#[cfg_attr(miri, ignore = "parses twenty nested messages, which Miri runs for minutes")]
+#[cfg_attr(
+    miri,
+    ignore = "parses twenty nested messages, which Miri runs for minutes"
+)]
 #[test]
 fn embedded_messages_past_sixteen_levels_are_left_out() {
     let mut fixture = order(false);
