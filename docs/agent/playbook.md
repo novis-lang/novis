@@ -71,6 +71,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   separate background call had not started in two of four runs, and those runs passed and
   looked like a fix. A load that runs reproduced both of the gate's two failures. See
   `tools/nv/cmd/verify.ts`, which names such a binary.
+- **A stall of 3 to 4 seconds under CPU load on Windows is a thread below normal priority waiting
+  for the starvation boost.** Windows always runs a ready thread of higher priority first, and
+  boosts a starved one only after about four seconds. In `viewer-reaches-servers` stage 11, the
+  code generator's `BELOW_NORMAL` threads made a compile take 3 to 4 s under load and 25 ms idle.
+  Grep for `SetThreadPriority` before you profile locks. See `crates/nvs-codegen/src/pool.rs`.
 - **`bun nv names --check` runs in `ci --check` and not in `close`, so a goal's new members meet
   it at the full gate.** In `mail-receive` stage 6, nine names from two goals broke the verb
   rule. Run `NVS_BIN=target/debug/nvs.exe bun nv names --check` when a stage adds a `Core` member. See

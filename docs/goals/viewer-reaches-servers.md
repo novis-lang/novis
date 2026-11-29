@@ -597,56 +597,66 @@ changed `.nvs` once they all end.
 - [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and help text this goal changed, and `bun nv site --check review` is green.
 - [x] `bun nv viewer --demo --no-open` shows a capture and its records.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`. At a
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`. At a
   close it is a build and the tests this goal wrote, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 11, split session 1 (the registry boot) is done, and session 2 (`serve_reload`) has its
-cause found and not fixed. Items 1 and 2 are ticked. Verify 3 (`.agent-tmp/verify-test.log`) was
-red only in these two binaries, each failing beside the others and passing alone. Verify's steps
-after `test` have not run in this gate.
-- **`registry_build` is fixed (`814d1bacc7`).** Each case boots a copy of `apps/registry`, and a
-  boot compiles the whole application: 4.5 s cold on the coverage build, about 2 s from a warm
-  artifact cache at another path. The five cases booted at once, all cold, and under verify's
-  load each went past `BOOT`. A static `BOOTING` lock now holds from the spawn to `listening on`,
-  so the first boot fills the binary's cache. No lock or shared file was involved: the cache has
-  no lock file, and the debug child starts after the stall's point.
-- **`serve_reload`'s busy keep-alive case: the compile is slowed by the busy connection, under
-  CPU load only.** With 48 busy processes on 16 cores and probes in `Compiler::take`: idle, a
-  compile takes 25 ms and an edit 140 ms; under load with the client pausing 20 ms per request,
-  125 ms per edit; under load as written, **the compile alone takes 3.0 to 4.1 s** while about
-  15,000 requests are answered, and the case takes 90 to 140 s. `claim`, `record` and
-  `settle_pointer` stay under 1 ms, and the watch thread wakes on time. So the compile waits on
-  something a request takes many times. Not named yet.
+Stage 11's two failures from verify 3 are fixed: `registry_build` (`814d1bacc7`) and
+`serve_reload` (`df1ec8c78b`). **Verify 4 (`looper verify`) is green** (718 s), so item 3 is
+ticked. The goal-end checks after it were red, and some are fixed:
+- Fixed: `curve25519-dalek` 5.1.0 for the new RUSTSEC-2026-0620 (`4f54f5add6`), a broken rustdoc
+  link in `debug/listen.rs` (`2e548647e8`), and on `/tools/debug-viewer/` the two TOML examples
+  with `...` keys that did not parse, the `ssh` fence's `skip=`, four paragraphs over six
+  sentences, its questions rewritten for servers and stamped, and `render --website` run
+  (`b2eac6196e`).
+- Running when this session ended: `bun nv proofs --record-perf --group 'Core\Arr'`, log
+  `.agent-tmp/perf.log`. All 57 owed proofs were `Core\Arr` perf records, stale since
+  `65489fe38d` changed `arr.rs`. `bun nv benches` is refused by the guard, and this narrower
+  command was allowed. Its ledger change is not committed.
+- **`serve_reload` is fixed (`df1ec8c78b`).** The code generator's pool lowered each thread to
+  `BELOW_NORMAL` on Windows (`crates/nvs-codegen/src/pool.rs`). Windows runs a higher priority
+  first, always, so with every core busy those threads ran only at the starvation boost after
+  about 4 s, and so did the scope's join. That was the 3.0 to 4.1 s compile. Windows now keeps
+  the caller's priority. Linux (nice +10) and macOS (utility QoS) share by weight and keep the
+  lowering. Under 48 busy processes on 16 cores, an edit now takes about 0.95 s, at most 1.8 s,
+  and the case passes in 60 s. Idle: 140 ms per edit, 8.5 s for the case. The rest under load is
+  CPU share. A tried change, the waiting caller running queued jobs itself, did not move it and
+  was reverted. `BOUND` is unchanged.
 
 ### Next
 
-- **Name what the compile waits on, then fix it** (`serve_reload.rs:143-220`, `script.rs`
-  `Compiler::compile`). Reproduce: start `bun` busy loops at three per core, check with
-  `tasklist` that they run, and run `cargo test --test serve_reload -- --nocapture` with a
-  temporary `eprintln!` of each edit's time. Time the front end and the code generator apart
-  inside `Compiler::compile`. Candidates: a lock in the code generator or the JIT's code memory
-  that a running request also takes, the Windows heap's lock for large blocks, and a worker pool
-  the compile shares with the core that serves the connection. Check the release build too,
-  which uses `alloc::Pooled`. Fix the cause and do not raise `BOUND`. This is a real cost: a busy
-  server on a loaded host takes seconds to pick up an edit.
-- Then `looper verify` once more, each red fixed in one pass. Then `bun nv verify --doc`,
-  `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`, each red fixed, and tick
-  items 3 and 4.
+- Read `.agent-tmp/perf.log`. Where it ended green, commit the perf ledger's change. Otherwise
+  run it again.
+- Reread and stamp the texts the re-render made stale (`bun nv site --check stale`): the
+  `about.md` and help of `directive:debug.remote`, `directive:debug.keep_temporary`,
+  `Core\Debug::dump`, `tools:cli/the-debug-viewer` and `tools:server/what-reaches-a-running-server`,
+  and the page `tools/debug-viewer/index.mdx`. Then `bun nv site --review --stamp
+  website/src/content/docs/tools/debug-viewer/index.mdx` after a newcomer review.
+- `site questions`: rewrite and stamp `/reference/core/debug/`,
+  `/reference/core/filetransfer-entry/modifiedat/`, `/reference/config/debug/` and
+  `/reference/config/the-blocks-the-binary-accepts/`. Write the owed questions of
+  `/reference/core/debug/recordifarmed/` (`bun nv site --questions --owed core`). On Git Bash, a
+  URL argument needs `MSYS_NO_PATHCONV=1`.
+- `site changes`: a `changed` entry in `website/src/data/changes.json` for
+  `tools:server/what-reaches-a-running-server`, whose tests moved.
+- Then `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`, each red fixed,
+  and write `DONE`.
 - **The nightly 46256794684 is covered.** Its proofs, file_scan, clippy and Miri causes were fixed
   in `8dbdeba373` and `42d1f4ca75`, 111 commits after the run's `2d3b8043d1`.
 
-Tests that may go red at the next verify: `serve_reload`'s busy keep-alive case until it is fixed.
-A CI macOS run of `a_served_compare_case_allocates_its_recorded_count` if macOS also lost three
-allocations differently. A test after `test` that snapshots the shipped `default.toml` or
-`nvs config` output.
+Tests that may go red: a CI macOS run of `a_served_compare_case_allocates_its_recorded_count` if
+macOS also lost three allocations differently. On Windows CI, `serve_reload` now takes about 1 s
+per edit under load, well inside `BOUND`.
 
 ### Earlier state
 
+- **`registry_build` is fixed (`814d1bacc7`).** The five cases each booted a cold copy of
+  `apps/registry` at once and went past `BOOT` under load. A static `BOOTING` lock now holds from
+  the spawn to `listening on`, so the first boot fills the binary's cache.
 - **FTPS is fixed (`e994137ff8`).** `fb0fa4f056` gave each TLS connection its own resolver, and
   `rustls` resumes only under the resolver that stored a session, so no outbound connection
   resumed. One shared `Recording` and `diagnosis::Watching` fix it, pinned by
