@@ -295,6 +295,15 @@ one line per test, 64 KiB of output per run, one snapshot per schedule change an
 one event per client call, 64 KiB per open connection in development, and one event per fault.
 Nothing grows with traffic past the spool's cap and the index's `index_max`.
 
+**The schedule snapshot is read from the configuration and arm's notes (my call, stage 7).**
+`crates/nvs-cli/src/schedule_snapshot.rs` lists every `[[schedule]]` entry as `nvs_server::arm`
+names it. An entry arm did not return is not armed, and the arm note that quotes its name is the
+reason. The next minute is asked of the same `Cron::next_after`, from the clock, when the line is
+written. So the ticker in `nvs-server` needs no hook. A fire's outcome comes from `Fires::ran` and
+from `Scheduled::not_started`. Stage 7 runs over two sessions: the first landed the kinds, the
+scheduler, the index, the API and the demo, and the second writes the queue snapshot and the page.
+The rule is `designed` until the page lands.
+
 **Declined, for the rules' Declined lists:**
 - **The viewer reading a queue's table directly.** The debug service would need every `[db.<name>]`
   credential. The server writes snapshots instead.
@@ -417,18 +426,28 @@ does not know), as `file.rs:NN` and one line each.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:131`: the `Schedule` and `Queue` record kinds.
-- [ ] `crates/nvs-cli/src/serve.rs:2235`: the scheduler writes `Schedule` at start, at each reload and
+- [x] `crates/nvs-runtime/src/spool.rs:131`: the `Schedule` and `Queue` record kinds.
+  - [x] `Schedule`, `ScheduleEntry`, `ScheduleFire`, `FireOutcome`, `Queue`, `QueueState`, `DeadJob`
+  - [x] `server_record`: the server's shared writer buffers any record, not only a log line
+  - [x] one of each in `one_of_each`, and the fixture rewritten
+- [x] `crates/nvs-cli/src/serve.rs:2235`: the scheduler writes `Schedule` at start, at each reload and
   after each run, with the entries that did not start and why (`serve.rs:2240`, `:2330`).
+  - [x] `crates/nvs-cli/src/schedule_snapshot.rs`: `Listed`, read from the configuration and arm's notes
+  - [x] `arm_roster` writes it, and `Scheduled::not_started` and `ran` record each fire
 - [ ] The queue worker writes `Queue` at most once a minute when a count changed. An `Explore`
   subagent finds where the worker polls in `crates/nvs-stdlib/src/queue.rs` first.
-- [ ] The ingest keeps the newest snapshot of each, `SCHEMA` rises by one, and `GET /api/schedule`
+- [x] The ingest keeps the newest snapshot of each, `SCHEMA` rises by one, and `GET /api/schedule`
   and `GET /api/queues` serve them, routed in `crates/nvs-cli/src/debug/listen.rs:372`.
+  - [x] `snapshots` table, schema 23, an older line changes nothing
+  - [x] `crates/nvs-cli/src/debug/snapshots.rs`, routed
 - [ ] `viewer/src/views/schedule.tsx:1`: one page, `/schedule`, with the entries and their next runs,
   the entries that did not start, and each queue's counts and dead-letter jobs. Its rail entry in
   `viewer/src/app.tsx:43`.
-- [ ] `debug_demo.rs`: schedule and queue snapshots.
+- [x] `debug_demo.rs`: schedule and queue snapshots.
 - [ ] Rust tests, each named with `schedule_state`. The check `schedule-state` runs them.
+  - [x] `schedule_state_lists_every_entry_and_why_one_did_not_start` (`schedule_snapshot.rs`)
+  - [x] `schedule_state_reaches_the_api_and_the_newest_snapshot_is_kept` (`debug_api.rs`)
+  - [ ] a queue snapshot test, once the worker writes one
 
 ### 8. outbound calls have a page by target and outcome, and the stream and search show them
 
@@ -566,25 +585,39 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 6 are done, each in one session. Stage 6 (`7bbd044c0b`): `api.rs` has shared
-`profiles`, `copies` and `coverage` functions, and `GET /api/run` returns all three by trace id,
-with `cut.profiles` and `cut.copies`. `Records` in `viewer/src/api.ts` has the three, so
-`RequestDetail` no longer declares them. `viewer/src/views/run/results.tsx` has the *Tests* and
-*Output* tabs. `run.tsx` lists profiles and copies under its Timeline and has a *Coverage* tab. A
-tab shows only when the run has what it draws (`hasTab`). `Coverage` and `Copies` take a `noun`.
-`run.json` gained `profiles`, `copies`, `coverage` and the two `cut` keys by hand. The new browser
-case `an nvs test run has a Tests tab ...` passes, and tsc, build and clippy are green. The nightly
-CI failures of run 46138941811 were all fixed on `main` after that run, Miri by `ccebb85ae1`.
+Stages 1 to 6 are done, each in one session. Stage 7 has had one session of its two
+(`eb522dcc49`). `spool.rs` has the `Schedule` and `Queue` kinds and `server_record`, which writes
+any record through the server's shared writer. `crates/nvs-cli/src/schedule_snapshot.rs`'s
+`Listed` builds the schedule snapshot, and `serve.rs`'s `arm_roster`, `Scheduled::not_started` and
+`Scheduled::ran` write it. The index (schema 23) keeps the newest of each in `snapshots`, and
+`crates/nvs-cli/src/debug/snapshots.rs` serves `GET /api/schedule` and `GET /api/queues`. The demo
+writes both kinds. The two `schedule_state` tests pass, and clippy is green.
+`rule:testing/the-schedule-and-the-queues-are-snapshots` is written as `designed`, owned by this goal.
 
-Index schema is 22 (stage 5). Each stage's checks passed when it landed: `debug-calls`,
-`server-log`, `refusal-cause` and `test-results`.
+Run 46138941811's failures, which the sweep named again, were fixed on `main` 213 commits after that
+run, Miri by `ccebb85ae1`. A newer push run, 46212908933 at `2d3b8043d1`, failed too and was not
+read. The chain's full gate reads it.
+
+Each earlier stage's checks passed when it landed: `debug-calls`, `server-log`, `refusal-cause` and
+`test-results`.
 
 ### Next
 
-Stage 7 from its first item: the `Schedule` and `Queue` record kinds in
-`crates/nvs-runtime/src/spool.rs:131`, then the scheduler's writes in `crates/nvs-cli/src/serve.rs:2235`.
+Stage 7's second and last session:
+1. The queue worker writes `Queue`. Its roster read is `crates/nvs-cli/src/worker.rs:852` (the
+   `QUEUES_*` statements), and its loop is at `worker.rs:675`. Add a counts statement for pending,
+   due (`run_at <= now`), failed (`attempts > 0`, still pending) and dead per queue, and the newest
+   20 dead-letter rows, in `crates/nvs-stdlib/src/queue.rs` beside `COUNTS_POSTGRES` (`:1815`), in
+   each dialect `texts()` lists. Write at most once a minute, only when a count changed, through
+   `nvs_runtime::spool::server_record`. Error text goes through `spool::first_line`.
+2. `viewer/src/views/schedule.tsx`, `/schedule`, and its rail entry in `viewer/src/app.tsx:43`. Its
+   types go in `viewer/src/api.ts`, and a fixture `viewer/test/fixtures/schedule.json` comes from
+   the `schedule_state` API test.
+3. A queue `schedule_state` test, then the rule's status to `shipped` with the goal key removed,
+   and `bun nv rules --render`.
 
-Tests that may go red at the full gate: `the_runs_list_pages_and_filters_and_a_run_opens_to_its_records_and_its_exception`
+Tests that may go red at the full gate: `one-of-each.spool` gained a `schedule` and a `queue` line
+in stage 7, and its `dropped` line is now seq 17. A test that counts its lines or rows needs them. `the_runs_list_pages_and_filters_and_a_run_opens_to_its_records_and_its_exception`
 in `debug_api.rs` writes `run.json` and `runs.json`, which gained `output`, `tests`, `counts`,
 `cut.tests`, `profiles`, `copies`, `coverage`, `cut.profiles` and `cut.copies` by hand. `one-of-each.spool` now has a `test` line too. `viewer/test/fixtures/requests.json`, `request.json`,
 `exception.json` and `search.json` gained `"refused": null` on each request row by hand. The
