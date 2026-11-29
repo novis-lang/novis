@@ -314,6 +314,17 @@ rows of the one defaults table, under `Scope::Written("debug.remote")`.
 - A successful reload, timed or by `nvs reload`, ends the captures of every key it removed
   (`Process::reported`).
 
+**How the service's capture routes name a capture and a key (my call, stage 5).**
+- `POST /api/captures` sends `capture 1` to every `nvs serve` of the data folder, because a
+  folder may run more than one during a swap and each keeps its own table. A capture's id in
+  the API is `<pid>-<n>`, the server's process id and its own id, so `DELETE /api/captures/<id>`
+  reaches the one server that armed it. The reply lists each server's id or refusal, and is a
+  `409` when none armed.
+- The local viewer arms under the key name `local`. Its token is the account's that runs the
+  service, and no key names a person there. A body that names a `key` is a `400`.
+- Ends are logged by whichever reader takes them: a `GET /api/captures`, a disarm, or the one
+  thread (`captures::Poll`) that lists every `crate::reload::CHECK` while any capture is armed.
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3 to 6 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/` or what it sends to.
 Stage 7 touches only `viewer/` and runs as a side goal once stage 6 is committed. Stage 8 needs
@@ -407,9 +418,9 @@ before it lands.** No item is added to a stage after it starts.
 
 **Split:** none, one session. It was stage 4's second half.
 
-- [ ] `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` on the service, which
+- [x] `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` on the service, which
   send the endpoint's lines and log each arm and end with the key's name.
-- [ ] `Site::answer` carries a remote connection's key name, and `remote_admit` admits the capture
+- [x] `Site::answer` carries a remote connection's key name, and `remote_admit` admits the capture
   routes on it.
 - [ ] `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo app calls
   `Core\Debug::recordIfArmed`.
@@ -491,52 +502,40 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 4 was split in two, as the goal said after two sessions, and its first half is done
-(87390b50b4): the route match (`spooled::route_capture`, called in `crates/nvs-server/src/serve.rs`'s
-request loop beside `labelled`), the session match (`crates/nvs-stdlib/src/session.rs`
-`opened_under`), the `user` scope dropped (standing decision, the rule's Declined list), and two
-`capture_window_*` tests in `crates/nvs-cli/tests/capture_window.rs` over a production
-`nvs serve` armed through its endpoint and read over the remote listener. The check
-`capture-window` is green. The session scope has a unit test only: an integration case needs a
-session store, and stage 9's attack or test can add it.
+Stage 5 has its routes (one session of two). `crates/nvs-cli/src/debug/captures.rs` is new:
+`POST /api/captures`, `GET /api/captures` and `DELETE /api/captures/<pid>-<n>`, each sent over the
+endpoints of the data folder's `run/`. `Site::answer` and `Site::route` take the key name
+(`listen.rs`'s `connection`), and `remote_admit` lets a remote connection reach the three routes.
+`secure::Remote` has `Armed` and `CaptureEnded` records. The standing decision *How the
+service's capture routes name a capture and a key* records the id, the `local` name and the
+poll. Nothing tests the routes yet.
 
-Stages 1 to 4 are done. A remote request's key name does not reach `Site::answer` yet. The index
-keeps no capture id (standing decision). Stage 7 adds `remote` to `viewer/src/api.ts:652`'s
-`SERVER_SOURCES`, stage 8 the `listen = "app"` listener, and stage 9 the tool features' and
-`recordIfArmed`'s proofs.
-
-The nightly sweep's seven failures (run 46138941811, commit 289e54aca1) were fixed on `main` before
-this session, and nightly 46256794684 runs on 2d3b8043d1. Of push run 46212908933's open causes,
-`cargo clippy --all-targets` is now clean, so the `file_transfer_interop.rs` one is gone. Still open
-and owned by no goal: `crates/nvs-stdlib/tests/file_scan.rs:559` (FATAL where a throw is expected),
-the `isLink` attack under `tests/hostile/core/FileTransfer-Entry/` (names `cmd.exe`), and two
-`mail::receive` Miri timeouts. At stage 11, set the three designed rules in
-`data/rules/testing.json` to `shipped` and drop their "designed and owned by goal" phrases.
+This session also fixed the nightly's causes first (8dbdeba373): the class descriptor table is
+built inside `budget::Detached` (`crates/nvs-stdlib/src/instance.rs`'s `descriptors`), so a
+request no longer pays about 254 KiB for the first `Core` object of its process, which failed
+`file_scan.rs`'s two limit cases on every runner; the Unix-only `file_transfer_interop.rs` passes
+clippy; `FileTransfer-Entry/modifiedAt/02` lists `reports`, so it no longer races 01's
+`report.csv` on macOS; two `mail::receive` nesting tests are ignored under Miri. Still open and
+owned by no goal: an older Windows proofs run timed out on
+`tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs` (10 s)
+and the `isLink` attack. At stage 11, set the three designed rules in `data/rules/testing.json`
+to `shipped` and drop their "designed and owned by goal" phrases.
 
 ### Next
 
-Stage 5, one session:
-- **The routes.** `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` in
-  `crates/nvs-cli/src/debug/listen.rs`'s `Site::route`. Each sends one endpoint line
-  (`capture 1 <json>`, `disarm 1 <id>`, `captures 1`; `crates/nvs-cli/src/reload_endpoint.rs:85`)
-  through `nvs_host::endpoint::reach_all` over the data folder's `run/`, as
-  `crates/nvs-cli/src/reload_cmd.rs:88` does. The service, not the request body, writes `key`
-  into the arm's JSON.
-- **The key name.** `Site::answer` carries the key name from `remote_handshake`'s `Ended`
-  (`listen.rs:496`), and `remote_admit` (`listen.rs:970`) admits the three routes on a remote
-  connection. On the local viewer, the key is the developer's own name or `local`; decide it and
-  record it.
-- **The log.** Each arm, and each end `captures 1` returns, is a `remote` log record with the key's
-  name (`secure::remote_log`). The service polls `captures 1` while any capture is armed, so an end
-  at the window is logged without a viewer open.
+Stage 5's second session:
+- **Tests** named `capture_window_*`, through the service's routes. `crates/nvs-cli/tests/
+  capture_window.rs`'s `Served` reads the remote API with a listed key; add a `post` and a
+  `delete` beside `recorded`. Cover: an arm through `POST` records under the key's name, a body
+  with `key` is a `400`, a remote `POST` without JSON is a `415`, `DELETE` ends it, and the log has
+  the `armed` and `ended` records with the key (`remote` records in the index).
 - **The demo.** `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo
-  app calls `Core\Debug::recordIfArmed`.
-- **Tests** named `capture_window_*`, through the service's routes: `crates/nvs-cli/tests/
-  capture_window.rs`'s `Served` already reads the remote API with a listed key, so a `post` beside
-  `recorded` is the whole harness.
+  app under `viewer/demo/app/` calls `Core\Debug::recordIfArmed`.
+- Then tick stage 5 and set it done in the front matter.
 
 No existing test is expected to go red. The checks `remote-client` and `alpn-route` stay red until
-stages 6 and 8 write their tests. The endpoint's own `read_line` test still uses `LINE + 10`.
+stages 6 and 8 write their tests. `bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt`
+`reviewed`, from the example changed this session; stage 9 pays it with the rest.
 
 ### Backlog
 
