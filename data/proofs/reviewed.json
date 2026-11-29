@@ -2491,7 +2491,7 @@
   "tests/hostile/core/Imap-Folder/markSeen/01-uids-repeats-and-broken-flag-files.nvs": "d8b1ad48830bf818",
   "tests/hostile/core/Imap-Folder/markUnseen/01-seen-written-many-ways-and-a-flag-file-that-is-a-directory.nvs": "b0a998bf85194bdb",
   "tests/hostile/core/Imap-Folder/move/01-a-target-outside-the-mailbox-and-a-move-to-the-same-folder.nvs": "f2f2b4884e1e89dc",
-  "tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs": "cecd4915925ffb42",
+  "tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs": "aefde0a5ae77cfba",
   "tests/hostile/core/Imap-Folder/uidValidity/01-the-folder-disappears-while-it-is-open.nvs": "08d28cc2838ecc63",
   "tests/hostile/core/Imap-Folder/unflag/01-deleted-and-flags-that-add-a-command.nvs": "02ecae4c27663723",
   "tests/hostile/core/Imap-Mailbox/folder/01-a-name-that-ends-the-command-or-leaves-the-directory.nvs": "47f44798546a4a99",
