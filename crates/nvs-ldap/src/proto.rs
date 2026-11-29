@@ -41,10 +41,11 @@ const DIR_SYNC_OBJECT_SECURITY: i64 = 1;
 /// The most bytes of entries one DirSync answer carries.
 const DIR_SYNC_MAX_BYTES: i64 = 1 << 20;
 
-/// How many levels of `and`, `or` and `not` one filter may nest. Reading and
-/// writing a filter recurse once per level, so the limit is what keeps a
-/// filter a program built in a loop from exhausting the thread's stack. No
-/// filter a person writes comes near it.
+/// How many levels of `and`, `or` and `not` one filter may nest. Reading,
+/// writing and rendering a filter walk it with a stack on the heap, so no
+/// depth exhausts the thread's stack there. The limit bounds what one filter
+/// costs every walk, and the tree's drop, which still recurses once per level
+/// in frames of a few words. No filter a person writes comes near it.
 pub const MAX_FILTER_DEPTH: usize = 100;
 /// What a filter nested past [`MAX_FILTER_DEPTH`] is told.
 const TOO_DEEP: &str = "filters nest more than 100 levels deep";
@@ -134,18 +135,38 @@ impl Filter {
     /// they first appear. An encoded filter that does not decode tests none.
     #[must_use]
     pub fn attributes(&self) -> Vec<String> {
-        fn walk(filter: &Filter, out: &mut Vec<String>) {
-            let name = match filter {
-                Filter::And(list) | Filter::Or(list) => {
-                    list.iter().for_each(|inner| walk(inner, out));
-                    return;
+        // Depth first, left to right, with the filters still to visit on
+        // `todo`. An `Encoded` filter decodes to a tree with no `Encoded` in
+        // it, so `walk` calls itself at most once.
+        fn walk(root: &Filter, out: &mut Vec<String>) {
+            let mut todo = vec![root];
+            while let Some(filter) = todo.pop() {
+                if let Some(name) = tested(filter, &mut todo, out)
+                    && !out.iter().any(|seen| seen.eq_ignore_ascii_case(name))
+                {
+                    out.push(name.clone());
                 }
-                Filter::Not(inner) => return walk(inner, out),
+            }
+        }
+        fn tested<'f>(
+            filter: &'f Filter,
+            todo: &mut Vec<&'f Filter>,
+            out: &mut Vec<String>,
+        ) -> Option<&'f String> {
+            Some(match filter {
+                Filter::And(list) | Filter::Or(list) => {
+                    todo.extend(list.iter().rev());
+                    return None;
+                }
+                Filter::Not(inner) => {
+                    todo.push(inner);
+                    return None;
+                }
                 Filter::Encoded(bytes) => {
                     if let Ok(decoded) = Filter::from_ber(bytes) {
                         walk(&decoded, out);
                     }
-                    return;
+                    return None;
                 }
                 Filter::Equal(name, _)
                 | Filter::GreaterOrEqual(name, _)
@@ -155,14 +176,8 @@ impl Filter {
                 | Filter::Substrings {
                     attribute: name, ..
                 } => name,
-                Filter::Extensible { attribute, .. } => match attribute {
-                    Some(name) => name,
-                    None => return,
-                },
-            };
-            if !out.iter().any(|seen| seen.eq_ignore_ascii_case(name)) {
-                out.push(name.clone());
-            }
+                Filter::Extensible { attribute, .. } => return attribute.as_ref(),
+            })
         }
         let mut out = Vec::new();
         walk(self, &mut out);
@@ -171,10 +186,37 @@ impl Filter {
 
     /// Writes the filter's BER encoding.
     pub fn encode(&self, out: &mut Writer) {
+        // Depth first, with what is left to write on `todo`: a filter, or the
+        // end of an `and`, `or` or `not` whose body started at that offset.
+        enum Step<'f> {
+            Write(&'f Filter),
+            Close(u8, usize),
+        }
+        let mut todo = vec![Step::Write(self)];
+        while let Some(step) = todo.pop() {
+            let (tag, children) = match step {
+                Step::Close(tag, start) => {
+                    out.close(tag, start);
+                    continue;
+                }
+                Step::Write(Self::And(all)) => (0xa0, all.as_slice()),
+                Step::Write(Self::Or(any)) => (0xa1, any.as_slice()),
+                Step::Write(Self::Not(inner)) => (0xa2, std::slice::from_ref(&**inner)),
+                Step::Write(filter) => {
+                    filter.encode_item(out);
+                    continue;
+                }
+            };
+            todo.push(Step::Close(tag, out.open()));
+            todo.extend(children.iter().rev().map(Step::Write));
+        }
+    }
+
+    /// Writes one filter that is not an `and`, `or` or `not`. Those are
+    /// [`Filter::encode`]'s, which is where this sends them.
+    fn encode_item(&self, out: &mut Writer) {
         match self {
-            Self::And(all) => out.constructed(0xa0, |set| all.iter().for_each(|f| f.encode(set))),
-            Self::Or(any) => out.constructed(0xa1, |set| any.iter().for_each(|f| f.encode(set))),
-            Self::Not(inner) => out.constructed(0xa2, |not| inner.encode(not)),
+            Self::And(_) | Self::Or(_) | Self::Not(_) => self.encode(out),
             Self::Equal(attribute, value) => assertion(out, 0xa3, attribute, value),
             Self::Substrings {
                 attribute,
@@ -236,7 +278,7 @@ impl Filter {
     /// [`Kind::Protocol`] for bytes that are not exactly one filter element.
     pub fn from_ber(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
-        let filter = Self::from_element(reader.element()?, 1)?;
+        let filter = Self::from_element(reader.element()?)?;
         if !reader.is_empty() {
             return Err(bad_filter("bytes after the filter"));
         }
@@ -252,35 +294,84 @@ impl Filter {
     /// [`Kind::Protocol`] for bytes that are not a filter, or for a filter
     /// nested deeper than [`MAX_FILTER_DEPTH`], which the walk stops at.
     pub fn depth_of(encoded: &[u8]) -> Result<usize, Error> {
-        fn walk(element: ber::Tlv<'_>, depth: usize) -> Result<usize, Error> {
+        // One reader per open `and`, `or` and `not`, over its children left.
+        let mut open: Vec<Reader<'_>> = Vec::new();
+        let mut deepest = 0;
+        let mut next = Reader::new(encoded).element()?;
+        loop {
+            let depth = open.len() + 1;
             if depth > MAX_FILTER_DEPTH {
                 return Err(bad_filter(TOO_DEEP));
             }
-            if !matches!(element.tag, 0xa0..=0xa2) {
-                return Ok(depth);
+            deepest = deepest.max(depth);
+            if matches!(next.tag, 0xa0..=0xa2) {
+                open.push(Reader::new(next.body));
             }
-            let mut reader = Reader::new(element.body);
-            let mut deepest = depth;
-            while !reader.is_empty() {
-                deepest = deepest.max(walk(reader.element()?, depth + 1)?);
-            }
-            Ok(deepest)
+            next = loop {
+                let Some(children) = open.last_mut() else {
+                    return Ok(deepest);
+                };
+                if children.is_empty() {
+                    open.pop();
+                } else {
+                    break children.element()?;
+                }
+            };
         }
-        walk(Reader::new(encoded).element()?, 1)
     }
 
-    fn from_element(element: ber::Tlv<'_>, depth: usize) -> Result<Self, Error> {
-        if depth > MAX_FILTER_DEPTH {
-            return Err(bad_filter(TOO_DEEP));
+    /// The tree one element encodes, read depth first with one entry on
+    /// `open` per `and`, `or` and `not` whose children are still being read.
+    fn from_element(root: ber::Tlv<'_>) -> Result<Self, Error> {
+        struct Open<'b> {
+            tag: u8,
+            children: Reader<'b>,
+            read: Vec<Filter>,
         }
-        let list = |body: &[u8]| -> Result<Vec<Self>, Error> {
-            let mut reader = Reader::new(body);
-            let mut out = Vec::new();
-            while !reader.is_empty() {
-                out.push(Self::from_element(reader.element()?, depth + 1)?);
+        let mut open: Vec<Open<'_>> = Vec::new();
+        let mut next = root;
+        loop {
+            if open.len() + 1 > MAX_FILTER_DEPTH {
+                return Err(bad_filter(TOO_DEEP));
             }
-            Ok(out)
-        };
+            let mut done = if matches!(next.tag, 0xa0..=0xa2) {
+                open.push(Open {
+                    tag: next.tag,
+                    children: Reader::new(next.body),
+                    read: Vec::new(),
+                });
+                None
+            } else {
+                Some(Self::from_item(next)?)
+            };
+            next = loop {
+                let Some(top) = open.last_mut() else {
+                    // `open` empties only once the root is read.
+                    return done.ok_or_else(|| bad_filter("no filter"));
+                };
+                if let Some(filter) = done.take() {
+                    top.read.push(filter);
+                }
+                if !top.children.is_empty() {
+                    break top.children.element()?;
+                }
+                let Some(Open { tag, mut read, .. }) = open.pop() else {
+                    continue;
+                };
+                done = Some(match tag {
+                    0xa0 => Self::And(read),
+                    0xa1 => Self::Or(read),
+                    _ => match (read.pop(), read.is_empty()) {
+                        (Some(one), true) => Self::Not(Box::new(one)),
+                        _ => return Err(bad_filter("a `not` without exactly one filter")),
+                    },
+                });
+            };
+        }
+    }
+
+    /// The filter one element encodes that is not an `and`, `or` or `not`.
+    fn from_item(element: ber::Tlv<'_>) -> Result<Self, Error> {
         let pair = |body: &[u8]| -> Result<(String, Vec<u8>), Error> {
             let mut ava = Reader::new(body);
             let attribute = text(ava.expect(tag::OCTET_STRING)?)?;
@@ -289,15 +380,6 @@ impl Filter {
         };
         let body = element.body;
         Ok(match element.tag {
-            0xa0 => Self::And(list(body)?),
-            0xa1 => Self::Or(list(body)?),
-            0xa2 => {
-                let mut inner = list(body)?;
-                match (inner.pop(), inner.is_empty()) {
-                    (Some(one), true) => Self::Not(Box::new(one)),
-                    _ => return Err(bad_filter("a `not` without exactly one filter")),
-                }
-            }
             0xa3 => pair(body).map(|(a, v)| Self::Equal(a, v))?,
             0xa4 => {
                 let mut sub = Reader::new(body);
@@ -361,11 +443,7 @@ impl Filter {
     ///
     /// A [`TextError`] naming the character the text stops being a filter at.
     pub fn parse(text: &str) -> Result<Self, TextError> {
-        let mut parser = TextParser {
-            text,
-            at: 0,
-            depth: 0,
-        };
+        let mut parser = TextParser { text, at: 0 };
         let filter = parser.filter()?;
         if parser.at < text.len() {
             return Err(parser.error("there is text after the filter's last `)`"));
@@ -373,16 +451,35 @@ impl Filter {
         Ok(filter)
     }
 
+    /// Writes the text depth first, with what is left to write on `todo`: a
+    /// filter, or the `)` that ends an `and`, `or` or `not`.
     fn write_text(&self, out: &mut String) {
-        let each = |open: &str, all: &[Self], out: &mut String| {
+        let mut todo = vec![Some(self)];
+        while let Some(step) = todo.pop() {
+            let (open, children) = match step {
+                None => {
+                    out.push(')');
+                    continue;
+                }
+                Some(Self::And(all)) => ("(&", all.as_slice()),
+                Some(Self::Or(any)) => ("(|", any.as_slice()),
+                Some(Self::Not(inner)) => ("(!", std::slice::from_ref(&**inner)),
+                Some(filter) => {
+                    filter.write_item(out);
+                    continue;
+                }
+            };
             out.push_str(open);
-            all.iter().for_each(|f| f.write_text(out));
-            out.push(')');
-        };
+            todo.push(None);
+            todo.extend(children.iter().rev().map(Some));
+        }
+    }
+
+    /// Writes the text of one filter that is not an `and`, `or` or `not`.
+    /// Those are [`Filter::write_text`]'s, which is where this sends them.
+    fn write_item(&self, out: &mut String) {
         match self {
-            Self::And(all) => each("(&", all, out),
-            Self::Or(any) => each("(|", any, out),
-            Self::Not(inner) => each("(!", std::slice::from_ref(&**inner), out),
+            Self::And(_) | Self::Or(_) | Self::Not(_) => self.write_text(out),
             Self::Equal(attribute, value) => text_assertion(out, attribute, "=", value),
             Self::Substrings {
                 attribute,
@@ -437,6 +534,7 @@ impl Filter {
             }
             // Only bytes [`Filter::to_ber`] wrote reach here, and those read
             // back. Bytes that do not are written as `(?)`, which no filter is.
+            // A decoded tree has no `Encoded` in it, so this nests one call.
             Self::Encoded(encoded) => match Self::from_ber(encoded) {
                 Ok(filter) => filter.write_text(out),
                 Err(_) => out.push_str("(?)"),
@@ -466,8 +564,13 @@ impl std::error::Error for TextError {}
 struct TextParser<'a> {
     text: &'a str,
     at: usize,
-    /// How many filters the one being read is inside, itself included.
-    depth: usize,
+}
+
+/// An `and`, `or` or `not` [`TextParser::filter`] has read the start of, and
+/// the filters inside it read so far.
+enum OpenText {
+    List(fn(Vec<Filter>) -> Filter, Vec<Filter>),
+    Not,
 }
 
 impl<'a> TextParser<'a> {
@@ -496,44 +599,63 @@ impl<'a> TextParser<'a> {
         }
     }
 
-    /// `filter = "(" filtercomp ")"`.
+    /// `filter = "(" filtercomp ")"` and `filterlist = 1*filter`, read with
+    /// one entry on `open` per `and`, `or` and `not` the text is inside.
     fn filter(&mut self) -> Result<Filter, TextError> {
-        self.expect(b'(', "a filter starts with `(`")?;
-        self.depth += 1;
-        if self.depth > MAX_FILTER_DEPTH {
-            // At the `(` that opened the filter one level too deep.
-            return Err(self.error_at(self.at - 1, TOO_DEEP));
+        let mut open: Vec<OpenText> = Vec::new();
+        loop {
+            self.expect(b'(', "a filter starts with `(`")?;
+            if open.len() + 1 > MAX_FILTER_DEPTH {
+                // At the `(` that opened the filter one level too deep.
+                return Err(self.error_at(self.at - 1, TOO_DEEP));
+            }
+            let make: fn(Vec<Filter>) -> Filter = match self.peek() {
+                Some(b'&') => Filter::And,
+                Some(b'|') => Filter::Or,
+                Some(b'!') => {
+                    self.at += 1;
+                    open.push(OpenText::Not);
+                    continue;
+                }
+                _ => {
+                    let item = self.item()?;
+                    if let Some(filter) = self.close(&mut open, item)? {
+                        return Ok(filter);
+                    }
+                    continue;
+                }
+            };
+            self.at += 1;
+            if self.peek() != Some(b'(') {
+                return Err(self.error("`&` and `|` are followed by one filter or more"));
+            }
+            open.push(OpenText::List(make, Vec::new()));
         }
-        let filter = match self.peek() {
-            Some(b'&') => {
-                self.at += 1;
-                Filter::And(self.list()?)
-            }
-            Some(b'|') => {
-                self.at += 1;
-                Filter::Or(self.list()?)
-            }
-            Some(b'!') => {
-                self.at += 1;
-                Filter::Not(Box::new(self.filter()?))
-            }
-            _ => self.item()?,
-        };
-        self.expect(b')', "a filter ends with `)`")?;
-        self.depth -= 1;
-        Ok(filter)
     }
 
-    /// `filterlist = 1*filter`.
-    fn list(&mut self) -> Result<Vec<Filter>, TextError> {
-        let mut all = Vec::new();
-        while self.peek() == Some(b'(') {
-            all.push(self.filter()?);
+    /// Reads the `)` after `done` and after every filter it ends with it.
+    /// That is the whole filter once `open` empties, and `None` when an
+    /// `and` or `or` has another filter to read.
+    fn close(
+        &mut self,
+        open: &mut Vec<OpenText>,
+        mut done: Filter,
+    ) -> Result<Option<Filter>, TextError> {
+        loop {
+            self.expect(b')', "a filter ends with `)`")?;
+            match open.pop() {
+                None => return Ok(Some(done)),
+                Some(OpenText::Not) => done = Filter::Not(Box::new(done)),
+                Some(OpenText::List(make, mut all)) => {
+                    all.push(done);
+                    if self.peek() == Some(b'(') {
+                        open.push(OpenText::List(make, all));
+                        return Ok(None);
+                    }
+                    done = make(all);
+                }
+            }
         }
-        if all.is_empty() {
-            return Err(self.error("`&` and `|` are followed by one filter or more"));
-        }
-        Ok(all)
     }
 
     /// Everything up to the next character that ends a name.
@@ -1567,5 +1689,49 @@ mod tests {
         let filter = Filter::Equal("cn".into(), b"*)(uid=*".to_vec());
         let encoded = Filter::Encoded(filter.to_ber());
         assert_eq!(encoded.to_ber(), filter.to_ber());
+    }
+
+    /// A filter [`MAX_FILTER_DEPTH`] levels deep, with every kind of level.
+    fn nested_to_the_limit() -> Filter {
+        let mut filter = Filter::Present("mail".into());
+        for level in 1..MAX_FILTER_DEPTH {
+            filter = match level % 4 {
+                0 => Filter::Not(Box::new(filter)),
+                1 => Filter::And(vec![Filter::Present("cn".into()), filter]),
+                2 => Filter::Or(vec![filter, Filter::Equal("sn".into(), b"a".to_vec())]),
+                _ => Filter::Not(Box::new(Filter::Encoded(filter.to_ber()))),
+            };
+        }
+        filter
+    }
+
+    #[test]
+    fn a_filter_at_the_depth_limit_is_read_and_written_on_a_small_stack() {
+        // Every walk keeps its levels on the heap, so a stack far smaller
+        // than a task's is enough for the deepest filter there is.
+        std::thread::Builder::new()
+            .stack_size(128 << 10)
+            .spawn(|| {
+                let filter = nested_to_the_limit();
+                let ber = filter.to_ber();
+                assert_eq!(Filter::depth_of(&ber).unwrap(), MAX_FILTER_DEPTH);
+                let read = Filter::from_ber(&ber).unwrap();
+                assert_eq!(read.to_ber(), ber);
+                let text = filter.to_text();
+                assert_eq!(Filter::Encoded(ber.clone()).to_text(), text);
+                assert_eq!(Filter::parse(&text).unwrap().to_ber(), ber);
+                assert_eq!(filter.attributes(), ["cn", "mail", "sn"]);
+
+                let deeper = Filter::Not(Box::new(Filter::Encoded(ber)));
+                let error = Filter::from_ber(&deeper.to_ber()).unwrap_err();
+                assert!(error.to_string().contains(TOO_DEEP), "{error}");
+                assert!(Filter::depth_of(&deeper.to_ber()).is_err());
+                assert_eq!(Filter::Encoded(deeper.to_ber()).to_text(), "(?)");
+                let error = Filter::parse(&format!("(!{text})")).unwrap_err();
+                assert_eq!(error.reason, TOO_DEEP);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

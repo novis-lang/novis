@@ -3852,9 +3852,12 @@ that rule is about SQL. `Filter::parse` reads RFC 4515 text an operator wrote, a
 rules as filters: `memberOf` with `nested: true` (`1.2.840.113556.1.4.1941`), `bitAnd` and `bitOr`
 (`.803`, `.804`), `enabled` and `disabled`.
 
-**A filter nests at most 100 levels of `all`, `any` and `not`.** Reading and writing a filter recurse
-once per level, so a filter a request built in a loop would otherwise exhaust the thread's stack and
-take every request on the core down with it. The builder that would pass the limit throws
+**A filter nests at most 100 levels of `all`, `any` and `not`.** Reading, writing and rendering a
+filter walk it with a stack on the heap and never recurse per level: a task's stack is 1 MiB, and
+the recursive walks of a filter 100 levels deep killed the process on aarch64's debug build. The limit
+bounds what one filter costs each walk and the tree's drop, which still recurses in frames of a few
+words, so a filter a request built in a loop cannot take every request on the core down with it. The
+builder that would pass the limit throws
 `LogicError`, and so does `parse` at the `(` that does; no filter a person writes comes near it.
 
 **Declined:**

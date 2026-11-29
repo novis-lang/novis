@@ -99,8 +99,21 @@ impl Writer {
 
     /// A constructed element whose body is what `body` writes.
     pub fn constructed(&mut self, tag: u8, body: impl FnOnce(&mut Self)) {
-        let start = self.buf.len();
+        let start = self.open();
         body(self);
+        self.close(tag, start);
+    }
+
+    /// Where the body of a constructed element starts, for a writer that
+    /// fills it in steps and ends it with [`Writer::close`].
+    #[must_use]
+    pub fn open(&self) -> usize {
+        self.buf.len()
+    }
+
+    /// Ends the constructed element whose body began at `start`, the value
+    /// [`Writer::open`] gave: everything written since is its body.
+    pub fn close(&mut self, tag: u8, start: usize) {
         let length = self.buf.len() - start;
         let mut header = vec![tag];
         push_length(&mut header, length);
