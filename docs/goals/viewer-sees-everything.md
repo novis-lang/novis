@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-cli/src/serve.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-cli/src/queue.rs]
   - id: 8
     title: outbound calls have a page by target and outcome, and the stream and search show them
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/summary.rs, crates/nvs-cli/src/debug/search.rs, viewer/src/views/statements.tsx, docs/rules/observability/trace-events-carry-a-kind.md]
   - id: 9
     title: "LDAP, IMAP and file transfer calls emit trace events"
@@ -253,6 +253,15 @@ queue per minute, and nothing where no queue is configured.
 host and port, a block name, or a database) and `outcome` (`ok` or the error's class). The outbound
 page reads them, so the kinds stages 9 and 10 add appear on it with no change to the page. The page is
 `/outbound`, beside `/queries`.
+Stage 8 found both names taken on `spool::Event`: `target` is the editor lens's repeat key (a host
+and path, a key), and `outcome` is the flattened outcome fields. So the two fields are
+`spool::Outcome::peer` and `spool::Outcome::error`, and every producer fills them through the
+`Outcome` it already builds. `peer` is a host and port, a mail block, a cache store (`memory` or
+`shared`) or a queue's name. `error` is set by `site::watched_with` on any call that threw, from
+`Fault::class_name`, and is absent on a call that returned: that is `ok`. An `http` call that threw
+before a reply now files its event too (`traced_failure`). The index keeps both as `events.peer` and
+`events.error`, out of the outcome JSON, with the partial index `events_peer`. A stage 9 or 10
+kind appears on the page when its outcome sets `peer`.
 
 **The new trace kinds (my call).** `ldap`, `imap`, `file_transfer`, `redis` and `transaction`, and
 `migration` for a migration or a schema apply. Each is one event per call. A message read from IMAP
@@ -456,16 +465,16 @@ does not know), as `file.rs:NN` and one line each.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:755`: `Event` gains `target` and `outcome`, and the HTTP, mail,
+- [x] `crates/nvs-runtime/src/spool.rs:755`: `Event` gains `target` and `outcome`, and the HTTP, mail,
   cache and queue events fill them. The ingest stores both, and `SCHEMA` rises by one.
-- [ ] `GET /api/outbound` in `crates/nvs-cli/src/debug/summary.rs:1`, beside `/api/statements`
+- [x] `GET /api/outbound` in `crates/nvs-cli/src/debug/summary.rs:1`, beside `/api/statements`
   (`crates/nvs-cli/src/debug/listen.rs:390`): calls grouped by kind and target, with counts, failures
   and total time.
-- [ ] `viewer/src/views/outbound.tsx:1`: the page `/outbound`, built the way
+- [x] `viewer/src/views/outbound.tsx:1`: the page `/outbound`, built the way
   `viewer/src/views/statements.tsx` is, and its rail entry in `viewer/src/app.tsx:43`.
-- [ ] The stream's event rows show the target and the outcome. `crates/nvs-cli/src/debug/search.rs:13`
+- [x] The stream's event rows show the target and the outcome. `crates/nvs-cli/src/debug/search.rs:13`
   gains `kind:http` and the other outbound kinds, and `target:`.
-- [ ] `debug_demo.rs`: events with targets and failures.
+- [x] `debug_demo.rs`: events with targets and failures.
 
 ### 9. LDAP, IMAP and file transfer calls emit trace events
 
@@ -588,18 +597,21 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 7 are done. Stage 7 took two sessions (`eb522dcc49`, `0698802d97`, `57407182f9`).
-The queue worker writes a `Queue` snapshot through `crates/nvs-cli/src/worker/snapshot.rs`, called
-before each turn in `claim_until_stopped`: at most once a minute per connection, only where
-`spool::server_records_open()`, and only when a count changed. The statements are
-`nvs_stdlib::queue::SNAPSHOT_*` and `SNAPSHOT_DEAD_*`, in each dialect and in `texts()`. A failed
-read is reported once and does not stop the worker. The viewer has `/schedule`
-(`viewer/src/views/schedule.tsx`), on the rail between Mail and Stream. `debug_api.rs`'s
-`schedule_state` test now runs at a fixed time and writes `viewer/test/fixtures/schedule.json` and
-`queues.json`, and `viewer/test/routes.browser.test.ts` reads them. The three `schedule_state`
-tests and the routes browser test pass, and clippy is green.
-`rule:testing/the-schedule-and-the-queues-are-snapshots` is `shipped`, and the viewer rule's rail
-list names Schedule.
+Stages 1 to 8 are done. Stage 8 took one session. An outbound event's outcome now has `peer` and
+`error` (`crates/nvs-runtime/src/spool.rs`'s `Outcome`), the standing decision says why those
+names. HTTP (`crates/nvs-stdlib/src/http.rs`'s `traced` and `traced_failure`, the peer from
+`http/span.rs`'s `trace_peer`), mail, cache and queue fill `peer`, and `site::watched_with` sets
+`error` from `Fault::class_name` (`crates/nvs-runtime/src/abi.rs`) on any call that threw. The
+index is schema 24, with `events.peer`, `events.error` and the partial `events_peer` index, and an
+outbound event is searchable by its label, peer and error. `GET /api/outbound`
+(`crates/nvs-cli/src/debug/summary.rs`) groups the newest 20,000 calls by kind and peer. The viewer
+has `/outbound` (`viewer/src/views/outbound.tsx`) on the rail after Queries, and the stream's event
+rows show the peer and `ok` or the error. Search has `kind:http`, `mail`, `cache`, `queue` and
+`target:`. The demo's events have peers, a mail failure and an HTTP timeout. The rules were
+updated: the event row, the route table, the rail and the search terms.
+`outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them` in `debug_api.rs` passes and
+writes `viewer/test/fixtures/outbound.json`, which `viewer/test/api.test.ts` checks. The two unit
+tests, clippy, `bun nv viewer --check` and `tsc` are green.
 
 Run 46138941811's failures, which the sweep named again, were fixed on `main` 213 commits after that
 run, Miri by `ccebb85ae1`. A newer push run, 46212908933 at `2d3b8043d1`, failed too and was not
@@ -610,18 +622,21 @@ Each earlier stage's checks passed when it landed: `debug-calls`, `server-log`, 
 
 ### Next
 
-Stage 8, one session: outbound calls have a page.
-1. `crates/nvs-runtime/src/spool.rs:755`: `Event` gains `target` and `outcome`, and the HTTP, mail,
-   cache and queue events fill them. The ingest (`crates/nvs-cli/src/debug/ingest.rs`) stores both,
-   and `SCHEMA` in `crates/nvs-cli/src/debug/index.rs` rises to 24.
-2. `GET /api/outbound` beside `/api/statements` in `crates/nvs-cli/src/debug/summary.rs`, routed in
-   `crates/nvs-cli/src/debug/listen.rs:390`.
-3. `viewer/src/views/outbound.tsx`, built as `viewer/src/views/statements.tsx` is, with its rail
-   entry in `viewer/src/app.tsx:43` and its route in `viewer/src/router.ts:99`. Add it to the
-   viewer rule's rail list too.
-4. The stream's event rows show the target and outcome, and `crates/nvs-cli/src/debug/search.rs:13`
-   gains the outbound `kind:` values and `target:`.
-5. `debug_demo.rs`: events with targets and failures.
+Stage 9: LDAP, IMAP and file transfer calls emit trace events. The gate holds:
+`docs/goals/file-transfer.md` no longer exists, so all three items go ahead.
+1. An `Explore` subagent lists each network call site in `crates/nvs-stdlib/src/ldap/`,
+   `crates/nvs-stdlib/src/imap/` and `crates/nvs-stdlib/src/file_transfer/`.
+2. `crates/nvs-runtime/src/ctx/trace.rs:112` (`TraceKind` and its `spelling`, line 152) and
+   `spool.rs`'s `EventKind` and its `From`: the kinds `ldap`, `imap` and `file_transfer`.
+   Add them to `crates/nvs-cli/src/debug/stream.rs`'s `EVENT_KINDS` and `KINDS`, to
+   `crates/nvs-cli/src/debug/search.rs`'s `KINDS` and `OUTBOUND`, and to the index's
+   `events_count` trigger only if a request row should sum their time.
+3. Each call files its event through `crate::site::watched_with` with `peer` set to the host and
+   port or the block name, so `error` and the Outbound page come for free.
+4. `debug_demo.rs`'s `EVENTS` and `event_name` (`debug_demo.rs:489`), and the demo app.
+5. Rust tests named with `client_trace_event`, run with `--lib`.
+6. `rule:observability/trace-events-carry-a-kind` names exactly ten kinds, so it and the spool
+   rule's event row gain the three.
 
 Tests that may go red at the full gate: the `texts()` property tests in
 `crates/nvs-stdlib/src/queue.rs` (`the_mysql_statements_spell_nothing_only_postgresql_has`,
@@ -637,6 +652,11 @@ in `debug_api.rs` writes `run.json` and `runs.json`, which gained `output`, `tes
 and `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a
 `trace` line in stage 1. A test that counts the fixture's rows or lines needs the two new ones.
 `viewer/test/fixtures/stream.json` gained `"origin": null` on each record by hand.
+Stage 8 changed no committed fixture by hand. A test that compares a whole event's outcome JSON, or
+counts the events a demo request writes, may meet the new `peer` and `error`: the demo's rates call
+draws one more random number, so every later draw in the demo's history moves. A test of a failed
+`Core\Http\Client` call that counted no `http` event now sees one. The `/api/outbound` route has no
+browser test yet.
 
 ### Backlog
 
@@ -656,4 +676,10 @@ and `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `p
 - The request page (`viewer/src/views/request.tsx`) does not show the cause yet, only the list
   does. Stage 16 may add it beside the status.
 - The website's viewer pages do not name the run page's *Tests*, *Output* and *Coverage* tabs, or
-  the Schedule page, yet. Stage 16 writes them with the help.
+  the Schedule and Outbound pages, yet. Stage 16 writes them with the help.
+- `proofs --owed` will name the HTTP client, mail, cache and queue features stage 8 touched
+  (`http.rs`, `mail/mod.rs`, `cache.rs`, `queue.rs`, `site.rs`). Stage 15 pays them.
+- `crates/nvs-cli/tests/fixtures/debug/one-of-each.spool` has no event with a `peer`. Stage 15 or
+  17 may give its `http` line a `peer` and an `error`, written by the spool module's test.
+- `viewer/test/routes.browser.test.ts` does not open `/outbound`. Stage 16 or 17 may add it,
+  reading `viewer/test/fixtures/outbound.json`.
