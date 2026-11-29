@@ -1115,6 +1115,11 @@ fn send_frame(
     member: &str,
 ) -> Result<Value, Fault> {
     crate::instance::receiver(receiver, &CLASS, member)?;
+    if !ctx.has_peer() {
+        return Err(no_connection(member));
+    }
+    // Counted as it is sent, for the connection's debug record, where it is recorded.
+    ctx.connection_frame(nvs_runtime::spool::FrameWay::Out, frame_bytes(&frame));
     let peer = ctx.peer().ok_or_else(|| no_connection(member))?;
     let sent = peer.send(frame);
     // No case can reach this: a `.nvst` case runs a script that was handed no
@@ -1130,6 +1135,14 @@ fn send_frame(
         )));
     }
     Ok(Value::null())
+}
+
+/// A frame's payload, as the connection's debug record counts it.
+fn frame_bytes(frame: &PeerFrame) -> &[u8] {
+    match frame {
+        PeerFrame::Text(text) => text.as_bytes(),
+        PeerFrame::Binary(octets) => octets.as_slice(),
+    }
 }
 
 /// What one of [`MESSAGE`]'s four readers answers: the slot the message was
@@ -1221,8 +1234,14 @@ nvs_runtime::nvs_helper! {
                 // `null`, the condition the connection loop ends on.
                 // Not an error: an orderly close is how every connection
                 // finishes.
-                Ok(Received::Closed) => return Ok(Value::null()),
-                Ok(Received::Frame(frame)) => return Ok(message_of_frame(frame)),
+                Ok(Received::Closed) => {
+                    ctx.connection_closing(nvs_runtime::spool::CloseCause::Peer, None);
+                    return Ok(Value::null());
+                }
+                Ok(Received::Frame(frame)) => {
+                    ctx.connection_frame(nvs_runtime::spool::FrameWay::In, frame_bytes(&frame));
+                    return Ok(message_of_frame(frame));
+                }
                 Ok(Received::Interrupted) => {}
                 Err(failed) => {
                     // No case can reach this: a `.nvst` case runs a script that was

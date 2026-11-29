@@ -53,6 +53,12 @@
 //! call site that started it. A trace row is written once, when its file is created. Spends: per
 //! started profile or trace, one path, one file name and one line.
 //!
+//! A `connections` row is one line of a WebSocket or event stream connection, its `open` or its
+//! `close`, under the upgrading request's trace and span. The close row has the counts, the
+//! cause and, in development, the sample of frames as one JSON text. It is deleted with its
+//! request's trace or by its own time. Spends: per connection, two rows, and at most
+//! 64 KiB of sampled frames.
+//!
 //! A `tests` row is one test of an `nvs test` run, under the run's trace id, with its outcome,
 //! its duration and its message (`rule:testing/a-run-records-its-tests-and-its-output`). It
 //! is deleted with its run's trace or by its own time, as an event is. A run's `output` is the
@@ -151,7 +157,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 24;
+pub(crate) const SCHEMA: i64 = 25;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -384,6 +390,28 @@ CREATE TABLE tests (
 CREATE UNIQUE INDEX tests_key ON tests (writer, seq);
 CREATE INDEX tests_trace ON tests (trace, outcome);
 CREATE INDEX tests_at ON tests (at_us);
+CREATE TABLE connections (
+    id INTEGER PRIMARY KEY,
+    writer TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    batch INTEGER NOT NULL,
+    trace TEXT NOT NULL,
+    span TEXT,
+    at_us INTEGER NOT NULL,
+    of TEXT NOT NULL,
+    route TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    start_us INTEGER NOT NULL,
+    duration_us INTEGER NOT NULL,
+    frames_in INTEGER NOT NULL,
+    frames_out INTEGER NOT NULL,
+    cause TEXT,
+    message TEXT,
+    frames TEXT
+);
+CREATE UNIQUE INDEX connections_key ON connections (writer, seq);
+CREATE INDEX connections_trace ON connections (trace, span);
+CREATE INDEX connections_at ON connections (at_us);
 CREATE TABLE snapshots (
     kind TEXT PRIMARY KEY,
     writer TEXT NOT NULL,
@@ -742,7 +770,7 @@ static OWNERS: [Owner; 2] = [
 ];
 
 /// The tables whose rows name a trace id, deleted with their request.
-const BY_TRACE: [&str; 12] = [
+const BY_TRACE: [&str; 13] = [
     "inputs",
     "body_parts",
     "events",
@@ -751,6 +779,7 @@ const BY_TRACE: [&str; 12] = [
     "profiles",
     "traces",
     "tests",
+    "connections",
     "coverage",
     "copies",
     "logs",
@@ -760,7 +789,7 @@ const BY_TRACE: [&str; 12] = [
 /// The tables whose rows carry their own time, deleted by it when no request names them.
 /// A `quarantine` row is not one: it stays while its file fails, and goes once the file is read or
 /// is gone.
-const BY_TIME: [&str; 12] = [
+const BY_TIME: [&str; 13] = [
     "body_parts",
     "events",
     "dumps",
@@ -768,6 +797,7 @@ const BY_TIME: [&str; 12] = [
     "profiles",
     "traces",
     "tests",
+    "connections",
     "coverage",
     "copies",
     "logs",

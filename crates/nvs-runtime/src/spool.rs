@@ -79,6 +79,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::Ctx;
 
+mod connection;
+
+pub use connection::{
+    CloseCause, Connecting, Connection, ConnectionFrame, ConnectionOf, ConnectionPhase, FRAME_MAX,
+    FrameWay, SAMPLE_MAX,
+};
+
 /// The size at which a writer seals its open file.
 pub const SEAL_BYTES: u64 = 4 << 20;
 /// How long after its first record a writer's open file is sealed. It is the delay between a dump
@@ -181,6 +188,9 @@ pub enum Record {
     Schedule(Schedule),
     /// The queues' counts and dead-letter jobs, a snapshot with no trace id.
     Queue(Queue),
+    /// A WebSocket or event stream connection's open or close, under the upgrading request's
+    /// trace id ([`Connecting`]). Boxed, because its close carries a sample of frames.
+    Connection(Box<Connection>),
 }
 
 impl Record {
@@ -268,6 +278,8 @@ impl Record {
                 }
                 mail.elided = true;
             }
+            // The counts and the cause stay, and the sample goes.
+            Self::Connection(connection) => connection.frames = Vec::new(),
             // A `body` line is at most [`BODY_CHUNK`] of bytes, so it is never too long.
             Self::Event(_)
             | Self::Body(_)
@@ -3462,6 +3474,120 @@ mod tests {
         assert_eq!(Body::of(b"text", false).bytes(), Some(b"text".to_vec()));
         assert_eq!(Body::of(&[0xff, 0], false).bytes(), Some(vec![0xff, 0]));
         assert_eq!(Body::default().bytes(), None, "a body never read");
+    }
+
+    use super::{
+        CloseCause, Connecting, Connection, ConnectionOf, ConnectionPhase, FRAME_MAX, FrameWay,
+        SAMPLE_MAX,
+    };
+
+    /// A [`Connecting`] under a fresh writer of this thread's, in `development` or not.
+    fn connecting(name: &str, development: bool) -> (Connecting, nvs_repo::Scratch) {
+        let dir = nvs_repo::scratch(name);
+        super::install(Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), u64::MAX));
+        let store = Store {
+            spool_max: u64::MAX,
+            development,
+            body_max: 1 << 20,
+        };
+        let trace = crate::TraceContext::started();
+        let open = Connecting::open(store, trace, ConnectionOf::Websocket, "/live".to_owned());
+        (open, dir)
+    }
+
+    /// The connection lines of `all`, in order.
+    fn connection_lines(all: &[Line]) -> Vec<&Connection> {
+        all.iter()
+            .filter_map(|line| match &line.record {
+                Record::Connection(connection) => Some(&**connection),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A connection writes its `open` line as it starts and its `close` line when its context
+    /// drops it, under the upgrading request's trace and span. One nobody noted a cause for, such
+    /// as one the scheduler unwound, closes with `cancelled`.
+    #[test]
+    fn connection_record_writes_its_open_and_its_close_under_the_request() {
+        let (open, dir) = connecting("spool-connection-open", true);
+        let span = open.line().span.clone();
+        let mut ctx = crate::Ctx::buffered();
+        ctx.record_connection(open);
+        ctx.connection_frame(FrameWay::In, b"hello");
+        ctx.connection_frame(FrameWay::Out, b"world");
+        drop(ctx);
+
+        let all = sealed_lines(&dir);
+        let lines = connection_lines(&all);
+        let [open, close] = lines.as_slice() else {
+            panic!("an open and a close line: {all:?}");
+        };
+        assert_eq!(open.phase, ConnectionPhase::Open);
+        assert_eq!((open.frames_in, open.cause), (0, None));
+        assert_eq!(close.phase, ConnectionPhase::Close);
+        assert_eq!(close.route, "/live");
+        assert_eq!(close.span, span);
+        assert!(span.is_some(), "the request's span names it");
+        assert_eq!((close.frames_in, close.frames_out), (1, 1));
+        assert_eq!(close.cause, Some(CloseCause::Cancelled));
+        assert_eq!(close.frames[0].text.as_deref(), Some("hello"));
+        assert_eq!(close.frames[1].way, FrameWay::Out);
+        assert_eq!(all[0].trace, all[1].trace, "one trace for both lines");
+    }
+
+    /// The first cause noted is the one the close line has: the client's close outlasts the
+    /// handler's return that follows it. An error's message is cut to its first line.
+    #[test]
+    fn connection_record_keeps_the_first_cause_and_its_message() {
+        let (mut peer, dir) = connecting("spool-connection-cause", false);
+        peer.closing(CloseCause::Peer, None);
+        peer.closing(CloseCause::Returned, None);
+        drop(peer);
+        let (mut failed, other) = connecting("spool-connection-error", false);
+        failed.closing(
+            CloseCause::Error,
+            Some("the total is wrong\n  at report.nvs:4"),
+        );
+        drop(failed);
+
+        let all = sealed_lines(&dir);
+        let close = connection_lines(&all)[1];
+        assert_eq!(close.cause, Some(CloseCause::Peer));
+        let all = sealed_lines(&other);
+        let close = connection_lines(&all)[1];
+        assert_eq!(close.cause, Some(CloseCause::Error));
+        assert_eq!(close.message.as_deref(), Some("the total is wrong"));
+    }
+
+    /// The sample keeps the first [`SAMPLE_MAX`] frames each way, each cut to [`FRAME_MAX`]
+    /// bytes, and counts every frame. Production keeps the counts and no frame.
+    #[test]
+    fn connection_record_sample_stops_at_its_bound_and_production_keeps_no_frame() {
+        let (mut open, dir) = connecting("spool-connection-sample", true);
+        let long = vec![b'x'; FRAME_MAX * 2];
+        for _ in 0..SAMPLE_MAX + 8 {
+            open.frame(FrameWay::In, &long);
+            open.frame(FrameWay::Out, b"ok");
+        }
+        drop(open);
+        let (mut quiet, production) = connecting("spool-connection-production", false);
+        quiet.frame(FrameWay::In, b"secret");
+        drop(quiet);
+
+        let all = sealed_lines(&dir);
+        let close = connection_lines(&all)[1];
+        let total = u64::try_from(SAMPLE_MAX + 8).unwrap();
+        assert_eq!((close.frames_in, close.frames_out), (total, total));
+        assert_eq!(close.frames.len(), 2 * SAMPLE_MAX);
+        let first = &close.frames[0];
+        assert_eq!(first.text.as_ref().map(String::len), Some(FRAME_MAX));
+        assert!(first.cut);
+        assert_eq!(first.size, u64::try_from(FRAME_MAX * 2).unwrap());
+        let all = sealed_lines(&production);
+        let close = connection_lines(&all)[1];
+        assert_eq!(close.frames_in, 1);
+        assert!(close.frames.is_empty(), "production keeps no frame");
     }
 
     /// A context under `written`, carrying the trace [`TRACE`] names, with a writer of this

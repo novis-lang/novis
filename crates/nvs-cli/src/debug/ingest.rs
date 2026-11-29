@@ -672,6 +672,38 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                 ],
             )?;
         }
+        Record::Connection(connection) => {
+            let trace = trace.ok_or(Insert::Bad("a connection line has no trace id"))?;
+            // The page draws the sample and never filters on it, so it is one JSON text.
+            let frames = (!connection.frames.is_empty())
+                .then(|| serde_json::to_string(&connection.frames))
+                .transpose()
+                .map_err(|_| Insert::Bad("a connection line's frames cannot be written"))?;
+            tx.execute(
+                "INSERT OR IGNORE INTO connections \
+                 (writer, seq, batch, trace, span, at_us, of, route, phase, start_us, \
+                 duration_us, frames_in, frames_out, cause, message, frames) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                params![
+                    key.0,
+                    key.1,
+                    batch,
+                    trace,
+                    connection.span,
+                    at,
+                    connection.of.as_str(),
+                    connection.route,
+                    connection.phase.as_str(),
+                    int(connection.start_us),
+                    int(connection.duration_us),
+                    int(connection.frames_in),
+                    int(connection.frames_out),
+                    connection.cause.map(nvs_runtime::spool::CloseCause::as_str),
+                    connection.message,
+                    frames,
+                ],
+            )?;
+        }
         Record::Log(log) => {
             tx.execute(
                 "INSERT OR IGNORE INTO logs \

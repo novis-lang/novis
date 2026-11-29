@@ -147,6 +147,30 @@ impl Ctx {
         self.peer.is_some()
     }
 
+    /// Keeps the debug record of the connection this context runs. Written once, by
+    /// `nvs_host::Isolate::start`, and only where the upgrading request is recorded. It is dropped
+    /// with this context, which writes its `close` line.
+    pub fn record_connection(&mut self, connection: crate::spool::Connecting) {
+        self.connection = Some(Box::new(connection));
+    }
+
+    /// Counts one frame of this context's connection, where it is recorded. One branch
+    /// everywhere else.
+    #[inline]
+    pub fn connection_frame(&mut self, way: crate::spool::FrameWay, bytes: &[u8]) {
+        if let Some(connection) = self.connection.as_deref_mut() {
+            connection.frame(way, bytes);
+        }
+    }
+
+    /// Notes why this context's connection is closing, where it is recorded. The first cause
+    /// noted is kept.
+    pub fn connection_closing(&mut self, cause: crate::spool::CloseCause, message: Option<&str>) {
+        if let Some(connection) = self.connection.as_deref_mut() {
+            connection.closing(cause, message);
+        }
+    }
+
     /// Queues one topic delivery for this connection — `rule:concurrency/a-connection-is-a-loop`'s second
     /// source. `rule:core-classes/topic`'s bus reaches the same queue through the
     /// [`crate::peer::Inbox`] handle [`Self::inbox`] answers with, so this is

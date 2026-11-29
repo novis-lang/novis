@@ -194,6 +194,9 @@ pub struct Isolate {
     /// child whose joiner waits for that work — [`Isolate::awaiting_after_response`],
     /// and `None` for every isolate whose after-response work runs detached.
     awaited: Option<Rc<RefCell<Option<String>>>>,
+    /// The upgrading request's trace and route, for a connection's debug record —
+    /// [`Isolate::recording_connection`], and `None` for every other isolate.
+    connection_of: Option<(nvs_runtime::TraceContext, String)>,
 }
 
 /// Which of `rule:security/isolate-shares-nothing`'s two entry forms built the program this isolate holds.
@@ -271,6 +274,7 @@ impl Isolate {
             watch: None,
             narrowing: Narrowing::default(),
             awaited: None,
+            connection_of: None,
         }
     }
 
@@ -629,6 +633,17 @@ impl Isolate {
         self
     }
 
+    /// Records the connection this isolate runs, under the upgrading request's `trace` and
+    /// `route`, where `[debug] store` is on for it (`nvs_runtime::spool::Connecting`). Its `open`
+    /// line is written as it starts, and its `close` line when its context is dropped. Only a
+    /// connection's isolate, built with [`Self::over_socket`] or [`Self::over_event_stream`],
+    /// records one: on any other isolate this changes nothing.
+    #[must_use]
+    pub fn recording_connection(mut self, trace: nvs_runtime::TraceContext, route: String) -> Self {
+        self.connection_of = Some((trace, route));
+        self
+    }
+
     /// Starts its context with `inbox` as the delivery queue, so that the
     /// caller holds the queue before the child exists.
     ///
@@ -713,6 +728,7 @@ impl Isolate {
             watch,
             narrowing,
             awaited,
+            connection_of,
         } = self;
         // `rule:errors/on-limit`'s ceiling on the tree, ahead of everything else in this
         // body: `Ctx::script_depth_breach` owns why the question belongs to the
@@ -838,6 +854,21 @@ impl Isolate {
             watch.is_none() && charge == Charge::Tree && (peer.is_some() || event_stream.is_some());
         if connection {
             isolate_ctx.root_a_connection();
+        }
+        // The connection's debug record, before its first statement, so its `open` line is
+        // written before any frame is counted.
+        if connection
+            && let Some((trace, route)) = connection_of
+            && let Some(store) = isolate_ctx.config().and_then(nvs_runtime::spool::Store::of)
+        {
+            let of = if peer.is_some() {
+                nvs_runtime::spool::ConnectionOf::Websocket
+            } else {
+                nvs_runtime::spool::ConnectionOf::EventStream
+            };
+            isolate_ctx.record_connection(nvs_runtime::spool::Connecting::open(
+                store, trace, of, route,
+            ));
         }
         // The request this child answers, on the context that will run it and
         // before it can run — [`Isolate::answering`] owns why it arrives here
@@ -1394,6 +1425,7 @@ pub(crate) fn run_here(
 /// caller's root owns what comes back.
 fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) -> Completion {
     let cancelled = isolate_ctx.cancelled();
+    note_connection_ending(isolate_ctx, cancelled);
     // `Core\Script::finish()` reaches this root as a `THROWN`, because the throw
     // path is the one every `finally` lives on, and it is an ordinary end all
     // the same. Asked before anything is taken, so the failure below still has
@@ -1758,6 +1790,29 @@ pub(crate) fn refused_completion(message: &str) -> Completion {
 
 /// The answer for an isolate that never reported: cancelled, or torn down before
 /// its body finished.
+/// Notes why a connection's isolate ended on its debug record, where it has one: a cancellation,
+/// an uncaught throw, a limit, or the handler's return. The client's close, noted where the
+/// connection saw it, is kept over all but the first. A connection the scheduler unwound never
+/// reaches this, and its record says `cancelled`.
+fn note_connection_ending(isolate_ctx: &mut Ctx, cancelled: bool) {
+    use nvs_runtime::spool::CloseCause;
+    if cancelled {
+        isolate_ctx.connection_closing(CloseCause::Cancelled, None);
+    } else if isolate_ctx.ending() == Err(nvs_runtime::FATAL) {
+        isolate_ctx.connection_closing(CloseCause::Limit, None);
+    } else if isolate_ctx.pending().is_some()
+        && !isolate_ctx
+            .pending_class()
+            .as_deref()
+            .is_some_and(nvs_runtime::is_finish)
+    {
+        let message = isolate_ctx.pending().map(std::borrow::Cow::into_owned);
+        isolate_ctx.connection_closing(CloseCause::Error, message.as_deref());
+    } else {
+        isolate_ctx.connection_closing(CloseCause::Returned, None);
+    }
+}
+
 pub(crate) fn cancelled_completion() -> Completion {
     Completion {
         ok: false,

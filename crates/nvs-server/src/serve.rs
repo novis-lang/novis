@@ -1893,7 +1893,7 @@ where
     // At most one for the same reason the cell above holds at most one, and
     // more strongly: a connection that answered `101` frames no further request
     // on this socket, so there is no second request to fill it.
-    let pending_socket: RefCell<Option<nvs_runtime::Upgrade>> = RefCell::new(None);
+    let pending_socket: RefCell<Option<(nvs_runtime::Upgrade, Recorded)>> = RefCell::new(None);
     let pending_socket = &pending_socket;
     // `rule:concurrency/connection-bounds-are-finite`'s table and the waits
     // for this connection, copied once here from its core's record,
@@ -2789,7 +2789,7 @@ where
             (Some(socket), None) => {
                 let (_slot, accept) = offered.expect("a slot that was filled came from an offer");
                 answered = switching(&accept);
-                *pending_socket.borrow_mut() = Some(socket);
+                *pending_socket.borrow_mut() = Some((socket, connection_record(traced, &labelled)));
                 None
             }
             (None, stream) => stream,
@@ -2816,11 +2816,13 @@ where
             // A fresh tree first, so the request's `wall_time` does not end the
             // stream (`nvs_runtime::Ctx::reroot_for_a_connection`).
             ctx.borrow_mut().reroot_for_a_connection();
-            match Isolate::new(program, args, Output::Capture)
+            let mut isolate = Isolate::new(program, args, Output::Capture)
                 .narrowed_by(narrowing)
-                .over_event_stream(events)
-                .start(&mut ctx.borrow_mut())
-            {
+                .over_event_stream(events);
+            if let Some((trace, route)) = connection_record(traced, &labelled) {
+                isolate = isolate.recording_connection(trace, route);
+            }
+            match isolate.start(&mut ctx.borrow_mut()) {
                 // The head goes out here and the events after it, so this
                 // **replaces** whatever the request wrote for itself, for the
                 // reason the upgrade's `101` does: this connection has one response
@@ -3040,7 +3042,7 @@ where
 #[inline(never)]
 fn after_the_drive(
     parts: Option<(ConnectionIo, Bytes)>,
-    upgrade: Option<nvs_runtime::Upgrade>,
+    upgrade: Option<(nvs_runtime::Upgrade, Recorded)>,
     ctx: &RefCell<&mut Ctx>,
     connection_isolate: &RefCell<Option<Box<dyn Running>>>,
     bounds: crate::bounds::Connection,
@@ -3056,7 +3058,7 @@ fn after_the_drive(
     // A connection that upgraded nothing never reaches this, and is closed by
     // [`close_after_the_response`] once its connection isolate is joined.
     let mut closing = None;
-    if let Some(upgrade) = upgrade
+    if let Some((upgrade, recorded)) = upgrade
         && let Some((io, read_buf)) = parts
     {
         // What `hyper` read past the request head travels with the stream:
@@ -3099,11 +3101,13 @@ fn after_the_drive(
             // A fresh tree first, so the request's `wall_time` does not end the
             // connection (`nvs_runtime::Ctx::reroot_for_a_connection`).
             ctx.borrow_mut().reroot_for_a_connection();
-            if let Ok(running) = Isolate::new(program, args, Output::Capture)
+            let mut isolate = Isolate::new(program, args, Output::Capture)
                 .narrowed_by(narrowing)
-                .over_socket(Box::new(peer))
-                .start(&mut ctx.borrow_mut())
-            {
+                .over_socket(Box::new(peer));
+            if let Some((trace, route)) = recorded {
+                isolate = isolate.recording_connection(trace, route);
+            }
+            if let Ok(running) = isolate.start(&mut ctx.borrow_mut()) {
                 *connection_isolate.borrow_mut() = Some(running);
             }
         } else {
@@ -3132,6 +3136,19 @@ fn after_the_drive(
         }
         close_after_the_response(io, until);
     }
+}
+
+/// The upgrading request's trace and route, which a connection's debug record is written under
+/// (`nvs_host::Isolate::recording_connection`), or `None` where the request had no trace.
+type Recorded = Option<(nvs_runtime::TraceContext, String)>;
+
+/// The [`Recorded`] of the request `traced` names, on the route `labelled` names. A request no
+/// route matched has an empty route.
+fn connection_record(
+    traced: Option<nvs_runtime::TraceContext>,
+    labelled: &Option<Box<str>>,
+) -> Recorded {
+    traced.map(|trace| (trace, labelled.as_deref().unwrap_or_default().to_owned()))
 }
 
 /// Closes a connection whose last response is written, so that its peer can

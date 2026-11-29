@@ -422,6 +422,7 @@ impl Ctx {
             session: None,
             lent_session: None,
             peer: None,
+            connection: None,
             deliveries: None,
             late_inits: Vec::new(),
             late_table: std::cell::OnceCell::new(),

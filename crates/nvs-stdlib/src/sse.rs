@@ -982,6 +982,9 @@ nvs_runtime::nvs_helper! {
 /// A `RuntimeError` where the connection draining the stream has gone, and a
 /// [`Fault::fatal`] for a sink that could not take the bytes.
 fn onto_the_wire(ctx: &mut Ctx, framed: Vec<u8>, member: &str) -> Result<Value, Fault> {
+    // Counted before the send moves it, for the connection's debug record. A request's own
+    // streamed response has no record, so this is one branch there.
+    ctx.connection_frame(nvs_runtime::spool::FrameWay::Out, &framed);
     if let Some(emit) = ctx.body_stream() {
         // No case can reach this: a stream that can close is one a connection is
         // draining, and a `.nvst` case is offered no cell.
@@ -992,6 +995,9 @@ fn onto_the_wire(ctx: &mut Ctx, framed: Vec<u8>, member: &str) -> Result<Value, 
         let length = framed.len();
         let sent = emit.send(framed);
         ctx.charge_output(length);
+        if sent.is_err() {
+            ctx.connection_closing(nvs_runtime::spool::CloseCause::Peer, None);
+        }
         return sent
             .map(|()| Value::null())
             .map_err(|closed| Fault::thrown(format!("Core\\Sse::{member}(): {closed}")));

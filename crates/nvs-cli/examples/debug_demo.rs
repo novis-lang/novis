@@ -31,8 +31,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nvs_ir::copies::Reason;
 use nvs_runtime::spool::{
-    Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, DeadJob, Dropped, Dump, Event,
-    EventKind, Exception, FireOutcome, Frame, Input, Line, Link, Log, LogSource, Mail, MailPart,
+    Body, BodyOf, BodyPart, CacheTier, CloseCause, Connection, ConnectionFrame, ConnectionOf,
+    ConnectionPhase, Copies, CopyCount, Coverage, DeadJob, Dropped, Dump, Event, EventKind,
+    Exception, FireOutcome, Frame, FrameWay, Input, Line, Link, Log, LogSource, Mail, MailPart,
     Outcome, Profile, Query, QuerySite, Queue, QueueState, Record, Refused, Request, Response, Run,
     RunOf, RunOutcome, Schedule, ScheduleEntry, ScheduleFire, Stack, Test, TestOutcome,
     Trace as TraceFile,
@@ -465,10 +466,11 @@ const fn record_name(record: &Record) -> &'static str {
         Record::Test(_) => "record:test",
         Record::Schedule(_) => "record:schedule",
         Record::Queue(_) => "record:queue",
+        Record::Connection(_) => "record:connection",
     }
 }
 
-const RECORDS: [&str; 15] = [
+const RECORDS: [&str; 16] = [
     "record:request",
     "record:event",
     "record:dump",
@@ -484,6 +486,7 @@ const RECORDS: [&str; 15] = [
     "record:test",
     "record:schedule",
     "record:queue",
+    "record:connection",
 ];
 
 const fn event_name(kind: EventKind) -> &'static str {
@@ -626,6 +629,12 @@ impl Tally {
             }
             Record::Body(part) => self.note(body_of_name(part.of)),
             Record::Test(test) => self.note(test_name(test.outcome)),
+            Record::Connection(connection) => {
+                self.note(&format!("connection:{}", connection.of.as_str()));
+                if let Some(cause) = connection.cause {
+                    self.note(&format!("close:{}", cause.as_str()));
+                }
+            }
             Record::Schedule(schedule) => {
                 for last in schedule
                     .entries
@@ -675,6 +684,18 @@ impl Tally {
                 .map(|outcome| format!("fire:{}", outcome.as_str())),
         );
         all.extend(REASONS.iter().map(|r| format!("copies:{}", r.name())));
+        for of in [ConnectionOf::Websocket, ConnectionOf::EventStream] {
+            all.push(format!("connection:{}", of.as_str()));
+        }
+        for cause in [
+            CloseCause::Peer,
+            CloseCause::Returned,
+            CloseCause::Error,
+            CloseCause::Limit,
+            CloseCause::Cancelled,
+        ] {
+            all.push(format!("close:{}", cause.as_str()));
+        }
         all.extend(FORMS.iter().map(|&s| s.to_owned()));
         all.extend(
             LogSource::ALL
@@ -2054,7 +2075,85 @@ impl Demo {
         if self.rng.chance(150) {
             self.profile(t, at);
         }
+        if self.rng.chance(40) {
+            self.connection(t, at);
+        }
         at
+    }
+
+    /// A WebSocket or an event stream the report page opened, with its open and close lines and
+    /// a few frames each way.
+    fn connection(&mut self, t: &mut Trace, at: u64) {
+        let of = if self.rng.chance(500) {
+            ConnectionOf::Websocket
+        } else {
+            ConnectionOf::EventStream
+        };
+        let causes = [
+            CloseCause::Peer,
+            CloseCause::Returned,
+            CloseCause::Error,
+            CloseCause::Limit,
+            CloseCause::Cancelled,
+        ];
+        let pick = self.rng.range(0, causes.len() as u64 - 1);
+        let cause = causes[usize::try_from(pick).unwrap_or_default()];
+        let duration = self.rng.range(2_000_000, 600_000_000);
+        let mut frames = Vec::new();
+        for n in 0..self.rng.range(1, 6) {
+            let way = if of == ConnectionOf::Websocket && n % 2 == 0 {
+                FrameWay::In
+            } else {
+                FrameWay::Out
+            };
+            let text = format!(r#"{{"sales":{}}}"#, self.rng.range(10, 500));
+            frames.push(ConnectionFrame {
+                way,
+                at_us: at + n * 1_000_000,
+                size: text.len() as u64,
+                text: Some(text),
+                base64: None,
+                cut: false,
+            });
+        }
+        let line = Connection {
+            span: Some(t.span.clone()),
+            of,
+            route: match of {
+                ConnectionOf::Websocket => "/admin/live".to_owned(),
+                ConnectionOf::EventStream => "/admin/sales".to_owned(),
+            },
+            phase: ConnectionPhase::Open,
+            start_us: at,
+            duration_us: 0,
+            frames_in: 0,
+            frames_out: 0,
+            cause: None,
+            message: None,
+            frames: Vec::new(),
+        };
+        t.push(at, Record::Connection(Box::new(line.clone())));
+        let frames_in = frames
+            .iter()
+            .filter(|frame| frame.way == FrameWay::In)
+            .count() as u64;
+        let frames_out = frames.len() as u64 - frames_in;
+        let message = match cause {
+            CloseCause::Error => Some("Shop\\Report: the sales total is not a number".to_owned()),
+            CloseCause::Limit => Some("cpu_time: 30 s".to_owned()),
+            _ => None,
+        };
+        let close = Connection {
+            phase: ConnectionPhase::Close,
+            duration_us: duration,
+            frames_in,
+            frames_out,
+            cause: Some(cause),
+            message,
+            frames,
+            ..line
+        };
+        t.push(at + duration, Record::Connection(Box::new(close)));
     }
 
     /// An exception from a recursion deeper than a record keeps, with its causes cut too.

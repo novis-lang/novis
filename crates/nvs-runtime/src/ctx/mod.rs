@@ -1732,6 +1732,10 @@ pub struct Ctx {
     /// rule to remember. It is dropped with this context, and dropping it is
     /// what closes the descriptor.
     peer: Option<Box<dyn crate::peer::PeerSocket>>,
+    /// The debug record of the connection this context runs, on a connection isolate whose
+    /// upgrading request is recorded, and `None` everywhere else. Dropping it writes the
+    /// connection's `close` line ([`crate::spool::Connecting`]).
+    connection: Option<Box<crate::spool::Connecting>>,
     /// `rule:concurrency/a-connection-is-a-loop`'s
     /// **second source**: values published to topics this connection
     /// subscribed to, in arrival order, waiting for the next `receive()`.
