@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "the debug viewer reaches the project's servers, and a developer arms a capture on one for a moment"
-summary: "Reached when a developer's local viewer connects to every server the project lists under [[debug.server]] and to its own entries, each over TLS 1.3 with mutual authentication: the developer presents a key the server's [debug.remote] keys lists, and the viewer checks the server against the fingerprint the project pins or against the certificate of its domain; a connection without a listed key ends in the handshake, before any HTTP is read; a server is reached on its own debug port or on the application's TLS port by ALPN; a production nvs serve with [debug.remote] starts its own debug service; a developer arms a capture from the viewer for a route pattern, a session, a header match, a share of requests or everything, up to the ceiling [debug.remote] allow names and for at most its max_window, and it ends on its own; Core\\Debug::recordIfArmed records a request only while a developer armed its point; a capture on a production server keeps bodies and dumped values with every credential replaced; every connection, arm and end is logged with the key's name and the viewer shows who captures; servers of one group are armed together and their lists merge; nvs debug key and nvs debug fingerprint print the two halves a team commits; and the rules, the feature proofs, the attacks and the website say so."
+summary: "Reached when a developer's local viewer connects to every server the project lists under [[debug.server]] and to its own entries, each over TLS 1.3 with mutual authentication: the developer presents a key the server's [debug.remote] keys lists, and the viewer checks the server against the fingerprint the project pins or against the certificate of its domain; a connection without a listed key ends in the handshake, before any HTTP is read; a server is reached on its own debug port, and through the proxy on its port 443 by the ALPN protocol nvs-debug/1; a production nvs serve with [debug.remote] starts its own debug service; a developer arms a capture from the viewer for a route pattern, a session, a header match, a share of requests or everything, up to the ceiling [debug.remote] allow names and for at most its max_window, and it ends on its own; Core\\Debug::recordIfArmed records a request only while a developer armed its point; a capture on a production server keeps bodies and dumped values with every credential replaced; every connection, arm and end is logged with the key's name and the viewer shows who captures; servers of one group are armed together and their lists merge; nvs debug key and nvs debug fingerprint print the two halves a team commits; and the rules, the feature proofs, the attacks and the website say so."
 context: [crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/reload_endpoint.rs, docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md]
 stages:
   - id: 1
@@ -33,9 +33,9 @@ stages:
     status: done
     context: [viewer/src/api.ts, viewer/src/views/settings.tsx, viewer/src/views/health.tsx]
   - id: 8
-    title: a server is reached on the application's TLS port by ALPN
-    status: open
-    context: [crates/nvs-host/src/tls.rs, crates/nvs-host/src/net.rs, crates/nvs-server/src/serve.rs]
+    title: a server is reached through the proxy on its port 443 by ALPN
+    status: done
+    context: [crates/nvs-config/src/debug_remote.rs, crates/nvs-cli/src/debug/remote.rs, crates/nvs-cli/src/debug/secure.rs]
   - id: 9
     title: the feature proofs and the attacks of every feature the goal reached
     status: open
@@ -71,7 +71,7 @@ checks:
     timeout: 1800
   - id: alpn-route
     stage: 8
-    name: "a connection that offers nvs-debug/1 on the application's TLS port reaches the debug service only with a listed key, and every other connection is served as before"
+    name: "a connection that offers nvs-debug/1 through a proxy on a shared port reaches the debug service only with a listed key, every other connection goes on as before, and listen = \"app\" is refused with that route"
     run: [cargo, test, debug_alpn_route]
     timeout: 1800
   - id: proofs
@@ -165,8 +165,7 @@ remote server with no change but a server selector.
 
 **The keys and the servers are in the project's `nvs.toml` (my call).** Everything in them is
 public, so a team commits them, and git history is the record of who could reach which server.
-- `[debug.remote]` is read by a server: `listen` (an address, or `"app"` for the application's TLS
-  port, with no default; see below), `keys` (a list of `{ name, key }`), `allow` (a subset of `requests`, `headers`, `bodies`,
+- `[debug.remote]` is read by a server: `listen` (an address, with no default; see below), `keys` (a list of `{ name, key }`), `allow` (a subset of `requests`, `headers`, `bodies`,
   `dumps`, `queries`; default `["requests", "queries"]`) and `max_window` (default `"15m"`). The block
   is `Reloadable`: a removed key ends its open connections at the reload.
 - `[[debug.server]]` is read only by the local service: `name`, `address`, `group` (optional) and
@@ -230,13 +229,23 @@ and the key's name, on the server, so it is in the server's index with its windo
 a banner on every connected viewer while any capture on that server is armed, with who armed it and
 when it ends.
 
-**ALPN on the application's port (my call, stage 8).** `listen = "app"` serves the debug API on the
-application's TLS port for a host that exposes only 443. The application's TLS accept reads the
-ClientHello. One that offers `nvs-debug/1` gets the debug `ServerConfig` with the client verifier,
-and once the handshake ends, its plain bytes are passed to the service's local socket in `run/`. The
-application never parses a debug request, so the reason the viewer is kept off the application's
-listener holds: the split is in TLS, before any path exists. A load balancer that ends TLS itself
-cannot carry it, and the reference page says an SSH tunnel to the service is the way there.
+**ALPN at the proxy on 443, not on the application's port (my call, stage 8, replacing the design
+this goal started with).** The design was `listen = "app"`: the application's TLS accept would
+read the ClientHello and give one that offers `nvs-debug/1` the debug `ServerConfig`. Stage 8 found
+that the application server has no TLS accept. `rule:http-server/two-deployments-and-nothing-a-proxy-owns`
+keeps TLS, SNI and ALPN out of it, and every deployment runs behind a proxy that owns 443. So:
+- The developer's client offers the ALPN protocol `nvs-debug/1`
+  (`nvs_config::debug_remote::ALPN`). A proxy that reads the ClientHello without ending TLS
+  (nginx `ssl_preread`, HAProxy `req.ssl_alpn`) sends it to `[debug.remote] listen`, and every
+  other connection on as before. The handshake, the key, the pin and the one alert stay end to end.
+- The remote listener sets no ALPN protocol and ignores the offer. Answering would give a scanner
+  that offers `h2` a second alert, `no_application_protocol`.
+- `listen = "app"` is refused as a value that is not an address, and the help names the route.
+  `nvs debug fingerprint --cert <file>` stays: it prints the line of any certificate.
+- Declined: a TLS listener in the application server (certificate loading and ALPN on the request
+  path, against a shipped rule), and a Novis router on 443 (a hop on every request). The rule's
+  Declined list says so.
+- Costs nothing on the server. The client sends 12 more bytes per handshake.
 
 **What it costs** (`rule:programs/memory-priority`).
 - A server with no `[debug.remote]`: nothing.
@@ -515,15 +524,24 @@ AGENTS.md.
   - [x] `remote_debug_client.rs` writes `servers.json` and `captures.json` (decision above).
   - [x] `viewer/test/servers.browser.test.ts`, four cases, and `api.test.ts` checks the fixtures.
 
-### 8. a server is reached on the application's TLS port by ALPN
+### 8. a server is reached through the proxy on its port 443 by ALPN
 
-- [ ] `crates/nvs-host/src/tls.rs:1`: where `[debug.remote] listen = "app"`, the accept reads the
-  ClientHello and gives a hello that offers `nvs-debug/1` the debug `ServerConfig`. Every other hello
-  is served as before, with one comparison of its ALPN list.
-- [ ] After the handshake, the plain bytes go to the service's socket in `run/`, and the application
-  parses no byte of them.
-- [ ] Rust tests, each named with `debug_alpn_route`. The check `alpn-route` runs them, and
-  `bun nv linux-test` runs them in WSL once.
+The items as first written split the application's own TLS accept, which does not exist (the
+standing decision *ALPN at the proxy on 443*). Each item below is the same promise, kept at the proxy.
+
+- [x] `crates/nvs-cli/src/debug/remote.rs`'s `client_config` offers `nvs-debug/1`
+  (`nvs_config::debug_remote::ALPN`), so a proxy on 443 routes by one comparison of the hello's ALPN
+  list, and every other hello goes on as before.
+  - [x] The constant in `nvs-config`, shared by the client and the help.
+  - [x] The remote listener's `remote_config` ignores the offer, and its doc says why.
+- [x] The proxy passes the TLS bytes through, so the handshake runs end to end, and no Novis process
+  parses a byte of the application's traffic. `listen = "app"` is refused, and its help names the
+  route (`debug_remote.rs`, `listen.rs`, `secure.rs`, `serve.rs`, `default.toml`, the rule).
+  - [x] `"app"` removed from the parser, the listener, `nvs debug fingerprint` and the start's log line.
+  - [x] The rule and the shipped file describe the proxy route, and the Declined list names `"app"`.
+- [x] Rust tests, each named with `debug_alpn_route`: the refused `"app"`
+  (`nvs-config`'s `debug_remote::tests`) and a proxy built in the test that routes by ALPN
+  (`remote_debug_client.rs`). Both passed once. `bun nv linux-test` ran them in WSL once.
 
 ### 9. the feature proofs and the attacks of every feature the goal reached
 
@@ -564,20 +582,15 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 7 is done (one session). The viewer chooses a server on the rail (`viewer/src/target.ts`,
-`views/servers.tsx`), and every call carries `remote=<name>`. Stage 6's selector key was
-`server=`, which collided with the stream's `server=all` filter, so it is now `remote=` in
-`remote.rs`, its tests and the rule. `/captures` (`views/captures.tsx`) lists and arms captures
-with a dialog bound by the ceiling `GET /api/captures` now names (`reload_endpoint.rs`'s
-`captures 1` reply, `captures.rs`'s `listed`). The top bar has the capture banner, and a box
-above the view names the fix for an unlisted key or a changed fingerprint. `/groups/<name>` merges
-a group. The standing decision *How the viewer shows a server* has the shapes.
-`cargo test --test remote_debug_client remote_debug_client_merges_a_groups_lists_in_time_order`
-ran once: it wrote the two new fixtures and failed, as a fixture case does on a change. Its
-ceiling assertion passed. `bun test viewer/test/servers.browser.test.ts` passed once (4 cases),
-and `viewer/test/api.test.ts` passed (27). Build, clippy and `bun nv viewer --check` are green.
+Stage 8 is done (one session), on a changed design. The application server has no TLS accept
+(`rule:http-server/two-deployments-and-nothing-a-proxy-owns`), so `listen = "app"` could not be
+built. The client now offers `nvs-debug/1`, a proxy on 443 routes by it without decrypting, and
+`"app"` is refused with that route in its help. The standing decision *ALPN at the proxy on 443*
+and the rule `a-server-is-reached-by-listed-keys-only` say so. `cargo test debug_alpn_route`
+passed (2 cases), `debug_remote_config_` passed after three unit fixtures moved off `"app"`, and
+`bun nv linux-test debug_alpn_route` ran in WSL. Build and clippy are green.
 
-Not done, and owned by stage 9 or 10: the rule `a-capture-is-armed-for-a-window` says the viewer
+Stages 1 to 7 are done; the standing decisions hold their shapes. Not done, owned by stage 9 or 10: the rule `a-capture-is-armed-for-a-window` says the viewer
 lists the points the index has seen. No route gives them yet, so the dialog's point name is typed.
 A route over the index's `recordIfArmed` records and a `<datalist>` pay it.
 
@@ -589,15 +602,18 @@ their "designed and owned by goal" phrases.
 
 ### Next
 
-Stage 8, ALPN. Write the checkpoints under each item first. `crates/nvs-host/src/tls.rs`'s
-accept and `listen::remote` (`crates/nvs-cli/src/debug/listen.rs`), which returns `None` for
-`listen = "app"` today.
+Stage 9, the feature proofs and the attacks. Write the checkpoints under each item first, then
+run `bun nv proofs --owed --goal viewer-reaches-servers` for the list. Stage 8 changed
+`directive:debug.remote` (the `"app"` value is gone, and the help names the proxy route), so its
+`about.md`, examples and help owe a reread. The reference page in stage 10 shows an nginx
+`ssl_preread` block that routes `nvs-debug/1`, and says an SSH tunnel is the way past a load
+balancer that decrypts.
 
-Tests that may go red at the gate: a viewer browser test that counts the rail's links or every
-API call, because the rail now has a server list and a *Captures* item, and the frame reads
-`GET /api/servers` and polls `GET /api/captures`. `frame.browser.test.ts` checks only
-`aria-current`, so none is expected. `alpn-route` stays red until stage 8 writes its tests.
-`bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt` `reviewed`. Stage 9 pays it
+Tests that may go red at the gate: a test that snapshots the shipped `default.toml` or `nvs
+config` output, because the `[debug.remote] listen` comment changed. A viewer browser test that
+counts the rail's links or every API call, because the rail now has a server list and a
+*Captures* item, and the frame reads `GET /api/servers` and polls `GET /api/captures`.
+`frame.browser.test.ts` checks only `aria-current`, so none is expected. `bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt` `reviewed`. Stage 9 pays it
 with the rest, and `[[debug.server]]`'s proofs now cover the client too.
 
 ### Backlog

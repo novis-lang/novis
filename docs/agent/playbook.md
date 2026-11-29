@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Before you design a stage around a component, find it in the tree and check that a rule
+  allows it.** `viewer-reaches-servers` designed `listen = "app"` around "the application's TLS
+  accept". Stage 8 found that the application server ends no TLS, and
+  `rule:http-server/two-deployments-and-nothing-a-proxy-owns` keeps it that way. The stage had to
+  be redesigned at the proxy instead. `bun nv brief --where <keyword>` and one `Grep` for the type
+  catch this before a rule cites it.
 - **A goal that adds a `Core` class runs the workspace registry tests before `close`, because
   `close` does not.** `added_slot`, `capability`, `ext_world`, `taint_signatures`,
   `conformance_coverage`, `core_lib`'s tainted roster and `start_cost` hold every class. Only the
