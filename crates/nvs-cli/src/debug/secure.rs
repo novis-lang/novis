@@ -27,6 +27,12 @@
 //! and otherwise `debug/remote.crt`, generated once with an empty subject and no names, because
 //! the developer's viewer checks it by its fingerprint and a scan should find no text in it.
 //!
+//! **Who reaches the remote listener.** [`remote_config`] is TLS 1.3 alone, with a [`Verifier`]
+//! that passes a client certificate whose Ed25519 key [`Gate`] lists and reads nothing else in it.
+//! Every refusal is one error, so it ends with one alert. The key a refused handshake presented
+//! is kept on its thread for the listener's log record ([`presented`]), and each connection, end
+//! and refusal is a `remote` log record ([`remote_log`]).
+//!
 //! **What it spends:** one token file the first time the service runs, one certificate generation
 //! the first time it runs off loopback, one parse of the certificate at start, and the
 //! configuration and token for the service's life. Each viewer request costs one comparison of
@@ -157,15 +163,20 @@ fn missing(path: &Path, key: &str) -> String {
 }
 
 /// A self-signed certificate for `localhost` and `ip`, and its key, written to `cert` and `key`.
+/// Its subject is empty, so it carries only the names: `rcgen`'s default subject is a text a scan
+/// can search for.
 fn generate(cert: &Path, key: &Path, ip: IpAddr) -> Result<(), String> {
     let mut names = vec!["localhost".to_owned()];
     if !ip.is_unspecified() {
         names.push(ip.to_string());
     }
-    let made = rcgen::generate_simple_self_signed(names)
-        .map_err(|err| format!("cannot create the debug viewer's certificate: {err}"))?;
-    write_private(key, made.signing_key.serialize_pem().as_bytes())?;
-    write_private(cert, made.cert.pem().as_bytes())
+    let failed = |err: rcgen::Error| format!("cannot create the debug viewer's certificate: {err}");
+    let pair = rcgen::KeyPair::generate().map_err(failed)?;
+    let mut params = rcgen::CertificateParams::new(names).map_err(failed)?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
+    let made = params.self_signed(&pair).map_err(failed)?;
+    write_private(key, pair.serialize_pem().as_bytes())?;
+    write_private(cert, made.pem().as_bytes())
 }
 
 /// The server configuration for the certificate chain in `cert` and the key in `key`, and the
@@ -241,7 +252,14 @@ fn build(
     .map_err(|err| err.to_string())?
     .with_no_client_auth()
     .with_single_cert(chain, private)
-    .map_err(|err| match err {
+    .map_err(|err| unusable(&err, cert, key))?;
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(config)
+}
+
+/// The message for a certificate `cert` and key `key` that `rustls` would not use.
+fn unusable(err: &rustls::Error, cert: &Path, key: &Path) -> String {
+    match err {
         rustls::Error::InconsistentKeys(_) => format!(
             "the key `{}` does not belong to the certificate `{}`. Set `[debug] tls_cert_file` \
              and `tls_key_file` to a certificate and its own key.",
@@ -253,9 +271,7 @@ fn build(
             cert.display(),
             key.display()
         ),
-    })?;
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(config)
+    }
 }
 
 /// How soon before its expiry a certificate gets a warning at start.
@@ -553,15 +569,9 @@ impl FingerprintArgs {
                 Err(None) => return std::process::ExitCode::FAILURE,
             },
         };
-        let leaf = read(&cert, "tls_cert_file")
-            .and_then(|pem| chain(&pem, &cert))
-            .and_then(|chain| spki_sha256(&chain[0]));
-        match leaf {
-            Ok(hash) => {
-                println!(
-                    "fingerprint = \"{}\"",
-                    nvs_config::debug_remote::spell_fingerprint(&hash)
-                );
+        match fingerprint_line(&cert) {
+            Ok(line) => {
+                println!("{line}");
                 std::process::ExitCode::SUCCESS
             }
             Err(message) => {
@@ -651,12 +661,395 @@ pub(crate) fn spki_sha256(cert: &CertificateDer<'_>) -> Result<[u8; 32], String>
     Ok(Sha256::digest(parsed.public_key().raw).into())
 }
 
+/// One `[debug.remote] keys` entry, read: the name the audit log writes and the public key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Listed {
+    pub(crate) name: String,
+    pub(crate) key: [u8; 32],
+}
+
+/// The keys of `remote`, read. A key that cannot be read is left out, which only a block the
+/// configuration crate did not check can hold.
+pub(crate) fn listed(remote: &nvs_config::tree::DebugRemote) -> Vec<Listed> {
+    remote
+        .keys
+        .iter()
+        .filter_map(|entry| {
+            Some(Listed {
+                name: entry.name.clone()?,
+                key: nvs_config::debug_remote::public_key(entry.key.as_deref()?).ok()?,
+            })
+        })
+        .collect()
+}
+
+/// Who may connect to the remote debug service, and the connections open now
+/// (`rule:testing/a-server-is-reached-by-listed-keys-only`).
+///
+/// The handshake's [`Verifier`] and the listener read the same keys. [`Gate::replace`] puts a
+/// reloaded list in, and shuts the socket of every open connection whose key is no longer on it,
+/// which ends its thread's next read or write. A connection is entered after its handshake, under
+/// the same lock the sweep takes, and checks its key again there, so a key removed in that moment
+/// is never missed.
+#[derive(Debug, Default)]
+pub(crate) struct Gate {
+    keys: std::sync::RwLock<Arc<[Listed]>>,
+    open: std::sync::Mutex<Vec<(u64, [u8; 32], std::net::TcpStream)>>,
+    next: std::sync::atomic::AtomicU64,
+}
+
+impl Gate {
+    pub(crate) fn new(keys: Vec<Listed>) -> Self {
+        Self {
+            keys: std::sync::RwLock::new(keys.into()),
+            ..Self::default()
+        }
+    }
+
+    /// The name `key` is listed under. Every listed key is compared in full, in time that does not
+    /// depend on which one matches or where a key differs.
+    pub(crate) fn name_of(&self, key: &[u8; 32]) -> Option<String> {
+        let keys = Arc::clone(
+            &self
+                .keys
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        let mut found = None;
+        for listed in keys.iter() {
+            let differs = listed
+                .key
+                .iter()
+                .zip(key)
+                .fold(0u8, |acc, (x, y)| acc | (x ^ y));
+            if differs == 0 {
+                found = Some(&listed.name);
+            }
+        }
+        found.cloned()
+    }
+
+    /// Puts `keys` in, and ends every open connection whose key is not among them.
+    pub(crate) fn replace(&self, keys: Vec<Listed>) {
+        *self
+            .keys
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = keys.into();
+        let open = self
+            .open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (_, key, stream) in open.iter() {
+            if self.name_of(key).is_none() {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        }
+    }
+
+    /// Enters the connection over `stream` that presented `key`, and the name it is listed
+    /// under. `None` when the key is not listed now. The entry leaves when the value is dropped.
+    pub(crate) fn enter(
+        self: &Arc<Self>,
+        key: [u8; 32],
+        stream: std::net::TcpStream,
+    ) -> Option<(Entered, String)> {
+        let mut open = self
+            .open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let name = self.name_of(&key)?;
+        let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        open.push((id, key, stream));
+        Some((
+            Entered {
+                gate: Arc::clone(self),
+                id,
+            },
+            name,
+        ))
+    }
+
+    /// How many connections are open.
+    #[cfg(test)]
+    fn open(&self) -> usize {
+        self.open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len()
+    }
+}
+
+/// One open remote connection in its [`Gate`], removed when dropped.
+pub(crate) struct Entered {
+    gate: Arc<Gate>,
+    id: u64,
+}
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        self.gate
+            .open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|(id, _, _)| *id != self.id);
+    }
+}
+
+/// The Ed25519 public key of the client certificate `cert`, or `None` for any other certificate.
+/// Every other field of the certificate is ignored: the key is the identity.
+pub(crate) fn client_key(cert: &CertificateDer<'_>) -> Option<[u8; 32]> {
+    let (_, parsed) = X509Certificate::from_der(cert.as_ref()).ok()?;
+    let public = parsed.public_key();
+    if public.algorithm.algorithm.to_id_string() != ED25519_OID {
+        return None;
+    }
+    <[u8; 32]>::try_from(&*public.subject_public_key.data).ok()
+}
+
+/// The object identifier of Ed25519 (RFC 8410).
+const ED25519_OID: &str = "1.3.101.112";
+
+/// The client verifier of the remote service: a certificate passes when its Ed25519 key is listed
+/// in its [`Gate`]. Each refusal is the same `rustls::Error::General`, which `rustls` ends with the
+/// alert `handshake_failure`, so a client learns nothing from which check failed. A client that
+/// sends no certificate gets `certificate_required`, which TLS 1.3 requires, and that tells it
+/// only what it already knows.
+#[derive(Debug)]
+struct Verifier {
+    gate: Arc<Gate>,
+    algorithms: rustls::crypto::WebPkiSupportedAlgorithms,
+}
+
+/// The one error every refusal of [`Verifier`] returns.
+fn refused() -> rustls::Error {
+    rustls::Error::General("refused".to_owned())
+}
+
+impl rustls::server::danger::ClientCertVerifier for Verifier {
+    fn root_hint_subjects(&self) -> &[rustls::DistinguishedName] {
+        &[]
+    }
+
+    fn verify_client_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::server::danger::ClientCertVerified, rustls::Error> {
+        let key = client_key(end_entity).ok_or_else(refused)?;
+        if self.gate.name_of(&key).is_some() {
+            return Ok(rustls::server::danger::ClientCertVerified::assertion());
+        }
+        PRESENTED.set(Some(key));
+        Err(refused())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Err(refused())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.algorithms)
+            .map_err(|_| refused())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        vec![rustls::SignatureScheme::ED25519]
+    }
+}
+
+/// The remote service's TLS configuration: TLS 1.3 alone, the certificate `cert` with its key
+/// `key`, and a client certificate whose key `gate` lists. No session is resumed, so every
+/// connection presents its key again. No ALPN protocol is set, so a client's offer is ignored.
+pub(crate) fn remote_config(
+    cert: &Path,
+    key: &Path,
+    gate: Arc<Gate>,
+) -> Result<Arc<rustls::ServerConfig>, String> {
+    let chain = chain(&read(cert, "tls_cert_file")?, cert)?;
+    let private = private_key(&read(key, "tls_key_file")?, key)?;
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = Arc::new(Verifier {
+        gate,
+        algorithms: provider.signature_verification_algorithms,
+    });
+    let mut config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|err| err.to_string())?
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(chain, private)
+        .map_err(|err| unusable(&err, cert, key))?;
+    config.send_tls13_tickets = 0;
+    config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    Ok(Arc::new(config))
+}
+
+/// The `fingerprint = "sha256:..."` line of the certificate the remote service presents under
+/// `remote` and `debug`, created the first time. `None` with `listen = "app"`, where the
+/// application's certificate is presented.
+pub(crate) fn remote_fingerprint_line(
+    debug: &nvs_config::tree::Debug,
+    folder: &nvs_config::data::Folder,
+) -> Result<Option<String>, String> {
+    let remote = debug.remote.as_ref();
+    if remote.and_then(|remote| remote.listen.as_deref()) == Some(nvs_config::debug_remote::APP) {
+        return Ok(None);
+    }
+    folder.prepare_spool().map_err(|unusable| {
+        format!(
+            "the remote debug service cannot use the data folder: {}",
+            unusable.reason()
+        )
+    })?;
+    let (cert, _) = remote_files(
+        debug.tls_cert_file.as_ref().map(Path::new),
+        debug.tls_key_file.as_ref().map(Path::new),
+        folder,
+    )?;
+    fingerprint_line(&cert).map(Some)
+}
+
+/// The `fingerprint = "sha256:..."` line of the first certificate in the PEM file `cert`.
+pub(crate) fn fingerprint_line(cert: &Path) -> Result<String, String> {
+    let pem = read(cert, "tls_cert_file")?;
+    let hash = spki_sha256(&chain(&pem, cert)?[0])?;
+    Ok(format!(
+        "fingerprint = \"{}\"",
+        nvs_config::debug_remote::spell_fingerprint(&hash)
+    ))
+}
+
+std::thread_local! {
+    /// The Ed25519 key of the last certificate [`Verifier`] refused on this thread. The handshake
+    /// runs on its connection's own thread, so the listener reads here the key its failed
+    /// handshake presented ([`presented`]).
+    static PRESENTED: std::cell::Cell<Option<[u8; 32]>> = const { std::cell::Cell::new(None) };
+}
+
+/// The key the failed handshake on this thread presented and the verifier refused, taken once.
+pub(crate) fn presented() -> Option<[u8; 32]> {
+    PRESENTED.take()
+}
+
+/// What a `remote` log record says happened.
+pub(crate) enum Remote<'a> {
+    /// A connection whose key is listed under this name passed its handshake.
+    Connected(&'a str),
+    /// The connection with this name ended.
+    Ended(&'a str),
+    /// A handshake presented this key, which no entry lists, and `skipped` such handshakes
+    /// before it were not written.
+    Refused(&'a [u8; 32], u64),
+}
+
+/// Writes one `remote` log record: a `log` line from the `remote` source, with the key's name or,
+/// for a refused key, the key itself, and the address it came from.
+pub(crate) fn remote_log(event: &Remote<'_>, peer: Option<SocketAddr>) {
+    let mut fields = serde_json::Map::new();
+    let (level, message) = match event {
+        Remote::Connected(name) => {
+            fields.insert("key".to_owned(), (*name).into());
+            (
+                "info",
+                format!("`{name}` connected to the remote debug service."),
+            )
+        }
+        Remote::Ended(name) => {
+            fields.insert("key".to_owned(), (*name).into());
+            (
+                "info",
+                format!("`{name}` disconnected from the remote debug service."),
+            )
+        }
+        Remote::Refused(key, skipped) => {
+            fields.insert(
+                "presented".to_owned(),
+                nvs_config::debug_remote::spell_key(key).into(),
+            );
+            fields.insert("skipped".to_owned(), (*skipped).into());
+            (
+                "warning",
+                "A key that `[debug.remote] keys` does not list tried to connect to the remote \
+                 debug service."
+                    .to_owned(),
+            )
+        }
+    };
+    fields.insert(
+        "address".to_owned(),
+        peer.map_or(serde_json::Value::Null, |peer| peer.ip().to_string().into()),
+    );
+    nvs_runtime::spool::server_log(
+        nvs_runtime::spool::LogSource::Remote,
+        level,
+        &message,
+        fields,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// 2026-11-01 at 00:00 UTC.
     const EXPIRY: u64 = 1_793_491_200;
+
+    /// A reload that removes a key shuts the socket of its open connection, and keeps the other
+    /// key's open. A connection is gone from the gate once its entry is dropped.
+    #[test]
+    fn remote_debug_listed_keys_only_a_removed_key_ends_its_connection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a listener");
+        let addr = listener.local_addr().expect("its address");
+        let pair = || {
+            let client = std::net::TcpStream::connect(addr).expect("it accepts");
+            let (served, _) = listener.accept().expect("the connection");
+            (client, served)
+        };
+        let (ana, bo) = ([1u8; 32], [2u8; 32]);
+        let listed = |name: &str, key| Listed {
+            name: name.to_owned(),
+            key,
+        };
+        let gate = Arc::new(Gate::new(vec![listed("ana", ana), listed("bo", bo)]));
+        assert_eq!(gate.name_of(&bo).as_deref(), Some("bo"));
+        assert_eq!(gate.name_of(&[3u8; 32]), None);
+        let (mut ana_client, ana_served) = pair();
+        let (bo_client, bo_served) = pair();
+        let (ana_entry, name) = gate.enter(ana, ana_served).expect("ana is listed");
+        assert_eq!(name, "ana");
+        let (bo_entry, _) = gate.enter(bo, bo_served).expect("bo is listed");
+        assert_eq!(gate.open(), 2);
+
+        gate.replace(vec![listed("bo", bo)]);
+        let mut byte = [0u8; 1];
+        ana_client
+            .set_read_timeout(Some(std::time::Duration::from_secs(60)))
+            .expect("a timeout is set");
+        use std::io::Read as _;
+        assert!(
+            ana_client.read(&mut byte).is_ok_and(|read| read == 0)
+                || ana_client.read(&mut byte).is_err(),
+            "the removed key's socket is shut"
+        );
+        assert!(
+            gate.enter(ana, bo_client).is_none(),
+            "a removed key is not entered"
+        );
+        drop(ana_entry);
+        assert_eq!(gate.open(), 1, "bo's connection stays");
+        drop(bo_entry);
+        assert_eq!(gate.open(), 0);
+    }
 
     /// A certificate for `names` that expires on 2026-11-01: its DER, its PEM and its key's PEM.
     fn made(names: &[&str]) -> (Vec<u8>, String, String) {

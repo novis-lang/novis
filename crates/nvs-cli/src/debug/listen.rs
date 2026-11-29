@@ -49,10 +49,25 @@
 //! line to standard error with the client's address and the cause. [`Throttle`] writes at most one
 //! such line a minute, and the next line counts the ones it did not write.
 //!
+//! **A remote connection is a developer's own `nvs debug`, and its key is its identity**
+//! (`rule:testing/a-server-is-reached-by-listed-keys-only`). [`start_remote`] binds
+//! `[debug.remote] listen` beside the viewer's listener, with [`super::secure::remote_config`]:
+//! TLS 1.3, and a client certificate whose Ed25519 key `[debug.remote] keys` lists. The key is
+//! checked inside the handshake, so a client with no listed key ends there and `hyper` never reads
+//! a byte from it. A connection that passes writes a `remote` log record with its key's name
+//! ([`super::secure::connected`]). No `Host`, token or cookie is read on it, an `Origin` is refused
+//! because no browser is the client, and only the `GET` and `HEAD` routes under `/api/` answer,
+//! the viewer's own settings file left out. Plain HTTP gets no answer, and nothing it is sent names
+//! Novis. A thread checks the configuration files every [`crate::reload::CHECK`], and a reload that
+//! removes a key ends the connections open with it ([`super::secure::Gate::replace`]).
+//!
 //! **What it spends:** a thread per open connection, at most [`MAX_CONNECTIONS`], each with its
 //! connection's buffers and the stack `std` gives a thread, and while a settings body is read, that
 //! body. One [`Watermark`], one [`Api`] and one [`Throttle`], two counters, for the service. The two
-//! embedded files are sent from the binary's read-only data.
+//! embedded files are sent from the binary's read-only data. With `[debug.remote]`, the same
+//! again for its listener and a second read connection to the index, one entry per open remote
+//! connection in its [`super::secure::Gate`], and one thread that takes the configuration files'
+//! stamps every two seconds.
 
 use std::convert::Infallible;
 use std::io::{self, Read, Write};
@@ -71,7 +86,8 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 
 use super::api::Api;
-use super::secure::Secure;
+use super::secure::Remote::{Connected, Refused};
+use super::secure::{Entered, Gate, Listed, Secure};
 use super::settings::{self, Store};
 use super::{Signal, Target};
 use super::{
@@ -173,19 +189,181 @@ pub(crate) fn start(
     let embed_page = Bytes::from(page(&format!("{EMBED}{}", secure.token())));
     let site = Arc::new(Site {
         addr,
-        secure,
+        access: Access::Viewer(secure),
         embed_page,
         watermark,
         api,
         settings: Store::new(folder.viewer_settings()),
         target,
         handshakes: Throttle::new(Instant::now()),
+        refusals: Throttle::new(Instant::now()),
     });
     std::thread::Builder::new()
         .name("nvs-debug-accept".to_owned())
         .spawn(move || accept(&socket, &site))
         .map_err(|err| format!("the debug viewer cannot start: {err}"))?;
     Ok(link)
+}
+
+/// `[debug.remote]` as the service reads it, and the files its keys are reloaded from.
+pub(crate) struct Remote {
+    /// `[debug.remote] listen`, an IP address and a port.
+    pub(crate) addr: String,
+    /// `[debug.remote] keys`, read.
+    pub(crate) keys: Vec<Listed>,
+    /// `[debug] tls_cert_file` and `tls_key_file`, which the remote service presents too.
+    pub(crate) cert: Option<std::path::PathBuf>,
+    pub(crate) key: Option<std::path::PathBuf>,
+    /// The `--config` roots the service was given, read again at a reload.
+    pub(crate) config: Vec<std::path::PathBuf>,
+    /// Every file the configuration was read from or probed, and the roots.
+    pub(crate) files: Vec<std::path::PathBuf>,
+}
+
+/// `[debug.remote]` of `snapshot`, read with the `--config` roots `config`. `None` where the
+/// block is not written, and where it serves on the application's port, which the application
+/// server reaches.
+pub(crate) fn remote(
+    snapshot: &nvs_config::Snapshot,
+    config: &[std::path::PathBuf],
+) -> Option<Remote> {
+    let debug = snapshot.config.debug.as_ref()?;
+    let block = debug
+        .remote
+        .as_ref()
+        .filter(|block| nvs_config::debug_remote::written(block))?;
+    let addr = block.listen.clone()?;
+    if addr == nvs_config::debug_remote::APP {
+        return None;
+    }
+    Some(Remote {
+        addr,
+        keys: super::secure::listed(block),
+        cert: debug.tls_cert_file.as_ref().map(std::path::PathBuf::from),
+        key: debug.tls_key_file.as_ref().map(std::path::PathBuf::from),
+        config: config.to_vec(),
+        files: watched(config, snapshot),
+    })
+}
+
+/// The roots `config`, and every file `snapshot` was read from or probed.
+fn watched(
+    config: &[std::path::PathBuf],
+    snapshot: &nvs_config::Snapshot,
+) -> Vec<std::path::PathBuf> {
+    config
+        .iter()
+        .chain(&snapshot.files)
+        .chain(&snapshot.probed)
+        .cloned()
+        .collect()
+}
+
+/// Binds `[debug.remote] listen`, starts the thread that accepts on it and the one that reloads
+/// its keys, and answers the bound address and the certificate's `fingerprint = "..."` line. The
+/// error is the message to print. `watermark`, `signal` and `target` are the viewer's.
+pub(crate) fn start_remote(
+    remote: Remote,
+    folder: &nvs_config::data::Folder,
+    watermark: Arc<Watermark>,
+    signal: mpsc::Sender<Signal>,
+    target: Target,
+) -> Result<(SocketAddr, String), String> {
+    let wanted: SocketAddr = remote.addr.parse().map_err(|_| {
+        format!(
+            "`[debug.remote] listen` is `{}`, and it must be an IP address and a port, such as \
+             `0.0.0.0:9443`, or `\"app\"`",
+            remote.addr
+        )
+    })?;
+    let (cert, key) =
+        super::secure::remote_files(remote.cert.as_deref(), remote.key.as_deref(), folder)?;
+    let gate = Arc::new(Gate::new(remote.keys));
+    let tls = super::secure::remote_config(&cert, &key, Arc::clone(&gate))?;
+    let fingerprint = super::secure::fingerprint_line(&cert)?;
+    let socket = TcpListener::bind(wanted).map_err(|err| {
+        format!(
+            "the remote debug service cannot listen on `{wanted}`: {err}. \
+             Set another address with `[debug.remote] listen`."
+        )
+    })?;
+    let addr = socket.local_addr().map_err(|err| err.to_string())?;
+    let index = folder.debug_index();
+    let api = Api::open(&index, signal).map_err(|err| {
+        format!(
+            "the remote debug service cannot read `{}`: {err}",
+            index.display()
+        )
+    })?;
+    super::secure::open_sign_in_log();
+    let site = Arc::new(Site {
+        addr,
+        access: Access::Remote {
+            tls,
+            gate: Arc::clone(&gate),
+        },
+        embed_page: Bytes::new(),
+        watermark,
+        api,
+        settings: Store::new(folder.viewer_settings()),
+        target,
+        handshakes: Throttle::new(Instant::now()),
+        refusals: Throttle::new(Instant::now()),
+    });
+    std::thread::Builder::new()
+        .name("nvs-debug-remote".to_owned())
+        .spawn(move || accept(&socket, &site))
+        .map_err(|err| format!("the remote debug service cannot start: {err}"))?;
+    reload_keys(gate, remote.config, remote.files);
+    Ok((addr, fingerprint))
+}
+
+/// Starts the thread that takes the stamp of every file in `files` each
+/// [`crate::reload::CHECK`]. A stamp that moved and then held for one more check reads the
+/// configuration with the roots `config` again, and its keys replace `gate`'s. A configuration
+/// that does not read prints its diagnostic and keeps the keys in force. A block that is gone
+/// lists no key, so every connection ends.
+fn reload_keys(gate: Arc<Gate>, config: Vec<std::path::PathBuf>, files: Vec<std::path::PathBuf>) {
+    let stamps = |files: &[std::path::PathBuf]| {
+        files
+            .iter()
+            .map(|path| crate::reload::stamp(path))
+            .collect::<Vec<_>>()
+    };
+    let mut files = files;
+    let mut seen = stamps(&files);
+    let _ = std::thread::Builder::new()
+        .name("nvs-debug-keys".to_owned())
+        .spawn(move || {
+            let mut moved = None;
+            loop {
+                std::thread::sleep(crate::reload::CHECK);
+                let now = stamps(&files);
+                if now == seen {
+                    moved = None;
+                    continue;
+                }
+                if moved.as_ref() != Some(&now) {
+                    moved = Some(now);
+                    continue;
+                }
+                moved = None;
+                seen = now;
+                let Ok(snapshot) = super::snapshot(&config) else {
+                    continue;
+                };
+                let keys = snapshot
+                    .config
+                    .debug
+                    .as_ref()
+                    .and_then(|debug| debug.remote.as_ref())
+                    .map(super::secure::listed)
+                    .unwrap_or_default();
+                files = watched(&config, &snapshot);
+                seen = stamps(&files);
+                gate.replace(keys);
+            }
+        });
 }
 
 /// Accepts until the process ends, a thread per connection.
@@ -237,10 +415,16 @@ fn connection(stream: TcpStream, site: &Site) {
     }
     let _ = stream.set_nodelay(true);
     let peer = stream.peer_addr().ok();
-    let transport = match site.secure.tls() {
-        None => Transport::Plain(stream),
-        Some(tls) => match handshake(stream, tls, site) {
-            Some(transport) => transport,
+    let (transport, _entered) = match &site.access {
+        Access::Viewer(secure) => match secure.tls() {
+            None => (Transport::Plain(stream), None),
+            Some(tls) => match handshake(stream, tls, site) {
+                Some(transport) => (transport, None),
+                None => return,
+            },
+        },
+        Access::Remote { tls, gate } => match remote_handshake(stream, tls, gate, site, peer) {
+            Some((transport, entered)) => (transport, Some(entered)),
             None => return,
         },
     };
@@ -303,6 +487,101 @@ fn handshake(
     Some(Transport::Tls(Box::new(rustls::StreamOwned::new(
         conn, stream,
     ))))
+}
+
+/// The TLS transport of a remote connection once its handshake has passed its key, and its entry
+/// in `gate`, or `None` when the connection ends here. Nothing is answered to plain HTTP, and a
+/// failed handshake writes one line to standard error, at most one each [`LOG_EVERY`]. The key is
+/// read again from the certificate the verifier passed, and a key removed since is not entered.
+fn remote_handshake(
+    mut stream: TcpStream,
+    tls: &Arc<rustls::ServerConfig>,
+    gate: &Arc<Gate>,
+    site: &Site,
+    peer: Option<SocketAddr>,
+) -> Option<(Transport, Ended)> {
+    let sweep = stream.try_clone().ok()?;
+    let mut conn = rustls::ServerConnection::new(Arc::clone(tls)).ok()?;
+    while conn.is_handshaking() {
+        if let Err(err) = conn.complete_io(&mut stream) {
+            let presented = super::secure::presented();
+            if let Some(skipped) = site.handshakes.admit(Instant::now()) {
+                eprintln!("{}", failed_remote(peer, &err, skipped));
+            }
+            if let Some(key) = presented
+                && let Some(skipped) = site.refusals.admit(Instant::now())
+            {
+                super::secure::remote_log(&Refused(&key, skipped), peer);
+            }
+            return None;
+        }
+    }
+    let key = conn
+        .peer_certificates()
+        .and_then(|chain| chain.first())
+        .and_then(super::secure::client_key)?;
+    let (entered, name) = gate.enter(key, sweep)?;
+    super::secure::remote_log(&Connected(&name), peer);
+    Some((
+        Transport::Tls(Box::new(rustls::StreamOwned::new(conn, stream))),
+        Ended {
+            _entered: entered,
+            name,
+            peer,
+        },
+    ))
+}
+
+/// An open remote connection: its entry in the [`Gate`], and the name its end is logged with.
+struct Ended {
+    _entered: Entered,
+    name: String,
+    peer: Option<SocketAddr>,
+}
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        super::secure::remote_log(&super::secure::Remote::Ended(&self.name), self.peer);
+    }
+}
+
+/// The line standard error gets for a remote handshake from `peer` that ended with `err`.
+/// `skipped` counts the failed handshakes [`Throttle`] did not write.
+fn failed_remote(peer: Option<SocketAddr>, err: &io::Error, skipped: u64) -> String {
+    let from = peer.map_or_else(|| "a client".to_owned(), |peer| peer.to_string());
+    let refused = err
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+        .is_some_and(|error| {
+            matches!(
+                error,
+                rustls::Error::General(_) | rustls::Error::NoCertificatesPresented
+            )
+        });
+    let cause = if refused {
+        "The client did not present a key that `[debug.remote] keys` lists.".to_owned()
+    } else {
+        format!("The error is: {err}.")
+    };
+    format!(
+        "warning: a TLS connection from {from} to the remote debug service failed. \
+         {cause}{}",
+        not_written(skipped)
+    )
+}
+
+/// The note on a failed handshake's line that counts the `skipped` lines before it.
+fn not_written(skipped: u64) -> String {
+    match skipped {
+        0 => String::new(),
+        1 => " 1 earlier failed connection was not written here. \
+               This message appears at most once a minute."
+            .to_owned(),
+        n => format!(
+            " {n} earlier failed connections were not written here. \
+             This message appears at most once a minute."
+        ),
+    }
 }
 
 /// The plain-text `400` that plain HTTP on the TLS port gets: the viewer's `https://` address.
@@ -381,17 +660,10 @@ fn failed_handshake(
             _ => format!("The error is: {err}."),
         },
     };
-    let skipped = match skipped {
-        0 => String::new(),
-        1 => " 1 earlier failed connection was not written here. \
-               This message appears at most once a minute."
-            .to_owned(),
-        n => format!(
-            " {n} earlier failed connections were not written here. \
-             This message appears at most once a minute."
-        ),
-    };
-    format!("warning: a TLS connection from {from} to the debug viewer failed. {cause}{skipped}")
+    format!(
+        "warning: a TLS connection from {from} to the debug viewer failed. {cause}{}",
+        not_written(skipped)
+    )
 }
 
 /// At most one line each [`LOG_EVERY`], and the count of the lines not written since the last
@@ -433,12 +705,32 @@ impl Throttle {
     }
 }
 
-/// What every connection shares: the bound address, the token and TLS, the watermark, the
+/// Who a listener admits: a browser with the token, or a developer's `nvs debug` whose key `gate`
+/// lists.
+enum Access {
+    Viewer(Secure),
+    Remote {
+        tls: Arc<rustls::ServerConfig>,
+        gate: Arc<Gate>,
+    },
+}
+
+impl Access {
+    /// The TLS configuration, which the viewer has off loopback and a remote listener always.
+    fn tls(&self) -> Option<Arc<rustls::ServerConfig>> {
+        match self {
+            Self::Viewer(secure) => secure.tls(),
+            Self::Remote { tls, .. } => Some(Arc::clone(tls)),
+        }
+    }
+}
+
+/// What every connection shares: the bound address, who is admitted, the watermark, the
 /// index's read connection, the settings file, the replay target and the failed-handshake
 /// [`Throttle`].
 struct Site {
     addr: SocketAddr,
-    secure: Secure,
+    access: Access,
     /// The page served under the embed prefix, its two files under the prefix too.
     embed_page: Bytes,
     watermark: Arc<Watermark>,
@@ -446,6 +738,9 @@ struct Site {
     settings: Store,
     target: Target,
     handshakes: Throttle,
+    /// How often a handshake that presented an unlisted key is logged, which a remote
+    /// listener alone counts.
+    refusals: Throttle,
 }
 
 impl Site {
@@ -494,6 +789,10 @@ impl Site {
     /// A token that sets the cookie is a sign-in, and `peer` is logged with it
     /// ([`super::secure::signed_in`]).
     fn admit<'r>(&self, request: &'r Request<()>, peer: Option<SocketAddr>) -> Admission<'r> {
+        let secure = match &self.access {
+            Access::Viewer(secure) => secure,
+            Access::Remote { .. } => return remote_admit(request),
+        };
         let headers = request.headers();
         let Some(host) = single(headers, &header::HOST) else {
             return Admission::Refused(text(
@@ -529,7 +828,6 @@ impl Site {
                 "A request that changes something needs a JSON body.",
             ));
         }
-        let secure = &self.secure;
         let path = request.uri().path();
         if let Some((token, rest)) = embedded(path) {
             return if secure.admits(token) {
@@ -642,7 +940,7 @@ impl Site {
         let Some((name, port)) = split_host(host) else {
             return false;
         };
-        if self.secure.tls().is_some() {
+        if self.access.tls().is_some() {
             return true;
         }
         let port = port.unwrap_or(80);
@@ -653,7 +951,7 @@ impl Site {
 
     /// Whether `origin` is the page's own: this listener's scheme and the `Host` already admitted.
     fn is_own_origin(&self, origin: &str, host: &str) -> bool {
-        let scheme = if self.secure.tls().is_some() {
+        let scheme = if self.access.tls().is_some() {
             "https://"
         } else {
             "http://"
@@ -662,6 +960,29 @@ impl Site {
             .strip_prefix(scheme)
             .is_some_and(|rest| rest.eq_ignore_ascii_case(host))
     }
+}
+
+/// The paths a remote connection does not reach under `/api/`: the viewer's own settings file.
+const LOCAL_ONLY: [&str; 1] = ["/api/settings"];
+
+/// [`Site::admit`] for a remote connection, whose key the handshake already checked: a `GET` or
+/// `HEAD` under `/api/` with no `Origin`, and no other request.
+fn remote_admit(request: &Request<()>) -> Admission<'_> {
+    if request.headers().contains_key(header::ORIGIN) {
+        return Admission::Refused(text(StatusCode::FORBIDDEN, "This origin is not allowed."));
+    }
+    let path = request.uri().path();
+    let reads = matches!(*request.method(), Method::GET | Method::HEAD);
+    if !reads || !path.starts_with("/api/") || LOCAL_ONLY.contains(&path) {
+        return Admission::Refused(json(
+            StatusCode::NOT_FOUND,
+            "{\"error\":\"There is no such API path.\"}",
+        ));
+    }
+    Admission::Route(Admitted {
+        path,
+        embedded: false,
+    })
 }
 
 /// What [`Site::admit`] decides: the route, or the response that turns the request away.

@@ -33,6 +33,10 @@
 //! same backoff, and deletes no file
 //! (`rule:testing/a-bad-line-degrades-and-a-bad-file-is-quarantined`).
 //!
+//! **The remote listener.** Where `[debug.remote]` sets a `listen` address, the service binds it
+//! beside the viewer's ([`listen::start_remote`]), and only a developer whose key the block lists
+//! gets past its TLS handshake. A service with `--parent` warns when it cannot, as for the viewer.
+//!
 //! **A server's child ends with its parent.** A development `nvs serve` starts the service through
 //! [`Child::start`] with the hidden `--parent` flag and a pipe as its standard input, and holds the
 //! pipe's other end. The pipe closes when the server drops the [`Child`] or ends in any other way,
@@ -119,6 +123,8 @@ pub(crate) enum Signal {
 ///
 /// In development, `nvs serve` starts `nvs debug` and stops it when the server stops. If one is
 /// already running for the data folder, the server uses that one. In production, run it yourself.
+/// A server with `[debug.remote]` in `nvs.toml` starts it in production too. It then also listens
+/// on `[debug.remote] listen` for developers whose key the block lists.
 ///
 /// `nvs debug to-test <TRACE_ID>` prints a test made from one recorded request. `nvs debug link`
 /// prints the link to the viewer and starts nothing. `nvs debug key` prints your public key, and
@@ -165,7 +171,7 @@ impl Args {
             Some(Command::Fingerprint(args)) => return args.run(config),
             None => {}
         }
-        let (window, mut listen, _) = match settings(config) {
+        let (window, mut listen, _, snapshot) = match settings(config) {
             Ok(settings) => settings,
             Err(code) => return code,
         };
@@ -247,6 +253,25 @@ impl Args {
                 Err(message) => {
                     eprintln!("error: {message}");
                     return ExitCode::FAILURE;
+                }
+            }
+            if let Some(remote) = listen::remote(&snapshot, config) {
+                match listen::start_remote(
+                    remote,
+                    folder,
+                    Arc::clone(&watermark),
+                    signal.clone(),
+                    Arc::clone(&target),
+                ) {
+                    Ok((addr, fingerprint)) => eprintln!(
+                        "the remote debug service listens on `{addr}`, and its certificate has \
+                         the line `{fingerprint}`"
+                    ),
+                    Err(message) if self.parent => eprintln!("warning: {message}"),
+                    Err(message) => {
+                        eprintln!("error: {message}");
+                        return ExitCode::FAILURE;
+                    }
                 }
             }
         }
@@ -610,9 +635,13 @@ const LOCK_TRIES: u32 = 5;
 const LOCK_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// `[debug] index_age` and `index_max`, then `listen` and the three files it serves with off
-/// loopback, and `[debug] store`, from the working directory's configuration.
-fn settings(config: &[PathBuf]) -> Result<(Window, Listen, bool), ExitCode> {
-    let request = nvs_config::Request::new(snapshot(config)?);
+/// loopback, `[debug] store`, and the configuration they were read from, from the working
+/// directory's configuration.
+fn settings(
+    config: &[PathBuf],
+) -> Result<(Window, Listen, bool, Arc<nvs_config::Snapshot>), ExitCode> {
+    let snapshot = snapshot(config)?;
+    let request = nvs_config::Request::new(Arc::clone(&snapshot));
     let age_key = "debug.index_age";
     let max_key = "debug.index_max";
     let age_us = match Reading::of(age_key, Unit::Duration, request.get(age_key)) {
@@ -635,7 +664,7 @@ fn settings(config: &[PathBuf]) -> Result<(Window, Listen, bool), ExitCode> {
         token: path("debug.token_file"),
     };
     let store = request.debug_store();
-    Ok((Window { age_us, max_bytes }, listen, store))
+    Ok((Window { age_us, max_bytes }, listen, store, snapshot))
 }
 
 /// The working directory's configuration, or the failure once its diagnostic is printed.

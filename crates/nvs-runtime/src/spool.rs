@@ -1492,11 +1492,14 @@ pub enum LogSource {
     Lease,
     /// A sign-in to the debug viewer with its token, which `nvs debug` writes itself.
     Viewer,
+    /// A connection to the remote debug service with a listed key, which `nvs debug` writes
+    /// itself with the key's name.
+    Remote,
 }
 
 impl LogSource {
     /// Every source, in the order the viewer lists them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Start,
         Self::Reload,
         Self::Compile,
@@ -1504,6 +1507,7 @@ impl LogSource {
         Self::Queue,
         Self::Lease,
         Self::Viewer,
+        Self::Remote,
     ];
 
     /// The source's name, as a line writes it.
@@ -1517,6 +1521,7 @@ impl LogSource {
             Self::Queue => "queue",
             Self::Lease => "lease",
             Self::Viewer => "viewer",
+            Self::Remote => "remote",
         }
     }
 }

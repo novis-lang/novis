@@ -678,10 +678,15 @@ pub(crate) fn run(
     }
 
     // `rule:testing/nvs-debug-is-the-service-and-a-development-server-starts-it`: a development
-    // server that records starts the debug service, and dropping the handle stops it. A production
-    // server never does. Started before any socket is bound, so the child inherits no listener,
-    // and told the address it may replay to once they are.
-    let mut debug = (started_in == nvs_config::mode::DEVELOPMENT && recording)
+    // server that records starts the debug service, and dropping the handle stops it. A server
+    // with `[debug.remote]` starts it in every mode, for the remote listener, and writes the line
+    // that pins its certificate to the log first
+    // (`rule:testing/a-server-is-reached-by-listed-keys-only`). Started before any socket is
+    // bound, so the child inherits no listener. A development child is told the address it may
+    // replay to once they are, and a production one never is.
+    let developing = started_in == nvs_config::mode::DEVELOPMENT;
+    let remote = remote_debug(&snapshot);
+    let mut debug = ((developing && recording) || remote)
         .then(|| crate::debug::Child::start(config))
         .flatten();
 
@@ -696,9 +701,11 @@ pub(crate) fn run(
             return ExitCode::FAILURE;
         }
     };
-    if let (Some(debug), Some(addr)) =
-        (debug.as_mut(), bound.iter().find_map(Socket::replay_target))
-    {
+    if let (true, Some(debug), Some(addr)) = (
+        developing,
+        debug.as_mut(),
+        bound.iter().find_map(Socket::replay_target),
+    ) {
         debug.target(addr);
     }
     // What stops this process, armed before anything is serving: from here a
@@ -3205,6 +3212,36 @@ impl Socket {
             Self::Unix(socket) => Ok(Box::new(nvs_host::NvsUnixListener::from_std(socket)?)),
         }
     }
+}
+
+/// Whether `snapshot` writes `[debug.remote]`, and so starts the debug service. Writes the
+/// `fingerprint = "..."` line of the certificate the remote service presents to the log, for a
+/// host where nobody has a shell to run `nvs debug fingerprint`. A line that cannot be made is a
+/// warning, and the service then says why it cannot listen.
+fn remote_debug(snapshot: &nvs_config::Snapshot) -> bool {
+    let Some(debug) = snapshot.config.debug.as_ref().filter(|debug| {
+        debug
+            .remote
+            .as_ref()
+            .is_some_and(nvs_config::debug_remote::written)
+    }) else {
+        return false;
+    };
+    let Some(folder) = nvs_config::data::current() else {
+        return true;
+    };
+    match crate::debug::secure::remote_fingerprint_line(debug, folder) {
+        Ok(Some(line)) => say(
+            LogSource::Start,
+            &format!(
+                "the remote debug service presents a certificate with this line for \
+                 `[[debug.server]]`: {line}"
+            ),
+        ),
+        Ok(None) => {}
+        Err(message) => say(LogSource::Start, &format!("warning: {message}")),
+    }
+    true
 }
 
 /// Writes one `Error` record to `[log] target` saying that no request is recorded and why, with the

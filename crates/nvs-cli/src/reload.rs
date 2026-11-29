@@ -766,10 +766,11 @@ pub(crate) const CHECK: Duration = Duration::from_secs(2);
 /// A path's modification time, size and file identity, or `None` where it is
 /// absent. The identity is what moves when a link is swapped to a file with the
 /// same time and size, and it is `None` where it could not be read.
-type Stamp = Option<(SystemTime, u64, Option<(u64, u64)>)>;
+pub(crate) type Stamp = Option<(SystemTime, u64, Option<(u64, u64)>)>;
 
-/// The stamp of `path` now, following its links.
-fn stamp(path: &Path) -> Stamp {
+/// The stamp of `path` now, following its links. The remote debug service takes the same stamps
+/// to reload its keys (`crate::debug::listen`).
+pub(crate) fn stamp(path: &Path) -> Stamp {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok()?, meta.len(), identity(path, &meta)))
 }

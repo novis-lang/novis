@@ -41,7 +41,7 @@ pub(crate) struct Args {
 impl Args {
     /// Prints the link for the run's `--config` list.
     pub(crate) fn run(self, config: &[PathBuf]) -> ExitCode {
-        let (_, mut listen, store) = match super::settings(config) {
+        let (_, mut listen, store, _) = match super::settings(config) {
             Ok(settings) => settings,
             Err(code) => return code,
         };
