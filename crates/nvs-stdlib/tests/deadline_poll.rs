@@ -179,7 +179,7 @@ fn an_expired_deadline_stops_arr_map_at_the_first_batch_boundary() {
 /// deadline once more, so the site stops before it applies what the loop made.
 #[test]
 fn a_deadline_that_passes_after_the_last_read_stops_at_finish() {
-    let mut ctx = nvs_runtime::Ctx::buffered();
+    let ctx = nvs_runtime::Ctx::buffered();
     let mut batch = nvs_runtime::DeadlineBatch::new(&ctx);
     for _ in 0..DEADLINE_POLL_BATCH - 1 {
         assert!(!batch.stopped(), "no deadline is set yet");
