@@ -723,14 +723,20 @@ impl DeadlineBatch {
         self.stopped
     }
 
-    /// Ends the loop.
+    /// Ends the loop, and reads the deadline once more first.
+    ///
+    /// The last read can be up to a whole batch old, and a native pass that
+    /// reads no key, such as a radix sort's after its keys are built, reads
+    /// none at all. A deadline that passed in that stretch stops the call here,
+    /// before the site applies what the loop made: one relaxed load per call
+    /// saves an O(n) apply after the request is already over.
     ///
     /// # Errors
     ///
-    /// [`bounded_loop`]'s [`Fault::Fatal`], naming `member`, when a step found
-    /// the deadline passed.
-    pub fn finish(self, ctx: &Ctx, member: &str) -> Result<(), Fault> {
-        if self.stopped {
+    /// [`bounded_loop`]'s [`Fault::Fatal`], naming `member`, when a step or
+    /// this last read found the deadline passed.
+    pub fn finish(mut self, ctx: &Ctx, member: &str) -> Result<(), Fault> {
+        if self.poll() {
             return Err(deadline_passed(ctx, member));
         }
         Ok(())

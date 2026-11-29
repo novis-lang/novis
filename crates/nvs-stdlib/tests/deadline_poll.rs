@@ -174,6 +174,23 @@ fn an_expired_deadline_stops_arr_map_at_the_first_batch_boundary() {
     release(callback);
 }
 
+/// A native pass that reads no key, such as a radix sort's after its keys are
+/// built, can run past the deadline with no step counted. `finish` reads the
+/// deadline once more, so the site stops before it applies what the loop made.
+#[test]
+fn a_deadline_that_passes_after_the_last_read_stops_at_finish() {
+    let mut ctx = nvs_runtime::Ctx::buffered();
+    let mut batch = nvs_runtime::DeadlineBatch::new(&ctx);
+    for _ in 0..DEADLINE_POLL_BATCH - 1 {
+        assert!(!batch.stopped(), "no deadline is set yet");
+    }
+    ctx.expire_deadline();
+
+    batch
+        .finish(&ctx, r"Core\Arr::sort")
+        .expect_err("the deadline passed after the batch's last read");
+}
+
 #[test]
 fn a_walk_with_no_deadline_still_visits_every_entry() {
     let mut ctx = nvs_runtime::Ctx::buffered();
