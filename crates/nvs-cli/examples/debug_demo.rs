@@ -592,13 +592,15 @@ const REASONS: [Reason; 5] = [
 ];
 
 /// The forms a body, an exception and an elided record take, which no enum names.
-const FORMS: [&str; 13] = [
+const FORMS: [&str; 15] = [
     "body:text",
     "body:binary",
     "body:chunked",
     "body:cut",
     "body:withheld",
     "body:unread",
+    "body:replaced",
+    "body:unchecked",
     "exception:previous",
     "exception:frames-cut",
     "elided:dump",
@@ -1222,6 +1224,7 @@ impl Demo {
                     );
                     plan.request_body = Body {
                         declared: Some(text.len() as u64),
+                        replaced: vec!["password".to_owned()],
                         ..Body::of(text.as_bytes(), false)
                     };
                 }
@@ -1272,6 +1275,15 @@ impl Demo {
                 plan.path = "/health".to_owned();
                 plan.response_type = "text/plain; charset=utf-8";
                 plan.response_body = Body::of(b"ok", false);
+                // One monitor posts a plain-text ping, which the record keeps unchecked.
+                if roll == 970 {
+                    plan.method = "POST";
+                    plan.request_body = Body {
+                        declared: Some(4),
+                        unchecked: true,
+                        ..Body::of(b"ping", false)
+                    };
+                }
             }
             // A request the server refused before or while the program ran.
             985..=991 => self.refused(&mut plan),
@@ -1393,6 +1405,12 @@ impl Demo {
         if body.cut {
             self.tally.note("body:cut");
         }
+        if !body.replaced.is_empty() {
+            self.tally.note("body:replaced");
+        }
+        if body.unchecked {
+            self.tally.note("body:unchecked");
+        }
     }
 
     /// A response body over the inline size, written as body lines of 1 MiB at most.
@@ -1417,6 +1435,8 @@ impl Demo {
             cut,
             chunks: Some(1),
             withheld: false,
+            replaced: Vec::new(),
+            unchecked: false,
         };
         (body, vec![part])
     }

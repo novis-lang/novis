@@ -474,8 +474,9 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                     "INSERT INTO inputs (request, trace, query, headers, body, body_read, \
                      body_declared, body_cut, body_chunks, body_withheld, response_headers, \
                      response_body, response_read, response_cut, response_chunks, \
-                     response_withheld) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                     response_withheld, body_replaced, body_unchecked) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
+                     ?17, ?18)",
                     params![
                         id,
                         trace,
@@ -493,6 +494,9 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                         out.map(|body| body.cut),
                         out.and_then(|body| body.chunks).map(int),
                         out.map(|body| body.withheld),
+                        body.filter(|body| !body.replaced.is_empty())
+                            .map(|body| json(&body.replaced)),
+                        body.is_some_and(|body| body.unchecked),
                     ],
                 )?;
             }

@@ -162,7 +162,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 26;
+pub(crate) const SCHEMA: i64 = 27;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -269,6 +269,8 @@ CREATE TABLE inputs (
     body_cut INTEGER NOT NULL,
     body_chunks INTEGER,
     body_withheld INTEGER NOT NULL,
+    body_replaced TEXT,
+    body_unchecked INTEGER NOT NULL DEFAULT 0,
     response_headers TEXT,
     response_body BLOB,
     response_read INTEGER,

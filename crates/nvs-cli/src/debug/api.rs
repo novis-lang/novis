@@ -239,6 +239,11 @@ struct Recorded {
     cut: bool,
     /// Whether it was not recorded because it has a secret.
     withheld: bool,
+    /// The credential fields whose values the record replaced with `[redacted]`, by name.
+    replaced: Vec<String>,
+    /// Whether it is kept as it arrived because it is not JSON or a form, so a credential in it
+    /// was not looked for.
+    unchecked: bool,
 }
 
 /// A profile file the request's `Core\Debug::startProfile` named.
@@ -1233,7 +1238,7 @@ fn input(
         .query_row(
             "SELECT query, headers, body, body_read, body_cut, body_chunks, body_withheld, \
              response_headers, response_body, response_read, response_cut, response_chunks, \
-             response_withheld FROM inputs WHERE request = ?1",
+             response_withheld, body_replaced, body_unchecked FROM inputs WHERE request = ?1",
             [id],
             |row| {
                 Ok((
@@ -1244,12 +1249,23 @@ fn input(
                     row.get::<_, Option<String>>(7)?,
                     row.get::<_, Option<Vec<u8>>>(8)?,
                     flags(row, 9)?,
+                    row.get::<_, Option<String>>(13)?,
+                    row.get::<_, bool>(14)?,
                 ))
             },
         )
         .optional()?;
-    let Some((query, headers, body, flags, response_headers, response_body, response_flags)) =
-        found
+    let Some((
+        query,
+        headers,
+        body,
+        flags,
+        response_headers,
+        response_body,
+        response_flags,
+        replaced,
+        unchecked,
+    )) = found
     else {
         return Ok(None);
     };
@@ -1291,7 +1307,11 @@ fn input(
         }
         Ok(body)
     };
-    let body = recorded("request", body, flags)?;
+    let mut body = recorded("request", body, flags)?;
+    body.replaced = replaced
+        .and_then(|replaced| serde_json::from_str(&replaced).ok())
+        .unwrap_or_default();
+    body.unchecked = unchecked;
     let response_body = match response_flags.0 {
         Some(_) => Some(recorded("response", response_body, response_flags)?),
         None => None,

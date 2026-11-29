@@ -114,6 +114,11 @@
   color: var(--warn);
 }
 
+/* What the record did to a body's credential fields: replaced them, or did not look. */
+.secret-note {
+  color: var(--warn);
+}
+
 /* The exception a request threw. */
 .exception .exc-head {
   margin: 0;

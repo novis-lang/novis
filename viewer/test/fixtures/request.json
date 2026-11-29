@@ -192,7 +192,9 @@
       "base64": null,
       "cut": false,
       "read": true,
+      "replaced": [],
       "text": "{\"item\":7,\"quantity\":2}",
+      "unchecked": false,
       "withheld": false
     },
     "headers": [
@@ -210,7 +212,9 @@
       "base64": "T3V0IG9mIP9zdG9jaw==",
       "cut": false,
       "read": true,
+      "replaced": [],
       "text": null,
+      "unchecked": false,
       "withheld": false
     },
     "response_headers": [

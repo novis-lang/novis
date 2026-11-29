@@ -212,8 +212,15 @@ pub fn head(query: Option<&str>, headers: &HeaderMap) -> spool::Input {
 }
 
 /// Puts the body `recorded` holds into `input`. A body nobody recorded stays not read.
+/// Its credential fields are replaced as its `Content-Type` says it is written.
 pub fn read_into(input: Option<&mut spool::Input>, recorded: Option<Recorder>) {
-    if let (Some(input), Some(recorded)) = (input, recorded) {
+    if let (Some(input), Some(mut recorded)) = (input, recorded) {
+        let content_type = input
+            .headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+            .map(|(_, value)| value.as_str());
+        recorded.check_credentials(content_type);
         input.body = recorded.finish(input.body.declared);
     }
 }

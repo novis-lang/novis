@@ -5,7 +5,7 @@ import { curl, quote } from "../src/views/request/curl.ts";
 // *Copy as curl* builds a shell command from recorded text, so every recorded value must reach the
 // shell as one quoted argument that runs nothing.
 
-const body = (over: Partial<RecordedBody> = {}): RecordedBody => ({ text: "", base64: null, read: true, cut: false, withheld: false, ...over });
+const body = (over: Partial<RecordedBody> = {}): RecordedBody => ({ text: "", base64: null, read: true, cut: false, withheld: false, replaced: [], unchecked: false, ...over });
 const input = (over: Partial<RecordedInput> = {}): RecordedInput => ({
   query: "",
   headers: [],

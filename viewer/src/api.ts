@@ -575,6 +575,12 @@ export interface RecordedBody {
   cut: boolean;
   /** It was not recorded because it has a secret. */
   withheld: boolean;
+  /** The fields whose values the record replaced with `REDACTED`, such as `password`. Always empty
+   *  for a response body. */
+  replaced: string[];
+  /** It is kept as it was sent, because it is not JSON or a form. A password in it was not looked
+   *  for. Always `false` for a response body. */
+  unchecked: boolean;
 }
 
 /** A request's recorded input and response. */

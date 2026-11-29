@@ -80,6 +80,7 @@ use serde::{Deserialize, Serialize};
 use crate::Ctx;
 
 mod connection;
+pub mod credentials;
 mod fault;
 
 pub use connection::{
@@ -854,6 +855,14 @@ pub struct Body {
     /// replaced (`rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withheld: bool,
+    /// The credential fields whose values were replaced with [`REDACTED`], by name, at most
+    /// [`credentials::LISTED_MAX`] ([`credentials`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaced: Vec<String>,
+    /// Whether the body is kept as it arrived because it is not JSON or a form, so a credential
+    /// in it was not looked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
 }
 
 impl Body {
@@ -869,6 +878,8 @@ impl Body {
             cut,
             chunks: None,
             withheld: false,
+            replaced: Vec::new(),
+            unchecked: false,
         }
     }
 
@@ -969,6 +980,8 @@ pub struct Recorder {
     redactions: Vec<(std::ops::Range<usize>, &'static [u8])>,
     /// Whether the bytes are left out of the record ([`Recorder::withhold`]).
     withheld: bool,
+    /// How a request body's credential fields are found ([`Recorder::check_credentials`]).
+    form: credentials::Form,
 }
 
 impl Recorder {
@@ -986,6 +999,7 @@ impl Recorder {
             cut: false,
             redactions: Vec::new(),
             withheld: false,
+            form: credentials::Form::Other,
         }
     }
 
@@ -1021,6 +1035,12 @@ impl Recorder {
             .extend(spans.iter().map(|span| (span.clone(), with)));
     }
 
+    /// Reads a request body's credential fields as `content_type` says it is written, when
+    /// [`Recorder::finish`] writes it. A body never given one is kept and marked unchecked.
+    pub fn check_credentials(&mut self, content_type: Option<&str>) {
+        self.form = credentials::Form::of(content_type);
+    }
+
     /// Leaves the bytes out of the record. The body is still recorded as read.
     pub const fn withhold(&mut self) {
         self.withheld = true;
@@ -1045,10 +1065,14 @@ impl Recorder {
                 ..Body::default()
             };
         }
+        // A request body is held whole until here, so no byte of a credential was written yet.
         self.replace_redactions();
+        let (replaced, unchecked) = self.replace_credentials();
         if self.chunks == 0 && self.held.len() <= BODY_INLINE {
             return Body {
                 declared,
+                replaced,
+                unchecked,
                 ..Body::of(&self.held, self.cut)
             };
         }
@@ -1061,7 +1085,39 @@ impl Recorder {
             cut: self.cut,
             chunks: Some(self.chunks),
             withheld: false,
+            replaced,
+            unchecked,
         }
+    }
+
+    /// Replaces each credential field of a request body with [`REDACTED`], quoted in JSON, and
+    /// gives the names it replaced and whether the body was not checked. A response body is
+    /// neither, because it is written as the program writes it.
+    fn replace_credentials(&mut self) -> (Vec<String>, bool) {
+        if self.of != BodyOf::Request || self.held.is_empty() {
+            return (Vec::new(), false);
+        }
+        let Some(found) = credentials::find(&self.form, &self.held) else {
+            return (Vec::new(), true);
+        };
+        let with: &'static [u8] = if self.form == credentials::Form::Json {
+            b"\"[redacted]\""
+        } else {
+            REDACTED.as_bytes()
+        };
+        let mut names = Vec::new();
+        let spans = found
+            .into_iter()
+            .map(|(span, name)| {
+                if names.len() < credentials::LISTED_MAX && !names.contains(&name) {
+                    names.push(name);
+                }
+                span
+            })
+            .collect::<Vec<_>>();
+        self.redact(&spans, with);
+        self.replace_redactions();
+        (names, false)
     }
 
     /// Writes the held bytes as `body` lines of at most [`BODY_CHUNK`] bytes each.
@@ -3471,6 +3527,7 @@ mod tests {
         let sent = br#"{"a":"s1","b":"s2"}"#;
 
         let mut whole = Recorder::new(BodyOf::Request, store(64), trace);
+        whole.check_credentials(Some("application/json"));
         whole.push(sent);
         whole.redact(&[5..9, 6..7], b"\"[redacted]\"");
         whole.redact(&[14..18, 5..9, 6..8], b"\"[redacted]\"");
@@ -3480,6 +3537,7 @@ mod tests {
         );
 
         let mut cut = Recorder::new(BodyOf::Request, store(16), trace);
+        cut.check_credentials(Some("application/json"));
         cut.push(sent);
         cut.redact(&[14..18, 15..16], b"\"[redacted]\"");
         assert_eq!(
@@ -3500,6 +3558,61 @@ mod tests {
                 ..Body::default()
             }
         );
+    }
+
+    /// `rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`: a JSON body's
+    /// and a form's credential fields are replaced before a byte is written and listed by name,
+    /// a value the cap cut is replaced too, and a plain-text body is kept and marked unchecked.
+    #[test]
+    fn production_record_keeps_no_secret_a_recorded_body_replaces_its_credential_fields() {
+        let store = |body_max| Store {
+            spool_max: u64::MAX,
+            development: true,
+            body_max,
+        };
+        let trace = crate::TraceContext::started();
+        let recorded = |content_type: Option<&str>, sent: &[u8], body_max: u64| {
+            let mut recorder = Recorder::new(BodyOf::Request, store(body_max), trace);
+            recorder.check_credentials(content_type);
+            recorder.push(sent);
+            recorder.finish(None)
+        };
+
+        let json = recorded(
+            Some("application/json"),
+            br#"{"user":"ada","Password":"hunter2","api":{"token":"t0k"}}"#,
+            1024,
+        );
+        assert_eq!(
+            json.text.as_deref(),
+            Some(r#"{"user":"ada","Password":"[redacted]","api":{"token":"[redacted]"}}"#)
+        );
+        assert_eq!(json.replaced, ["Password", "token"]);
+        assert!(!json.unchecked);
+
+        let form = recorded(
+            Some("application/x-www-form-urlencoded"),
+            b"user=ada&passwd=hunter2&secret=s3",
+            1024,
+        );
+        assert_eq!(
+            form.text.as_deref(),
+            Some("user=ada&passwd=[redacted]&secret=[redacted]")
+        );
+        assert_eq!(form.replaced, ["passwd", "secret"]);
+
+        let cut = recorded(Some("application/json"), br#"{"password":"hunter2"}"#, 16);
+        assert_eq!(cut.text.as_deref(), Some(r#"{"password":"[redacted]""#));
+        assert!(cut.cut, "the cap cut the value, and the part kept is replaced");
+
+        let plain = recorded(Some("text/plain"), b"password=hunter2", 1024);
+        assert_eq!(plain.text.as_deref(), Some("password=hunter2"));
+        assert!(plain.unchecked && plain.replaced.is_empty());
+
+        let mut response = Recorder::new(BodyOf::Response, store(1024), trace);
+        response.push(br#"{"token":"t"}"#);
+        let response = response.finish(None);
+        assert!(!response.unchecked && response.replaced.is_empty());
     }
 
     /// A body up to [`BODY_INLINE`] stays in its `request` line. A longer one is written as `body`

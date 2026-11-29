@@ -91,8 +91,16 @@ const DETAIL = poison(detailFixture as unknown as RequestDetail);
 // so the Request tab shows text and the Response tab a value tree.
 DETAIL.input = {
   ...DETAIL.input!,
-  body: { text: MARKUP, base64: null, read: true, cut: false, withheld: false },
-  response_body: { text: JSON.stringify({ [MARKUP]: [MARKUP, { [VARIANTS[1]!]: MARKUP }] }), base64: null, read: true, cut: false, withheld: false },
+  body: { text: MARKUP, base64: null, read: true, cut: false, withheld: false, replaced: [], unchecked: false },
+  response_body: {
+    text: JSON.stringify({ [MARKUP]: [MARKUP, { [VARIANTS[1]!]: MARKUP }] }),
+    base64: null,
+    read: true,
+    cut: false,
+    withheld: false,
+    replaced: [],
+    unchecked: false,
+  },
 };
 const { trace: TRACE, span: SPAN } = DETAIL.request as RequestRow & { span: string };
 const LIST = poison(listFixture as RequestPage);

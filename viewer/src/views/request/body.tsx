@@ -96,6 +96,16 @@ export function BodyView(props: { body: RecordedBody; headers: [string, string][
         </Show>
       </Show>
       <Show when={note()}>{(sentence) => <p class="note cut-note">{sentence()}</p>}</Show>
+      <Show when={props.body.replaced.length > 0}>
+        <p class="note secret-note" data-mark="replaced">
+          {`These fields are replaced with ${REDACTED}: ${props.body.replaced.join(", ")}.`}
+        </p>
+      </Show>
+      <Show when={shown() && props.body.unchecked}>
+        <p class="note secret-note" data-mark="unchecked">
+          Not checked for passwords. This body is not JSON or a form, so it is saved as it was sent.
+        </p>
+      </Show>
     </div>
   );
 }
