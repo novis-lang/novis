@@ -1,19 +1,26 @@
-assets 0973a00284bf2813
+assets 139a56ba356ddd09
 
 N
 Novis debug
 Ctrl K
 Live
 :<port>
+SERVERS
+This machine
+Add a server
 Requests
 Runs
 Routes
 Queries
+Outbound
+Code
 Errors
 Logs
 Debug
 Mail
+Schedule
 Stream
+Captures
 Settings
 Debug calls
 Newest
@@ -22,6 +29,7 @@ Kind
 All
 Dump
 Profile
+Trace
 Site
 Route
 Value
@@ -34,27 +42,27 @@ SITE
 VALUE
 REQUEST OR RUN
 <time>
-dump
+Dump
 public/index.nvs:7
-[{path: "/cart/mug", price: 1200}]
+{path: "/cart/mug", price: 1200}
 GET /cart/mug 200
 <time>
-dump
+Dump
 public/index.nvs:7
-[{path: "/cart/cake", price: 380}]
+{path: "/cart/cake", price: 380}
 GET /cart/cake 200
 <time>
-dump
+Dump
 public/index.nvs:7
-[{path: "/cart/mug", price: 1200}]
+{path: "/cart/mug", price: 1200}
 GET /cart/mug 200
 <time>
-dump
+Dump
 public/index.nvs:7
-[{path: "/cart/tea", price: 450}]
+{path: "/cart/tea", price: 450}
 GET /cart/tea 200
 Kind
-dump
+Dump
 Time
 <date>
 Site
@@ -62,7 +70,6 @@ public/index.nvs:7
 Request
 GET /cart/mug 200
 Value
-▾list, 1 item
-▾0: map, 2 entries
+▾map, 2 entries
 path: "/cart/mug"
 price: 1200

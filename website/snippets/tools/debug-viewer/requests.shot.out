@@ -1,18 +1,26 @@
-assets 2e6ad2ee1a3d8418
+assets 139a56ba356ddd09
 
 N
 Novis debug
 Ctrl K
 Live
 :<port>
+SERVERS
+This machine
+Add a server
 Requests
 Runs
 Routes
 Queries
+Outbound
+Code
 Errors
 Logs
+Debug
 Mail
+Schedule
 Stream
+Captures
 Settings
 Requests, last <duration>
 
@@ -41,6 +49,8 @@ Slower than
 Memory over
 ▾
 Exception
+▾
+Refused
 ▾
 Mark to compare
 METHOD
@@ -160,6 +170,8 @@ create table if not exists answers (id integer primary key, poll_id integer not 
 create table if not exists votes (poll_id integer not null, voter text not null, answer_id integer not null, primary key (poll_id, voter))
 <duration>
 create index if not exists votes_by_answer on votes (answer_id)
+<duration>
+Core\Db\Connection::runTransaction
 <duration>
 BEGIN
 <duration>

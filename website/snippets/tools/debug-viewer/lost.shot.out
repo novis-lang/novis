@@ -1,17 +1,25 @@
-assets 2e6ad2ee1a3d8418
+assets 139a56ba356ddd09
 
 N
 Novis debug
 Ctrl K
 6 lost
+SERVERS
+This machine
+Add a server
 Requests
 Runs
 Routes
 Queries
+Outbound
+Code
 Errors
 Logs
+Debug
 Mail
+Schedule
 Stream
+Captures
 Settings
 Settings
 Theme
@@ -48,6 +56,13 @@ Lost records
 6 records were dropped by a program, in 1 reports. Show the reports
 0 lines could not be read.
 0 record files are not read now.
+Sign-ins
+
+Each time a browser opens the link with the token, the viewer saves the time, the address and the browser.
+
+Time	Address	Browser
+<date>	127.0.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36
+<date>	127.0.0.1	Bun/1.4.4
 Index
 
 The viewer reads the records from an index. Discarding it deletes every record the viewer has read.
