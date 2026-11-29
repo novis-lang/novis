@@ -1,6 +1,6 @@
 {
   "title": "Every failed TLS connection names what happened with its values, who can fix it, and the fix: one classifier decides the cause and one renderer words it",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "security/one-tls-client",
     "security/the-client-trust-roots-are-the-operators",
@@ -12,6 +12,5 @@
     "crates/nvs-host/src/tls.rs",
     "crates/nvs-host/src/tls/diagnosis.rs",
     "crates/nvs-stdlib/src/tls_fix.rs"
-  ],
-  "goal": "tls-failure-messages"
+  ]
 }

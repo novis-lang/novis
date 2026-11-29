@@ -21,7 +21,7 @@ Three people can fix a TLS error:
 
 Every message starts with the name of the method and the host, for example:
 
-```text
+```text skip="a part of an error message from a failed connection"
 Core\Http\Client::get: the TLS connection to `api.example.com` failed.
 ```
 
@@ -30,7 +30,7 @@ The second sentence says what happened. Each section below starts with one such 
 
 ## A CA this host does not trust
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server's certificate is signed by `Example Corp CA`, a CA this host does not trust.
 ```
 
@@ -52,7 +52,7 @@ A call to `Core\Http\Client`, `Core\Db::open` or `Core\Ldap::open` can name its 
 
 ## A self-signed certificate
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server sent a self-signed certificate for `mail.example.com`. No CA signed it, so this host does
 not trust it.
 ```
@@ -69,6 +69,7 @@ must also be listed in `[capabilities.tls] pin`:
 ```toml
 [mail.office]
 host = "mail.example.com"
+tls = "implicit"
 tls_pin = "sha256//K5ftMnvMI+j8dOtT7tn5PLOV5+axPc5fyLHBCjL6h3s="
 
 [capabilities.tls]
@@ -80,7 +81,7 @@ You can also set `tls_ca_file` to the certificate's file. A program's own call p
 
 ## A missing intermediate certificate
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server sent only its own certificate, and this host does not trust its issuer `Example CA R3`.
 ```
 
@@ -96,7 +97,7 @@ directly, set `tls_ca_file` or `[tls.client] roots` to its certificate, as in th
 
 ## A certificate for another name
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server's certificate is for `mail.example.net`, `smtp.example.net`, and not for `mail.example.com`.
 ```
 
@@ -110,7 +111,7 @@ code. A CA setting does not fix this error.
 
 ## An expired certificate
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server's certificate expired on 2026-11-01 at 00:00 UTC, and this host's clock reads 2026-11-29
 at 08:15 UTC.
 ```
@@ -123,7 +124,7 @@ real time. If the clock is wrong, correct the clock of this host.
 
 ## A certificate that is not valid yet
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server's certificate is valid only from 2027-01-01 at 00:00 UTC, and this host's clock reads
 2026-11-29 at 08:15 UTC.
 ```
@@ -136,7 +137,7 @@ certificate that is valid now.
 
 ## A public key that does not match the pin
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server's public key is `sha256//AbC…=`, and `[mail.office] tls_pin` names a different key.
 ```
 
@@ -151,7 +152,7 @@ not change the pin.
 
 ## A port that does not speak TLS
 
-```text
+```text skip="a part of an error message from a failed connection"
 Port 587 on `mail.example.com` answered with data that is not TLS.
 Port 587 on `mail.example.com` closed the connection during the TLS handshake.
 Port 587 on `mail.example.com` did not finish the TLS handshake in time.
@@ -176,7 +177,7 @@ ciphers. The server's operator can find the reason in the server's log.
 
 ## A server that offers no TLS
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server on port 587 of `mail.example.com` does not offer `STARTTLS`, the command that starts TLS.
 ```
 
@@ -196,7 +197,7 @@ also use the server's TLS port.
 
 ## A TLS version the server does not accept
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server does not accept TLS 1.2 or 1.3, the versions this host offers.
 ```
 
@@ -211,7 +212,7 @@ connection.
 
 ## No cipher suite in common
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server and this host have no cipher suite, key exchange or signature algorithm in common.
 ```
 
@@ -225,7 +226,7 @@ ChaCha20.
 
 ## A server that needs a client certificate
 
-```text
+```text skip="a part of an error message from a failed connection"
 The server asked for a client certificate, and this connection sent none.
 ```
 
@@ -240,7 +241,7 @@ connections without one.
 
 ## A certificate the server must replace
 
-```text
+```text skip="a part of an error message from a failed connection"
 The CA that issued the server's certificate has revoked it.
 The signature on the server's certificate is not valid.
 ```
@@ -254,7 +255,7 @@ use other than a TLS server.
 
 ## An error this host did not expect
 
-```text
+```text skip="a part of an error message from a failed connection"
 This host did not expect this error: received corrupt message of type Handshake.
 ```
 

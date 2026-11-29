@@ -3,8 +3,6 @@
 
 # Security and isolation
 
-*1 of 97 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="security-isolate-shares-nothing"></a>
 
 ## Running another script is an in-process isolate that shares nothing with its parent but compiled code
@@ -3464,7 +3462,7 @@ never through any of these three keys.
 
 <a id="security-a-failed-tls-connection-names-its-fix"></a>
 
-## Every failed TLS connection names what happened with its values, who can fix it, and the fix: one classifier decides the cause and one renderer words it  *(designed — owned by goal tls-failure-messages)*
+## Every failed TLS connection names what happened with its values, who can fix it, and the fix: one classifier decides the cause and one renderer words it
 
 `rule:security/a-failed-tls-connection-names-its-fix`
 
@@ -3486,9 +3484,10 @@ variant name. The fixer is one of three, named in words the reader knows:
 A cause with two likely fixers names both, the likelier one first. Three messages show the tone:
 
 ```text
-Core\Http\Client::get: the TLS connection to `api.example.com` failed. Its certificate expired on
-2026-11-01 at 00:00 UTC. The server's operator must renew the certificate. If that date is still in
-the future, the clock of this host is wrong.
+Core\Http\Client::get: the TLS connection to `api.example.com` failed. The server's certificate expired
+on 2026-11-01 at 00:00 UTC, and this host's clock reads 2026-11-29 at 08:15 UTC. The server's
+operator must renew the certificate. If the clock of this host is wrong, the person who runs this host
+must correct it.
 ```
 
 ```text
