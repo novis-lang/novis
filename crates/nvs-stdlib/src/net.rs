@@ -2074,7 +2074,7 @@ mod tests {
             "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = []\n",
         ));
         let args = [Value::text(HOST), Value::uint(9), a_second()];
-        nvs_runtime::call(nvs_core_net_connect, &mut denied, &args)
+        nvs_runtime::call(nvs_core_net_connect::HELPER, &mut denied, &args)
             .expect_err("loopback is the first range the address policy denies");
         let by_member = denied
             .pending()
@@ -2103,7 +2103,7 @@ mod tests {
         // reach.
         let mut ungranted = Ctx::buffered();
         let args = [Value::text("example.invalid"), Value::uint(80), a_second()];
-        nvs_runtime::call(nvs_core_net_connect, &mut ungranted, &args)
+        nvs_runtime::call(nvs_core_net_connect::HELPER, &mut ungranted, &args)
             .expect_err("a context with no configuration grants nothing");
         let refused = ungranted.pending().expect("a message").into_owned();
         released(args);
@@ -2129,7 +2129,7 @@ mod tests {
             "[capabilities.net]\nconnect = true\ninternal = [\"127.0.0.1\"]\n",
         ));
         let args = [Value::text("127.0.0.1"), Value::uint(0), Value::null()];
-        nvs_runtime::call(nvs_core_net_listen, &mut outbound, &args[..2])
+        nvs_runtime::call(nvs_core_net_listen::HELPER, &mut outbound, &args[..2])
             .expect_err("reaching a host is not permission to bind one");
         let refused = outbound.pending().expect("a message").into_owned();
         released(args);
@@ -2145,7 +2145,7 @@ mod tests {
             "[capabilities.net]\nlisten = true\n",
         ));
         let args = [Value::text("127.0.0.1"), Value::uint(0), Value::null()];
-        let door = nvs_runtime::call(nvs_core_net_listen, &mut inbound, &args[..2])
+        let door = nvs_runtime::call(nvs_core_net_listen::HELPER, &mut inbound, &args[..2])
             .expect("a granted bind on an ephemeral port");
         released(args);
         #[expect(unsafe_code, reason = "the handle owns the reference it releases")]
@@ -2197,11 +2197,15 @@ mod tests {
         let within = crate::time::duration_of(5_000_000_000);
         let loopback = Value::text("127.0.0.1");
         let bind = |ctx: &mut Ctx| {
-            nvs_runtime::call(nvs_core_net_bind_datagram, ctx, &[loopback, Value::uint(0)])
-                .expect("a granted bind on an ephemeral port")
+            nvs_runtime::call(
+                nvs_core_net_bind_datagram::HELPER,
+                ctx,
+                &[loopback, Value::uint(0)],
+            )
+            .expect("a granted bind on an ephemeral port")
         };
         let bound_port = |ctx: &mut Ctx, socket: Value| {
-            nvs_runtime::call(nvs_core_net_datagram_port, ctx, &[socket])
+            nvs_runtime::call(nvs_core_net_datagram_port::HELPER, ctx, &[socket])
                 .expect("a bound socket answers its port")
                 .as_uint()
                 .expect("a port is a uint")
@@ -2218,7 +2222,7 @@ mod tests {
 
         let ping = Value::bytes(NvsStr::new(b"ping"));
         let sent = nvs_runtime::call(
-            nvs_core_net_datagram_send,
+            nvs_core_net_datagram_send::HELPER,
             &mut ctx,
             &[alpha, loopback, Value::uint(beta_port), ping, within],
         )
@@ -2231,18 +2235,18 @@ mod tests {
         );
 
         let message = nvs_runtime::call(
-            nvs_core_net_datagram_receive,
+            nvs_core_net_datagram_receive::HELPER,
             &mut ctx,
             &[beta, Value::uint(64), within],
         )
         .expect("the datagram that was just sent");
-        let heard = nvs_runtime::call(nvs_core_net_message_payload, &mut ctx, &[message])
+        let heard = nvs_runtime::call(nvs_core_net_message_payload::HELPER, &mut ctx, &[message])
             .expect("a message answers its payload");
         assert_eq!(heard.as_bytes(), Some(&b"ping"[..]));
-        let from = nvs_runtime::call(nvs_core_net_message_host, &mut ctx, &[message])
+        let from = nvs_runtime::call(nvs_core_net_message_host::HELPER, &mut ctx, &[message])
             .expect("a message answers where it came from");
         assert_eq!(from.as_text(), Some("127.0.0.1"));
-        let from_port = nvs_runtime::call(nvs_core_net_message_port, &mut ctx, &[message])
+        let from_port = nvs_runtime::call(nvs_core_net_message_port::HELPER, &mut ctx, &[message])
             .expect("a message answers the port it came from")
             .as_uint();
         assert_eq!(
@@ -2253,29 +2257,29 @@ mod tests {
 
         let pong = Value::bytes(NvsStr::new(b"pong"));
         nvs_runtime::call(
-            nvs_core_net_datagram_send,
+            nvs_core_net_datagram_send::HELPER,
             &mut ctx,
             &[beta, from, Value::uint(alpha_port), pong, within],
         )
         .expect("the reply goes back to the endpoint the message named");
         let back = nvs_runtime::call(
-            nvs_core_net_datagram_receive,
+            nvs_core_net_datagram_receive::HELPER,
             &mut ctx,
             &[alpha, Value::uint(64), within],
         )
         .expect("the reply arrived");
-        let echoed = nvs_runtime::call(nvs_core_net_message_payload, &mut ctx, &[back])
+        let echoed = nvs_runtime::call(nvs_core_net_message_payload::HELPER, &mut ctx, &[back])
             .expect("a message answers its payload");
         assert_eq!(echoed.as_bytes(), Some(&b"pong"[..]));
 
         // Closing is taking the socket out of the request's table, and a second
         // close finds nothing there: a key is never reused, so this can only be
         // the same handle twice.
-        nvs_runtime::call(nvs_core_net_datagram_close, &mut ctx, &[alpha])
+        nvs_runtime::call(nvs_core_net_datagram_close::HELPER, &mut ctx, &[alpha])
             .expect("an open socket closes");
-        nvs_runtime::call(nvs_core_net_datagram_close, &mut ctx, &[beta])
+        nvs_runtime::call(nvs_core_net_datagram_close::HELPER, &mut ctx, &[beta])
             .expect("an open socket closes");
-        nvs_runtime::call(nvs_core_net_datagram_close, &mut ctx, &[alpha])
+        nvs_runtime::call(nvs_core_net_datagram_close::HELPER, &mut ctx, &[alpha])
             .expect_err("a second close throws rather than succeeding quietly");
 
         released([within, loopback, ping, pong, heard, from, echoed]);
@@ -2302,9 +2306,13 @@ mod tests {
         let briefly = crate::time::duration_of(50_000_000);
         let loopback = Value::text("127.0.0.1");
 
-        let door = nvs_runtime::call(nvs_core_net_listen, &mut ctx, &[loopback, Value::uint(0)])
-            .expect("a granted bind on an ephemeral port");
-        let port = nvs_runtime::call(nvs_core_net_listener_port, &mut ctx, &[door])
+        let door = nvs_runtime::call(
+            nvs_core_net_listen::HELPER,
+            &mut ctx,
+            &[loopback, Value::uint(0)],
+        )
+        .expect("a granted bind on an ephemeral port");
+        let port = nvs_runtime::call(nvs_core_net_listener_port::HELPER, &mut ctx, &[door])
             .expect("a TCP listener answers its port")
             .as_uint()
             .expect("a port is a uint");
@@ -2313,8 +2321,12 @@ mod tests {
             "port `0` asks the operating system to pick: {port}"
         );
 
-        nvs_runtime::call(nvs_core_net_listener_accept, &mut ctx, &[door, briefly])
-            .expect_err("nobody has connected yet");
+        nvs_runtime::call(
+            nvs_core_net_listener_accept::HELPER,
+            &mut ctx,
+            &[door, briefly],
+        )
+        .expect_err("nobody has connected yet");
         let waited = ctx.take_pending().expect("a message").into_owned();
         assert!(
             waited.contains(r"Core\Net\Listener::accept ran out of time"),
@@ -2322,24 +2334,28 @@ mod tests {
         );
 
         let client = nvs_runtime::call(
-            nvs_core_net_connect,
+            nvs_core_net_connect::HELPER,
             &mut ctx,
             &[loopback, Value::uint(port), within],
         )
         .expect("a granted connect to the listener's own port");
-        let accepted = nvs_runtime::call(nvs_core_net_listener_accept, &mut ctx, &[door, within])
-            .expect("the connection that is waiting");
+        let accepted = nvs_runtime::call(
+            nvs_core_net_listener_accept::HELPER,
+            &mut ctx,
+            &[door, within],
+        )
+        .expect("the connection that is waiting");
 
         // The accepted handle is the server's end of the client's connection.
         let hello = Value::bytes(NvsStr::new(b"hello"));
         nvs_runtime::call(
-            nvs_core_net_stream_write,
+            nvs_core_net_stream_write::HELPER,
             &mut ctx,
             &[client, hello, within],
         )
         .expect("the client writes");
         let heard = nvs_runtime::call(
-            nvs_core_net_stream_read,
+            nvs_core_net_stream_read::HELPER,
             &mut ctx,
             &[accepted, Value::uint(64), within],
         )
@@ -2348,7 +2364,7 @@ mod tests {
 
         // Closing the listener takes it out of the request's table, so each of
         // its members now finds nothing, and a second close is not quiet.
-        nvs_runtime::call(nvs_core_net_listener_close, &mut ctx, &[door])
+        nvs_runtime::call(nvs_core_net_listener_close::HELPER, &mut ctx, &[door])
             .expect("an open listener closes");
         for (member, args) in [
             ("accept", &[door, within][..]),
@@ -2356,9 +2372,9 @@ mod tests {
             ("close", &[door][..]),
         ] {
             let body = match member {
-                "accept" => nvs_core_net_listener_accept,
-                "port" => nvs_core_net_listener_port,
-                _ => nvs_core_net_listener_close,
+                "accept" => nvs_core_net_listener_accept::HELPER,
+                "port" => nvs_core_net_listener_port::HELPER,
+                _ => nvs_core_net_listener_close::HELPER,
             };
             nvs_runtime::call(body, &mut ctx, args).expect_err("the listener is closed");
             let refused = ctx.take_pending().expect("a message").into_owned();
@@ -2371,22 +2387,22 @@ mod tests {
         // What came through the door is its own socket and outlives it.
         let reply = Value::bytes(NvsStr::new(b"bye"));
         nvs_runtime::call(
-            nvs_core_net_stream_write,
+            nvs_core_net_stream_write::HELPER,
             &mut ctx,
             &[accepted, reply, within],
         )
         .expect("an accepted connection outlives its listener");
         let back = nvs_runtime::call(
-            nvs_core_net_stream_read,
+            nvs_core_net_stream_read::HELPER,
             &mut ctx,
             &[client, Value::uint(64), within],
         )
         .expect("the client reads the reply");
         assert_eq!(back.as_bytes(), Some(&b"bye"[..]));
 
-        nvs_runtime::call(nvs_core_net_stream_close, &mut ctx, &[accepted])
+        nvs_runtime::call(nvs_core_net_stream_close::HELPER, &mut ctx, &[accepted])
             .expect("an open connection closes");
-        nvs_runtime::call(nvs_core_net_stream_close, &mut ctx, &[client])
+        nvs_runtime::call(nvs_core_net_stream_close::HELPER, &mut ctx, &[client])
             .expect("an open connection closes");
         released([within, briefly, loopback, hello, heard, reply, back]);
         released([door, client, accepted]);
@@ -2433,7 +2449,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(GRANTED));
         let args = [Value::text(PATH), Value::uint(80), a_second()];
-        nvs_runtime::call(nvs_core_net_connect, &mut ctx, &args)
+        nvs_runtime::call(nvs_core_net_connect::HELPER, &mut ctx, &args)
             .expect_err("the widest `net.connect` authorizes no path");
         let by_connect = ctx.pending().expect("a message").into_owned();
         released(args);
@@ -2455,7 +2471,10 @@ mod tests {
 
         // Takes an endpoint, which is parsed and never resolved. A path is not
         // one, and that is answered before any grant is consulted.
-        for door in [nvs_core_net_listen, nvs_core_net_bind_datagram] {
+        for door in [
+            nvs_core_net_listen::HELPER,
+            nvs_core_net_bind_datagram::HELPER,
+        ] {
             let mut ctx = Ctx::buffered();
             ctx.set_config(crate::tests::granting(GRANTED));
             let args = [Value::text(PATH), Value::uint(0)];
@@ -2473,7 +2492,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(GRANTED));
         let args = [Value::text(PATH), a_second()];
-        nvs_runtime::call(nvs_core_net_connect_local, &mut ctx, &args)
+        nvs_runtime::call(nvs_core_net_connect_local::HELPER, &mut ctx, &args)
             .expect_err("`net.connect` does not widen to admit a path");
         let by_local = ctx.pending().expect("a message").into_owned();
         released(args);
@@ -2481,7 +2500,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(GRANTED));
         let args = [Value::text(PATH)];
-        nvs_runtime::call(nvs_core_net_listen_local, &mut ctx, &args)
+        nvs_runtime::call(nvs_core_net_listen_local::HELPER, &mut ctx, &args)
             .expect_err("and `net.listen` does not widen to admit one either");
         let by_bind = ctx.pending().expect("a message").into_owned();
         released(args);
@@ -2519,11 +2538,11 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(&written));
         let args = [Value::text(&path)];
-        let bound = nvs_runtime::call(nvs_core_net_listen_local, &mut ctx, &args)
+        let bound = nvs_runtime::call(nvs_core_net_listen_local::HELPER, &mut ctx, &args)
             .map_err(|_| ctx.take_pending().expect("a message").into_owned());
         released(args);
         let args = [Value::text(&path), a_second()];
-        let connected = nvs_runtime::call(nvs_core_net_connect_local, &mut ctx, &args)
+        let connected = nvs_runtime::call(nvs_core_net_connect_local::HELPER, &mut ctx, &args)
             .map_err(|_| ctx.take_pending().expect("a message").into_owned());
         released(args);
 
@@ -2572,7 +2591,7 @@ mod tests {
             let mut ctx = Ctx::buffered();
             ctx.set_config(crate::tests::granting(GRANTED));
             let args = [Value::text(written), Value::uint(80), a_second()];
-            nvs_runtime::call(nvs_core_net_connect, &mut ctx, &args)
+            nvs_runtime::call(nvs_core_net_connect::HELPER, &mut ctx, &args)
                 .expect_err("a scheme is not a transport selector and this is not a host");
             let refused = ctx.pending().expect("a message").into_owned();
             released(args);
@@ -2581,7 +2600,10 @@ mod tests {
                 "the outbound door names what it was handed, whole: {refused}"
             );
 
-            for door in [nvs_core_net_listen, nvs_core_net_bind_datagram] {
+            for door in [
+                nvs_core_net_listen::HELPER,
+                nvs_core_net_bind_datagram::HELPER,
+            ] {
                 let mut ctx = Ctx::buffered();
                 ctx.set_config(crate::tests::granting(GRANTED));
                 let args = [Value::text(written), Value::uint(0)];
@@ -2600,7 +2622,7 @@ mod tests {
             let mut ctx = Ctx::buffered();
             ctx.set_config(crate::tests::granting(GRANTED));
             let args = [Value::text(written), a_second()];
-            nvs_runtime::call(nvs_core_net_connect_local, &mut ctx, &args)
+            nvs_runtime::call(nvs_core_net_connect_local::HELPER, &mut ctx, &args)
                 .expect_err("no grant here covers a path");
             let by_local = ctx.pending().expect("a message").into_owned();
             released(args);
@@ -2608,7 +2630,7 @@ mod tests {
             let mut ctx = Ctx::buffered();
             ctx.set_config(crate::tests::granting(GRANTED));
             let args = [Value::text(written)];
-            nvs_runtime::call(nvs_core_net_listen_local, &mut ctx, &args)
+            nvs_runtime::call(nvs_core_net_listen_local::HELPER, &mut ctx, &args)
                 .expect_err("nor at the other end");
             let by_bind = ctx.pending().expect("a message").into_owned();
             released(args);

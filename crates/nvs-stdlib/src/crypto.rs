@@ -4245,12 +4245,20 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let payload = Value::text("note");
         let password = Value::text("correct horse");
-        let key = nvs_runtime::call(crate::jwe::nvs_core_jwe_key_password, &mut ctx, &[password])
-            .expect("every text is a password");
+        let key = nvs_runtime::call(
+            crate::jwe::nvs_core_jwe_key_password::HELPER,
+            &mut ctx,
+            &[password],
+        )
+        .expect("every text is a password");
         // Sealed while the request still has its time, so decrypt has a token
         // that names the floor's count.
-        let token = nvs_runtime::call(crate::jwe::nvs_core_jwe_encrypt, &mut ctx, &[payload, key])
-            .expect("a request under no CPU limit seals");
+        let token = nvs_runtime::call(
+            crate::jwe::nvs_core_jwe_encrypt::HELPER,
+            &mut ctx,
+            &[payload, key],
+        )
+        .expect("a request under no CPU limit seals");
         let mut ring = nvs_runtime::NvsArray::new();
         #[expect(
             unsafe_code,
@@ -4285,18 +4293,26 @@ mod tests {
             (
                 "Core\\Crypto::deriveKey",
                 nvs_runtime::call(
-                    nvs_core_crypto_derive_key,
+                    nvs_core_crypto_derive_key::HELPER,
                     &mut ctx,
                     &[password, salt, count],
                 ),
             ),
             (
                 "Core\\Jwe::encrypt",
-                nvs_runtime::call(crate::jwe::nvs_core_jwe_encrypt, &mut ctx, &[payload, key]),
+                nvs_runtime::call(
+                    crate::jwe::nvs_core_jwe_encrypt::HELPER,
+                    &mut ctx,
+                    &[payload, key],
+                ),
             ),
             (
                 "Core\\Jwe::decrypt",
-                nvs_runtime::call(crate::jwe::nvs_core_jwe_decrypt, &mut ctx, &[token, ring]),
+                nvs_runtime::call(
+                    crate::jwe::nvs_core_jwe_decrypt::HELPER,
+                    &mut ctx,
+                    &[token, ring],
+                ),
             ),
         ] {
             assert_eq!(status.err(), Some(nvs_runtime::FATAL), "{door}");
@@ -4431,7 +4447,7 @@ mod tests {
             }
             (0..16)
                 .map(|_| {
-                    nvs_runtime::call(nvs_core_crypto_generate_key, &mut ctx, &[])
+                    nvs_runtime::call(nvs_core_crypto_generate_key::HELPER, &mut ctx, &[])
                         .expect("the member takes no arguments and answers a key")
                         .as_bytes()
                         .expect("the row answers `secret bytes`, which is a `bytes` value")
@@ -4503,7 +4519,7 @@ mod tests {
             (0..batch)
                 .map(|_| {
                     let pair = nvs_runtime::call(
-                        nvs_core_crypto_generate_key_pair,
+                        nvs_core_crypto_generate_key_pair::HELPER,
                         &mut ctx,
                         &[Value::int(kind.tag())],
                     )
@@ -4564,7 +4580,7 @@ mod tests {
         for kind in [KeyKind::RsaPkcs1, KeyKind::RsaPss] {
             assert!(
                 nvs_runtime::call(
-                    nvs_core_crypto_generate_key_pair,
+                    nvs_core_crypto_generate_key_pair::HELPER,
                     &mut ctx,
                     &[Value::int(kind.tag())],
                 )
@@ -4606,7 +4622,7 @@ mod tests {
     fn a_signature_is_the_pairs_own_scheme_and_an_x25519_pair_signs_nothing() {
         fn drew(ctx: &mut nvs_runtime::Ctx, kind: KeyKind) -> Value {
             nvs_runtime::call(
-                nvs_core_crypto_generate_key_pair,
+                nvs_core_crypto_generate_key_pair::HELPER,
                 ctx,
                 &[Value::int(kind.tag())],
             )
@@ -4619,7 +4635,7 @@ mod tests {
             pair: Value,
         ) -> Result<Vec<u8>, String> {
             let args = [Value::bytes(NvsStr::new(message)), pair];
-            match nvs_runtime::call(nvs_core_crypto_sign, ctx, &args) {
+            match nvs_runtime::call(nvs_core_crypto_sign::HELPER, ctx, &args) {
                 Ok(answer) => Ok(answer.as_bytes().expect("the row answers `bytes`").to_vec()),
                 Err(_) => Err(ctx
                     .take_pending()
@@ -4634,7 +4650,7 @@ mod tests {
                 Value::bytes(NvsStr::new(signature)),
                 key,
             ];
-            let verdict = nvs_runtime::call(nvs_core_crypto_verify, ctx, &args).is_ok();
+            let verdict = nvs_runtime::call(nvs_core_crypto_verify::HELPER, ctx, &args).is_ok();
             if !verdict {
                 // The sentence is this test's to clear rather than to read: the
                 // refusals are `every_forgery_lands_on_one_sentence_and_an_x25519_key_verifies_nothing`'s
@@ -4668,8 +4684,12 @@ mod tests {
                 "{kind:?} signs into the 64 octets JWS and WebCrypto read, never DER"
             );
 
-            let public = nvs_runtime::call(nvs_core_crypto_key_pair_public_key, &mut ctx, &[pair])
-                .expect("every pair answers the half that is sent");
+            let public = nvs_runtime::call(
+                nvs_core_crypto_key_pair_public_key::HELPER,
+                &mut ctx,
+                &[pair],
+            )
+            .expect("every pair answers the half that is sent");
             assert!(
                 held(&mut ctx, message, &first, public) && held(&mut ctx, message, &second, public),
                 "{kind:?} answers a signature its own public key checks out"
@@ -4729,7 +4749,7 @@ mod tests {
     fn every_forgery_lands_on_one_sentence_and_an_x25519_key_verifies_nothing() {
         fn drew(ctx: &mut nvs_runtime::Ctx, kind: KeyKind) -> Value {
             nvs_runtime::call(
-                nvs_core_crypto_generate_key_pair,
+                nvs_core_crypto_generate_key_pair::HELPER,
                 ctx,
                 &[Value::int(kind.tag())],
             )
@@ -4737,13 +4757,13 @@ mod tests {
         }
 
         fn public_of(ctx: &mut nvs_runtime::Ctx, pair: Value) -> Value {
-            nvs_runtime::call(nvs_core_crypto_key_pair_public_key, ctx, &[pair])
+            nvs_runtime::call(nvs_core_crypto_key_pair_public_key::HELPER, ctx, &[pair])
                 .expect("every pair answers the half that is sent")
         }
 
         fn signed(ctx: &mut nvs_runtime::Ctx, message: &[u8], pair: Value) -> Vec<u8> {
             let args = [Value::bytes(NvsStr::new(message)), pair];
-            nvs_runtime::call(nvs_core_crypto_sign, ctx, &args)
+            nvs_runtime::call(nvs_core_crypto_sign::HELPER, ctx, &args)
                 .expect("this kind signs")
                 .as_bytes()
                 .expect("the row answers `bytes`")
@@ -4762,7 +4782,7 @@ mod tests {
                 Value::bytes(NvsStr::new(signature)),
                 key,
             ];
-            nvs_runtime::call(nvs_core_crypto_verify, ctx, &args).err()?;
+            nvs_runtime::call(nvs_core_crypto_verify::HELPER, ctx, &args).err()?;
             Some(
                 ctx.take_pending()
                     .expect("a member that did not answer left its sentence")
@@ -4866,7 +4886,7 @@ mod tests {
                 Value::bytes(NvsStr::new(key)),
                 Value::int(cipher),
             ];
-            match nvs_runtime::call(nvs_core_crypto_seal, &mut ctx, &args) {
+            match nvs_runtime::call(nvs_core_crypto_seal::HELPER, &mut ctx, &args) {
                 Ok(answer) => Ok(answer.as_bytes().expect("the row answers `bytes`").to_vec()),
                 Err(_) => Err(ctx
                     .take_pending()
@@ -4933,7 +4953,7 @@ mod tests {
     fn open_answers_the_plaintext_and_every_forgery_lands_on_one_sentence() {
         let message = b"pay 100 to Ada";
         let key = [9_u8; KEY_LEN];
-        let called = |member: nvs_runtime::NvsFn,
+        let called = |member: nvs_runtime::Helper,
                       subject: &[u8],
                       key: &[u8],
                       cipher: i64|
@@ -4958,10 +4978,10 @@ mod tests {
         };
 
         for cipher in [0, 1] {
-            let sealed = called(nvs_core_crypto_seal, message, &key, cipher)
+            let sealed = called(nvs_core_crypto_seal::HELPER, message, &key, cipher)
                 .expect("a 32-octet key seals under either case");
             assert_eq!(
-                called(nvs_core_crypto_open, &sealed, &key, cipher)
+                called(nvs_core_crypto_open::HELPER, &sealed, &key, cipher)
                     .expect("what was sealed opens again"),
                 message,
                 "case {cipher} answers the plaintext byte for byte"
@@ -4972,24 +4992,24 @@ mod tests {
                 let mut forged = sealed.clone();
                 forged[at] ^= 1;
                 sentences.insert(
-                    called(nvs_core_crypto_open, &forged, &key, cipher)
+                    called(nvs_core_crypto_open::HELPER, &forged, &key, cipher)
                         .expect_err("an octet changed at any position, the tag included"),
                 );
             }
             for cut in sampled(sealed.len()) {
                 sentences.insert(
-                    called(nvs_core_crypto_open, &sealed[..cut], &key, cipher)
+                    called(nvs_core_crypto_open::HELPER, &sealed[..cut], &key, cipher)
                         .expect_err("a message cut short, the empty one included"),
                 );
             }
             sentences.insert(
-                called(nvs_core_crypto_open, &sealed, &key, 1 - cipher)
+                called(nvs_core_crypto_open::HELPER, &sealed, &key, 1 - cipher)
                     .expect_err("the cipher the message was not sealed under"),
             );
             let mut another = key;
             another[0] ^= 1;
             sentences.insert(
-                called(nvs_core_crypto_open, &sealed, &another, cipher)
+                called(nvs_core_crypto_open::HELPER, &sealed, &another, cipher)
                     .expect_err("a key of the right width that sealed nothing"),
             );
 
@@ -6452,7 +6472,7 @@ mod tests {
         let slots = |octets: &[u8], kind: KeyKind| -> Option<(Vec<u8>, KeyKind)> {
             let mut ctx = nvs_runtime::Ctx::buffered();
             let pair = nvs_runtime::call(
-                nvs_core_crypto_key_pair_read,
+                nvs_core_crypto_key_pair_read::HELPER,
                 &mut ctx,
                 &[Value::bytes(NvsStr::new(octets)), Value::int(kind.tag())],
             )
@@ -6533,7 +6553,7 @@ mod tests {
         let pkcs8 = webcrypto::octets(webcrypto::node("/jws/keys/ed-1"), "/pkcs8");
         let mut ctx = nvs_runtime::Ctx::buffered();
         let pair = nvs_runtime::call(
-            nvs_core_crypto_key_pair_read,
+            nvs_core_crypto_key_pair_read::HELPER,
             &mut ctx,
             &[
                 Value::bytes(NvsStr::new(&pkcs8)),
@@ -6548,8 +6568,9 @@ mod tests {
             .as_ptr();
 
         for turn in 1..=2 {
-            let written = nvs_runtime::call(nvs_core_crypto_key_pair_write, &mut ctx, &[pair])
-                .expect("a pair writes whenever it is asked");
+            let written =
+                nvs_runtime::call(nvs_core_crypto_key_pair_write::HELPER, &mut ctx, &[pair])
+                    .expect("a pair writes whenever it is asked");
             let octets = written.as_bytes().expect("`write` answers a `bytes`");
             assert_eq!(
                 octets,
@@ -6614,7 +6635,7 @@ mod tests {
             let node = webcrypto::node(path);
             let mut ctx = nvs_runtime::Ctx::buffered();
             let pair = nvs_runtime::call(
-                nvs_core_crypto_key_pair_read,
+                nvs_core_crypto_key_pair_read::HELPER,
                 &mut ctx,
                 &[
                     Value::bytes(NvsStr::new(&webcrypto::octets(node, "/pkcs8"))),
@@ -6624,7 +6645,7 @@ mod tests {
             .expect("every kind of the roster reads");
 
             let half = |ctx: &mut nvs_runtime::Ctx| {
-                nvs_runtime::call(nvs_core_crypto_key_pair_public_key, ctx, &[pair])
+                nvs_runtime::call(nvs_core_crypto_key_pair_public_key::HELPER, ctx, &[pair])
                     .expect("a pair that read has a public half")
             };
             let first = half(&mut ctx);
@@ -6747,7 +6768,7 @@ mod tests {
         let slots = |octets: &[u8], kind: KeyKind, format: KeyFormat| {
             let mut ctx = nvs_runtime::Ctx::buffered();
             let key = nvs_runtime::call(
-                nvs_core_crypto_public_key_read,
+                nvs_core_crypto_public_key_read::HELPER,
                 &mut ctx,
                 &[
                     Value::bytes(NvsStr::new(octets)),
@@ -6838,7 +6859,7 @@ mod tests {
     #[test]
     fn a_key_answers_its_kind_as_the_registrys_own_case_however_it_was_reached() {
         let asked = |ctx: &mut nvs_runtime::Ctx, key: Value| {
-            let answered = nvs_runtime::call(nvs_core_crypto_public_key_kind, ctx, &[key])
+            let answered = nvs_runtime::call(nvs_core_crypto_public_key_kind::HELPER, ctx, &[key])
                 .expect("a key that read knows what it is")
                 .as_int()
                 .expect("a `Crypto\\KeyKind` crosses as the integer its case is");
@@ -6852,7 +6873,7 @@ mod tests {
         for (node, kind) in public_keys() {
             let mut ctx = nvs_runtime::Ctx::buffered();
             let sent = nvs_runtime::call(
-                nvs_core_crypto_public_key_read,
+                nvs_core_crypto_public_key_read::HELPER,
                 &mut ctx,
                 &[
                     Value::bytes(NvsStr::new(&webcrypto::octets(node, "/spki"))),
@@ -6873,7 +6894,7 @@ mod tests {
             }
 
             let pair = nvs_runtime::call(
-                nvs_core_crypto_key_pair_read,
+                nvs_core_crypto_key_pair_read::HELPER,
                 &mut ctx,
                 &[
                     Value::bytes(NvsStr::new(&webcrypto::octets(node, "/pkcs8"))),
@@ -6881,8 +6902,12 @@ mod tests {
                 ],
             )
             .expect("the set writes every private key as PKCS#8");
-            let derived = nvs_runtime::call(nvs_core_crypto_key_pair_public_key, &mut ctx, &[pair])
-                .expect("a pair that read has a public half");
+            let derived = nvs_runtime::call(
+                nvs_core_crypto_key_pair_public_key::HELPER,
+                &mut ctx,
+                &[pair],
+            )
+            .expect("a pair that read has a public half");
             assert_eq!(
                 asked(&mut ctx, derived),
                 kind.tag(),
@@ -6920,7 +6945,7 @@ mod tests {
             let minimal = webcrypto::text(node, "/jwkMinimal");
             let mut ctx = nvs_runtime::Ctx::buffered();
             let key = nvs_runtime::call(
-                nvs_core_crypto_public_key_read,
+                nvs_core_crypto_public_key_read::HELPER,
                 &mut ctx,
                 &[
                     Value::bytes(NvsStr::new(&spki)),
@@ -6946,7 +6971,7 @@ mod tests {
             for turn in 1..=2 {
                 for (format, want) in &wanted {
                     let written = nvs_runtime::call(
-                        nvs_core_crypto_public_key_write,
+                        nvs_core_crypto_public_key_write::HELPER,
                         &mut ctx,
                         &[key, Value::int(format_tag(*format))],
                     )

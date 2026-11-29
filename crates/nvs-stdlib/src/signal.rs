@@ -275,7 +275,7 @@ mod tests {
     fn register_on(ctx: &mut Ctx) -> Value {
         SEEN.with(|seen| seen.set(None));
         let handler = a_handler();
-        nvs_runtime::call(nvs_core_signal_on_shutdown, ctx, &[handler])
+        nvs_runtime::call(nvs_core_signal_on_shutdown::HELPER, ctx, &[handler])
             .expect("registering a shutdown handler answers");
         handler
     }

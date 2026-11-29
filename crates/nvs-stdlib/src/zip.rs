@@ -1773,7 +1773,7 @@ mod tests {
     /// the names in order, or `None` where the member threw.
     fn listed(ctx: &mut Ctx, written: &[Written<'_>]) -> Option<Vec<String>> {
         let raw = Value::bytes(NvsStr::new(&archive(written)));
-        let names = nvs_runtime::call(nvs_core_zip_entries, ctx, &[raw])
+        let names = nvs_runtime::call(nvs_core_zip_entries::HELPER, ctx, &[raw])
             .ok()
             .map(|answer| {
                 let names = crate::str::Elements::of(
@@ -1870,7 +1870,7 @@ mod tests {
             Value::uint(bytes),
             Value::uint(ratio),
         ];
-        let answer = match nvs_runtime::call(nvs_core_zip_read, ctx, &args) {
+        let answer = match nvs_runtime::call(nvs_core_zip_read::HELPER, ctx, &args) {
             Ok(answer) => {
                 let octets = answer.as_bytes().expect("`read` returns bytes").to_vec();
                 #[expect(
@@ -2703,7 +2703,7 @@ mod tests {
             Value::uint(bytes),
             Value::uint(ratio),
         ];
-        let answer = match nvs_runtime::call(nvs_core_zip_extract, ctx, &args) {
+        let answer = match nvs_runtime::call(nvs_core_zip_extract::HELPER, ctx, &args) {
             Ok(answer) => Ok(answer.as_uint().expect("`extract` returns a uint")),
             Err(_) => Err(ctx
                 .take_pending()
@@ -2848,7 +2848,7 @@ mod tests {
         source.finish().expect("the position goes back");
         drop(source);
 
-        let names = nvs_runtime::call(nvs_core_zip_entries, &mut ctx, &args)
+        let names = nvs_runtime::call(nvs_core_zip_entries::HELPER, &mut ctx, &args)
             .expect("the member lists a file");
         let listed: Vec<String> =
             crate::str::Elements::of(names.array_ptr().expect("`entries` returns an array"))
@@ -2883,8 +2883,8 @@ mod tests {
                 Value::uint(u64::MAX),
                 Value::uint(u64::MAX),
             ];
-            let octets =
-                nvs_runtime::call(nvs_core_zip_read, &mut ctx, &args).expect("the entry reads");
+            let octets = nvs_runtime::call(nvs_core_zip_read::HELPER, &mut ctx, &args)
+                .expect("the entry reads");
             assert_eq!(octets.as_bytes(), Some(big.as_bytes()), "{name}");
             release(&[octets, args[1]]);
         }
@@ -2923,7 +2923,7 @@ mod tests {
                 Value::uint(bytes),
                 Value::uint(ratio),
             ];
-            let answer = match nvs_runtime::call(nvs_core_zip_extract, ctx, &args) {
+            let answer = match nvs_runtime::call(nvs_core_zip_extract::HELPER, ctx, &args) {
                 Ok(count) => Ok(count.as_uint().expect("`extract` returns a uint")),
                 Err(_) => Err(ctx
                     .take_pending()
@@ -3014,7 +3014,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.expire_deadline();
         assert_eq!(
-            nvs_runtime::call(nvs_core_zip_entries, &mut ctx, &[listed]).map(|_| ()),
+            nvs_runtime::call(nvs_core_zip_entries::HELPER, &mut ctx, &[listed]).map(|_| ()),
             Err(nvs_runtime::FATAL),
             "entries"
         );
@@ -3028,7 +3028,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.expire_deadline();
         assert_eq!(
-            nvs_runtime::call(nvs_core_zip_read, &mut ctx, &read).map(|_| ()),
+            nvs_runtime::call(nvs_core_zip_read::HELPER, &mut ctx, &read).map(|_| ()),
             Err(nvs_runtime::FATAL),
             "read"
         );
@@ -3043,7 +3043,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.expire_deadline();
         assert_eq!(
-            nvs_runtime::call(nvs_core_zip_extract, &mut ctx, &extracted).map(|_| ()),
+            nvs_runtime::call(nvs_core_zip_extract::HELPER, &mut ctx, &extracted).map(|_| ()),
             Err(nvs_runtime::FATAL),
             "extract"
         );

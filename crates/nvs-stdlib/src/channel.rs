@@ -602,12 +602,16 @@ mod tests {
     /// A fresh channel of `capacity`, as the constructor builds one.
     fn channel(capacity: u64) -> Value {
         let mut ctx = Ctx::buffered();
-        call(nvs_core_channel_new, &mut ctx, &[Value::uint(capacity)])
-            .expect("a channel of a positive capacity is built")
+        call(
+            nvs_core_channel_new::HELPER,
+            &mut ctx,
+            &[Value::uint(capacity)],
+        )
+        .expect("a channel of a positive capacity is built")
     }
 
     /// Runs `member` with `chan` as the receiver and `rest` past it.
-    fn on(chan: Value, member: nvs_runtime::NvsFn, rest: &[Value]) -> Value {
+    fn on(chan: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
         let mut ctx = Ctx::buffered();
         let mut args = vec![chan];
         args.extend_from_slice(rest);
@@ -632,7 +636,7 @@ mod tests {
     #[test]
     fn a_capacity_of_zero_is_named_rather_than_raised_to_one() {
         let mut ctx = Ctx::buffered();
-        let refused = call(nvs_core_channel_new, &mut ctx, &[Value::uint(0)]);
+        let refused = call(nvs_core_channel_new::HELPER, &mut ctx, &[Value::uint(0)]);
         assert!(refused.is_err(), "a zero capacity is refused");
     }
 
@@ -641,16 +645,16 @@ mod tests {
     fn values_come_back_in_the_order_they_were_sent() {
         let chan = channel(4);
         for n in 1..=3 {
-            on(chan, nvs_core_channel_send, &[Value::int(n)]);
+            on(chan, nvs_core_channel_send::HELPER, &[Value::int(n)]);
         }
-        on(chan, nvs_core_channel_close, &[]);
+        on(chan, nvs_core_channel_close::HELPER, &[]);
         let mut seen = Vec::new();
-        while on(transferred(chan), nvs_core_channel_advance, &[])
+        while on(transferred(chan), nvs_core_channel_advance::HELPER, &[])
             .as_bool()
             .expect("`advance` answers a bool")
         {
             seen.push(
-                on(transferred(chan), nvs_core_channel_current, &[])
+                on(transferred(chan), nvs_core_channel_current::HELPER, &[])
                     .as_int()
                     .expect("the channel was sent ints"),
             );
@@ -662,9 +666,9 @@ mod tests {
     #[test]
     fn a_closed_and_drained_channel_ends_the_walk_rather_than_waiting() {
         let chan = channel(2);
-        on(chan, nvs_core_channel_close, &[]);
+        on(chan, nvs_core_channel_close::HELPER, &[]);
         assert_eq!(
-            on(transferred(chan), nvs_core_channel_advance, &[]).as_bool(),
+            on(transferred(chan), nvs_core_channel_advance::HELPER, &[]).as_bool(),
             Some(false),
             "an empty closed channel has nothing to wait for"
         );
@@ -674,9 +678,13 @@ mod tests {
     #[test]
     fn a_send_with_no_scheduler_under_it_is_named_rather_than_blocking_the_core() {
         let chan = channel(1);
-        on(chan, nvs_core_channel_send, &[Value::int(1)]);
+        on(chan, nvs_core_channel_send::HELPER, &[Value::int(1)]);
         let mut ctx = Ctx::buffered();
-        let refused = call(nvs_core_channel_send, &mut ctx, &[chan, Value::int(2)]);
+        let refused = call(
+            nvs_core_channel_send::HELPER,
+            &mut ctx,
+            &[chan, Value::int(2)],
+        );
         assert!(
             refused.is_err(),
             "a full channel with no task beneath it reports rather than parks"

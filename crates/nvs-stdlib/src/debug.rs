@@ -989,7 +989,7 @@ mod tests {
         tail.append(Value::int(7));
         let tail = Value::array(tail);
         nvs_runtime::call(
-            nvs_core_debug_dump,
+            nvs_core_debug_dump::HELPER,
             &mut ctx,
             &[Value::source_const(std::ptr::null()), tail],
         )
@@ -1026,7 +1026,7 @@ mod tests {
         tail.append(Value::int(7));
         let tail = Value::array(tail);
         nvs_runtime::call(
-            nvs_core_debug_dump,
+            nvs_core_debug_dump::HELPER,
             &mut ctx,
             &[Value::source_const(std::ptr::null()), tail],
         )
@@ -1075,7 +1075,7 @@ mod tests {
         tail.append(Value::int(7));
         let tail = Value::array(tail);
         nvs_runtime::call(
-            nvs_core_debug_dump,
+            nvs_core_debug_dump::HELPER,
             ctx,
             &[Value::source_const(std::ptr::null()), tail],
         )
@@ -1254,7 +1254,7 @@ mod tests {
             tail.append(Value::object(object));
             let tail = Value::array(tail);
             nvs_runtime::call(
-                nvs_core_debug_dump,
+                nvs_core_debug_dump::HELPER,
                 ctx,
                 &[Value::source_const(std::ptr::null()), tail],
             )
@@ -1343,7 +1343,7 @@ mod tests {
         tail.append(Value::text("a token of 21 bytes.."));
         let tail = Value::array(tail);
         nvs_runtime::call(
-            nvs_core_debug_dump,
+            nvs_core_debug_dump::HELPER,
             &mut ctx,
             &[Value::source_const(std::ptr::null()), tail],
         )
@@ -1397,7 +1397,7 @@ mod tests {
     fn start_trace_at(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Option<String> {
         // Slot 0 is the call site, which no compiled unit made here.
         let args = [Value::null(), Value::text(&path.to_string_lossy())];
-        let answered = nvs_runtime::call(nvs_core_debug_start_trace, ctx, &args);
+        let answered = nvs_runtime::call(nvs_core_debug_start_trace::HELPER, ctx, &args);
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
             args[1].release();
@@ -1431,7 +1431,8 @@ mod tests {
             "[debug]\nmode = [\"trace\"]\n\n[capabilities.debug]\ntrace = ['{}']\n",
             dir.display()
         ));
-        nvs_runtime::call(nvs_core_debug_stop_trace, &mut ctx, &[]).expect("a stop never throws");
+        nvs_runtime::call(nvs_core_debug_stop_trace::HELPER, &mut ctx, &[])
+            .expect("a stop never throws");
         assert!(
             !ctx.debug_flags().contains(DebugFlags::TRACE),
             "a stop narrows the mode's default"
@@ -1446,7 +1447,8 @@ mod tests {
         assert_eq!(ctx.trace_sink(), Some(path.as_path()));
         let again = start_trace_at(&mut ctx, &path).expect("one trace at a time");
         assert!(again.contains("stopTrace"), "{again}");
-        nvs_runtime::call(nvs_core_debug_stop_trace, &mut ctx, &[]).expect("a stop never throws");
+        nvs_runtime::call(nvs_core_debug_stop_trace::HELPER, &mut ctx, &[])
+            .expect("a stop never throws");
         assert!(!ctx.debug_flags().contains(DebugFlags::TRACE));
         assert_eq!(ctx.trace_sink(), None);
     }
@@ -1462,7 +1464,8 @@ mod tests {
     fn a_trace_path_outside_its_grant_throws() {
         let dir = nvs_repo::scratch("debug-ungranted");
         let mut ctx = probing("[debug]\nmode = [\"trace\"]\n\n[capabilities.fs]\nwrite = true\n");
-        nvs_runtime::call(nvs_core_debug_stop_trace, &mut ctx, &[]).expect("a stop never throws");
+        nvs_runtime::call(nvs_core_debug_stop_trace::HELPER, &mut ctx, &[])
+            .expect("a stop never throws");
         let refused = start_trace_at(&mut ctx, &dir.join("calls.jsonl"))
             .expect("`fs.write` is not `debug.trace`");
         assert!(refused.contains("debug.trace"), "{refused}");
@@ -1478,11 +1481,11 @@ mod tests {
     #[test]
     fn a_program_cannot_widen_debug_mode() {
         let mut ctx = probing("[debug]\nmode = [\"coverage\"]\n");
-        nvs_runtime::call(nvs_core_debug_stop_coverage, &mut ctx, &[])
+        nvs_runtime::call(nvs_core_debug_stop_coverage::HELPER, &mut ctx, &[])
             .expect("a stop never throws");
         assert!(ctx.debug_flags().is_empty());
         nvs_runtime::call(
-            nvs_core_debug_start_coverage,
+            nvs_core_debug_start_coverage::HELPER,
             &mut ctx,
             &[Value::bool(false)],
         )
@@ -1490,7 +1493,7 @@ mod tests {
         assert_eq!(ctx.debug_flags(), DebugFlags::COVERAGE);
 
         let branches = nvs_runtime::call(
-            nvs_core_debug_start_coverage,
+            nvs_core_debug_start_coverage::HELPER,
             &mut ctx,
             &[Value::bool(true)],
         );
@@ -1508,7 +1511,7 @@ mod tests {
 
         let path = Value::text("/profile.json");
         let profile = nvs_runtime::call(
-            nvs_core_debug_start_profile,
+            nvs_core_debug_start_profile::HELPER,
             &mut ctx,
             &[Value::null(), path],
         );
@@ -1542,12 +1545,13 @@ mod tests {
             "[debug]\nmode = [\"profile\"]\n\n[capabilities.debug]\nprofile = ['{}']\n",
             dir.display()
         ));
-        nvs_runtime::call(nvs_core_debug_stop_profile, &mut ctx, &[]).expect("a stop never throws");
+        nvs_runtime::call(nvs_core_debug_stop_profile::HELPER, &mut ctx, &[])
+            .expect("a stop never throws");
         assert!(!ctx.debug_flags().contains(DebugFlags::PROFILE));
         let path = dir.join("profile.speedscope.json");
         let start = |ctx: &mut nvs_runtime::Ctx| {
             let args = [Value::null(), Value::text(&path.to_string_lossy())];
-            let answered = nvs_runtime::call(nvs_core_debug_start_profile, ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_debug_start_profile::HELPER, ctx, &args);
             #[expect(unsafe_code, reason = "the list holds the one reference it built")]
             unsafe {
                 args[1].release();
@@ -1561,7 +1565,8 @@ mod tests {
         assert_eq!(ctx.profile_sink(), Some(path.as_path()));
         let again = start(&mut ctx).expect("one profile at a time");
         assert!(again.contains("stopProfile"), "{again}");
-        nvs_runtime::call(nvs_core_debug_stop_profile, &mut ctx, &[]).expect("a stop never throws");
+        nvs_runtime::call(nvs_core_debug_stop_profile::HELPER, &mut ctx, &[])
+            .expect("a stop never throws");
         assert!(!ctx.debug_flags().contains(DebugFlags::PROFILE));
         assert_eq!(ctx.profile_sink(), None);
     }
@@ -1588,7 +1593,7 @@ mod tests {
             nvs_runtime::nvs_probe_call_enter(at, name.as_ptr(), name.len());
             nvs_runtime::nvs_probe_call_exit(at, name.as_ptr(), name.len(), 0);
         }
-        let stopped = nvs_runtime::call(nvs_core_debug_stop_trace, &mut ctx, &[]);
+        let stopped = nvs_runtime::call(nvs_core_debug_stop_trace::HELPER, &mut ctx, &[]);
         assert!(stopped.is_err(), "the call's line never reached the file");
         let thrown = ctx.take_pending().unwrap_or_default();
         assert!(
@@ -1598,13 +1603,13 @@ mod tests {
         assert!(!ctx.debug_flags().contains(DebugFlags::TRACE));
 
         let args = [Value::null(), Value::text("/dev/full")];
-        let started = nvs_runtime::call(nvs_core_debug_start_profile, &mut ctx, &args);
+        let started = nvs_runtime::call(nvs_core_debug_start_profile::HELPER, &mut ctx, &args);
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
             args[1].release();
         }
         assert!(started.is_ok(), "the create succeeds");
-        let stopped = nvs_runtime::call(nvs_core_debug_stop_profile, &mut ctx, &[]);
+        let stopped = nvs_runtime::call(nvs_core_debug_stop_profile::HELPER, &mut ctx, &[]);
         assert!(
             stopped.is_err(),
             "the profile's tail never reached the file"
@@ -1636,7 +1641,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_stmt_hits(Some(hits));
 
-        let answered = nvs_runtime::call(nvs_core_debug_coverage, &mut ctx, &[])
+        let answered = nvs_runtime::call(nvs_core_debug_coverage::HELPER, &mut ctx, &[])
             .expect("a read-back never throws");
         let files = crate::arr::borrowed(answered.array_ptr().expect("an array"));
         let main = files

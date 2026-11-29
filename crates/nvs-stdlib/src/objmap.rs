@@ -1043,10 +1043,10 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
-    use nvs_runtime::{Ctx, NvsFn, call};
+    use nvs_runtime::{Ctx, call};
 
     /// Runs `member` with `map` as the receiver and `rest` past it.
-    fn on(map: Value, member: NvsFn, rest: &[Value]) -> Value {
+    fn on(map: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
         let mut ctx = Ctx::buffered();
         let mut args = vec![map];
         args.extend_from_slice(rest);
@@ -1080,37 +1080,47 @@ mod tests {
     #[test]
     fn the_two_stores_stay_paired_through_set_and_remove() {
         let mut ctx = Ctx::buffered();
-        let map = call(nvs_core_object_map_new, &mut ctx, &[]).expect("a fresh map does not throw");
+        let map = call(nvs_core_object_map_new::HELPER, &mut ctx, &[])
+            .expect("a fresh map does not throw");
 
         for n in 1..=3i64 {
             on(
                 map,
-                nvs_core_object_map_set,
+                nvs_core_object_map_set::HELPER,
                 &[Value::int(n), Value::int(n * 10)],
             );
         }
         on(
             map,
-            nvs_core_object_map_set,
+            nvs_core_object_map_set::HELPER,
             &[Value::int(2), Value::int(99)],
         );
-        assert_eq!(on(map, nvs_core_object_map_count, &[]).as_uint(), Some(3));
-        assert_eq!(ints(on(map, nvs_core_object_map_keys, &[])), vec![1, 2, 3]);
         assert_eq!(
-            ints(on(map, nvs_core_object_map_values, &[])),
+            on(map, nvs_core_object_map_count::HELPER, &[]).as_uint(),
+            Some(3)
+        );
+        assert_eq!(
+            ints(on(map, nvs_core_object_map_keys::HELPER, &[])),
+            vec![1, 2, 3]
+        );
+        assert_eq!(
+            ints(on(map, nvs_core_object_map_values::HELPER, &[])),
             vec![10, 99, 30]
         );
 
-        on(map, nvs_core_object_map_remove, &[Value::int(1)]);
-        assert_eq!(on(map, nvs_core_object_map_count, &[]).as_uint(), Some(2));
-        let keys = ints(on(map, nvs_core_object_map_keys, &[]));
-        let values = ints(on(map, nvs_core_object_map_values, &[]));
+        on(map, nvs_core_object_map_remove::HELPER, &[Value::int(1)]);
+        assert_eq!(
+            on(map, nvs_core_object_map_count::HELPER, &[]).as_uint(),
+            Some(2)
+        );
+        let keys = ints(on(map, nvs_core_object_map_keys::HELPER, &[]));
+        let values = ints(on(map, nvs_core_object_map_values::HELPER, &[]));
         for (key, value) in keys.iter().zip(&values) {
             let expected = if *key == 2 { 99 } else { key * 10 };
             assert_eq!(*value, expected, "key {key} lost its value");
         }
         assert_eq!(
-            on(map, nvs_core_object_map_get, &[Value::int(1)]).as_int(),
+            on(map, nvs_core_object_map_get::HELPER, &[Value::int(1)]).as_int(),
             None
         );
 
@@ -1131,15 +1141,16 @@ mod tests {
     #[test]
     fn has_and_is_empty_follow_the_keys_and_not_the_values() {
         let mut ctx = Ctx::buffered();
-        let map = call(nvs_core_object_map_new, &mut ctx, &[]).expect("a fresh map does not throw");
-        let has = |key: i64| on(map, nvs_core_object_map_has, &[Value::int(key)]).as_bool();
-        let empty = || on(map, nvs_core_object_map_is_empty, &[]).as_bool();
+        let map = call(nvs_core_object_map_new::HELPER, &mut ctx, &[])
+            .expect("a fresh map does not throw");
+        let has = |key: i64| on(map, nvs_core_object_map_has::HELPER, &[Value::int(key)]).as_bool();
+        let empty = || on(map, nvs_core_object_map_is_empty::HELPER, &[]).as_bool();
 
         assert_eq!((has(1), empty()), (Some(false), Some(true)));
 
         on(
             map,
-            nvs_core_object_map_set,
+            nvs_core_object_map_set::HELPER,
             &[Value::int(1), Value::null()],
         );
         assert_eq!(
@@ -1147,25 +1158,25 @@ mod tests {
             (Some(true), Some(false), Some(false))
         );
         assert_eq!(
-            on(map, nvs_core_object_map_get, &[Value::int(1)]).tag(),
+            on(map, nvs_core_object_map_get::HELPER, &[Value::int(1)]).tag(),
             Some(nvs_runtime::Tag::Null)
         );
 
-        on(map, nvs_core_object_map_remove, &[Value::int(2)]);
+        on(map, nvs_core_object_map_remove::HELPER, &[Value::int(2)]);
         assert_eq!(
             (has(1), empty()),
             (Some(true), Some(false)),
             "an absent key removes nothing"
         );
-        on(map, nvs_core_object_map_remove, &[Value::int(1)]);
+        on(map, nvs_core_object_map_remove::HELPER, &[Value::int(1)]);
         assert_eq!((has(1), empty()), (Some(false), Some(true)));
 
         on(
             map,
-            nvs_core_object_map_set,
+            nvs_core_object_map_set::HELPER,
             &[Value::int(2), Value::int(20)],
         );
-        on(map, nvs_core_object_map_clear, &[]);
+        on(map, nvs_core_object_map_clear::HELPER, &[]);
         assert_eq!((has(2), empty()), (Some(false), Some(true)));
 
         #[expect(
@@ -1185,7 +1196,8 @@ mod tests {
     #[test]
     fn clear_releases_every_key_and_value_and_the_map_takes_a_write_after() {
         let mut ctx = Ctx::buffered();
-        let map = call(nvs_core_object_map_new, &mut ctx, &[]).expect("a fresh map does not throw");
+        let map = call(nvs_core_object_map_new::HELPER, &mut ctx, &[])
+            .expect("a fresh map does not throw");
         let key = Value::array(NvsArray::new());
         let value = Value::array(NvsArray::new());
         let counts = || {
@@ -1201,22 +1213,31 @@ mod tests {
             }
         };
 
-        on(map, nvs_core_object_map_set, &[key, value]);
+        on(map, nvs_core_object_map_set::HELPER, &[key, value]);
         assert_eq!(counts(), (2, 2), "the map keeps a reference to each");
 
-        on(map, nvs_core_object_map_clear, &[]);
+        on(map, nvs_core_object_map_clear::HELPER, &[]);
         assert_eq!(counts(), (1, 1), "clear gives both references back");
-        assert_eq!(on(map, nvs_core_object_map_count, &[]).as_uint(), Some(0));
-        on(map, nvs_core_object_map_clear, &[]);
+        assert_eq!(
+            on(map, nvs_core_object_map_count::HELPER, &[]).as_uint(),
+            Some(0)
+        );
+        on(map, nvs_core_object_map_clear::HELPER, &[]);
         assert_eq!(counts(), (1, 1), "a second clear releases nothing twice");
 
         on(
             map,
-            nvs_core_object_map_set,
+            nvs_core_object_map_set::HELPER,
             &[Value::int(7), Value::int(70)],
         );
-        assert_eq!(on(map, nvs_core_object_map_count, &[]).as_uint(), Some(1));
-        assert_eq!(ints(on(map, nvs_core_object_map_values, &[])), vec![70]);
+        assert_eq!(
+            on(map, nvs_core_object_map_count::HELPER, &[]).as_uint(),
+            Some(1)
+        );
+        assert_eq!(
+            ints(on(map, nvs_core_object_map_values::HELPER, &[])),
+            vec![70]
+        );
 
         #[expect(
             unsafe_code,
@@ -1237,19 +1258,47 @@ mod tests {
     #[test]
     fn a_graph_copy_of_an_object_keyed_map_and_set_finds_the_copied_keys() {
         let mut ctx = Ctx::buffered();
-        let map = call(nvs_core_object_map_new_object, &mut ctx, &[])
+        let map = call(nvs_core_object_map_new_object::HELPER, &mut ctx, &[])
             .expect("a fresh map does not throw");
-        let set = call(crate::objset::nvs_core_object_set_new_object, &mut ctx, &[])
-            .expect("a fresh set does not throw");
+        let set = call(
+            crate::objset::nvs_core_object_set_new_object::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh set does not throw");
         // Two objects to key by: any instance is one, so two empty sets.
-        let first = call(crate::objset::nvs_core_object_set_new, &mut ctx, &[])
-            .expect("a fresh set does not throw");
-        let second = call(crate::objset::nvs_core_object_set_new, &mut ctx, &[])
-            .expect("a fresh set does not throw");
-        on(map, nvs_core_object_map_set, &[first, Value::int(1)]);
-        on(map, nvs_core_object_map_set, &[second, Value::int(2)]);
-        on(set, crate::objset::nvs_core_object_set_add, &[first]);
-        on(set, crate::objset::nvs_core_object_set_add, &[second]);
+        let first = call(
+            crate::objset::nvs_core_object_set_new::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh set does not throw");
+        let second = call(
+            crate::objset::nvs_core_object_set_new::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh set does not throw");
+        on(
+            map,
+            nvs_core_object_map_set::HELPER,
+            &[first, Value::int(1)],
+        );
+        on(
+            map,
+            nvs_core_object_map_set::HELPER,
+            &[second, Value::int(2)],
+        );
+        on(
+            set,
+            crate::objset::nvs_core_object_set_add::HELPER,
+            &[first],
+        );
+        on(
+            set,
+            crate::objset::nvs_core_object_set_add::HELPER,
+            &[second],
+        );
 
         // One graph, so the copy shares each copied key between the copied
         // collections and the list.
@@ -1276,19 +1325,20 @@ mod tests {
             "a key still held here is copied, not adopted"
         );
 
-        let has = |map: Value, key: Value| on(map, nvs_core_object_map_has, &[key]).as_bool();
+        let has =
+            |map: Value, key: Value| on(map, nvs_core_object_map_has::HELPER, &[key]).as_bool();
         assert_eq!(has(map_copy, first_copy), Some(true));
         assert_eq!(has(map_copy, second_copy), Some(true));
         assert_eq!(has(map_copy, first), Some(false));
         assert_eq!(has(map_copy, second), Some(false));
         assert_eq!(
-            on(map_copy, nvs_core_object_map_get, &[second_copy]).as_int(),
+            on(map_copy, nvs_core_object_map_get::HELPER, &[second_copy]).as_int(),
             Some(2)
         );
         assert_eq!(has(map, first), Some(true), "the original keeps its keys");
 
         let member = |set: Value, key: Value| {
-            on(set, crate::objset::nvs_core_object_set_has, &[key]).as_bool()
+            on(set, crate::objset::nvs_core_object_set_has::HELPER, &[key]).as_bool()
         };
         assert_eq!(member(set_copy, first_copy), Some(true));
         assert_eq!(member(set_copy, second_copy), Some(true));

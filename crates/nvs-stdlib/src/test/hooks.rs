@@ -383,11 +383,11 @@ mod tests {
     }
 
     /// What `member` returns for `receiver`, owned by the caller.
-    fn read(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::NvsFn, receiver: Value) -> Value {
+    fn read(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::Helper, receiver: Value) -> Value {
         nvs_runtime::call(member, ctx, &[receiver]).expect("a reader of its own class cannot fail")
     }
 
-    fn text_of(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::NvsFn, receiver: Value) -> String {
+    fn text_of(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::Helper, receiver: Value) -> String {
         let value = read(ctx, member, receiver);
         let text = value
             .as_text()
@@ -397,14 +397,14 @@ mod tests {
         text
     }
 
-    fn int_of(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::NvsFn, receiver: Value) -> i64 {
+    fn int_of(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::Helper, receiver: Value) -> i64 {
         let value = read(ctx, member, receiver);
         value.as_int().expect("the reader returns an integer")
     }
 
     fn texts_of(
         ctx: &mut nvs_runtime::Ctx,
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         receiver: Value,
     ) -> Vec<String> {
         let value = read(ctx, member, receiver);
@@ -433,34 +433,37 @@ mod tests {
         let failures = ["the queue is empty".to_owned()];
         let failed = outcome(r"Shop\CartTest", "itAdds#1", 2, &failures);
         assert_eq!(
-            text_of(&mut ctx, nvs_core_test_outcome_class, failed),
+            text_of(&mut ctx, nvs_core_test_outcome_class::HELPER, failed),
             r"Shop\CartTest"
         );
         assert_eq!(
-            text_of(&mut ctx, nvs_core_test_outcome_name, failed),
+            text_of(&mut ctx, nvs_core_test_outcome_name::HELPER, failed),
             "itAdds#1"
         );
-        assert_eq!(int_of(&mut ctx, nvs_core_test_outcome_attempt, failed), 2);
-        let passed = read(&mut ctx, nvs_core_test_outcome_has_passed, failed);
+        assert_eq!(
+            int_of(&mut ctx, nvs_core_test_outcome_attempt::HELPER, failed),
+            2
+        );
+        let passed = read(&mut ctx, nvs_core_test_outcome_has_passed::HELPER, failed);
         assert_eq!(
             passed.as_bool(),
             Some(false),
             "a run with a failure did not pass"
         );
         assert_eq!(
-            texts_of(&mut ctx, nvs_core_test_outcome_failures, failed),
+            texts_of(&mut ctx, nvs_core_test_outcome_failures::HELPER, failed),
             failures
         );
         assert_eq!(
-            texts_of(&mut ctx, nvs_core_test_outcome_failures, failed),
+            texts_of(&mut ctx, nvs_core_test_outcome_failures::HELPER, failed),
             failures,
             "releasing a reading leaves the outcome whole"
         );
 
         let clean = outcome(r"Shop\CartTest", "itAdds", 1, &[]);
-        let passed = read(&mut ctx, nvs_core_test_outcome_has_passed, clean);
+        let passed = read(&mut ctx, nvs_core_test_outcome_has_passed::HELPER, clean);
         assert_eq!(passed.as_bool(), Some(true), "a run with no failure passed");
-        assert!(texts_of(&mut ctx, nvs_core_test_outcome_failures, clean).is_empty());
+        assert!(texts_of(&mut ctx, nvs_core_test_outcome_failures::HELPER, clean).is_empty());
 
         let counts = Counts {
             passed: 3,
@@ -471,30 +474,48 @@ mod tests {
         let names = ["itCharges".to_owned()];
         let class = summary(r"Shop\CartTest", counts, &names);
         assert_eq!(
-            text_of(&mut ctx, nvs_core_test_summary_class, class),
+            text_of(&mut ctx, nvs_core_test_summary_class::HELPER, class),
             r"Shop\CartTest"
         );
-        assert_eq!(int_of(&mut ctx, nvs_core_test_summary_passed, class), 3);
-        assert_eq!(int_of(&mut ctx, nvs_core_test_summary_failed, class), 1);
-        assert_eq!(int_of(&mut ctx, nvs_core_test_summary_flaky, class), 2);
-        assert_eq!(int_of(&mut ctx, nvs_core_test_summary_skipped, class), 4);
         assert_eq!(
-            texts_of(&mut ctx, nvs_core_test_summary_failed_tests, class),
+            int_of(&mut ctx, nvs_core_test_summary_passed::HELPER, class),
+            3
+        );
+        assert_eq!(
+            int_of(&mut ctx, nvs_core_test_summary_failed::HELPER, class),
+            1
+        );
+        assert_eq!(
+            int_of(&mut ctx, nvs_core_test_summary_flaky::HELPER, class),
+            2
+        );
+        assert_eq!(
+            int_of(&mut ctx, nvs_core_test_summary_skipped::HELPER, class),
+            4
+        );
+        assert_eq!(
+            texts_of(&mut ctx, nvs_core_test_summary_failed_tests::HELPER, class),
             names
         );
 
         assert!(
-            nvs_runtime::call(nvs_core_test_outcome_has_passed, &mut ctx, &[class]).is_err(),
+            nvs_runtime::call(nvs_core_test_outcome_has_passed::HELPER, &mut ctx, &[class])
+                .is_err(),
             "a summary is not an outcome"
         );
         let _ = ctx.take_pending();
         assert!(
-            nvs_runtime::call(nvs_core_test_summary_failed, &mut ctx, &[failed]).is_err(),
+            nvs_runtime::call(nvs_core_test_summary_failed::HELPER, &mut ctx, &[failed]).is_err(),
             "an outcome is not a summary"
         );
         let _ = ctx.take_pending();
         assert!(
-            nvs_runtime::call(nvs_core_test_outcome_name, &mut ctx, &[Value::int(7)]).is_err(),
+            nvs_runtime::call(
+                nvs_core_test_outcome_name::HELPER,
+                &mut ctx,
+                &[Value::int(7)]
+            )
+            .is_err(),
             "an integer is not an outcome"
         );
         let _ = ctx.take_pending();

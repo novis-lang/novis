@@ -1472,25 +1472,37 @@ mod tests {
         let mut ctx = Ctx::buffered();
 
         let settled = socket(text("chat.v2"));
-        let before = nvs_runtime::call(super::nvs_core_http_socket_protocol, &mut ctx, &[settled])
-            .expect("`protocol` reads a slot and throws nothing");
+        let before = nvs_runtime::call(
+            super::nvs_core_http_socket_protocol::HELPER,
+            &mut ctx,
+            &[settled],
+        )
+        .expect("`protocol` reads a slot and throws nothing");
         assert_eq!(before.as_text(), Some("chat.v2"), "the name the peer chose");
 
         nvs_runtime::call(
-            super::nvs_core_http_socket_close,
+            super::nvs_core_http_socket_close::HELPER,
             &mut ctx,
             &[settled, Value::null(), Value::null()],
         )
         .expect("a scripted socket closes without an error");
-        let after = nvs_runtime::call(super::nvs_core_http_socket_protocol, &mut ctx, &[settled])
-            .expect("a closed socket still answers `protocol`");
+        let after = nvs_runtime::call(
+            super::nvs_core_http_socket_protocol::HELPER,
+            &mut ctx,
+            &[settled],
+        )
+        .expect("a closed socket still answers `protocol`");
         assert_eq!(
             after.as_text(),
             Some("chat.v2"),
             "closing ends the conversation and leaves the agreed name readable"
         );
-        let heard = nvs_runtime::call(super::nvs_core_http_socket_receive, &mut ctx, &[settled])
-            .expect("a closed socket answers `receive` without an error");
+        let heard = nvs_runtime::call(
+            super::nvs_core_http_socket_receive::HELPER,
+            &mut ctx,
+            &[settled],
+        )
+        .expect("a closed socket answers `receive` without an error");
         assert_eq!(
             heard.tag(),
             Some(Tag::Null),
@@ -1498,8 +1510,12 @@ mod tests {
         );
 
         let bare = socket(Value::null());
-        let none = nvs_runtime::call(super::nvs_core_http_socket_protocol, &mut ctx, &[bare])
-            .expect("`protocol` reads a slot and throws nothing");
+        let none = nvs_runtime::call(
+            super::nvs_core_http_socket_protocol::HELPER,
+            &mut ctx,
+            &[bare],
+        )
+        .expect("`protocol` reads a slot and throws nothing");
         assert_eq!(
             none.tag(),
             Some(Tag::Null),

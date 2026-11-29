@@ -2601,7 +2601,8 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         for wrong in [forged, other] {
             assert!(
-                nvs_runtime::call(nvs_core_test_response_status, &mut ctx, &[wrong]).is_err(),
+                nvs_runtime::call(nvs_core_test_response_status::HELPER, &mut ctx, &[wrong])
+                    .is_err(),
                 "a receiver of another class is refused"
             );
             let err = receiver(wrong, &RESPONSE, "status").expect_err("refused");
@@ -2610,7 +2611,7 @@ mod tests {
                 "{err:?}"
             );
         }
-        let status = nvs_runtime::call(nvs_core_test_response_status, &mut ctx, &[genuine])
+        let status = nvs_runtime::call(nvs_core_test_response_status::HELPER, &mut ctx, &[genuine])
             .expect("the member's own class is its receiver");
         assert_eq!(status.as_int(), Some(201));
 
@@ -2786,8 +2787,8 @@ mod tests {
         use nvs_runtime::{Ctx, OutputSink, call};
         let mut ctx = Ctx::new(OutputSink::Sink);
         let text = Value::text("https://user@example.com:8443/a/b?x=1#top");
-        let made =
-            call(crate::uri::nvs_core_uri_parse, &mut ctx, &[text]).expect("a URI reference");
+        let made = call(crate::uri::nvs_core_uri_parse::HELPER, &mut ctx, &[text])
+            .expect("a URI reference");
         release_all([text]);
         // `encode` consumes one reference, so it gets one of its own.
         #[expect(unsafe_code, reason = "this frame owns `made`")]
@@ -2801,13 +2802,13 @@ mod tests {
             is_instance(back, &crate::uri::CLASS),
             "the copy is a `Core\\Uri`"
         );
-        let members: [(&str, nvs_runtime::NvsFn); 6] = [
-            ("scheme", crate::uri::nvs_core_uri_scheme),
-            ("host", crate::uri::nvs_core_uri_host),
-            ("port", crate::uri::nvs_core_uri_port),
-            ("path", crate::uri::nvs_core_uri_path),
-            ("query", crate::uri::nvs_core_uri_query),
-            ("fragment", crate::uri::nvs_core_uri_fragment),
+        let members: [(&str, nvs_runtime::Helper); 6] = [
+            ("scheme", crate::uri::nvs_core_uri_scheme::HELPER),
+            ("host", crate::uri::nvs_core_uri_host::HELPER),
+            ("port", crate::uri::nvs_core_uri_port::HELPER),
+            ("path", crate::uri::nvs_core_uri_path::HELPER),
+            ("query", crate::uri::nvs_core_uri_query::HELPER),
+            ("fragment", crate::uri::nvs_core_uri_fragment::HELPER),
         ];
         for (member, helper) in members {
             let first = call(helper, &mut ctx, &[made]).expect("a `Uri` member");

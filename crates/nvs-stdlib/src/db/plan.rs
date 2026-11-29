@@ -214,7 +214,7 @@ mod tests {
         let before = unsafe { nvs_runtime::NvsArray::refcount_of(held) };
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let answered = nvs_runtime::call(nvs_core_db_plan_steps, &mut ctx, &[value])
+        let answered = nvs_runtime::call(nvs_core_db_plan_steps::HELPER, &mut ctx, &[value])
             .expect("reading a filled slot cannot fail");
         assert_eq!(
             answered.array_ptr(),
@@ -333,8 +333,12 @@ mod tests {
             let object = steps
                 .get_index(index)
                 .expect("every slot of a packed array is filled");
-            let read = nvs_runtime::call(nvs_core_db_plan_step_is_refused, &mut ctx, &[object])
-                .expect("reading a filled slot cannot fail");
+            let read = nvs_runtime::call(
+                nvs_core_db_plan_step_is_refused::HELPER,
+                &mut ctx,
+                &[object],
+            )
+            .expect("reading a filled slot cannot fail");
             assert_eq!(
                 read.as_bool(),
                 Some(step.is_report()),
@@ -427,7 +431,7 @@ mod tests {
                 "step {at} carries a sentence the emitter wrote for another change"
             );
 
-            let read = nvs_runtime::call(nvs_core_db_plan_step_reason, &mut ctx, &[object])
+            let read = nvs_runtime::call(nvs_core_db_plan_step_reason::HELPER, &mut ctx, &[object])
                 .expect("reading a filled slot cannot fail");
             assert_eq!(
                 read.as_text().map(str::as_ptr),

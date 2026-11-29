@@ -1121,8 +1121,12 @@ mod tests {
 
         let path = Value::text("/streams/feed.nvs");
         let mine = a_room();
-        nvs_runtime::call(nvs_core_sse_upgrade, &mut ctx, &upgrading(path, mine))
-            .expect("an offered cell takes the stream");
+        nvs_runtime::call(
+            nvs_core_sse_upgrade::HELPER,
+            &mut ctx,
+            &upgrading(path, mine),
+        )
+        .expect("an offered cell takes the stream");
 
         let (program, crossed, _) = cell
             .take()
@@ -1160,7 +1164,7 @@ mod tests {
 
         let first = Value::text("/streams/feed.nvs");
         nvs_runtime::call(
-            nvs_core_sse_upgrade,
+            nvs_core_sse_upgrade::HELPER,
             &mut ctx,
             &upgrading(first, Value::null()),
         )
@@ -1168,7 +1172,7 @@ mod tests {
 
         let second = Value::text("/streams/other-feed.nvs");
         nvs_runtime::call(
-            nvs_core_sse_upgrade,
+            nvs_core_sse_upgrade::HELPER,
             &mut ctx,
             &upgrading(second, Value::null()),
         )
@@ -1230,11 +1234,11 @@ mod tests {
         let slot = offered_cell();
         let mut ctx = framing(&slot);
 
-        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream, &mut ctx, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream::HELPER, &mut ctx, &[])
             .expect("an offered cell takes the stream");
         let data = Value::text("ready");
         nvs_runtime::call(
-            super::nvs_core_sse_send,
+            super::nvs_core_sse_send::HELPER,
             &mut ctx,
             &[handle, data, Value::null(), Value::null()],
         )
@@ -1275,11 +1279,11 @@ mod tests {
         let slot = offered_cell();
         let mut ctx = framing(&slot);
 
-        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream, &mut ctx, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream::HELPER, &mut ctx, &[])
             .expect("an offered cell takes the stream");
         let backwards = crate::time::duration_of(-1);
         nvs_runtime::call(
-            super::nvs_core_sse_set_retry_delay,
+            super::nvs_core_sse_set_retry_delay::HELPER,
             &mut ctx,
             &[handle, backwards],
         )
@@ -1295,7 +1299,7 @@ mod tests {
         drop(ctx.take_pending());
         let later = crate::time::duration_of(3_000_000_000);
         nvs_runtime::call(
-            super::nvs_core_sse_set_retry_delay,
+            super::nvs_core_sse_set_retry_delay::HELPER,
             &mut ctx,
             &[handle, later],
         )
@@ -1335,7 +1339,7 @@ mod tests {
         let _writing = slot
             .open("text/csv", None, Vec::new(), None)
             .expect("an empty cell opens");
-        nvs_runtime::call(super::nvs_core_sse_start_stream, &mut ctx, &[])
+        nvs_runtime::call(super::nvs_core_sse_start_stream::HELPER, &mut ctx, &[])
             .expect_err("one response opens at most one body stream");
 
         // Intact rather than displaced, which is the half a refusal that
@@ -1358,7 +1362,7 @@ mod tests {
         let slot = offered_cell();
         let mut ctx = framing(&slot);
 
-        let status = nvs_runtime::call(super::nvs_core_sse_current, &mut ctx, &[])
+        let status = nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut ctx, &[])
             .expect_err("a request that opened no event stream has no handle to answer");
         assert_eq!(
             status,
@@ -1386,7 +1390,7 @@ mod tests {
         let _writing = slot
             .open("text/csv", None, Vec::new(), None)
             .expect("an empty cell opens");
-        nvs_runtime::call(super::nvs_core_sse_current, &mut ctx, &[])
+        nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut ctx, &[])
             .expect_err("a response body stream is not an event stream");
         drop(ctx.take_pending());
     }
@@ -1423,12 +1427,12 @@ mod tests {
     fn a_published_value_reaches_a_subscribed_event_stream_as_a_message() {
         let slot = offered_cell();
         let mut stream = upgraded(&slot);
-        let handle = nvs_runtime::call(super::nvs_core_sse_current, &mut stream, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut stream, &[])
             .expect("an event stream's isolate answers `current()`");
 
         let topic = Value::text("room:feed");
         nvs_runtime::call(
-            crate::topic::nvs_core_topic_subscribe,
+            crate::topic::nvs_core_topic_subscribe::HELPER,
             &mut stream,
             &[topic],
         )
@@ -1437,7 +1441,7 @@ mod tests {
         let mut publisher = Ctx::buffered();
         let published = Value::text("the board changed");
         let reached = nvs_runtime::call(
-            crate::topic::nvs_core_topic_publish,
+            crate::topic::nvs_core_topic_publish::HELPER,
             &mut publisher,
             &[topic, published],
         )
@@ -1448,13 +1452,22 @@ mod tests {
             "the subscribed stream was not counted a subscriber"
         );
 
-        let message = nvs_runtime::call(super::nvs_core_sse_receive, &mut stream, &[handle])
-            .expect("a queued delivery is answered without waiting for anything");
-        let name = nvs_runtime::call(super::nvs_core_sse_message_topic, &mut stream, &[message])
-            .expect("a message names its topic");
+        let message =
+            nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut stream, &[handle])
+                .expect("a queued delivery is answered without waiting for anything");
+        let name = nvs_runtime::call(
+            super::nvs_core_sse_message_topic::HELPER,
+            &mut stream,
+            &[message],
+        )
+        .expect("a message names its topic");
         assert_eq!(name.as_text(), Some("room:feed"));
-        let carried = nvs_runtime::call(super::nvs_core_sse_message_value, &mut stream, &[message])
-            .expect("a message carries the value");
+        let carried = nvs_runtime::call(
+            super::nvs_core_sse_message_value::HELPER,
+            &mut stream,
+            &[message],
+        )
+        .expect("a message carries the value");
         assert_eq!(carried.as_text(), Some("the board changed"));
 
         for value in [topic, published, message, name, carried, handle] {
@@ -1470,14 +1483,14 @@ mod tests {
     fn each_message_names_its_own_topic_and_carries_a_value_that_is_not_text() {
         let slot = offered_cell();
         let mut stream = upgraded(&slot);
-        let handle = nvs_runtime::call(super::nvs_core_sse_current, &mut stream, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut stream, &[])
             .expect("an event stream's isolate answers `current()`");
 
         let prices = Value::text("prices");
         let orders = Value::text("orders");
         for topic in [prices, orders] {
             nvs_runtime::call(
-                crate::topic::nvs_core_topic_subscribe,
+                crate::topic::nvs_core_topic_subscribe::HELPER,
                 &mut stream,
                 &[topic],
             )
@@ -1489,7 +1502,7 @@ mod tests {
         let order = Value::text("order 1042");
         for (topic, value) in [(orders, order), (prices, price)] {
             nvs_runtime::call(
-                crate::topic::nvs_core_topic_publish,
+                crate::topic::nvs_core_topic_publish::HELPER,
                 &mut publisher,
                 &[topic, value],
             )
@@ -1498,19 +1511,26 @@ mod tests {
 
         let mut received = Vec::new();
         for (want_topic, want_value) in [("orders", "order 1042"), ("prices", "")] {
-            let message = nvs_runtime::call(super::nvs_core_sse_receive, &mut stream, &[handle])
-                .expect("a queued delivery is answered without waiting for anything");
-            let name =
-                nvs_runtime::call(super::nvs_core_sse_message_topic, &mut stream, &[message])
-                    .expect("a message names its topic");
+            let message =
+                nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut stream, &[handle])
+                    .expect("a queued delivery is answered without waiting for anything");
+            let name = nvs_runtime::call(
+                super::nvs_core_sse_message_topic::HELPER,
+                &mut stream,
+                &[message],
+            )
+            .expect("a message names its topic");
             assert_eq!(
                 name.as_text(),
                 Some(want_topic),
                 "a message named the wrong topic"
             );
-            let carried =
-                nvs_runtime::call(super::nvs_core_sse_message_value, &mut stream, &[message])
-                    .expect("a message carries the value");
+            let carried = nvs_runtime::call(
+                super::nvs_core_sse_message_value::HELPER,
+                &mut stream,
+                &[message],
+            )
+            .expect("a message carries the value");
             if want_value.is_empty() {
                 assert_eq!(
                     carried.as_int(),
@@ -1543,7 +1563,7 @@ mod tests {
     fn an_overflowing_subscriber_queue_answers_null_and_closes_that_stream() {
         let slot = offered_cell();
         let mut stream = upgraded(&slot);
-        let handle = nvs_runtime::call(super::nvs_core_sse_current, &mut stream, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut stream, &[])
             .expect("an event stream's isolate answers `current()`");
         let mut head = slot
             .take(std::task::Waker::noop())
@@ -1559,8 +1579,9 @@ mod tests {
             assert_eq!(queued, n < nvs_runtime::INBOX_CAP, "the queue takes {n}");
         }
 
-        let answered = nvs_runtime::call(super::nvs_core_sse_receive, &mut stream, &[handle])
-            .expect("an overflowed queue is answered rather than thrown on");
+        let answered =
+            nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut stream, &[handle])
+                .expect("an overflowed queue is answered rather than thrown on");
         assert!(
             answered.tag() == Some(nvs_runtime::Tag::Null),
             "a stream that fell behind was handed a message instead of the end"
@@ -1588,14 +1609,14 @@ mod tests {
     fn a_stream_whose_client_has_gone_answers_what_was_queued_and_then_null() {
         let slot = offered_cell();
         let mut stream = upgraded(&slot);
-        let handle = nvs_runtime::call(super::nvs_core_sse_current, &mut stream, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut stream, &[])
             .expect("an event stream's isolate answers `current()`");
         // A topic no other test uses: every test in this binary shares the
         // process's topic table, so a subscriber count is only this test's own
         // on a topic nobody else subscribes to.
         let topic = Value::text("room:farewell");
         nvs_runtime::call(
-            crate::topic::nvs_core_topic_subscribe,
+            crate::topic::nvs_core_topic_subscribe::HELPER,
             &mut stream,
             &[topic],
         )
@@ -1611,12 +1632,17 @@ mod tests {
                 .expect("the isolate was handed the body of a response"),
         );
 
-        let message = nvs_runtime::call(super::nvs_core_sse_receive, &mut stream, &[handle])
-            .expect("a queued delivery is answered after the client has gone");
-        let carried = nvs_runtime::call(super::nvs_core_sse_message_value, &mut stream, &[message])
-            .expect("a message carries the value");
+        let message =
+            nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut stream, &[handle])
+                .expect("a queued delivery is answered after the client has gone");
+        let carried = nvs_runtime::call(
+            super::nvs_core_sse_message_value::HELPER,
+            &mut stream,
+            &[message],
+        )
+        .expect("a message carries the value");
         assert_eq!(carried.as_text(), Some("last word"));
-        let over = nvs_runtime::call(super::nvs_core_sse_receive, &mut stream, &[handle])
+        let over = nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut stream, &[handle])
             .expect("the end of a stream is answered rather than thrown on");
         assert!(
             over.tag() == Some(nvs_runtime::Tag::Null),
@@ -1641,10 +1667,10 @@ mod tests {
     fn a_wait_with_no_scheduler_under_it_is_a_fatal_rather_than_a_stalled_core() {
         let slot = offered_cell();
         let mut stream = upgraded(&slot);
-        let handle = nvs_runtime::call(super::nvs_core_sse_current, &mut stream, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_current::HELPER, &mut stream, &[])
             .expect("an event stream's isolate answers `current()`");
 
-        let status = nvs_runtime::call(super::nvs_core_sse_receive, &mut stream, &[handle])
+        let status = nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut stream, &[handle])
             .expect_err("an empty queue with no scheduler beneath it has nowhere to wait");
         assert_eq!(
             status,
@@ -1667,10 +1693,10 @@ mod tests {
     fn receive_in_a_streaming_response_is_refused_by_name() {
         let slot = offered_cell();
         let mut ctx = framing(&slot);
-        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream, &mut ctx, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream::HELPER, &mut ctx, &[])
             .expect("an offered cell takes the stream");
 
-        let status = nvs_runtime::call(super::nvs_core_sse_receive, &mut ctx, &[handle])
+        let status = nvs_runtime::call(super::nvs_core_sse_receive::HELPER, &mut ctx, &[handle])
             .expect_err("a streaming response has nothing to wait for");
         assert_eq!(
             status,
@@ -1706,7 +1732,7 @@ mod tests {
         let slot = offered_cell();
         let mut ctx = framing(&slot);
 
-        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream, &mut ctx, &[])
+        let handle = nvs_runtime::call(super::nvs_core_sse_start_stream::HELPER, &mut ctx, &[])
             .expect("an offered cell takes the stream");
         drop(
             slot.take(std::task::Waker::noop())
@@ -1715,7 +1741,7 @@ mod tests {
 
         let data = Value::text("too late");
         nvs_runtime::call(
-            super::nvs_core_sse_send,
+            super::nvs_core_sse_send::HELPER,
             &mut ctx,
             &[handle, data, Value::null(), Value::null()],
         )

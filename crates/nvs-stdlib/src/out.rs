@@ -363,8 +363,12 @@ mod tests {
         ctx.write_output(b"before<").expect("a buffered sink");
 
         let body = callable_of(echoes);
-        let captured = call(nvs_core_out_capture, &mut ctx, &[body, Value::null()])
-            .expect("a body that returns is captured");
+        let captured = call(
+            nvs_core_out_capture::HELPER,
+            &mut ctx,
+            &[body, Value::null()],
+        )
+        .expect("a body that returns is captured");
         assert!(
             not_the_carrier(captured, crate::cli::NAME).is_none(),
             "the carrier, not a string"
@@ -377,7 +381,14 @@ mod tests {
         assert_eq!(ctx.capture_depth(), 0);
 
         let thrower = callable_of(echoes_then_throws);
-        assert!(call(nvs_core_out_capture, &mut ctx, &[thrower, Value::null()]).is_err());
+        assert!(
+            call(
+                nvs_core_out_capture::HELPER,
+                &mut ctx,
+                &[thrower, Value::null()]
+            )
+            .is_err()
+        );
         assert_eq!(
             ctx.capture_depth(),
             0,
@@ -431,8 +442,12 @@ mod tests {
     fn capture_under_the_html_sink_answers_markup() {
         let mut ctx = Ctx::new(nvs_runtime::OutputSink::Body(Vec::new()));
         let body = callable_of(echoes);
-        let captured = call(nvs_core_out_capture, &mut ctx, &[body, Value::null()])
-            .expect("a body that returns is captured");
+        let captured = call(
+            nvs_core_out_capture::HELPER,
+            &mut ctx,
+            &[body, Value::null()],
+        )
+        .expect("a body that returns is captured");
         assert!(
             not_the_carrier(captured, crate::html::MARKUP_NAME).is_none(),
             "the HTML sink's carrier"

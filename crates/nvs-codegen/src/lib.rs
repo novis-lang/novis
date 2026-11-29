@@ -845,9 +845,17 @@ impl ScriptFn {
     /// # Errors
     ///
     /// The status the run reported, with its message left on `ctx` — this is
-    /// [`nvs_runtime::call`]'s own result, unchanged.
+    /// [`nvs_runtime::call_unchecked`]'s own result, unchanged.
     pub fn call(self, ctx: &mut nvs_runtime::Ctx) -> Result<nvs_runtime::Value, i32> {
-        nvs_runtime::call(self.0, ctx, &[])
+        #[expect(
+            unsafe_code,
+            reason = "a script frame reads no slot, so the empty slice covers it"
+        )]
+        // SAFETY: a script frame has no receiver and no parameter, so it reads
+        // no argument slot at all.
+        unsafe {
+            nvs_runtime::call_unchecked(self.0, ctx, &[])
+        }
     }
 }
 
@@ -1145,7 +1153,14 @@ impl Unit {
         let mut slots = Vec::with_capacity(args.len() + 1);
         slots.push(receiver);
         slots.extend_from_slice(args);
-        Some(nvs_runtime::call(target, ctx, &slots))
+        #[expect(
+            unsafe_code,
+            reason = "the slots are the receiver and the method's declared arguments"
+        )]
+        // SAFETY: the assert above holds `args` to the arity `shapes` records
+        // for this compiled function, and slot 0 is its receiver.
+        let result = unsafe { nvs_runtime::call_unchecked(target, ctx, &slots) };
+        Some(result)
     }
 
     /// Builds `rule:testing/fixtures`'s fixture `method` of `class` into `fixtures`,

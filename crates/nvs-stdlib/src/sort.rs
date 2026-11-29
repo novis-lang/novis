@@ -810,7 +810,7 @@ mod tests {
             Value::bool(false),
         ];
         assert_eq!(
-            nvs_runtime::call(crate::arr::nvs_core_arr_sort, &mut ctx, &args).map(|_| ()),
+            nvs_runtime::call(crate::arr::nvs_core_arr_sort::HELPER, &mut ctx, &args).map(|_| ()),
             Err(nvs_runtime::FATAL),
             "the deadline had passed before the sort began"
         );

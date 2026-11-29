@@ -394,7 +394,7 @@ fn decode_on_this_stack(document: &str) -> Result<(), i32> {
     let mut ctx = nvs_runtime::Ctx::buffered();
     let text = nvs_runtime::Value::text(document);
     let answer = nvs_runtime::call(
-        nvs_stdlib::json::nvs_core_json_decode,
+        nvs_stdlib::json::nvs_core_json_decode::HELPER,
         &mut ctx,
         // The default `maxDepth`; a compiled call site that names no option
         // passes the bag's constant, which is this same number.

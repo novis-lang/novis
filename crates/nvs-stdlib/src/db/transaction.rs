@@ -758,7 +758,12 @@ mod tests {
             Value::uint(0),
         ];
         assert!(
-            call(nvs_core_db_connection_run_transaction, &mut ctx, &args).is_err(),
+            call(
+                nvs_core_db_connection_run_transaction::HELPER,
+                &mut ctx,
+                &args
+            )
+            .is_err(),
             "no connection is filed under this key"
         );
         let filed: Vec<_> = ctx
@@ -942,7 +947,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let reason = Value::text("the cart is gone");
         if call(
-            nvs_core_db_transaction_roll_back,
+            nvs_core_db_transaction_roll_back::HELPER,
             &mut ctx,
             &[scope, reason],
         )

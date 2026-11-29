@@ -3797,7 +3797,7 @@ mod tests {
                 .expect("each row claims its own path");
             let found = super::match_value(ctx, &matched).expect("a roster verb crosses");
             let answer = nvs_runtime::call(
-                super::nvs_core_router_match_attribute,
+                super::nvs_core_router_match_attribute::HELPER,
                 ctx,
                 &[payloads, found],
             )
@@ -3834,7 +3834,8 @@ mod tests {
     fn asked(ctx: &mut Ctx, verb: &str, path: &str) -> Result<Option<Value>, String> {
         let method = Value::int(super::method_case(verb).expect("the case names a roster verb"));
         let path = Value::text(path);
-        let answered = nvs_runtime::call(super::nvs_core_router_match, ctx, &[method, path]);
+        let answered =
+            nvs_runtime::call(super::nvs_core_router_match::HELPER, ctx, &[method, path]);
         dropped(path);
         match answered {
             Ok(value) if value.tag() == Some(nvs_runtime::Tag::Null) => Ok(None),
@@ -3895,7 +3896,7 @@ mod tests {
         assert!(is_route(&mut ctx, found, "Shop::show"));
         let key = Value::text("id");
         let id = nvs_runtime::call(
-            super::nvs_core_router_match_parameter,
+            super::nvs_core_router_match_parameter::HELPER,
             &mut ctx,
             &[found, key],
         )
@@ -3924,8 +3925,12 @@ mod tests {
     /// `nvs-ir` calls with the folded label.
     fn is_route(ctx: &mut Ctx, found: Value, label: &str) -> bool {
         let label = Value::text(label);
-        let answer = nvs_runtime::call(super::nvs_core_router_match_is_route, ctx, &[found, label])
-            .expect("a match compares its own method");
+        let answer = nvs_runtime::call(
+            super::nvs_core_router_match_is_route::HELPER,
+            ctx,
+            &[found, label],
+        )
+        .expect("a match compares its own method");
         dropped(label);
         answer.as_bool().expect("`is` returns a `bool`")
     }
@@ -3959,8 +3964,12 @@ mod tests {
             ),
         ])));
         let captures = |ctx: &mut Ctx, found: Value| {
-            let params = nvs_runtime::call(super::nvs_core_router_match_parameters, ctx, &[found])
-                .expect("a match answers its captures");
+            let params = nvs_runtime::call(
+                super::nvs_core_router_match_parameters::HELPER,
+                ctx,
+                &[found],
+            )
+            .expect("a match answers its captures");
             let count =
                 crate::arr::borrowed(params.array_ptr().expect("the captures are an array"))
                     .count();
@@ -3979,7 +3988,7 @@ mod tests {
         assert_eq!(captures(&mut ctx, found), 1);
         let key = Value::text("id");
         let id = nvs_runtime::call(
-            super::nvs_core_router_match_parameter,
+            super::nvs_core_router_match_parameter::HELPER,
             &mut ctx,
             &[found, key],
         )
@@ -3988,18 +3997,26 @@ mod tests {
         dropped(key);
         let unknown = Value::text("slug");
         let absent = nvs_runtime::call(
-            super::nvs_core_router_match_parameter,
+            super::nvs_core_router_match_parameter::HELPER,
             &mut ctx,
             &[found, unknown],
         )
         .expect("a name the row does not declare is not a throw");
         assert_eq!(absent.tag(), Some(nvs_runtime::Tag::Null));
         dropped(unknown);
-        let method = nvs_runtime::call(super::nvs_core_router_match_method, &mut ctx, &[found])
-            .expect("a match answers its verb");
+        let method = nvs_runtime::call(
+            super::nvs_core_router_match_method::HELPER,
+            &mut ctx,
+            &[found],
+        )
+        .expect("a match answers its verb");
         assert_eq!(method.as_int(), super::method_case("Post"));
-        let access = nvs_runtime::call(super::nvs_core_router_match_access, &mut ctx, &[found])
-            .expect("a match answers its access decision");
+        let access = nvs_runtime::call(
+            super::nvs_core_router_match_access::HELPER,
+            &mut ctx,
+            &[found],
+        )
+        .expect("a match answers its access decision");
         assert_eq!(access.as_str_bytes(), Some(&b"App\\Role::Editor"[..]));
         dropped(access);
         dropped(found);
@@ -4016,7 +4033,7 @@ mod tests {
     /// `ctx` holds.
     fn verbs_for(ctx: &mut Ctx, path: &str) -> Vec<i64> {
         let path = Value::text(path);
-        let answered = nvs_runtime::call(super::nvs_core_router_methods_for, ctx, &[path])
+        let answered = nvs_runtime::call(super::nvs_core_router_methods_for::HELPER, ctx, &[path])
             .expect("`methodsFor` throws for nothing");
         dropped(path);
         let array = crate::arr::borrowed(answered.array_ptr().expect("the answer is an array"));
@@ -4294,7 +4311,7 @@ mod tests {
     ///
     /// The callee borrows its arguments, so the caller still owns every one of
     /// them afterwards and the answer is the one fresh reference this returns.
-    fn linked(symbol: NvsFn, args: &[Value]) -> String {
+    fn linked(symbol: nvs_runtime::Helper, args: &[Value]) -> String {
         let mut ctx = Ctx::buffered();
         let answer = nvs_runtime::call(symbol, &mut ctx, args)
             .expect("a link over a resolved name and a well-formed ring throws nothing");
@@ -4363,7 +4380,7 @@ mod tests {
         let url = |pieces: &[(u8, &str)], entries: &[(&str, &str)]| {
             let template = prepared(pieces);
             let params = text_params(entries);
-            let text = linked(super::nvs_core_router_link, &[template, params]);
+            let text = linked(super::nvs_core_router_link::HELPER, &[template, params]);
             dropped(template);
             dropped(params);
             text
@@ -4389,8 +4406,12 @@ mod tests {
             let params = text_params(entries);
             let mut ctx = Ctx::buffered();
             assert!(
-                nvs_runtime::call(super::nvs_core_router_link, &mut ctx, &[template, params])
-                    .is_err()
+                nvs_runtime::call(
+                    super::nvs_core_router_link::HELPER,
+                    &mut ctx,
+                    &[template, params]
+                )
+                .is_err()
             );
             dropped(template);
             dropped(params);
@@ -4429,7 +4450,7 @@ mod tests {
                 ctx.set_origin(origin);
             }
             let answer = nvs_runtime::call(
-                super::nvs_core_router_link_absolute,
+                super::nvs_core_router_link_absolute::HELPER,
                 &mut ctx,
                 &[template, params],
             );
@@ -4456,7 +4477,7 @@ mod tests {
         let relative = {
             let template = prepared(&user);
             let params = text_params(&[("id", "a b"), ("page", "2")]);
-            let text = linked(super::nvs_core_router_link, &[template, params]);
+            let text = linked(super::nvs_core_router_link::HELPER, &[template, params]);
             dropped(template);
             dropped(params);
             text
@@ -4565,11 +4586,11 @@ mod tests {
         let ring = crate::keyring::tests::ring_of(&[&[7; 32]]);
 
         let plain = linked(
-            super::nvs_core_router_link,
+            super::nvs_core_router_link::HELPER,
             &[Value::text(&template), params],
         );
         let signed = linked(
-            super::nvs_core_router_link_signed,
+            super::nvs_core_router_link_signed::HELPER,
             &[
                 Value::text(&template),
                 Value::text("Docs::show"),
@@ -4655,16 +4676,24 @@ mod tests {
     #[test]
     fn request_route_answers_the_door_s_match_and_null_without_one() {
         let mut matched = serving("", "/shop/7", Some("/shop/7"), "");
-        let route = nvs_runtime::call(crate::request::nvs_core_request_route, &mut matched, &[])
-            .expect("a served request can be asked for its route");
+        let route = nvs_runtime::call(
+            crate::request::nvs_core_request_route::HELPER,
+            &mut matched,
+            &[],
+        )
+        .expect("a served request can be asked for its route");
         assert!(is_route(&mut matched, route, "Shop::show"));
         dropped(route);
 
         // The URL would match `/shop/{id}`, but the door claimed nothing, so
         // there is no route, and none is re-derived from the path.
         let mut unmatched = serving("", "/shop/7", None, "");
-        let none = nvs_runtime::call(crate::request::nvs_core_request_route, &mut unmatched, &[])
-            .expect("a request with no route is still a served request");
+        let none = nvs_runtime::call(
+            crate::request::nvs_core_request_route::HELPER,
+            &mut unmatched,
+            &[],
+        )
+        .expect("a request with no route is still a served request");
         assert_eq!(
             none.tag(),
             Some(nvs_runtime::Tag::Null),
@@ -4673,7 +4702,7 @@ mod tests {
 
         assert!(
             nvs_runtime::call(
-                crate::request::nvs_core_request_route,
+                crate::request::nvs_core_request_route::HELPER,
                 &mut Ctx::new(OutputSink::Sink),
                 &[]
             )
@@ -4685,7 +4714,7 @@ mod tests {
     /// `Core\Router::signedRoute($ring)` over that context — the matched
     /// route's method, or the sentence it refused with.
     fn verified(ctx: &mut Ctx, ring: Value) -> Result<String, String> {
-        let answered = nvs_runtime::call(super::nvs_core_router_signed_route, ctx, &[ring]);
+        let answered = nvs_runtime::call(super::nvs_core_router_signed_route::HELPER, ctx, &[ring]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         let matched = match answered {
             Ok(matched) => matched,
@@ -4716,7 +4745,7 @@ mod tests {
         params.set(nvs_runtime::NvsStr::new(b"id"), Value::int(id));
         let params = Value::array(params);
         let link = linked(
-            super::nvs_core_router_link_signed,
+            super::nvs_core_router_link_signed::HELPER,
             &[
                 Value::text(&template),
                 // The route's path pattern, which is what is signed.
@@ -5235,9 +5264,10 @@ mod tests {
             ctx: &mut Ctx,
             gate: Value,
         ) -> (Result<(), String>, Vec<String>, Option<u16>) {
-            let outcome = nvs_runtime::call(super::super::nvs_core_router_dispatch, ctx, &[gate])
-                .map(|_| ())
-                .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
+            let outcome =
+                nvs_runtime::call(super::super::nvs_core_router_dispatch::HELPER, ctx, &[gate])
+                    .map(|_| ())
+                    .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
             #[expect(unsafe_code, reason = "this frame built the gate and owns it")]
             unsafe {
                 gate.release();
@@ -5461,7 +5491,7 @@ mod tests {
             for ctx in [&mut no_routes, &mut no_request] {
                 assert!(
                     nvs_runtime::call(
-                        super::super::nvs_core_router_dispatch,
+                        super::super::nvs_core_router_dispatch::HELPER,
                         ctx,
                         &[Value::null()]
                     )

@@ -7070,7 +7070,7 @@ mod tests {
 
     /// Calls a `toIso` member on `value`, which this frame built, and returns
     /// the text. It releases both.
-    fn to_iso_called(member: nvs_runtime::HelperFn, value: Value) -> String {
+    fn to_iso_called(member: nvs_runtime::Helper, value: Value) -> String {
         let mut ctx = Ctx::buffered();
         let args = [value];
         let result = nvs_runtime::call(member, &mut ctx, &args).expect("every value renders");
@@ -7101,7 +7101,7 @@ mod tests {
         ];
         for (date, written) in cases {
             assert_eq!(
-                to_iso_called(nvs_core_time_date_to_iso, date_built(date)),
+                to_iso_called(nvs_core_time_date_to_iso::HELPER, date_built(date)),
                 written
             );
             assert_eq!(iso::date(written), Ok(date), "{written}");
@@ -7123,7 +7123,7 @@ mod tests {
         ];
         for (time, written) in cases {
             assert_eq!(
-                to_iso_called(nvs_core_time_of_day_to_iso, clock_built(time)),
+                to_iso_called(nvs_core_time_of_day_to_iso::HELPER, clock_built(time)),
                 written
             );
             assert_eq!(iso::time_of_day(written), Ok(time), "{written}");
@@ -7177,7 +7177,7 @@ mod tests {
         ];
         for (at, written) in cases {
             assert_eq!(
-                to_iso_called(nvs_core_time_datetime_to_iso, datetime_built(&at)),
+                to_iso_called(nvs_core_time_datetime_to_iso::HELPER, datetime_built(&at)),
                 written
             );
         }
@@ -7336,7 +7336,7 @@ mod tests {
             clock_built(civil::time(time.0, time.1, time.2, time.3)),
             zone_built(zone),
         ];
-        let answer = match nvs_runtime::call(nvs_core_time_datetime_at, &mut ctx, &args) {
+        let answer = match nvs_runtime::call(nvs_core_time_datetime_at::HELPER, &mut ctx, &args) {
             Ok(built) => {
                 let held = crate::instance::receiver(built, &DATETIME, "test")
                     .expect("`at` answers a `DateTime`");
@@ -7437,7 +7437,7 @@ mod tests {
     fn built_from_epoch(seconds: i64, nanos: u64) -> Result<(i64, i64), String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::int(seconds), Value::uint(nanos)];
-        match nvs_runtime::call(nvs_core_time_instant_from_epoch, &mut ctx, &args) {
+        match nvs_runtime::call(nvs_core_time_instant_from_epoch::HELPER, &mut ctx, &args) {
             Ok(built) => {
                 let held = crate::instance::receiver(built, &INSTANT, "test")
                     .expect("`fromEpoch` answers an `Instant`");
@@ -7505,32 +7505,33 @@ mod tests {
     fn built_from_iso(text: &str) -> Result<(i64, i64), String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::text(text)];
-        let answer = match nvs_runtime::call(nvs_core_time_instant_from_iso, &mut ctx, &args) {
-            Ok(built) => {
-                let held = crate::instance::receiver(built, &INSTANT, "test")
-                    .expect("`fromIso` answers an `Instant`");
-                let read = (
-                    crate::instance::slot(held, INSTANT_SECONDS_SLOT)
-                        .as_int()
-                        .expect("the seconds slot is an int"),
-                    crate::instance::slot(held, INSTANT_NANOS_SLOT)
-                        .as_int()
-                        .expect("the nanos slot is an int"),
-                );
-                #[expect(
-                    unsafe_code,
-                    reason = "this frame owns the `Instant` the member answered"
-                )]
-                unsafe {
-                    built.release();
+        let answer =
+            match nvs_runtime::call(nvs_core_time_instant_from_iso::HELPER, &mut ctx, &args) {
+                Ok(built) => {
+                    let held = crate::instance::receiver(built, &INSTANT, "test")
+                        .expect("`fromIso` answers an `Instant`");
+                    let read = (
+                        crate::instance::slot(held, INSTANT_SECONDS_SLOT)
+                            .as_int()
+                            .expect("the seconds slot is an int"),
+                        crate::instance::slot(held, INSTANT_NANOS_SLOT)
+                            .as_int()
+                            .expect("the nanos slot is an int"),
+                    );
+                    #[expect(
+                        unsafe_code,
+                        reason = "this frame owns the `Instant` the member answered"
+                    )]
+                    unsafe {
+                        built.release();
+                    }
+                    Ok(read)
                 }
-                Ok(read)
-            }
-            Err(_) => Err(ctx
-                .take_pending()
-                .expect("a refused call leaves its sentence pending")
-                .into_owned()),
-        };
+                Err(_) => Err(ctx
+                    .take_pending()
+                    .expect("a refused call leaves its sentence pending")
+                    .into_owned()),
+            };
         for argument in args {
             #[expect(unsafe_code, reason = "the argument list owns the one reference")]
             unsafe {
@@ -7590,7 +7591,8 @@ mod tests {
             Value::text(format),
             zone_built(zone),
         ];
-        let answer = match nvs_runtime::call(nvs_core_time_datetime_parse, &mut ctx, &args) {
+        let answer = match nvs_runtime::call(nvs_core_time_datetime_parse::HELPER, &mut ctx, &args)
+        {
             Ok(built) => {
                 let held = crate::instance::receiver(built, &DATETIME, "test")
                     .expect("`parse` answers a `DateTime`");
@@ -7688,7 +7690,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let args = [built(nanos)];
         let began = std::time::Instant::now();
-        let answer = nvs_runtime::call(nvs_core_time_sleep, &mut ctx, &args)
+        let answer = nvs_runtime::call(nvs_core_time_sleep::HELPER, &mut ctx, &args)
             .expect("`sleep` throws nothing");
         let took = began.elapsed();
         assert_eq!(
@@ -7792,8 +7794,8 @@ mod tests {
     /// `Core\Time::now` called on `ctx` the way a compiled call site calls
     /// it. It answers the `Instant` as nanoseconds since the epoch.
     fn read_now(ctx: &mut Ctx) -> i128 {
-        let built =
-            nvs_runtime::call(nvs_core_time_now, ctx, &[]).expect("`now` throws nothing here");
+        let built = nvs_runtime::call(nvs_core_time_now::HELPER, ctx, &[])
+            .expect("`now` throws nothing here");
         let at = instant_of(&[built], 0, "test").expect("`now` answers an `Instant`");
         #[expect(
             unsafe_code,
@@ -7808,7 +7810,7 @@ mod tests {
     /// `Core\Time::monotonic` called the way a compiled call site calls it,
     /// on `ctx`. It answers the `Duration` in nanoseconds.
     fn read_monotonic(ctx: &mut Ctx) -> i64 {
-        let built = nvs_runtime::call(nvs_core_time_monotonic, ctx, &[])
+        let built = nvs_runtime::call(nvs_core_time_monotonic::HELPER, ctx, &[])
             .expect("`monotonic` throws nothing");
         let nanos = nanos_of(&[built], 0, "test").expect("`monotonic` answers a `Duration`");
         #[expect(
@@ -7866,7 +7868,7 @@ mod tests {
     /// `plus` or `minus`, and `unit` is a `Core\Unit` case index. It answers
     /// the date the step reached, or the sentence it threw.
     fn date_step(
-        step: nvs_runtime::NvsFn,
+        step: nvs_runtime::Helper,
         from: (i16, i8, i8),
         count: i64,
         unit: i64,
@@ -7877,7 +7879,7 @@ mod tests {
     /// `member` called on the `Date` `from` with the scalar arguments `rest`.
     /// It answers the `Date` the member returned, or the sentence it threw.
     fn date_called(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         from: (i16, i8, i8),
         rest: &[Value],
     ) -> Result<civil::Date, String> {
@@ -7922,8 +7924,8 @@ mod tests {
         const MONTH: i64 = 8;
         const QUARTER: i64 = 9;
         const YEAR: i64 = 10;
-        let minus = nvs_core_time_date_minus as nvs_runtime::NvsFn;
-        let plus = nvs_core_time_date_plus as nvs_runtime::NvsFn;
+        let minus = nvs_core_time_date_minus::HELPER;
+        let plus = nvs_core_time_date_plus::HELPER;
         let march_end = (2024, 3, 31);
         assert_eq!(
             date_step(minus, march_end, 1, MONTH),
@@ -7977,7 +7979,7 @@ mod tests {
         let with =
             |from: (i16, i8, i8), year: Option<i64>, month: Option<u64>, day: Option<u64>| {
                 date_called(
-                    nvs_core_time_date_with,
+                    nvs_core_time_date_with::HELPER,
                     from,
                     &[
                         year.map_or_else(Value::null, Value::int),
@@ -8033,7 +8035,7 @@ mod tests {
     /// `member` called on a `Date` built at `at`, the way a compiled call site
     /// calls it, with the answer handed to `read` before it is released.
     fn date_view<T>(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: civil::Date,
         read: impl FnOnce(Value) -> T,
     ) -> T {
@@ -8080,32 +8082,32 @@ mod tests {
             );
             let label = format!("{at}");
             assert_eq!(
-                date_view(nvs_core_time_date_year, at, |v| v.as_int()),
+                date_view(nvs_core_time_date_year::HELPER, at, |v| v.as_int()),
                 Some(i64::from(year)),
                 "{label}"
             );
             assert_eq!(
-                date_view(nvs_core_time_date_month, at, |v| v.as_uint()),
+                date_view(nvs_core_time_date_month::HELPER, at, |v| v.as_uint()),
                 Some(u64::from(month.unsigned_abs())),
                 "{label}"
             );
             assert_eq!(
-                date_view(nvs_core_time_date_day, at, |v| v.as_uint()),
+                date_view(nvs_core_time_date_day::HELPER, at, |v| v.as_uint()),
                 Some(u64::from(day.unsigned_abs())),
                 "{label}"
             );
             assert_eq!(
-                date_view(nvs_core_time_date_weekday, at, |v| v.as_int()),
+                date_view(nvs_core_time_date_weekday::HELPER, at, |v| v.as_int()),
                 Some(weekday),
                 "{label}"
             );
             assert_eq!(
-                date_view(nvs_core_time_date_day_of_year, at, |v| v.as_uint()),
+                date_view(nvs_core_time_date_day_of_year::HELPER, at, |v| v.as_uint()),
                 Some(ordinal),
                 "{label}"
             );
             assert_eq!(
-                date_view(nvs_core_time_date_is_leap_year, at, |v| v.as_bool()),
+                date_view(nvs_core_time_date_is_leap_year::HELPER, at, |v| v.as_bool()),
                 Some(leap),
                 "{label}"
             );
@@ -8122,7 +8124,7 @@ mod tests {
     fn datetime_from_iso_with(text: &str, zone: Option<&str>) -> Result<Zoned, String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::text(text), zone.map_or_else(Value::null, zone_built)];
-        let answer = nvs_runtime::call(nvs_core_time_datetime_from_iso, &mut ctx, &args);
+        let answer = nvs_runtime::call(nvs_core_time_datetime_from_iso::HELPER, &mut ctx, &args);
         let read = match answer {
             Ok(held) => {
                 let zoned = zoned_of(&[held], 0, "fromIso")
@@ -8152,7 +8154,7 @@ mod tests {
     /// `DateTime::toIso` of `at` in `zone`.
     fn zoned_to_iso(at: Timestamp, zone: TimeZone) -> String {
         to_iso_called(
-            nvs_core_time_datetime_to_iso,
+            nvs_core_time_datetime_to_iso::HELPER,
             datetime_built(&Zoned::new(at, zone)),
         )
     }
@@ -8536,9 +8538,10 @@ mod tests {
                     date_built(civil::date(left.0, left.1, left.2)),
                     date_built(civil::date(right.0, right.1, right.2)),
                 ];
-                let answer = nvs_runtime::call(nvs_core_time_date_compare_to, &mut ctx, &args)
-                    .expect("any two dates compare")
-                    .as_int();
+                let answer =
+                    nvs_runtime::call(nvs_core_time_date_compare_to::HELPER, &mut ctx, &args)
+                        .expect("any two dates compare")
+                        .as_int();
                 let expected = match i.cmp(&j) {
                     std::cmp::Ordering::Less => -1,
                     std::cmp::Ordering::Equal => 0,
@@ -8582,9 +8585,10 @@ mod tests {
             for (j, &right) in table.iter().enumerate() {
                 let mut ctx = Ctx::buffered();
                 let args = [built(left), built(right)];
-                let answer = nvs_runtime::call(nvs_core_time_duration_compare_to, &mut ctx, &args)
-                    .expect("any two durations compare")
-                    .as_int();
+                let answer =
+                    nvs_runtime::call(nvs_core_time_duration_compare_to::HELPER, &mut ctx, &args)
+                        .expect("any two durations compare")
+                        .as_int();
                 let expected = match i.cmp(&j) {
                     std::cmp::Ordering::Less => -1,
                     std::cmp::Ordering::Equal => 0,
@@ -8632,9 +8636,10 @@ mod tests {
             for (j, &right) in table.iter().enumerate() {
                 let mut ctx = Ctx::buffered();
                 let args = [instant_built(left), instant_built(right)];
-                let answer = nvs_runtime::call(nvs_core_time_instant_compare_to, &mut ctx, &args)
-                    .expect("any two instants compare")
-                    .as_int();
+                let answer =
+                    nvs_runtime::call(nvs_core_time_instant_compare_to::HELPER, &mut ctx, &args)
+                        .expect("any two instants compare")
+                        .as_int();
                 let expected = match i.cmp(&j) {
                     std::cmp::Ordering::Less => -1,
                     std::cmp::Ordering::Equal => 0,
@@ -8666,7 +8671,7 @@ mod tests {
         let minus = |from: Timestamp, nanos: i64| {
             let mut ctx = Ctx::buffered();
             let args = [instant_built(from), built(nanos)];
-            let moved = nvs_runtime::call(nvs_core_time_instant_minus, &mut ctx, &args)
+            let moved = nvs_runtime::call(nvs_core_time_instant_minus::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = instant_of(&[result], 0, "minus").expect("an `Instant`");
                     #[expect(unsafe_code, reason = "the member returned a fresh `Instant`")]
@@ -8728,7 +8733,7 @@ mod tests {
         let plus = |from: Timestamp, nanos: i64| {
             let mut ctx = Ctx::buffered();
             let args = [instant_built(from), built(nanos)];
-            let moved = nvs_runtime::call(nvs_core_time_instant_plus, &mut ctx, &args)
+            let moved = nvs_runtime::call(nvs_core_time_instant_plus::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = instant_of(&[result], 0, "plus").expect("an `Instant`");
                     #[expect(unsafe_code, reason = "the member returned a fresh `Instant`")]
@@ -8786,7 +8791,7 @@ mod tests {
         let since = |later: Timestamp, earlier: Timestamp| {
             let mut ctx = Ctx::buffered();
             let args = [instant_built(later), instant_built(earlier)];
-            let apart = nvs_runtime::call(nvs_core_time_instant_since, &mut ctx, &args)
+            let apart = nvs_runtime::call(nvs_core_time_instant_since::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = nanos_of(&[result], 0, "since").expect("a `Duration`");
                     #[expect(unsafe_code, reason = "the member returned a fresh `Duration`")]
@@ -8846,7 +8851,7 @@ mod tests {
         let iso = |from: Timestamp| {
             let mut ctx = Ctx::buffered();
             let args = [instant_built(from)];
-            let result = nvs_runtime::call(nvs_core_time_instant_to_iso, &mut ctx, &args)
+            let result = nvs_runtime::call(nvs_core_time_instant_to_iso::HELPER, &mut ctx, &args)
                 .expect("every instant renders");
             let text = result.as_text().expect("a `string`").to_owned();
             #[expect(
@@ -8928,7 +8933,7 @@ mod tests {
         let read = |at: Timestamp, zone: &str| {
             let mut ctx = Ctx::buffered();
             let args = [instant_built(at), zone_built(zone)];
-            let local = nvs_runtime::call(nvs_core_time_instant_in, &mut ctx, &args)
+            let local = nvs_runtime::call(nvs_core_time_instant_in::HELPER, &mut ctx, &args)
                 .map(|result| {
                     let read = zoned_of(&[result], 0, "in").expect("a `DateTime`");
                     #[expect(unsafe_code, reason = "the member returned a fresh `DateTime`")]
@@ -8992,17 +8997,17 @@ mod tests {
             let args = [instant_built(at)];
             let readings = (
                 int(nvs_runtime::call(
-                    nvs_core_time_instant_to_epoch_seconds,
+                    nvs_core_time_instant_to_epoch_seconds::HELPER,
                     &mut ctx,
                     &args,
                 )),
                 int(nvs_runtime::call(
-                    nvs_core_time_instant_to_epoch_millis,
+                    nvs_core_time_instant_to_epoch_millis::HELPER,
                     &mut ctx,
                     &args,
                 )),
                 int(nvs_runtime::call(
-                    nvs_core_time_instant_to_epoch_micros,
+                    nvs_core_time_instant_to_epoch_micros::HELPER,
                     &mut ctx,
                     &args,
                 )),
@@ -9042,15 +9047,23 @@ mod tests {
         const HOUR: i64 = 3_600_000_000_000;
         let hours = |n: i64| {
             let mut ctx = Ctx::buffered();
-            nvs_runtime::call(nvs_core_time_duration_hours, &mut ctx, &[Value::int(n)])
-                .map(read_and_release)
-                .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
+            nvs_runtime::call(
+                nvs_core_time_duration_hours::HELPER,
+                &mut ctx,
+                &[Value::int(n)],
+            )
+            .map(read_and_release)
+            .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
         };
         let days = |n: i64| {
             let mut ctx = Ctx::buffered();
-            nvs_runtime::call(nvs_core_time_duration_days, &mut ctx, &[Value::int(n)])
-                .map(read_and_release)
-                .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
+            nvs_runtime::call(
+                nvs_core_time_duration_days::HELPER,
+                &mut ctx,
+                &[Value::int(n)],
+            )
+            .map(read_and_release)
+            .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
         };
         assert_eq!(hours(0), Ok(0));
         assert_eq!(hours(72), Ok(72 * HOUR));
@@ -9087,7 +9100,7 @@ mod tests {
         let micros = |n: i64| {
             let mut ctx = Ctx::buffered();
             nvs_runtime::call(
-                nvs_core_time_duration_microseconds,
+                nvs_core_time_duration_microseconds::HELPER,
                 &mut ctx,
                 &[Value::int(n)],
             )
@@ -9097,7 +9110,7 @@ mod tests {
         let millis = |n: i64| {
             let mut ctx = Ctx::buffered();
             nvs_runtime::call(
-                nvs_core_time_duration_milliseconds,
+                nvs_core_time_duration_milliseconds::HELPER,
                 &mut ctx,
                 &[Value::int(n)],
             )
@@ -9106,9 +9119,13 @@ mod tests {
         };
         let minutes = |n: i64| {
             let mut ctx = Ctx::buffered();
-            nvs_runtime::call(nvs_core_time_duration_minutes, &mut ctx, &[Value::int(n)])
-                .map(read_and_release)
-                .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
+            nvs_runtime::call(
+                nvs_core_time_duration_minutes::HELPER,
+                &mut ctx,
+                &[Value::int(n)],
+            )
+            .map(read_and_release)
+            .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
         };
         assert_eq!(micros(0), Ok(0));
         assert_eq!(micros(1_500), Ok(1_500_000));
@@ -9161,7 +9178,7 @@ mod tests {
     // covers: Core\Time\Duration::nanoseconds, Core\Time\Duration::negated, Core\Time\Duration::plus, Core\Time\Duration::minus, Core\Time\Duration::multipliedBy
     #[test]
     fn duration_nanoseconds_takes_every_int_and_arithmetic_is_bounded_on_both_sides() {
-        let answered = |member: nvs_runtime::NvsFn, args: [Value; 2], arity: usize| {
+        let answered = |member: nvs_runtime::Helper, args: [Value; 2], arity: usize| {
             let mut ctx = Ctx::buffered();
             let answer = nvs_runtime::call(member, &mut ctx, &args[..arity])
                 .map(read_and_release)
@@ -9179,19 +9196,30 @@ mod tests {
         };
         let nanoseconds = |n: i64| {
             answered(
-                nvs_core_time_duration_nanoseconds,
+                nvs_core_time_duration_nanoseconds::HELPER,
                 [Value::int(n), Value::null()],
                 1,
             )
         };
-        let negated =
-            |n: i64| answered(nvs_core_time_duration_negated, [built(n), Value::null()], 1);
-        let plus = |a: i64, b: i64| answered(nvs_core_time_duration_plus, [built(a), built(b)], 2);
-        let minus =
-            |a: i64, b: i64| answered(nvs_core_time_duration_minus, [built(a), built(b)], 2);
+        let negated = |n: i64| {
+            answered(
+                nvs_core_time_duration_negated::HELPER,
+                [built(n), Value::null()],
+                1,
+            )
+        };
+        let plus =
+            |a: i64, b: i64| answered(nvs_core_time_duration_plus::HELPER, [built(a), built(b)], 2);
+        let minus = |a: i64, b: i64| {
+            answered(
+                nvs_core_time_duration_minus::HELPER,
+                [built(a), built(b)],
+                2,
+            )
+        };
         let times = |a: i64, f: i64| {
             answered(
-                nvs_core_time_duration_multiplied_by,
+                nvs_core_time_duration_multiplied_by::HELPER,
                 [built(a), Value::int(f)],
                 2,
             )
@@ -9242,9 +9270,13 @@ mod tests {
     fn duration_seconds_is_exact_and_bounded_on_both_sides() {
         let seconds = |n: i64| {
             let mut ctx = Ctx::buffered();
-            nvs_runtime::call(nvs_core_time_duration_seconds, &mut ctx, &[Value::int(n)])
-                .map(read_and_release)
-                .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
+            nvs_runtime::call(
+                nvs_core_time_duration_seconds::HELPER,
+                &mut ctx,
+                &[Value::int(n)],
+            )
+            .map(read_and_release)
+            .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
         };
         assert_eq!(seconds(0), Ok(0));
         assert_eq!(seconds(90), Ok(90_000_000_000));
@@ -9269,7 +9301,7 @@ mod tests {
         let parsed = |text: &str| {
             let mut ctx = Ctx::buffered();
             let args = [Value::text(text)];
-            let answer = nvs_runtime::call(nvs_core_time_duration_parse, &mut ctx, &args)
+            let answer = nvs_runtime::call(nvs_core_time_duration_parse::HELPER, &mut ctx, &args)
                 .map(read_and_release)
                 .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
             for held in args {
@@ -9313,7 +9345,7 @@ mod tests {
     // covers: Core\Time\Duration::toNanoseconds, Core\Time\Duration::toMicroseconds, Core\Time\Duration::toMilliseconds, Core\Time\Duration::toSeconds
     #[test]
     fn duration_readers_truncate_toward_zero_at_every_scale() {
-        let read = |reader: nvs_runtime::NvsFn, nanos: i64| {
+        let read = |reader: nvs_runtime::Helper, nanos: i64| {
             let mut ctx = Ctx::buffered();
             let held = [duration_of(nanos)];
             let answer = nvs_runtime::call(reader, &mut ctx, &held)
@@ -9330,11 +9362,11 @@ mod tests {
             }
             answer.expect("every `Duration` reads as an `int`")
         };
-        let readers: [(nvs_runtime::NvsFn, i64); 4] = [
-            (nvs_core_time_duration_to_nanoseconds, 1),
-            (nvs_core_time_duration_to_microseconds, 1_000),
-            (nvs_core_time_duration_to_milliseconds, 1_000_000),
-            (nvs_core_time_duration_to_seconds, 1_000_000_000),
+        let readers: [(nvs_runtime::Helper, i64); 4] = [
+            (nvs_core_time_duration_to_nanoseconds::HELPER, 1),
+            (nvs_core_time_duration_to_microseconds::HELPER, 1_000),
+            (nvs_core_time_duration_to_milliseconds::HELPER, 1_000_000),
+            (nvs_core_time_duration_to_seconds::HELPER, 1_000_000_000),
         ];
         for (reader, unit) in readers {
             assert_eq!(read(reader, 0), 0);
@@ -9347,12 +9379,24 @@ mod tests {
             assert_eq!(read(reader, i64::MAX), i64::MAX / unit);
             assert_eq!(read(reader, i64::MIN), i64::MIN / unit);
         }
-        assert_eq!(read(nvs_core_time_duration_to_microseconds, 1_500), 1);
-        assert_eq!(read(nvs_core_time_duration_to_microseconds, -1_500), -1);
-        assert_eq!(read(nvs_core_time_duration_to_seconds, 1_999_999_999), 1);
-        assert_eq!(read(nvs_core_time_duration_to_seconds, -1_999_999_999), -1);
         assert_eq!(
-            read(nvs_core_time_duration_to_seconds, i64::MIN),
+            read(nvs_core_time_duration_to_microseconds::HELPER, 1_500),
+            1
+        );
+        assert_eq!(
+            read(nvs_core_time_duration_to_microseconds::HELPER, -1_500),
+            -1
+        );
+        assert_eq!(
+            read(nvs_core_time_duration_to_seconds::HELPER, 1_999_999_999),
+            1
+        );
+        assert_eq!(
+            read(nvs_core_time_duration_to_seconds::HELPER, -1_999_999_999),
+            -1
+        );
+        assert_eq!(
+            read(nvs_core_time_duration_to_seconds::HELPER, i64::MIN),
             -9_223_372_036
         );
     }
@@ -9366,9 +9410,13 @@ mod tests {
         const WEEK: i64 = 604_800_000_000_000;
         let weeks = |n: i64| {
             let mut ctx = Ctx::buffered();
-            nvs_runtime::call(nvs_core_time_duration_weeks, &mut ctx, &[Value::int(n)])
-                .map(read_and_release)
-                .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
+            nvs_runtime::call(
+                nvs_core_time_duration_weeks::HELPER,
+                &mut ctx,
+                &[Value::int(n)],
+            )
+            .map(read_and_release)
+            .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned())
         };
         assert_eq!(weeks(0), Ok(0));
         assert_eq!(weeks(1), Ok(WEEK));
@@ -9394,7 +9442,7 @@ mod tests {
         let rendered = |nanos: i64| {
             let mut ctx = Ctx::buffered();
             let held = [duration_of(nanos)];
-            let text = nvs_runtime::call(nvs_core_time_duration_to_string, &mut ctx, &held)
+            let text = nvs_runtime::call(nvs_core_time_duration_to_string::HELPER, &mut ctx, &held)
                 .expect("`toString` never throws");
             let read = text
                 .as_text()
@@ -9459,7 +9507,7 @@ mod tests {
             date_built(civil::date(from.0, from.1, from.2)),
             Value::text(pattern),
         ];
-        let answer = match nvs_runtime::call(nvs_core_time_date_format, &mut ctx, &args) {
+        let answer = match nvs_runtime::call(nvs_core_time_date_format::HELPER, &mut ctx, &args) {
             Ok(text) => {
                 let read = text
                     .as_text()
@@ -9539,7 +9587,7 @@ mod tests {
     fn date_at(year: i64, month: u64, day: u64) -> Result<civil::Date, String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::int(year), Value::uint(month), Value::uint(day)];
-        match nvs_runtime::call(nvs_core_time_date_at, &mut ctx, &args) {
+        match nvs_runtime::call(nvs_core_time_date_at::HELPER, &mut ctx, &args) {
             Ok(built) => {
                 let read = date_of(&[built], 0, "test").expect("`at` answers a `Date`");
                 #[expect(unsafe_code, reason = "this frame owns the `Date` the member answered")]
@@ -9619,7 +9667,7 @@ mod tests {
     fn datetime_date(at: &Zoned) -> civil::Date {
         let mut ctx = Ctx::buffered();
         let receiver = datetime_built(at);
-        let answer = nvs_runtime::call(nvs_core_time_datetime_date, &mut ctx, &[receiver])
+        let answer = nvs_runtime::call(nvs_core_time_datetime_date::HELPER, &mut ctx, &[receiver])
             .expect("`date` refuses no `DateTime`");
         let read = match date_of(&[answer], 0, "date") {
             Ok(day) => day,
@@ -9673,8 +9721,12 @@ mod tests {
     fn datetime_day_of_year(at: &Zoned) -> u64 {
         let mut ctx = Ctx::buffered();
         let receiver = datetime_built(at);
-        let answer = nvs_runtime::call(nvs_core_time_datetime_day_of_year, &mut ctx, &[receiver])
-            .expect("`dayOfYear` refuses no `DateTime`");
+        let answer = nvs_runtime::call(
+            nvs_core_time_datetime_day_of_year::HELPER,
+            &mut ctx,
+            &[receiver],
+        )
+        .expect("`dayOfYear` refuses no `DateTime`");
         #[expect(unsafe_code, reason = "this frame owns the receiver")]
         unsafe {
             receiver.release();
@@ -9717,7 +9769,7 @@ mod tests {
         let receiver = datetime_built(from);
         let other = datetime_built(to);
         let answer = nvs_runtime::call(
-            nvs_core_time_datetime_difference,
+            nvs_core_time_datetime_difference::HELPER,
             &mut ctx,
             &[receiver, other, Value::int(unit)],
         );
@@ -9842,9 +9894,12 @@ mod tests {
         ] {
             let mut ctx = Ctx::buffered();
             let receiver = datetime_built(&at);
-            let answer =
-                nvs_runtime::call(nvs_core_time_datetime_to_instant, &mut ctx, &[receiver])
-                    .expect("`toInstant` refuses no `DateTime`");
+            let answer = nvs_runtime::call(
+                nvs_core_time_datetime_to_instant::HELPER,
+                &mut ctx,
+                &[receiver],
+            )
+            .expect("`toInstant` refuses no `DateTime`");
             let read = instant_of(&[answer], 0, "toInstant");
             #[expect(unsafe_code, reason = "this frame owns the receiver and the answer")]
             unsafe {
@@ -9877,7 +9932,7 @@ mod tests {
     /// `member` called on the `DateTime` `at` names, the way a compiled call
     /// site calls it, with the answer handed to `read` before it is released.
     fn datetime_view<T>(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: &Zoned,
         read: impl FnOnce(Value) -> T,
     ) -> T {
@@ -9901,16 +9956,15 @@ mod tests {
     #[cfg_attr(miri, ignore = "`jiff` finds no time zone database under Miri")]
     #[test]
     fn datetime_time_of_day_is_the_wall_clock_in_the_values_own_zone() {
-        let clocks = zone_view_samples().map(|at| {
-            datetime_view(
-                nvs_core_time_datetime_time_of_day,
-                &at,
-                |answer| match clock_of(&[answer], 0, "timeOfDay") {
-                    Ok(clock) => clock,
-                    Err(_) => panic!("`timeOfDay` answers a `TimeOfDay`"),
-                },
-            )
-        });
+        let clocks =
+            zone_view_samples().map(|at| {
+                datetime_view(nvs_core_time_datetime_time_of_day::HELPER, &at, |answer| {
+                    match clock_of(&[answer], 0, "timeOfDay") {
+                        Ok(clock) => clock,
+                        Err(_) => panic!("`timeOfDay` answers a `TimeOfDay`"),
+                    }
+                })
+            });
         assert_eq!(
             clocks,
             [
@@ -9936,7 +9990,7 @@ mod tests {
             "+25:59:59",
             "-25:59:59",
         ]) {
-            let read = datetime_view(nvs_core_time_datetime_zone, &at, |answer| {
+            let read = datetime_view(nvs_core_time_datetime_zone::HELPER, &at, |answer| {
                 match crate::instance::receiver(answer, &ZONE, "zone") {
                     Ok(object) => crate::instance::slot(object, ZONE_ID_SLOT)
                         .as_text()
@@ -9975,7 +10029,7 @@ mod tests {
         cases.push((last, 4));
         cases.push((first, 0));
         for (at, weekday) in cases {
-            let read = datetime_view(nvs_core_time_datetime_weekday, &at, |answer| {
+            let read = datetime_view(nvs_core_time_datetime_weekday::HELPER, &at, |answer| {
                 answer.as_int()
             });
             assert_eq!(read, Some(weekday), "{at}");
@@ -10010,7 +10064,7 @@ mod tests {
                 false,
             ),
         ] {
-            let read = datetime_view(nvs_core_time_datetime_is_leap_year, &at, |answer| {
+            let read = datetime_view(nvs_core_time_datetime_is_leap_year::HELPER, &at, |answer| {
                 answer.as_bool()
             });
             assert_eq!(read, Some(leap), "{at}");
@@ -10019,14 +10073,14 @@ mod tests {
 
     /// The seven field readers called on `at`, year first and `nanoseconds` last.
     fn datetime_fields(at: &Zoned) -> (Option<i64>, [Option<u64>; 6]) {
-        let year = datetime_view(nvs_core_time_datetime_year, at, |v| v.as_int());
+        let year = datetime_view(nvs_core_time_datetime_year::HELPER, at, |v| v.as_int());
         let rest = [
-            nvs_core_time_datetime_month as nvs_runtime::NvsFn,
-            nvs_core_time_datetime_day,
-            nvs_core_time_datetime_hour,
-            nvs_core_time_datetime_minute,
-            nvs_core_time_datetime_second,
-            nvs_core_time_datetime_nanoseconds,
+            nvs_core_time_datetime_month::HELPER,
+            nvs_core_time_datetime_day::HELPER,
+            nvs_core_time_datetime_hour::HELPER,
+            nvs_core_time_datetime_minute::HELPER,
+            nvs_core_time_datetime_second::HELPER,
+            nvs_core_time_datetime_nanoseconds::HELPER,
         ]
         .map(|member| datetime_view(member, at, |v| v.as_uint()));
         (year, rest)
@@ -10070,7 +10124,8 @@ mod tests {
     fn datetime_formatted(at: &Zoned, word: i64, pattern: &str) -> Result<String, String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::int(word), datetime_built(at), Value::text(pattern)];
-        let answer = match nvs_runtime::call(nvs_core_time_datetime_format, &mut ctx, &args) {
+        let answer = match nvs_runtime::call(nvs_core_time_datetime_format::HELPER, &mut ctx, &args)
+        {
             Ok(text) => {
                 let read = text
                     .as_text()
@@ -10138,7 +10193,7 @@ mod tests {
     /// `Core\Unit` case at index `unit`. It answers the value it built, or the
     /// sentence it threw.
     fn datetime_stepped(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: &Zoned,
         count: i64,
         unit: i64,
@@ -10150,7 +10205,7 @@ mod tests {
     /// index `weekday` (Monday 0 to Sunday 6), the way `next` and `previous`
     /// are called.
     fn datetime_to_weekday(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: &Zoned,
         weekday: i64,
     ) -> Result<Zoned, String> {
@@ -10161,7 +10216,7 @@ mod tests {
     /// arguments `rest`. It answers the `DateTime` it built, or the sentence
     /// it threw.
     fn datetime_rebuilt(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: &Zoned,
         rest: &[Value],
     ) -> Result<Zoned, String> {
@@ -10205,7 +10260,7 @@ mod tests {
             .at(9, 0, 0, 0)
             .to_zoned(berlin.clone())
             .expect("a valid wall time");
-        let moved = datetime_stepped(nvs_core_time_datetime_plus, &january, 1, month)
+        let moved = datetime_stepped(nvs_core_time_datetime_plus::HELPER, &january, 1, month)
             .expect("a month from January is in range");
         assert_eq!(moved.datetime(), civil::date(2024, 2, 29).at(9, 0, 0, 0));
         assert_eq!(moved.time_zone().iana_name(), Some("Europe/Berlin"));
@@ -10214,7 +10269,7 @@ mod tests {
             .at(12, 0, 0, 0)
             .to_zoned(berlin)
             .expect("a valid wall time");
-        let sunday = datetime_stepped(nvs_core_time_datetime_plus, &saturday, 1, day)
+        let sunday = datetime_stepped(nvs_core_time_datetime_plus::HELPER, &saturday, 1, day)
             .expect("a day is in range");
         assert_eq!(sunday.datetime(), civil::date(2024, 3, 31).at(12, 0, 0, 0));
         assert_eq!(
@@ -10222,14 +10277,19 @@ mod tests {
             23 * 3600
         );
 
-        let too_many = datetime_stepped(nvs_core_time_datetime_plus, &saturday, i64::MAX, year)
-            .expect_err("no span holds that many years");
+        let too_many = datetime_stepped(
+            nvs_core_time_datetime_plus::HELPER,
+            &saturday,
+            i64::MAX,
+            year,
+        )
+        .expect_err("no span holds that many years");
         assert!(
             too_many.contains("Core\\Time\\DateTime::plus"),
             "{too_many}"
         );
         let [_, _, last, _] = zone_view_samples();
-        let past = datetime_stepped(nvs_core_time_datetime_plus, &last, 1, day)
+        let past = datetime_stepped(nvs_core_time_datetime_plus::HELPER, &last, 1, day)
             .expect_err("a day after the last second is past the range");
         assert!(past.contains("Core\\Time\\DateTime::plus"), "{past}");
     }
@@ -10248,7 +10308,7 @@ mod tests {
             .at(9, 0, 0, 0)
             .to_zoned(berlin.clone())
             .expect("a valid wall time");
-        let back = datetime_stepped(nvs_core_time_datetime_minus, &march, 1, month)
+        let back = datetime_stepped(nvs_core_time_datetime_minus::HELPER, &march, 1, month)
             .expect("a month before March is in range");
         assert_eq!(back.datetime(), civil::date(2024, 2, 29).at(9, 0, 0, 0));
         assert_eq!(back.time_zone().iana_name(), Some("Europe/Berlin"));
@@ -10258,27 +10318,33 @@ mod tests {
             .to_zoned(berlin)
             .expect("a valid wall time");
         for (count, unit) in [(1, day), (24, hour), (-1, day), (13, month)] {
-            let minus = datetime_stepped(nvs_core_time_datetime_minus, &sunday, count, unit)
-                .expect("a small step is in range");
-            let plus = datetime_stepped(nvs_core_time_datetime_plus, &sunday, -count, unit)
+            let minus =
+                datetime_stepped(nvs_core_time_datetime_minus::HELPER, &sunday, count, unit)
+                    .expect("a small step is in range");
+            let plus = datetime_stepped(nvs_core_time_datetime_plus::HELPER, &sunday, -count, unit)
                 .expect("a small step is in range");
             assert_eq!(minus, plus, "minus({count}, {unit}) against plus");
         }
-        let saturday = datetime_stepped(nvs_core_time_datetime_minus, &sunday, 1, day)
+        let saturday = datetime_stepped(nvs_core_time_datetime_minus::HELPER, &sunday, 1, day)
             .expect("a day is in range");
         assert_eq!(
             sunday.timestamp().as_second() - saturday.timestamp().as_second(),
             25 * 3600
         );
 
-        let unnegated = datetime_stepped(nvs_core_time_datetime_minus, &sunday, i64::MIN, hour)
-            .expect_err("the smallest `int` has no negation");
+        let unnegated = datetime_stepped(
+            nvs_core_time_datetime_minus::HELPER,
+            &sunday,
+            i64::MIN,
+            hour,
+        )
+        .expect_err("the smallest `int` has no negation");
         assert!(
             unnegated.contains("Core\\Time\\DateTime::minus"),
             "{unnegated}"
         );
         let [_, _, _, first] = zone_view_samples();
-        let early = datetime_stepped(nvs_core_time_datetime_minus, &first, 1, day)
+        let early = datetime_stepped(nvs_core_time_datetime_minus::HELPER, &first, 1, day)
             .expect_err("a day before the first second is past the range");
         assert!(early.contains("Core\\Time\\DateTime::minus"), "{early}");
     }
@@ -10297,10 +10363,12 @@ mod tests {
             .to_zoned(paris)
             .expect("a valid wall time");
         for weekday in 0..7_i64 {
-            let later = datetime_to_weekday(nvs_core_time_datetime_next, &wednesday, weekday)
-                .expect("a week from June 2024 is in range");
-            let earlier = datetime_to_weekday(nvs_core_time_datetime_previous, &wednesday, weekday)
-                .expect("a week before June 2024 is in range");
+            let later =
+                datetime_to_weekday(nvs_core_time_datetime_next::HELPER, &wednesday, weekday)
+                    .expect("a week from June 2024 is in range");
+            let earlier =
+                datetime_to_weekday(nvs_core_time_datetime_previous::HELPER, &wednesday, weekday)
+                    .expect("a week before June 2024 is in range");
             let ahead = (weekday - 2).rem_euclid(7);
             let ahead = if ahead == 0 { 7 } else { ahead };
             let behind = (2 - weekday).rem_euclid(7);
@@ -10320,10 +10388,10 @@ mod tests {
         }
 
         let [_, _, last, first] = zone_view_samples();
-        let late = datetime_to_weekday(nvs_core_time_datetime_next, &last, 0)
+        let late = datetime_to_weekday(nvs_core_time_datetime_next::HELPER, &last, 0)
             .expect_err("a Monday after the last second is past the range");
         assert!(late.contains("Core\\Time\\DateTime::next"), "{late}");
-        let early = datetime_to_weekday(nvs_core_time_datetime_previous, &first, 0)
+        let early = datetime_to_weekday(nvs_core_time_datetime_previous::HELPER, &first, 0)
             .expect_err("a Monday before the first second is past the range");
         assert!(early.contains("Core\\Time\\DateTime::previous"), "{early}");
     }
@@ -10333,7 +10401,7 @@ mod tests {
     /// omitted option, which the call site passes as `null`.
     fn datetime_with(at: &Zoned, options: [Option<i64>; 7]) -> Result<Zoned, String> {
         let rest = options.map(|option| option.map_or_else(Value::null, Value::int));
-        datetime_rebuilt(nvs_core_time_datetime_with, at, &rest)
+        datetime_rebuilt(nvs_core_time_datetime_with::HELPER, at, &rest)
     }
 
     /// `with` replaces only the options it is given and keeps the zone, no
@@ -10405,7 +10473,7 @@ mod tests {
     fn datetime_with_time_replaces_the_whole_clock_and_keeps_the_date() {
         let [kolkata, berlin, last, _] = zone_view_samples();
         let evening = datetime_rebuilt(
-            nvs_core_time_datetime_with_time,
+            nvs_core_time_datetime_with_time::HELPER,
             &kolkata,
             &[clock_built(civil::time(20, 5, 0, 7))],
         )
@@ -10414,7 +10482,7 @@ mod tests {
         assert_eq!(evening.time_zone().iana_name(), Some("Asia/Kolkata"));
 
         let skipped = datetime_rebuilt(
-            nvs_core_time_datetime_with_time,
+            nvs_core_time_datetime_with_time::HELPER,
             &berlin,
             &[clock_built(civil::time(2, 30, 0, 0))],
         )
@@ -10423,7 +10491,7 @@ mod tests {
 
         let latest = civil::time(23, 59, 59, 999_999_999);
         let end = datetime_rebuilt(
-            nvs_core_time_datetime_with_time,
+            nvs_core_time_datetime_with_time::HELPER,
             &last,
             &[clock_built(latest)],
         )
@@ -10450,13 +10518,17 @@ mod tests {
         let (day, week, quarter) = (6, 7, 9);
         for unit in 0..11_i64 {
             let start = datetime_rebuilt(
-                nvs_core_time_datetime_start_of,
+                nvs_core_time_datetime_start_of::HELPER,
                 &friday,
                 &[Value::int(unit)],
             )
             .expect("June 2024 is in range");
-            let end = datetime_rebuilt(nvs_core_time_datetime_end_of, &friday, &[Value::int(unit)])
-                .expect("June 2024 is in range");
+            let end = datetime_rebuilt(
+                nvs_core_time_datetime_end_of::HELPER,
+                &friday,
+                &[Value::int(unit)],
+            )
+            .expect("June 2024 is in range");
             assert!(
                 start <= friday && friday <= end,
                 "unit {unit}: {start} {end}"
@@ -10464,20 +10536,23 @@ mod tests {
             let after = end
                 .checked_add(jiff::Span::new().nanoseconds(1))
                 .expect("in range");
-            let next =
-                datetime_rebuilt(nvs_core_time_datetime_start_of, &after, &[Value::int(unit)])
-                    .expect("in range");
+            let next = datetime_rebuilt(
+                nvs_core_time_datetime_start_of::HELPER,
+                &after,
+                &[Value::int(unit)],
+            )
+            .expect("in range");
             assert_eq!(next, after, "unit {unit}: the end is one nanosecond short");
         }
         let monday = datetime_rebuilt(
-            nvs_core_time_datetime_start_of,
+            nvs_core_time_datetime_start_of::HELPER,
             &friday,
             &[Value::int(week)],
         )
         .expect("in range");
         assert_eq!(monday.datetime(), civil::date(2024, 6, 10).at(0, 0, 0, 0));
         let april = datetime_rebuilt(
-            nvs_core_time_datetime_start_of,
+            nvs_core_time_datetime_start_of::HELPER,
             &friday,
             &[Value::int(quarter)],
         )
@@ -10488,10 +10563,18 @@ mod tests {
             .at(12, 0, 0, 0)
             .to_zoned(berlin)
             .expect("a valid wall time");
-        let dawn = datetime_rebuilt(nvs_core_time_datetime_start_of, &spring, &[Value::int(day)])
-            .expect("in range");
-        let dusk = datetime_rebuilt(nvs_core_time_datetime_end_of, &spring, &[Value::int(day)])
-            .expect("in range");
+        let dawn = datetime_rebuilt(
+            nvs_core_time_datetime_start_of::HELPER,
+            &spring,
+            &[Value::int(day)],
+        )
+        .expect("in range");
+        let dusk = datetime_rebuilt(
+            nvs_core_time_datetime_end_of::HELPER,
+            &spring,
+            &[Value::int(day)],
+        )
+        .expect("in range");
         assert_eq!(dawn.offset().seconds(), 3600);
         assert_eq!(dusk.offset().seconds(), 7200);
         assert_eq!(
@@ -10511,7 +10594,11 @@ mod tests {
         let [_, _, last, first] = zone_view_samples();
         let week = 7;
         for unit in 0..11_i64 {
-            let end = datetime_rebuilt(nvs_core_time_datetime_end_of, &last, &[Value::int(unit)]);
+            let end = datetime_rebuilt(
+                nvs_core_time_datetime_end_of::HELPER,
+                &last,
+                &[Value::int(unit)],
+            );
             if unit == week {
                 let refused = end.expect_err("that week ends in year 10000");
                 assert!(refused.contains("Core\\Time\\DateTime::endOf"), "{refused}");
@@ -10519,9 +10606,12 @@ mod tests {
                 let end = end.unwrap_or_else(|refused| panic!("unit {unit}: {refused}"));
                 assert_eq!(end, last, "unit {unit}");
             }
-            let start =
-                datetime_rebuilt(nvs_core_time_datetime_start_of, &first, &[Value::int(unit)])
-                    .unwrap_or_else(|refused| panic!("unit {unit}: {refused}"));
+            let start = datetime_rebuilt(
+                nvs_core_time_datetime_start_of::HELPER,
+                &first,
+                &[Value::int(unit)],
+            )
+            .unwrap_or_else(|refused| panic!("unit {unit}: {refused}"));
             assert_eq!(start, first, "unit {unit}");
         }
     }
@@ -10530,7 +10620,7 @@ mod tests {
     /// the answer handed to `read` before it is released. It answers what
     /// `read` returned, or the sentence the member threw.
     fn clock_called<T>(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         args: Vec<Value>,
         read: impl FnOnce(Value) -> T,
     ) -> Result<T, String> {
@@ -10579,10 +10669,10 @@ mod tests {
         ] {
             let at = civil::time(parts.0, parts.1, parts.2, parts.3);
             let read = [
-                nvs_core_time_of_day_hour as nvs_runtime::NvsFn,
-                nvs_core_time_of_day_minute,
-                nvs_core_time_of_day_second,
-                nvs_core_time_of_day_nanoseconds,
+                nvs_core_time_of_day_hour::HELPER,
+                nvs_core_time_of_day_minute::HELPER,
+                nvs_core_time_of_day_second::HELPER,
+                nvs_core_time_of_day_nanoseconds::HELPER,
             ]
             .map(|member| {
                 clock_called(member, vec![clock_built(at)], |v| v.as_uint())
@@ -10602,7 +10692,7 @@ mod tests {
     /// `plus` or `minus` called on `at` with `count` steps of the `Core\Unit`
     /// case at index `unit` (nanosecond 0 to hour 5, day 6).
     fn clock_moved(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: civil::Time,
         count: i64,
         unit: i64,
@@ -10622,7 +10712,7 @@ mod tests {
     fn time_of_day_at_builds_every_field_and_bounds_each_one() {
         let at = |fields: [u64; 4]| {
             clock_called(
-                nvs_core_time_of_day_at,
+                nvs_core_time_of_day_at::HELPER,
                 fields.map(Value::uint).to_vec(),
                 clock_read,
             )
@@ -10656,7 +10746,7 @@ mod tests {
     fn time_of_day_format_renders_the_clock_and_refuses_a_date_or_zone_letter() {
         let formatted = |at: civil::Time, pattern: &str| {
             clock_called(
-                nvs_core_time_of_day_format,
+                nvs_core_time_of_day_format::HELPER,
                 vec![clock_built(at), Value::text(pattern)],
                 |text| {
                     text.as_text()
@@ -10687,7 +10777,8 @@ mod tests {
     // covers: Core\Time\TimeOfDay::plus
     #[test]
     fn time_of_day_plus_wraps_at_midnight_and_is_exact_at_the_largest_count() {
-        let plus = |at, count, unit| clock_moved(nvs_core_time_of_day_plus, at, count, unit);
+        let plus =
+            |at, count, unit| clock_moved(nvs_core_time_of_day_plus::HELPER, at, count, unit);
         assert_eq!(
             plus(civil::time(23, 30, 0, 0), 1, 5),
             Ok(civil::time(0, 30, 0, 0))
@@ -10717,13 +10808,14 @@ mod tests {
     // covers: Core\Time\TimeOfDay::minus
     #[test]
     fn time_of_day_minus_is_plus_negated_and_wraps_back_over_midnight() {
-        let minus = |at, count, unit| clock_moved(nvs_core_time_of_day_minus, at, count, unit);
+        let minus =
+            |at, count, unit| clock_moved(nvs_core_time_of_day_minus::HELPER, at, count, unit);
         let start = civil::time(0, 15, 30, 5);
         for unit in 0..6 {
             for count in [0, 1, 59, 3_600, -7_201, 100_000_007] {
                 assert_eq!(
                     minus(start, count, unit),
-                    clock_moved(nvs_core_time_of_day_plus, start, -count, unit),
+                    clock_moved(nvs_core_time_of_day_plus::HELPER, start, -count, unit),
                     "{count} of unit {unit}"
                 );
             }
@@ -10752,7 +10844,7 @@ mod tests {
         let with = |options: [Option<i64>; 4]| {
             let mut args = vec![clock_built(reading)];
             args.extend(options.map(|option| option.map_or_else(Value::null, Value::int)));
-            clock_called(nvs_core_time_of_day_with, args, clock_read)
+            clock_called(nvs_core_time_of_day_with::HELPER, args, clock_read)
         };
         assert_eq!(
             with([None, Some(0), None, None]),
@@ -10786,7 +10878,7 @@ mod tests {
     fn time_of_day_compare_to_orders_by_the_position_in_the_day() {
         let compared = |left: civil::Time, right: civil::Time| {
             clock_called(
-                nvs_core_time_of_day_compare_to,
+                nvs_core_time_of_day_compare_to::HELPER,
                 vec![clock_built(left), clock_built(right)],
                 |order| order.as_int().expect("`compareTo` answers an `int`"),
             )
@@ -10823,7 +10915,7 @@ mod tests {
         let fixed = |nanos: i64| {
             let mut ctx = Ctx::buffered();
             let args = [built(nanos)];
-            let read = match nvs_runtime::call(nvs_core_time_zone_fixed, &mut ctx, &args) {
+            let read = match nvs_runtime::call(nvs_core_time_zone_fixed::HELPER, &mut ctx, &args) {
                 Ok(zone) => {
                     let id = crate::instance::receiver(zone, &ZONE, "fixed")
                         .ok()
@@ -10893,7 +10985,7 @@ mod tests {
         let of = |id: &str| {
             let mut ctx = Ctx::buffered();
             let args = [Value::text(id)];
-            let read = match nvs_runtime::call(nvs_core_time_zone_of, &mut ctx, &args) {
+            let read = match nvs_runtime::call(nvs_core_time_zone_of::HELPER, &mut ctx, &args) {
                 Ok(zone) => {
                     let id = crate::instance::receiver(zone, &ZONE, "of")
                         .ok()
@@ -10971,7 +11063,7 @@ mod tests {
         let offset_at = |id: &str, at: Timestamp| {
             let mut ctx = Ctx::buffered();
             let args = [zone_built(id), instant_built(at)];
-            let offset = nvs_runtime::call(nvs_core_time_zone_offset_at, &mut ctx, &args)
+            let offset = nvs_runtime::call(nvs_core_time_zone_offset_at::HELPER, &mut ctx, &args)
                 .map(|duration| {
                     let nanos = nanos_of(&[duration], 0, "offsetAt").expect("a `Duration`");
                     #[expect(unsafe_code, reason = "the member returned a fresh `Duration`")]
@@ -11012,7 +11104,7 @@ mod tests {
     #[test]
     fn zone_system_answers_an_id_that_resolves_to_the_hosts_offset() {
         let mut ctx = Ctx::buffered();
-        let zone = nvs_runtime::call(nvs_core_time_zone_system, &mut ctx, &[])
+        let zone = nvs_runtime::call(nvs_core_time_zone_system::HELPER, &mut ctx, &[])
             .expect("`system` never throws");
         let id = crate::instance::receiver(zone, &ZONE, "system")
             .ok()
@@ -11164,9 +11256,13 @@ mod tests {
     /// `compareTo` on two date-times, as an `int`.
     fn order(left: Value, right: Value) -> Option<i64> {
         let mut ctx = Ctx::buffered();
-        nvs_runtime::call(nvs_core_time_datetime_compare_to, &mut ctx, &[left, right])
-            .expect("compareTo does not throw")
-            .as_int()
+        nvs_runtime::call(
+            nvs_core_time_datetime_compare_to::HELPER,
+            &mut ctx,
+            &[left, right],
+        )
+        .expect("compareTo does not throw")
+        .as_int()
     }
 
     /// `compareTo` orders two date-times by their moment, whatever their zones.
@@ -11196,7 +11292,7 @@ mod tests {
     }
 
     /// Runs a collection `member` with `args` as its arguments.
-    fn on(member: nvs_runtime::NvsFn, args: &[Value]) -> Value {
+    fn on(member: nvs_runtime::Helper, args: &[Value]) -> Value {
         let mut ctx = Ctx::buffered();
         nvs_runtime::call(member, &mut ctx, args).expect("a collection member does not throw")
     }
@@ -11207,11 +11303,14 @@ mod tests {
         use crate::objmap::{
             nvs_core_object_map_get, nvs_core_object_map_new, nvs_core_object_map_set,
         };
-        let map = on(nvs_core_object_map_new, &[]);
+        let map = on(nvs_core_object_map_new::HELPER, &[]);
         let key = date_built(civil::date(2026, 1, 5));
-        on(nvs_core_object_map_set, &[map, key, Value::int(7)]);
+        on(nvs_core_object_map_set::HELPER, &[map, key, Value::int(7)]);
         let other = date_built(civil::date(2026, 1, 5));
-        assert_eq!(on(nvs_core_object_map_get, &[map, other]).as_int(), Some(7));
+        assert_eq!(
+            on(nvs_core_object_map_get::HELPER, &[map, other]).as_int(),
+            Some(7)
+        );
         released(&[map, key, other]);
     }
 
@@ -11223,14 +11322,23 @@ mod tests {
             nvs_core_object_map_count, nvs_core_object_map_get, nvs_core_object_map_new,
             nvs_core_object_map_set,
         };
-        let map = on(nvs_core_object_map_new, &[]);
+        let map = on(nvs_core_object_map_new::HELPER, &[]);
         let berlin = moment(1_767_603_600, 0, "Europe/Berlin");
         let london = moment(1_767_603_600, 0, "Europe/London");
-        on(nvs_core_object_map_set, &[map, berlin, Value::int(1)]);
-        on(nvs_core_object_map_set, &[map, london, Value::int(2)]);
-        assert_eq!(on(nvs_core_object_map_count, &[map]).as_uint(), Some(1));
+        on(
+            nvs_core_object_map_set::HELPER,
+            &[map, berlin, Value::int(1)],
+        );
+        on(
+            nvs_core_object_map_set::HELPER,
+            &[map, london, Value::int(2)],
+        );
         assert_eq!(
-            on(nvs_core_object_map_get, &[map, berlin]).as_int(),
+            on(nvs_core_object_map_count::HELPER, &[map]).as_uint(),
+            Some(1)
+        );
+        assert_eq!(
+            on(nvs_core_object_map_get::HELPER, &[map, berlin]).as_int(),
             Some(2)
         );
         released(&[map, berlin, london]);
@@ -11246,13 +11354,19 @@ mod tests {
             nvs_core_object_map_set,
         };
         use crate::objset::nvs_core_object_set_new;
-        let map = on(nvs_core_object_map_new, &[]);
-        let first = on(nvs_core_object_set_new, &[]);
-        let second = on(nvs_core_object_set_new, &[]);
-        on(nvs_core_object_map_set, &[map, first, Value::int(1)]);
-        assert_eq!(on(nvs_core_object_map_get, &[map, first]).as_int(), Some(1));
+        let map = on(nvs_core_object_map_new::HELPER, &[]);
+        let first = on(nvs_core_object_set_new::HELPER, &[]);
+        let second = on(nvs_core_object_set_new::HELPER, &[]);
+        on(
+            nvs_core_object_map_set::HELPER,
+            &[map, first, Value::int(1)],
+        );
         assert_eq!(
-            on(nvs_core_object_map_has, &[map, second]).as_bool(),
+            on(nvs_core_object_map_get::HELPER, &[map, first]).as_int(),
+            Some(1)
+        );
+        assert_eq!(
+            on(nvs_core_object_map_has::HELPER, &[map, second]).as_bool(),
             Some(false)
         );
         released(&[map, first, second]);
@@ -11264,12 +11378,12 @@ mod tests {
         use crate::objset::{
             nvs_core_object_set_add, nvs_core_object_set_has, nvs_core_object_set_new,
         };
-        let set = on(nvs_core_object_set_new, &[]);
+        let set = on(nvs_core_object_set_new::HELPER, &[]);
         let member = duration_of(30_000_000_000);
-        on(nvs_core_object_set_add, &[set, member]);
+        on(nvs_core_object_set_add::HELPER, &[set, member]);
         let other = duration_of(30_000_000_000);
         assert_eq!(
-            on(nvs_core_object_set_has, &[set, other]).as_bool(),
+            on(nvs_core_object_set_has::HELPER, &[set, other]).as_bool(),
             Some(true)
         );
         released(&[set, member, other]);
@@ -11279,7 +11393,7 @@ mod tests {
     /// compiled call site calls it. It answers the value the member returned,
     /// read by `read` before it is released, or the sentence it threw.
     fn date_answered<T>(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: civil::Date,
         rest: &[Value],
         read: impl FnOnce(Value) -> T,
@@ -11312,7 +11426,7 @@ mod tests {
 
     /// [`date_answered`] for a member that returns a `Date`.
     fn date_moved(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         at: civil::Date,
         rest: &[Value],
     ) -> Result<civil::Date, String> {
@@ -11351,20 +11465,27 @@ mod tests {
                 .to_zoned(TimeZone::UTC)
                 .expect("a date in the range");
             for unit in [7, 8, 9, 10] {
-                let start = date_moved(nvs_core_time_date_start_of, at, &[Value::int(unit)]);
-                let expected =
-                    datetime_rebuilt(nvs_core_time_datetime_start_of, &zoned, &[Value::int(unit)])
-                        .map(|found| found.date());
+                let start =
+                    date_moved(nvs_core_time_date_start_of::HELPER, at, &[Value::int(unit)]);
+                let expected = datetime_rebuilt(
+                    nvs_core_time_datetime_start_of::HELPER,
+                    &zoned,
+                    &[Value::int(unit)],
+                )
+                .map(|found| found.date());
                 assert_eq!(start, expected, "startOf {unit} of {at}");
-                let end = date_moved(nvs_core_time_date_end_of, at, &[Value::int(unit)]);
-                let expected =
-                    datetime_rebuilt(nvs_core_time_datetime_end_of, &zoned, &[Value::int(unit)])
-                        .map(|found| found.date());
+                let end = date_moved(nvs_core_time_date_end_of::HELPER, at, &[Value::int(unit)]);
+                let expected = datetime_rebuilt(
+                    nvs_core_time_datetime_end_of::HELPER,
+                    &zoned,
+                    &[Value::int(unit)],
+                )
+                .map(|found| found.date());
                 assert_eq!(end, expected, "endOf {unit} of {at}");
             }
             for unit in [0, 5, 6] {
                 assert_eq!(
-                    date_moved(nvs_core_time_date_start_of, at, &[Value::int(unit)]),
+                    date_moved(nvs_core_time_date_start_of::HELPER, at, &[Value::int(unit)]),
                     Err(
                         r"Core\Time\Date::startOf(): a date takes `Unit::Week` or a larger unit"
                             .into()
@@ -11375,7 +11496,7 @@ mod tests {
         for unit in [8, 9, 10] {
             assert_eq!(
                 date_moved(
-                    nvs_core_time_date_end_of,
+                    nvs_core_time_date_end_of::HELPER,
                     civil::date(9999, 12, 1),
                     &[Value::int(unit)]
                 ),
@@ -11385,7 +11506,7 @@ mod tests {
         }
         assert!(
             date_moved(
-                nvs_core_time_date_end_of,
+                nvs_core_time_date_end_of::HELPER,
                 civil::Date::MAX,
                 &[Value::int(7)]
             )
@@ -11411,7 +11532,7 @@ mod tests {
             for to in samples {
                 for unit in [6, 7, 8, 9, 10] {
                     let counted = date_answered(
-                        nvs_core_time_date_difference,
+                        nvs_core_time_date_difference::HELPER,
                         from,
                         &[date_built(to), Value::int(unit)],
                         |count| count.as_int().expect("`difference` answers an `int`"),
@@ -11425,7 +11546,7 @@ mod tests {
             }
         }
         let months = date_answered(
-            nvs_core_time_date_difference,
+            nvs_core_time_date_difference::HELPER,
             civil::Date::MIN,
             &[date_built(civil::Date::MAX), Value::int(8)],
             |count| count.as_int(),
@@ -11433,7 +11554,7 @@ mod tests {
         assert_eq!(months, Ok(Some(19_999 * 12 - 1)));
         assert_eq!(
             date_answered(
-                nvs_core_time_date_difference,
+                nvs_core_time_date_difference::HELPER,
                 civil::date(2026, 1, 1),
                 &[date_built(civil::date(2026, 1, 2)), Value::int(5)],
                 |count| count.as_int(),
@@ -11457,10 +11578,13 @@ mod tests {
             for weekday in 0..7 {
                 for (date_member, datetime_member) in [
                     (
-                        nvs_core_time_date_next as nvs_runtime::NvsFn,
-                        nvs_core_time_datetime_next as nvs_runtime::NvsFn,
+                        nvs_core_time_date_next::HELPER,
+                        nvs_core_time_datetime_next::HELPER,
                     ),
-                    (nvs_core_time_date_previous, nvs_core_time_datetime_previous),
+                    (
+                        nvs_core_time_date_previous::HELPER,
+                        nvs_core_time_datetime_previous::HELPER,
+                    ),
                 ] {
                     let found = date_moved(date_member, at, &[Value::int(weekday)])
                         .expect("a weekday near the middle of the range");
@@ -11475,11 +11599,15 @@ mod tests {
         }
         let monday = civil::date(2026, 1, 5);
         assert_eq!(
-            date_moved(nvs_core_time_date_next, monday, &[Value::int(0)]),
+            date_moved(nvs_core_time_date_next::HELPER, monday, &[Value::int(0)]),
             Ok(civil::date(2026, 1, 12))
         );
         assert_eq!(
-            date_moved(nvs_core_time_date_previous, monday, &[Value::int(6)]),
+            date_moved(
+                nvs_core_time_date_previous::HELPER,
+                monday,
+                &[Value::int(6)]
+            ),
             Ok(civil::date(2026, 1, 4))
         );
     }
@@ -11505,7 +11633,8 @@ mod tests {
         for ((year, month), days) in table {
             let at = civil::date(year, month, 1);
             assert_eq!(
-                date_view(nvs_core_time_date_days_in_month, at, |v| v.as_uint()),
+                date_view(nvs_core_time_date_days_in_month::HELPER, at, |v| v
+                    .as_uint()),
                 Some(days),
                 "{at}"
             );
@@ -11517,11 +11646,12 @@ mod tests {
         let utc = instant.to_zoned(TimeZone::UTC);
         let local = instant.to_zoned(berlin);
         assert_eq!(
-            datetime_view(nvs_core_time_datetime_days_in_month, &utc, |v| v.as_uint()),
+            datetime_view(nvs_core_time_datetime_days_in_month::HELPER, &utc, |v| v
+                .as_uint()),
             Some(31)
         );
         assert_eq!(
-            datetime_view(nvs_core_time_datetime_days_in_month, &local, |v| v
+            datetime_view(nvs_core_time_datetime_days_in_month::HELPER, &local, |v| v
                 .as_uint()),
             Some(30)
         );
@@ -11542,7 +11672,7 @@ mod tests {
                 _ => 4,
             };
             assert_eq!(
-                date_view(nvs_core_time_date_quarter, at, |v| v.as_uint()),
+                date_view(nvs_core_time_date_quarter::HELPER, at, |v| v.as_uint()),
                 Some(expected),
                 "{at}"
             );
@@ -11551,7 +11681,8 @@ mod tests {
                 .to_zoned(TimeZone::UTC)
                 .expect("a date in the range");
             assert_eq!(
-                datetime_view(nvs_core_time_datetime_quarter, &zoned, |v| v.as_uint()),
+                datetime_view(nvs_core_time_datetime_quarter::HELPER, &zoned, |v| v
+                    .as_uint()),
                 Some(expected),
                 "{zoned}"
             );
@@ -11560,7 +11691,7 @@ mod tests {
         let berlin = TimeZone::get("Europe/Berlin").expect("a known zone");
         assert_eq!(
             datetime_view(
-                nvs_core_time_datetime_quarter,
+                nvs_core_time_datetime_quarter::HELPER,
                 &instant.to_zoned(berlin),
                 |v| { v.as_uint() }
             ),
@@ -11589,12 +11720,12 @@ mod tests {
         for ((year, month, day), week, week_year) in table {
             let at = civil::date(year, month, day);
             assert_eq!(
-                date_view(nvs_core_time_date_iso_week, at, |v| v.as_uint()),
+                date_view(nvs_core_time_date_iso_week::HELPER, at, |v| v.as_uint()),
                 Some(week),
                 "{at}"
             );
             assert_eq!(
-                date_view(nvs_core_time_date_iso_week_year, at, |v| v.as_int()),
+                date_view(nvs_core_time_date_iso_week_year::HELPER, at, |v| v.as_int()),
                 Some(week_year),
                 "{at}"
             );
@@ -11608,12 +11739,14 @@ mod tests {
             (instant.to_zoned(berlin), 1, 2026),
         ] {
             assert_eq!(
-                datetime_view(nvs_core_time_datetime_iso_week, &zoned, |v| v.as_uint()),
+                datetime_view(nvs_core_time_datetime_iso_week::HELPER, &zoned, |v| v
+                    .as_uint()),
                 Some(week),
                 "{zoned}"
             );
             assert_eq!(
-                datetime_view(nvs_core_time_datetime_iso_week_year, &zoned, |v| v.as_int()),
+                datetime_view(nvs_core_time_datetime_iso_week_year::HELPER, &zoned, |v| v
+                    .as_int()),
                 Some(week_year),
                 "{zoned}"
             );
@@ -11624,7 +11757,7 @@ mod tests {
     /// answers what `read` makes of the returned value, or the sentence it
     /// threw. The arguments and the value are released.
     fn time_gaps_called<T>(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         args: &[Value],
         read: impl FnOnce(Value) -> T,
     ) -> Result<T, String> {
@@ -11650,7 +11783,7 @@ mod tests {
     /// `Date::parse` with a computed pattern, as the date it built.
     fn time_gaps_parsed(text: &str, format: &str) -> Result<civil::Date, String> {
         let args = [Value::null(), Value::text(text), Value::text(format)];
-        time_gaps_called(nvs_core_time_date_parse, &args, |built| {
+        time_gaps_called(nvs_core_time_date_parse::HELPER, &args, |built| {
             date_of(&[built], 0, "parse").expect("`parse` answers a `Date`")
         })
     }
@@ -11663,7 +11796,7 @@ mod tests {
         step: i64,
     ) -> Result<Vec<civil::Date>, String> {
         let args = [date_built(from), date_built(to), Value::int(step)];
-        time_gaps_called(nvs_core_time_date_range, &args, |list| {
+        time_gaps_called(nvs_core_time_date_range::HELPER, &args, |list| {
             let list = list.as_array().expect("`range` answers an array");
             (0..)
                 .map_while(|index| list.get_index(index))
@@ -11675,7 +11808,7 @@ mod tests {
     /// `Duration::toClock` of `nanos`, with or without the seconds.
     fn time_gaps_clock(nanos: i64, seconds: bool) -> String {
         let args = [built(nanos), Value::bool(seconds)];
-        time_gaps_called(nvs_core_time_duration_to_clock, &args, |text| {
+        time_gaps_called(nvs_core_time_duration_to_clock::HELPER, &args, |text| {
             text.as_text()
                 .expect("`toClock` answers a string")
                 .to_owned()
@@ -11686,7 +11819,7 @@ mod tests {
     /// `Duration::fromClock` of `text`, as its nanoseconds.
     fn time_gaps_from_clock(text: &str) -> Result<i64, String> {
         let args = [Value::text(text)];
-        time_gaps_called(nvs_core_time_duration_from_clock, &args, |read| {
+        time_gaps_called(nvs_core_time_duration_from_clock::HELPER, &args, |read| {
             nanos_of(&[read], 0, "fromClock").expect("`fromClock` answers a `Duration`")
         })
     }

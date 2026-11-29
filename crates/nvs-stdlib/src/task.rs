@@ -811,7 +811,7 @@ mod tests {
         let mut request = Ctx::buffered();
         for _ in 0..2 {
             let answer = nvs_runtime::call(
-                super::nvs_core_task_run_after_response,
+                super::nvs_core_task_run_after_response::HELPER,
                 &mut request,
                 &[callable, Value::null()],
             )
@@ -837,7 +837,7 @@ mod tests {
             )]
             let mut child = unsafe { request.child() };
             let refused = nvs_runtime::call(
-                super::nvs_core_task_run_after_response,
+                super::nvs_core_task_run_after_response::HELPER,
                 &mut child,
                 &[callable, Value::null()],
             );
@@ -992,7 +992,7 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         let no_host = nvs_runtime::call(
-            super::nvs_core_task_all,
+            super::nvs_core_task_all::HELPER,
             &mut ctx,
             &[shape, Value::null(), Value::null()],
         );
@@ -1006,7 +1006,7 @@ mod tests {
         let _installed = nvs_runtime::host::install(&SERIAL);
         let mut ctx = Ctx::buffered();
         let zero = nvs_runtime::call(
-            super::nvs_core_task_all,
+            super::nvs_core_task_all::HELPER,
             &mut ctx,
             &[shape, Value::uint(0), Value::null()],
         );
@@ -1019,7 +1019,7 @@ mod tests {
         assert_eq!(GROUPS.with(Cell::get), 0, "no group was started");
 
         let answer = nvs_runtime::call(
-            super::nvs_core_task_all,
+            super::nvs_core_task_all::HELPER,
             &mut ctx,
             &[shape, Value::null(), Value::null()],
         )
@@ -1168,7 +1168,7 @@ mod tests {
         let _installed = nvs_runtime::host::install(&SERIAL);
         let mut ctx = Ctx::buffered();
         let zero = nvs_runtime::call(
-            super::nvs_core_task_map,
+            super::nvs_core_task_map::HELPER,
             &mut ctx,
             &[subject, by_value, Value::uint(0), Value::null()],
         );
@@ -1183,7 +1183,7 @@ mod tests {
         let mut map = |items: Value, callback: Value| {
             entries_of(
                 nvs_runtime::call(
-                    super::nvs_core_task_map,
+                    super::nvs_core_task_map::HELPER,
                     &mut ctx,
                     &[items, callback, Value::null(), Value::null()],
                 )

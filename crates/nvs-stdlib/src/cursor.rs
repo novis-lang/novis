@@ -593,7 +593,7 @@ mod tests {
             unsafe {
                 cursor.retain();
             }
-            let more = call(nvs_core_cursor_advance, &mut ctx, &[cursor]).expect("advance");
+            let more = call(nvs_core_cursor_advance::HELPER, &mut ctx, &[cursor]).expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
@@ -601,7 +601,8 @@ mod tests {
             unsafe {
                 cursor.retain();
             }
-            let value = call(nvs_core_cursor_current, &mut ctx, &[cursor]).expect("current");
+            let value =
+                call(nvs_core_cursor_current::HELPER, &mut ctx, &[cursor]).expect("current");
             seen.push(value.as_int().expect("an int element"));
         }
         assert_eq!(seen, vec![7, 9]);
@@ -625,7 +626,7 @@ mod tests {
     }
 
     /// Runs `member` over `receiver`, which it borrows, and `rest`.
-    fn on(receiver: Value, member: nvs_runtime::NvsFn, rest: &[Value]) -> Value {
+    fn on(receiver: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
         let mut ctx = Ctx::buffered();
         let mut args = vec![receiver];
         args.extend_from_slice(rest);
@@ -634,7 +635,7 @@ mod tests {
 
     /// Calls an `iterate()` the way a `foreach` does: it consumes the
     /// receiver, so the caller's own reference is retained first.
-    fn iterate(receiver: Value, member: nvs_runtime::NvsFn) -> Value {
+    fn iterate(receiver: Value, member: nvs_runtime::Helper) -> Value {
         #[expect(
             unsafe_code,
             reason = "`iterate()` consumes one reference, and this frame keeps its own"
@@ -654,7 +655,7 @@ mod tests {
             unsafe {
                 cursor.retain();
             }
-            let more = call(nvs_core_cursor_advance, &mut ctx, &[cursor]).expect("advance");
+            let more = call(nvs_core_cursor_advance::HELPER, &mut ctx, &[cursor]).expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
@@ -662,7 +663,8 @@ mod tests {
             unsafe {
                 cursor.retain();
             }
-            let value = call(nvs_core_cursor_current, &mut ctx, &[cursor]).expect("current");
+            let value =
+                call(nvs_core_cursor_current::HELPER, &mut ctx, &[cursor]).expect("current");
             seen.push(
                 value
                     .as_text()
@@ -689,20 +691,24 @@ mod tests {
     #[test]
     fn a_cursor_shares_its_collections_store_until_a_write_separates_it() {
         let mut ctx = Ctx::buffered();
-        let map = call(crate::objmap::nvs_core_object_map_new_string, &mut ctx, &[])
-            .expect("a fresh map does not throw");
+        let map = call(
+            crate::objmap::nvs_core_object_map_new_string::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh map does not throw");
         let keys = [Value::text("a"), Value::text("b"), Value::text("c")];
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[0], Value::int(1)],
         );
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[1], Value::int(2)],
         );
-        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate);
+        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate::HELPER);
         let store = array_in(map, crate::objmap::VALUES);
         assert_eq!(
             array_in(cursor, ITEMS),
@@ -712,7 +718,7 @@ mod tests {
 
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[2], Value::int(3)],
         );
         assert_ne!(
@@ -723,7 +729,10 @@ mod tests {
         assert_eq!(array_in(cursor, ITEMS), store, "the cursor keeps the first");
         assert_eq!(drained(cursor), vec!["a", "b"]);
         assert_eq!(
-            drained(iterate(map, crate::objmap::nvs_core_object_map_iterate)),
+            drained(iterate(
+                map,
+                crate::objmap::nvs_core_object_map_iterate::HELPER
+            )),
             vec!["a", "b", "c"],
             "the next loop sees the write"
         );
@@ -756,12 +765,16 @@ mod tests {
             unsafe {
                 cursor.retain();
             }
-            let more = call(nvs_core_keyed_cursor_advance, &mut ctx, &[cursor]).expect("advance");
+            let more =
+                call(nvs_core_keyed_cursor_advance::HELPER, &mut ctx, &[cursor]).expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
             let mut pair = Vec::new();
-            for member in [nvs_core_keyed_cursor_key, nvs_core_keyed_cursor_current] {
+            for member in [
+                nvs_core_keyed_cursor_key::HELPER,
+                nvs_core_keyed_cursor_current::HELPER,
+            ] {
                 #[expect(unsafe_code, reason = "each call consumes a reference")]
                 unsafe {
                     cursor.retain();
@@ -803,24 +816,31 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let keys = [Value::text("a"), Value::text("b"), Value::text("c")];
         for constructor in [
-            crate::objmap::nvs_core_object_map_new as nvs_runtime::NvsFn,
-            crate::objmap::nvs_core_object_map_new_string,
+            crate::objmap::nvs_core_object_map_new::HELPER,
+            crate::objmap::nvs_core_object_map_new_string::HELPER,
         ] {
             let map = call(constructor, &mut ctx, &[]).expect("a fresh map does not throw");
             for (key, n) in keys.iter().zip([1, 2, 3]) {
                 on(
                     map,
-                    crate::objmap::nvs_core_object_map_set,
+                    crate::objmap::nvs_core_object_map_set::HELPER,
                     &[*key, Value::int(n)],
                 );
             }
-            on(map, crate::objmap::nvs_core_object_map_remove, &[keys[0]]);
             on(
                 map,
-                crate::objmap::nvs_core_object_map_set,
+                crate::objmap::nvs_core_object_map_remove::HELPER,
+                &[keys[0]],
+            );
+            on(
+                map,
+                crate::objmap::nvs_core_object_map_set::HELPER,
                 &[keys[0], Value::int(4)],
             );
-            let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate_keyed);
+            let cursor = iterate(
+                map,
+                crate::objmap::nvs_core_object_map_iterate_keyed::HELPER,
+            );
             assert_eq!(
                 drained_pairs(cursor),
                 vec!["b=Some(2)", "c=Some(3)", "a=Some(4)"]
@@ -828,14 +848,21 @@ mod tests {
             release_all(&[map]);
         }
 
-        let map = call(crate::objmap::nvs_core_object_map_new_int, &mut ctx, &[])
-            .expect("a fresh map does not throw");
+        let map = call(
+            crate::objmap::nvs_core_object_map_new_int::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh map does not throw");
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[Value::int(10), keys[1]],
         );
-        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate_keyed);
+        let cursor = iterate(
+            map,
+            crate::objmap::nvs_core_object_map_iterate_keyed::HELPER,
+        );
         assert_eq!(drained_pairs(cursor), vec!["Some(10)=b"]);
         release_all(&[map]);
         release_all(&keys);
@@ -847,15 +874,22 @@ mod tests {
     #[test]
     fn a_keyed_cursor_shares_the_maps_store() {
         let mut ctx = Ctx::buffered();
-        let map = call(crate::objmap::nvs_core_object_map_new_string, &mut ctx, &[])
-            .expect("a fresh map does not throw");
+        let map = call(
+            crate::objmap::nvs_core_object_map_new_string::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh map does not throw");
         let keys = [Value::text("a"), Value::text("b")];
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[0], Value::int(1)],
         );
-        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate_keyed);
+        let cursor = iterate(
+            map,
+            crate::objmap::nvs_core_object_map_iterate_keyed::HELPER,
+        );
         let store = array_in(map, crate::objmap::VALUES);
         assert_eq!(
             array_in(cursor, KEYED_VALUES),
@@ -865,12 +899,12 @@ mod tests {
 
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[0], Value::int(9)],
         );
         on(
             map,
-            crate::objmap::nvs_core_object_map_set,
+            crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[1], Value::int(2)],
         );
         assert_ne!(array_in(map, crate::objmap::VALUES), store);
@@ -883,7 +917,7 @@ mod tests {
         assert_eq!(
             drained_pairs(iterate(
                 map,
-                crate::objmap::nvs_core_object_map_iterate_keyed
+                crate::objmap::nvs_core_object_map_iterate_keyed::HELPER
             )),
             vec!["a=Some(9)", "b=Some(2)"],
             "the next loop sees both writes"
@@ -897,12 +931,20 @@ mod tests {
     #[test]
     fn a_heap_cursor_walks_a_sorted_copy_of_its_own() {
         let mut ctx = Ctx::buffered();
-        let heap = call(crate::heap::nvs_core_heap_new, &mut ctx, &[Value::null()])
-            .expect("a fresh heap does not throw");
+        let heap = call(
+            crate::heap::nvs_core_heap_new::HELPER,
+            &mut ctx,
+            &[Value::null()],
+        )
+        .expect("a fresh heap does not throw");
         for n in [3, 1, 2] {
-            on(heap, crate::heap::nvs_core_heap_push, &[Value::int(n)]);
+            on(
+                heap,
+                crate::heap::nvs_core_heap_push::HELPER,
+                &[Value::int(n)],
+            );
         }
-        let cursor = iterate(heap, crate::heap::nvs_core_heap_iterate);
+        let cursor = iterate(heap, crate::heap::nvs_core_heap_iterate::HELPER);
         let walked = array_in(cursor, ITEMS);
         assert_ne!(walked, array_in(heap, crate::heap::ENTRIES));
         let receiver = cursor.obj_ptr().expect("an instance");

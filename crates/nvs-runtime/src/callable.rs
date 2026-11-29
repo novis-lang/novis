@@ -348,7 +348,13 @@ fn call_prepared(
     // this function too. The label is the name the callable's body is
     // compiled under.
     ctx.enter_runtime_call(|| invoke_label(callable));
-    let result = crate::abi::call(target, ctx, slots);
+    #[expect(
+        unsafe_code,
+        reason = "the slots are the receiver and exactly the arguments the callable declares"
+    )]
+    // SAFETY: `args` was trimmed to `callable_arity`, the callable's recorded
+    // arity, so `slots` is the receiver plus every parameter the target reads.
+    let result = unsafe { crate::abi::call_unchecked(target, ctx, slots) };
     ctx.exit_runtime_call(
         || invoke_label(callable),
         result.as_ref().map_or_else(|status| *status, |_| OK),

@@ -8263,7 +8263,7 @@ mod tests {
         let mut args = [Value::null(); 13];
         args[super::SCRIPT_ARG] = Value::text(script);
         args[super::QUEUE_ARG] = Value::text("default");
-        let answered = nvs_runtime::call(super::nvs_core_queue_push, ctx, &args);
+        let answered = nvs_runtime::call(super::nvs_core_queue_push::HELPER, ctx, &args);
         #[expect(
             unsafe_code,
             reason = "the case owns the two references it made for the arguments, and the call \
@@ -8542,7 +8542,7 @@ mod tests {
         let subject = nvs_runtime::Value::text(&written);
         let id = super::parse_id_value(subject).expect("that is a job id");
         let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
-        let formatted = nvs_runtime::call(super::nvs_core_queue_id_format, &mut ctx, &[id])
+        let formatted = nvs_runtime::call(super::nvs_core_queue_id_format::HELPER, &mut ctx, &[id])
             .expect("a built Id formats");
         assert_eq!(formatted.as_text(), Some(written.as_str()));
         assert!(super::parse_id_value(nvs_runtime::Value::null()).is_err());

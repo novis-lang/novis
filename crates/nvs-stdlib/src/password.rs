@@ -656,7 +656,7 @@ mod tests {
     /// The answer a member gave, or the sentence its throw carried — which is
     /// what a `catch` in a program reads, so it is what these assertions
     /// compare.
-    fn answer(function: nvs_runtime::NvsFn, args: &[&str]) -> Result<bool, String> {
+    fn answer(function: nvs_runtime::Helper, args: &[&str]) -> Result<bool, String> {
         let mut ctx = Ctx::buffered();
         let values: Vec<Value> = args.iter().map(|text| Value::text(text)).collect();
         match call(function, &mut ctx, &values) {
@@ -677,7 +677,7 @@ mod tests {
     fn a_php_stored_bcrypt_hash_verifies_and_the_wrong_password_does_not() {
         let offered = PASSWORD;
         assert_eq!(
-            answer(nvs_core_password_verify, &[offered, php_stored()]),
+            answer(nvs_core_password_verify::HELPER, &[offered, php_stored()]),
             Ok(true),
             "a hash PHP wrote is one this class reads"
         );
@@ -686,7 +686,7 @@ mod tests {
         // only the first half.
         if !cfg!(miri) {
             assert_eq!(
-                answer(nvs_core_password_verify, &["hunter2", php_stored()]),
+                answer(nvs_core_password_verify::HELPER, &["hunter2", php_stored()]),
                 Ok(false),
                 "the wrong password is a `false`, not a refusal"
             );
@@ -703,7 +703,7 @@ mod tests {
         for tag in BCRYPT_TAGS {
             let stored = format!("{tag}{}", &PHP_STORED[4..]);
             assert_eq!(
-                answer(nvs_core_password_needs_rehash, &[&stored]),
+                answer(nvs_core_password_needs_rehash::HELPER, &[&stored]),
                 Ok(true),
                 "{tag} is bcrypt, and bcrypt is not what `hash` writes"
             );
@@ -721,7 +721,7 @@ mod tests {
     #[test]
     fn a_bcrypt_cost_past_the_ceiling_is_refused_before_any_work() {
         let ruinous = format!("$2y$31${}", &PHP_STORED[7..]);
-        let refusal = answer(nvs_core_password_verify, &["hunter2", &ruinous])
+        let refusal = answer(nvs_core_password_verify::HELPER, &["hunter2", &ruinous])
             .expect_err("a cost of 31 is minutes of CPU one `UPDATE` away");
         assert!(
             refusal.contains("bcrypt cost of 31") && refusal.contains("accepts is 17"),
@@ -742,7 +742,7 @@ mod tests {
         );
         assert!(
             matches!(
-                answer(nvs_core_password_verify, &["hunter2", php_stored()]),
+                answer(nvs_core_password_verify::HELPER, &["hunter2", php_stored()]),
                 Ok(false)
             ),
             "and an ordinary cost is not refused at all"
@@ -761,7 +761,7 @@ mod tests {
                        $BGyWXoH11l0/GF4ezLqvtQgPY0T/4fv4DukErq9R0cI";
 
         for stored in [sign_extended.as_str(), foreign] {
-            let refusal = answer(nvs_core_password_verify, &["hunter2", stored])
+            let refusal = answer(nvs_core_password_verify::HELPER, &["hunter2", stored])
                 .expect_err("outside the roster is a throw, not a `false`");
             assert!(
                 refusal.starts_with("Core\\Password::verify(): $hash"),
@@ -773,7 +773,7 @@ mod tests {
             );
         }
         assert!(
-            answer(nvs_core_password_needs_rehash, &[&sign_extended]).is_err(),
+            answer(nvs_core_password_needs_rehash::HELPER, &[&sign_extended]).is_err(),
             "`$2x$` is outside the roster for the member that measures, too"
         );
     }
@@ -824,7 +824,7 @@ mod tests {
         let password = [Value::text(PASSWORD)];
         let stored: Vec<String> = (0..2)
             .map(|_| {
-                let value = call(nvs_core_password_hash, &mut ctx, &password)
+                let value = call(nvs_core_password_hash::HELPER, &mut ctx, &password)
                     .expect("the module's own parameters hash");
                 value
                     .as_text()
@@ -840,8 +840,14 @@ mod tests {
                 hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
                 "{hash}"
             );
-            assert_eq!(answer(nvs_core_password_verify, &[offered, hash]), Ok(true));
-            assert_eq!(answer(nvs_core_password_needs_rehash, &[hash]), Ok(false));
+            assert_eq!(
+                answer(nvs_core_password_verify::HELPER, &[offered, hash]),
+                Ok(true)
+            );
+            assert_eq!(
+                answer(nvs_core_password_needs_rehash::HELPER, &[hash]),
+                Ok(false)
+            );
         }
     }
 
@@ -871,7 +877,7 @@ mod tests {
 
         let endless = "$argon2id$v=19$m=19456,t=1000000,p=1$jJ+hokoSJRsAzYsgfwhV6g\
                        $BGyWXoH11l0/GF4ezLqvtQgPY0T/4fv4DukErq9R0cI";
-        let refusal = answer(nvs_core_password_verify, &["hunter2", endless])
+        let refusal = answer(nvs_core_password_verify::HELPER, &["hunter2", endless])
             .expect_err("a million passes is over an hour of one core");
         assert!(
             refusal.contains("1000000 passes over 19456 KiB"),

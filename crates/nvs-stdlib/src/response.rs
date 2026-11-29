@@ -2510,10 +2510,7 @@ mod tests {
     /// A fresh context per call, because the claim is that each member declares
     /// its own rather than that the last one to run wins — sharing one would
     /// assert the opposite by construction.
-    fn declared(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        args: &[Value],
-    ) -> Option<Box<str>> {
+    fn declared(member: nvs_runtime::Helper, args: &[Value]) -> Option<Box<str>> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         call(member, &mut ctx, args).expect("a body member with a well-formed argument answers");
         ctx.take_content_type()
@@ -2575,22 +2572,22 @@ mod tests {
         let table = [
             (
                 "sendHtml",
-                declared(super::nvs_core_response_send_html, &[markup]),
+                declared(super::nvs_core_response_send_html::HELPER, &[markup]),
                 HTML_MEDIA_TYPE,
             ),
             (
                 "sendText",
-                declared(super::nvs_core_response_send_text, &[body]),
+                declared(super::nvs_core_response_send_text::HELPER, &[body]),
                 TEXT_MEDIA_TYPE,
             ),
             (
                 "sendJson",
-                declared(super::nvs_core_response_send_json, &[Value::int(1)]),
+                declared(super::nvs_core_response_send_json::HELPER, &[Value::int(1)]),
                 JSON_MEDIA_TYPE,
             ),
             (
                 "sendBytes",
-                declared(super::nvs_core_response_send_bytes, &[blob, told]),
+                declared(super::nvs_core_response_send_bytes::HELPER, &[blob, told]),
                 "application/octet-stream",
             ),
         ];
@@ -2620,7 +2617,7 @@ mod tests {
         // one would pass every line above.
         let other = Value::text("image/png");
         assert_eq!(
-            declared(super::nvs_core_response_send_bytes, &[blob, other]).as_deref(),
+            declared(super::nvs_core_response_send_bytes::HELPER, &[blob, other]).as_deref(),
             Some("image/png"),
             "Core\\Response::sendBytes carries the content type it was given"
         );
@@ -2665,7 +2662,7 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        call(super::nvs_core_response_add_cookie, &mut ctx, &args)
+        call(super::nvs_core_response_add_cookie::HELPER, &mut ctx, &args)
             .expect("a cookie whose name and value are both well formed is written");
 
         let headers = ctx.take_headers();
@@ -2718,8 +2715,12 @@ mod tests {
             domain,
             lifetime,
         ];
-        call(super::nvs_core_response_add_cookie, &mut ctx, &written)
-            .expect("a cookie with every option well formed is written");
+        call(
+            super::nvs_core_response_add_cookie::HELPER,
+            &mut ctx,
+            &written,
+        )
+        .expect("a cookie with every option well formed is written");
 
         let sid = Value::text("sid");
         let token = Value::text("r4nd0m");
@@ -2733,7 +2734,7 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        call(super::nvs_core_response_add_cookie, &mut ctx, &bare)
+        call(super::nvs_core_response_add_cookie::HELPER, &mut ctx, &bare)
             .expect("a second cookie is written beside the first");
 
         let backwards = duration(-1_000_000_000);
@@ -2748,7 +2749,12 @@ mod tests {
             backwards,
         ];
         assert!(
-            call(super::nvs_core_response_add_cookie, &mut ctx, &refused).is_err(),
+            call(
+                super::nvs_core_response_add_cookie::HELPER,
+                &mut ctx,
+                &refused
+            )
+            .is_err(),
             "a negative `maxAge` throws"
         );
         assert!(
@@ -2822,15 +2828,23 @@ mod tests {
         let media_type = Value::text("video/mp4");
         let etag = Value::text("v1");
         let handle = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &[media_type, Value::int(10), etag, Value::null()],
         )
         .expect("an offered cell takes the stream");
-        let offset = call(super::nvs_core_response_stream_offset, &mut ctx, &[handle])
-            .expect("a stream with a length has a window");
-        let length = call(super::nvs_core_response_stream_length, &mut ctx, &[handle])
-            .expect("a stream with a length has a window");
+        let offset = call(
+            super::nvs_core_response_stream_offset::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a stream with a length has a window");
+        let length = call(
+            super::nvs_core_response_stream_length::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a stream with a length has a window");
         assert_eq!((offset.as_int(), length.as_int()), (Some(2), Some(4)));
 
         let head = slot
@@ -2853,14 +2867,14 @@ mod tests {
 
         let window = Value::text("2345");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_write::HELPER,
             &mut ctx,
             &[handle, window],
         )
         .expect("the window fits");
         let past = Value::text("6");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_write::HELPER,
             &mut ctx,
             &[handle, past],
         )
@@ -2873,13 +2887,17 @@ mod tests {
         // Off a connection there is no `Range`, so the window is the whole body.
         let mut off = Ctx::buffered();
         let whole = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut off,
             &[media_type, Value::int(3), Value::null(), Value::null()],
         )
         .expect("a stream off a connection opens");
-        let length = call(super::nvs_core_response_stream_length, &mut off, &[whole])
-            .expect("a stream with a length has a window");
+        let length = call(
+            super::nvs_core_response_stream_length::HELPER,
+            &mut off,
+            &[whole],
+        )
+        .expect("a stream with a length has a window");
         assert_eq!(length.as_int(), Some(3));
 
         let mut refused = Ctx::buffered();
@@ -2888,17 +2906,21 @@ mod tests {
             [media_type, Value::int(-1), Value::null(), Value::null()],
             [media_type, Value::int(1), bad_tag, Value::null()],
         ] {
-            call(super::nvs_core_response_start_stream, &mut refused, &args)
-                .expect_err("a negative length and a tag with a quote throw");
+            call(
+                super::nvs_core_response_start_stream::HELPER,
+                &mut refused,
+                &args,
+            )
+            .expect_err("a negative length and a tag with a quote throw");
         }
         let chunked = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut refused,
             &unsized_stream(media_type),
         )
         .expect("a stream without a length opens");
         call(
-            super::nvs_core_response_stream_offset,
+            super::nvs_core_response_stream_offset::HELPER,
             &mut refused,
             &[chunked],
         )
@@ -2928,14 +2950,14 @@ mod tests {
 
         let media_type = Value::text("text/csv");
         let handle = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &unsized_stream(media_type),
         )
         .expect("an offered cell takes the stream");
         let chunk = Value::text("id,name\n");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_write::HELPER,
             &mut ctx,
             &[handle, chunk],
         )
@@ -2978,21 +3000,33 @@ mod tests {
 
         let slot = offered_cell();
         let mut ended = framing(&slot);
-        let handle = call(super::nvs_core_response_start_stream, &mut ended, &marked)
-            .expect("an offered cell takes the stream");
+        let handle = call(
+            super::nvs_core_response_start_stream::HELPER,
+            &mut ended,
+            &marked,
+        )
+        .expect("an offered cell takes the stream");
         let chunk = Value::text("id\n");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_write::HELPER,
             &mut ended,
             &[handle, chunk],
         )
         .expect("a write before `end()` is sent");
-        call(super::nvs_core_response_stream_end, &mut ended, &[handle])
-            .expect("`end()` ends the body");
-        call(super::nvs_core_response_stream_end, &mut ended, &[handle])
-            .expect("a second `end()` does nothing");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_end::HELPER,
+            &mut ended,
+            &[handle],
+        )
+        .expect("`end()` ends the body");
+        call(
+            super::nvs_core_response_stream_end::HELPER,
+            &mut ended,
+            &[handle],
+        )
+        .expect("a second `end()` does nothing");
+        call(
+            super::nvs_core_response_stream_write::HELPER,
             &mut ended,
             &[handle, chunk],
         )
@@ -3020,8 +3054,12 @@ mod tests {
 
         let slot = offered_cell();
         let mut unended = framing(&slot);
-        let forgotten = call(super::nvs_core_response_start_stream, &mut unended, &marked)
-            .expect("an offered cell takes the stream");
+        let forgotten = call(
+            super::nvs_core_response_start_stream::HELPER,
+            &mut unended,
+            &marked,
+        )
+        .expect("an offered cell takes the stream");
         assert!(
             unended.end_unfinished_stream(),
             "the unended stream was not reported"
@@ -3036,7 +3074,7 @@ mod tests {
 
         let mut plain = Ctx::buffered();
         let unmarked = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut plain,
             &unsized_stream(media_type),
         )
@@ -3063,14 +3101,14 @@ mod tests {
 
         let first = Value::text("text/csv");
         let handle = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &unsized_stream(first),
         )
         .expect("an offered cell takes the first stream");
         let second = Value::text("application/json");
         call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &unsized_stream(second),
         )
@@ -3104,7 +3142,7 @@ mod tests {
 
         let media_type = Value::text("text/csv");
         let handle = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &unsized_stream(media_type),
         )
@@ -3117,7 +3155,7 @@ mod tests {
         let chunk = Value::text("too late");
         for _ in 0..2 {
             let wrote = call(
-                super::nvs_core_response_stream_write,
+                super::nvs_core_response_stream_write::HELPER,
                 &mut ctx,
                 &[handle, chunk],
             )
@@ -3142,7 +3180,7 @@ mod tests {
 
         let media_type = Value::text("text/csv");
         let handle = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &unsized_stream(media_type),
         )
@@ -3156,7 +3194,7 @@ mod tests {
         let chunk = Value::text("id,name\n");
         for _ in 0..3 {
             let wrote = call(
-                super::nvs_core_response_stream_write,
+                super::nvs_core_response_stream_write::HELPER,
                 &mut ctx,
                 &[handle, chunk],
             )
@@ -3190,7 +3228,7 @@ mod tests {
 
         let media_type = Value::text("text/csv");
         let handle = call(
-            super::nvs_core_response_start_stream,
+            super::nvs_core_response_start_stream::HELPER,
             &mut ctx,
             &unsized_stream(media_type),
         )
@@ -3198,7 +3236,7 @@ mod tests {
 
         let oversized = Value::text("id,name\n");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_write::HELPER,
             &mut ctx,
             &[handle, oversized],
         )
@@ -3206,7 +3244,7 @@ mod tests {
 
         let small = Value::text("id\n");
         call(
-            super::nvs_core_response_stream_write,
+            super::nvs_core_response_stream_write::HELPER,
             &mut ctx,
             &[handle, small],
         )
@@ -3274,14 +3312,22 @@ mod tests {
         let mut served = reading_under(&root);
         served.set_inbound(nvs_runtime::Inbound::new("GET", "/page", ""));
         let named = spelled(&page);
-        call(super::nvs_core_response_send_file, &mut served, &[named])
-            .expect("a granted regular file is sent");
+        call(
+            super::nvs_core_response_send_file::HELPER,
+            &mut served,
+            &[named],
+        )
+        .expect("a granted regular file is sent");
         assert_eq!(served.take_file_body().as_deref(), Some(page.as_path()));
         assert_eq!(served.take_buffered_output().unwrap_or_default(), b"");
 
         let mut run = reading_under(&root);
-        call(super::nvs_core_response_send_file, &mut run, &[named])
-            .expect("a granted regular file is sent");
+        call(
+            super::nvs_core_response_send_file::HELPER,
+            &mut run,
+            &[named],
+        )
+        .expect("a granted regular file is sent");
         assert_eq!(run.take_buffered_output().unwrap_or_default(), body);
 
         let mut refused = reading_under(&root);
@@ -3289,7 +3335,7 @@ mod tests {
         for path in [root.clone(), root.join("missing.txt"), outside.clone()] {
             let argument = spelled(&path);
             call(
-                super::nvs_core_response_send_file,
+                super::nvs_core_response_send_file::HELPER,
                 &mut refused,
                 &[argument],
             )
@@ -3314,7 +3360,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         for code in [100, 599, 204] {
             call(
-                super::nvs_core_response_set_status,
+                super::nvs_core_response_set_status::HELPER,
                 &mut ctx,
                 &[Value::uint(code)],
             )
@@ -3322,7 +3368,7 @@ mod tests {
         }
         for code in [0, 99, 600, 65636] {
             call(
-                super::nvs_core_response_set_status,
+                super::nvs_core_response_set_status::HELPER,
                 &mut ctx,
                 &[Value::uint(code)],
             )
@@ -3342,7 +3388,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let set = |ctx: &mut Ctx, name: &str, value: &str| {
             let args = [Value::text(name), Value::text(value)];
-            let answer = call(super::nvs_core_response_set_header, ctx, &args);
+            let answer = call(super::nvs_core_response_set_header::HELPER, ctx, &args);
             args.into_iter().for_each(dropped);
             answer.is_ok()
         };
@@ -3393,7 +3439,7 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let url = Value::text("/orders/42");
             call(
-                super::nvs_core_response_redirect,
+                super::nvs_core_response_redirect::HELPER,
                 &mut ctx,
                 &[url, Value::int(status)],
             )
@@ -3411,7 +3457,7 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let url = Value::text(bad);
             call(
-                super::nvs_core_response_redirect,
+                super::nvs_core_response_redirect::HELPER,
                 &mut ctx,
                 &[url, Value::int(303)],
             )
@@ -3439,7 +3485,7 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let url = Value::text(bad);
             call(
-                super::nvs_core_response_redirect,
+                super::nvs_core_response_redirect::HELPER,
                 &mut ctx,
                 &[url, Value::int(303)],
             )
@@ -3458,7 +3504,7 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let url = Value::text(good);
             call(
-                super::nvs_core_response_redirect,
+                super::nvs_core_response_redirect::HELPER,
                 &mut ctx,
                 &[url, Value::int(303)],
             )

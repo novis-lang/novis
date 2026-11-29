@@ -1890,18 +1890,25 @@ mod tests {
         let mut agreed = 0_usize;
         for octets in table {
             let subject = Value::bytes(NvsStr::new(octets));
-            let counted = nvs_runtime::call(nvs_core_bytes_length, &mut ctx, &[subject])
+            let counted = nvs_runtime::call(nvs_core_bytes_length::HELPER, &mut ctx, &[subject])
                 .expect("a count answers")
                 .as_uint()
                 .expect("a count answers a `uint`");
             let end = i64::try_from(counted).expect("a row of this table fits an `i64`");
             let last_octet_reads = counted == 0
-                || nvs_runtime::call(nvs_core_bytes_at, &mut ctx, &[subject, Value::int(end - 1)])
-                    .is_ok();
-            let past_the_end_throws =
-                nvs_runtime::call(nvs_core_bytes_at, &mut ctx, &[subject, Value::int(end)])
-                    .is_err()
-                    && ctx.take_pending().is_some();
+                || nvs_runtime::call(
+                    nvs_core_bytes_at::HELPER,
+                    &mut ctx,
+                    &[subject, Value::int(end - 1)],
+                )
+                .is_ok();
+            let past_the_end_throws = nvs_runtime::call(
+                nvs_core_bytes_at::HELPER,
+                &mut ctx,
+                &[subject, Value::int(end)],
+            )
+            .is_err()
+                && ctx.take_pending().is_some();
             let real = u64::try_from(octets.len()).expect("a row of this table fits a `u64`");
             if counted == real && last_octet_reads && past_the_end_throws {
                 agreed += 1;
@@ -1923,15 +1930,22 @@ mod tests {
         let subject = Value::bytes(NvsStr::new(b"\x89PNG"));
 
         for (index, octet) in [(0_i64, 0x89_u64), (3, 0x47), (-1, 0x47), (-4, 0x89)] {
-            let found =
-                nvs_runtime::call(nvs_core_bytes_at, &mut ctx, &[subject, Value::int(index)])
-                    .expect("an index inside the buffer reads");
+            let found = nvs_runtime::call(
+                nvs_core_bytes_at::HELPER,
+                &mut ctx,
+                &[subject, Value::int(index)],
+            )
+            .expect("an index inside the buffer reads");
             assert_eq!(found.as_uint(), Some(octet), "at index {index}");
         }
 
         for index in [4_i64, -5, i64::MAX, i64::MIN] {
-            nvs_runtime::call(nvs_core_bytes_at, &mut ctx, &[subject, Value::int(index)])
-                .expect_err("an index outside the buffer throws");
+            nvs_runtime::call(
+                nvs_core_bytes_at::HELPER,
+                &mut ctx,
+                &[subject, Value::int(index)],
+            )
+            .expect_err("an index outside the buffer throws");
             assert_eq!(
                 ctx.take_pending().map(std::borrow::Cow::into_owned),
                 Some(format!(
@@ -1984,7 +1998,7 @@ mod tests {
                 };
                 let want = Value::bytes(NvsStr::new(octets.get(start..end).unwrap_or(&[])));
                 let window = nvs_runtime::call(
-                    nvs_core_bytes_slice,
+                    nvs_core_bytes_slice::HELPER,
                     &mut ctx,
                     &[
                         subject,
@@ -1993,9 +2007,10 @@ mod tests {
                     ],
                 )
                 .expect("a window answers");
-                let ordering = nvs_runtime::call(nvs_core_bytes_compare, &mut ctx, &[window, want])
-                    .expect("two buffers order")
-                    .as_int();
+                let ordering =
+                    nvs_runtime::call(nvs_core_bytes_compare::HELPER, &mut ctx, &[window, want])
+                        .expect("two buffers order")
+                        .as_int();
                 if ordering == Some(0) {
                     agreed += 1;
                 }
@@ -2034,7 +2049,7 @@ mod tests {
             .collect();
 
         let ordering = |ctx: &mut nvs_runtime::Ctx, left: Value, right: Value| {
-            nvs_runtime::call(nvs_core_bytes_compare, ctx, &[left, right])
+            nvs_runtime::call(nvs_core_bytes_compare::HELPER, ctx, &[left, right])
                 .expect("two buffers order")
                 .as_int()
                 .expect("an ordering is an int")
@@ -2089,15 +2104,15 @@ mod tests {
         for (haystack, needle, expected) in table {
             let subject = Value::bytes(NvsStr::new(haystack));
             let sought = Value::bytes(NvsStr::new(needle));
-            let asked = |ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::NvsFn| {
+            let asked = |ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::Helper| {
                 nvs_runtime::call(member, ctx, &[subject, sought])
                     .expect("a predicate answers")
                     .as_bool()
                     .expect("a predicate answers a bool")
             };
-            let found = asked(&mut ctx, nvs_core_bytes_contains);
-            let at_start = asked(&mut ctx, nvs_core_bytes_starts_with);
-            let at_end = asked(&mut ctx, nvs_core_bytes_ends_with);
+            let found = asked(&mut ctx, nvs_core_bytes_contains::HELPER);
+            let at_start = asked(&mut ctx, nvs_core_bytes_starts_with::HELPER);
+            let at_end = asked(&mut ctx, nvs_core_bytes_ends_with::HELPER);
             let ends_imply_it = found || !(at_start || at_end);
             if found == expected && ends_imply_it {
                 agreed += 1;
@@ -2189,21 +2204,9 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.expire_deadline();
         for (member, function, arguments) in [
-            (
-                JOIN,
-                nvs_core_bytes_join as nvs_runtime::NvsFn,
-                vec![parts, separator],
-            ),
-            (
-                PACK,
-                nvs_core_bytes_pack as nvs_runtime::NvsFn,
-                vec![all, numbers],
-            ),
-            (
-                UNPACK,
-                nvs_core_bytes_unpack as nvs_runtime::NvsFn,
-                vec![octets, all],
-            ),
+            (JOIN, nvs_core_bytes_join::HELPER, vec![parts, separator]),
+            (PACK, nvs_core_bytes_pack::HELPER, vec![all, numbers]),
+            (UNPACK, nvs_core_bytes_unpack::HELPER, vec![octets, all]),
         ] {
             assert_eq!(
                 nvs_runtime::call(function, &mut ctx, &arguments).map(|_| ()),
@@ -2220,7 +2223,7 @@ mod tests {
         ctx.expire_deadline();
         assert_eq!(
             nvs_runtime::call(
-                nvs_core_bytes_index_of,
+                nvs_core_bytes_index_of::HELPER,
                 &mut ctx,
                 &[large, needle, Value::int(0)],
             )
@@ -2229,11 +2232,12 @@ mod tests {
             "indexOf"
         );
         assert_eq!(
-            nvs_runtime::call(nvs_core_bytes_contains, &mut ctx, &[large, needle]).map(|_| ()),
+            nvs_runtime::call(nvs_core_bytes_contains::HELPER, &mut ctx, &[large, needle])
+                .map(|_| ()),
             Err(nvs_runtime::FATAL),
             "contains"
         );
-        let found = nvs_runtime::call(nvs_core_bytes_contains, &mut ctx, &[small, needle])
+        let found = nvs_runtime::call(nvs_core_bytes_contains::HELPER, &mut ctx, &[small, needle])
             .expect("one window is searched with no poll");
         assert_eq!(found.as_bool(), Some(true));
         release(vec![large, small, needle]);
@@ -2277,7 +2281,7 @@ mod tests {
             let subject = Value::bytes(NvsStr::new(haystack));
             let sought = Value::bytes(NvsStr::new(needle));
             let answer = nvs_runtime::call(
-                nvs_core_bytes_index_of,
+                nvs_core_bytes_index_of::HELPER,
                 &mut ctx,
                 &[subject, sought, Value::int(from)],
             )
@@ -2286,11 +2290,14 @@ mod tests {
                 Some(Tag::Null) => None,
                 _ => Some(answer.as_uint().expect("an offset is a `uint`")),
             };
-            let contained =
-                nvs_runtime::call(nvs_core_bytes_contains, &mut ctx, &[subject, sought])
-                    .expect("a predicate answers")
-                    .as_bool()
-                    .expect("a predicate answers a bool");
+            let contained = nvs_runtime::call(
+                nvs_core_bytes_contains::HELPER,
+                &mut ctx,
+                &[subject, sought],
+            )
+            .expect("a predicate answers")
+            .as_bool()
+            .expect("a predicate answers a bool");
             let agrees_with_contains = from != 0 || contained == found.is_some();
             if found == expected && agrees_with_contains {
                 agreed += 1;
@@ -2328,13 +2335,16 @@ mod tests {
         for (octets, prefix, expected) in table {
             let subject = Value::bytes(NvsStr::new(octets));
             let sought = Value::bytes(NvsStr::new(prefix));
-            let begins =
-                nvs_runtime::call(nvs_core_bytes_starts_with, &mut ctx, &[subject, sought])
-                    .expect("a predicate answers")
-                    .as_bool()
-                    .expect("a predicate answers a bool");
+            let begins = nvs_runtime::call(
+                nvs_core_bytes_starts_with::HELPER,
+                &mut ctx,
+                &[subject, sought],
+            )
+            .expect("a predicate answers")
+            .as_bool()
+            .expect("a predicate answers a bool");
             let at_zero = nvs_runtime::call(
-                nvs_core_bytes_index_of,
+                nvs_core_bytes_index_of::HELPER,
                 &mut ctx,
                 &[subject, sought, Value::int(0)],
             )
@@ -2377,14 +2387,18 @@ mod tests {
         for (octets, suffix, expected) in table {
             let subject = Value::bytes(NvsStr::new(octets));
             let sought = Value::bytes(NvsStr::new(suffix));
-            let ends = nvs_runtime::call(nvs_core_bytes_ends_with, &mut ctx, &[subject, sought])
-                .expect("a predicate answers")
-                .as_bool()
-                .expect("a predicate answers a bool");
+            let ends = nvs_runtime::call(
+                nvs_core_bytes_ends_with::HELPER,
+                &mut ctx,
+                &[subject, sought],
+            )
+            .expect("a predicate answers")
+            .as_bool()
+            .expect("a predicate answers a bool");
             let at_far_end = octets.len().checked_sub(suffix.len()).is_some_and(|start| {
                 let from = i64::try_from(start).expect("a row of this table fits an `i64`");
                 nvs_runtime::call(
-                    nvs_core_bytes_index_of,
+                    nvs_core_bytes_index_of::HELPER,
                     &mut ctx,
                     &[subject, sought, Value::int(from)],
                 )
@@ -2421,12 +2435,12 @@ mod tests {
                 let wide = usize::try_from(length).expect("a row of this sweep fits a `usize`");
                 let want = Value::bytes(NvsStr::new(&vec![octet; wide]));
                 let built = nvs_runtime::call(
-                    nvs_core_bytes_fill,
+                    nvs_core_bytes_fill::HELPER,
                     &mut ctx,
                     &[Value::uint(length), Value::uint(byte)],
                 )
                 .expect("a buffer of this size is affordable");
-                if nvs_runtime::call(nvs_core_bytes_compare, &mut ctx, &[built, want])
+                if nvs_runtime::call(nvs_core_bytes_compare::HELPER, &mut ctx, &[built, want])
                     .expect("two buffers order")
                     .as_int()
                     == Some(0)
@@ -2440,7 +2454,7 @@ mod tests {
 
         for byte in [256_u64, u64::from(u32::MAX), u64::MAX] {
             nvs_runtime::call(
-                nvs_core_bytes_fill,
+                nvs_core_bytes_fill::HELPER,
                 &mut ctx,
                 &[Value::uint(8), Value::uint(byte)],
             )
@@ -2484,12 +2498,12 @@ mod tests {
                 let subject = Value::bytes(NvsStr::new(octets));
                 let want = Value::bytes(NvsStr::new(&octets.repeat(copies)));
                 let built = nvs_runtime::call(
-                    nvs_core_bytes_repeat,
+                    nvs_core_bytes_repeat::HELPER,
                     &mut ctx,
                     &[subject, Value::uint(times)],
                 )
                 .expect("a buffer of this size is affordable");
-                if nvs_runtime::call(nvs_core_bytes_compare, &mut ctx, &[built, want])
+                if nvs_runtime::call(nvs_core_bytes_compare::HELPER, &mut ctx, &[built, want])
                     .expect("two buffers order")
                     .as_int()
                     == Some(0)
@@ -2503,7 +2517,7 @@ mod tests {
 
         let empty = Value::bytes(NvsStr::new(b""));
         let unbounded = nvs_runtime::call(
-            nvs_core_bytes_repeat,
+            nvs_core_bytes_repeat::HELPER,
             &mut ctx,
             &[empty, Value::uint(u64::MAX)],
         )
@@ -2513,7 +2527,7 @@ mod tests {
 
         let subject = Value::bytes(NvsStr::new(b"\x89PNG"));
         nvs_runtime::call(
-            nvs_core_bytes_repeat,
+            nvs_core_bytes_repeat::HELPER,
             &mut ctx,
             &[subject, Value::uint(u64::MAX)],
         )
@@ -2556,9 +2570,10 @@ mod tests {
                 let subject = Value::array(list);
                 let separator = Value::bytes(NvsStr::new(octets));
                 let want = Value::bytes(NvsStr::new(&table[..parts].join(octets)));
-                let built = nvs_runtime::call(nvs_core_bytes_join, &mut ctx, &[subject, separator])
-                    .expect("a buffer of this size is affordable");
-                if nvs_runtime::call(nvs_core_bytes_compare, &mut ctx, &[built, want])
+                let built =
+                    nvs_runtime::call(nvs_core_bytes_join::HELPER, &mut ctx, &[subject, separator])
+                        .expect("a buffer of this size is affordable");
+                if nvs_runtime::call(nvs_core_bytes_compare::HELPER, &mut ctx, &[built, want])
                     .expect("two buffers order")
                     .as_int()
                     == Some(0)
@@ -2739,7 +2754,8 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
-        let answered = nvs_runtime::call(nvs_core_bytes_unpack, &mut ctx, &[subject, format]);
+        let answered =
+            nvs_runtime::call(nvs_core_bytes_unpack::HELPER, &mut ctx, &[subject, format]);
 
         assert!(answered.is_err(), "a million fields do not fit");
         assert!(nvs_runtime::budget::refused(), "the breach is recorded");

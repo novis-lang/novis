@@ -5876,7 +5876,7 @@ mod tests {
         let mut args = [Value::null(); REQUEST_ARITY + 1];
         args[..REQUEST_ARITY].copy_from_slice(&asking(url));
         args[REQUEST_ARITY] = Value::int(1);
-        let answer = nvs_runtime::call(super::nvs_core_http_client_get, &mut ctx, &args)
+        let answer = nvs_runtime::call(super::nvs_core_http_client_get::HELPER, &mut ctx, &args)
             .expect("the origin's answer");
         #[expect(
             unsafe_code,
@@ -6236,7 +6236,7 @@ mod tests {
         for (case, token) in TOKENS {
             let ordinal = crate::router::method_case(case).expect("a case the roster names");
             let name = nvs_runtime::call(
-                super::nvs_core_http_method_name,
+                super::nvs_core_http_method_name::HELPER,
                 &mut ctx,
                 &[Value::int(ordinal)],
             )
@@ -6268,7 +6268,7 @@ mod tests {
         ));
 
         let url = Value::text(URL);
-        let target = nvs_runtime::call(super::nvs_core_http_allow_url, &mut ctx, &[url])
+        let target = nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url])
             .expect("a granted public address is approved");
         let object = target.obj_ptr().expect("the answer is an instance");
         assert_eq!(
@@ -6293,7 +6293,8 @@ mod tests {
 
         for empty in ["http:///hook", "http://:8080/hook", "https://@/hook"] {
             let url = Value::text(empty);
-            let refused = nvs_runtime::call(super::nvs_core_http_allow_url, &mut ctx, &[url]);
+            let refused =
+                nvs_runtime::call(super::nvs_core_http_allow_url::HELPER, &mut ctx, &[url]);
             #[expect(
                 unsafe_code,
                 reason = "this frame owns exactly the reference `NvsStr::new` just \
@@ -7005,7 +7006,7 @@ mod tests {
             args[SOCKET_HEADERS] = headers;
             args[SOCKET_IDLE] = bound;
             let refused = nvs_runtime::call(
-                super::socket::nvs_core_http_client_open_socket,
+                super::socket::nvs_core_http_client_open_socket::HELPER,
                 &mut ctx,
                 &args,
             );
@@ -7052,10 +7053,18 @@ mod tests {
         );
         let mut ctx = Ctx::buffered();
 
-        let first = nvs_runtime::call(super::nvs_core_http_response_bytes, &mut ctx, &[answer])
-            .expect("`bytes` reads any body");
-        let second = nvs_runtime::call(super::nvs_core_http_response_bytes, &mut ctx, &[answer])
-            .expect("a second read finds the same body");
+        let first = nvs_runtime::call(
+            super::nvs_core_http_response_bytes::HELPER,
+            &mut ctx,
+            &[answer],
+        )
+        .expect("`bytes` reads any body");
+        let second = nvs_runtime::call(
+            super::nvs_core_http_response_bytes::HELPER,
+            &mut ctx,
+            &[answer],
+        )
+        .expect("a second read finds the same body");
         assert!(
             matches!(first.tag(), Some(nvs_runtime::Tag::Bytes)),
             "the answer is `bytes`"
@@ -7067,7 +7076,11 @@ mod tests {
             "reading the body does not consume it"
         );
 
-        let refused = nvs_runtime::call(super::nvs_core_http_response_text, &mut ctx, &[answer]);
+        let refused = nvs_runtime::call(
+            super::nvs_core_http_response_text::HELPER,
+            &mut ctx,
+            &[answer],
+        );
         assert!(
             refused.is_err(),
             "`text` refuses the body `bytes` just read"
@@ -7107,10 +7120,18 @@ mod tests {
         );
         let mut ctx = Ctx::buffered();
 
-        let first = nvs_runtime::call(super::nvs_core_http_response_text, &mut ctx, &[answer])
-            .expect("`text` reads a UTF-8 body");
-        let second = nvs_runtime::call(super::nvs_core_http_response_text, &mut ctx, &[answer])
-            .expect("a second read finds the same body");
+        let first = nvs_runtime::call(
+            super::nvs_core_http_response_text::HELPER,
+            &mut ctx,
+            &[answer],
+        )
+        .expect("`text` reads a UTF-8 body");
+        let second = nvs_runtime::call(
+            super::nvs_core_http_response_text::HELPER,
+            &mut ctx,
+            &[answer],
+        )
+        .expect("a second read finds the same body");
         assert!(
             matches!(first.tag(), Some(nvs_runtime::Tag::Str)),
             "the answer is a `string`"
@@ -7132,7 +7153,11 @@ mod tests {
             "/latin1.txt",
             b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nGr\xc3\xbc\xe4\xb8e",
         );
-        let refused = nvs_runtime::call(super::nvs_core_http_response_text, &mut ctx, &[broken]);
+        let refused = nvs_runtime::call(
+            super::nvs_core_http_response_text::HELPER,
+            &mut ctx,
+            &[broken],
+        );
         assert!(refused.is_err(), "a truncated character is not text");
         let message = ctx.take_pending().expect("the refusal says why");
         assert!(
@@ -7176,9 +7201,12 @@ mod tests {
         let mut ctx = Ctx::buffered();
         for (reply, code) in replies {
             let (_, answer) = answered_once("get", "GET", "/", reply);
-            let status =
-                nvs_runtime::call(super::nvs_core_http_response_status, &mut ctx, &[answer])
-                    .expect("an error status is an answer, not a throw");
+            let status = nvs_runtime::call(
+                super::nvs_core_http_response_status::HELPER,
+                &mut ctx,
+                &[answer],
+            )
+            .expect("an error status is an answer, not a throw");
             assert_eq!(status.as_int(), Some(code), "the code on the status line");
             #[expect(
                 unsafe_code,
@@ -7232,7 +7260,7 @@ mod tests {
         let (class, codec) = named_shape();
         let asked = |ctx: &mut Ctx, answer: Value, depth: u64| {
             nvs_runtime::call(
-                super::nvs_core_http_response_json_as,
+                super::nvs_core_http_response_json_as::HELPER,
                 ctx,
                 &[
                     Value::class_desc(class),
@@ -7338,7 +7366,7 @@ mod tests {
         let (upper, missing, cookie) = (field("VARY"), field("x-missing"), field("set-COOKIE"));
 
         let joined = nvs_runtime::call(
-            super::nvs_core_http_response_header,
+            super::nvs_core_http_response_header::HELPER,
             &mut ctx,
             &[answer, upper],
         )
@@ -7349,7 +7377,7 @@ mod tests {
             "joined in arrival order"
         );
         let absent = nvs_runtime::call(
-            super::nvs_core_http_response_header,
+            super::nvs_core_http_response_header::HELPER,
             &mut ctx,
             &[answer, missing],
         )
@@ -7360,7 +7388,7 @@ mod tests {
         );
 
         let refused = nvs_runtime::call(
-            super::nvs_core_http_response_header,
+            super::nvs_core_http_response_header::HELPER,
             &mut ctx,
             &[answer, cookie],
         );
@@ -7405,7 +7433,7 @@ mod tests {
             (missing, &[][..]),
         ] {
             let listed = nvs_runtime::call(
-                super::nvs_core_http_response_headers,
+                super::nvs_core_http_response_headers::HELPER,
                 &mut ctx,
                 &[answer, name],
             )
@@ -7481,8 +7509,12 @@ mod tests {
             "/",
             b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
         );
-        let none = nvs_runtime::call(super::nvs_core_http_response_tls, &mut ctx, &[plain])
-            .expect("`tls` never throws");
+        let none = nvs_runtime::call(
+            super::nvs_core_http_response_tls::HELPER,
+            &mut ctx,
+            &[plain],
+        )
+        .expect("`tls` never throws");
         assert_eq!(
             none.tag(),
             Some(nvs_runtime::Tag::Null),
@@ -7501,8 +7533,12 @@ mod tests {
             ],
         );
         for _ in 0..2 {
-            let read = nvs_runtime::call(super::nvs_core_http_response_tls, &mut ctx, &[secure])
-                .expect("`tls` never throws");
+            let read = nvs_runtime::call(
+                super::nvs_core_http_response_tls::HELPER,
+                &mut ctx,
+                &[secure],
+            )
+            .expect("`tls` never throws");
             assert_eq!(read.obj_ptr(), Some(object), "the session the reply holds");
             #[expect(
                 unsafe_code,
@@ -7589,11 +7625,15 @@ mod tests {
             .expect("a suite this build negotiates");
             let info = super::tls_info_of(&session, true);
             assert_eq!(
-                read(&mut ctx, super::nvs_core_http_tls_info_version, info),
+                read(
+                    &mut ctx,
+                    super::nvs_core_http_tls_info_version::HELPER,
+                    info
+                ),
                 version
             );
             assert_eq!(
-                read(&mut ctx, super::nvs_core_http_tls_info_cipher, info),
+                read(&mut ctx, super::nvs_core_http_tls_info_cipher::HELPER, info),
                 cipher
             );
             #[expect(unsafe_code, reason = "this frame owns the session")]
@@ -7603,8 +7643,8 @@ mod tests {
         }
 
         for member in [
-            super::nvs_core_http_tls_info_version,
-            super::nvs_core_http_tls_info_cipher,
+            super::nvs_core_http_tls_info_version::HELPER,
+            super::nvs_core_http_tls_info_cipher::HELPER,
         ] {
             assert!(
                 nvs_runtime::call(member, &mut ctx, &[Value::null()]).is_err(),
@@ -7641,9 +7681,12 @@ mod tests {
                 tls_info_for_example_host(verified),
                 super::tls_info_of(&described, verified),
             ] {
-                let read =
-                    nvs_runtime::call(super::nvs_core_http_tls_info_is_verified, &mut ctx, &[info])
-                        .expect("`isVerified` never throws");
+                let read = nvs_runtime::call(
+                    super::nvs_core_http_tls_info_is_verified::HELPER,
+                    &mut ctx,
+                    &[info],
+                )
+                .expect("`isVerified` never throws");
                 assert_eq!(read.as_bool(), Some(verified));
                 #[expect(unsafe_code, reason = "this frame owns the session")]
                 unsafe {
@@ -7653,7 +7696,7 @@ mod tests {
         }
         assert!(
             nvs_runtime::call(
-                super::nvs_core_http_tls_info_is_verified,
+                super::nvs_core_http_tls_info_is_verified::HELPER,
                 &mut ctx,
                 &[Value::null()]
             )
@@ -7697,16 +7740,28 @@ mod tests {
         })
         .expect("a described session");
         let info = super::tls_info_of(&described, true);
-        let subject = nvs_runtime::call(super::nvs_core_http_tls_info_subject, &mut ctx, &[info])
-            .expect("a described leaf parses");
+        let subject = nvs_runtime::call(
+            super::nvs_core_http_tls_info_subject::HELPER,
+            &mut ctx,
+            &[info],
+        )
+        .expect("a described leaf parses");
         assert_eq!(text_of(subject), "CN=api.example.com, O=Shop");
-        let issuer = nvs_runtime::call(super::nvs_core_http_tls_info_issuer, &mut ctx, &[info])
-            .expect("a described leaf parses");
+        let issuer = nvs_runtime::call(
+            super::nvs_core_http_tls_info_issuer::HELPER,
+            &mut ctx,
+            &[info],
+        )
+        .expect("a described leaf parses");
         assert_eq!(text_of(issuer), "CN=Example Test CA");
-        let instant = nvs_runtime::call(super::nvs_core_http_tls_info_expiry, &mut ctx, &[info])
-            .expect("a described leaf parses");
+        let instant = nvs_runtime::call(
+            super::nvs_core_http_tls_info_expiry::HELPER,
+            &mut ctx,
+            &[info],
+        )
+        .expect("a described leaf parses");
         let seconds = nvs_runtime::call(
-            crate::time::nvs_core_time_instant_to_epoch_seconds,
+            crate::time::nvs_core_time_instant_to_epoch_seconds::HELPER,
             &mut ctx,
             &[instant],
         )
@@ -7720,13 +7775,13 @@ mod tests {
 
         let self_signed = tls_info_for_example_host(true);
         let subject = nvs_runtime::call(
-            super::nvs_core_http_tls_info_subject,
+            super::nvs_core_http_tls_info_subject::HELPER,
             &mut ctx,
             &[self_signed],
         )
         .expect("an rcgen leaf parses");
         let issuer = nvs_runtime::call(
-            super::nvs_core_http_tls_info_issuer,
+            super::nvs_core_http_tls_info_issuer::HELPER,
             &mut ctx,
             &[self_signed],
         )
@@ -7738,9 +7793,9 @@ mod tests {
         }
 
         for reader in [
-            super::nvs_core_http_tls_info_subject,
-            super::nvs_core_http_tls_info_issuer,
-            super::nvs_core_http_tls_info_expiry,
+            super::nvs_core_http_tls_info_subject::HELPER,
+            super::nvs_core_http_tls_info_issuer::HELPER,
+            super::nvs_core_http_tls_info_expiry::HELPER,
         ] {
             assert!(
                 nvs_runtime::call(reader, &mut ctx, &[Value::null()]).is_err(),
@@ -7800,8 +7855,12 @@ mod tests {
             "a leaf and the CA that signed it"
         );
         let info = super::tls_info_of(&described, true);
-        let read = nvs_runtime::call(super::nvs_core_http_tls_info_peer_chain, &mut ctx, &[info])
-            .expect("`peerChain` never throws for a session");
+        let read = nvs_runtime::call(
+            super::nvs_core_http_tls_info_peer_chain::HELPER,
+            &mut ctx,
+            &[info],
+        )
+        .expect("`peerChain` never throws for a session");
         let blocks = blocks_of(read);
         assert_eq!(blocks.len(), 2);
         for (block, der) in blocks.iter().zip(described.chain()) {
@@ -7829,8 +7888,12 @@ mod tests {
                 Value::array(NvsArray::new()),
             ],
         );
-        let read = nvs_runtime::call(super::nvs_core_http_tls_info_peer_chain, &mut ctx, &[bare])
-            .expect("an empty chain is not an error");
+        let read = nvs_runtime::call(
+            super::nvs_core_http_tls_info_peer_chain::HELPER,
+            &mut ctx,
+            &[bare],
+        )
+        .expect("an empty chain is not an error");
         assert!(blocks_of(read).is_empty());
         #[expect(unsafe_code, reason = "this frame owns the session")]
         unsafe {
@@ -7839,7 +7902,7 @@ mod tests {
 
         assert!(
             nvs_runtime::call(
-                super::nvs_core_http_tls_info_peer_chain,
+                super::nvs_core_http_tls_info_peer_chain::HELPER,
                 &mut ctx,
                 &[Value::null()]
             )
@@ -7884,7 +7947,7 @@ mod tests {
             (named, typed, "renamed.csv", Some("text/csv")),
         ] {
             let part = nvs_runtime::call(
-                super::nvs_core_http_part_file,
+                super::nvs_core_http_part_file::HELPER,
                 &mut ctx,
                 &[path, filename, content_type],
             )
@@ -7921,7 +7984,7 @@ mod tests {
 
         let beside = Value::text(&outside.to_string_lossy());
         let refused = nvs_runtime::call(
-            super::nvs_core_http_part_file,
+            super::nvs_core_http_part_file::HELPER,
             &mut ctx,
             &[beside, Value::null(), Value::null()],
         );
@@ -7966,7 +8029,7 @@ mod tests {
         )));
         let path = Value::text(&inside.to_string_lossy());
         let part = nvs_runtime::call(
-            super::nvs_core_http_part_file,
+            super::nvs_core_http_part_file::HELPER,
             &mut ctx,
             &[path, Value::null(), Value::null()],
         )
@@ -8018,13 +8081,13 @@ mod tests {
         let typed = Value::text("text/csv");
 
         let from_text = nvs_runtime::call(
-            super::nvs_core_http_part_bytes,
+            super::nvs_core_http_part_bytes::HELPER,
             &mut ctx,
             &[text, filename, typed],
         )
         .expect("a `string` arm builds a part");
         let from_bytes = nvs_runtime::call(
-            super::nvs_core_http_part_bytes,
+            super::nvs_core_http_part_bytes::HELPER,
             &mut ctx,
             &[raw, filename, Value::null()],
         )
@@ -8105,13 +8168,13 @@ mod tests {
         let leaf_key = Value::bytes(NvsStr::new(LEAF_KEY.as_bytes()));
         let issuer_key = Value::bytes(NvsStr::new(ISSUER_KEY.as_bytes()));
         let mine = nvs_runtime::call(
-            crate::crypto::nvs_core_crypto_key_pair_read,
+            crate::crypto::nvs_core_crypto_key_pair_read::HELPER,
             &mut ctx,
             &[leaf_key, p256],
         )
         .expect("the leaf's key reads as a P-256 pair");
         let theirs = nvs_runtime::call(
-            crate::crypto::nvs_core_crypto_key_pair_read,
+            crate::crypto::nvs_core_crypto_key_pair_read::HELPER,
             &mut ctx,
             &[issuer_key, p256],
         )
@@ -8126,9 +8189,12 @@ mod tests {
         let alone = Value::bytes(NvsStr::new(LEAF.as_bytes()));
         let chained = Value::bytes(NvsStr::new(chained_text.as_bytes()));
         for (chain, written) in [(alone, LEAF), (chained, chained_text.as_str())] {
-            let identity =
-                nvs_runtime::call(super::nvs_core_http_identity_read, &mut ctx, &[chain, mine])
-                    .expect("the leaf's own key is its identity");
+            let identity = nvs_runtime::call(
+                super::nvs_core_http_identity_read::HELPER,
+                &mut ctx,
+                &[chain, mine],
+            )
+            .expect("the leaf's own key is its identity");
             let object = identity.obj_ptr().expect("the answer is an instance");
             assert_eq!(
                 crate::instance::slot(object, super::IDENTITY_CHAIN_SLOT).as_bytes(),
@@ -8157,7 +8223,7 @@ mod tests {
         // The issuer's key matches the chain's second certificate and not its
         // first, so it is refused as a mistake in the deployment's own files.
         let refused = nvs_runtime::call(
-            super::nvs_core_http_identity_read,
+            super::nvs_core_http_identity_read::HELPER,
             &mut ctx,
             &[chained, theirs],
         );
@@ -8825,7 +8891,11 @@ mod tests {
         })
         .expect("a certificate may end at the last second of 9999");
         let info = super::tls_info_of(&described, true);
-        let read = nvs_runtime::call(super::nvs_core_http_tls_info_expiry, &mut ctx, &[info]);
+        let read = nvs_runtime::call(
+            super::nvs_core_http_tls_info_expiry::HELPER,
+            &mut ctx,
+            &[info],
+        );
         #[expect(unsafe_code, reason = "this frame owns the session")]
         unsafe {
             info.release();

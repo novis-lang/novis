@@ -2720,7 +2720,7 @@ mod tests {
         let mut exact = 0usize;
         for value in SWEEP {
             let widened = read(
-                call(nvs_core_bigint_of, &mut ctx, &[Value::int(value)])
+                call(nvs_core_bigint_of::HELPER, &mut ctx, &[Value::int(value)])
                     .expect("every `int` widens"),
             );
             if widened == BigInt::from(value) && widened.to_string() == value.to_string() {
@@ -2730,8 +2730,12 @@ mod tests {
         assert_eq!(exact, SWEEP.len());
 
         let floor = read(
-            call(nvs_core_bigint_of, &mut ctx, &[Value::int(i64::MIN)])
-                .expect("the smallest `int` widens too"),
+            call(
+                nvs_core_bigint_of::HELPER,
+                &mut ctx,
+                &[Value::int(i64::MIN)],
+            )
+            .expect("the smallest `int` widens too"),
         );
         assert_eq!(floor.to_string(), "-9223372036854775808");
     }
@@ -2760,8 +2764,12 @@ mod tests {
         let mut non_negative = 0usize;
         for value in SWEEP {
             let widened = read(
-                call(nvs_core_bigint_of_uint, &mut ctx, &[Value::uint(value)])
-                    .expect("every `uint` widens"),
+                call(
+                    nvs_core_bigint_of_uint::HELPER,
+                    &mut ctx,
+                    &[Value::uint(value)],
+                )
+                .expect("every `uint` widens"),
             );
             if widened == BigInt::from(value) {
                 exact += 1;
@@ -2773,8 +2781,12 @@ mod tests {
         assert_eq!((exact, non_negative), (SWEEP.len(), SWEEP.len()));
 
         let top = read(
-            call(nvs_core_bigint_of_uint, &mut ctx, &[Value::uint(u64::MAX)])
-                .expect("the largest `uint` widens"),
+            call(
+                nvs_core_bigint_of_uint::HELPER,
+                &mut ctx,
+                &[Value::uint(u64::MAX)],
+            )
+            .expect("the largest `uint` widens"),
         );
         assert_eq!(top.to_string(), "18446744073709551615");
     }
@@ -2806,13 +2818,13 @@ mod tests {
         let mut agreed = 0usize;
         for (dividend, divisor) in SWEEP {
             let quotient = call(
-                nvs_core_bigint_divided_by,
+                nvs_core_bigint_divided_by::HELPER,
                 &mut ctx,
                 &[of(dividend), of(divisor)],
             )
             .expect("a non-zero divisor answers");
             let remainder = call(
-                nvs_core_bigint_remainder,
+                nvs_core_bigint_remainder::HELPER,
                 &mut ctx,
                 &[of(dividend), of(divisor)],
             )
@@ -2835,13 +2847,14 @@ mod tests {
     fn a_bigint_past_the_int_range_refuses_to_int() {
         let mut ctx = Ctx::buffered();
 
-        let held = call(nvs_core_bigint_to_int, &mut ctx, &[of(i64::MAX)])
+        let held = call(nvs_core_bigint_to_int::HELPER, &mut ctx, &[of(i64::MAX)])
             .expect("the last value an `int` holds narrows");
         assert_eq!(held.as_int(), Some(i64::MAX));
 
         let past = built(&(BigInt::from(i64::MAX) + BigInt::from(1)))
             .expect("a two-word magnitude is affordable");
-        call(nvs_core_bigint_to_int, &mut ctx, &[past]).expect_err("one past it is refused");
+        call(nvs_core_bigint_to_int::HELPER, &mut ctx, &[past])
+            .expect_err("one past it is refused");
         assert_eq!(
             ctx.take_pending().map(std::borrow::Cow::into_owned),
             Some(
@@ -2878,7 +2891,7 @@ mod tests {
             for right in &table {
                 pairs += 1;
                 let forward = call(
-                    nvs_core_bigint_compare_to,
+                    nvs_core_bigint_compare_to::HELPER,
                     &mut ctx,
                     &[
                         built(left).expect("a table magnitude is affordable"),
@@ -2889,7 +2902,7 @@ mod tests {
                 .as_int()
                 .expect("the answer is an `int`");
                 let backward = call(
-                    nvs_core_bigint_compare_to,
+                    nvs_core_bigint_compare_to::HELPER,
                     &mut ctx,
                     &[
                         built(right).expect("a table magnitude is affordable"),
@@ -2941,12 +2954,20 @@ mod tests {
         let mut bounded = 0usize;
         for (left, right) in SWEEP {
             let forward = read(
-                call(nvs_core_bigint_plus, &mut ctx, &[of(left), of(right)])
-                    .expect("every pair sums"),
+                call(
+                    nvs_core_bigint_plus::HELPER,
+                    &mut ctx,
+                    &[of(left), of(right)],
+                )
+                .expect("every pair sums"),
             );
             let backward = read(
-                call(nvs_core_bigint_plus, &mut ctx, &[of(right), of(left)])
-                    .expect("either order sums"),
+                call(
+                    nvs_core_bigint_plus::HELPER,
+                    &mut ctx,
+                    &[of(right), of(left)],
+                )
+                .expect("either order sums"),
             );
             if forward == BigInt::from(left) + BigInt::from(right) {
                 summed += 1;
@@ -2990,20 +3011,20 @@ mod tests {
         let mut read_back = 0usize;
         for source in SWEEP {
             let value = call(
-                nvs_core_bigint_parse,
+                nvs_core_bigint_parse::HELPER,
                 &mut ctx,
                 &[text(source), Value::uint(DEFAULT_RADIX)],
             )
             .expect("every row is a sign and digits");
-            let answer =
-                call(nvs_core_bigint_to_string, &mut ctx, &[value]).expect("every value renders");
+            let answer = call(nvs_core_bigint_to_string::HELPER, &mut ctx, &[value])
+                .expect("every value renders");
             let digits = answer.as_text().expect("toString answers text");
             if digits == source {
                 written += 1;
             }
             let round = read(
                 call(
-                    nvs_core_bigint_parse,
+                    nvs_core_bigint_parse::HELPER,
                     &mut ctx,
                     &[text(digits), Value::uint(DEFAULT_RADIX)],
                 )
@@ -3047,7 +3068,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let mut agreed = 0usize;
         for value in SWEEP {
-            let answer = call(nvs_core_bigint_to_decimal, &mut ctx, &[of(value)])
+            let answer = call(nvs_core_bigint_to_decimal::HELPER, &mut ctx, &[of(value)])
                 .expect("every `int` is a `decimal`")
                 .as_decimal()
                 .expect("`toDecimal` answers a `decimal`");
@@ -3062,7 +3083,12 @@ mod tests {
         let mut bounded = 0usize;
         for magnitude in [&widest, &past] {
             for signed in [magnitude.clone(), -magnitude.clone()] {
-                let refused = call(nvs_core_bigint_to_decimal, &mut ctx, &[wide(&signed)]).is_err();
+                let refused = call(
+                    nvs_core_bigint_to_decimal::HELPER,
+                    &mut ctx,
+                    &[wide(&signed)],
+                )
+                .is_err();
                 if refused == (magnitude == &past) {
                     bounded += 1;
                 }
@@ -3099,10 +3125,14 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let mut narrowed = 0usize;
         for value in SWEEP {
-            let answer = call(nvs_core_bigint_to_uint, &mut ctx, &[unsigned(value)])
-                .expect("every `uint` narrows back to itself")
-                .as_uint()
-                .expect("`toUint` answers a `uint`");
+            let answer = call(
+                nvs_core_bigint_to_uint::HELPER,
+                &mut ctx,
+                &[unsigned(value)],
+            )
+            .expect("every `uint` narrows back to itself")
+            .as_uint()
+            .expect("`toUint` answers a `uint`");
             if answer == value {
                 narrowed += 1;
             }
@@ -3110,13 +3140,17 @@ mod tests {
         assert_eq!(narrowed, SWEEP.len());
 
         for value in [-1i64, -4_500, i64::MIN] {
-            call(nvs_core_bigint_to_uint, &mut ctx, &[of(value)])
+            call(nvs_core_bigint_to_uint::HELPER, &mut ctx, &[of(value)])
                 .expect_err("no negative value is a `uint`");
         }
 
-        let past = call(nvs_core_bigint_plus, &mut ctx, &[unsigned(u64::MAX), of(1)])
-            .expect("a sum one bit wider is affordable");
-        call(nvs_core_bigint_to_uint, &mut ctx, &[past])
+        let past = call(
+            nvs_core_bigint_plus::HELPER,
+            &mut ctx,
+            &[unsigned(u64::MAX), of(1)],
+        )
+        .expect("a sum one bit wider is affordable");
+        call(nvs_core_bigint_to_uint::HELPER, &mut ctx, &[past])
             .expect_err("the first value past the top is outside the range");
     }
 
@@ -3145,7 +3179,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let mut narrowed = 0usize;
         for value in SWEEP {
-            let answer = call(nvs_core_bigint_to_int, &mut ctx, &[of(value)])
+            let answer = call(nvs_core_bigint_to_int::HELPER, &mut ctx, &[of(value)])
                 .expect("every `int` narrows back to itself")
                 .as_int()
                 .expect("`toInt` answers an `int`");
@@ -3158,9 +3192,13 @@ mod tests {
         // One step past each end, reached by adding to the bound, since no
         // `int` spells the value being asked about.
         for (bound, step) in [(i64::MAX, 1i64), (i64::MIN, -1)] {
-            let past = call(nvs_core_bigint_plus, &mut ctx, &[of(bound), of(step)])
-                .expect("a sum one bit wider is affordable");
-            call(nvs_core_bigint_to_int, &mut ctx, &[past])
+            let past = call(
+                nvs_core_bigint_plus::HELPER,
+                &mut ctx,
+                &[of(bound), of(step)],
+            )
+            .expect("a sum one bit wider is affordable");
+            call(nvs_core_bigint_to_int::HELPER, &mut ctx, &[past])
                 .expect_err("the first value past the bound is outside the range");
         }
     }
@@ -3184,7 +3222,8 @@ mod tests {
         let mut bounded = 0usize;
         for value in SWEEP {
             let root = read(
-                call(nvs_core_bigint_sqrt, &mut ctx, &[of(value)]).expect("every value has a root"),
+                call(nvs_core_bigint_sqrt::HELPER, &mut ctx, &[of(value)])
+                    .expect("every value has a root"),
             );
             if &root * &root <= BigInt::from(value) {
                 floored += 1;
@@ -3197,7 +3236,7 @@ mod tests {
         assert_eq!((floored, bounded), (SWEEP.len(), SWEEP.len()));
 
         for value in [-1i64, -9, i64::MIN] {
-            call(nvs_core_bigint_sqrt, &mut ctx, &[of(value)])
+            call(nvs_core_bigint_sqrt::HELPER, &mut ctx, &[of(value)])
                 .expect_err("a negative value has no integer square root");
         }
     }
@@ -3465,17 +3504,25 @@ mod tests {
         let mut bounded = 0usize;
         for (left, right) in SWEEP {
             let forward = read(
-                call(nvs_core_bigint_minus, &mut ctx, &[of(left), of(right)])
-                    .expect("every pair subtracts"),
+                call(
+                    nvs_core_bigint_minus::HELPER,
+                    &mut ctx,
+                    &[of(left), of(right)],
+                )
+                .expect("every pair subtracts"),
             );
             let backward = read(
-                call(nvs_core_bigint_minus, &mut ctx, &[of(right), of(left)])
-                    .expect("either order subtracts"),
+                call(
+                    nvs_core_bigint_minus::HELPER,
+                    &mut ctx,
+                    &[of(right), of(left)],
+                )
+                .expect("either order subtracts"),
             );
-            let negated = call(nvs_core_bigint_negated, &mut ctx, &[of(right)])
+            let negated = call(nvs_core_bigint_negated::HELPER, &mut ctx, &[of(right)])
                 .expect("every value carries the other sign");
             let summed = read(
-                call(nvs_core_bigint_plus, &mut ctx, &[of(left), negated])
+                call(nvs_core_bigint_plus::HELPER, &mut ctx, &[of(left), negated])
                     .expect("and adding it is affordable"),
             );
             if forward == BigInt::from(left) - BigInt::from(right) {
@@ -3525,7 +3572,7 @@ mod tests {
         for (left, right) in SWEEP {
             let forward = read(
                 call(
-                    nvs_core_bigint_multiplied_by,
+                    nvs_core_bigint_multiplied_by::HELPER,
                     &mut ctx,
                     &[of(left), of(right)],
                 )
@@ -3533,7 +3580,7 @@ mod tests {
             );
             let backward = read(
                 call(
-                    nvs_core_bigint_multiplied_by,
+                    nvs_core_bigint_multiplied_by::HELPER,
                     &mut ctx,
                     &[of(right), of(left)],
                 )
@@ -3557,7 +3604,7 @@ mod tests {
 
         let absorbed = read(
             call(
-                nvs_core_bigint_multiplied_by,
+                nvs_core_bigint_multiplied_by::HELPER,
                 &mut ctx,
                 &[of(0), of(i64::MAX)],
             )
@@ -3647,13 +3694,17 @@ mod tests {
                 built(&wide).expect("the factor is built"),
             ];
             assert_eq!(
-                call(nvs_core_bigint_multiplied_by, &mut ctx, &operands).map(|_| ()),
+                call(nvs_core_bigint_multiplied_by::HELPER, &mut ctx, &operands).map(|_| ()),
                 Err(nvs_runtime::FATAL)
             );
         }
         let narrow = read(
-            call(nvs_core_bigint_multiplied_by, &mut ctx, &[of(7), of(5)])
-                .expect("a narrow product answers"),
+            call(
+                nvs_core_bigint_multiplied_by::HELPER,
+                &mut ctx,
+                &[of(7), of(5)],
+            )
+            .expect("a narrow product answers"),
         );
         assert_eq!(narrow, BigInt::from(35));
     }
@@ -3821,39 +3872,51 @@ mod tests {
         let modulus = BigInt::from(BigUint::from(3_u32).pow(1_290));
         let digits = "9".repeat(300_000);
         let value = |number: &BigInt| built(number).expect("the operand is built");
-        let wide_calls: [(&str, nvs_runtime::NvsFn, Vec<Value>); 10] = [
+        let wide_calls: [(&str, nvs_runtime::Helper, Vec<Value>); 10] = [
             (
                 "dividedBy",
-                nvs_core_bigint_divided_by,
+                nvs_core_bigint_divided_by::HELPER,
                 vec![value(&wide), value(&half)],
             ),
             (
                 "remainder",
-                nvs_core_bigint_remainder,
+                nvs_core_bigint_remainder::HELPER,
                 vec![value(&wide), value(&half)],
             ),
-            ("gcd", nvs_core_bigint_gcd, vec![value(&wide), value(&half)]),
-            ("lcm", nvs_core_bigint_lcm, vec![value(&wide), value(&half)]),
-            ("sqrt", nvs_core_bigint_sqrt, vec![value(&wide)]),
-            ("toString", nvs_core_bigint_to_string, vec![value(&half)]),
+            (
+                "gcd",
+                nvs_core_bigint_gcd::HELPER,
+                vec![value(&wide), value(&half)],
+            ),
+            (
+                "lcm",
+                nvs_core_bigint_lcm::HELPER,
+                vec![value(&wide), value(&half)],
+            ),
+            ("sqrt", nvs_core_bigint_sqrt::HELPER, vec![value(&wide)]),
+            (
+                "toString",
+                nvs_core_bigint_to_string::HELPER,
+                vec![value(&half)],
+            ),
             (
                 "format",
-                nvs_core_bigint_format,
+                nvs_core_bigint_format::HELPER,
                 vec![value(&half), Value::uint(7)],
             ),
             (
                 "raisedToModulo",
-                nvs_core_bigint_raised_to_modulo,
+                nvs_core_bigint_raised_to_modulo::HELPER,
                 vec![of(5), value(&exponent), value(&modulus)],
             ),
             (
                 "raisedTo",
-                nvs_core_bigint_raised_to,
+                nvs_core_bigint_raised_to::HELPER,
                 vec![of(3), Value::uint(500_000)],
             ),
             (
                 "parse",
-                nvs_core_bigint_parse,
+                nvs_core_bigint_parse::HELPER,
                 vec![text(&digits), Value::uint(10)],
             ),
         ];
@@ -3868,22 +3931,30 @@ mod tests {
         let names: Vec<&str> = wide_calls.iter().map(|(name, _, _)| *name).collect();
         assert_eq!(stopped, names);
 
-        let narrow_calls: [(nvs_runtime::NvsFn, Vec<Value>, &str); 10] = [
-            (nvs_core_bigint_divided_by, vec![of(35), of(5)], "7"),
-            (nvs_core_bigint_remainder, vec![of(37), of(5)], "2"),
-            (nvs_core_bigint_gcd, vec![of(12), of(18)], "6"),
-            (nvs_core_bigint_lcm, vec![of(4), of(6)], "12"),
-            (nvs_core_bigint_sqrt, vec![of(49)], "7"),
-            (nvs_core_bigint_to_string, vec![of(-42)], "-42"),
-            (nvs_core_bigint_format, vec![of(48), Value::uint(7)], "66"),
+        let narrow_calls: [(nvs_runtime::Helper, Vec<Value>, &str); 10] = [
+            (nvs_core_bigint_divided_by::HELPER, vec![of(35), of(5)], "7"),
+            (nvs_core_bigint_remainder::HELPER, vec![of(37), of(5)], "2"),
+            (nvs_core_bigint_gcd::HELPER, vec![of(12), of(18)], "6"),
+            (nvs_core_bigint_lcm::HELPER, vec![of(4), of(6)], "12"),
+            (nvs_core_bigint_sqrt::HELPER, vec![of(49)], "7"),
+            (nvs_core_bigint_to_string::HELPER, vec![of(-42)], "-42"),
             (
-                nvs_core_bigint_raised_to_modulo,
+                nvs_core_bigint_format::HELPER,
+                vec![of(48), Value::uint(7)],
+                "66",
+            ),
+            (
+                nvs_core_bigint_raised_to_modulo::HELPER,
                 vec![of(4), of(13), of(497)],
                 "445",
             ),
-            (nvs_core_bigint_raised_to, vec![of(3), Value::uint(4)], "81"),
             (
-                nvs_core_bigint_parse,
+                nvs_core_bigint_raised_to::HELPER,
+                vec![of(3), Value::uint(4)],
+                "81",
+            ),
+            (
+                nvs_core_bigint_parse::HELPER,
                 vec![text("123"), Value::uint(10)],
                 "123",
             ),
@@ -3919,11 +3990,12 @@ mod tests {
         let mut involutive = 0usize;
         for value in SWEEP {
             let once = read(
-                call(nvs_core_bigint_negated, &mut ctx, &[of(value)]).expect("every value has one"),
+                call(nvs_core_bigint_negated::HELPER, &mut ctx, &[of(value)])
+                    .expect("every value has one"),
             );
             let again = read(
                 call(
-                    nvs_core_bigint_negated,
+                    nvs_core_bigint_negated::HELPER,
                     &mut ctx,
                     &[built(&once).expect("a one-word magnitude is affordable")],
                 )
@@ -3946,13 +4018,13 @@ mod tests {
         );
 
         let zero = read(
-            call(nvs_core_bigint_negated, &mut ctx, &[of(0)])
+            call(nvs_core_bigint_negated::HELPER, &mut ctx, &[of(0)])
                 .expect("zero is negated like the rest"),
         );
         assert_eq!(zero.to_string(), "0");
 
         let floor = read(
-            call(nvs_core_bigint_negated, &mut ctx, &[of(i64::MIN)])
+            call(nvs_core_bigint_negated::HELPER, &mut ctx, &[of(i64::MIN)])
                 .expect("the smallest `int` has a negation here"),
         );
         assert_eq!(floor.to_string(), "9223372036854775808");
@@ -3975,11 +4047,12 @@ mod tests {
         let mut idempotent = 0usize;
         for value in SWEEP {
             let once = read(
-                call(nvs_core_bigint_abs, &mut ctx, &[of(value)]).expect("every value has one"),
+                call(nvs_core_bigint_abs::HELPER, &mut ctx, &[of(value)])
+                    .expect("every value has one"),
             );
             let again = read(
                 call(
-                    nvs_core_bigint_abs,
+                    nvs_core_bigint_abs::HELPER,
                     &mut ctx,
                     &[built(&once).expect("a one-word magnitude is affordable")],
                 )
@@ -4003,7 +4076,7 @@ mod tests {
         );
 
         let floor = read(
-            call(nvs_core_bigint_abs, &mut ctx, &[of(i64::MIN)])
+            call(nvs_core_bigint_abs::HELPER, &mut ctx, &[of(i64::MIN)])
                 .expect("the smallest `int` has a magnitude here"),
         );
         assert_eq!(floor.to_string(), "9223372036854775808");
@@ -4030,7 +4103,7 @@ mod tests {
         let mut in_alphabet = 0usize;
         for asked in MIN_RADIX..=MAX_RADIX {
             let answer = call(
-                nvs_core_bigint_format,
+                nvs_core_bigint_format::HELPER,
                 &mut ctx,
                 &[of(VALUE), Value::uint(asked)],
             )
@@ -4053,17 +4126,17 @@ mod tests {
         assert_eq!((agreed, negative, in_alphabet), (radixes, radixes, radixes));
 
         let decimal = call(
-            nvs_core_bigint_format,
+            nvs_core_bigint_format::HELPER,
             &mut ctx,
             &[of(VALUE), Value::uint(DEFAULT_RADIX)],
         )
         .expect("the default radix writes");
-        let rendered =
-            call(nvs_core_bigint_to_string, &mut ctx, &[of(VALUE)]).expect("every value renders");
+        let rendered = call(nvs_core_bigint_to_string::HELPER, &mut ctx, &[of(VALUE)])
+            .expect("every value renders");
         assert_eq!(decimal.as_text(), rendered.as_text());
 
         call(
-            nvs_core_bigint_format,
+            nvs_core_bigint_format::HELPER,
             &mut ctx,
             &[of(VALUE), Value::uint(MAX_RADIX + 1)],
         )
@@ -4077,7 +4150,7 @@ mod tests {
             )
         );
         call(
-            nvs_core_bigint_format,
+            nvs_core_bigint_format::HELPER,
             &mut ctx,
             &[of(VALUE), Value::uint(MIN_RADIX - 1)],
         )
@@ -4121,7 +4194,7 @@ mod tests {
         let mut agreed = 0usize;
         for (source, base, spelled) in SWEEP {
             let answer = call(
-                nvs_core_bigint_parse,
+                nvs_core_bigint_parse::HELPER,
                 &mut ctx,
                 &[text(source), Value::uint(base)],
             )
@@ -4135,7 +4208,7 @@ mod tests {
 
         for base in [MIN_RADIX, MAX_RADIX] {
             call(
-                nvs_core_bigint_parse,
+                nvs_core_bigint_parse::HELPER,
                 &mut ctx,
                 &[text("1"), Value::uint(base)],
             )
@@ -4143,7 +4216,7 @@ mod tests {
         }
         for base in [MIN_RADIX - 1, MAX_RADIX + 1] {
             call(
-                nvs_core_bigint_parse,
+                nvs_core_bigint_parse::HELPER,
                 &mut ctx,
                 &[text("1"), Value::uint(base)],
             )
@@ -4265,7 +4338,7 @@ mod tests {
         for (base, exponent) in SWEEP {
             let raised = read(
                 call(
-                    nvs_core_bigint_raised_to,
+                    nvs_core_bigint_raised_to::HELPER,
                     &mut ctx,
                     &[of(base), Value::uint(exponent)],
                 )
@@ -4285,7 +4358,7 @@ mod tests {
         if !cfg!(miri) {
             let widest = read(
                 call(
-                    nvs_core_bigint_raised_to,
+                    nvs_core_bigint_raised_to::HELPER,
                     &mut ctx,
                     &[of(2), Value::uint(MAX_BITS / 2)],
                 )
@@ -4294,7 +4367,7 @@ mod tests {
             assert_eq!(widest.bits(), MAX_BITS / 2 + 1);
         }
         call(
-            nvs_core_bigint_raised_to,
+            nvs_core_bigint_raised_to::HELPER,
             &mut ctx,
             &[of(2), Value::uint(MAX_BITS / 2 + 1)],
         )
@@ -4330,14 +4403,14 @@ mod tests {
         for (base, exponent, modulus) in SWEEP {
             let direct = read(
                 call(
-                    nvs_core_bigint_raised_to_modulo,
+                    nvs_core_bigint_raised_to_modulo::HELPER,
                     &mut ctx,
                     &[of(base), of(exponent), of(modulus)],
                 )
                 .expect("no row here has a zero modulus or a negative power"),
             );
             let raised = call(
-                nvs_core_bigint_raised_to,
+                nvs_core_bigint_raised_to::HELPER,
                 &mut ctx,
                 &[
                     of(base),
@@ -4348,8 +4421,12 @@ mod tests {
             )
             .expect("every power in the sweep is small enough to build");
             let reduced = read(
-                call(nvs_core_bigint_remainder, &mut ctx, &[raised, of(modulus)])
-                    .expect("and then reduced the long way"),
+                call(
+                    nvs_core_bigint_remainder::HELPER,
+                    &mut ctx,
+                    &[raised, of(modulus)],
+                )
+                .expect("and then reduced the long way"),
             );
             if direct == reduced {
                 agreed += 1;
@@ -4358,13 +4435,13 @@ mod tests {
         assert_eq!(agreed, SWEEP.len());
 
         call(
-            nvs_core_bigint_raised_to_modulo,
+            nvs_core_bigint_raised_to_modulo::HELPER,
             &mut ctx,
             &[of(4), of(13), of(0)],
         )
         .expect_err("a zero modulus is refused");
         call(
-            nvs_core_bigint_raised_to_modulo,
+            nvs_core_bigint_raised_to_modulo::HELPER,
             &mut ctx,
             &[of(4), of(-1), of(497)],
         )
@@ -4397,7 +4474,7 @@ mod tests {
         for (base, exponent, modulus) in SWEEP {
             let answer = read(
                 call(
-                    nvs_core_bigint_raised_to_modulo,
+                    nvs_core_bigint_raised_to_modulo::HELPER,
                     &mut ctx,
                     &[of(base), of(exponent), of(modulus)],
                 )
@@ -4416,21 +4493,25 @@ mod tests {
 
         let residue = read(
             call(
-                nvs_core_bigint_raised_to_modulo,
+                nvs_core_bigint_raised_to_modulo::HELPER,
                 &mut ctx,
                 &[of(-3), of(3), of(7)],
             )
             .expect("a negative receiver answers"),
         );
         let raised = call(
-            nvs_core_bigint_raised_to,
+            nvs_core_bigint_raised_to::HELPER,
             &mut ctx,
             &[of(-3), Value::uint(3)],
         )
         .expect("and so does the long way");
         let remainder = read(
-            call(nvs_core_bigint_remainder, &mut ctx, &[raised, of(7)])
-                .expect("down to the remainder"),
+            call(
+                nvs_core_bigint_remainder::HELPER,
+                &mut ctx,
+                &[raised, of(7)],
+            )
+            .expect("down to the remainder"),
         );
         assert_eq!((residue, remainder), (BigInt::from(1), BigInt::from(-6)));
     }
@@ -4467,7 +4548,7 @@ mod tests {
         for (value, bits) in SWEEP {
             let shifted = read(
                 call(
-                    nvs_core_bigint_shifted_left,
+                    nvs_core_bigint_shifted_left::HELPER,
                     &mut ctx,
                     &[of(value), Value::uint(bits)],
                 )
@@ -4489,7 +4570,7 @@ mod tests {
             if !cfg!(miri) {
                 let widest = read(
                     call(
-                        nvs_core_bigint_shifted_left,
+                        nvs_core_bigint_shifted_left::HELPER,
                         &mut ctx,
                         &[of(value), Value::uint(MAX_BITS - width)],
                     )
@@ -4498,7 +4579,7 @@ mod tests {
                 assert_eq!(widest.bits(), MAX_BITS);
             }
             call(
-                nvs_core_bigint_shifted_left,
+                nvs_core_bigint_shifted_left::HELPER,
                 &mut ctx,
                 &[of(value), Value::uint(MAX_BITS - width + 1)],
             )
@@ -4539,7 +4620,7 @@ mod tests {
         for (value, bits) in SWEEP {
             let shifted = read(
                 call(
-                    nvs_core_bigint_shifted_right,
+                    nvs_core_bigint_shifted_right::HELPER,
                     &mut ctx,
                     &[of(value), Value::uint(u64::from(bits))],
                 )
@@ -4557,14 +4638,14 @@ mod tests {
             let mut answers = Vec::new();
             for distance in [200, 201, u64::MAX] {
                 let wide = call(
-                    nvs_core_bigint_shifted_left,
+                    nvs_core_bigint_shifted_left::HELPER,
                     &mut ctx,
                     &[of(start), Value::uint(200)],
                 )
                 .expect("a receiver of 201 bits");
                 answers.push(read(
                     call(
-                        nvs_core_bigint_shifted_right,
+                        nvs_core_bigint_shifted_right::HELPER,
                         &mut ctx,
                         &[wide, Value::uint(distance)],
                     )
@@ -4612,7 +4693,7 @@ mod tests {
                 of(value)
             } else {
                 call(
-                    nvs_core_bigint_shifted_left,
+                    nvs_core_bigint_shifted_left::HELPER,
                     ctx,
                     &[of(value), Value::uint(shifted_by)],
                 )
@@ -4624,15 +4705,19 @@ mod tests {
         let mut agreed = 0usize;
         for (value, shifted_by) in SWEEP {
             let held = receiver(&mut ctx, value, shifted_by);
-            let reported = call(nvs_core_bigint_sign, &mut ctx, &[held])
+            let reported = call(nvs_core_bigint_sign::HELPER, &mut ctx, &[held])
                 .expect("every value has a sign")
                 .as_int()
                 .expect("`sign` answers an `int`");
             let again = receiver(&mut ctx, value, shifted_by);
-            let ordered = call(nvs_core_bigint_compare_to, &mut ctx, &[again, of(0)])
-                .expect("and orders against zero")
-                .as_int()
-                .expect("`compareTo` answers an `int`");
+            let ordered = call(
+                nvs_core_bigint_compare_to::HELPER,
+                &mut ctx,
+                &[again, of(0)],
+            )
+            .expect("and orders against zero")
+            .as_int()
+            .expect("`compareTo` answers an `int`");
             if reported == ordered && (-1..=1).contains(&reported) {
                 agreed += 1;
             }
@@ -4670,12 +4755,20 @@ mod tests {
         let mut non_negative = 0usize;
         for (left, right) in SWEEP {
             let divisor = read(
-                call(nvs_core_bigint_gcd, &mut ctx, &[of(left), of(right)])
-                    .expect("every pair has a divisor"),
+                call(
+                    nvs_core_bigint_gcd::HELPER,
+                    &mut ctx,
+                    &[of(left), of(right)],
+                )
+                .expect("every pair has a divisor"),
             );
             let multiple = read(
-                call(nvs_core_bigint_lcm, &mut ctx, &[of(left), of(right)])
-                    .expect("every pair has a multiple"),
+                call(
+                    nvs_core_bigint_lcm::HELPER,
+                    &mut ctx,
+                    &[of(left), of(right)],
+                )
+                .expect("every pair has a multiple"),
             );
             let product = BigInt::from(left) * BigInt::from(right);
             let magnitude = if product.sign() == Sign::Minus {
@@ -4702,10 +4795,12 @@ mod tests {
         );
 
         let divisor = read(
-            call(nvs_core_bigint_gcd, &mut ctx, &[of(0), of(0)]).expect("two zeroes answer here"),
+            call(nvs_core_bigint_gcd::HELPER, &mut ctx, &[of(0), of(0)])
+                .expect("two zeroes answer here"),
         );
         let multiple = read(
-            call(nvs_core_bigint_lcm, &mut ctx, &[of(0), of(0)]).expect("and answer here too"),
+            call(nvs_core_bigint_lcm::HELPER, &mut ctx, &[of(0), of(0)])
+                .expect("and answer here too"),
         );
         assert_eq!((divisor, multiple), (BigInt::from(0), BigInt::from(0)));
     }
@@ -4733,11 +4828,15 @@ mod tests {
         assert!(address("nvs_core_bigint_compare_to").is_some());
 
         let mut ctx = Ctx::buffered();
-        let rendered =
-            call(nvs_core_bigint_to_string, &mut ctx, &[of(-42)]).expect("every value renders");
+        let rendered = call(nvs_core_bigint_to_string::HELPER, &mut ctx, &[of(-42)])
+            .expect("every value renders");
         assert_eq!(rendered.as_text(), Some("-42"));
-        let order = call(nvs_core_bigint_compare_to, &mut ctx, &[of(2), of(10)])
-            .expect("every pair compares");
+        let order = call(
+            nvs_core_bigint_compare_to::HELPER,
+            &mut ctx,
+            &[of(2), of(10)],
+        )
+        .expect("every pair compares");
         assert_eq!(order.as_int(), Some(-1));
     }
 }

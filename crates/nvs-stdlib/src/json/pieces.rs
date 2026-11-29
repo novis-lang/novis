@@ -309,7 +309,7 @@ mod tests {
     /// The walk `encodeEach` gives over `items`.
     fn walk(ctx: &mut Ctx, items: Value, lines: bool) -> Value {
         let args = [items, Value::bool(lines)];
-        let answer = call(super::nvs_core_json_encode_each, ctx, &args);
+        let answer = call(super::nvs_core_json_encode_each::HELPER, ctx, &args);
         for arg in args {
             released(arg);
         }

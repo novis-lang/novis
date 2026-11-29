@@ -793,17 +793,15 @@ mod tests {
 
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at — [`crate::random`]'s own test helper, for its reasons.
-    fn run(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        args: &[Value],
-    ) -> Result<Value, i32> {
+    fn run(member: nvs_runtime::Helper, args: &[Value]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         call(member, &mut ctx, args)
     }
 
     /// One built UUID, rendered, releasing both references this test owns.
     fn rendered(value: Value) -> String {
-        let text = run(super::nvs_core_uuid_to_string, &[value]).expect("a built UUID renders");
+        let text =
+            run(super::nvs_core_uuid_to_string::HELPER, &[value]).expect("a built UUID renders");
         let out = String::from_utf8(
             text.as_str_bytes()
                 .expect("`toString` answers with a `string`")
@@ -836,7 +834,8 @@ mod tests {
     #[test]
     fn a_v4_is_canonical_lower_case_hex_with_its_version_and_variant() {
         for _ in 0..64 {
-            let text = rendered(run(super::nvs_core_uuid_v4, &[]).expect("`v4` never fails"));
+            let text =
+                rendered(run(super::nvs_core_uuid_v4::HELPER, &[]).expect("`v4` never fails"));
             assert_eq!(text.len(), 36);
             assert_eq!(
                 text.char_indices()
@@ -861,7 +860,7 @@ mod tests {
     // covers: Core\Uuid::v7
     #[test]
     fn a_v7_carries_its_version_and_a_clock_that_moves_forward() {
-        let first = rendered(run(super::nvs_core_uuid_v7, &[]).expect("`v7` never fails"));
+        let first = rendered(run(super::nvs_core_uuid_v7::HELPER, &[]).expect("`v7` never fails"));
         assert_eq!(&first[14..15], "7", "`{first}` is not version 7");
         assert!(
             matches!(&first[19..20], "8" | "9" | "a" | "b"),
@@ -874,7 +873,7 @@ mod tests {
         // fixed position in both, so comparing the slices as text orders them
         // the way comparing the timestamps would.
         std::thread::sleep(std::time::Duration::from_millis(4));
-        let second = rendered(run(super::nvs_core_uuid_v7, &[]).expect("`v7` never fails"));
+        let second = rendered(run(super::nvs_core_uuid_v7::HELPER, &[]).expect("`v7` never fails"));
         assert!(
             second[..13] > first[..13],
             "`{second}` does not sort after `{first}`"
@@ -886,8 +885,8 @@ mod tests {
     #[test]
     fn two_draws_of_each_version_differ() {
         for member in [
-            super::nvs_core_uuid_v4 as unsafe extern "C" fn(_, _, _) -> i32,
-            super::nvs_core_uuid_v7,
+            super::nvs_core_uuid_v4::HELPER,
+            super::nvs_core_uuid_v7::HELPER,
         ] {
             let first = rendered(run(member, &[]).expect("a draw never fails"));
             let second = rendered(run(member, &[]).expect("a draw never fails"));
@@ -909,7 +908,8 @@ mod tests {
     /// The sixteen octets `$uuid->toBytes()` answers. The receiver is borrowed
     /// rather than released, because every caller below renders it afterwards.
     fn octets(value: &Value) -> [u8; 16] {
-        let buffer = run(super::nvs_core_uuid_to_bytes, &[*value]).expect("`toBytes` never fails");
+        let buffer =
+            run(super::nvs_core_uuid_to_bytes::HELPER, &[*value]).expect("`toBytes` never fails");
         let out: [u8; 16] = buffer
             .as_bytes()
             .expect("`toBytes` answers with a `bytes`")
@@ -929,7 +929,7 @@ mod tests {
     /// `Core\Uuid::fromBytes($octets)`, releasing the buffer this test built.
     fn from_octets(octets: &[u8]) -> Result<Value, i32> {
         let subject = Value::bytes(nvs_runtime::NvsStr::new(octets));
-        let answer = run(super::nvs_core_uuid_from_bytes, &[subject]);
+        let answer = run(super::nvs_core_uuid_from_bytes::HELPER, &[subject]);
         #[expect(
             unsafe_code,
             reason = "this test owns the one reference it built, and the helper \
@@ -976,8 +976,8 @@ mod tests {
         // same trip and only the agreement is counted.
         let mut trips = 0;
         for member in [
-            super::nvs_core_uuid_v4 as unsafe extern "C" fn(_, _, _) -> i32,
-            super::nvs_core_uuid_v7,
+            super::nvs_core_uuid_v4::HELPER,
+            super::nvs_core_uuid_v7::HELPER,
         ] {
             for _ in 0..8 {
                 let drawn = run(member, &[]).expect("a draw never fails");
@@ -1009,7 +1009,7 @@ mod tests {
     /// `isValid`. Releases the string this test built and whatever came back.
     fn valid(text: &str) -> bool {
         let subject = Value::text(text);
-        let answer = run(super::nvs_core_uuid_try_parse, &[subject])
+        let answer = run(super::nvs_core_uuid_try_parse::HELPER, &[subject])
             .expect("`tryParse` answers rather than throwing");
         let parsed = answer.tag() != Some(nvs_runtime::Tag::Null);
         #[expect(
@@ -1031,8 +1031,9 @@ mod tests {
     #[test]
     fn format_writes_the_text_parse_reads_and_to_string_writes() {
         let subject = Value::text("F9168C5E-CEB2-4FAA-B6BF-329BF39FA1E4");
-        let parsed = run(super::nvs_core_uuid_parse, &[subject]).expect("that is a UUID");
-        let formatted = run(super::nvs_core_uuid_format, &[parsed]).expect("a built UUID formats");
+        let parsed = run(super::nvs_core_uuid_parse::HELPER, &[subject]).expect("that is a UUID");
+        let formatted =
+            run(super::nvs_core_uuid_format::HELPER, &[parsed]).expect("a built UUID formats");
         let text = formatted
             .as_text()
             .expect("`format` returns a `string`")
@@ -1042,7 +1043,8 @@ mod tests {
             super::format_text(parsed).ok().flatten().as_deref(),
             Some(text.as_str())
         );
-        let again = run(super::nvs_core_uuid_parse, &[formatted]).expect("`format`'s text parses");
+        let again =
+            run(super::nvs_core_uuid_parse::HELPER, &[formatted]).expect("`format`'s text parses");
         assert_eq!(rendered(again), text);
         #[expect(
             unsafe_code,
@@ -1060,7 +1062,7 @@ mod tests {
     #[test]
     fn the_canonical_form_parses_in_either_case_and_renders_lower() {
         let subject = Value::text("F9168C5E-CEB2-4FAA-B6BF-329BF39FA1E4");
-        let parsed = run(super::nvs_core_uuid_parse, &[subject]).expect("that is a UUID");
+        let parsed = run(super::nvs_core_uuid_parse::HELPER, &[subject]).expect("that is a UUID");
         #[expect(
             unsafe_code,
             reason = "this test owns the one reference it built, and the \
@@ -1108,7 +1110,8 @@ mod tests {
     fn a_rejected_operand_is_quoted_bounded() {
         let long = "z".repeat(4096);
         let subject = Value::text(&long);
-        let status = run(super::nvs_core_uuid_parse, &[subject]).expect_err("that is not a UUID");
+        let status =
+            run(super::nvs_core_uuid_parse::HELPER, &[subject]).expect_err("that is not a UUID");
         assert_eq!(status, nvs_runtime::THROWN);
         #[expect(
             unsafe_code,
@@ -1127,14 +1130,14 @@ mod tests {
 
     #[test]
     fn a_non_string_operand_is_a_contained_fault() {
-        let status = run(super::nvs_core_uuid_parse, &[Value::int(7)])
+        let status = run(super::nvs_core_uuid_parse::HELPER, &[Value::int(7)])
             .expect_err("an `int` is not a `string`");
         assert_eq!(status, nvs_runtime::FATAL);
     }
 
     #[test]
     fn a_non_object_receiver_is_a_contained_fault() {
-        let status = run(super::nvs_core_uuid_to_string, &[Value::int(7)])
+        let status = run(super::nvs_core_uuid_to_string::HELPER, &[Value::int(7)])
             .expect_err("an `int` is not a `Core\\Uuid`");
         assert_eq!(status, nvs_runtime::FATAL);
     }

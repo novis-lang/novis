@@ -167,7 +167,7 @@ fn within(ctx: &mut nvs_runtime::Ctx, base: &Path, path: &str) -> Result<String,
         nvs_runtime::Value::text(&base.to_string_lossy()),
         nvs_runtime::Value::text(path),
     ];
-    match nvs_runtime::call(nvs_stdlib::io::nvs_core_io_within, ctx, &args) {
+    match nvs_runtime::call(nvs_stdlib::io::nvs_core_io_within::HELPER, ctx, &args) {
         Ok(answer) => Ok(answer
             .as_text()
             .expect("`within` answers a `string` or throws")
@@ -1510,7 +1510,7 @@ fn has(ctx: &mut nvs_runtime::Ctx, capability: &str) -> bool {
         nvs_runtime::Value::int(word),
         nvs_runtime::Value::text(capability),
     ];
-    nvs_runtime::call(nvs_stdlib::cap::nvs_core_cap_has, ctx, &args)
+    nvs_runtime::call(nvs_stdlib::cap::nvs_core_cap_has::HELPER, ctx, &args)
         .expect("the query reports and never throws, whatever it is handed")
         .as_bool()
         .expect("`Core\\Cap::has` answers a `bool`")

@@ -2001,8 +2001,8 @@ mod tests {
         }
         let [cwd, env, timeout] = options;
         let args = [Value::text(program), Value::array(array), cwd, env, timeout];
-        let answered =
-            nvs_runtime::call(super::nvs_core_process_spawn, ctx, &args).map_err(|_| thrown(ctx));
+        let answered = nvs_runtime::call(super::nvs_core_process_spawn::HELPER, ctx, &args)
+            .map_err(|_| thrown(ctx));
         for argument in args {
             #[expect(
                 unsafe_code,
@@ -2058,9 +2058,12 @@ mod tests {
         granted.set_config(granting("[capabilities.process]\nexec = true\n"));
         sched.spawn(granted, TaskRoot::Worker, move |ctx| {
             let handle = spawn_on(ctx, &["--list"]);
-            let chunk =
-                nvs_runtime::call(super::nvs_core_process_handle_read_stdout, ctx, &[handle])
-                    .expect("the child listed its cases");
+            let chunk = nvs_runtime::call(
+                super::nvs_core_process_handle_read_stdout::HELPER,
+                ctx,
+                &[handle],
+            )
+            .expect("the child listed its cases");
             assert!(
                 chunk.as_bytes().is_some_and(|octets| !octets.is_empty()),
                 "a child that wrote its listing answered no first chunk"
@@ -2111,7 +2114,7 @@ mod tests {
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
         let handle = spawn_on(&mut ctx, &["--no-such-flag-for-this-case"]);
 
-        let read_all = |ctx: &mut Ctx, member: nvs_runtime::NvsFn| -> Vec<u8> {
+        let read_all = |ctx: &mut Ctx, member: nvs_runtime::Helper| -> Vec<u8> {
             let mut octets = Vec::new();
             loop {
                 let chunk = nvs_runtime::call(member, ctx, &[handle])
@@ -2130,8 +2133,8 @@ mod tests {
             }
             octets
         };
-        let out = read_all(&mut ctx, super::nvs_core_process_handle_read_stdout);
-        let err = read_all(&mut ctx, super::nvs_core_process_handle_read_stderr);
+        let out = read_all(&mut ctx, super::nvs_core_process_handle_read_stdout::HELPER);
+        let err = read_all(&mut ctx, super::nvs_core_process_handle_read_stderr::HELPER);
         assert!(
             out.is_empty(),
             "the complaint came out of `readStdout`: {:?}",
@@ -2143,7 +2146,7 @@ mod tests {
             String::from_utf8_lossy(&err)
         );
         let after = nvs_runtime::call(
-            super::nvs_core_process_handle_read_stderr,
+            super::nvs_core_process_handle_read_stderr::HELPER,
             &mut ctx,
             &[handle],
         )
@@ -2153,8 +2156,12 @@ mod tests {
             "a read after the end answered a chunk"
         );
 
-        let result = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[handle])
-            .expect("a child that ended is one to be waited for");
+        let result = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a child that ended is one to be waited for");
         assert_ne!(
             status_of(result),
             0,
@@ -2210,7 +2217,7 @@ mod tests {
         for word in ["first-word-of-this-case ", "second-word-of-this-case"] {
             let data = Value::bytes(NvsStr::new(word.as_bytes()));
             nvs_runtime::call(
-                super::nvs_core_process_handle_write_stdin,
+                super::nvs_core_process_handle_write_stdin::HELPER,
                 &mut ctx,
                 &[handle, data],
             )
@@ -2220,8 +2227,12 @@ mod tests {
                 data.release();
             }
         }
-        let result = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[handle])
-            .expect("a child whose input ended is one to be waited for");
+        let result = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a child whose input ended is one to be waited for");
         let object = crate::instance::receiver(result, &RESULT, "stderr")
             .expect("a `wait` answers a result and nothing else");
         let out = crate::instance::slot(object, STDERR_SLOT)
@@ -2236,7 +2247,7 @@ mod tests {
 
         let late = Value::bytes(NvsStr::new(b"too late"));
         let refused = nvs_runtime::call(
-            super::nvs_core_process_handle_write_stdin,
+            super::nvs_core_process_handle_write_stdin::HELPER,
             &mut ctx,
             &[handle, late],
         );
@@ -2274,13 +2285,13 @@ mod tests {
                 Value::bytes(NvsStr::new(b"err")),
             ],
         );
-        let captures: [(nvs_runtime::NvsFn, &[u8]); 2] = [
-            (super::nvs_core_process_result_stdout, b"out\xff"),
-            (super::nvs_core_process_result_stderr, b"err"),
+        let captures: [(nvs_runtime::Helper, &[u8]); 2] = [
+            (super::nvs_core_process_result_stdout::HELPER, b"out\xff"),
+            (super::nvs_core_process_result_stderr::HELPER, b"err"),
         ];
         for _ in 0..2 {
             let code = nvs_runtime::call(
-                super::nvs_core_process_result_exit_code,
+                super::nvs_core_process_result_exit_code::HELPER,
                 &mut ctx,
                 &[result],
             )
@@ -2325,14 +2336,22 @@ mod tests {
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
         let handle = spawn_on(&mut ctx, SLEEPER);
 
-        nvs_runtime::call(super::nvs_core_process_handle_kill, &mut ctx, &[handle])
-            .expect("a live child is one the operating system will end");
+        nvs_runtime::call(
+            super::nvs_core_process_handle_kill::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a live child is one the operating system will end");
         assert!(
             ctx.take_pending().is_none(),
             "a `kill` of a child that is running refused"
         );
-        let result = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[handle])
-            .expect("a killed child is still one to be waited for");
+        let result = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a killed child is still one to be waited for");
         assert_ne!(
             status_of(result),
             0,
@@ -2366,10 +2385,18 @@ mod tests {
         ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
         ctx.set_debug_flags(DebugFlags::TRACE);
         let handle = spawn_on(&mut ctx, SLEEPER);
-        nvs_runtime::call(super::nvs_core_process_handle_kill, &mut ctx, &[handle])
-            .expect("a live child is one the operating system will end");
-        let result = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[handle])
-            .expect("a killed child is still one to be waited for");
+        nvs_runtime::call(
+            super::nvs_core_process_handle_kill::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a live child is one the operating system will end");
+        let result = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("a killed child is still one to be waited for");
 
         let spans: Vec<&str> = ctx
             .trace()
@@ -2547,11 +2574,19 @@ mod tests {
         let quick = &["--exact", "process::tests::no_test_has_this_name"];
 
         let killed = spawn_on(&mut ctx, SLEEPER);
-        nvs_runtime::call(super::nvs_core_process_handle_kill, &mut ctx, &[killed])
-            .expect("a live child is one the operating system will end");
+        nvs_runtime::call(
+            super::nvs_core_process_handle_kill::HELPER,
+            &mut ctx,
+            &[killed],
+        )
+        .expect("a live child is one the operating system will end");
         let waited = spawn_on(&mut ctx, quick);
-        let result = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[waited])
-            .expect("a child that ends by itself is one to be waited for");
+        let result = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[waited],
+        )
+        .expect("a child that ends by itself is one to be waited for");
         let finished = spawn_on(&mut ctx, quick);
         let ended = watch_stdout(&mut ctx, finished);
         ended
@@ -2656,7 +2691,7 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        let answered = nvs_runtime::call(super::nvs_core_process_run, &mut ctx, &args);
+        let answered = nvs_runtime::call(super::nvs_core_process_run::HELPER, &mut ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         for argument in args.into_iter().chain(answered) {
             #[expect(
@@ -2832,7 +2867,7 @@ mod tests {
         }
         let [cwd, env, timeout] = options;
         let args = [Value::text(program), Value::array(array), cwd, env, timeout];
-        let answered = nvs_runtime::call(super::nvs_core_process_run, &mut ctx, &args);
+        let answered = nvs_runtime::call(super::nvs_core_process_run::HELPER, &mut ctx, &args);
         let outcome = match answered {
             Ok(result) => {
                 let object = crate::instance::receiver(result, &RESULT, "stderr")
@@ -3040,7 +3075,7 @@ mod tests {
             Value::null(),
         ];
         let started = std::time::Instant::now();
-        let answered = nvs_runtime::call(super::nvs_core_process_run, &mut ctx, &args);
+        let answered = nvs_runtime::call(super::nvs_core_process_run::HELPER, &mut ctx, &args);
         assert_eq!(
             answered.err(),
             Some(nvs_runtime::FATAL),
@@ -3088,8 +3123,12 @@ mod tests {
             ],
         )
         .expect("a child with a folder and an environment starts");
-        let result = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[handle])
-            .expect("the reporter ends by itself");
+        let result = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[handle],
+        )
+        .expect("the reporter ends by itself");
         let object = crate::instance::receiver(result, &RESULT, "stderr")
             .expect("a `wait` answers a result");
         let stderr = crate::instance::slot(object, STDERR_SLOT);
@@ -3115,7 +3154,7 @@ mod tests {
         let mut parked = Ok(Value::null());
         for _ in 0..16 {
             parked = nvs_runtime::call(
-                super::nvs_core_process_handle_read_stdout,
+                super::nvs_core_process_handle_read_stdout::HELPER,
                 &mut ctx,
                 &[sleeper],
             );
@@ -3134,15 +3173,23 @@ mod tests {
             "the read lasted as long as the child, so the timeout stopped nothing"
         );
 
-        let again = nvs_runtime::call(super::nvs_core_process_handle_wait, &mut ctx, &[sleeper]);
+        let again = nvs_runtime::call(
+            super::nvs_core_process_handle_wait::HELPER,
+            &mut ctx,
+            &[sleeper],
+        );
         assert!(
             again.is_err(),
             "a handle whose time is up still answered a wait"
         );
         let stopped = thrown(&mut ctx);
         assert!(stopped.starts_with("TimeoutError"), "{stopped}");
-        nvs_runtime::call(super::nvs_core_process_handle_kill, &mut ctx, &[sleeper])
-            .expect("`kill` still answers once the timeout has passed");
+        nvs_runtime::call(
+            super::nvs_core_process_handle_kill::HELPER,
+            &mut ctx,
+            &[sleeper],
+        )
+        .expect("`kill` still answers once the timeout has passed");
 
         for value in [handle, result, sleeper] {
             #[expect(

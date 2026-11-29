@@ -1714,33 +1714,40 @@ mod tests {
         let mut tried = 0_usize;
         for method in CLASS.methods {
             let member = method.name;
-            let mut calls: Vec<(nvs_runtime::HelperFn, Vec<Value>)> = Vec::new();
+            let mut calls: Vec<(nvs_runtime::Helper, Vec<Value>)> = Vec::new();
             let charsets = (0..CHARSET.cases.len())
                 .map(|index| Value::int(i64::try_from(index).expect("a few dozen cases")));
             match method.name {
                 "encodeText" => {
                     for charset in charsets {
-                        calls.push((nvs_core_encoding_encode_text, vec![text, charset]));
+                        calls.push((nvs_core_encoding_encode_text::HELPER, vec![text, charset]));
                     }
                 }
                 "decodeText" => {
                     for charset in charsets {
-                        calls.push((nvs_core_encoding_decode_text, vec![octets, charset]));
+                        calls.push((nvs_core_encoding_decode_text::HELPER, vec![octets, charset]));
                     }
                 }
                 "isValidText" => {
                     for charset in charsets {
-                        calls.push((nvs_core_encoding_is_valid_text, vec![octets, charset]));
+                        calls.push((
+                            nvs_core_encoding_is_valid_text::HELPER,
+                            vec![octets, charset],
+                        ));
                     }
                 }
-                "toBase64" => calls.push((nvs_core_encoding_to_base64, vec![octets])),
-                "fromBase64" => calls.push((nvs_core_encoding_from_base64, vec![upper])),
-                "toBase64Url" => calls.push((nvs_core_encoding_to_base64_url, vec![octets])),
-                "fromBase64Url" => calls.push((nvs_core_encoding_from_base64_url, vec![upper])),
-                "toBase32" => calls.push((nvs_core_encoding_to_base32, vec![octets])),
-                "fromBase32" => calls.push((nvs_core_encoding_from_base32, vec![upper])),
-                "toHex" => calls.push((nvs_core_encoding_to_hex, vec![octets])),
-                "fromHex" => calls.push((nvs_core_encoding_from_hex, vec![text])),
+                "toBase64" => calls.push((nvs_core_encoding_to_base64::HELPER, vec![octets])),
+                "fromBase64" => calls.push((nvs_core_encoding_from_base64::HELPER, vec![upper])),
+                "toBase64Url" => {
+                    calls.push((nvs_core_encoding_to_base64_url::HELPER, vec![octets]))
+                }
+                "fromBase64Url" => {
+                    calls.push((nvs_core_encoding_from_base64_url::HELPER, vec![upper]))
+                }
+                "toBase32" => calls.push((nvs_core_encoding_to_base32::HELPER, vec![octets])),
+                "fromBase32" => calls.push((nvs_core_encoding_from_base32::HELPER, vec![upper])),
+                "toHex" => calls.push((nvs_core_encoding_to_hex::HELPER, vec![octets])),
+                "fromHex" => calls.push((nvs_core_encoding_from_hex::HELPER, vec![text])),
                 other => panic!("`{other}` is a member this test does not walk"),
             }
             for (helper, args) in calls {
@@ -2011,7 +2018,8 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
             let subject = Value::text(text);
-            let answered = nvs_runtime::call(nvs_core_encoding_from_base32, ctx, &[subject]);
+            let answered =
+                nvs_runtime::call(nvs_core_encoding_from_base32::HELPER, ctx, &[subject]);
             let octets = answered.as_ref().ok().map(|value| {
                 let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
                 #[expect(
@@ -2080,7 +2088,8 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
             let subject = Value::text(text);
-            let answered = nvs_runtime::call(nvs_core_encoding_from_base64, ctx, &[subject]);
+            let answered =
+                nvs_runtime::call(nvs_core_encoding_from_base64::HELPER, ctx, &[subject]);
             let octets = answered.as_ref().ok().map(|value| {
                 let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
                 #[expect(
@@ -2160,7 +2169,8 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
             let subject = Value::text(text);
-            let answered = nvs_runtime::call(nvs_core_encoding_from_base64_url, ctx, &[subject]);
+            let answered =
+                nvs_runtime::call(nvs_core_encoding_from_base64_url::HELPER, ctx, &[subject]);
             let octets = answered.as_ref().ok().map(|value| {
                 let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
                 #[expect(
@@ -2235,7 +2245,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
             let subject = Value::text(text);
-            let answered = nvs_runtime::call(nvs_core_encoding_from_hex, ctx, &[subject]);
+            let answered = nvs_runtime::call(nvs_core_encoding_from_hex::HELPER, ctx, &[subject]);
             let octets = answered.as_ref().ok().map(|value| {
                 let owned = value.as_bytes().expect("a `bytes` answer").to_vec();
                 #[expect(
@@ -2305,8 +2315,9 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
             let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_base64_url, ctx, &[subject])
-                .expect("every buffer has a spelling");
+            let answered =
+                nvs_runtime::call(nvs_core_encoding_to_base64_url::HELPER, ctx, &[subject])
+                    .expect("every buffer has a spelling");
             let text = answered.as_text().expect("a `string` answer").to_owned();
             #[expect(
                 unsafe_code,
@@ -2347,8 +2358,9 @@ mod tests {
             );
 
             let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_base64_url, &mut ctx, &[text])
-                .expect("`toBase64Url`'s answer is text `fromBase64Url` reads");
+            let read =
+                nvs_runtime::call(nvs_core_encoding_from_base64_url::HELPER, &mut ctx, &[text])
+                    .expect("`toBase64Url`'s answer is text `fromBase64Url` reads");
             assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
             #[expect(
                 unsafe_code,
@@ -2377,7 +2389,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
             let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_base64, ctx, &[subject])
+            let answered = nvs_runtime::call(nvs_core_encoding_to_base64::HELPER, ctx, &[subject])
                 .expect("every buffer has a spelling");
             let text = answered.as_text().expect("a `string` answer").to_owned();
             #[expect(
@@ -2421,7 +2433,7 @@ mod tests {
             );
 
             let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_base64, &mut ctx, &[text])
+            let read = nvs_runtime::call(nvs_core_encoding_from_base64::HELPER, &mut ctx, &[text])
                 .expect("`toBase64`'s answer is text `fromBase64` reads");
             assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
             #[expect(
@@ -2452,7 +2464,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
             let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_base32, ctx, &[subject])
+            let answered = nvs_runtime::call(nvs_core_encoding_to_base32::HELPER, ctx, &[subject])
                 .expect("every buffer has a spelling");
             let text = answered.as_text().expect("a `string` answer").to_owned();
             #[expect(
@@ -2510,7 +2522,7 @@ mod tests {
             assert_eq!(spelled.len(), (length * 8).div_ceil(5), "{length} octets");
 
             let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_base32, &mut ctx, &[text])
+            let read = nvs_runtime::call(nvs_core_encoding_from_base32::HELPER, &mut ctx, &[text])
                 .expect("`toBase32`'s answer is text `fromBase32` reads");
             assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
             #[expect(
@@ -2539,7 +2551,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let spell = |ctx: &mut nvs_runtime::Ctx, octets: &[u8]| {
             let subject = Value::bytes(NvsStr::new(octets));
-            let answered = nvs_runtime::call(nvs_core_encoding_to_hex, ctx, &[subject])
+            let answered = nvs_runtime::call(nvs_core_encoding_to_hex::HELPER, ctx, &[subject])
                 .expect("every octet has a spelling");
             let text = answered.as_text().expect("a `string` answer").to_owned();
             #[expect(
@@ -2586,7 +2598,7 @@ mod tests {
             assert_eq!(spelled.len(), length * 2, "{length} octets");
 
             let text = Value::text(&spelled);
-            let read = nvs_runtime::call(nvs_core_encoding_from_hex, &mut ctx, &[text])
+            let read = nvs_runtime::call(nvs_core_encoding_from_hex::HELPER, &mut ctx, &[text])
                 .expect("`toHex`'s answer is text `fromHex` reads");
             assert_eq!(read.as_bytes(), Some(octets.as_slice()), "{length} octets");
             #[expect(
@@ -2631,7 +2643,7 @@ mod tests {
         ] {
             let subject = Value::text(text);
             let answered = nvs_runtime::call(
-                nvs_core_encoding_encode_text,
+                nvs_core_encoding_encode_text::HELPER,
                 &mut ctx,
                 &[subject, case(charset)],
             )
@@ -2658,7 +2670,7 @@ mod tests {
         ] {
             let subject = Value::text(text);
             let refused = nvs_runtime::call(
-                nvs_core_encoding_encode_text,
+                nvs_core_encoding_encode_text::HELPER,
                 &mut ctx,
                 &[subject, case(charset)],
             );
@@ -2717,7 +2729,7 @@ mod tests {
         ] {
             let subject = Value::bytes(NvsStr::new(octets));
             let answered = nvs_runtime::call(
-                nvs_core_encoding_decode_text,
+                nvs_core_encoding_decode_text::HELPER,
                 &mut ctx,
                 &[subject, case(charset)],
             )
@@ -2746,7 +2758,7 @@ mod tests {
         ] {
             let subject = Value::bytes(NvsStr::new(octets));
             let refused = nvs_runtime::call(
-                nvs_core_encoding_decode_text,
+                nvs_core_encoding_decode_text::HELPER,
                 &mut ctx,
                 &[subject, case(charset)],
             );
@@ -2793,7 +2805,7 @@ mod tests {
         let asked = |ctx: &mut nvs_runtime::Ctx, octets: &[u8], charset: &str| {
             let subject = Value::bytes(NvsStr::new(octets));
             let answered = nvs_runtime::call(
-                nvs_core_encoding_is_valid_text,
+                nvs_core_encoding_is_valid_text::HELPER,
                 ctx,
                 &[subject, case(charset)],
             )

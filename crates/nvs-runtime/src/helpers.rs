@@ -4421,11 +4421,11 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::abi::{FATAL, call};
+    use crate::abi::{FATAL, Helper, call};
     use crate::ctx::Ctx;
 
     /// Calls a helper and returns the string it produced, releasing it.
-    fn string_result(helper: HelperFn, argument: Value) -> String {
+    fn string_result(helper: Helper, argument: Value) -> String {
         let mut ctx = Ctx::buffered();
         let value = call(helper, &mut ctx, &[argument]).expect("the helper succeeded");
         let text = String::from_utf8(
@@ -4447,13 +4447,13 @@ mod tests {
     }
 
     /// Calls a checked conversion helper, expecting it to succeed.
-    fn converted(helper: HelperFn, argument: Value) -> Value {
+    fn converted(helper: Helper, argument: Value) -> Value {
         let mut ctx = Ctx::buffered();
         call(helper, &mut ctx, &[argument]).expect("the conversion succeeded")
     }
 
     /// Calls a checked conversion helper, expecting `rule:types/conversion`'s throw.
-    fn refused(helper: HelperFn, argument: Value) {
+    fn refused(helper: Helper, argument: Value) {
         let mut ctx = Ctx::buffered();
         assert_eq!(
             call(helper, &mut ctx, &[argument]).unwrap_err(),
@@ -4462,7 +4462,7 @@ mod tests {
         );
     }
 
-    fn truthy(helper: HelperFn, argument: Value) -> bool {
+    fn truthy(helper: Helper, argument: Value) -> bool {
         let mut ctx = Ctx::buffered();
         call(helper, &mut ctx, &[argument])
             .expect("the helper succeeded")
@@ -4479,7 +4479,12 @@ mod tests {
         let operand = Value::text(&long);
         let accepted = Value::text("`Account`'s public declared properties");
         assert_eq!(
-            call(nvs_single_value_mismatch, &mut ctx, &[operand, accepted]).unwrap_err(),
+            call(
+                nvs_single_value_mismatch::HELPER,
+                &mut ctx,
+                &[operand, accepted]
+            )
+            .unwrap_err(),
             crate::abi::THROWN,
         );
         assert_eq!(
@@ -4500,23 +4505,29 @@ mod tests {
 
     #[test]
     fn an_int_converts_at_both_extremes() {
-        assert_eq!(string_result(nvs_int_to_string, Value::int(0)), "0");
-        assert_eq!(string_result(nvs_int_to_string, Value::int(-42)), "-42");
+        assert_eq!(string_result(nvs_int_to_string::HELPER, Value::int(0)), "0");
         assert_eq!(
-            string_result(nvs_int_to_string, Value::int(i64::MIN)),
+            string_result(nvs_int_to_string::HELPER, Value::int(-42)),
+            "-42"
+        );
+        assert_eq!(
+            string_result(nvs_int_to_string::HELPER, Value::int(i64::MIN)),
             "-9223372036854775808"
         );
         assert_eq!(
-            string_result(nvs_int_to_string, Value::int(i64::MAX)),
+            string_result(nvs_int_to_string::HELPER, Value::int(i64::MAX)),
             "9223372036854775807"
         );
     }
 
     #[test]
     fn a_uint_converts_past_the_signed_range() {
-        assert_eq!(string_result(nvs_uint_to_string, Value::uint(0)), "0");
         assert_eq!(
-            string_result(nvs_uint_to_string, Value::uint(u64::MAX)),
+            string_result(nvs_uint_to_string::HELPER, Value::uint(0)),
+            "0"
+        );
+        assert_eq!(
+            string_result(nvs_uint_to_string::HELPER, Value::uint(u64::MAX)),
             "18446744073709551615"
         );
     }
@@ -4528,15 +4539,18 @@ mod tests {
     // covers: lang:types/mixed
     #[test]
     fn a_tagged_array_key_normalizes_or_throws() {
-        assert_eq!(string_result(nvs_value_to_array_key, Value::int(8)), "8");
         assert_eq!(
-            string_result(nvs_value_to_array_key, Value::uint(u64::MAX)),
+            string_result(nvs_value_to_array_key::HELPER, Value::int(8)),
+            "8"
+        );
+        assert_eq!(
+            string_result(nvs_value_to_array_key::HELPER, Value::uint(u64::MAX)),
             "18446744073709551615"
         );
         for refused in [Value::float(1.5), Value::bool(true), Value::null()] {
             let mut ctx = Ctx::buffered();
             assert!(
-                call(nvs_value_to_array_key, &mut ctx, &[refused]).is_err(),
+                call(nvs_value_to_array_key::HELPER, &mut ctx, &[refused]).is_err(),
                 "a key kind `rule:types/arrays` refuses has to throw here too"
             );
         }
@@ -4544,29 +4558,38 @@ mod tests {
 
     #[test]
     fn a_float_converts_the_way_php_spells_it() {
-        assert_eq!(string_result(nvs_float_to_string, Value::float(1.0)), "1");
         assert_eq!(
-            string_result(nvs_float_to_string, Value::float(1e20)),
+            string_result(nvs_float_to_string::HELPER, Value::float(1.0)),
+            "1"
+        );
+        assert_eq!(
+            string_result(nvs_float_to_string::HELPER, Value::float(1e20)),
             "1.0E+20"
         );
     }
 
     #[test]
     fn a_bool_converts_to_one_or_the_empty_string() {
-        assert_eq!(string_result(nvs_bool_to_string, Value::bool(true)), "1");
-        assert_eq!(string_result(nvs_bool_to_string, Value::bool(false)), "");
+        assert_eq!(
+            string_result(nvs_bool_to_string::HELPER, Value::bool(true)),
+            "1"
+        );
+        assert_eq!(
+            string_result(nvs_bool_to_string::HELPER, Value::bool(false)),
+            ""
+        );
     }
 
     #[test]
     fn scalar_truthiness_follows_phps_table() {
-        assert!(!truthy(nvs_int_truthy, Value::int(0)));
-        assert!(truthy(nvs_int_truthy, Value::int(-1)));
-        assert!(!truthy(nvs_uint_truthy, Value::uint(0)));
-        assert!(truthy(nvs_uint_truthy, Value::uint(1)));
-        assert!(!truthy(nvs_float_truthy, Value::float(0.0)));
-        assert!(!truthy(nvs_float_truthy, Value::float(-0.0)));
-        assert!(truthy(nvs_float_truthy, Value::float(f64::NAN)));
-        assert!(truthy(nvs_float_truthy, Value::float(0.1)));
+        assert!(!truthy(nvs_int_truthy::HELPER, Value::int(0)));
+        assert!(truthy(nvs_int_truthy::HELPER, Value::int(-1)));
+        assert!(!truthy(nvs_uint_truthy::HELPER, Value::uint(0)));
+        assert!(truthy(nvs_uint_truthy::HELPER, Value::uint(1)));
+        assert!(!truthy(nvs_float_truthy::HELPER, Value::float(0.0)));
+        assert!(!truthy(nvs_float_truthy::HELPER, Value::float(-0.0)));
+        assert!(truthy(nvs_float_truthy::HELPER, Value::float(f64::NAN)));
+        assert!(truthy(nvs_float_truthy::HELPER, Value::float(0.1)));
     }
 
     #[test]
@@ -4580,7 +4603,11 @@ mod tests {
             (" ", true),
         ] {
             let value = Value::text(text);
-            assert_eq!(truthy(nvs_str_truthy, value), expected, "for {text:?}");
+            assert_eq!(
+                truthy(nvs_str_truthy::HELPER, value),
+                expected,
+                "for {text:?}"
+            );
             #[expect(unsafe_code, reason = "the value owns the reference it releases")]
             unsafe {
                 value.release();
@@ -4640,7 +4667,7 @@ mod tests {
         let mut ctx = Ctx::new(crate::OutputSink::Body(Vec::new()));
 
         let text = Value::text("<b>ada & co</b>");
-        call(nvs_echo_str, &mut ctx, &[text]).expect("the helper succeeded");
+        call(nvs_echo_str::HELPER, &mut ctx, &[text]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(&b"&lt;b&gt;ada &amp; co&lt;/b&gt;"[..]),
@@ -4648,7 +4675,7 @@ mod tests {
         );
 
         let markup = carried(&classes, crate::CARRIER_HTML_MARKUP, "<b>ada & co</b>");
-        call(nvs_echo_value, &mut ctx, &[markup]).expect("the helper succeeded");
+        call(nvs_echo_value::HELPER, &mut ctx, &[markup]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(&b"<b>ada & co</b>"[..]),
@@ -4656,7 +4683,7 @@ mod tests {
         );
 
         let styled = carried(&classes, crate::CARRIER_CLI_TEXT, "<b>ada & co</b>");
-        call(nvs_echo_value, &mut ctx, &[styled]).expect("the helper succeeded");
+        call(nvs_echo_value::HELPER, &mut ctx, &[styled]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(&b"&lt;b&gt;ada &amp; co&lt;/b&gt;"[..]),
@@ -4684,7 +4711,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
 
         let text = Value::text("<b>&\x1b");
-        call(nvs_echo_str, &mut ctx, &[text]).expect("the helper succeeded");
+        call(nvs_echo_str::HELPER, &mut ctx, &[text]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some("<b>&␛".as_bytes()),
@@ -4692,7 +4719,7 @@ mod tests {
         );
 
         let styled = carried(&classes, crate::CARRIER_CLI_TEXT, "<b>&\x1b");
-        call(nvs_echo_value, &mut ctx, &[styled]).expect("the helper succeeded");
+        call(nvs_echo_value::HELPER, &mut ctx, &[styled]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(&b"<b>&\x1b"[..]),
@@ -4700,7 +4727,7 @@ mod tests {
         );
 
         let markup = carried(&classes, crate::CARRIER_HTML_MARKUP, "<b>&\x1b");
-        call(nvs_echo_value, &mut ctx, &[markup]).expect("the helper succeeded");
+        call(nvs_echo_value::HELPER, &mut ctx, &[markup]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some("<b>&␛".as_bytes()),
@@ -4716,7 +4743,7 @@ mod tests {
     fn echo_writes_raw_bytes_and_returns_nothing() {
         let mut ctx = Ctx::buffered();
         let value = Value::text("Hello, World!");
-        let result = call(nvs_echo_str, &mut ctx, &[value]).expect("the helper succeeded");
+        let result = call(nvs_echo_str::HELPER, &mut ctx, &[value]).expect("the helper succeeded");
         assert_eq!(result.tag(), Some(Tag::Null));
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
@@ -4736,7 +4763,7 @@ mod tests {
     fn echo_neutralizes_control_bytes_and_nothing_else() {
         let mut ctx = Ctx::buffered();
         let value = Value::text("<b>&\"\x00");
-        call(nvs_echo_str, &mut ctx, &[value]).expect("the helper succeeded");
+        call(nvs_echo_str::HELPER, &mut ctx, &[value]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some("<b>&\"\u{2400}".as_bytes())
@@ -4758,7 +4785,7 @@ mod tests {
             reason = "the test builds a string that is not UTF-8 on purpose"
         )]
         let value = Value::str(NvsStr::new(b"a\xffb"));
-        call(nvs_echo_str, &mut ctx, &[value]).expect("the helper succeeded");
+        call(nvs_echo_str::HELPER, &mut ctx, &[value]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some("a\u{FFFD}b".as_bytes())
@@ -4775,7 +4802,7 @@ mod tests {
     fn a_second_pass_over_neutralized_output_changes_nothing() {
         let mut ctx = Ctx::buffered();
         let value = Value::text("a\u{241B}b");
-        call(nvs_echo_str, &mut ctx, &[value]).expect("the helper succeeded");
+        call(nvs_echo_str::HELPER, &mut ctx, &[value]).expect("the helper succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some("a\u{241B}b".as_bytes())
@@ -4790,14 +4817,14 @@ mod tests {
     fn a_wrong_tag_is_a_fatal_naming_the_helper_rather_than_a_bad_read() {
         let mut ctx = Ctx::buffered();
         assert_eq!(
-            call(nvs_int_to_string, &mut ctx, &[Value::uint(1)]).unwrap_err(),
+            call(nvs_int_to_string::HELPER, &mut ctx, &[Value::uint(1)]).unwrap_err(),
             FATAL
         );
         let message = ctx.take_pending().expect("a message was recorded");
         assert!(message.contains("nvs_int_to_string"), "{message}");
 
         assert_eq!(
-            call(nvs_echo_str, &mut ctx, &[Value::int(1)]).unwrap_err(),
+            call(nvs_echo_str::HELPER, &mut ctx, &[Value::int(1)]).unwrap_err(),
             FATAL
         );
         let message = ctx.take_pending().expect("a message was recorded");
@@ -4823,19 +4850,29 @@ mod tests {
     /// have no counterpart on the other side are the whole content of the row.
     #[test]
     fn int_and_uint_convert_where_the_ranges_overlap_and_throw_where_they_do_not() {
-        assert_eq!(converted(nvs_int_to_uint, Value::int(0)).as_uint(), Some(0));
         assert_eq!(
-            converted(nvs_int_to_uint, Value::int(i64::MAX)).as_uint(),
+            converted(nvs_int_to_uint::HELPER, Value::int(0)).as_uint(),
+            Some(0)
+        );
+        assert_eq!(
+            converted(nvs_int_to_uint::HELPER, Value::int(i64::MAX)).as_uint(),
             Some(i64::MAX.cast_unsigned())
         );
-        refused(nvs_int_to_uint, Value::int(-1));
+        refused(nvs_int_to_uint::HELPER, Value::int(-1));
 
         assert_eq!(
-            converted(nvs_uint_to_int, Value::uint(i64::MAX.cast_unsigned())).as_int(),
+            converted(
+                nvs_uint_to_int::HELPER,
+                Value::uint(i64::MAX.cast_unsigned())
+            )
+            .as_int(),
             Some(i64::MAX)
         );
-        refused(nvs_uint_to_int, Value::uint(i64::MAX.cast_unsigned() + 1));
-        refused(nvs_uint_to_int, Value::uint(u64::MAX));
+        refused(
+            nvs_uint_to_int::HELPER,
+            Value::uint(i64::MAX.cast_unsigned() + 1),
+        );
+        refused(nvs_uint_to_int::HELPER, Value::uint(u64::MAX));
     }
 
     /// `rule:types/conversion`: an integer to `float` is "exact, or throws above 2^53,
@@ -4843,15 +4880,15 @@ mod tests {
     #[test]
     fn an_integer_to_float_throws_past_the_point_it_would_stop_being_exact() {
         assert_eq!(
-            converted(nvs_int_to_float, Value::int(-9007199254740992)).as_float(),
+            converted(nvs_int_to_float::HELPER, Value::int(-9007199254740992)).as_float(),
             Some(-9007199254740992.0)
         );
         assert_eq!(
-            converted(nvs_uint_to_float, Value::uint(9007199254740992)).as_float(),
+            converted(nvs_uint_to_float::HELPER, Value::uint(9007199254740992)).as_float(),
             Some(9007199254740992.0)
         );
-        refused(nvs_int_to_float, Value::int(9007199254740993));
-        refused(nvs_uint_to_float, Value::uint(u64::MAX));
+        refused(nvs_int_to_float::HELPER, Value::int(9007199254740993));
+        refused(nvs_uint_to_float::HELPER, Value::uint(u64::MAX));
     }
 
     /// `rule:types/conversion`: "integral and in range, or throws. Rounding is
@@ -4860,18 +4897,18 @@ mod tests {
     #[test]
     fn a_float_to_an_integer_refuses_anything_it_would_have_to_round() {
         assert_eq!(
-            converted(nvs_float_to_int, Value::float(-3.0)).as_int(),
+            converted(nvs_float_to_int::HELPER, Value::float(-3.0)).as_int(),
             Some(-3)
         );
         assert_eq!(
-            converted(nvs_float_to_uint, Value::float(3.0)).as_uint(),
+            converted(nvs_float_to_uint::HELPER, Value::float(3.0)).as_uint(),
             Some(3)
         );
-        refused(nvs_float_to_int, Value::float(1.5));
-        refused(nvs_float_to_uint, Value::float(-1.0));
-        refused(nvs_float_to_int, Value::float(f64::NAN));
-        refused(nvs_float_to_int, Value::float(f64::INFINITY));
-        refused(nvs_float_to_int, Value::float(1e30));
+        refused(nvs_float_to_int::HELPER, Value::float(1.5));
+        refused(nvs_float_to_uint::HELPER, Value::float(-1.0));
+        refused(nvs_float_to_int::HELPER, Value::float(f64::NAN));
+        refused(nvs_float_to_int::HELPER, Value::float(f64::INFINITY));
+        refused(nvs_float_to_int::HELPER, Value::float(1e30));
     }
 
     /// `rule:types/conversion`: "the whole string must be an exact numeric literal, or
@@ -4897,21 +4934,24 @@ mod tests {
         }
 
         with("-42", |v| {
-            assert_eq!(converted(nvs_str_to_int, v).as_int(), Some(-42));
+            assert_eq!(converted(nvs_str_to_int::HELPER, v).as_int(), Some(-42));
         });
         with("18446744073709551615", |v| {
-            assert_eq!(converted(nvs_str_to_uint, v).as_uint(), Some(u64::MAX));
+            assert_eq!(
+                converted(nvs_str_to_uint::HELPER, v).as_uint(),
+                Some(u64::MAX)
+            );
         });
         with("3.5", |v| {
-            assert_eq!(converted(nvs_str_to_float, v).as_float(), Some(3.5));
+            assert_eq!(converted(nvs_str_to_float::HELPER, v).as_float(), Some(3.5));
         });
         for bad in ["12abc", "abc", "", " 12", "12 ", "0x10", "1.5"] {
-            with(bad, |v| refused(nvs_str_to_int, v));
+            with(bad, |v| refused(nvs_str_to_int::HELPER, v));
         }
-        with("-1", |v| refused(nvs_str_to_uint, v));
+        with("-1", |v| refused(nvs_str_to_uint::HELPER, v));
         // Not "an exact numeric literal": no numeric literal in Novis source writes one.
         for bad in ["inf", "NaN", "infinity"] {
-            with(bad, |v| refused(nvs_str_to_float, v));
+            with(bad, |v| refused(nvs_str_to_float::HELPER, v));
         }
     }
 
@@ -4920,17 +4960,32 @@ mod tests {
     /// program rendering a `mixed` must not get a second set of answers.
     #[test]
     fn a_tagged_operand_renders_by_its_tag() {
-        assert_eq!(string_result(nvs_tagged_to_string, Value::null()), "");
-        assert_eq!(string_result(nvs_tagged_to_string, Value::bool(true)), "1");
-        assert_eq!(string_result(nvs_tagged_to_string, Value::bool(false)), "");
-        assert_eq!(string_result(nvs_tagged_to_string, Value::int(-42)), "-42");
         assert_eq!(
-            string_result(nvs_tagged_to_string, Value::uint(u64::MAX)),
+            string_result(nvs_tagged_to_string::HELPER, Value::null()),
+            ""
+        );
+        assert_eq!(
+            string_result(nvs_tagged_to_string::HELPER, Value::bool(true)),
+            "1"
+        );
+        assert_eq!(
+            string_result(nvs_tagged_to_string::HELPER, Value::bool(false)),
+            ""
+        );
+        assert_eq!(
+            string_result(nvs_tagged_to_string::HELPER, Value::int(-42)),
+            "-42"
+        );
+        assert_eq!(
+            string_result(nvs_tagged_to_string::HELPER, Value::uint(u64::MAX)),
             "18446744073709551615"
         );
-        assert_eq!(string_result(nvs_tagged_to_string, Value::float(2.0)), "2");
         assert_eq!(
-            string_result(nvs_tagged_to_string, Value::float(1.5)),
+            string_result(nvs_tagged_to_string::HELPER, Value::float(2.0)),
+            "2"
+        );
+        assert_eq!(
+            string_result(nvs_tagged_to_string::HELPER, Value::float(1.5)),
             "1.5"
         );
     }
@@ -4953,7 +5008,7 @@ mod tests {
             // `string_result` releases what the helper returned, so a helper
             // that answered without retaining would leave zero here — and a
             // use-after-free rather than an assertion failure.
-            assert_eq!(string_result(nvs_tagged_to_string, value), "text");
+            assert_eq!(string_result(nvs_tagged_to_string::HELPER, value), "text");
             assert_eq!(NvsStr::refcount_of(ptr), 1);
             value.release();
         }
@@ -5009,7 +5064,7 @@ mod tests {
     #[test]
     fn a_tag_with_no_string_row_throws() {
         let value = Value::array(crate::array::NvsArray::new());
-        refused(nvs_tagged_to_string, value);
+        refused(nvs_tagged_to_string::HELPER, value);
         #[expect(
             unsafe_code,
             reason = "the helper borrowed the array; this test still owns the \
@@ -5029,10 +5084,13 @@ mod tests {
     fn a_tagged_bytes_converts_only_when_the_conversion_is_written() {
         let text = Value::bytes(NvsStr::new(b"text"));
         let broken = Value::bytes(NvsStr::new(b"\xff"));
-        assert_eq!(string_result(nvs_tagged_as_string, text), "text");
-        refused(nvs_tagged_as_string, broken);
-        refused(nvs_tagged_to_string, text);
-        assert_eq!(string_result(nvs_tagged_as_string, Value::int(7)), "7");
+        assert_eq!(string_result(nvs_tagged_as_string::HELPER, text), "text");
+        refused(nvs_tagged_as_string::HELPER, broken);
+        refused(nvs_tagged_to_string::HELPER, text);
+        assert_eq!(
+            string_result(nvs_tagged_as_string::HELPER, Value::int(7)),
+            "7"
+        );
         #[expect(
             unsafe_code,
             reason = "every helper above borrowed its operand; this test still \
@@ -5055,7 +5113,7 @@ mod tests {
     fn a_secret_comparison_answers_false_for_a_tag_the_other_side_does_not_share() {
         let equal = |left: Value, right: Value| {
             let mut ctx = Ctx::buffered();
-            call(nvs_secret_eq, &mut ctx, &[left, right])
+            call(nvs_secret_eq::HELPER, &mut ctx, &[left, right])
                 .expect("the row is total")
                 .as_bool()
                 .expect("a comparison produces a bool")

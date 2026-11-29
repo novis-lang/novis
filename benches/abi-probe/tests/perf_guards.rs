@@ -1838,7 +1838,7 @@ fn a_typed_arithmetic_loop_stays_in_the_native_cost_class() {
             });
             let per_frame = (t_deep - t_shallow) / 16.0;
             let per_call = ns_per_op(2_000, 5, || {
-                black_box(nvs_runtime::call(sum, &mut ctx, &args)).expect("the loop ran");
+                black_box(call_compiled(sum, &mut ctx, &args)).expect("the loop ran");
             });
             let per_iteration = per_call / ITERATIONS as f64;
             Reading {
@@ -1933,7 +1933,7 @@ fn a_typed_decimal_arithmetic_loop_stays_in_its_cost_class() {
             });
             let per_frame = (t_deep - t_shallow) / 16.0;
             let per_call = ns_per_op(2_000, 5, || {
-                black_box(nvs_runtime::call(run, &mut ctx, &args)).expect("the loop ran");
+                black_box(call_compiled(run, &mut ctx, &args)).expect("the loop ran");
             });
             let per_iteration = per_call / ITERATIONS as f64;
             Reading {
@@ -2291,7 +2291,7 @@ fn the_linear_regex_tier_keeps_pace_with_the_backtracking_tier_on_one_corpus() {
             .raw_function(entry)
             .unwrap_or_else(|| panic!("the fixture declares Bench::{entry}"));
         let per_call = ns_per_op(20, 5, || {
-            black_box(nvs_runtime::call(scan, &mut ctx, &args)).expect("the scan ran");
+            black_box(call_compiled(scan, &mut ctx, &args)).expect("the scan ran");
         });
         per_call / ROUNDS as f64 / bytes
     };
@@ -2679,10 +2679,10 @@ fn a_class_without_a_property_observer_costs_nothing_extra() {
         let one = unit.raw_function(one).expect("the fixture declares it");
         let four = unit.raw_function(four).expect("the fixture declares it");
         let t_one = ns_per_op(2_000, 5, || {
-            black_box(nvs_runtime::call(one, &mut ctx, &args)).expect("the loop ran");
+            black_box(call_compiled(one, &mut ctx, &args)).expect("the loop ran");
         });
         let t_four = ns_per_op(2_000, 5, || {
-            black_box(nvs_runtime::call(four, &mut ctx, &args)).expect("the loop ran");
+            black_box(call_compiled(four, &mut ctx, &args)).expect("the loop ran");
         });
         (t_four - t_one) / (3.0 * ROUNDS as f64)
     };
@@ -2905,4 +2905,23 @@ fn the_memory_mark_stays_small_beside_the_allocation_it_fronts() {
             }
         },
     );
+}
+
+/// Calls a compiled function the unit found by its label, as compiled code
+/// calls it: no check of the slot count, so the measured cost is the call's
+/// own.
+fn call_compiled(
+    function: nvs_runtime::NvsFn,
+    ctx: &mut nvs_runtime::Ctx,
+    args: &[nvs_runtime::Value],
+) -> Result<nvs_runtime::Value, i32> {
+    #[expect(
+        unsafe_code,
+        reason = "a compiled function found by its label carries no arity to check"
+    )]
+    // SAFETY: every caller passes the receiver's slot and one value for each
+    // parameter the fixture's method declares.
+    unsafe {
+        nvs_runtime::call_unchecked(function, ctx, args)
+    }
 }

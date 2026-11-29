@@ -149,7 +149,7 @@ fn an_expired_deadline_stops_arr_map_at_the_first_batch_boundary() {
 
     let subject = list_of(ENTRIES);
     let callback = callable_of(1, counts_under_a_deadline);
-    let status = nvs_runtime::call(nvs_core_arr_map, &mut ctx, &[subject, callback])
+    let status = nvs_runtime::call(nvs_core_arr_map::HELPER, &mut ctx, &[subject, callback])
         .expect_err("the deadline had already passed when the walk began");
 
     assert_eq!(
@@ -197,7 +197,7 @@ fn a_walk_with_no_deadline_still_visits_every_entry() {
 
     let subject = list_of(ENTRIES);
     let callback = callable_of(1, counts_with_no_deadline);
-    let mapped = nvs_runtime::call(nvs_core_arr_map, &mut ctx, &[subject, callback])
+    let mapped = nvs_runtime::call(nvs_core_arr_map::HELPER, &mut ctx, &[subject, callback])
         .expect("nothing set a deadline on this context");
 
     assert_eq!(

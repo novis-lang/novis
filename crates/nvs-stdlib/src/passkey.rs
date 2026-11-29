@@ -2014,7 +2014,7 @@ mod tests {
             Value::array(nvs_runtime::NvsArray::new()),
         ];
         assert!(
-            nvs_runtime::call(nvs_core_passkey_register_options, &mut ctx, &named).is_err(),
+            nvs_runtime::call(nvs_core_passkey_register_options::HELPER, &mut ctx, &named).is_err(),
             "a 2 MiB name costs past 8 MiB of options"
         );
 
@@ -2032,13 +2032,13 @@ mod tests {
                 Value::int(0),
             ];
             existing.append(
-                nvs_runtime::call(nvs_core_passkey_credential_of, &mut ctx, &of_args)
+                nvs_runtime::call(nvs_core_passkey_credential_of::HELPER, &mut ctx, &of_args)
                     .expect("a credential under the limit is built"),
             );
         }
         let listed = [Value::text(RP_ID), Value::array(existing)];
         assert!(
-            nvs_runtime::call(nvs_core_passkey_sign_in_options, &mut ctx, &listed).is_err(),
+            nvs_runtime::call(nvs_core_passkey_sign_in_options::HELPER, &mut ctx, &listed).is_err(),
             "2048 ids of 1023 bytes cost past 8 MiB of options"
         );
     }
@@ -2058,8 +2058,12 @@ mod tests {
             Value::text("ada@example.org"),
             Value::array(nvs_runtime::NvsArray::new()),
         ];
-        let options = nvs_runtime::call(nvs_core_passkey_register_options, &mut ctx, &options_args)
-            .expect("a started session gets options");
+        let options = nvs_runtime::call(
+            nvs_core_passkey_register_options::HELPER,
+            &mut ctx,
+            &options_args,
+        )
+        .expect("a started session gets options");
         let json: serde_json::Value =
             serde_json::from_str(options.as_text().expect("the options are text")).expect("JSON");
         released(options);
@@ -2075,9 +2079,12 @@ mod tests {
 
         let sent = response(&challenge, &cose(-8), FLAGS, &[4; 16]);
         let verify_args = [Value::text(&sent), Value::text(RP_ID), Value::text(ORIGIN)];
-        let credential =
-            nvs_runtime::call(nvs_core_passkey_verify_registration, &mut ctx, &verify_args)
-                .expect("the answer to this session's challenge verifies");
+        let credential = nvs_runtime::call(
+            nvs_core_passkey_verify_registration::HELPER,
+            &mut ctx,
+            &verify_args,
+        )
+        .expect("the answer to this session's challenge verifies");
         let held = credential.obj_ptr().expect("a credential is an object");
         assert_eq!(
             crate::instance::slot(held, ID_SLOT).as_bytes(),
@@ -2090,8 +2097,12 @@ mod tests {
         released(credential);
 
         assert!(
-            nvs_runtime::call(nvs_core_passkey_verify_registration, &mut ctx, &verify_args)
-                .is_err(),
+            nvs_runtime::call(
+                nvs_core_passkey_verify_registration::HELPER,
+                &mut ctx,
+                &verify_args
+            )
+            .is_err(),
             "a challenge is accepted once"
         );
         assert!(thrown(&mut ctx).contains("no challenge is waiting"));
@@ -2119,15 +2130,19 @@ mod tests {
             Value::int(Algorithm::Es256.tag()),
             Value::int(7),
         ];
-        let stored = nvs_runtime::call(nvs_core_passkey_credential_of, &mut ctx, &of_args)
+        let stored = nvs_runtime::call(nvs_core_passkey_credential_of::HELPER, &mut ctx, &of_args)
             .expect("a stored credential is built again");
-        let listed = nvs_runtime::call(nvs_core_passkey_credential_of, &mut ctx, &of_args)
+        let listed = nvs_runtime::call(nvs_core_passkey_credential_of::HELPER, &mut ctx, &of_args)
             .expect("a stored credential is built again");
         let mut allowed = nvs_runtime::NvsArray::new();
         allowed.append(listed);
         let options_args = [Value::text(RP_ID), Value::array(allowed)];
-        let options = nvs_runtime::call(nvs_core_passkey_sign_in_options, &mut ctx, &options_args)
-            .expect("a started session gets options");
+        let options = nvs_runtime::call(
+            nvs_core_passkey_sign_in_options::HELPER,
+            &mut ctx,
+            &options_args,
+        )
+        .expect("a started session gets options");
         let json: serde_json::Value =
             serde_json::from_str(options.as_text().expect("the options are text")).expect("JSON");
         released(options);
@@ -2143,8 +2158,12 @@ mod tests {
 
         let sent = assertion(&challenge, &signer, 9, SIGNED, &id);
         let id_args = [Value::text(&sent)];
-        let claimed = nvs_runtime::call(nvs_core_passkey_credential_id_of, &mut ctx, &id_args)
-            .expect("the response names its id");
+        let claimed = nvs_runtime::call(
+            nvs_core_passkey_credential_id_of::HELPER,
+            &mut ctx,
+            &id_args,
+        )
+        .expect("the response names its id");
         assert_eq!(claimed.as_bytes(), Some(&id[..]));
         released(claimed);
 
@@ -2154,25 +2173,34 @@ mod tests {
             Value::text(RP_ID),
             Value::text(ORIGIN),
         ];
-        let signed = nvs_runtime::call(nvs_core_passkey_verify_sign_in, &mut ctx, &verify_args)
-            .expect("the answer to this session's challenge verifies");
-        let mut read = |reader: nvs_runtime::NvsFn| {
+        let signed = nvs_runtime::call(
+            nvs_core_passkey_verify_sign_in::HELPER,
+            &mut ctx,
+            &verify_args,
+        )
+        .expect("the answer to this session's challenge verifies");
+        let mut read = |reader: nvs_runtime::Helper| {
             nvs_runtime::call(reader, &mut ctx, &[signed]).expect("a credential reads its slot")
         };
-        let count = read(nvs_core_passkey_credential_sign_count);
+        let count = read(nvs_core_passkey_credential_sign_count::HELPER);
         assert_eq!(count.as_int(), Some(9));
-        let read_id = read(nvs_core_passkey_credential_id);
+        let read_id = read(nvs_core_passkey_credential_id::HELPER);
         assert_eq!(read_id.as_bytes(), Some(&id[..]));
-        let read_key = read(nvs_core_passkey_credential_public_key);
+        let read_key = read(nvs_core_passkey_credential_public_key::HELPER);
         assert_eq!(read_key.as_bytes(), Some(&key[..]));
-        let read_algorithm = read(nvs_core_passkey_credential_algorithm);
+        let read_algorithm = read(nvs_core_passkey_credential_algorithm::HELPER);
         assert_eq!(read_algorithm.as_int(), Some(Algorithm::Es256.tag()));
         for value in [count, read_id, read_key, read_algorithm, signed] {
             released(value);
         }
 
         assert!(
-            nvs_runtime::call(nvs_core_passkey_verify_sign_in, &mut ctx, &verify_args).is_err(),
+            nvs_runtime::call(
+                nvs_core_passkey_verify_sign_in::HELPER,
+                &mut ctx,
+                &verify_args
+            )
+            .is_err(),
             "a challenge is accepted once"
         );
         assert!(thrown(&mut ctx).contains("no challenge is waiting"));
@@ -2191,7 +2219,14 @@ mod tests {
     fn the_members_throw_where_no_request_arrived() {
         let mut ctx = Ctx::buffered();
         let args = [Value::text("{}"), Value::text(RP_ID), Value::text(ORIGIN)];
-        assert!(nvs_runtime::call(nvs_core_passkey_verify_registration, &mut ctx, &args).is_err());
+        assert!(
+            nvs_runtime::call(
+                nvs_core_passkey_verify_registration::HELPER,
+                &mut ctx,
+                &args
+            )
+            .is_err()
+        );
         assert!(thrown(&mut ctx).contains("there is no request here"));
         assert!(ctx.session().is_none(), "no session was opened");
         for value in args {

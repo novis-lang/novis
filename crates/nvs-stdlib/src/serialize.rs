@@ -217,7 +217,7 @@ mod tests {
     /// Calls `encode` over `value` and answers the payload's octets. Releases
     /// the payload; the caller keeps `value`.
     fn encoded(ctx: &mut Ctx, value: Value) -> Vec<u8> {
-        let payload = nvs_runtime::call(super::nvs_core_serialize_encode, ctx, &[value])
+        let payload = nvs_runtime::call(super::nvs_core_serialize_encode::HELPER, ctx, &[value])
             .expect("the fixture holds nothing `encode` refuses");
         let octets = payload
             .as_bytes()
@@ -237,7 +237,7 @@ mod tests {
     /// sentence. Releases the argument it built.
     fn decoded(ctx: &mut Ctx, octets: &[u8]) -> Result<Value, String> {
         let payload = Value::bytes(NvsStr::new(octets));
-        let answer = nvs_runtime::call(super::nvs_core_serialize_decode, ctx, &[payload])
+        let answer = nvs_runtime::call(super::nvs_core_serialize_decode::HELPER, ctx, &[payload])
             .map_err(|_| ctx.take_pending().unwrap_or_default().into_owned());
         #[expect(
             unsafe_code,

@@ -1433,10 +1433,7 @@ mod tests {
     /// builds a heap one owns it afterwards and says so at its own end — which
     /// is `crate::arr`'s convention and the only one under which a refcount
     /// assertion means anything.
-    fn run(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        args: &[Value],
-    ) -> Result<Value, i32> {
+    fn run(member: nvs_runtime::Helper, args: &[Value]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         call(member, &mut ctx, args)
     }
@@ -1466,10 +1463,13 @@ mod tests {
     #[test]
     fn a_drawn_int_is_inside_its_inclusive_bounds() {
         for _ in 0..256 {
-            let drawn = run(super::nvs_core_random_int, &[Value::int(-3), Value::int(4)])
-                .expect("a non-empty range always has an answer")
-                .as_int()
-                .expect("`int` answers with an `int`");
+            let drawn = run(
+                super::nvs_core_random_int::HELPER,
+                &[Value::int(-3), Value::int(4)],
+            )
+            .expect("a non-empty range always has an answer")
+            .as_int()
+            .expect("`int` answers with an `int`");
             assert!((-3..=4).contains(&drawn), "{drawn} is outside [-3, 4]");
         }
     }
@@ -1478,16 +1478,19 @@ mod tests {
     /// conformance case pins too.
     #[test]
     fn a_degenerate_range_is_its_own_bound() {
-        let drawn = run(super::nvs_core_random_int, &[Value::int(5), Value::int(5)])
-            .expect("[5, 5] holds exactly one integer")
-            .as_int();
+        let drawn = run(
+            super::nvs_core_random_int::HELPER,
+            &[Value::int(5), Value::int(5)],
+        )
+        .expect("[5, 5] holds exactly one integer")
+        .as_int();
         assert_eq!(drawn, Some(5));
     }
 
     #[test]
     fn the_widest_range_still_draws() {
         run(
-            super::nvs_core_random_int,
+            super::nvs_core_random_int::HELPER,
             &[Value::int(i64::MIN), Value::int(i64::MAX)],
         )
         .expect("every `int` is in range")
@@ -1497,8 +1500,11 @@ mod tests {
 
     #[test]
     fn an_empty_range_throws() {
-        let status = run(super::nvs_core_random_int, &[Value::int(4), Value::int(3)])
-            .expect_err("no integer is both at least 4 and at most 3");
+        let status = run(
+            super::nvs_core_random_int::HELPER,
+            &[Value::int(4), Value::int(3)],
+        )
+        .expect_err("no integer is both at least 4 and at most 3");
         assert_eq!(status, nvs_runtime::THROWN);
     }
 
@@ -1506,7 +1512,7 @@ mod tests {
     #[test]
     fn a_drawn_float_is_in_the_half_open_unit_interval() {
         for _ in 0..256 {
-            let drawn = run(super::nvs_core_random_float, &[])
+            let drawn = run(super::nvs_core_random_float::HELPER, &[])
                 .expect("`float` never fails")
                 .as_float()
                 .expect("`float` answers with a `float`");
@@ -1537,18 +1543,23 @@ mod tests {
     #[test]
     fn a_byte_draw_is_its_count_long_and_zero_or_too_many_throws() {
         let first = octets(
-            run(super::nvs_core_random_bytes, &[Value::uint(32)]).expect("32 bytes is drawable"),
+            run(super::nvs_core_random_bytes::HELPER, &[Value::uint(32)])
+                .expect("32 bytes is drawable"),
         );
         let second = octets(
-            run(super::nvs_core_random_bytes, &[Value::uint(32)]).expect("32 bytes is drawable"),
+            run(super::nvs_core_random_bytes::HELPER, &[Value::uint(32)])
+                .expect("32 bytes is drawable"),
         );
         assert_eq!(first.len(), 32);
         assert_eq!(second.len(), 32);
         assert_ne!(first, second);
 
         for refused in [0, u64::MAX] {
-            let status = run(super::nvs_core_random_bytes, &[Value::uint(refused)])
-                .expect_err("neither the empty buffer nor an unallocatable one is a draw");
+            let status = run(
+                super::nvs_core_random_bytes::HELPER,
+                &[Value::uint(refused)],
+            )
+            .expect_err("neither the empty buffer nor an unallocatable one is a draw");
             assert_eq!(status, nvs_runtime::THROWN, "a draw of {refused} bytes");
         }
     }
@@ -1557,7 +1568,8 @@ mod tests {
     #[test]
     fn a_token_is_twice_its_byte_count_in_lower_case_hex() {
         let token = taken(
-            run(super::nvs_core_random_token, &[Value::uint(8)]).expect("8 bytes is drawable"),
+            run(super::nvs_core_random_token::HELPER, &[Value::uint(8)])
+                .expect("8 bytes is drawable"),
         );
         assert_eq!(token.len(), 16);
         assert!(
@@ -1573,10 +1585,12 @@ mod tests {
     #[test]
     fn two_tokens_differ() {
         let first = taken(
-            run(super::nvs_core_random_token, &[Value::uint(32)]).expect("32 bytes is drawable"),
+            run(super::nvs_core_random_token::HELPER, &[Value::uint(32)])
+                .expect("32 bytes is drawable"),
         );
         let second = taken(
-            run(super::nvs_core_random_token, &[Value::uint(32)]).expect("32 bytes is drawable"),
+            run(super::nvs_core_random_token::HELPER, &[Value::uint(32)])
+                .expect("32 bytes is drawable"),
         );
         assert_eq!(first.len(), 64);
         assert_ne!(first, second);
@@ -1584,15 +1598,18 @@ mod tests {
 
     #[test]
     fn a_zero_byte_token_throws() {
-        let status = run(super::nvs_core_random_token, &[Value::uint(0)])
+        let status = run(super::nvs_core_random_token::HELPER, &[Value::uint(0)])
             .expect_err("the empty string is not a token");
         assert_eq!(status, nvs_runtime::THROWN);
     }
 
     #[test]
     fn an_unrepresentable_token_throws() {
-        let status = run(super::nvs_core_random_token, &[Value::uint(u64::MAX)])
-            .expect_err("no string that long can exist");
+        let status = run(
+            super::nvs_core_random_token::HELPER,
+            &[Value::uint(u64::MAX)],
+        )
+        .expect_err("no string that long can exist");
         assert_eq!(status, nvs_runtime::THROWN);
     }
 
@@ -1652,7 +1669,7 @@ mod tests {
     fn picking_from_an_empty_array_is_null() {
         let subject = ints(0);
         let answer =
-            run(super::nvs_core_random_pick, &[subject]).expect("an empty array is `null`");
+            run(super::nvs_core_random_pick::HELPER, &[subject]).expect("an empty array is `null`");
         assert_eq!(answer.tag(), Some(nvs_runtime::Tag::Null));
         release(subject);
     }
@@ -1660,7 +1677,8 @@ mod tests {
     #[test]
     fn picking_from_one_element_is_that_element() {
         let subject = ints(1);
-        let answer = run(super::nvs_core_random_pick, &[subject]).expect("one element is drawable");
+        let answer =
+            run(super::nvs_core_random_pick::HELPER, &[subject]).expect("one element is drawable");
         assert_eq!(answer.as_int(), Some(0));
         release(subject);
     }
@@ -1670,7 +1688,7 @@ mod tests {
     fn every_pick_is_an_element_of_the_subject() {
         let subject = ints(6);
         for _ in 0..256 {
-            let drawn = run(super::nvs_core_random_pick, &[subject])
+            let drawn = run(super::nvs_core_random_pick::HELPER, &[subject])
                 .expect("a non-empty array is drawable")
                 .as_int()
                 .expect("the subject held `int`s");
@@ -1685,8 +1703,11 @@ mod tests {
         let subject = ints(10);
         for _ in 0..64 {
             let mut sample = taken_ints(
-                run(super::nvs_core_random_sample, &[subject, Value::uint(4)])
-                    .expect("4 of 10 is drawable"),
+                run(
+                    super::nvs_core_random_sample::HELPER,
+                    &[subject, Value::uint(4)],
+                )
+                .expect("4 of 10 is drawable"),
             );
             assert_eq!(sample.len(), 4);
             sample.sort_unstable();
@@ -1715,8 +1736,11 @@ mod tests {
         let draws = 50;
         for _ in 0..draws {
             let sample = taken_ints(
-                run(super::nvs_core_random_sample, &[subject, Value::uint(5)])
-                    .expect("5 of 12 is drawable"),
+                run(
+                    super::nvs_core_random_sample::HELPER,
+                    &[subject, Value::uint(5)],
+                )
+                .expect("5 of 12 is drawable"),
             );
             assert_eq!(sample.len(), 5);
             for n in &sample {
@@ -1736,8 +1760,11 @@ mod tests {
     fn a_full_sample_is_a_permutation() {
         let subject = ints(8);
         let mut sample = taken_ints(
-            run(super::nvs_core_random_sample, &[subject, Value::uint(8)])
-                .expect("8 of 8 is drawable"),
+            run(
+                super::nvs_core_random_sample::HELPER,
+                &[subject, Value::uint(8)],
+            )
+            .expect("8 of 8 is drawable"),
         );
         sample.sort_unstable();
         assert_eq!(sample, (0..8).collect::<Vec<_>>());
@@ -1747,8 +1774,11 @@ mod tests {
     #[test]
     fn a_sample_larger_than_its_subject_throws() {
         let subject = ints(3);
-        let status = run(super::nvs_core_random_sample, &[subject, Value::uint(4)])
-            .expect_err("3 entries hold no 4 distinct ones");
+        let status = run(
+            super::nvs_core_random_sample::HELPER,
+            &[subject, Value::uint(4)],
+        )
+        .expect_err("3 entries hold no 4 distinct ones");
         assert_eq!(status, nvs_runtime::THROWN);
         release(subject);
     }
@@ -1758,7 +1788,7 @@ mod tests {
     fn a_shuffle_keeps_every_element_and_renumbers() {
         let subject = ints(16);
         let mut shuffled = taken_ints(
-            run(super::nvs_core_random_shuffle, &[subject]).expect("shuffling never fails"),
+            run(super::nvs_core_random_shuffle::HELPER, &[subject]).expect("shuffling never fails"),
         );
         assert_eq!(shuffled.len(), 16);
         shuffled.sort_unstable();
@@ -1777,8 +1807,10 @@ mod tests {
         let before = array.refcount();
         let subject = Value::array(array);
 
-        taken_ints(run(super::nvs_core_random_shuffle, &[subject]).expect("shuffling never fails"));
-        run(super::nvs_core_random_pick, &[subject]).expect("two elements are drawable");
+        taken_ints(
+            run(super::nvs_core_random_shuffle::HELPER, &[subject]).expect("shuffling never fails"),
+        );
+        run(super::nvs_core_random_pick::HELPER, &[subject]).expect("two elements are drawable");
 
         // The handle takes over the one reference this test owns and drops at
         // the end of the statement, which is also this test's release.
@@ -1794,21 +1826,28 @@ mod tests {
 
     #[test]
     fn a_non_array_subject_is_a_contained_fault() {
-        let status =
-            run(super::nvs_core_random_pick, &[Value::int(7)]).expect_err("an int is not an array");
+        let status = run(super::nvs_core_random_pick::HELPER, &[Value::int(7)])
+            .expect_err("an int is not an array");
         assert_eq!(status, nvs_runtime::FATAL);
     }
 
     #[test]
     fn a_non_int_bound_is_a_contained_fault() {
-        let status = run(super::nvs_core_random_int, &[Value::uint(1), Value::int(6)])
-            .expect_err("a `uint` is not an `int`");
+        let status = run(
+            super::nvs_core_random_int::HELPER,
+            &[Value::uint(1), Value::int(6)],
+        )
+        .expect_err("a `uint` is not an `int`");
         assert_eq!(status, nvs_runtime::FATAL);
     }
 
     /// A generator at `seed`, as `new Core\Random\Seeded($seed)` builds one.
     fn seeded(seed: i64) -> Value {
-        run(super::nvs_core_random_seeded_new, &[Value::int(seed)]).expect("every `int` is a seed")
+        run(
+            super::nvs_core_random_seeded_new::HELPER,
+            &[Value::int(seed)],
+        )
+        .expect("every `int` is a seed")
     }
 
     /// `count` draws over the whole non-negative range, which is wide enough
@@ -1818,7 +1857,7 @@ mod tests {
         for _ in 0..count {
             drawn.push(
                 run(
-                    super::nvs_core_random_seeded_int,
+                    super::nvs_core_random_seeded_int::HELPER,
                     &[generator, Value::int(0), Value::int(i64::MAX)],
                 )
                 .expect("a non-empty range always has an answer")
@@ -1869,7 +1908,7 @@ mod tests {
     fn a_refused_seeded_draw_leaves_the_sequence_where_it_was() {
         let bumped = seeded(11);
         let status = run(
-            super::nvs_core_random_seeded_int,
+            super::nvs_core_random_seeded_int::HELPER,
             &[bumped, Value::int(4), Value::int(3)],
         )
         .expect_err("no integer is both at least 4 and at most 3");
@@ -1886,7 +1925,7 @@ mod tests {
     fn floats(generator: Value, count: usize) -> Vec<f64> {
         (0..count)
             .map(|_| {
-                let drawn = run(super::nvs_core_random_seeded_float, &[generator])
+                let drawn = run(super::nvs_core_random_seeded_float::HELPER, &[generator])
                     .expect("`float` never fails")
                     .as_float()
                     .expect("`float` answers with a `float`");
@@ -1926,14 +1965,14 @@ mod tests {
 
         let first = octets(
             run(
-                super::nvs_core_random_seeded_bytes,
+                super::nvs_core_random_seeded_bytes::HELPER,
                 &[left, Value::uint(33)],
             )
             .expect("33 bytes is drawable"),
         );
         let replayed = octets(
             run(
-                super::nvs_core_random_seeded_bytes,
+                super::nvs_core_random_seeded_bytes::HELPER,
                 &[right, Value::uint(33)],
             )
             .expect("33 bytes is drawable"),
@@ -1943,7 +1982,7 @@ mod tests {
 
         for refused in [0, u64::MAX] {
             let status = run(
-                super::nvs_core_random_seeded_bytes,
+                super::nvs_core_random_seeded_bytes::HELPER,
                 &[left, Value::uint(refused)],
             )
             .expect_err("neither the empty buffer nor an unallocatable one is a draw");
@@ -1964,14 +2003,14 @@ mod tests {
 
         let first = taken(
             run(
-                super::nvs_core_random_seeded_token,
+                super::nvs_core_random_seeded_token::HELPER,
                 &[left, Value::uint(16)],
             )
             .expect("16 bytes is drawable"),
         );
         let replayed = taken(
             run(
-                super::nvs_core_random_seeded_token,
+                super::nvs_core_random_seeded_token::HELPER,
                 &[right, Value::uint(16)],
             )
             .expect("16 bytes is drawable"),
@@ -1985,8 +2024,11 @@ mod tests {
         );
         assert_eq!(first, replayed);
 
-        let status = run(super::nvs_core_random_seeded_token, &[left, Value::uint(0)])
-            .expect_err("a token of zero bytes is no token");
+        let status = run(
+            super::nvs_core_random_seeded_token::HELPER,
+            &[left, Value::uint(0)],
+        )
+        .expect_err("a token of zero bytes is no token");
         assert_eq!(status, nvs_runtime::THROWN);
 
         release(left);
@@ -2005,10 +2047,13 @@ mod tests {
         let picks = |generator: Value| -> Vec<i64> {
             (0..32)
                 .map(|_| {
-                    run(super::nvs_core_random_seeded_pick, &[generator, subject])
-                        .expect("a non-empty array always has an element")
-                        .as_int()
-                        .expect("the subject held `int`s")
+                    run(
+                        super::nvs_core_random_seeded_pick::HELPER,
+                        &[generator, subject],
+                    )
+                    .expect("a non-empty array always has an element")
+                    .as_int()
+                    .expect("the subject held `int`s")
                 })
                 .collect()
         };
@@ -2017,7 +2062,7 @@ mod tests {
         assert!(replayed.iter().all(|n| (0..10).contains(n)), "{replayed:?}");
 
         let empty = ints(0);
-        let answer = run(super::nvs_core_random_seeded_pick, &[left, empty])
+        let answer = run(super::nvs_core_random_seeded_pick::HELPER, &[left, empty])
             .expect("an empty array is `null`");
         assert_eq!(answer.tag(), Some(nvs_runtime::Tag::Null));
 
@@ -2038,14 +2083,14 @@ mod tests {
 
         let first = taken_ints(
             run(
-                super::nvs_core_random_seeded_sample,
+                super::nvs_core_random_seeded_sample::HELPER,
                 &[left, subject, Value::uint(5)],
             )
             .expect("5 of 12 is drawable"),
         );
         let replayed = taken_ints(
             run(
-                super::nvs_core_random_seeded_sample,
+                super::nvs_core_random_seeded_sample::HELPER,
                 &[right, subject, Value::uint(5)],
             )
             .expect("5 of 12 is drawable"),
@@ -2058,7 +2103,7 @@ mod tests {
         assert!(first.iter().all(|n| (0..12).contains(n)), "{first:?}");
 
         let status = run(
-            super::nvs_core_random_seeded_sample,
+            super::nvs_core_random_seeded_sample::HELPER,
             &[left, subject, Value::uint(13)],
         )
         .expect_err("12 elements hold no 13 distinct ones");
@@ -2079,12 +2124,18 @@ mod tests {
         let subject = ints(20);
 
         let first = taken_ints(
-            run(super::nvs_core_random_seeded_shuffle, &[left, subject])
-                .expect("every array can be shuffled"),
+            run(
+                super::nvs_core_random_seeded_shuffle::HELPER,
+                &[left, subject],
+            )
+            .expect("every array can be shuffled"),
         );
         let replayed = taken_ints(
-            run(super::nvs_core_random_seeded_shuffle, &[right, subject])
-                .expect("every array can be shuffled"),
+            run(
+                super::nvs_core_random_seeded_shuffle::HELPER,
+                &[right, subject],
+            )
+            .expect("every array can be shuffled"),
         );
         assert_eq!(first, replayed);
         let mut sorted = first.clone();

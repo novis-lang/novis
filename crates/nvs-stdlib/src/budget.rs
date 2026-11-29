@@ -202,7 +202,7 @@ mod tests {
     use crate::registry::CoreTy;
 
     /// What a member answered, as the `uint` every one of them returns.
-    fn answer(member: nvs_runtime::NvsFn, ctx: &mut Ctx) -> u64 {
+    fn answer(member: nvs_runtime::Helper, ctx: &mut Ctx) -> u64 {
         nvs_runtime::call(member, ctx, &[])
             .expect("a budget reading answers")
             .as_uint()
@@ -222,23 +222,23 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(64 << 20);
         let held = vec![0_u8; 1 << 20];
-        let peak = answer(nvs_core_budget_memory_peak, &mut ctx);
+        let peak = answer(nvs_core_budget_memory_peak::HELPER, &mut ctx);
         assert!(
             peak >= 1 << 20,
             "the mark missed a megabyte this request holds"
         );
         drop(held);
         assert!(
-            answer(nvs_core_budget_memory_held, &mut ctx) < peak,
+            answer(nvs_core_budget_memory_held::HELPER, &mut ctx) < peak,
             "the release did not lower the held figure, so this asserts nothing"
         );
         assert_eq!(
-            answer(nvs_core_budget_memory_peak, &mut ctx),
+            answer(nvs_core_budget_memory_peak::HELPER, &mut ctx),
             peak,
             "the mark fell back with the held figure"
         );
         assert_eq!(
-            answer(nvs_core_budget_memory_limit, &mut ctx),
+            answer(nvs_core_budget_memory_limit::HELPER, &mut ctx),
             64 << 20,
             "the ceiling is not the one the request was armed with"
         );
@@ -258,7 +258,7 @@ mod tests {
         // default in `Ctx::new`, so the case takes it off.
         ctx.set_memory_limit(0);
         assert_eq!(
-            answer(nvs_core_budget_memory_limit, &mut ctx),
+            answer(nvs_core_budget_memory_limit::HELPER, &mut ctx),
             0,
             "a request under no cap invented a ceiling"
         );

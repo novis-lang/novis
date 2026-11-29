@@ -167,7 +167,7 @@ mod tests {
 
     /// Calls the member the way a program does and answers its `bool`.
     fn is_draining(ctx: &mut Ctx) -> bool {
-        nvs_runtime::call(super::nvs_core_server_is_draining, ctx, &[])
+        nvs_runtime::call(super::nvs_core_server_is_draining::HELPER, ctx, &[])
             .expect("`isDraining` never throws")
             .as_bool()
             .expect("`isDraining` returns a `bool`")
@@ -222,7 +222,7 @@ mod tests {
 
     /// `traceId` over `ctx`: the string it returns, or `None` where it threw.
     fn trace_id(ctx: &mut Ctx) -> Option<String> {
-        let value = nvs_runtime::call(super::nvs_core_server_trace_id, ctx, &[]).ok()?;
+        let value = nvs_runtime::call(super::nvs_core_server_trace_id::HELPER, ctx, &[]).ok()?;
         let text = String::from_utf8(
             value
                 .as_str_bytes()

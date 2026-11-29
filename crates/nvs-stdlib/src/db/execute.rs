@@ -2077,7 +2077,7 @@ mod tests {
                 let sql = Value::text("select 1");
                 let params = Value::array(NvsArray::new());
                 let status = nvs_runtime::call(
-                    nvs_core_db_connection_query,
+                    nvs_core_db_connection_query::HELPER,
                     ctx,
                     &[receiver, sql, params, Value::null(), Value::int(0)],
                 )

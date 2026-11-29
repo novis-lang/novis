@@ -3520,8 +3520,8 @@ mod tests {
     #[test]
     fn arguments_answer_the_words_the_launcher_wrote() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let none =
-            nvs_runtime::call(nvs_core_cli_arguments, &mut ctx, &[]).expect("arguments answered");
+        let none = nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
+            .expect("arguments answered");
         assert!(
             words_of(none).is_empty(),
             "a context given no command line answered something"
@@ -3532,16 +3532,16 @@ mod tests {
             "ada lovelace".to_owned(),
             "--dry-run".to_owned(),
         ]);
-        let given =
-            nvs_runtime::call(nvs_core_cli_arguments, &mut ctx, &[]).expect("arguments answered");
+        let given = nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
+            .expect("arguments answered");
         assert_eq!(
             words_of(given),
             ["greet", "ada lovelace", "--dry-run"],
             "the words are the launcher's own, in its order and one element each"
         );
 
-        let again =
-            nvs_runtime::call(nvs_core_cli_arguments, &mut ctx, &[]).expect("arguments answered");
+        let again = nvs_runtime::call(nvs_core_cli_arguments::HELPER, &mut ctx, &[])
+            .expect("arguments answered");
         assert_ne!(
             given.array_ptr(),
             again.array_ptr(),
@@ -3565,7 +3565,7 @@ mod tests {
     fn color_depth_answers_the_profiles_own_case_every_time() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let want = depth_ordinal(nvs_runtime::terminal::profile().color_depth());
-        let first = nvs_runtime::call(nvs_core_cli_color_depth, &mut ctx, &[])
+        let first = nvs_runtime::call(nvs_core_cli_color_depth::HELPER, &mut ctx, &[])
             .expect("colorDepth answered");
         assert_eq!(
             first.as_int(),
@@ -3580,7 +3580,7 @@ mod tests {
             "the answer is not one of the four cases a program can compare against"
         );
 
-        let again = nvs_runtime::call(nvs_core_cli_color_depth, &mut ctx, &[])
+        let again = nvs_runtime::call(nvs_core_cli_color_depth::HELPER, &mut ctx, &[])
             .expect("colorDepth answered");
         assert_eq!(
             again.as_int(),
@@ -3662,8 +3662,12 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
 
         ctx.script_answers(["maybe".to_owned(), "  YES  ".to_owned()]);
-        let yes = nvs_runtime::call(nvs_core_cli_confirm, &mut ctx, &[question, Value::null()])
-            .expect("confirm answered");
+        let yes = nvs_runtime::call(
+            nvs_core_cli_confirm::HELPER,
+            &mut ctx,
+            &[question, Value::null()],
+        )
+        .expect("confirm answered");
         assert_eq!(
             yes.as_bool(),
             Some(true),
@@ -3676,7 +3680,7 @@ mod tests {
 
         ctx.script_answers(["n".to_owned()]);
         let no = nvs_runtime::call(
-            nvs_core_cli_confirm,
+            nvs_core_cli_confirm::HELPER,
             &mut ctx,
             &[question, Value::bool(true)],
         )
@@ -3693,7 +3697,7 @@ mod tests {
         for default in [true, false] {
             ctx.script_answers([String::new()]);
             let taken = nvs_runtime::call(
-                nvs_core_cli_confirm,
+                nvs_core_cli_confirm::HELPER,
                 &mut ctx,
                 &[question, Value::bool(default)],
             )
@@ -3747,7 +3751,7 @@ mod tests {
         // is the second choice rather than the third.
         ctx.script_answers(["0", "4", "two", "2"].map(str::to_owned));
         let chosen = nvs_runtime::call(
-            nvs_core_cli_select,
+            nvs_core_cli_select::HELPER,
             &mut ctx,
             &[question, choices, Value::null(), Value::null()],
         )
@@ -3766,7 +3770,7 @@ mod tests {
         // never the first choice on the menu.
         ctx.script_answers([String::new()]);
         let taken = nvs_runtime::call(
-            nvs_core_cli_select,
+            nvs_core_cli_select::HELPER,
             &mut ctx,
             &[question, choices, Value::null(), fallback],
         )
@@ -3778,7 +3782,7 @@ mod tests {
         );
 
         nvs_runtime::call(
-            nvs_core_cli_select,
+            nvs_core_cli_select::HELPER,
             &mut ctx,
             &[question, empty, Value::null(), fallback],
         )
@@ -3840,7 +3844,7 @@ mod tests {
 
         ctx.script_answers(["3,1,3".to_owned()]);
         let chosen = nvs_runtime::call(
-            nvs_core_cli_select_many,
+            nvs_core_cli_select_many::HELPER,
             &mut ctx,
             &[question, choices, Value::null()],
         )
@@ -3901,7 +3905,7 @@ mod tests {
 
         for typed in ["  pass word  ", "y", "", "\u{1b}[2J", "pässwörd"] {
             ctx.script_answers([typed.to_owned()]);
-            let answer = nvs_runtime::call(nvs_core_cli_ask_secret, &mut ctx, &[question])
+            let answer = nvs_runtime::call(nvs_core_cli_ask_secret::HELPER, &mut ctx, &[question])
                 .expect("secret answered");
             assert_eq!(
                 answer.as_text(),
@@ -4006,7 +4010,7 @@ mod tests {
 
         for _ in 0..2 {
             nvs_runtime::call(
-                nvs_core_cli_progress_advance,
+                nvs_core_cli_progress_advance::HELPER,
                 &mut ctx,
                 &[handle, Value::uint(u64::MAX), Value::null()],
             )
@@ -4025,7 +4029,7 @@ mod tests {
 
         let given = Value::text("building");
         nvs_runtime::call(
-            nvs_core_cli_progress_advance,
+            nvs_core_cli_progress_advance::HELPER,
             &mut ctx,
             &[handle, Value::uint(1), given],
         )
@@ -4094,7 +4098,7 @@ mod tests {
         // is coalesced into the last — which is why the clamp is asserted from
         // the one the region owes at its close.
         nvs_runtime::call(
-            nvs_core_cli_progress_advance,
+            nvs_core_cli_progress_advance::HELPER,
             &mut ctx,
             &[handle, Value::uint(1), Value::null()],
         )
@@ -4104,7 +4108,7 @@ mod tests {
         // screen if it arrived as a command.
         let caption = Value::text("\u{1B}[2Jimported");
         nvs_runtime::call(
-            nvs_core_cli_progress_advance,
+            nvs_core_cli_progress_advance::HELPER,
             &mut ctx,
             &[handle, Value::uint(7), caption],
         )
@@ -4154,7 +4158,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         for (text, columns) in [("order", 5_u64), ("注文", 4), ("e\u{301}", 1), ("a\tb", 9)] {
             let value = Value::text(text);
-            let width = nvs_runtime::call(nvs_core_cli_display_width, &mut ctx, &[value])
+            let width = nvs_runtime::call(nvs_core_cli_display_width::HELPER, &mut ctx, &[value])
                 .expect("displayWidth answered");
             assert_eq!(
                 width.as_uint(),
@@ -4171,8 +4175,12 @@ mod tests {
             }
         }
 
-        nvs_runtime::call(nvs_core_cli_display_width, &mut ctx, &[Value::uint(7)])
-            .expect_err("a number was measured as if it were text");
+        nvs_runtime::call(
+            nvs_core_cli_display_width::HELPER,
+            &mut ctx,
+            &[Value::uint(7)],
+        )
+        .expect_err("a number was measured as if it were text");
         let refusal = ctx
             .take_pending()
             .expect("the refusal says nothing at all")
@@ -4187,7 +4195,7 @@ mod tests {
     fn escaped(ctx: &mut nvs_runtime::Ctx, text: &str) -> String {
         let value = Value::text(text);
         let answer =
-            nvs_runtime::call(nvs_core_cli_escape, ctx, &[value]).expect("escape answered");
+            nvs_runtime::call(nvs_core_cli_escape::HELPER, ctx, &[value]).expect("escape answered");
         let owned = answer
             .as_text()
             .expect("escape answers a `string`")
@@ -4279,13 +4287,13 @@ mod tests {
         let result = Value::text("the result");
         let note = Value::text("the progress note");
         nvs_runtime::call(
-            nvs_core_cli_write,
+            nvs_core_cli_write::HELPER,
             &mut ctx,
             &[result, Value::int(OUT), Value::bool(true)],
         )
         .expect("write wrote the result");
         nvs_runtime::call(
-            nvs_core_cli_write,
+            nvs_core_cli_write::HELPER,
             &mut ctx,
             &[note, Value::int(ERR), Value::bool(false)],
         )
@@ -4303,7 +4311,7 @@ mod tests {
         );
 
         nvs_runtime::call(
-            nvs_core_cli_write,
+            nvs_core_cli_write::HELPER,
             &mut ctx,
             &[Value::uint(7), Value::int(OUT), Value::bool(false)],
         )
@@ -4341,9 +4349,12 @@ mod tests {
         for (ordinal, stream) in [(0_i64, Stream::In), (1, Stream::Out), (2, Stream::Err)] {
             let want = nvs_runtime::terminal::profile().is_tty(stream);
             for _ in 0..2 {
-                let answer =
-                    nvs_runtime::call(nvs_core_cli_is_tty, &mut ctx, &[Value::int(ordinal)])
-                        .expect("isTty answered");
+                let answer = nvs_runtime::call(
+                    nvs_core_cli_is_tty::HELPER,
+                    &mut ctx,
+                    &[Value::int(ordinal)],
+                )
+                .expect("isTty answered");
                 assert_eq!(
                     answer.as_bool(),
                     Some(want),
@@ -4352,7 +4363,7 @@ mod tests {
             }
         }
 
-        nvs_runtime::call(nvs_core_cli_is_tty, &mut ctx, &[Value::int(3)])
+        nvs_runtime::call(nvs_core_cli_is_tty::HELPER, &mut ctx, &[Value::int(3)])
             .expect_err("a fourth stream was asked about");
         let refusal = ctx
             .take_pending()
@@ -4376,10 +4387,10 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let profile = nvs_runtime::terminal::profile();
         for _ in 0..2 {
-            let width =
-                nvs_runtime::call(nvs_core_cli_width, &mut ctx, &[]).expect("width answered");
-            let height =
-                nvs_runtime::call(nvs_core_cli_height, &mut ctx, &[]).expect("height answered");
+            let width = nvs_runtime::call(nvs_core_cli_width::HELPER, &mut ctx, &[])
+                .expect("width answered");
+            let height = nvs_runtime::call(nvs_core_cli_height::HELPER, &mut ctx, &[])
+                .expect("height answered");
             assert_eq!(
                 width.as_uint(),
                 Some(u64::from(profile.width())),
@@ -4399,7 +4410,7 @@ mod tests {
 
     /// One red, bold `Cli\Style`, built the way a program builds one.
     fn warning(ctx: &mut nvs_runtime::Ctx) -> Value {
-        let red = nvs_runtime::call(nvs_core_cli_color_index, ctx, &[Value::uint(1)])
+        let red = nvs_runtime::call(nvs_core_cli_color_index::HELPER, ctx, &[Value::uint(1)])
             .expect("Color::index answered");
         let options = [
             red,
@@ -4410,8 +4421,8 @@ mod tests {
             Value::bool(false),
             Value::bool(false),
         ];
-        let style =
-            nvs_runtime::call(nvs_core_cli_style_of, ctx, &options).expect("Style::of answered");
+        let style = nvs_runtime::call(nvs_core_cli_style_of::HELPER, ctx, &options)
+            .expect("Style::of answered");
         #[expect(unsafe_code, reason = "the style holds the colour's own reference now")]
         unsafe {
             red.release();
@@ -4435,12 +4446,12 @@ mod tests {
         let style = warning(&mut ctx);
 
         let head = Value::text("deleting ");
-        let warn = nvs_runtime::call(nvs_core_cli_text_styled, &mut ctx, &[head, style])
+        let warn = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[head, style])
             .expect("Text::styled answered");
         let tail = Value::text("notes.txt");
-        let plain = nvs_runtime::call(nvs_core_cli_text_plain, &mut ctx, &[tail])
+        let plain = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[tail])
             .expect("Text::plain answered");
-        let whole = nvs_runtime::call(nvs_core_cli_text_concat, &mut ctx, &[warn, plain])
+        let whole = nvs_runtime::call(nvs_core_cli_text_concat::HELPER, &mut ctx, &[warn, plain])
             .expect("`Text + Text` answered");
 
         let held = runs_of(whole);
@@ -4500,7 +4511,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
         let body = Value::text("danger");
-        let warn = nvs_runtime::call(nvs_core_cli_text_styled, &mut ctx, &[body, style])
+        let warn = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[body, style])
             .expect("Text::styled answered");
         let runs = crate::instance::slot(warn.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
 
@@ -4840,7 +4851,7 @@ mod tests {
     fn the_carrier_renders_from_its_first_slot() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let body = Value::text("plain");
-        let text = nvs_runtime::call(nvs_core_cli_text_plain, &mut ctx, &[body])
+        let text = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[body])
             .expect("Text::plain answered");
         let carrier = text.obj_ptr().expect("a `Text` is an object");
         assert_eq!(
@@ -4875,7 +4886,7 @@ mod tests {
     fn plain_substitutes_into_both_slots_and_makes_a_run_no_terminal_colours() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let body = Value::text("cost \u{1B}[31m9\u{7}");
-        let text = nvs_runtime::call(nvs_core_cli_text_plain, &mut ctx, &[body])
+        let text = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[body])
             .expect("Text::plain answered");
         let carrier = text.obj_ptr().expect("a `Text` is an object");
         let want = "cost \u{241B}[31m9\u{2407}";
@@ -4925,7 +4936,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
         let body = Value::text("cost \u{1B}[31m9");
-        let text = nvs_runtime::call(nvs_core_cli_text_styled, &mut ctx, &[body, style])
+        let text = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[body, style])
             .expect("Text::styled answered");
         let runs = crate::instance::slot(text.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
         let want = "cost \u{241B}[31m9";
@@ -4956,7 +4967,7 @@ mod tests {
         // A colour only a 24-bit terminal has, which is where the three depths
         // answer differently.
         let dodger = nvs_runtime::call(
-            nvs_core_cli_color_rgb,
+            nvs_core_cli_color_rgb::HELPER,
             &mut ctx,
             &[Value::uint(30), Value::uint(144), Value::uint(255)],
         )
@@ -4970,10 +4981,10 @@ mod tests {
             Value::bool(false),
             Value::bool(false),
         ];
-        let blue = nvs_runtime::call(nvs_core_cli_style_of, &mut ctx, &options)
+        let blue = nvs_runtime::call(nvs_core_cli_style_of::HELPER, &mut ctx, &options)
             .expect("Style::of answered");
         let label = Value::text("done");
-        let shown = nvs_runtime::call(nvs_core_cli_text_styled, &mut ctx, &[label, blue])
+        let shown = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[label, blue])
             .expect("Text::styled answered");
         let blue_runs =
             crate::instance::slot(shown.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
@@ -5018,7 +5029,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let style = warning(&mut ctx);
         let body = Value::text("careful");
-        let styled = nvs_runtime::call(nvs_core_cli_text_styled, &mut ctx, &[body, style])
+        let styled = nvs_runtime::call(nvs_core_cli_text_styled::HELPER, &mut ctx, &[body, style])
             .expect("Text::styled answered");
         let runs =
             crate::instance::slot(styled.obj_ptr().expect("a `Text` is an object"), TEXT_RUNS);
@@ -5038,7 +5049,7 @@ mod tests {
             runs.retain();
         }
         let on_a_terminal = crate::instance::build(&TEXT, [Value::text(&lit), runs]);
-        let read = nvs_runtime::call(nvs_core_cli_text_text, &mut ctx, &[on_a_terminal])
+        let read = nvs_runtime::call(nvs_core_cli_text_text::HELPER, &mut ctx, &[on_a_terminal])
             .expect("Text::text answered");
         assert_eq!(
             read.as_text(),
@@ -5078,8 +5089,12 @@ mod tests {
 
         let mut ctx = nvs_runtime::Ctx::buffered();
         let written = Value::text(attack);
-        nvs_runtime::call(nvs_runtime::helpers::nvs_echo_str, &mut ctx, &[written])
-            .expect("echo succeeded");
+        nvs_runtime::call(
+            nvs_runtime::helpers::nvs_echo_str::HELPER,
+            &mut ctx,
+            &[written],
+        )
+        .expect("echo succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(visible.as_bytes()),
@@ -5087,7 +5102,7 @@ mod tests {
         );
 
         let argument = Value::text(attack);
-        let laundered = nvs_runtime::call(nvs_core_cli_escape, &mut ctx, &[argument])
+        let laundered = nvs_runtime::call(nvs_core_cli_escape::HELPER, &mut ctx, &[argument])
             .expect("escape succeeded");
         assert_eq!(
             laundered.as_text(),
@@ -5132,8 +5147,12 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
 
         let loose = Value::text(raw);
-        nvs_runtime::call(nvs_runtime::helpers::nvs_echo_value, &mut ctx, &[loose])
-            .expect("echo succeeded");
+        nvs_runtime::call(
+            nvs_runtime::helpers::nvs_echo_value::HELPER,
+            &mut ctx,
+            &[loose],
+        )
+        .expect("echo succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(visible.as_bytes()),
@@ -5141,8 +5160,12 @@ mod tests {
         );
 
         let carried = built(Value::text(raw));
-        nvs_runtime::call(nvs_runtime::helpers::nvs_echo_value, &mut ctx, &[carried])
-            .expect("echo succeeded");
+        nvs_runtime::call(
+            nvs_runtime::helpers::nvs_echo_value::HELPER,
+            &mut ctx,
+            &[carried],
+        )
+        .expect("echo succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(raw.as_bytes()),
@@ -5150,10 +5173,14 @@ mod tests {
         );
 
         let argument = Value::text(raw);
-        let made = nvs_runtime::call(nvs_core_cli_text_plain, &mut ctx, &[argument])
+        let made = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[argument])
             .expect("plain succeeded");
-        nvs_runtime::call(nvs_runtime::helpers::nvs_echo_value, &mut ctx, &[made])
-            .expect("echo succeeded");
+        nvs_runtime::call(
+            nvs_runtime::helpers::nvs_echo_value::HELPER,
+            &mut ctx,
+            &[made],
+        )
+        .expect("echo succeeded");
         assert_eq!(
             ctx.take_buffered_output().as_deref(),
             Some(visible.as_bytes()),
@@ -5358,8 +5385,12 @@ mod tests {
         }
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let red = nvs_runtime::call(nvs_core_cli_color_index, &mut ctx, &[Value::uint(1)])
-            .expect("Color::index succeeded");
+        let red = nvs_runtime::call(
+            nvs_core_cli_color_index::HELPER,
+            &mut ctx,
+            &[Value::uint(1)],
+        )
+        .expect("Color::index succeeded");
         let bold = [
             red,
             Value::null(),
@@ -5369,12 +5400,16 @@ mod tests {
             Value::bool(false),
             Value::bool(false),
         ];
-        let style =
-            nvs_runtime::call(nvs_core_cli_style_of, &mut ctx, &bold).expect("Style::of succeeded");
+        let style = nvs_runtime::call(nvs_core_cli_style_of::HELPER, &mut ctx, &bold)
+            .expect("Style::of succeeded");
 
         let payload = Value::text("<red>\u{1B}[31m</red>");
-        let text = nvs_runtime::call(nvs_core_cli_text_styled, &mut ctx, &[payload, style])
-            .expect("Text::styled succeeded");
+        let text = nvs_runtime::call(
+            nvs_core_cli_text_styled::HELPER,
+            &mut ctx,
+            &[payload, style],
+        )
+        .expect("Text::styled succeeded");
         let carried = crate::instance::slot(
             text.obj_ptr().expect("a `Text` is an object"),
             nvs_runtime::CARRIER_TEXT_SLOT,
@@ -5455,7 +5490,8 @@ mod tests {
             ]
         };
         let built = |ctx: &mut nvs_runtime::Ctx, args: [Value; 7]| {
-            nvs_runtime::call(nvs_core_cli_style_of, ctx, &args).expect("Style::of succeeded")
+            nvs_runtime::call(nvs_core_cli_style_of::HELPER, ctx, &args)
+                .expect("Style::of succeeded")
         };
         let read = |style: Value, slot| {
             crate::instance::slot(style.obj_ptr().expect("a `Style` is an object"), slot)
@@ -5503,8 +5539,12 @@ mod tests {
 
         // The two colours are two slots. A style given a foreground has no
         // background, which is the pair most easily written into one place.
-        let ink = nvs_runtime::call(nvs_core_cli_color_index, &mut ctx, &[Value::uint(160)])
-            .expect("Color::index succeeded");
+        let ink = nvs_runtime::call(
+            nvs_core_cli_color_index::HELPER,
+            &mut ctx,
+            &[Value::uint(160)],
+        )
+        .expect("Color::index succeeded");
         let mut foreground = attributes(false, false, false, false, false);
         foreground[0] = ink;
         let front = built(&mut ctx, foreground);
@@ -5560,9 +5600,12 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut carried = 0_usize;
         for entry in entries.iter().map(|&entry| u64::from(entry)) {
-            let color =
-                nvs_runtime::call(nvs_core_cli_color_index, &mut ctx, &[Value::uint(entry)])
-                    .expect("an entry the palette has");
+            let color = nvs_runtime::call(
+                nvs_core_cli_color_index::HELPER,
+                &mut ctx,
+                &[Value::uint(entry)],
+            )
+            .expect("an entry the palette has");
             let object = color.obj_ptr().expect("a `Color` is an object");
             if crate::instance::slot(object, COLOR_KIND).as_int() == Some(INK_INDEXED)
                 && crate::instance::slot(object, COLOR_VALUE).as_uint() == Some(entry)
@@ -5581,8 +5624,12 @@ mod tests {
         );
 
         for refused in [256_u64, u64::MAX] {
-            nvs_runtime::call(nvs_core_cli_color_index, &mut ctx, &[Value::uint(refused)])
-                .expect_err("a number no palette has an entry for was accepted");
+            nvs_runtime::call(
+                nvs_core_cli_color_index::HELPER,
+                &mut ctx,
+                &[Value::uint(refused)],
+            )
+            .expect_err("a number no palette has an entry for was accepted");
             assert_eq!(
                 ctx.take_pending().map(std::borrow::Cow::into_owned),
                 Some(format!(
@@ -5682,7 +5729,7 @@ mod tests {
         let mut packed = 0_u32;
         for (red, green, blue) in triples {
             let color = nvs_runtime::call(
-                nvs_core_cli_color_rgb,
+                nvs_core_cli_color_rgb::HELPER,
                 &mut ctx,
                 &[Value::uint(red), Value::uint(green), Value::uint(blue)],
             )
@@ -5708,7 +5755,7 @@ mod tests {
         for (at, channel) in ["red", "green", "blue"].into_iter().enumerate() {
             let mut levels = [Value::uint(255), Value::uint(255), Value::uint(255)];
             levels[at] = Value::uint(256);
-            nvs_runtime::call(nvs_core_cli_color_rgb, &mut ctx, &levels)
+            nvs_runtime::call(nvs_core_cli_color_rgb::HELPER, &mut ctx, &levels)
                 .expect_err("a level no channel has was accepted");
             assert_eq!(
                 ctx.take_pending().map(std::borrow::Cow::into_owned),
@@ -5825,7 +5872,7 @@ mod tests {
 
         let mut ctx = nvs_runtime::Ctx::buffered();
         let row = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            nvs_runtime::call(nvs_core_cli_text_plain, ctx, &[Value::text(text)])
+            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, ctx, &[Value::text(text)])
                 .expect("a row of plain text")
         };
         let frame = |ctx: &mut nvs_runtime::Ctx, texts: &[&str]| {
@@ -5853,16 +5900,16 @@ mod tests {
         // The first frame lands at once, and the rest are coalesced: what the
         // screen owes is the last of them.
         let first = frame(&mut ctx, &["scanning one", &wide, "\u{1B}[2J"]);
-        nvs_runtime::call(nvs_core_cli_live_set, &mut ctx, &[handle, first])
+        nvs_runtime::call(nvs_core_cli_live_set::HELPER, &mut ctx, &[handle, first])
             .expect("the innermost region painted");
         let last = frame(&mut ctx, &["scanned three"]);
-        nvs_runtime::call(nvs_core_cli_live_set, &mut ctx, &[handle, last])
+        nvs_runtime::call(nvs_core_cli_live_set::HELPER, &mut ctx, &[handle, last])
             .expect("the innermost region painted");
 
         // An inner region owns the cursor from here, so the outer handle paints
         // nothing at all.
         let inner = Open::region();
-        nvs_runtime::call(nvs_core_cli_live_set, &mut ctx, &[handle, last])
+        nvs_runtime::call(nvs_core_cli_live_set::HELPER, &mut ctx, &[handle, last])
             .expect_err("an outer handle painted over the region inside it");
         let refusal = ctx
             .take_pending()

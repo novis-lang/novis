@@ -2114,6 +2114,12 @@ mod tests {
         nvs_runtime::OK
     }
 
+    /// [`parks_once`], which reads no argument slot.
+    #[expect(unsafe_code, reason = "`parks_once` reads no argument slot at all")]
+    // SAFETY: the function dereferences none of its pointers, so an arity of
+    // zero covers it.
+    const PARKS_ONCE: nvs_runtime::Helper = unsafe { nvs_runtime::Helper::new(parks_once, 0) };
+
     #[test]
     fn a_task_that_parks_leaves_no_context_on_the_thread_for_the_next_one() {
         // The use-after-free `nvs_runtime::CurrentStack` exists to stop,
@@ -2131,7 +2137,7 @@ mod tests {
         let mut sched = Scheduler::new();
         for _ in 0..2 {
             sched.spawn(ctx(), TaskRoot::Request, |ctx| {
-                nvs_runtime::call(parks_once, ctx, &[]).expect("the frame returns");
+                nvs_runtime::call(PARKS_ONCE, ctx, &[]).expect("the frame returns");
             });
         }
         sched.run();

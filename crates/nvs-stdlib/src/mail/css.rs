@@ -373,11 +373,11 @@ pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 
 /// The four readers, for the tests of [`super`]: a helper is a private `fn`.
 #[cfg(test)]
-pub(super) const HELPERS: [nvs_runtime::NvsFn; 4] = [
-    nvs_core_mail_preview_html,
-    nvs_core_mail_preview_text,
-    nvs_core_mail_preview_kept_css,
-    nvs_core_mail_preview_unused_css,
+pub(super) const HELPERS: [nvs_runtime::Helper; 4] = [
+    nvs_core_mail_preview_html::HELPER,
+    nvs_core_mail_preview_text::HELPER,
+    nvs_core_mail_preview_kept_css::HELPER,
+    nvs_core_mail_preview_unused_css::HELPER,
 ];
 
 #[cfg(test)]

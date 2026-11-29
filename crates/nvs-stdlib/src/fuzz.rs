@@ -11,7 +11,7 @@
 //! knowledge of `Ctx`, `Fault` or a module's internal types. Nothing here is
 //! called on a request path, and it spends nothing until a target calls it.
 
-use nvs_runtime::{Ctx, Inbound, NvsFn, RequestBody, Scheme, Value};
+use nvs_runtime::{Ctx, Helper, Inbound, RequestBody, Scheme, Value};
 
 /// One multipart body read to its end: the file parts it yielded and the
 /// fields it buffered, or the refusal.
@@ -178,10 +178,14 @@ impl Drop for Owned {
     }
 }
 
-/// `nvs_runtime::call(function, ctx, args)`'s result, owned, or `None` where
+/// `nvs_runtime::call(helper, ctx, args)`'s result, owned, or `None` where
 /// the call threw.
-pub fn call(function: NvsFn, ctx: &mut Ctx, args: &[Value]) -> Option<Owned> {
-    nvs_runtime::call(function, ctx, args).ok().map(Owned)
+///
+/// # Panics
+///
+/// When `args.len()` is not the helper's arity, as `nvs_runtime::call` does.
+pub fn call(helper: Helper, ctx: &mut Ctx, args: &[Value]) -> Option<Owned> {
+    nvs_runtime::call(helper, ctx, args).ok().map(Owned)
 }
 
 /// `Ok` when `value` is not an object, or when every slot of the object fits

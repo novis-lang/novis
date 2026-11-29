@@ -4381,24 +4381,28 @@ mod tests {
         for expired in [false, true] {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let text = Value::text(&nodes);
-            let tree = call(super::nvs_core_xml_parse, &mut ctx, &[text])
+            let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[text])
                 .expect("the deadline has not passed yet");
             if expired {
                 ctx.expire_deadline();
             }
-            let parsed = call(super::nvs_core_xml_parse, &mut ctx, &[text]);
+            let parsed = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[text]);
             fatal(parsed, r"Core\Xml::parse", expired);
-            let written = call(super::nvs_core_xml_node_source, &mut ctx, &[tree]);
+            let written = call(super::nvs_core_xml_node_source::HELPER, &mut ctx, &[tree]);
             fatal(written, r"Core\Xml\Node::source", expired);
             let one = Value::text(&wide);
-            let reader = call(super::nvs_core_xml_reader, &mut ctx, &[one])
+            let reader = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[one])
                 .expect("a reader reads nothing until it is asked");
-            let read = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader]);
+            let read = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader]);
             fatal(read, r"Core\Xml\Reader::read over a string", expired);
             let bytes = Value::bytes(nvs_runtime::NvsStr::new(nodes.as_bytes()));
-            let streamed = call(super::nvs_core_xml_reader, &mut ctx, &[bytes])
+            let streamed = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[bytes])
                 .expect("a reader reads nothing until it is asked");
-            let read = call(super::nvs_core_xml_reader_read, &mut ctx, &[streamed]);
+            let read = call(
+                super::nvs_core_xml_reader_read::HELPER,
+                &mut ctx,
+                &[streamed],
+            );
             fatal(read, r"Core\Xml\Reader::read over bytes", expired);
         }
     }
@@ -4943,7 +4947,7 @@ mod tests {
 
         let source = Value::text("<?xml version=\"1.0\"?><a k=\"v\">t<b/></a>");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree = call(super::nvs_core_xml_parse, &mut ctx, &[source])
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
             .expect("that document is well-formed");
         let mut seen = 0usize;
         assert_data(tree, &mut seen);
@@ -5008,8 +5012,9 @@ mod tests {
     /// both read through the members a program calls, so the answer asserted
     /// is the answer a program gets.
     fn described(node: Value, ctx: &mut Ctx) -> String {
-        let name = call(super::nvs_core_xml_node_name, ctx, &[node]).expect("a node has a name");
-        let uri = call(super::nvs_core_xml_node_namespace_uri, ctx, &[node])
+        let name =
+            call(super::nvs_core_xml_node_name::HELPER, ctx, &[node]).expect("a node has a name");
+        let uri = call(super::nvs_core_xml_node_namespace_uri::HELPER, ctx, &[node])
             .expect("a node answers its namespace");
         let described = format!(
             "{}={}",
@@ -5054,14 +5059,14 @@ mod tests {
     fn elements_in_one_namespace_share_its_uri() {
         let source = word("<r xmlns='urn:shared'><a/><b/><x:c xmlns:x='urn:shared'/></r>");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
-        let top = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
+        let top = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
         let root = crate::arr::borrowed(top.array_ptr().expect("children is an array"))
             .value_at(0)
             .expect("the root element");
-        let inner = call(super::nvs_core_xml_node_children, &mut ctx, &[root])
+        let inner = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[root])
             .expect("an element has children");
         let uri_of = |at: usize| {
             let child = crate::arr::borrowed(inner.array_ptr().expect("children is an array"))
@@ -5114,8 +5119,8 @@ mod tests {
 
         let source = Value::text(document);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
         let mut walked = Vec::new();
         elements(tree, &mut ctx, &mut walked);
         assert_eq!(
@@ -5125,10 +5130,11 @@ mod tests {
 
         // The streaming door holds its ancestors where the tree door holds its
         // descendants, so this is the same question asked of the other one.
-        let reader = call(super::nvs_core_xml_reader, &mut ctx, &[source]).expect("a reader opens");
+        let reader =
+            call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[source]).expect("a reader opens");
         let mut streamed = Vec::new();
         loop {
-            let node = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+            let node = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                 .expect("that document is well-formed all the way through");
             if node.tag() == Some(Tag::Null) {
                 break;
@@ -5175,18 +5181,19 @@ mod tests {
     fn a_reader_depth_counts_the_elements_open_around_its_node() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let depth_of = |reader: Value, ctx: &mut Ctx| {
-            call(super::nvs_core_xml_reader_depth, ctx, &[reader])
+            call(super::nvs_core_xml_reader_depth::HELPER, ctx, &[reader])
                 .expect("a depth is a slot read")
                 .as_uint()
                 .expect("a depth is a `uint`")
         };
 
         let source = Value::text("<!--c--><a><b>t<c/></b><d/>u</a><?p x?>");
-        let reader = call(super::nvs_core_xml_reader, &mut ctx, &[source]).expect("a reader opens");
+        let reader =
+            call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[source]).expect("a reader opens");
         assert_eq!(depth_of(reader, &mut ctx), 0, "nothing has been read yet");
         let mut walked = Vec::new();
         loop {
-            let node = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+            let node = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                 .expect("that document is well-formed all the way through");
             if node.tag() == Some(Tag::Null) {
                 break;
@@ -5212,15 +5219,16 @@ mod tests {
         dropped(source);
 
         let source = Value::text("<a><b></a>");
-        let reader = call(super::nvs_core_xml_reader, &mut ctx, &[source]).expect("a reader opens");
+        let reader =
+            call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[source]).expect("a reader opens");
         for _ in 0..2 {
             dropped(
-                call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+                call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                     .expect("`<a>` and `<b>` are read before the mismatch"),
             );
         }
         assert!(
-            call(super::nvs_core_xml_reader_read, &mut ctx, &[reader]).is_err(),
+            call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader]).is_err(),
             "`</a>` cannot close `<b>`"
         );
         drop(ctx.take_pending());
@@ -5236,8 +5244,8 @@ mod tests {
     /// Every entry of the array `attributes` answered for `node`, as
     /// `(name, value)` pairs in the order the array holds them.
     fn attribute_pairs(node: Value, ctx: &mut Ctx) -> Vec<(String, String)> {
-        let answered =
-            call(super::nvs_core_xml_node_attributes, ctx, &[node]).expect("a node has attributes");
+        let answered = call(super::nvs_core_xml_node_attributes::HELPER, ctx, &[node])
+            .expect("a node has attributes");
         let array = answered.array_ptr().expect("attributes is an array");
         let array = crate::arr::borrowed(array);
         let mut pairs = Vec::new();
@@ -5270,14 +5278,14 @@ mod tests {
         let document = "<item b=\"2\" a=\"1 &amp; 2\" c=\"x\r\ny\tz\n\" d=\"&#9;\"/><!--c-->";
         let source = Value::text(document);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
         assert!(
             attribute_pairs(tree, &mut ctx).is_empty(),
             "the document node has no attributes"
         );
 
-        let children = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let children = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
         let list = crate::arr::borrowed(children.array_ptr().expect("children is an array"));
         let item = list.value_at(0).expect("the root element comes first");
@@ -5304,12 +5312,12 @@ mod tests {
     fn children_share_the_nodes_own_array_and_keep_the_whitespace_between_elements() {
         let source = word("<list>\n  <a/>\n  <b>x</b>\n</list><!--end-->");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
 
-        let first = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let first = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
-        let again = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let again = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the same question twice");
         let top = first.array_ptr().expect("children is an array");
         assert_eq!(
@@ -5335,7 +5343,7 @@ mod tests {
         assert_eq!(kinds(&top), ["Element", "Comment"]);
 
         let list = top.value_at(0).expect("the root element comes first");
-        let content = call(super::nvs_core_xml_node_children, &mut ctx, &[list])
+        let content = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[list])
             .expect("an element has children");
         let inner = crate::arr::borrowed(content.array_ptr().expect("children is an array"));
         assert_eq!(
@@ -5346,8 +5354,8 @@ mod tests {
         let leaf = inner
             .value_at(0)
             .expect("the first line break is a text node");
-        let none =
-            call(super::nvs_core_xml_node_children, &mut ctx, &[leaf]).expect("a leaf answers too");
+        let none = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[leaf])
+            .expect("a leaf answers too");
         assert_eq!(
             crate::arr::borrowed(none.array_ptr().expect("children is an array")).count(),
             0,
@@ -5371,10 +5379,10 @@ mod tests {
     fn kind_answers_the_case_of_every_node_in_the_family() {
         let source = word("<?go now?><!--note--><r>t</r>");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
         let kind_of = |ctx: &mut Ctx, node: Value| -> &'static str {
-            let kind = call(super::nvs_core_xml_node_kind, ctx, &[node])
+            let kind = call(super::nvs_core_xml_node_kind::HELPER, ctx, &[node])
                 .expect("every node answers kind")
                 .as_int()
                 .expect("a case is an int");
@@ -5382,7 +5390,7 @@ mod tests {
         };
         assert_eq!(kind_of(&mut ctx, tree), "Document");
 
-        let children = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let children = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
         let top = crate::arr::borrowed(children.array_ptr().expect("children is an array"));
         let kinds: Vec<&str> = (0..top.count())
@@ -5391,7 +5399,7 @@ mod tests {
         assert_eq!(kinds, ["ProcessingInstruction", "Comment", "Element"]);
 
         let root = top.value_at(2).expect("the root element comes last");
-        let inner = call(super::nvs_core_xml_node_children, &mut ctx, &[root])
+        let inner = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[root])
             .expect("an element has children");
         let text = crate::arr::borrowed(inner.array_ptr().expect("children is an array"))
             .value_at(0)
@@ -5412,11 +5420,11 @@ mod tests {
     fn text_answers_each_nodes_own_characters_and_nothing_for_an_element() {
         let source = word("<r>a &amp; &#98;<e>inner</e><![CDATA[<c>]]><!--n--><?p d?></r>");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
         let text_of = |ctx: &mut Ctx, node: Value| -> String {
-            let text =
-                call(super::nvs_core_xml_node_text, ctx, &[node]).expect("every node has text");
+            let text = call(super::nvs_core_xml_node_text::HELPER, ctx, &[node])
+                .expect("every node has text");
             let owned = text.as_text().expect("text is a string").to_owned();
             dropped(text);
             owned
@@ -5427,12 +5435,12 @@ mod tests {
             "the document has no text of its own"
         );
 
-        let top = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let top = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
         let root = crate::arr::borrowed(top.array_ptr().expect("children is an array"))
             .value_at(0)
             .expect("the root element");
-        let inner = call(super::nvs_core_xml_node_children, &mut ctx, &[root])
+        let inner = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[root])
             .expect("an element has children");
         let nodes = crate::arr::borrowed(inner.array_ptr().expect("children is an array"));
         let texts: Vec<String> = (0..nodes.count())
@@ -5460,14 +5468,14 @@ mod tests {
         let source = word("<r a='x\"&#9;y'>a &amp; &lt;<e/><!--n--><?p d?></r>");
         let mut ctx = Ctx::new(OutputSink::Sink);
         let written_of = |ctx: &mut Ctx, node: Value| -> String {
-            let text =
-                call(super::nvs_core_xml_node_source, ctx, &[node]).expect("that tree is writable");
+            let text = call(super::nvs_core_xml_node_source::HELPER, ctx, &[node])
+                .expect("that tree is writable");
             let owned = text.as_text().expect("source is a string").to_owned();
             dropped(text);
             owned
         };
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
         let first = written_of(&mut ctx, tree);
         assert_eq!(
             first,
@@ -5475,16 +5483,16 @@ mod tests {
         );
 
         let again = word(&first);
-        let reread =
-            call(super::nvs_core_xml_parse, &mut ctx, &[again]).expect("what source wrote parses");
+        let reread = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[again])
+            .expect("what source wrote parses");
         assert_eq!(written_of(&mut ctx, reread), first);
 
-        let top = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let top = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
         let root = crate::arr::borrowed(top.array_ptr().expect("children is an array"))
             .value_at(0)
             .expect("the root element");
-        let inner = call(super::nvs_core_xml_node_children, &mut ctx, &[root])
+        let inner = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[root])
             .expect("an element has children");
         let element = crate::arr::borrowed(inner.array_ptr().expect("children is an array"))
             .value_at(1)
@@ -5508,17 +5516,17 @@ mod tests {
         let source = word("<?go now?><!--n--><x:r xmlns:x='https://example.com/x'>t</x:r>");
         let mut ctx = Ctx::new(OutputSink::Sink);
         let name_of = |ctx: &mut Ctx, node: Value| -> String {
-            let name =
-                call(super::nvs_core_xml_node_name, ctx, &[node]).expect("every node has a name");
+            let name = call(super::nvs_core_xml_node_name::HELPER, ctx, &[node])
+                .expect("every node has a name");
             let owned = name.as_text().expect("a name is a string").to_owned();
             dropped(name);
             owned
         };
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("that document is one");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("that document is one");
         assert_eq!(name_of(&mut ctx, tree), "", "the document has no name");
 
-        let top = call(super::nvs_core_xml_node_children, &mut ctx, &[tree])
+        let top = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[tree])
             .expect("the document has children");
         let nodes = crate::arr::borrowed(top.array_ptr().expect("children is an array"));
         let names: Vec<String> = (0..nodes.count())
@@ -5527,7 +5535,7 @@ mod tests {
         assert_eq!(names, ["go", "", "x:r"]);
 
         let root = nodes.value_at(2).expect("the root element comes last");
-        let inner = call(super::nvs_core_xml_node_children, &mut ctx, &[root])
+        let inner = call(super::nvs_core_xml_node_children::HELPER, &mut ctx, &[root])
             .expect("an element has children");
         let text = crate::arr::borrowed(inner.array_ptr().expect("children is an array"))
             .value_at(0)
@@ -5558,10 +5566,10 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_memory_limit(limit);
         let source = word(&format!("<t v='{}'/>", "\"".repeat(quotes)));
-        let tree =
-            call(super::nvs_core_xml_parse, &mut ctx, &[source]).expect("the tree fits the limit");
+        let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
+            .expect("the tree fits the limit");
         dropped(source);
-        assert!(call(super::nvs_core_xml_node_source, &mut ctx, &[tree]).is_err());
+        assert!(call(super::nvs_core_xml_node_source::HELPER, &mut ctx, &[tree]).is_err());
         assert!(
             ctx.memory_peak() < 2 * limit,
             "{} bytes at the peak",
@@ -5583,7 +5591,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_memory_limit(limit);
         let source = word(&format!("<list>{}</list>", "<i/>".repeat(elements)));
-        assert!(call(super::nvs_core_xml_parse, &mut ctx, &[source]).is_err());
+        assert!(call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source]).is_err());
         assert!(
             ctx.memory_peak() < 3 * limit,
             "{} bytes at the peak",
@@ -5615,7 +5623,7 @@ mod tests {
             let mut ctx = Ctx::buffered();
             ctx.set_memory_limit(limit);
             assert!(
-                call(super::nvs_core_xml_parse, &mut ctx, &[source]).is_err(),
+                call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source]).is_err(),
                 "{shape}: the parse refuses past the limit"
             );
             assert!(
@@ -5631,7 +5639,7 @@ mod tests {
     /// A writer indenting by `indent`, over the argument list its option takes.
     fn pen(ctx: &mut Ctx, indent: &str) -> Value {
         let indent = Value::text(indent);
-        let writer = call(super::nvs_core_xml_writer, ctx, &[indent])
+        let writer = call(super::nvs_core_xml_writer::HELPER, ctx, &[indent])
             .expect("whitespace is what an indent is");
         dropped(indent);
         writer
@@ -5639,7 +5647,7 @@ mod tests {
 
     /// One call against a writer: what it answered, or the sentence it refused
     /// with.
-    fn asked(ctx: &mut Ctx, member: nvs_runtime::NvsFn, args: &[Value]) -> Result<Value, String> {
+    fn asked(ctx: &mut Ctx, member: nvs_runtime::Helper, args: &[Value]) -> Result<Value, String> {
         call(member, ctx, args).map_err(|_| {
             ctx.take_pending()
                 .map(std::borrow::Cow::into_owned)
@@ -5671,9 +5679,9 @@ mod tests {
     // covers: Core\Xml\Writer::writeAttribute
     #[test]
     fn attribute_values_parse_back_and_names_are_checked_per_tag() {
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let attribute = super::nvs_core_xml_writer_write_attribute;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let attribute = super::nvs_core_xml_writer_write_attribute::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "");
@@ -5683,7 +5691,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         wrote(asked(&mut ctx, start, &[writer, list]));
@@ -5705,8 +5713,12 @@ mod tests {
         wrote(asked(&mut ctx, end, &[writer]));
         wrote(asked(&mut ctx, end, &[writer]));
 
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("the root element is written and closed");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("the root element is written and closed");
         let text = document.as_text().expect("a finished document is text");
         let tree = parse(text).expect("what the writer answered is a document");
         let root = &tree.children[0];
@@ -5730,9 +5742,9 @@ mod tests {
     // covers: Core\Xml\Writer::writeComment
     #[test]
     fn comments_go_where_the_writer_stands_and_refuse_what_would_end_them() {
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let comment = super::nvs_core_xml_writer_write_comment;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let comment = super::nvs_core_xml_writer_write_comment::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "  ");
@@ -5744,7 +5756,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         wrote(asked(&mut ctx, comment, &[writer, texts[0]]));
@@ -5759,7 +5771,7 @@ mod tests {
         wrote(asked(&mut ctx, start, &[writer, b]));
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_write_text,
+            super::nvs_core_xml_writer_write_text::HELPER,
             &[writer, x],
         ));
         wrote(asked(&mut ctx, comment, &[writer, texts[2]]));
@@ -5767,8 +5779,12 @@ mod tests {
         wrote(asked(&mut ctx, end, &[writer]));
         wrote(asked(&mut ctx, comment, &[writer, texts[3]]));
 
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("the root element is written and closed");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("the root element is written and closed");
         let text = document.as_text().expect("a finished document is text");
         assert_eq!(
             text,
@@ -5790,9 +5806,9 @@ mod tests {
     // covers: Core\Xml\Writer::writeCdata
     #[test]
     fn cdata_parses_back_unchanged_and_refuses_what_would_end_it() {
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let cdata = super::nvs_core_xml_writer_write_cdata;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let cdata = super::nvs_core_xml_writer_write_cdata::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "  ");
@@ -5802,7 +5818,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         let why = asked(&mut ctx, cdata, &[writer, texts[0]]).expect_err("no element is open");
@@ -5818,8 +5834,12 @@ mod tests {
         wrote(asked(&mut ctx, cdata, &[writer, texts[1]]));
         wrote(asked(&mut ctx, end, &[writer]));
 
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("the root element is written and closed");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("the root element is written and closed");
         let text = document.as_text().expect("a finished document is text");
         assert_eq!(
             text,
@@ -5847,7 +5867,7 @@ mod tests {
     // covers: Core\Xml\Writer::writeInstruction
     #[test]
     fn instructions_parse_back_as_written_and_refuse_what_would_end_them() {
-        let instruction = super::nvs_core_xml_writer_write_instruction;
+        let instruction = super::nvs_core_xml_writer_write_instruction::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "  ");
@@ -5875,7 +5895,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         wrote(asked(&mut ctx, instruction, &[writer, app, v2]));
@@ -5891,19 +5911,23 @@ mod tests {
         }
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_element,
+            super::nvs_core_xml_writer_start_element::HELPER,
             &[writer, app],
         ));
         wrote(asked(&mut ctx, instruction, &[writer, go, empty]));
         wrote(asked(&mut ctx, instruction, &[writer, q, ends_in_mark]));
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_end_element,
+            super::nvs_core_xml_writer_end_element::HELPER,
             &[writer],
         ));
 
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("the root element is written and closed");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("the root element is written and closed");
         let text = document.as_text().expect("a finished document is text");
         assert_eq!(
             text,
@@ -5939,7 +5963,7 @@ mod tests {
     // covers: Core\Xml\Writer::writeDoctype
     #[test]
     fn a_doctype_is_written_once_above_the_root_and_refused_after_either() {
-        let doctype = super::nvs_core_xml_writer_write_doctype;
+        let doctype = super::nvs_core_xml_writer_write_doctype::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "  ");
@@ -5953,7 +5977,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         for bad in [digit, spaced] {
@@ -5962,7 +5986,7 @@ mod tests {
         }
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_write_comment,
+            super::nvs_core_xml_writer_write_comment::HELPER,
             &[writer, remark],
         ));
         wrote(asked(&mut ctx, doctype, &[writer, html]));
@@ -5972,19 +5996,23 @@ mod tests {
         }
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_element,
+            super::nvs_core_xml_writer_start_element::HELPER,
             &[writer, html],
         ));
         let why = asked(&mut ctx, doctype, &[writer, html]).expect_err("the root has started");
         assert!(why.contains("root element is already written"), "{why}");
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_end_element,
+            super::nvs_core_xml_writer_end_element::HELPER,
             &[writer],
         ));
 
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("the root element is written and closed");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("the root element is written and closed");
         assert_eq!(
             document.as_text().expect("a finished document is text"),
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!--c-->\n<!DOCTYPE html>\n<html/>"
@@ -6004,9 +6032,9 @@ mod tests {
     // covers: Core\Xml\Writer::writeText
     #[test]
     fn content_parses_back_as_written_and_cannot_become_markup() {
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let content = super::nvs_core_xml_writer_write_text;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let content = super::nvs_core_xml_writer_write_text::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "  ");
@@ -6019,7 +6047,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         let why = asked(&mut ctx, content, &[writer, texts[0]]).expect_err("no element is open");
@@ -6039,8 +6067,12 @@ mod tests {
         let why = asked(&mut ctx, content, &[writer, texts[0]]).expect_err("the root is closed");
         assert!(why.contains("none is open"), "{why}");
 
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("the root element is written and closed");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("the root element is written and closed");
         let text = document.as_text().expect("a finished document is text");
         assert_eq!(
             text,
@@ -6074,9 +6106,9 @@ mod tests {
     // covers: Core\Xml\Writer::endElement
     #[test]
     fn elements_close_in_the_order_they_opened_and_nest_up_to_the_ceiling() {
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let finish = super::nvs_core_xml_writer_end_document;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let finish = super::nvs_core_xml_writer_end_document::HELPER;
         let ceiling = super::DEPTH_CEILING;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
@@ -6091,7 +6123,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         let why = asked(&mut ctx, end, &[writer]).expect_err("nothing is open");
@@ -6132,7 +6164,7 @@ mod tests {
         let deep = pen(&mut ctx, "");
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[deep],
         ));
         for _ in 0..ceiling {
@@ -6188,11 +6220,11 @@ mod tests {
             "`endElement` reads what is open off the writer, so there is no name to get wrong"
         );
 
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let attribute = super::nvs_core_xml_writer_write_attribute;
-        let content = super::nvs_core_xml_writer_write_text;
-        let doctype = super::nvs_core_xml_writer_write_doctype;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let attribute = super::nvs_core_xml_writer_write_attribute::HELPER;
+        let content = super::nvs_core_xml_writer_write_text::HELPER;
+        let doctype = super::nvs_core_xml_writer_write_doctype::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "");
@@ -6201,7 +6233,7 @@ mod tests {
 
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
 
@@ -6246,8 +6278,12 @@ mod tests {
         // which the writer knows because it is what it has been holding.
         let why = asked(&mut ctx, start, &[writer, other]).expect_err("the root is written");
         assert!(why.contains("one root element"), "{why}");
-        let document = asked(&mut ctx, super::nvs_core_xml_writer_end_document, &[writer])
-            .expect("nothing is open and the root element is written");
+        let document = asked(
+            &mut ctx,
+            super::nvs_core_xml_writer_end_document::HELPER,
+            &[writer],
+        )
+        .expect("nothing is open and the root element is written");
         let text = document
             .as_text()
             .expect("a finished document is text")
@@ -6286,10 +6322,10 @@ mod tests {
     // covers: Core\Xml\Writer::startDocument
     #[test]
     fn a_document_opens_once_and_nothing_is_written_before_it() {
-        let open = super::nvs_core_xml_writer_start_document;
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let finish = super::nvs_core_xml_writer_end_document;
+        let open = super::nvs_core_xml_writer_start_document::HELPER;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let finish = super::nvs_core_xml_writer_end_document::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "  ");
@@ -6333,9 +6369,9 @@ mod tests {
     // covers: Core\Xml\Writer::endDocument
     #[test]
     fn an_unclosed_element_at_the_end_is_an_error_and_not_a_document() {
-        let start = super::nvs_core_xml_writer_start_element;
-        let end = super::nvs_core_xml_writer_end_element;
-        let finish = super::nvs_core_xml_writer_end_document;
+        let start = super::nvs_core_xml_writer_start_element::HELPER;
+        let end = super::nvs_core_xml_writer_end_element::HELPER;
+        let finish = super::nvs_core_xml_writer_end_document::HELPER;
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let writer = pen(&mut ctx, "");
@@ -6345,7 +6381,7 @@ mod tests {
         // refuses is everything a parser would refuse to read back.
         wrote(asked(
             &mut ctx,
-            super::nvs_core_xml_writer_start_document,
+            super::nvs_core_xml_writer_start_document::HELPER,
             &[writer],
         ));
         let why = asked(&mut ctx, finish, &[writer]).expect_err("nothing was written");
@@ -6432,12 +6468,12 @@ mod tests {
 
         let source = Value::text(DOCUMENT);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let reader = call(super::nvs_core_xml_reader, &mut ctx, &[source])
+        let reader = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[source])
             .expect("a reader reads nothing until it is asked");
         let mut seen = Vec::new();
         let mut depths = Vec::new();
         loop {
-            let node = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+            let node = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                 .expect("that document is well-formed");
             if node.tag() == Some(Tag::Null) {
                 break;
@@ -6473,10 +6509,14 @@ mod tests {
             );
 
             depths.push(
-                call(super::nvs_core_xml_reader_depth, &mut ctx, &[reader])
-                    .expect("a depth is a slot read")
-                    .as_uint()
-                    .expect("a depth is a count"),
+                call(
+                    super::nvs_core_xml_reader_depth::HELPER,
+                    &mut ctx,
+                    &[reader],
+                )
+                .expect("a depth is a slot read")
+                .as_uint()
+                .expect("a depth is a count"),
             );
             dropped(node);
         }
@@ -6495,13 +6535,17 @@ mod tests {
         // The end of a document is a state and not a refusal, so asking again
         // answers it again — and the depth goes with the node that is no longer
         // there.
-        let ended = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+        let ended = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
             .expect("the end of a document is not a refusal");
         assert_eq!(ended.tag(), Some(Tag::Null));
         assert_eq!(
-            call(super::nvs_core_xml_reader_depth, &mut ctx, &[reader])
-                .expect("a depth is a slot read")
-                .as_uint(),
+            call(
+                super::nvs_core_xml_reader_depth::HELPER,
+                &mut ctx,
+                &[reader]
+            )
+            .expect("a depth is a slot read")
+            .as_uint(),
             Some(0),
             "no node, no depth"
         );
@@ -6611,16 +6655,16 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let base = nvs_runtime::budget::live_bytes();
 
-            let tree = call(super::nvs_core_xml_parse, &mut ctx, &[source])
+            let tree = call(super::nvs_core_xml_parse::HELPER, &mut ctx, &[source])
                 .expect("the document is well-formed");
             let materialised = nvs_runtime::budget::live_bytes() - base;
             dropped(tree);
 
-            let reader = call(super::nvs_core_xml_reader, &mut ctx, &[source])
+            let reader = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[source])
                 .expect("a reader reads nothing until it is asked");
             let mut peak = 0isize;
             loop {
-                let node = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+                let node = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                     .expect("the document is well-formed");
                 if node.tag() == Some(Tag::Null) {
                     break;
@@ -6672,15 +6716,15 @@ mod tests {
     /// a walk that repeats its error and stays at its end is checked too.
     fn read_all(source: Value) -> (Vec<String>, Option<String>) {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let reader = call(super::nvs_core_xml_reader, &mut ctx, &[source])
+        let reader = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[source])
             .expect("a reader reads nothing until it is asked");
         let mut seen = Vec::new();
         let ended = loop {
-            let node = match call(super::nvs_core_xml_reader_read, &mut ctx, &[reader]) {
+            let node = match call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader]) {
                 Ok(node) => node,
                 Err(_) => {
                     let first = ctx.take_pending().map(std::borrow::Cow::into_owned);
-                    call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+                    call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                         .expect_err("a refused document is refused again");
                     let again = ctx.take_pending().map(std::borrow::Cow::into_owned);
                     assert_eq!(first, again);
@@ -6688,7 +6732,7 @@ mod tests {
                 }
             };
             if node.tag() == Some(Tag::Null) {
-                let after = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+                let after = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                     .expect("a walk at its end stays there");
                 assert_eq!(after.tag(), Some(Tag::Null));
                 break None;
@@ -6709,10 +6753,14 @@ mod tests {
             // An element's source is its tag with every attribute.
             let written =
                 super::source(node, None).expect("a node read from a document writes back");
-            let depth = call(super::nvs_core_xml_reader_depth, &mut ctx, &[reader])
-                .expect("a depth is a slot read")
-                .as_uint()
-                .expect("a depth is a count");
+            let depth = call(
+                super::nvs_core_xml_reader_depth::HELPER,
+                &mut ctx,
+                &[reader],
+            )
+            .expect("a depth is a slot read")
+            .as_uint()
+            .expect("a depth is a count");
             seen.push(format!(
                 "{depth}:{}:{}:{}:{}:{}",
                 KIND.cases[at].0,
@@ -6806,12 +6854,12 @@ mod tests {
                 nvs_runtime::capability::Access::Read,
             );
             let base = nvs_runtime::budget::live_bytes();
-            let reader = call(super::nvs_core_xml_reader, &mut ctx, &[handle])
+            let reader = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[handle])
                 .expect("an open file is a source");
             let mut peak = 0isize;
             let mut nodes = 0usize;
             loop {
-                let node = call(super::nvs_core_xml_reader_read, &mut ctx, &[reader])
+                let node = call(super::nvs_core_xml_reader_read::HELPER, &mut ctx, &[reader])
                     .expect("the document is well-formed");
                 if node.tag() == Some(Tag::Null) {
                     break;

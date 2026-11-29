@@ -6141,7 +6141,7 @@ mod tests {
         const FIRST: i128 = -377_705_023_201 * NANOS_PER_SECOND;
         fn step(ctx: &mut Ctx, nanos: i64) -> bool {
             let by = crate::time::duration_of(nanos);
-            let answered = nvs_runtime::call(nvs_core_test_advance, ctx, &[by]);
+            let answered = nvs_runtime::call(nvs_core_test_advance::HELPER, ctx, &[by]);
             dropped(by);
             match answered {
                 Ok(null) => {
@@ -6210,7 +6210,7 @@ mod tests {
                 Value::array(nvs_runtime::NvsArray::new()),
                 Value::null(),
             ];
-            let answered = nvs_runtime::call(nvs_core_test_answer_http, ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_test_answer_http::HELPER, ctx, &args);
             for arg in args {
                 dropped(arg);
             }
@@ -6261,7 +6261,7 @@ mod tests {
     // covers: Core\Test::answerHttp, Core\Test::answerSocket, Core\Test::tlsSession, Core\Test::answerCli
     #[test]
     fn the_members_that_replace_the_outside_world_throw_in_a_served_request() {
-        fn refused(ctx: &mut Ctx, member: nvs_runtime::NvsFn, args: &[Value]) -> Option<String> {
+        fn refused(ctx: &mut Ctx, member: nvs_runtime::Helper, args: &[Value]) -> Option<String> {
             let answered = nvs_runtime::call(member, ctx, args);
             match answered {
                 Ok(value) => {
@@ -6286,11 +6286,11 @@ mod tests {
         let socket = [url, none, Value::unset()];
         let tls = [Value::unset(); 6];
         let script = [none];
-        let calls: [(&str, nvs_runtime::NvsFn, &[Value]); 4] = [
-            ("answerHttp", nvs_core_test_answer_http, &http),
-            ("answerSocket", nvs_core_test_answer_socket, &socket),
-            ("tlsSession", nvs_core_test_tls_session, &tls),
-            ("answerCli", nvs_core_test_answer_cli, &script),
+        let calls: [(&str, nvs_runtime::Helper, &[Value]); 4] = [
+            ("answerHttp", nvs_core_test_answer_http::HELPER, &http),
+            ("answerSocket", nvs_core_test_answer_socket::HELPER, &socket),
+            ("tlsSession", nvs_core_test_tls_session::HELPER, &tls),
+            ("answerCli", nvs_core_test_answer_cli::HELPER, &script),
         ];
         for (name, member, args) in calls {
             let why = refused(&mut served, member, args)
@@ -6304,7 +6304,10 @@ mod tests {
         );
 
         served.set_test_records(nvs_runtime::test_records::TestRecords::new());
-        assert_eq!(refused(&mut served, nvs_core_test_answer_http, &http), None);
+        assert_eq!(
+            refused(&mut served, nvs_core_test_answer_http::HELPER, &http),
+            None
+        );
         assert!(
             served.faked_http_mut().is_armed(),
             "a test's request arms the table"
@@ -6341,7 +6344,7 @@ mod tests {
                 Value::array(list),
                 protocol.map_or_else(Value::null, Value::text),
             ];
-            let answered = nvs_runtime::call(nvs_core_test_answer_socket, ctx, &args)
+            let answered = nvs_runtime::call(nvs_core_test_answer_socket::HELPER, ctx, &args)
                 .expect("every peer a program can write is registered");
             dropped(answered);
             for arg in args {
@@ -6550,7 +6553,11 @@ mod tests {
         };
 
         assert_eq!(
-            read(&mut ctx, crate::request::nvs_core_request_bytes, &[]),
+            read(
+                &mut ctx,
+                crate::request::nvs_core_request_bytes::HELPER,
+                &[]
+            ),
             BODY,
             "the bag's body is the request's body, octet for octet"
         );
@@ -6558,7 +6565,7 @@ mod tests {
         assert_eq!(
             read(
                 &mut ctx,
-                crate::request::nvs_core_request_header,
+                crate::request::nvs_core_request_header::HELPER,
                 &[signature]
             ),
             b"t=1,v1=deadbeef",
@@ -6567,7 +6574,11 @@ mod tests {
         dropped(signature);
         let length = Value::text("content-length");
         assert_eq!(
-            read(&mut ctx, crate::request::nvs_core_request_header, &[length]),
+            read(
+                &mut ctx,
+                crate::request::nvs_core_request_header::HELPER,
+                &[length]
+            ),
             b"8",
             "with the length derived from the body, since the bag declared none"
         );
@@ -6576,7 +6587,7 @@ mod tests {
         assert_eq!(
             read(
                 &mut ctx,
-                crate::request::nvs_core_request_query_parameter,
+                crate::request::nvs_core_request_query_parameter::HELPER,
                 &[since]
             ),
             b"2",
@@ -6902,8 +6913,9 @@ mod tests {
         use nvs_runtime::SocketFrame::{Bytes, Text};
 
         fn sent(ctx: &mut Ctx) -> Vec<String> {
-            let answered = nvs_runtime::call(nvs_core_test_sent_socket, ctx, &[] as &[Value])
-                .expect("reading the record cannot fail");
+            let answered =
+                nvs_runtime::call(nvs_core_test_sent_socket::HELPER, ctx, &[] as &[Value])
+                    .expect("reading the record cannot fail");
             let list = crate::arr::borrowed(answered.array_ptr().expect("a list of messages"));
             let mut seen = Vec::new();
             let mut index = 0_i64;
@@ -6954,7 +6966,7 @@ mod tests {
             Value::text(of)
         }
         fn sent(ctx: &mut Ctx) -> Vec<String> {
-            let answered = nvs_runtime::call(nvs_core_test_sent_http, ctx, &[] as &[Value])
+            let answered = nvs_runtime::call(nvs_core_test_sent_http::HELPER, ctx, &[] as &[Value])
                 .expect("reading the record cannot fail");
             let list = crate::arr::borrowed(answered.array_ptr().expect("a list of records"));
             let mut seen = Vec::new();
@@ -6967,8 +6979,9 @@ mod tests {
                 let url = crate::instance::slot(object, SENT_URL_SLOT);
                 let body = crate::instance::slot(object, SENT_BODY_SLOT);
                 let name = text("Authorization");
-                let header = nvs_runtime::call(nvs_core_test_sent_header, ctx, &[record, name])
-                    .expect("reading a header cannot fail");
+                let header =
+                    nvs_runtime::call(nvs_core_test_sent_header::HELPER, ctx, &[record, name])
+                        .expect("reading a header cannot fail");
                 dropped(name);
                 seen.push(format!(
                     "{verb} {} {:?} {:?}",
@@ -7032,7 +7045,7 @@ mod tests {
         }
         fn header(ctx: &mut Ctx, record: Value, name: &str) -> Option<String> {
             let name = text(name);
-            let read = nvs_runtime::call(nvs_core_test_sent_header, ctx, &[record, name])
+            let read = nvs_runtime::call(nvs_core_test_sent_header::HELPER, ctx, &[record, name])
                 .expect("reading a header cannot fail");
             dropped(name);
             let value = read.as_text().map(str::to_owned);
@@ -7040,11 +7053,11 @@ mod tests {
             value
         }
         fn read(ctx: &mut Ctx, record: Value) -> String {
-            let verb = nvs_runtime::call(nvs_core_test_sent_method, ctx, &[record])
+            let verb = nvs_runtime::call(nvs_core_test_sent_method::HELPER, ctx, &[record])
                 .expect("reading the method cannot fail");
-            let url = nvs_runtime::call(nvs_core_test_sent_url, ctx, &[record])
+            let url = nvs_runtime::call(nvs_core_test_sent_url::HELPER, ctx, &[record])
                 .expect("reading the URL cannot fail");
-            let body = nvs_runtime::call(nvs_core_test_sent_body, ctx, &[record])
+            let body = nvs_runtime::call(nvs_core_test_sent_body::HELPER, ctx, &[record])
                 .expect("reading the body cannot fail");
             let seen = format!(
                 "{} {} {:?} {:?} {:?}",
@@ -7067,8 +7080,9 @@ mod tests {
             headers: vec![("content-type".into(), "application/json".into())],
             body: b"{\"stock\":3}".to_vec(),
         });
-        let answered = nvs_runtime::call(nvs_core_test_sent_http, &mut ctx, &[] as &[Value])
-            .expect("reading the record cannot fail");
+        let answered =
+            nvs_runtime::call(nvs_core_test_sent_http::HELPER, &mut ctx, &[] as &[Value])
+                .expect("reading the record cannot fail");
         let record = crate::arr::borrowed(answered.array_ptr().expect("a list of records"))
             .get_index(0)
             .expect("one record");
@@ -7086,10 +7100,10 @@ mod tests {
         dropped(answered);
 
         let stranger = Value::int(7);
-        let members: [nvs_runtime::NvsFn; 3] = [
-            nvs_core_test_sent_method,
-            nvs_core_test_sent_url,
-            nvs_core_test_sent_body,
+        let members: [nvs_runtime::Helper; 3] = [
+            nvs_core_test_sent_method::HELPER,
+            nvs_core_test_sent_url::HELPER,
+            nvs_core_test_sent_body::HELPER,
         ];
         for member in members {
             assert!(
@@ -7100,7 +7114,12 @@ mod tests {
         }
         let name = text("content-type");
         assert!(
-            nvs_runtime::call(nvs_core_test_sent_header, &mut ctx, &[stranger, name]).is_err(),
+            nvs_runtime::call(
+                nvs_core_test_sent_header::HELPER,
+                &mut ctx,
+                &[stranger, name]
+            )
+            .is_err(),
             "a receiver that is not a record throws from `header` too"
         );
         dropped(name);
@@ -7183,7 +7202,7 @@ mod tests {
 
         fn asked(ctx: &mut Ctx, mount: &str) -> String {
             let args = request_args("GET", "/", mount, nvs_runtime::NvsArray::new());
-            let answered = nvs_runtime::call(nvs_core_test_request, ctx, &args)
+            let answered = nvs_runtime::call(nvs_core_test_request::HELPER, ctx, &args)
                 .expect("an installed unit answers");
             for arg in args {
                 dropped(arg);
@@ -7310,7 +7329,7 @@ mod tests {
                 listed.append(Value::text(capture));
             }
             let args = request_args(verb, target, mount, listed);
-            let answered = nvs_runtime::call(nvs_core_test_request, ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_test_request::HELPER, ctx, &args);
             for arg in args {
                 dropped(arg);
             }
@@ -7448,7 +7467,7 @@ mod tests {
         fn asked(ctx: &mut Ctx, unit: &HalfPage) -> Value {
             let args = request_args("GET", "/page", "", nvs_runtime::NvsArray::new());
             let answered = nvs_runtime::inproc::scoped(unit, || {
-                nvs_runtime::call(nvs_core_test_request, ctx, &args)
+                nvs_runtime::call(nvs_core_test_request::HELPER, ctx, &args)
             })
             .expect("an installed unit answers");
             for arg in args {
@@ -7457,9 +7476,9 @@ mod tests {
             answered
         }
         fn read(ctx: &mut Ctx, response: Value) -> (i64, String) {
-            let status = nvs_runtime::call(nvs_core_test_response_status, ctx, &[response])
+            let status = nvs_runtime::call(nvs_core_test_response_status::HELPER, ctx, &[response])
                 .expect("reading the status cannot fail");
-            let body = nvs_runtime::call(nvs_core_test_response_body, ctx, &[response])
+            let body = nvs_runtime::call(nvs_core_test_response_body::HELPER, ctx, &[response])
                 .expect("reading the body cannot fail");
             let read = (
                 status.as_int().expect("the status is an integer"),
@@ -7491,7 +7510,7 @@ mod tests {
 
         let stranger = Value::int(7);
         assert!(
-            nvs_runtime::call(nvs_core_test_response_body, &mut ctx, &[stranger]).is_err(),
+            nvs_runtime::call(nvs_core_test_response_body::HELPER, &mut ctx, &[stranger]).is_err(),
             "a receiver that is not a response throws"
         );
         let _ = ctx.take_pending();
@@ -7542,13 +7561,13 @@ mod tests {
         fn error_of(ctx: &mut Ctx, unit: &Ends) -> Option<String> {
             let args = request_args("GET", "/cart", "", nvs_runtime::NvsArray::new());
             let answered = nvs_runtime::inproc::scoped(unit, || {
-                nvs_runtime::call(nvs_core_test_request, ctx, &args)
+                nvs_runtime::call(nvs_core_test_request::HELPER, ctx, &args)
             })
             .expect("an installed unit answers");
             for arg in args {
                 dropped(arg);
             }
-            let error = nvs_runtime::call(nvs_core_test_response_error, ctx, &[answered])
+            let error = nvs_runtime::call(nvs_core_test_response_error::HELPER, ctx, &[answered])
                 .expect("reading the error cannot fail");
             let read = (!matches!(error.tag(), Some(Tag::Null)))
                 .then(|| error.as_text().expect("the error is a string").to_owned());
@@ -7601,7 +7620,7 @@ mod tests {
 
         let stranger = Value::int(7);
         assert!(
-            nvs_runtime::call(nvs_core_test_response_error, &mut ctx, &[stranger]).is_err(),
+            nvs_runtime::call(nvs_core_test_response_error::HELPER, &mut ctx, &[stranger]).is_err(),
             "a receiver that is not a response throws"
         );
         let _ = ctx.take_pending();
@@ -7650,19 +7669,20 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let args = request_args("GET", "/document.pdf", "", nvs_runtime::NvsArray::new());
         let answered = nvs_runtime::inproc::scoped(&Octets, || {
-            nvs_runtime::call(nvs_core_test_request, &mut ctx, &args)
+            nvs_runtime::call(nvs_core_test_request::HELPER, &mut ctx, &args)
         })
         .expect("a body that is not UTF-8 is still a response");
         for arg in args {
             dropped(arg);
         }
 
-        let status = nvs_runtime::call(nvs_core_test_response_status, &mut ctx, &[answered])
-            .expect("reading the status cannot fail");
+        let status =
+            nvs_runtime::call(nvs_core_test_response_status::HELPER, &mut ctx, &[answered])
+                .expect("reading the status cannot fail");
         assert_eq!(status.as_int(), Some(201), "the status the unit declared");
         dropped(status);
 
-        let octets = nvs_runtime::call(nvs_core_test_response_bytes, &mut ctx, &[answered])
+        let octets = nvs_runtime::call(nvs_core_test_response_bytes::HELPER, &mut ctx, &[answered])
             .expect("reading the bytes cannot fail");
         assert_eq!(
             octets.as_bytes(),
@@ -7670,7 +7690,7 @@ mod tests {
             "`bytes` returns every octet the unit wrote"
         );
         dropped(octets);
-        let again = nvs_runtime::call(nvs_core_test_response_bytes, &mut ctx, &[answered])
+        let again = nvs_runtime::call(nvs_core_test_response_bytes::HELPER, &mut ctx, &[answered])
             .expect("reading the bytes twice cannot fail");
         assert_eq!(
             again.as_bytes(),
@@ -7680,7 +7700,7 @@ mod tests {
         dropped(again);
 
         assert!(
-            nvs_runtime::call(nvs_core_test_response_body, &mut ctx, &[answered]).is_err(),
+            nvs_runtime::call(nvs_core_test_response_body::HELPER, &mut ctx, &[answered]).is_err(),
             "`body` throws for octets that are not UTF-8"
         );
         let from_body = ctx.take_pending().unwrap_or_default();
@@ -7690,8 +7710,12 @@ mod tests {
         );
         let no_depth = Value::uint(512);
         assert!(
-            nvs_runtime::call(nvs_core_test_response_json, &mut ctx, &[answered, no_depth])
-                .is_err(),
+            nvs_runtime::call(
+                nvs_core_test_response_json::HELPER,
+                &mut ctx,
+                &[answered, no_depth]
+            )
+            .is_err(),
             "`json` throws for octets that are not UTF-8"
         );
         let from_json = ctx.take_pending().unwrap_or_default();
@@ -7724,10 +7748,10 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         let answered = response(b"hello");
-        let first = nvs_runtime::call(nvs_core_test_response_body, &mut ctx, &[answered])
+        let first = nvs_runtime::call(nvs_core_test_response_body::HELPER, &mut ctx, &[answered])
             .expect("a UTF-8 body reads");
         let before = nvs_runtime::budget::allocations();
-        let second = nvs_runtime::call(nvs_core_test_response_body, &mut ctx, &[answered])
+        let second = nvs_runtime::call(nvs_core_test_response_body::HELPER, &mut ctx, &[answered])
             .expect("a UTF-8 body reads twice");
         assert_eq!(
             nvs_runtime::budget::allocations() - before,
@@ -7748,7 +7772,8 @@ mod tests {
         let mut errors = Vec::new();
         for _ in 0..2 {
             assert!(
-                nvs_runtime::call(nvs_core_test_response_body, &mut ctx, &[broken]).is_err(),
+                nvs_runtime::call(nvs_core_test_response_body::HELPER, &mut ctx, &[broken])
+                    .is_err(),
                 "`body` throws for octets that are not UTF-8"
             );
             errors.push(ctx.take_pending().unwrap_or_default());
@@ -7801,7 +7826,7 @@ mod tests {
     fn declared(ctx: &mut Ctx, unit: &Declares) -> Value {
         let args = request_args("GET", "/page", "", nvs_runtime::NvsArray::new());
         let answered = nvs_runtime::inproc::scoped(unit, || {
-            nvs_runtime::call(nvs_core_test_request, ctx, &args)
+            nvs_runtime::call(nvs_core_test_request::HELPER, ctx, &args)
         })
         .expect("an installed unit answers");
         for arg in args {
@@ -7856,7 +7881,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let args = request_args("GET", "/app.js", "", nvs_runtime::NvsArray::new());
         let answered = nvs_runtime::inproc::scoped(&SendsFile(script.clone()), || {
-            nvs_runtime::call(nvs_core_test_request, &mut ctx, &args)
+            nvs_runtime::call(nvs_core_test_request::HELPER, &mut ctx, &args)
         })
         .expect("an installed unit answers");
         let object = answered.obj_ptr().expect("a `Core\\Test\\Response`");
@@ -7866,8 +7891,12 @@ mod tests {
             "the body is the file's bytes"
         );
         let name = Value::text("content-type");
-        let typed = nvs_runtime::call(nvs_core_test_response_header, &mut ctx, &[answered, name])
-            .expect("reading a header cannot fail");
+        let typed = nvs_runtime::call(
+            nvs_core_test_response_header::HELPER,
+            &mut ctx,
+            &[answered, name],
+        )
+        .expect("reading a header cannot fail");
         assert_eq!(
             typed.as_text(),
             Some("text/javascript; charset=utf-8"),
@@ -7877,7 +7906,7 @@ mod tests {
         dropped(answered);
 
         let gone = nvs_runtime::inproc::scoped(&SendsFile(dir.join("gone.js")), || {
-            nvs_runtime::call(nvs_core_test_request, &mut ctx, &args)
+            nvs_runtime::call(nvs_core_test_request::HELPER, &mut ctx, &args)
         });
         assert!(gone.is_err(), "a file that is gone throws");
         let message = ctx.take_pending().unwrap_or_default();
@@ -7895,7 +7924,7 @@ mod tests {
     /// string. Releases `value`.
     fn encoded(ctx: &mut Ctx, value: Value) -> String {
         let written = nvs_runtime::call(
-            crate::json::nvs_core_json_encode,
+            crate::json::nvs_core_json_encode::HELPER,
             ctx,
             &[value, Value::bool(false), Value::bool(false)],
         )
@@ -7939,8 +7968,12 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let response = declared(&mut ctx, &unit);
 
-        let all = nvs_runtime::call(nvs_core_test_response_headers, &mut ctx, &[response])
-            .expect("reading the headers cannot fail");
+        let all = nvs_runtime::call(
+            nvs_core_test_response_headers::HELPER,
+            &mut ctx,
+            &[response],
+        )
+        .expect("reading the headers cannot fail");
         assert_eq!(
             encoded(&mut ctx, all),
             r#"{"content-type":["application/json"],"allow":["GET, POST"],"set-cookie":["sid=abc; Path=/; HttpOnly"," theme = dark ;Secure","no-equals-sign","sid=xyz"],"vary":["Accept","Cookie"]}"#,
@@ -7949,7 +7982,11 @@ mod tests {
 
         fn header(ctx: &mut Ctx, response: Value, name: &str) -> Result<Option<String>, String> {
             let name = Value::text(name);
-            let read = nvs_runtime::call(nvs_core_test_response_header, ctx, &[response, name]);
+            let read = nvs_runtime::call(
+                nvs_core_test_response_header::HELPER,
+                ctx,
+                &[response, name],
+            );
             dropped(name);
             match read {
                 Ok(value) => {
@@ -7982,8 +8019,12 @@ mod tests {
             "the refusal names the reader that reads it: {refused}"
         );
 
-        let cookies = nvs_runtime::call(nvs_core_test_response_cookies, &mut ctx, &[response])
-            .expect("reading the cookies cannot fail");
+        let cookies = nvs_runtime::call(
+            nvs_core_test_response_cookies::HELPER,
+            &mut ctx,
+            &[response],
+        )
+        .expect("reading the cookies cannot fail");
         assert_eq!(
             encoded(&mut ctx, cookies),
             r#"{"sid":"xyz","theme":"dark"}"#,
@@ -8000,7 +8041,7 @@ mod tests {
                 fails: false,
             },
         );
-        let all = nvs_runtime::call(nvs_core_test_response_headers, &mut ctx, &[plain])
+        let all = nvs_runtime::call(nvs_core_test_response_headers::HELPER, &mut ctx, &[plain])
             .expect("reading the headers cannot fail");
         assert_eq!(
             encoded(&mut ctx, all),
@@ -8018,7 +8059,7 @@ mod tests {
                 fails: false,
             },
         );
-        let all = nvs_runtime::call(nvs_core_test_response_headers, &mut ctx, &[echoed])
+        let all = nvs_runtime::call(nvs_core_test_response_headers::HELPER, &mut ctx, &[echoed])
             .expect("reading the headers cannot fail");
         assert_eq!(
             encoded(&mut ctx, all),
@@ -8039,15 +8080,16 @@ mod tests {
                 fails: true,
             },
         );
-        let all = nvs_runtime::call(nvs_core_test_response_headers, &mut ctx, &[failed])
+        let all = nvs_runtime::call(nvs_core_test_response_headers::HELPER, &mut ctx, &[failed])
             .expect("reading the headers cannot fail");
         assert_eq!(
             encoded(&mut ctx, all),
             "[]",
             "a failed unit answers no headers"
         );
-        let cookies = nvs_runtime::call(nvs_core_test_response_cookies, &mut ctx, &[failed])
-            .expect("reading the cookies cannot fail");
+        let cookies =
+            nvs_runtime::call(nvs_core_test_response_cookies::HELPER, &mut ctx, &[failed])
+                .expect("reading the cookies cannot fail");
         assert_eq!(encoded(&mut ctx, cookies), "[]", "and no cookies");
         dropped(failed);
     }
@@ -8084,14 +8126,14 @@ mod tests {
 
         let json = |ctx: &mut Ctx, response: Value, depth: u64| {
             nvs_runtime::call(
-                nvs_core_test_response_json,
+                nvs_core_test_response_json::HELPER,
                 ctx,
                 &[response, Value::uint(depth)],
             )
         };
         let json_as = |ctx: &mut Ctx, response: Value, depth: u64| {
             nvs_runtime::call(
-                nvs_core_test_response_json_as,
+                nvs_core_test_response_json_as::HELPER,
                 ctx,
                 &[
                     Value::class_desc(class),
@@ -8182,15 +8224,16 @@ mod tests {
     #[test]
     fn server_url_returns_the_armed_address_and_null_without_one() {
         let mut ctx = Ctx::buffered();
-        let unarmed = nvs_runtime::call(nvs_core_test_server_url, &mut ctx, &[] as &[Value])
-            .expect("reading the address cannot fail");
+        let unarmed =
+            nvs_runtime::call(nvs_core_test_server_url::HELPER, &mut ctx, &[] as &[Value])
+                .expect("reading the address cannot fail");
         assert!(
             matches!(unarmed.tag(), Some(Tag::Null)),
             "a context nobody armed has no address"
         );
 
         ctx.set_test_server("http://127.0.0.1:49152".to_owned());
-        let armed = nvs_runtime::call(nvs_core_test_server_url, &mut ctx, &[] as &[Value])
+        let armed = nvs_runtime::call(nvs_core_test_server_url::HELPER, &mut ctx, &[] as &[Value])
             .expect("reading the address cannot fail");
         assert_eq!(
             armed.as_text(),
@@ -8241,7 +8284,7 @@ mod tests {
                 with,
                 Value::null(),
             ];
-            let answered = nvs_runtime::call(nvs_core_test_assert_called, ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_test_assert_called::HELPER, ctx, &args);
             for arg in &args[1..] {
                 dropped(*arg);
             }
@@ -8249,7 +8292,7 @@ mod tests {
         }
         fn never_called(ctx: &mut Ctx, double: Value, method: &str) -> Result<(), String> {
             let args = [double, text(method), Value::null()];
-            let answered = nvs_runtime::call(nvs_core_test_assert_never_called, ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_test_assert_never_called::HELPER, ctx, &args);
             dropped(args[1]);
             outcome(ctx, answered)
         }
@@ -8324,7 +8367,7 @@ mod tests {
         }
         fn asserted(
             ctx: &mut Ctx,
-            member: nvs_runtime::NvsFn,
+            member: nvs_runtime::Helper,
             actual: Value,
             expected: Value,
         ) -> Result<(), String> {
@@ -8356,10 +8399,15 @@ mod tests {
             (|| list(&[1, 2]), || list(&[1, 2, 3]), false),
         ];
         for (row, (actual, expected, equal)) in pairs.iter().enumerate() {
-            let flat = asserted(&mut ctx, nvs_core_test_assert_equals, actual(), expected());
+            let flat = asserted(
+                &mut ctx,
+                nvs_core_test_assert_equals::HELPER,
+                actual(),
+                expected(),
+            );
             let deep = asserted(
                 &mut ctx,
-                nvs_core_test_assert_equals_deep,
+                nvs_core_test_assert_equals_deep::HELPER,
                 actual(),
                 expected(),
             );
@@ -8369,7 +8417,7 @@ mod tests {
 
         let why = asserted(
             &mut ctx,
-            nvs_core_test_assert_equals,
+            nvs_core_test_assert_equals::HELPER,
             Value::int(7),
             Value::int(8),
         )
@@ -8377,7 +8425,7 @@ mod tests {
         assert!(why.contains("`$actual` is 7, `$expected` is 8"), "{why}");
         let why = asserted(
             &mut ctx,
-            nvs_core_test_assert_equals_deep,
+            nvs_core_test_assert_equals_deep::HELPER,
             list(&[1, 2, 3]),
             list(&[1, 9, 3]),
         )
@@ -8397,7 +8445,7 @@ mod tests {
     fn assert_count_bounds_the_count_and_assert_contains_finds_across_the_numeric_row() {
         fn asserted(
             ctx: &mut Ctx,
-            member: nvs_runtime::NvsFn,
+            member: nvs_runtime::Helper,
             actual: Value,
             expected: Value,
         ) -> Result<(), String> {
@@ -8428,7 +8476,7 @@ mod tests {
         for (expected, holds) in [(1, false), (2, true), (3, false)] {
             let answered = asserted(
                 &mut ctx,
-                nvs_core_test_assert_count,
+                nvs_core_test_assert_count::HELPER,
                 floats(&[1.0, 2.5]),
                 Value::uint(expected),
             );
@@ -8436,7 +8484,7 @@ mod tests {
         }
         let why = asserted(
             &mut ctx,
-            nvs_core_test_assert_count,
+            nvs_core_test_assert_count::HELPER,
             floats(&[]),
             Value::uint(1),
         )
@@ -8448,14 +8496,14 @@ mod tests {
 
         asserted(
             &mut ctx,
-            nvs_core_test_assert_contains,
+            nvs_core_test_assert_contains::HELPER,
             floats(&[1.0, 2.5]),
             Value::int(1),
         )
         .expect("1.0 is 1 under the numeric row");
         let why = asserted(
             &mut ctx,
-            nvs_core_test_assert_contains,
+            nvs_core_test_assert_contains::HELPER,
             floats(&[1.0, 2.5]),
             Value::int(3),
         )
@@ -8477,7 +8525,7 @@ mod tests {
     fn assert_null_holds_for_null_alone_and_assert_same_reads_one_numeric_domain() {
         fn asserted(
             ctx: &mut Ctx,
-            member: nvs_runtime::NvsFn,
+            member: nvs_runtime::Helper,
             args: &[Value],
         ) -> Result<(), String> {
             let answered = nvs_runtime::call(member, ctx, args);
@@ -8509,7 +8557,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         asserted(
             &mut ctx,
-            nvs_core_test_assert_null,
+            nvs_core_test_assert_null::HELPER,
             &[Value::null(), Value::null()],
         )
         .expect("null is null");
@@ -8523,7 +8571,7 @@ mod tests {
         for (subject, reported) in falsy {
             let why = asserted(
                 &mut ctx,
-                nvs_core_test_assert_null,
+                nvs_core_test_assert_null::HELPER,
                 &[subject(), Value::null()],
             )
             .expect_err("a falsy value is not null");
@@ -8532,19 +8580,19 @@ mod tests {
 
         asserted(
             &mut ctx,
-            nvs_core_test_assert_same,
+            nvs_core_test_assert_same::HELPER,
             &[text("10"), text("10"), Value::null()],
         )
         .expect("two strings with the same bytes are identical");
         asserted(
             &mut ctx,
-            nvs_core_test_assert_same,
+            nvs_core_test_assert_same::HELPER,
             &[list(&[1, 2, 3]), list(&[1, 2, 3]), Value::null()],
         )
         .expect("two arrays with identical entries are identical");
         let why = asserted(
             &mut ctx,
-            nvs_core_test_assert_same,
+            nvs_core_test_assert_same::HELPER,
             &[text("010"), text("10"), Value::null()],
         )
         .expect_err("the strings differ");
@@ -8554,13 +8602,13 @@ mod tests {
         );
         asserted(
             &mut ctx,
-            nvs_core_test_assert_same,
+            nvs_core_test_assert_same::HELPER,
             &[Value::int(1), Value::float(1.0), Value::null()],
         )
         .expect("1 and 1.0 are one value of the numeric domain");
         let why = asserted(
             &mut ctx,
-            nvs_core_test_assert_same,
+            nvs_core_test_assert_same::HELPER,
             &[Value::int(1), Value::float(1.5), Value::null()],
         )
         .expect_err("1 is not 1.5");
@@ -8577,7 +8625,8 @@ mod tests {
         fn matched(ctx: &mut Ctx, actual: Value, snapshot: &str) -> Result<(), String> {
             let expected = Value::text(snapshot);
             let args = [actual, expected, Value::null()];
-            let answered = nvs_runtime::call(nvs_core_test_assert_matches_inline, ctx, &args);
+            let answered =
+                nvs_runtime::call(nvs_core_test_assert_matches_inline::HELPER, ctx, &args);
             dropped(actual);
             dropped(expected);
             match answered {
@@ -8668,7 +8717,7 @@ mod tests {
             let ctx = unsafe { &mut *ctx };
             unsafe { (*args).release() };
             let by = crate::time::duration_of(1);
-            let answered = nvs_runtime::call(nvs_core_test_advance, ctx, &[by]);
+            let answered = nvs_runtime::call(nvs_core_test_advance::HELPER, ctx, &[by]);
             dropped(by);
             match answered {
                 Ok(value) => {
@@ -8679,7 +8728,11 @@ mod tests {
             }
         }
 
-        fn judged(ctx: &mut Ctx, member: nvs_runtime::NvsFn, args: &[Value]) -> Result<(), String> {
+        fn judged(
+            ctx: &mut Ctx,
+            member: nvs_runtime::Helper,
+            args: &[Value],
+        ) -> Result<(), String> {
             let answered = nvs_runtime::call(member, ctx, args);
             for arg in args {
                 dropped(*arg);
@@ -8699,14 +8752,14 @@ mod tests {
         let mut ctx = Ctx::buffered();
         judged(
             &mut ctx,
-            nvs_core_test_assert_does_not_throw,
+            nvs_core_test_assert_does_not_throw::HELPER,
             &[body_of(returns), Value::null()],
         )
         .expect("a body that returned threw nothing");
         assert_eq!(RAN.load(Ordering::SeqCst), 1);
         let why = judged(
             &mut ctx,
-            nvs_core_test_assert_does_not_throw,
+            nvs_core_test_assert_does_not_throw::HELPER,
             &[body_of(throws), Value::null()],
         )
         .expect_err("the body threw");
@@ -8717,7 +8770,7 @@ mod tests {
 
         let why = judged(
             &mut ctx,
-            nvs_core_test_assert_completes,
+            nvs_core_test_assert_completes::HELPER,
             &[
                 body_of(returns),
                 crate::time::duration_of(50_000_000),
@@ -8734,7 +8787,7 @@ mod tests {
         ctx.set_fixed_clock(0);
         judged(
             &mut ctx,
-            nvs_core_test_assert_completes,
+            nvs_core_test_assert_completes::HELPER,
             &[
                 body_of(returns),
                 crate::time::duration_of(50_000_000),
@@ -8754,7 +8807,7 @@ mod tests {
         let expected = || Value::text("LogicError");
         let why = judged(
             &mut bare,
-            nvs_core_test_assert_throws,
+            nvs_core_test_assert_throws::HELPER,
             &[body_of(returns), expected(), Value::null()],
         )
         .expect_err("the body returned");
@@ -8819,7 +8872,7 @@ mod tests {
         fn asserted(ctx: &mut Ctx, actual: bool, message: Option<&str>) -> Result<(), String> {
             let message = message.map_or(Value::null(), Value::text);
             let answered = nvs_runtime::call(
-                nvs_core_test_assert_true,
+                nvs_core_test_assert_true::HELPER,
                 ctx,
                 &[Value::bool(actual), message],
             );
@@ -8873,7 +8926,7 @@ mod tests {
             let ctx = unsafe { &mut *ctx };
             unsafe { (*args).release() };
             match nvs_runtime::call(
-                nvs_core_test_assert_true,
+                nvs_core_test_assert_true::HELPER,
                 ctx,
                 &[Value::bool(false), Value::null()],
             ) {
@@ -8902,7 +8955,7 @@ mod tests {
             unsafe { (*args).release() };
             assert!(asserted(ctx, false, None).is_err());
             let by = crate::time::duration_of(1);
-            let answered = nvs_runtime::call(nvs_core_test_advance, ctx, &[by]);
+            let answered = nvs_runtime::call(nvs_core_test_advance::HELPER, ctx, &[by]);
             dropped(by);
             match answered {
                 Ok(value) => {
@@ -8930,7 +8983,7 @@ mod tests {
 
         fn expected(ctx: &mut Ctx, invoke: nvs_runtime::NvsFn) -> Result<(), String> {
             let body = body_of(invoke);
-            let answered = nvs_runtime::call(nvs_core_test_expect_failure, ctx, &[body]);
+            let answered = nvs_runtime::call(nvs_core_test_expect_failure::HELPER, ctx, &[body]);
             dropped(body);
             match answered {
                 Ok(null) => {
@@ -9002,7 +9055,7 @@ mod tests {
                 list.append(Value::text(line));
             }
             let list = Value::array(list);
-            let answered = nvs_runtime::call(nvs_core_test_answer_cli, ctx, &[list]);
+            let answered = nvs_runtime::call(nvs_core_test_answer_cli::HELPER, ctx, &[list]);
             dropped(list);
             dropped(answered.expect("scripting answers never throws"));
         }

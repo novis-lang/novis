@@ -798,12 +798,17 @@ pub fn call_render(ctx: &mut Ctx, receiver: Value, what: &str) -> Result<Option<
                   own address, and every one of those has this signature"
     )]
     let target: NvsFn = unsafe { std::mem::transmute::<*const u8, NvsFn>(target) };
-    crate::abi::call(target, ctx, &[receiver])
-        .map(Some)
-        .map_err(|status| {
-            debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
-            Fault::Pending(status)
-        })
+    #[expect(
+        unsafe_code,
+        reason = "a renderer reads its receiver's slot alone, the one slot given"
+    )]
+    // SAFETY: `ClassTable::set_render` records only a `Core` member that takes
+    // no argument past its receiver, so it reads exactly this one slot.
+    let result = unsafe { crate::abi::call_unchecked(target, ctx, &[receiver]) };
+    result.map(Some).map_err(|status| {
+        debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
+        Fault::Pending(status)
+    })
 }
 
 /// Orders `left` against `right` through `rule:classes/comparable`'s
@@ -849,12 +854,17 @@ pub fn call_compare_to(
                   own address, and every one of those has this signature"
     )]
     let target: NvsFn = unsafe { std::mem::transmute::<*const u8, NvsFn>(target) };
-    crate::abi::call(target, ctx, &[left, right])
-        .map(Some)
-        .map_err(|status| {
-            debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
-            Fault::Pending(status)
-        })
+    #[expect(
+        unsafe_code,
+        reason = "a comparer reads its receiver and one argument, the two slots given"
+    )]
+    // SAFETY: `ClassTable::set_compare` records only a `Core` `compareTo`,
+    // whose slots are the receiver and the one value it compares against.
+    let result = unsafe { crate::abi::call_unchecked(target, ctx, &[left, right]) };
+    result.map(Some).map_err(|status| {
+        debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
+        Fault::Pending(status)
+    })
 }
 
 crate::nvs_helper! {
@@ -916,7 +926,17 @@ fn interface_floor(
                           those has this signature"
             )]
             let target: NvsFn = unsafe { std::mem::transmute::<*const u8, NvsFn>(target) };
-            crate::abi::call(target, ctx, args).map_err(|status| {
+            #[expect(
+                unsafe_code,
+                reason = "the floor passes on the slots its own helper read, which match the \
+                          native member's"
+            )]
+            // SAFETY: the floor helpers `nvs_core_compare_to` and
+            // `nvs_core_format` read the same slots as the native `compareTo`
+            // and `format` they forward to, so `args` covers what the target
+            // reads.
+            let result = unsafe { crate::abi::call_unchecked(target, ctx, args) };
+            result.map_err(|status| {
                 debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
                 Fault::Pending(status)
             })
@@ -963,7 +983,14 @@ pub(crate) fn call_unwind(
                   exactly this signature"
     )]
     let target: NvsFn = unsafe { std::mem::transmute::<*const u8, NvsFn>(target) };
-    crate::abi::call(target, ctx, &[receiver]).map_err(|status| {
+    #[expect(
+        unsafe_code,
+        reason = "an unwind member reads its receiver's slot alone, the one slot given"
+    )]
+    // SAFETY: the unwind member takes no parameter, so the compiled function
+    // reads only the receiver's slot.
+    let result = unsafe { crate::abi::call_unchecked(target, ctx, &[receiver]) };
+    result.map_err(|status| {
         debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
         Fault::Pending(status)
     })
@@ -1054,7 +1081,13 @@ impl Fixtures {
         let mut slots = Vec::with_capacity(args.len() + 1);
         slots.push(receiver);
         slots.extend_from_slice(&args);
-        let value = crate::abi::call(target, ctx, &slots)?;
+        #[expect(
+            unsafe_code,
+            reason = "a fixture's slots are its receiver and one value per declared parameter"
+        )]
+        // SAFETY: `needs` is the fixture's own parameter list, so `slots` is
+        // the receiver and one value for each parameter the function reads.
+        let value = unsafe { crate::abi::call_unchecked(target, ctx, &slots) }?;
         self.built.push((name.to_owned(), value));
         Ok(())
     }
@@ -1772,7 +1805,16 @@ fn call_slots(ctx: &mut Ctx, target: *const u8, slots: &[Value]) -> Result<Value
         }
     }
 
-    crate::abi::call(target, ctx, slots).map_err(|status| {
+    #[expect(
+        unsafe_code,
+        reason = "the callers build the slots from the member's declared parameters"
+    )]
+    // SAFETY: every caller builds `slots` as the receiver and the member's
+    // arguments. The row-based callers check the count against the row's
+    // `arity`, and the named-member callers pass the arguments of the
+    // protocol member they name.
+    let result = unsafe { crate::abi::call_unchecked(target, ctx, slots) };
+    result.map_err(|status| {
         debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
         Fault::Pending(status)
     })

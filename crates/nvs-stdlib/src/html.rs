@@ -2757,8 +2757,12 @@ mod tests {
         let separator = markup("<br>");
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let joined = call(super::nvs_core_html_join, &mut ctx, &[parts, separator])
-            .expect("joining carriers never fails");
+        let joined = call(
+            super::nvs_core_html_join::HELPER,
+            &mut ctx,
+            &[parts, separator],
+        )
+        .expect("joining carriers never fails");
         assert_eq!(
             carried(joined),
             "<li>one</li><br><li>two</li><br><li>three</li>"
@@ -2794,7 +2798,11 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
-        let answered = call(super::nvs_core_html_join, &mut ctx, &[parts, separator]);
+        let answered = call(
+            super::nvs_core_html_join::HELPER,
+            &mut ctx,
+            &[parts, separator],
+        );
 
         assert!(answered.is_err(), "a page of twice the limit does not fit");
         assert!(nvs_runtime::budget::refused(), "the breach is recorded");
@@ -2815,15 +2823,23 @@ mod tests {
         let row = markup("a & b");
         let mut ctx = Ctx::new(OutputSink::Sink);
 
-        let grown = call(super::nvs_core_html_markup_append, &mut ctx, &[page, row])
-            .expect("appending carriers never fails");
+        let grown = call(
+            super::nvs_core_html_markup_append::HELPER,
+            &mut ctx,
+            &[page, row],
+        )
+        .expect("appending carriers never fails");
         assert_eq!(grown.bits(), page.bits());
         assert_eq!(carried(grown), "<p>a & b");
 
         // A second owner makes the append a copy, and the first owner's text
         // stays as it was.
-        let copied = call(super::nvs_core_html_markup_append, &mut ctx, &[page, row])
-            .expect("appending carriers never fails");
+        let copied = call(
+            super::nvs_core_html_markup_append::HELPER,
+            &mut ctx,
+            &[page, row],
+        )
+        .expect("appending carriers never fails");
         assert_ne!(copied.bits(), page.bits());
         assert_eq!(carried(copied), "<p>a & ba & b");
         assert_eq!(carried(page), "<p>a & b");
@@ -2850,8 +2866,12 @@ mod tests {
         let separator = markup("<br>");
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let joined = call(super::nvs_core_html_join, &mut ctx, &[parts, separator])
-            .expect("joining nothing never fails");
+        let joined = call(
+            super::nvs_core_html_join::HELPER,
+            &mut ctx,
+            &[parts, separator],
+        )
+        .expect("joining nothing never fails");
         // [`carried`] is what asserts the answer is a `Markup` and not a
         // `null` standing in for "there was nothing to build".
         assert_eq!(carried(joined), "");
@@ -2887,12 +2907,16 @@ mod tests {
         let separator = markup(" & ");
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let joined = call(super::nvs_core_html_join, &mut ctx, &[parts, separator])
-            .expect("joining carriers never fails");
+        let joined = call(
+            super::nvs_core_html_join::HELPER,
+            &mut ctx,
+            &[parts, separator],
+        )
+        .expect("joining carriers never fails");
         assert_eq!(carried(joined), "<b>a & b</b> & <i>'q' > \"p\"</i>");
 
         let text = Value::text("a & b");
-        let escaped = call(super::nvs_core_html_escape, &mut ctx, &[text])
+        let escaped = call(super::nvs_core_html_escape::HELPER, &mut ctx, &[text])
             .expect("escaping text never fails");
         assert_eq!(
             carried(escaped),
@@ -2924,7 +2948,7 @@ mod tests {
     fn html_escape_writes_five_references_and_replaces_an_open_control() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let text = Value::text("<a title='x'>\"&\"</a>\u{202E}!");
-        let escaped = call(super::nvs_core_html_escape, &mut ctx, &[text])
+        let escaped = call(super::nvs_core_html_escape::HELPER, &mut ctx, &[text])
             .expect("escaping text never fails");
         assert_eq!(
             carried(escaped),
@@ -2932,7 +2956,7 @@ mod tests {
         );
 
         let plain = Value::text("Ada Lovelace");
-        let unchanged = call(super::nvs_core_html_escape, &mut ctx, &[plain])
+        let unchanged = call(super::nvs_core_html_escape::HELPER, &mut ctx, &[plain])
             .expect("escaping text never fails");
         assert_eq!(carried(unchanged), "Ada Lovelace");
 
@@ -2964,7 +2988,7 @@ mod tests {
             "<p onclick=x() class=c>Hi <b>there</b><script>alert(1)</script></p>\
               <font>kept</font> <a href=\" javascript:alert(1)\">a</a> <a href=/help>b</a>",
         );
-        let once = call(super::nvs_core_html_sanitize, &mut ctx, &[document])
+        let once = call(super::nvs_core_html_sanitize::HELPER, &mut ctx, &[document])
             .expect("the rebuild has no failure mode");
         let written = carried(once);
         assert_eq!(
@@ -2973,7 +2997,7 @@ mod tests {
         );
 
         let again = Value::text(&written);
-        let twice = call(super::nvs_core_html_sanitize, &mut ctx, &[again])
+        let twice = call(super::nvs_core_html_sanitize::HELPER, &mut ctx, &[again])
             .expect("the rebuild has no failure mode");
         assert_eq!(carried(twice), written);
 
@@ -3002,7 +3026,7 @@ mod tests {
         let fragment = markup("<b>Tom &amp; Jerry</b>");
         let reason = Value::text("storing the rendered card");
         let source = call(
-            super::nvs_core_html_to_source,
+            super::nvs_core_html_to_source::HELPER,
             &mut ctx,
             &[fragment, reason],
         )
@@ -3014,7 +3038,14 @@ mod tests {
         assert_eq!(carried(fragment), "<b>Tom &amp; Jerry</b>");
 
         let empty = Value::text("");
-        assert!(call(super::nvs_core_html_to_source, &mut ctx, &[fragment, empty]).is_err());
+        assert!(
+            call(
+                super::nvs_core_html_to_source::HELPER,
+                &mut ctx,
+                &[fragment, empty]
+            )
+            .is_err()
+        );
         let refused = ctx.take_pending().expect("an empty reason throws");
         assert!(refused.contains("an empty one is refused"), "{refused}");
 
@@ -3428,10 +3459,14 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         for (document, expected) in cases {
             let source = Value::text(document);
-            let tree = call(super::nvs_core_html_parse, &mut ctx, &[source])
+            let tree = call(super::nvs_core_html_parse::HELPER, &mut ctx, &[source])
                 .expect("the parse has no failure mode");
-            let written = call(crate::xml::nvs_core_xml_node_source, &mut ctx, &[tree])
-                .expect("a parsed document writes back out");
+            let written = call(
+                crate::xml::nvs_core_xml_node_source::HELPER,
+                &mut ctx,
+                &[tree],
+            )
+            .expect("a parsed document writes back out");
             assert_eq!(written.as_text(), Some(expected));
             #[expect(
                 unsafe_code,
@@ -3919,15 +3954,15 @@ mod tests {
                 ctx.expire_deadline();
             }
             let text = Value::text(&document);
-            let parsed = call(nvs_core_html_parse, &mut ctx, &[text]);
-            let sanitized = call(nvs_core_html_sanitize, &mut ctx, &[text]);
+            let parsed = call(nvs_core_html_parse::HELPER, &mut ctx, &[text]);
+            let sanitized = call(nvs_core_html_sanitize::HELPER, &mut ctx, &[text]);
             let mut parts = NvsArray::new();
             for _ in 0..count {
                 parts.append(crate::instance::build(&MARKUP, [Value::text("x")]));
             }
             let parts = Value::array(parts);
             let separator = crate::instance::build(&MARKUP, [Value::text(",")]);
-            let joined = call(nvs_core_html_join, &mut ctx, &[parts, separator]);
+            let joined = call(nvs_core_html_join::HELPER, &mut ctx, &[parts, separator]);
             for (result, member) in [(parsed, "parse"), (sanitized, "sanitize"), (joined, "join")] {
                 if expired {
                     assert_eq!(result.err(), Some(nvs_runtime::FATAL), "{member}");
@@ -3948,9 +3983,9 @@ mod tests {
     // covers: Core\Html::parse, Core\Html::sanitize
     #[test]
     fn a_tree_past_the_memory_limit_stops_the_parse_at_the_limit() {
-        let members: [(nvs_runtime::NvsFn, &str); 2] = [
-            (nvs_core_html_parse, r"Core\Html::parse"),
-            (nvs_core_html_sanitize, r"Core\Html::sanitize"),
+        let members: [(nvs_runtime::Helper, &str); 2] = [
+            (nvs_core_html_parse::HELPER, r"Core\Html::parse"),
+            (nvs_core_html_sanitize::HELPER, r"Core\Html::sanitize"),
         ];
         for (member, name) in members {
             // Made before the context, so the source is not on its balance.
@@ -4001,7 +4036,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(limit);
         assert!(
-            call(nvs_core_html_parse, &mut ctx, &[document]).is_err(),
+            call(nvs_core_html_parse::HELPER, &mut ctx, &[document]).is_err(),
             "the parse refuses past the limit"
         );
         assert!(

@@ -705,7 +705,7 @@ mod tests {
             Value::bool(lines),
             Value::uint(u64::from(super::super::DEFAULT_MAX_DEPTH_U32)),
         ];
-        let answer = call(super::nvs_core_json_decode_each, ctx, &args);
+        let answer = call(super::nvs_core_json_decode_each::HELPER, ctx, &args);
         for arg in args {
             released(arg);
         }

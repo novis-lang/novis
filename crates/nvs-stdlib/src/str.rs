@@ -5371,10 +5371,7 @@ mod tests {
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at, releasing every string this test built afterwards — the helper
     /// convention borrows, so the caller still owns them.
-    fn run(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        args: &[Value],
-    ) -> Result<Value, i32> {
+    fn run(member: nvs_runtime::Helper, args: &[Value]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(member, &mut ctx, args);
         for arg in args {
@@ -5424,16 +5421,18 @@ mod tests {
     fn upper_case_that_grows_a_text_threefold_matches_unicodes_mapping() {
         let subject = "ΐx".repeat(200);
         assert_eq!(
-            taken(run(super::nvs_core_str_upper, &[s(&subject)]).expect("upper never fails")),
+            taken(
+                run(super::nvs_core_str_upper::HELPER, &[s(&subject)]).expect("upper never fails")
+            ),
             subject.to_uppercase()
         );
         assert_eq!(subject.to_uppercase().len(), 1400);
         assert_eq!(
-            taken(run(super::nvs_core_str_upper_first, &[s("ΐx")]).expect("no failure")),
+            taken(run(super::nvs_core_str_upper_first::HELPER, &[s("ΐx")]).expect("no failure")),
             "\u{399}\u{308}\u{301}x"
         );
         assert_eq!(
-            taken(run(super::nvs_core_str_upper_first, &[s("ßen")]).expect("no failure")),
+            taken(run(super::nvs_core_str_upper_first::HELPER, &[s("ßen")]).expect("no failure")),
             "SSen"
         );
     }
@@ -5455,7 +5454,7 @@ mod tests {
             "İΣ ﬁΣ",
         ] {
             assert_eq!(
-                taken(run(super::nvs_core_str_lower, &[s(subject)]).expect("no failure")),
+                taken(run(super::nvs_core_str_lower::HELPER, &[s(subject)]).expect("no failure")),
                 subject.to_lowercase(),
                 "{subject:?}"
             );
@@ -5479,7 +5478,7 @@ mod tests {
     fn fold_expands_the_way_the_table_says() {
         for subject in ["Straße", "ﬁΐ", "ΣΑΣ"] {
             assert_eq!(
-                taken(run(super::nvs_core_str_fold, &[s(subject)]).expect("no failure")),
+                taken(run(super::nvs_core_str_fold::HELPER, &[s(subject)]).expect("no failure")),
                 caseless::default_case_fold_str(subject),
             );
         }
@@ -5489,23 +5488,27 @@ mod tests {
     #[test]
     fn case_conversion_uses_unicodes_mapping_not_a_byte_wise_one() {
         assert_eq!(
-            taken(run(super::nvs_core_str_upper, &[s("straße")]).expect("upper never fails")),
+            taken(
+                run(super::nvs_core_str_upper::HELPER, &[s("straße")]).expect("upper never fails")
+            ),
             "STRASSE"
         );
         assert_eq!(
-            taken(run(super::nvs_core_str_lower, &[s("ÄRGER")]).expect("lower never fails")),
+            taken(
+                run(super::nvs_core_str_lower::HELPER, &[s("ÄRGER")]).expect("lower never fails")
+            ),
             "ärger"
         );
         assert_eq!(
             taken(
-                run(super::nvs_core_str_upper_first, &[s("ärger")])
+                run(super::nvs_core_str_upper_first::HELPER, &[s("ärger")])
                     .expect("upperFirst never fails")
             ),
             "Ärger"
         );
         assert_eq!(
             taken(
-                run(super::nvs_core_str_lower_first, &[s("ÄRGER")])
+                run(super::nvs_core_str_lower_first::HELPER, &[s("ÄRGER")])
                     .expect("lowerFirst never fails")
             ),
             "äRGER"
@@ -5515,7 +5518,7 @@ mod tests {
     #[test]
     fn case_conversion_of_the_empty_string_is_the_empty_string() {
         assert_eq!(
-            taken(run(super::nvs_core_str_upper_first, &[s("")]).expect("no failure")),
+            taken(run(super::nvs_core_str_upper_first::HELPER, &[s("")]).expect("no failure")),
             ""
         );
     }
@@ -5529,15 +5532,27 @@ mod tests {
             ("abcdef", "", true, true, true),
             ("abcdef", "zz", false, false, false),
         ] {
-            let call_it = |f: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32| {
+            let call_it = |f: nvs_runtime::Helper| {
                 run(f, &[s(haystack), s(needle)])
                     .expect("a predicate never fails")
                     .as_bool()
                     .expect("a predicate returns a bool")
             };
-            assert_eq!(call_it(super::nvs_core_str_contains), contains, "{needle}");
-            assert_eq!(call_it(super::nvs_core_str_starts_with), starts, "{needle}");
-            assert_eq!(call_it(super::nvs_core_str_ends_with), ends, "{needle}");
+            assert_eq!(
+                call_it(super::nvs_core_str_contains::HELPER),
+                contains,
+                "{needle}"
+            );
+            assert_eq!(
+                call_it(super::nvs_core_str_starts_with::HELPER),
+                starts,
+                "{needle}"
+            );
+            assert_eq!(
+                call_it(super::nvs_core_str_ends_with::HELPER),
+                ends,
+                "{needle}"
+            );
         }
     }
 
@@ -5550,7 +5565,11 @@ mod tests {
         parts.set(NvsStr::new(b"2"), s("c"));
         assert_eq!(
             taken(
-                run(super::nvs_core_str_join, &[Value::array(parts), s("|")]).expect("no failure")
+                run(
+                    super::nvs_core_str_join::HELPER,
+                    &[Value::array(parts), s("|")]
+                )
+                .expect("no failure")
             ),
             "a|b|c"
         );
@@ -5563,7 +5582,7 @@ mod tests {
     #[test]
     fn parts_alternates_text_and_holes_and_writes_a_doubled_brace_once() {
         let pieces = |subject: &str| -> Vec<String> {
-            let result = run(super::nvs_core_str_parts, &[s(subject)])
+            let result = run(super::nvs_core_str_parts::HELPER, &[s(subject)])
                 .expect("a valid string with holes never fails");
             #[expect(
                 unsafe_code,
@@ -5592,7 +5611,7 @@ mod tests {
     /// The pieces `split` produces, read back in order.
     fn split_at(subject: &str, separator: &str, limit: i64) -> Vec<String> {
         let result = run(
-            super::nvs_core_str_split,
+            super::nvs_core_str_split::HELPER,
             &[s(subject), s(separator), Value::int(limit)],
         )
         .expect("a non-empty separator never fails");
@@ -5641,8 +5660,11 @@ mod tests {
     /// than quietly handing the subject back — PHP raises `ValueError` too.
     #[test]
     fn an_empty_split_separator_throws() {
-        let status = run(super::nvs_core_str_split, &[s("a b"), s(""), Value::int(9)])
-            .expect_err("an empty separator is refused");
+        let status = run(
+            super::nvs_core_str_split::HELPER,
+            &[s("a b"), s(""), Value::int(9)],
+        )
+        .expect_err("an empty separator is refused");
         assert_eq!(status, nvs_runtime::THROWN);
     }
 
@@ -5695,7 +5717,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
         let subject = s(&"\n".repeat(LINES));
-        let result = call(super::nvs_core_str_lines, &mut ctx, &[subject]);
+        let result = call(super::nvs_core_str_lines::HELPER, &mut ctx, &[subject]);
         assert!(result.is_err(), "{LINES} lines fit under {LIMIT} bytes");
         assert!(
             ctx.memory_peak() < LIMIT,
@@ -5730,8 +5752,11 @@ mod tests {
         let subject = "\u{fdfa}".repeat(small);
         assert_eq!(
             taken(
-                run(super::nvs_core_str_normalize, &[s(&subject), Value::int(3)],)
-                    .expect("a small text fits")
+                run(
+                    super::nvs_core_str_normalize::HELPER,
+                    &[s(&subject), Value::int(3)],
+                )
+                .expect("a small text fits")
             ),
             subject.nfkd().collect::<String>()
         );
@@ -5740,7 +5765,7 @@ mod tests {
         ctx.set_memory_limit(limit);
         let large = s(&"\u{fdfa}".repeat(large));
         let result = call(
-            super::nvs_core_str_normalize,
+            super::nvs_core_str_normalize::HELPER,
             &mut ctx,
             &[large, Value::int(3)],
         );
@@ -5765,8 +5790,11 @@ mod tests {
     #[test]
     fn chunk_divides_by_cluster_and_never_inside_one() {
         let chunk = |subject: &str, size: u64| -> Vec<String> {
-            let result = run(super::nvs_core_str_chunk, &[s(subject), Value::uint(size)])
-                .expect("chunk answers an array");
+            let result = run(
+                super::nvs_core_str_chunk::HELPER,
+                &[s(subject), Value::uint(size)],
+            )
+            .expect("chunk answers an array");
             #[expect(
                 unsafe_code,
                 reason = "the helper returned one fresh reference, which the \
@@ -5812,41 +5840,55 @@ mod tests {
             taken(run(member, &[s(subject), s(characters)]).expect("trimming never fails"))
         };
         assert_eq!(
-            trim(super::nvs_core_str_trim, " \thi\n ", php_default),
+            trim(super::nvs_core_str_trim::HELPER, " \thi\n ", php_default),
             "hi"
         );
         assert_eq!(
-            trim(super::nvs_core_str_trim_start, "  hi  ", php_default),
+            trim(
+                super::nvs_core_str_trim_start::HELPER,
+                "  hi  ",
+                php_default
+            ),
             "hi  "
         );
         assert_eq!(
-            trim(super::nvs_core_str_trim_end, "  hi  ", php_default),
+            trim(super::nvs_core_str_trim_end::HELPER, "  hi  ", php_default),
             "  hi"
         );
-        assert_eq!(trim(super::nvs_core_str_trim, "xxhixx", "x"), "hi");
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "xxhixx", "x"), "hi");
         // Only the characters named: a written set replaces the default.
-        assert_eq!(trim(super::nvs_core_str_trim, " xhix ", "x"), " xhix ");
+        assert_eq!(
+            trim(super::nvs_core_str_trim::HELPER, " xhix ", "x"),
+            " xhix "
+        );
         // `rule:core-api/shape-rules` R13: `a..z` is three characters, not a range.
-        assert_eq!(trim(super::nvs_core_str_trim, "abc", "a..z"), "bc");
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "abc", "a..z"), "bc");
         // Non-ASCII characters, repeated in the set, next to ASCII ones.
-        assert_eq!(trim(super::nvs_core_str_trim, "«·Größe·»", "»·«·"), "Größe");
+        assert_eq!(
+            trim(super::nvs_core_str_trim::HELPER, "«·Größe·»", "»·«·"),
+            "Größe"
+        );
         assert_eq!(
             trim(
-                super::nvs_core_str_trim_start,
+                super::nvs_core_str_trim_start::HELPER,
                 "\u{1f600}\u{1f600}ok\u{1f600}",
                 "\u{1f600}"
             ),
             "ok\u{1f600}"
         );
         assert_eq!(
-            trim(super::nvs_core_str_trim_end, "ok\u{a0}\u{a0}", "\u{a0}"),
+            trim(
+                super::nvs_core_str_trim_end::HELPER,
+                "ok\u{a0}\u{a0}",
+                "\u{a0}"
+            ),
             "ok"
         );
         // A character absent from the set stops the trim, however long the set is.
         let long_set: &'static str = format!("{}ö", "é".repeat(4096)).leak();
-        assert_eq!(trim(super::nvs_core_str_trim, "öüö", long_set), "ü");
-        assert_eq!(trim(super::nvs_core_str_trim, "", long_set), "");
-        assert_eq!(trim(super::nvs_core_str_trim, "abc", ""), "abc");
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "öüö", long_set), "ü");
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "", long_set), "");
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "abc", ""), "abc");
     }
 
     /// `replace` with both options at their defaults, which is what a call
@@ -5855,7 +5897,7 @@ mod tests {
     fn replaced(subject: &str, search: &str, replacement: &str) -> String {
         taken(
             run(
-                super::nvs_core_str_replace,
+                super::nvs_core_str_replace::HELPER,
                 &[
                     s(subject),
                     s(search),
@@ -5898,7 +5940,7 @@ mod tests {
         let replaced_all = |subject: &str, table: &[(&str, &str)], case_insensitive: bool| {
             taken(
                 run(
-                    super::nvs_core_str_replace_all,
+                    super::nvs_core_str_replace_all::HELPER,
                     &[s(subject), pairs(table), Value::bool(case_insensitive)],
                 )
                 .expect("replaceAll never fails under no limit"),
@@ -5938,7 +5980,7 @@ mod tests {
             pairs(&[("a", &"x".repeat(PIECE))]),
             Value::bool(false),
         ];
-        let result = call(super::nvs_core_str_replace_all, &mut ctx, &args);
+        let result = call(super::nvs_core_str_replace_all::HELPER, &mut ctx, &args);
         assert!(
             ctx.over_memory_limit(),
             "a result larger than the limit fit under it"
@@ -5975,7 +6017,7 @@ mod tests {
         let replaced_range = |subject: &str, offset: i64, n: Option<i64>, replacement: &str| {
             taken(
                 run(
-                    super::nvs_core_str_replace_range,
+                    super::nvs_core_str_replace_range::HELPER,
                     &[s(subject), Value::int(offset), length(n), s(replacement)],
                 )
                 .expect("replaceRange never fails under no limit"),
@@ -5995,7 +6037,7 @@ mod tests {
         for (offset, n) in [(1, Some(2)), (-3, Some(2)), (2, Some(-1)), (-4, None)] {
             let sliced = taken(
                 run(
-                    super::nvs_core_str_slice,
+                    super::nvs_core_str_slice::HELPER,
                     &[s("naïve café"), Value::int(offset), length(n)],
                 )
                 .expect("slice never fails"),
@@ -6015,7 +6057,10 @@ mod tests {
     #[test]
     fn reverse_keeps_each_grapheme_whole() {
         let reversed = |subject: &str| {
-            taken(run(super::nvs_core_str_reverse, &[s(subject)]).expect("reverse never fails"))
+            taken(
+                run(super::nvs_core_str_reverse::HELPER, &[s(subject)])
+                    .expect("reverse never fails"),
+            )
         };
         assert_eq!(reversed("abc"), "cba");
         assert_eq!(reversed(""), "");
@@ -6036,7 +6081,7 @@ mod tests {
     fn split_keeps_explodes_three_limits() {
         let split = |subject: &str, separator: &str, limit: i64| -> Vec<String> {
             let result = run(
-                super::nvs_core_str_split,
+                super::nvs_core_str_split::HELPER,
                 &[s(subject), s(separator), Value::int(limit)],
             )
             .expect("split answers an array");
@@ -6091,7 +6136,7 @@ mod tests {
 
         assert!(
             run(
-                super::nvs_core_str_split,
+                super::nvs_core_str_split::HELPER,
                 &[s("abc"), s(""), Value::int(all)]
             )
             .is_err()
@@ -6110,7 +6155,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(limit);
         let args = [s(&",".repeat(separators)), s(","), Value::int(i64::MAX)];
-        let result = call(super::nvs_core_str_split, &mut ctx, &args);
+        let result = call(super::nvs_core_str_split::HELPER, &mut ctx, &args);
         assert!(
             result.is_err(),
             "entries larger than the limit fit under it"
@@ -6144,7 +6189,7 @@ mod tests {
             let length = n.map_or_else(Value::null, Value::int);
             taken(
                 run(
-                    super::nvs_core_str_slice,
+                    super::nvs_core_str_slice::HELPER,
                     &[s(subject), Value::int(offset), length],
                 )
                 .expect("slice never fails under no limit"),
@@ -6188,7 +6233,7 @@ mod tests {
     fn after_cuts_past_the_first_or_last_needle_and_answers_null_when_absent() {
         let after = |subject: &str, needle: &str, last: bool| -> Option<String> {
             let result = run(
-                super::nvs_core_str_after,
+                super::nvs_core_str_after::HELPER,
                 &[s(subject), s(needle), Value::bool(last)],
             )
             .expect("after never fails");
@@ -6219,7 +6264,7 @@ mod tests {
     // covers: Core\Str::beforeSuffix
     #[test]
     fn after_prefix_and_before_suffix_cut_one_end_or_return_null() {
-        type Member = unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32;
+        type Member = nvs_runtime::Helper;
         let cut = |helper: Member, subject: &str, needle: &str| -> Option<String> {
             let result = run(helper, &[s(subject), s(needle)]).expect("the cut never fails");
             match result.tag() {
@@ -6228,10 +6273,10 @@ mod tests {
             }
         };
         let prefix = |subject: &str, needle: &str| -> Option<String> {
-            cut(super::nvs_core_str_after_prefix, subject, needle)
+            cut(super::nvs_core_str_after_prefix::HELPER, subject, needle)
         };
         let suffix = |subject: &str, needle: &str| -> Option<String> {
-            cut(super::nvs_core_str_before_suffix, subject, needle)
+            cut(super::nvs_core_str_before_suffix::HELPER, subject, needle)
         };
         assert_eq!(
             prefix("openingHours-12", "openingHours-").as_deref(),
@@ -6267,9 +6312,12 @@ mod tests {
     #[test]
     fn at_answers_one_grapheme_from_either_end_and_throws_past_the_length() {
         let at = |subject: &str, index: i64| -> Option<String> {
-            run(super::nvs_core_str_at, &[s(subject), Value::int(index)])
-                .ok()
-                .map(taken)
+            run(
+                super::nvs_core_str_at::HELPER,
+                &[s(subject), Value::int(index)],
+            )
+            .ok()
+            .map(taken)
         };
         assert_eq!(at("Zürich", 0).as_deref(), Some("Z"));
         assert_eq!(at("Zürich", 1).as_deref(), Some("ü"));
@@ -6295,17 +6343,15 @@ mod tests {
     // covers: Core\Str::endsWith
     #[test]
     fn contains_starts_with_and_ends_with_are_case_sensitive_and_find_the_empty_needle() {
-        let ask = |member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-                   subject: &str,
-                   needle: &str| {
+        let ask = |member: nvs_runtime::Helper, subject: &str, needle: &str| {
             run(member, &[s(subject), s(needle)])
                 .expect("contains, startsWith and endsWith never fail")
                 .as_bool()
                 .expect("the member returned a bool")
         };
-        let contains = super::nvs_core_str_contains;
-        let starts_with = super::nvs_core_str_starts_with;
-        let ends_with = super::nvs_core_str_ends_with;
+        let contains = super::nvs_core_str_contains::HELPER;
+        let starts_with = super::nvs_core_str_starts_with::HELPER;
+        let ends_with = super::nvs_core_str_ends_with::HELPER;
         assert!(ask(starts_with, "https://example.com", "https://"));
         assert!(!ask(starts_with, "https://example.com", "HTTPS://"));
         assert!(!ask(starts_with, "draft-report.pdf", "report"));
@@ -6336,10 +6382,13 @@ mod tests {
     #[test]
     fn count_of_counts_matches_that_do_not_overlap_and_refuses_an_empty_needle() {
         let count = |subject: &str, needle: &str| {
-            run(super::nvs_core_str_count_of, &[s(subject), s(needle)])
-                .expect("a non-empty needle never fails")
-                .as_uint()
-                .expect("the member returned a uint")
+            run(
+                super::nvs_core_str_count_of::HELPER,
+                &[s(subject), s(needle)],
+            )
+            .expect("a non-empty needle never fails")
+            .as_uint()
+            .expect("the member returned a uint")
         };
         assert_eq!(count("a,b,,c", ","), 3);
         assert_eq!(count("aaa", "aa"), 1);
@@ -6349,8 +6398,8 @@ mod tests {
         assert_eq!(count("", "a"), 0);
         assert_eq!(count("ab", "abc"), 0);
         assert_eq!(count("Größe größer", "öß"), 2);
-        assert!(run(super::nvs_core_str_count_of, &[s("abc"), s("")]).is_err());
-        assert!(run(super::nvs_core_str_count_of, &[s(""), s("")]).is_err());
+        assert!(run(super::nvs_core_str_count_of::HELPER, &[s("abc"), s("")]).is_err());
+        assert!(run(super::nvs_core_str_count_of::HELPER, &[s(""), s("")]).is_err());
     }
 
     /// `before` is `after`'s mirror over the same `cut_at`: the slice up to the
@@ -6361,7 +6410,7 @@ mod tests {
     fn before_cuts_up_to_the_first_or_last_needle_and_answers_null_when_absent() {
         let before = |subject: &str, needle: &str, last: bool| -> Option<String> {
             let result = run(
-                super::nvs_core_str_before,
+                super::nvs_core_str_before::HELPER,
                 &[s(subject), s(needle), Value::bool(last)],
             )
             .expect("before never fails");
@@ -6389,7 +6438,7 @@ mod tests {
         let run_ci = |ci: bool| {
             taken(
                 run(
-                    super::nvs_core_str_replace,
+                    super::nvs_core_str_replace::HELPER,
                     &[
                         s("Hello HELLO hello"),
                         s("hello"),
@@ -6413,7 +6462,7 @@ mod tests {
         let capped = |limit: u64| {
             taken(
                 run(
-                    super::nvs_core_str_replace,
+                    super::nvs_core_str_replace::HELPER,
                     &[
                         s("a-b-c-d"),
                         s("-"),
@@ -6441,7 +6490,11 @@ mod tests {
         parts.set(NvsStr::new(b"1"), s("b"));
         assert_eq!(
             taken(
-                run(super::nvs_core_str_join, &[Value::array(parts), s("-")]).expect("no failure")
+                run(
+                    super::nvs_core_str_join::HELPER,
+                    &[Value::array(parts), s("-")]
+                )
+                .expect("no failure")
             ),
             "-b"
         );
@@ -6453,7 +6506,7 @@ mod tests {
         assert_eq!(
             taken(
                 run(
-                    super::nvs_core_str_join,
+                    super::nvs_core_str_join::HELPER,
                     &[Value::array(NvsArray::new()), s(",")]
                 )
                 .expect("no failure")
@@ -6474,7 +6527,7 @@ mod tests {
             assert_eq!(
                 taken(
                     run(
-                        super::nvs_core_str_pad_start,
+                        super::nvs_core_str_pad_start::HELPER,
                         &[s(subject), Value::uint(length), s(padding)]
                     )
                     .expect("no failure")
@@ -6484,7 +6537,7 @@ mod tests {
             assert_eq!(
                 taken(
                     run(
-                        super::nvs_core_str_pad_end,
+                        super::nvs_core_str_pad_end::HELPER,
                         &[s(subject), Value::uint(length), s(padding)]
                     )
                     .expect("no failure")
@@ -6497,7 +6550,7 @@ mod tests {
     #[test]
     fn padding_with_an_empty_run_throws_rather_than_looping() {
         let status = run(
-            super::nvs_core_str_pad_start,
+            super::nvs_core_str_pad_start::HELPER,
             &[s("ab"), Value::uint(5), s("")],
         )
         .expect_err("an empty padding can never reach the length");
@@ -6508,11 +6561,23 @@ mod tests {
     #[test]
     fn repeating_zero_times_is_the_empty_string() {
         assert_eq!(
-            taken(run(super::nvs_core_str_repeat, &[s("ab"), Value::uint(0)]).expect("no failure")),
+            taken(
+                run(
+                    super::nvs_core_str_repeat::HELPER,
+                    &[s("ab"), Value::uint(0)]
+                )
+                .expect("no failure")
+            ),
             ""
         );
         assert_eq!(
-            taken(run(super::nvs_core_str_repeat, &[s("ab"), Value::uint(3)]).expect("no failure")),
+            taken(
+                run(
+                    super::nvs_core_str_repeat::HELPER,
+                    &[s("ab"), Value::uint(3)]
+                )
+                .expect("no failure")
+            ),
             "ababab"
         );
     }
@@ -6523,7 +6588,7 @@ mod tests {
     #[test]
     fn an_unrepresentable_repetition_throws() {
         let status = run(
-            super::nvs_core_str_repeat,
+            super::nvs_core_str_repeat::HELPER,
             &[s("ab"), Value::uint(u64::MAX)],
         )
         .expect_err("no string that long can exist");
@@ -6532,8 +6597,8 @@ mod tests {
 
     #[test]
     fn a_non_string_argument_is_a_contained_fault() {
-        let status =
-            run(super::nvs_core_str_upper, &[Value::int(7)]).expect_err("an int is not a string");
+        let status = run(super::nvs_core_str_upper::HELPER, &[Value::int(7)])
+            .expect_err("an int is not a string");
         assert_eq!(status, nvs_runtime::FATAL);
     }
 
@@ -6543,7 +6608,7 @@ mod tests {
     #[test]
     fn is_empty_is_true_for_the_empty_string_alone() {
         let empty = |text: &str| {
-            run(super::nvs_core_str_is_empty, &[s(text)])
+            run(super::nvs_core_str_is_empty::HELPER, &[s(text)])
                 .expect("no failure")
                 .as_bool()
         };
@@ -6567,7 +6632,7 @@ mod tests {
             ("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}", 1),
         ] {
             assert_eq!(
-                run(super::nvs_core_str_length, &[s(subject)])
+                run(super::nvs_core_str_length::HELPER, &[s(subject)])
                     .expect("no failure")
                     .as_uint(),
                 Some(want),
@@ -6588,8 +6653,11 @@ mod tests {
         ] {
             assert_eq!(
                 taken(
-                    run(super::nvs_core_str_at, &[s(subject), Value::int(index)])
-                        .expect("no failure")
+                    run(
+                        super::nvs_core_str_at::HELPER,
+                        &[s(subject), Value::int(index)]
+                    )
+                    .expect("no failure")
                 ),
                 want,
                 "at({subject:?}, {index})"
@@ -6603,11 +6671,14 @@ mod tests {
     #[test]
     fn an_index_outside_the_string_throws() {
         for index in [3i64, -4, i64::MAX, i64::MIN] {
-            let status = run(super::nvs_core_str_at, &[s("nvs"), Value::int(index)])
-                .expect_err("the index addresses nothing");
+            let status = run(
+                super::nvs_core_str_at::HELPER,
+                &[s("nvs"), Value::int(index)],
+            )
+            .expect_err("the index addresses nothing");
             assert_eq!(status, nvs_runtime::THROWN, "at(\"nvs\", {index})");
         }
-        let status = run(super::nvs_core_str_at, &[s(""), Value::int(0)])
+        let status = run(super::nvs_core_str_at::HELPER, &[s(""), Value::int(0)])
             .expect_err("the empty string has no characters");
         assert_eq!(status, nvs_runtime::THROWN);
     }
@@ -6632,7 +6703,7 @@ mod tests {
             assert_eq!(
                 taken(
                     run(
-                        super::nvs_core_str_normalize,
+                        super::nvs_core_str_normalize::HELPER,
                         &[s("\u{fb01}\u{e9}"), Value::int(*value)],
                     )
                     .expect("normalize never fails")
@@ -6644,7 +6715,7 @@ mod tests {
         // The whole roster, so a fifth case added without a branch is a
         // failure here rather than a fatal at the first call site.
         let status = run(
-            super::nvs_core_str_normalize,
+            super::nvs_core_str_normalize::HELPER,
             &[
                 s("é"),
                 Value::int(
@@ -6780,7 +6851,7 @@ mod tests {
             s(&"-".repeat(PIECE)),
             Value::bool(false),
         ];
-        let result = call(super::nvs_core_str_wrap, &mut ctx, &args);
+        let result = call(super::nvs_core_str_wrap::HELPER, &mut ctx, &args);
         assert!(
             ctx.over_memory_limit(),
             "a result larger than the limit fit under it"
@@ -6812,7 +6883,7 @@ mod tests {
     #[test]
     fn an_empty_needle_terminates_every_scan() {
         let last = run(
-            super::nvs_core_str_last_index_of,
+            super::nvs_core_str_last_index_of::HELPER,
             &[
                 s("caf\u{e9}"),
                 s(""),
@@ -6824,7 +6895,7 @@ mod tests {
         assert_eq!(last.as_uint(), Some(4));
         // `countOf` has no answer for it at all, so it throws rather than
         // reporting the character count.
-        let status = run(super::nvs_core_str_count_of, &[s("abc"), s("")])
+        let status = run(super::nvs_core_str_count_of::HELPER, &[s("abc"), s("")])
             .expect_err("an empty needle is refused");
         assert_eq!(status, nvs_runtime::THROWN);
     }
@@ -6839,7 +6910,7 @@ mod tests {
         let flag_de = "\u{1f1e9}\u{1f1ea}";
         let index_of = |subject: &str, needle: &str, case_insensitive: bool| {
             run(
-                super::nvs_core_str_index_of,
+                super::nvs_core_str_index_of::HELPER,
                 &[
                     s(subject),
                     s(needle),
@@ -6852,7 +6923,7 @@ mod tests {
         };
         let last_index_of = |subject: &str, needle: &str, case_insensitive: bool| {
             run(
-                super::nvs_core_str_last_index_of,
+                super::nvs_core_str_last_index_of::HELPER,
                 &[
                     s(subject),
                     s(needle),
@@ -6886,32 +6957,34 @@ mod tests {
         assert_eq!(last_index_of("e E\u{301}", "e", true), Some(0));
         assert_eq!(last_index_of("e\u{301}", "\u{301}", true), None);
 
-        let contains = run(super::nvs_core_str_contains, &[s("cafe\u{301}"), s("fe")])
-            .expect("contains never fails");
+        let contains = run(
+            super::nvs_core_str_contains::HELPER,
+            &[s("cafe\u{301}"), s("fe")],
+        )
+        .expect("contains never fails");
         assert_eq!(contains.as_bool(), Some(false));
         let count = run(
-            super::nvs_core_str_count_of,
+            super::nvs_core_str_count_of::HELPER,
             &[s("e\u{301} e ee\u{301}"), s("e")],
         )
         .expect("a non-empty needle never fails");
         assert_eq!(count.as_uint(), Some(2));
-        let cut = |member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-                   last: bool| {
+        let cut = |member: nvs_runtime::Helper, last: bool| {
             taken(
                 run(member, &[s("ae\u{301}be"), s("e"), Value::bool(last)])
                     .expect("the needle occurs, so the result is a string"),
             )
         };
-        assert_eq!(cut(super::nvs_core_str_before, false), "ae\u{301}b");
-        assert_eq!(cut(super::nvs_core_str_after, false), "");
-        assert_eq!(cut(super::nvs_core_str_before, true), "ae\u{301}b");
+        assert_eq!(cut(super::nvs_core_str_before::HELPER, false), "ae\u{301}b");
+        assert_eq!(cut(super::nvs_core_str_after::HELPER, false), "");
+        assert_eq!(cut(super::nvs_core_str_before::HELPER, true), "ae\u{301}b");
         assert_eq!(split_at("e\u{301},e,x", "e", i64::MAX), ["e\u{301},", ",x"]);
         assert_eq!(split_at("e\u{301}xe", "e", 2), ["e\u{301}x", ""]);
         assert_eq!(split_at("e\u{301}xe", "e", -1), ["e\u{301}x"]);
         assert_eq!(
             taken(
                 run(
-                    super::nvs_core_str_replace,
+                    super::nvs_core_str_replace::HELPER,
                     &[
                         s("e\u{301}e"),
                         s("e"),
@@ -6936,16 +7009,14 @@ mod tests {
     fn a_match_at_the_edge_never_splits_a_grapheme() {
         let flag_de = "\u{1f1e9}\u{1f1ea}";
         let coder = "\u{1f469}\u{200d}\u{1f4bb}";
-        let ask = |member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-                   subject: &str,
-                   needle: &str| {
+        let ask = |member: nvs_runtime::Helper, subject: &str, needle: &str| {
             run(member, &[s(subject), s(needle)])
                 .expect("startsWith and endsWith never fail")
                 .as_bool()
                 .expect("the member returned a bool")
         };
-        let starts_with = super::nvs_core_str_starts_with;
-        let ends_with = super::nvs_core_str_ends_with;
+        let starts_with = super::nvs_core_str_starts_with::HELPER;
+        let ends_with = super::nvs_core_str_ends_with::HELPER;
         // Not a prefix: a base letter without its mark, half a flag, the first
         // code point of a joined emoji, and `\r` before `\n`.
         assert!(!ask(starts_with, "e\u{301}x", "e"));
@@ -6970,7 +7041,7 @@ mod tests {
         let replaced_all = |subject: &str, table: &[(&str, &str)], case_insensitive: bool| {
             taken(
                 run(
-                    super::nvs_core_str_replace_all,
+                    super::nvs_core_str_replace_all::HELPER,
                     &[s(subject), pairs(table), Value::bool(case_insensitive)],
                 )
                 .expect("replaceAll never fails under no limit"),
@@ -7005,16 +7076,14 @@ mod tests {
             "E\u{301} x"
         );
 
-        let trim = |member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-                    subject: &str,
-                    characters: &str| {
+        let trim = |member: nvs_runtime::Helper, subject: &str, characters: &str| {
             taken(run(member, &[s(subject), s(characters)]).expect("trimming never fails"))
         };
         let php_default = " \t\n\r\0\u{0b}";
         for member in [
-            super::nvs_core_str_trim,
-            super::nvs_core_str_trim_start,
-            super::nvs_core_str_trim_end,
+            super::nvs_core_str_trim::HELPER,
+            super::nvs_core_str_trim_start::HELPER,
+            super::nvs_core_str_trim_end::HELPER,
         ] {
             // A mark alone is not trimmed off its letter, at either end.
             assert_eq!(trim(member, "e\u{301}", "\u{301}"), "e\u{301}");
@@ -7032,15 +7101,32 @@ mod tests {
             assert_eq!(trim(member, "", php_default), "");
         }
         assert_eq!(
-            trim(super::nvs_core_str_trim, "\r\n hi \r\n", php_default),
+            trim(
+                super::nvs_core_str_trim::HELPER,
+                "\r\n hi \r\n",
+                php_default
+            ),
             "hi"
         );
-        assert_eq!(trim(super::nvs_core_str_trim, "  hi  ", php_default), "hi");
-        assert_eq!(trim(super::nvs_core_str_trim_start, "xxhixx", "x"), "hixx");
-        assert_eq!(trim(super::nvs_core_str_trim_end, "xxhixx", "x"), "xxhi");
-        assert_eq!(trim(super::nvs_core_str_trim, "ééhié", "é"), "hi");
         assert_eq!(
-            trim(super::nvs_core_str_trim_end, "a\u{301}\u{301}", "\u{301}"),
+            trim(super::nvs_core_str_trim::HELPER, "  hi  ", php_default),
+            "hi"
+        );
+        assert_eq!(
+            trim(super::nvs_core_str_trim_start::HELPER, "xxhixx", "x"),
+            "hixx"
+        );
+        assert_eq!(
+            trim(super::nvs_core_str_trim_end::HELPER, "xxhixx", "x"),
+            "xxhi"
+        );
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "ééhié", "é"), "hi");
+        assert_eq!(
+            trim(
+                super::nvs_core_str_trim_end::HELPER,
+                "a\u{301}\u{301}",
+                "\u{301}"
+            ),
             "a\u{301}\u{301}"
         );
     }
@@ -7087,7 +7173,7 @@ mod tests {
             ),
         ] {
             let found = run(
-                super::nvs_core_str_last_index_of,
+                super::nvs_core_str_last_index_of::HELPER,
                 &[s(haystack), s(needle), Value::int(before), Value::bool(ci)],
             )
             .expect("no failure");
@@ -7103,7 +7189,7 @@ mod tests {
         assert_eq!(
             taken(
                 run(
-                    super::nvs_core_str_pad_start,
+                    super::nvs_core_str_pad_start::HELPER,
                     &[s("\u{1f1e6}\u{1f1f9}"), Value::uint(3), s(".")]
                 )
                 .expect("no failure")
@@ -7142,7 +7228,7 @@ mod tests {
         ];
         for &(left, right, want) in rows {
             let answer = run(
-                super::nvs_core_str_compare,
+                super::nvs_core_str_compare::HELPER,
                 &[s(left), s(right), Value::bool(false), Value::bool(true)],
             )
             .expect("no failure");
@@ -7173,7 +7259,7 @@ mod tests {
         ];
         for &(left, right, fold, want) in rows {
             let answer = run(
-                super::nvs_core_str_compare,
+                super::nvs_core_str_compare::HELPER,
                 &[s(left), s(right), Value::bool(fold), Value::bool(false)],
             )
             .expect("no failure");
@@ -7193,7 +7279,7 @@ mod tests {
     #[test]
     fn fold_expands_where_lower_does_not_so_caseless_spellings_meet() {
         let fold = |text: &str| {
-            taken(run(super::nvs_core_str_fold, &[s(text)]).expect("fold never fails"))
+            taken(run(super::nvs_core_str_fold::HELPER, &[s(text)]).expect("fold never fails"))
         };
         assert_eq!(fold("Stra\u{df}e"), "strasse");
         assert_eq!(fold("STRASSE"), fold("stra\u{df}e"));
@@ -7206,7 +7292,8 @@ mod tests {
         assert_eq!(fold("Ada@Example.COM"), "ada@example.com");
         assert_eq!(fold("already lower"), "already lower");
         assert_eq!(fold(""), "");
-        let lower = taken(run(super::nvs_core_str_lower, &[s("Stra\u{df}e")]).expect("no failure"));
+        let lower =
+            taken(run(super::nvs_core_str_lower::HELPER, &[s("Stra\u{df}e")]).expect("no failure"));
         assert_eq!(lower, "stra\u{df}e");
     }
 
@@ -7217,8 +7304,11 @@ mod tests {
     #[test]
     fn chunk_counts_clusters_leaves_only_the_last_short_and_refuses_a_zero_size() {
         let chunk = |subject: &str, size: u64| {
-            let answer = run(super::nvs_core_str_chunk, &[s(subject), Value::uint(size)])
-                .expect("a size of at least 1 never fails");
+            let answer = run(
+                super::nvs_core_str_chunk::HELPER,
+                &[s(subject), Value::uint(size)],
+            )
+            .expect("a size of at least 1 never fails");
             let pieces: Vec<String> =
                 super::Elements::of(answer.array_ptr().expect("`chunk` returns an array"))
                     .map(|piece| piece.as_text().expect("a chunk is a string").to_owned())
@@ -7243,8 +7333,14 @@ mod tests {
             ["\u{1f1e9}\u{1f1ea}", "\u{1f1eb}\u{1f1f7}"]
         );
         assert!(chunk("", 2).is_empty());
-        assert!(run(super::nvs_core_str_chunk, &[s("abc"), Value::uint(0)]).is_err());
-        assert!(run(super::nvs_core_str_chunk, &[s(""), Value::uint(0)]).is_err());
+        assert!(
+            run(
+                super::nvs_core_str_chunk::HELPER,
+                &[s("abc"), Value::uint(0)]
+            )
+            .is_err()
+        );
+        assert!(run(super::nvs_core_str_chunk::HELPER, &[s(""), Value::uint(0)]).is_err());
     }
 
     /// `graphemes` keeps a combining mark, a flag's two halves, a skin tone,
@@ -7255,8 +7351,8 @@ mod tests {
     #[test]
     fn graphemes_keeps_every_multi_code_point_cluster_whole() {
         let graphemes = |subject: &str| {
-            let answer =
-                run(super::nvs_core_str_graphemes, &[s(subject)]).expect("graphemes never fails");
+            let answer = run(super::nvs_core_str_graphemes::HELPER, &[s(subject)])
+                .expect("graphemes never fails");
             let pieces: Vec<String> =
                 super::Elements::of(answer.array_ptr().expect("`graphemes` returns an array"))
                     .map(|piece| piece.as_text().expect("a grapheme is a string").to_owned())
@@ -7302,7 +7398,7 @@ mod tests {
     fn index_of_counts_graphemes_clamps_from_and_scans_case_insensitively_in_linear_time() {
         let index_of = |haystack: &str, needle: &str, from: i64, case_insensitive: bool| {
             let answer = run(
-                super::nvs_core_str_index_of,
+                super::nvs_core_str_index_of::HELPER,
                 &[
                     s(haystack),
                     s(needle),
@@ -7469,52 +7565,60 @@ mod tests {
         let large = s(&"a".repeat(16 * super::POLL_STEPS));
         let needle = s("b");
         let table = pairs(&[("b", "c")]);
-        let mut calls: Vec<(&str, nvs_runtime::NvsFn, Vec<Value>)> = Vec::new();
-        let mut add = |member, function: nvs_runtime::NvsFn, args: Vec<Value>| {
+        let mut calls: Vec<(&str, nvs_runtime::Helper, Vec<Value>)> = Vec::new();
+        let mut add = |member, function: nvs_runtime::Helper, args: Vec<Value>| {
             calls.push((member, function, args));
         };
         add(
             "contains",
-            super::nvs_core_str_contains,
+            super::nvs_core_str_contains::HELPER,
             vec![large, needle],
         );
         let limit = Value::int(i64::MAX);
         add(
             "split",
-            super::nvs_core_str_split,
+            super::nvs_core_str_split::HELPER,
             vec![large, needle, limit],
         );
         let negative = Value::int(-1);
         add(
             "split",
-            super::nvs_core_str_split,
+            super::nvs_core_str_split::HELPER,
             vec![large, needle, negative],
         );
-        add("countOf", super::nvs_core_str_count_of, vec![large, needle]);
+        add(
+            "countOf",
+            super::nvs_core_str_count_of::HELPER,
+            vec![large, needle],
+        );
         for flag in [false, true] {
             let flagged = Value::bool(flag);
             let every = Value::uint(u64::MAX);
             let args = vec![large, needle, needle, flagged, every];
-            add("replace", super::nvs_core_str_replace, args);
+            add("replace", super::nvs_core_str_replace::HELPER, args);
             let args = vec![large, table, flagged];
-            add("replaceAll", super::nvs_core_str_replace_all, args);
+            add("replaceAll", super::nvs_core_str_replace_all::HELPER, args);
             let args = vec![large, needle, Value::int(0), flagged];
-            add("indexOf", super::nvs_core_str_index_of, args);
+            add("indexOf", super::nvs_core_str_index_of::HELPER, args);
             let args = vec![large, needle, Value::int(i64::MAX), flagged];
-            add("lastIndexOf", super::nvs_core_str_last_index_of, args);
+            add(
+                "lastIndexOf",
+                super::nvs_core_str_last_index_of::HELPER,
+                args,
+            );
             add(
                 "before",
-                super::nvs_core_str_before,
+                super::nvs_core_str_before::HELPER,
                 vec![large, needle, flagged],
             );
             add(
                 "after",
-                super::nvs_core_str_after,
+                super::nvs_core_str_after::HELPER,
                 vec![large, needle, flagged],
             );
             for natural in [false, true] {
                 let args = vec![large, large, flagged, Value::bool(natural)];
-                add("compare", super::nvs_core_str_compare, args);
+                add("compare", super::nvs_core_str_compare::HELPER, args);
             }
         }
         for (member, function, args) in &calls {
@@ -7589,7 +7693,7 @@ mod tests {
     #[test]
     fn code_points_answers_scalar_values_so_a_cluster_can_be_several() {
         let points = |subject: &str| {
-            let answer = run(super::nvs_core_str_code_points, &[s(subject)])
+            let answer = run(super::nvs_core_str_code_points::HELPER, &[s(subject)])
                 .expect("codePoints never fails");
             let numbers: Vec<u64> =
                 super::Elements::of(answer.array_ptr().expect("`codePoints` returns an array"))
@@ -7624,8 +7728,11 @@ mod tests {
     fn from_code_point_builds_every_scalar_value_and_throws_for_the_rest() {
         let built = |point: u64| {
             taken(
-                run(super::nvs_core_str_from_code_point, &[Value::uint(point)])
-                    .expect("a scalar value is built"),
+                run(
+                    super::nvs_core_str_from_code_point::HELPER,
+                    &[Value::uint(point)],
+                )
+                .expect("a scalar value is built"),
             )
         };
         assert_eq!(built(72), "H");
@@ -7638,9 +7745,21 @@ mod tests {
         assert_eq!(built(0x10ffff), "\u{10ffff}");
         assert_eq!(built(0x10ffff).len(), 4);
         for refused in [0xd800, 0xdfff, 0x11_0000, u64::MAX] {
-            assert!(run(super::nvs_core_str_from_code_point, &[Value::uint(refused)]).is_err());
+            assert!(
+                run(
+                    super::nvs_core_str_from_code_point::HELPER,
+                    &[Value::uint(refused)]
+                )
+                .is_err()
+            );
         }
-        assert!(run(super::nvs_core_str_from_code_point, &[Value::int(-1)]).is_err());
+        assert!(
+            run(
+                super::nvs_core_str_from_code_point::HELPER,
+                &[Value::int(-1)]
+            )
+            .is_err()
+        );
     }
 
     /// `fromCodePoints` is `codePoints`' inverse over a combining mark and a
@@ -7654,7 +7773,10 @@ mod tests {
             for &number in numbers {
                 array.append(Value::uint(number));
             }
-            run(super::nvs_core_str_from_code_points, &[Value::array(array)])
+            run(
+                super::nvs_core_str_from_code_points::HELPER,
+                &[Value::array(array)],
+            )
         };
         let built = |numbers: &[u64]| taken(points(numbers).expect("scalar values are built"));
         assert_eq!(built(&[72, 105, 32, 0x20ac]), "Hi \u{20ac}");
@@ -7683,7 +7805,7 @@ mod tests {
                 array.append(argument);
             }
             run(
-                super::nvs_core_str_format,
+                super::nvs_core_str_format::HELPER,
                 &[s(template), Value::array(array)],
             )
         };

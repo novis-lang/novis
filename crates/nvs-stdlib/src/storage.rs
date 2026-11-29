@@ -751,7 +751,7 @@ mod tests {
         let (root, mut ctx) = disk("put");
         let put = |ctx: &mut Ctx, contents: &[u8], overwrite: bool| {
             nvs_runtime::call(
-                nvs_core_storage_put,
+                nvs_core_storage_put::HELPER,
                 ctx,
                 &[
                     text(OBJECTS),
@@ -790,7 +790,11 @@ mod tests {
     fn get_gives_null_for_a_missing_object_and_the_bytes_for_a_saved_one() {
         let (root, mut ctx) = disk("get");
         let get = |ctx: &mut Ctx, key: &str| {
-            nvs_runtime::call(nvs_core_storage_get, ctx, &[text(OBJECTS), text(key)])
+            nvs_runtime::call(
+                nvs_core_storage_get::HELPER,
+                ctx,
+                &[text(OBJECTS), text(key)],
+            )
         };
         let missing = get(&mut ctx, "report.csv").expect("absence is not an error");
         assert_eq!(
@@ -831,7 +835,7 @@ mod tests {
         ctx.rebase_memory();
         ctx.set_memory_limit(LIMIT);
         let read = nvs_runtime::call(
-            nvs_core_storage_get,
+            nvs_core_storage_get::HELPER,
             &mut ctx,
             &[text(OBJECTS), text("large.bin")],
         );
@@ -940,7 +944,7 @@ mod tests {
         let (root, mut ctx) = disk("delete");
         let delete = |ctx: &mut Ctx| {
             nvs_runtime::call(
-                nvs_core_storage_delete,
+                nvs_core_storage_delete::HELPER,
                 ctx,
                 &[text(OBJECTS), text("draft.md")],
             )
@@ -976,19 +980,22 @@ mod tests {
         }
         std::fs::create_dir(root.join("folder")).unwrap();
         let list = |ctx: &mut Ctx, prefix: &str| {
-            nvs_runtime::call(nvs_core_storage_list, ctx, &[text(OBJECTS), text(prefix)]).map(
-                |answer| {
-                    let keys = crate::arr::borrowed(answer.array_ptr().expect("an array"));
-                    let mut out = Vec::new();
-                    let mut slot = 0;
-                    while let Some(live) = keys.next_slot(slot) {
-                        slot = live + 1;
-                        let key = keys.value_at(live).expect("a live slot has a value");
-                        out.push(key.as_text().expect("a key is text").to_owned());
-                    }
-                    out
-                },
+            nvs_runtime::call(
+                nvs_core_storage_list::HELPER,
+                ctx,
+                &[text(OBJECTS), text(prefix)],
             )
+            .map(|answer| {
+                let keys = crate::arr::borrowed(answer.array_ptr().expect("an array"));
+                let mut out = Vec::new();
+                let mut slot = 0;
+                while let Some(live) = keys.next_slot(slot) {
+                    slot = live + 1;
+                    let key = keys.value_at(live).expect("a live slot has a value");
+                    out.push(key.as_text().expect("a key is text").to_owned());
+                }
+                out
+            })
         };
         assert_eq!(list(&mut ctx, "").unwrap(), ["a.txt", "ab.txt", "b.txt"]);
         assert_eq!(list(&mut ctx, "a").unwrap(), ["a.txt", "ab.txt"]);

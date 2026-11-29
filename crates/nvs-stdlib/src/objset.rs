@@ -722,10 +722,10 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
-    use nvs_runtime::{Ctx, NvsFn, NvsStr, call};
+    use nvs_runtime::{Ctx, NvsStr, call};
 
     /// Runs `member` with `set` as the receiver and `rest` past it.
-    fn on(set: Value, member: NvsFn, rest: &[Value]) -> Value {
+    fn on(set: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
         let mut ctx = Ctx::buffered();
         let mut args = vec![set];
         args.extend_from_slice(rest);
@@ -735,7 +735,7 @@ mod tests {
     /// A fresh set, for a test to fill.
     fn empty() -> Value {
         let mut ctx = Ctx::buffered();
-        call(nvs_core_object_set_new, &mut ctx, &[]).expect("a fresh set does not throw")
+        call(nvs_core_object_set_new::HELPER, &mut ctx, &[]).expect("a fresh set does not throw")
     }
 
     /// Releases a set this frame owns the only reference to.
@@ -770,19 +770,25 @@ mod tests {
         })
         .expect("a fresh set holds a store");
 
-        on(set, nvs_core_object_set_add, &[Value::int(2)]);
-        assert_eq!(on(set, nvs_core_object_set_count, &[]).as_uint(), Some(2));
+        on(set, nvs_core_object_set_add::HELPER, &[Value::int(2)]);
         assert_eq!(
-            on(set, nvs_core_object_set_has, &[Value::int(2)]).as_bool(),
+            on(set, nvs_core_object_set_count::HELPER, &[]).as_uint(),
+            Some(2)
+        );
+        assert_eq!(
+            on(set, nvs_core_object_set_has::HELPER, &[Value::int(2)]).as_bool(),
             Some(true)
         );
 
-        on(set, nvs_core_object_set_remove, &[Value::int(2)]);
+        on(set, nvs_core_object_set_remove::HELPER, &[Value::int(2)]);
         assert_eq!(
-            on(set, nvs_core_object_set_has, &[Value::int(2)]).as_bool(),
+            on(set, nvs_core_object_set_has::HELPER, &[Value::int(2)]).as_bool(),
             Some(false)
         );
-        assert_eq!(on(set, nvs_core_object_set_count, &[]).as_uint(), Some(1));
+        assert_eq!(
+            on(set, nvs_core_object_set_count::HELPER, &[]).as_uint(),
+            Some(1)
+        );
         drop_set(set);
     }
 
@@ -794,32 +800,41 @@ mod tests {
     fn clear_empties_a_set_that_add_can_fill_again() {
         let set = empty();
         assert_eq!(
-            on(set, nvs_core_object_set_is_empty, &[]).as_bool(),
+            on(set, nvs_core_object_set_is_empty::HELPER, &[]).as_bool(),
             Some(true)
         );
         for n in [1, 2, 3, 2, 1] {
-            on(set, nvs_core_object_set_add, &[Value::int(n)]);
+            on(set, nvs_core_object_set_add::HELPER, &[Value::int(n)]);
         }
-        assert_eq!(on(set, nvs_core_object_set_count, &[]).as_uint(), Some(3));
         assert_eq!(
-            on(set, nvs_core_object_set_is_empty, &[]).as_bool(),
+            on(set, nvs_core_object_set_count::HELPER, &[]).as_uint(),
+            Some(3)
+        );
+        assert_eq!(
+            on(set, nvs_core_object_set_is_empty::HELPER, &[]).as_bool(),
             Some(false)
         );
 
-        on(set, nvs_core_object_set_clear, &[]);
-        assert_eq!(on(set, nvs_core_object_set_count, &[]).as_uint(), Some(0));
+        on(set, nvs_core_object_set_clear::HELPER, &[]);
         assert_eq!(
-            on(set, nvs_core_object_set_is_empty, &[]).as_bool(),
+            on(set, nvs_core_object_set_count::HELPER, &[]).as_uint(),
+            Some(0)
+        );
+        assert_eq!(
+            on(set, nvs_core_object_set_is_empty::HELPER, &[]).as_bool(),
             Some(true)
         );
         assert_eq!(
-            on(set, nvs_core_object_set_has, &[Value::int(1)]).as_bool(),
+            on(set, nvs_core_object_set_has::HELPER, &[Value::int(1)]).as_bool(),
             Some(false)
         );
 
-        on(set, nvs_core_object_set_add, &[Value::int(1)]);
-        on(set, nvs_core_object_set_add, &[Value::int(1)]);
-        assert_eq!(on(set, nvs_core_object_set_count, &[]).as_uint(), Some(1));
+        on(set, nvs_core_object_set_add::HELPER, &[Value::int(1)]);
+        on(set, nvs_core_object_set_add::HELPER, &[Value::int(1)]);
+        assert_eq!(
+            on(set, nvs_core_object_set_count::HELPER, &[]).as_uint(),
+            Some(1)
+        );
         drop_set(set);
     }
 
@@ -832,16 +847,16 @@ mod tests {
         let left = empty();
         let right = empty();
         for n in [1, 2, 3] {
-            on(left, nvs_core_object_set_add, &[Value::int(n)]);
+            on(left, nvs_core_object_set_add::HELPER, &[Value::int(n)]);
         }
         for n in [2, 3, 4] {
-            on(right, nvs_core_object_set_add, &[Value::int(n)]);
+            on(right, nvs_core_object_set_add::HELPER, &[Value::int(n)]);
         }
 
         let members = |set: Value| -> Vec<bool> {
             (1..=4)
                 .map(|n| {
-                    on(set, nvs_core_object_set_has, &[Value::int(n)])
+                    on(set, nvs_core_object_set_has::HELPER, &[Value::int(n)])
                         .as_bool()
                         .expect("`has` answers a bool")
                 })
@@ -849,31 +864,31 @@ mod tests {
         };
         for (member, count, held) in [
             (
-                nvs_core_object_set_union as NvsFn,
+                nvs_core_object_set_union::HELPER,
                 4,
                 [true, true, true, true],
             ),
             (
-                nvs_core_object_set_intersection,
+                nvs_core_object_set_intersection::HELPER,
                 2,
                 [false, true, true, false],
             ),
             (
-                nvs_core_object_set_difference,
+                nvs_core_object_set_difference::HELPER,
                 1,
                 [true, false, false, false],
             ),
         ] {
             let result = on(left, member, &[right]);
             assert_eq!(
-                on(result, nvs_core_object_set_count, &[]).as_uint(),
+                on(result, nvs_core_object_set_count::HELPER, &[]).as_uint(),
                 Some(count)
             );
             assert_eq!(members(result), held);
             drop_set(result);
         }
 
-        let back = on(right, nvs_core_object_set_difference, &[left]);
+        let back = on(right, nvs_core_object_set_difference::HELPER, &[left]);
         assert_eq!(members(back), [false, false, false, true]);
         drop_set(back);
 

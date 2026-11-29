@@ -4974,11 +4974,7 @@ pub(crate) mod tests {
         }
         /// One of the part's three readers, which **borrows** its receiver the
         /// way every registered `Core` member does.
-        fn read(
-            member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-            ctx: &mut Ctx,
-            part: Value,
-        ) -> Result<Vec<u8>, i32> {
+        fn read(member: nvs_runtime::Helper, ctx: &mut Ctx, part: Value) -> Result<Vec<u8>, i32> {
             let answer = nvs_runtime::call(member, ctx, &[part])?;
             let bytes = answer
                 .as_text()
@@ -4992,25 +4988,26 @@ pub(crate) mod tests {
             Ok(bytes)
         }
         lend(files);
-        let cursor = nvs_runtime::call(nvs_core_request_files_iterate, ctx, &[files])
+        let cursor = nvs_runtime::call(nvs_core_request_files_iterate::HELPER, ctx, &[files])
             .expect("a walk is its own iterator, so naming it cannot fail");
         let mut seen = Vec::new();
         let walk = loop {
             lend(cursor);
-            match nvs_runtime::call(nvs_core_request_files_advance, ctx, &[cursor]) {
+            match nvs_runtime::call(nvs_core_request_files_advance::HELPER, ctx, &[cursor]) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
             lend(cursor);
-            let part = match nvs_runtime::call(nvs_core_request_files_current, ctx, &[cursor]) {
-                Err(why) => break Err(why),
-                Ok(part) => part,
-            };
+            let part =
+                match nvs_runtime::call(nvs_core_request_files_current::HELPER, ctx, &[cursor]) {
+                    Err(why) => break Err(why),
+                    Ok(part) => part,
+                };
             let row = (
-                read(nvs_core_request_part_name, ctx, part),
-                read(nvs_core_request_part_filename, ctx, part),
-                read(nvs_core_request_part_content_type, ctx, part),
+                read(nvs_core_request_part_name::HELPER, ctx, part),
+                read(nvs_core_request_part_filename::HELPER, ctx, part),
+                read(nvs_core_request_part_content_type::HELPER, ctx, part),
             );
             #[expect(unsafe_code, reason = "`current` transferred the part it answered")]
             unsafe {
@@ -5128,11 +5125,11 @@ pub(crate) mod tests {
             let verb = name.to_ascii_uppercase();
             let is_head = verb == "HEAD";
             let mut ctx = asked(&verb);
-            let reported = nvs_runtime::call(nvs_core_request_method, &mut ctx, &[])
+            let reported = nvs_runtime::call(nvs_core_request_method::HELPER, &mut ctx, &[])
                 .expect("a roster verb reaches a case")
                 .as_int()
                 .expect("an enum answers as its ordinal");
-            let carried = nvs_runtime::call(nvs_core_request_is_head, &mut ctx, &[])
+            let carried = nvs_runtime::call(nvs_core_request_is_head::HELPER, &mut ctx, &[])
                 .expect("every request being answered can be asked")
                 .as_bool()
                 .expect("the member answers a bool");
@@ -5191,12 +5188,13 @@ pub(crate) mod tests {
 
         /// What the three members answer together, as Rust values.
         fn read(ctx: &mut Ctx) -> (String, Vec<String>) {
-            let mount = nvs_runtime::call(nvs_core_request_mount, ctx, &[])
+            let mount = nvs_runtime::call(nvs_core_request_mount::HELPER, ctx, &[])
                 .expect("a request being answered reached some mount");
-            let prefix = nvs_runtime::call(nvs_core_request_mount_prefix, ctx, &[mount])
+            let prefix = nvs_runtime::call(nvs_core_request_mount_prefix::HELPER, ctx, &[mount])
                 .expect("the receiver is the class the member is declared on");
-            let captured = nvs_runtime::call(nvs_core_request_mount_captures, ctx, &[mount])
-                .expect("the receiver is the class the member is declared on");
+            let captured =
+                nvs_runtime::call(nvs_core_request_mount_captures::HELPER, ctx, &[mount])
+                    .expect("the receiver is the class the member is declared on");
             let held =
                 crate::arr::borrowed(captured.array_ptr().expect("`captures()` answers an array"));
             let captures = (0..held.count())
@@ -5584,7 +5582,7 @@ pub(crate) mod tests {
             let mut inbound = Inbound::new("GET", target, "");
             inbound.set_mount(prefix, &[]);
             ctx.set_inbound(inbound);
-            nvs_runtime::call(crate::request::nvs_core_request_path, &mut ctx, &[])
+            nvs_runtime::call(crate::request::nvs_core_request_path::HELPER, &mut ctx, &[])
                 .expect("a request is being answered")
                 .as_text()
                 .expect("`path()` answers a string")
@@ -5600,7 +5598,7 @@ pub(crate) mod tests {
         assert_eq!(path_of("/files/a%2Fb", ""), "/files/a%2Fb");
         assert!(
             nvs_runtime::call(
-                crate::request::nvs_core_request_path,
+                crate::request::nvs_core_request_path::HELPER,
                 &mut Ctx::buffered(),
                 &[]
             )
@@ -5620,7 +5618,7 @@ pub(crate) mod tests {
             ctx.set_inbound(Inbound::new("GET", "/", query));
             let name = Value::text(name);
             let answer = nvs_runtime::call(
-                crate::request::nvs_core_request_query_parameters,
+                crate::request::nvs_core_request_query_parameters::HELPER,
                 &mut ctx,
                 &[name],
             );
@@ -5687,7 +5685,7 @@ pub(crate) mod tests {
             ctx.set_inbound(Inbound::new("GET", "/", query));
             let name = Value::text(name);
             let answer = nvs_runtime::call(
-                crate::request::nvs_core_request_query_parameter,
+                crate::request::nvs_core_request_query_parameter::HELPER,
                 &mut ctx,
                 &[name],
             );
@@ -5745,7 +5743,7 @@ pub(crate) mod tests {
 
         let name = Value::text("page");
         let unanswered = nvs_runtime::call(
-            crate::request::nvs_core_request_query_parameter,
+            crate::request::nvs_core_request_query_parameter::HELPER,
             &mut Ctx::buffered(),
             &[name],
         );
@@ -5895,7 +5893,7 @@ pub(crate) mod tests {
         let bytes = whole.as_bytes();
         let cut = whole.find('—').expect("the dash is in the subject") + 1;
         let mut arriving = answering(Some(Chunks::of(&[&bytes[..cut], &bytes[cut..]])));
-        let answer = nvs_runtime::call(nvs_core_request_body, &mut arriving, &[])
+        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut arriving, &[])
             .expect("a body that arrives whole is read whole");
         assert_eq!(
             answer.as_text(),
@@ -5904,7 +5902,7 @@ pub(crate) mod tests {
         );
 
         let mut bodiless = answering(None);
-        let nothing = nvs_runtime::call(nvs_core_request_body, &mut bodiless, &[])
+        let nothing = nvs_runtime::call(nvs_core_request_body::HELPER, &mut bodiless, &[])
             .expect("a request that carried no body is still a request");
         assert_eq!(
             nothing.as_text(),
@@ -5940,7 +5938,7 @@ pub(crate) mod tests {
     fn the_request_body_cap_is_the_last_body_read_and_the_first_one_refused() {
         let full = vec![b'x'; SMALL_REQUEST_BODY];
         let mut at_the_bound = with_small_request_body(answering(Some(Chunks::of(&[&full[..]]))));
-        let answer = nvs_runtime::call(nvs_core_request_body, &mut at_the_bound, &[])
+        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut at_the_bound, &[])
             .expect("a body of exactly the cap has not crossed it");
         assert_eq!(
             answer.as_text().map(str::len),
@@ -5955,7 +5953,7 @@ pub(crate) mod tests {
         let mut over_it =
             with_small_request_body(answering(Some(Chunks::of(&[&full[..], &b"x"[..]]))));
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut over_it, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut over_it, &[]).is_err(),
             "one byte past `[limits] request_body` is still past it"
         );
     }
@@ -5968,12 +5966,12 @@ pub(crate) mod tests {
     fn a_declared_length_past_the_cap_is_refused_before_a_byte_is_read() {
         let mut over_it = answering(Some(Chunks::declaring(&[&b"x"[..]], request_body() + 1)));
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut over_it, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut over_it, &[]).is_err(),
             "a declared length past the cap is refused"
         );
 
         let mut at_the_bound = answering(Some(Chunks::declaring(&[&b"x"[..]], request_body())));
-        let answer = nvs_runtime::call(nvs_core_request_body, &mut at_the_bound, &[])
+        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut at_the_bound, &[])
             .expect("a declared length of exactly the cap is read");
         assert_eq!(answer.as_text(), Some("x"));
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
@@ -6060,7 +6058,7 @@ pub(crate) mod tests {
     fn a_body_that_fails_mid_stream_throws_rather_than_answering_its_prefix() {
         let mut cut_off = answering(Some(Chunks::failing_at(&[&b"the first half"[..]], 1)));
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut cut_off, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut cut_off, &[]).is_err(),
             "a connection that failed under a body did not deliver one"
         );
     }
@@ -6078,16 +6076,16 @@ pub(crate) mod tests {
             &b"x"[..],
             &b"rest"[..],
         ]))));
-        let first = nvs_runtime::call(nvs_core_request_body, &mut over_it, &[])
+        let first = nvs_runtime::call(nvs_core_request_body::HELPER, &mut over_it, &[])
             .expect_err("one byte past `[limits] request_body` is past it");
-        let again = nvs_runtime::call(nvs_core_request_body, &mut over_it, &[])
+        let again = nvs_runtime::call(nvs_core_request_body::HELPER, &mut over_it, &[])
             .expect_err("the second read throws the first read's error");
         assert_eq!(first, again);
 
         let mut cut_off = answering(Some(Chunks::failing_at(&[&b"the first half"[..]], 1)));
-        let first = nvs_runtime::call(nvs_core_request_body, &mut cut_off, &[])
+        let first = nvs_runtime::call(nvs_core_request_body::HELPER, &mut cut_off, &[])
             .expect_err("a connection that failed under a body did not deliver one");
-        let again = nvs_runtime::call(nvs_core_request_body, &mut cut_off, &[])
+        let again = nvs_runtime::call(nvs_core_request_body::HELPER, &mut cut_off, &[])
             .expect_err("the second read throws the first read's error");
         assert_eq!(first, again);
     }
@@ -6117,9 +6115,9 @@ pub(crate) mod tests {
     fn bytes_answers_a_body_that_is_not_utf8_whole_and_body_still_refuses_it() {
         let raw: &[u8] = &[0x89, b'P', b'N', b'G', 0x00, 0xc3, 0xff, 0xfe];
         let mut arriving = answering(Some(Chunks::of(&[&raw[..6], &raw[6..]])));
-        let first = nvs_runtime::call(nvs_core_request_bytes, &mut arriving, &[])
+        let first = nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut arriving, &[])
             .expect("a body that is not text is still a body to read as bytes");
-        let again = nvs_runtime::call(nvs_core_request_bytes, &mut arriving, &[])
+        let again = nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut arriving, &[])
             .expect("a buffering reader may follow another one");
         assert_eq!(
             first.as_bytes(),
@@ -6132,12 +6130,12 @@ pub(crate) mod tests {
             "the hold answers the same octets twice"
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut arriving, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut arriving, &[]).is_err(),
             "a body that is not UTF-8 has no `string` to be"
         );
 
         let mut bodiless = answering(None);
-        let nothing = nvs_runtime::call(nvs_core_request_bytes, &mut bodiless, &[])
+        let nothing = nvs_runtime::call(nvs_core_request_bytes::HELPER, &mut bodiless, &[])
             .expect("a request that carried no body is still a request");
         assert_eq!(
             nothing.as_bytes(),
@@ -6176,18 +6174,19 @@ pub(crate) mod tests {
             }
         }
         lend(stream);
-        let cursor = nvs_runtime::call(nvs_core_request_body_stream_iterate, ctx, &[stream])
-            .expect("a stream is its own iterator, so naming the walk cannot fail");
+        let cursor =
+            nvs_runtime::call(nvs_core_request_body_stream_iterate::HELPER, ctx, &[stream])
+                .expect("a stream is its own iterator, so naming the walk cannot fail");
         let mut seen = Vec::new();
         let walk = loop {
             lend(cursor);
-            match nvs_runtime::call(nvs_core_request_body_stream_advance, ctx, &[cursor]) {
+            match nvs_runtime::call(nvs_core_request_body_stream_advance::HELPER, ctx, &[cursor]) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
             lend(cursor);
-            match nvs_runtime::call(nvs_core_request_body_stream_current, ctx, &[cursor]) {
+            match nvs_runtime::call(nvs_core_request_body_stream_current::HELPER, ctx, &[cursor]) {
                 Err(why) => break Err(why),
                 Ok(chunk) => {
                     seen.push(chunk.as_bytes().expect("a chunk is `bytes`").to_vec());
@@ -6227,7 +6226,7 @@ pub(crate) mod tests {
     fn a_body_stream_yields_the_chunks_the_wire_delivered() {
         let pieces: &[&[u8]] = &[b"h\xc3\xa9llo \xe2\x80", b"\x94 and the rest"];
         let mut arriving = answering(Some(Chunks::of(pieces)));
-        let stream = nvs_runtime::call(nvs_core_request_body_stream, &mut arriving, &[])
+        let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut arriving, &[])
             .expect("a request that arrived can be streamed");
         assert_eq!(
             walked(&mut arriving, stream).expect("a body that arrives whole walks whole"),
@@ -6236,7 +6235,7 @@ pub(crate) mod tests {
         );
 
         let mut bodiless = answering(None);
-        let empty = nvs_runtime::call(nvs_core_request_body_stream, &mut bodiless, &[])
+        let empty = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut bodiless, &[])
             .expect("a request that carried no body is still a request");
         assert!(
             walked(&mut bodiless, empty)
@@ -6263,19 +6262,19 @@ pub(crate) mod tests {
     #[test]
     fn a_body_is_claimed_by_the_member_that_read_it_and_refused_to_the_other() {
         let mut buffered = answering(Some(Chunks::of(&[&b"a body"[..]])));
-        let answer = nvs_runtime::call(nvs_core_request_body, &mut buffered, &[])
+        let answer = nvs_runtime::call(nvs_core_request_body::HELPER, &mut buffered, &[])
             .expect("the first reading of a body is the one that gets it");
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
         unsafe {
             answer.release();
         }
         assert!(
-            nvs_runtime::call(nvs_core_request_body_stream, &mut buffered, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut buffered, &[]).is_err(),
             "`bodyStream` after `body` is a program bug, not an empty walk"
         );
 
         let mut streamed = answering(Some(Chunks::of(&[&b"a body"[..]])));
-        let stream = nvs_runtime::call(nvs_core_request_body_stream, &mut streamed, &[])
+        let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut streamed, &[])
             .expect("naming the walk is the reading, and it is the first one here");
         assert_eq!(
             walked(&mut streamed, stream).expect("the claimed walk is the one that works"),
@@ -6283,7 +6282,7 @@ pub(crate) mod tests {
             "the member that claimed the body is the one that reads it"
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut streamed, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut streamed, &[]).is_err(),
             "`body` after `bodyStream` is refused in the same direction as its twin"
         );
 
@@ -6292,10 +6291,10 @@ pub(crate) mod tests {
         // `body()` would have read, and a `body()` consumes the one it would
         // have parsed.
         let mut parted = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut parted, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut parted, &[])
             .expect("naming the walk is the reading, and it is the first one here");
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut parted, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut parted, &[]).is_err(),
             "`body` after `files` is a program bug, not an empty answer"
         );
         assert_eq!(
@@ -6307,26 +6306,26 @@ pub(crate) mod tests {
         );
 
         let mut read_whole = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let whole = nvs_runtime::call(nvs_core_request_body, &mut read_whole, &[])
+        let whole = nvs_runtime::call(nvs_core_request_body::HELPER, &mut read_whole, &[])
             .expect("the first reading of a body is the one that gets it");
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
         unsafe {
             whole.release();
         }
         assert!(
-            nvs_runtime::call(nvs_core_request_files, &mut read_whole, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_files::HELPER, &mut read_whole, &[]).is_err(),
             "`files` after `body` is refused in the same direction as its twin"
         );
 
         let mut bodiless = answering(None);
-        let nothing = nvs_runtime::call(nvs_core_request_body, &mut bodiless, &[])
+        let nothing = nvs_runtime::call(nvs_core_request_body::HELPER, &mut bodiless, &[])
             .expect("a request that carried no body is still a request");
         #[expect(unsafe_code, reason = "the call transferred the reference it answered")]
         unsafe {
             nothing.release();
         }
         assert!(
-            nvs_runtime::call(nvs_core_request_body_stream, &mut bodiless, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut bodiless, &[]).is_err(),
             "what is exclusive is the reading, so an empty body is claimed like any other"
         );
     }
@@ -6354,29 +6353,29 @@ pub(crate) mod tests {
     #[test]
     fn body_stream_is_exclusive_with_body_and_with_files() {
         let mut named = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let unwalked = nvs_runtime::call(nvs_core_request_body_stream, &mut named, &[])
+        let unwalked = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut named, &[])
             .expect("naming the walk is the reading, and it is the first one here");
         dropped(unwalked);
         assert!(
-            nvs_runtime::call(nvs_core_request_files, &mut named, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_files::HELPER, &mut named, &[]).is_err(),
             "`files` after `bodyStream` is refused though the walk pulled nothing"
         );
 
         let mut walking = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut walking, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut walking, &[])
             .expect("a request that declared a multipart body can be walked");
         dropped(files);
         assert!(
-            nvs_runtime::call(nvs_core_request_body_stream, &mut walking, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut walking, &[]).is_err(),
             "and `bodyStream` after `files` is refused on the same terms, the other way round"
         );
 
         let mut whole = answering(Some(Chunks::of(&[&b"a body"[..]])));
-        let stream = nvs_runtime::call(nvs_core_request_body_stream, &mut whole, &[])
+        let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut whole, &[])
             .expect("naming the walk cannot fail on a request that carried a body");
         dropped(stream);
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut whole, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut whole, &[]).is_err(),
             "`body` after an unwalked `bodyStream` reads a stream that member already owns"
         );
     }
@@ -6390,7 +6389,7 @@ pub(crate) mod tests {
     #[test]
     fn a_body_stream_that_fails_mid_walk_throws_rather_than_ending() {
         let mut cut_off = answering(Some(Chunks::failing_at(&[&b"the first half"[..]], 1)));
-        let stream = nvs_runtime::call(nvs_core_request_body_stream, &mut cut_off, &[])
+        let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut cut_off, &[])
             .expect("the failure is the wire's, and it has not happened yet");
         assert!(
             walked(&mut cut_off, stream).is_err(),
@@ -6428,7 +6427,7 @@ pub(crate) mod tests {
     #[test]
     fn a_files_walk_yields_the_file_parts_and_drains_what_it_passes() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         assert_eq!(
             parts_of(&mut arriving, files).expect("a body that arrives whole walks whole"),
@@ -6451,7 +6450,7 @@ pub(crate) mod tests {
             "application/x-www-form-urlencoded",
             Some(Chunks::of(&[&b"title=Q3+report"[..]])),
         );
-        let none = nvs_runtime::call(nvs_core_request_files, &mut urlencoded, &[])
+        let none = nvs_runtime::call(nvs_core_request_files::HELPER, &mut urlencoded, &[])
             .expect("a request that is not multipart is still a request");
         assert!(
             parts_of(&mut urlencoded, none)
@@ -6461,7 +6460,7 @@ pub(crate) mod tests {
         );
 
         let mut bodiless = uploading("multipart/form-data; boundary=X", None);
-        let empty = nvs_runtime::call(nvs_core_request_files, &mut bodiless, &[])
+        let empty = nvs_runtime::call(nvs_core_request_files::HELPER, &mut bodiless, &[])
             .expect("a request that carried no body is still a request");
         assert!(
             parts_of(&mut bodiless, empty)
@@ -6518,24 +6517,40 @@ pub(crate) mod tests {
             "multipart/form-data; boundary=X",
             Some(Chunks::failing_at(&UPLOAD[..1], 1)),
         );
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("the failure is the wire's, and it has not happened yet");
         lend(files);
-        let cursor = nvs_runtime::call(nvs_core_request_files_iterate, &mut arriving, &[files])
-            .expect("a walk is its own iterator, so naming it cannot fail");
+        let cursor = nvs_runtime::call(
+            nvs_core_request_files_iterate::HELPER,
+            &mut arriving,
+            &[files],
+        )
+        .expect("a walk is its own iterator, so naming it cannot fail");
         lend(cursor);
-        let opened = nvs_runtime::call(nvs_core_request_files_advance, &mut arriving, &[cursor])
-            .expect("the first file part's header arrived inside the first chunk");
+        let opened = nvs_runtime::call(
+            nvs_core_request_files_advance::HELPER,
+            &mut arriving,
+            &[cursor],
+        )
+        .expect("the first file part's header arrived inside the first chunk");
         assert_eq!(
             opened.as_bool(),
             Some(true),
             "a body holding a whole part header holds a part, however it ends later"
         );
         lend(cursor);
-        let part = nvs_runtime::call(nvs_core_request_files_current, &mut arriving, &[cursor])
-            .expect("a walk that opened a part is on one");
-        let claimed = nvs_runtime::call(nvs_core_request_part_filename, &mut arriving, &[part])
-            .expect("a part the walk yielded reads back its own declarations");
+        let part = nvs_runtime::call(
+            nvs_core_request_files_current::HELPER,
+            &mut arriving,
+            &[cursor],
+        )
+        .expect("a walk that opened a part is on one");
+        let claimed = nvs_runtime::call(
+            nvs_core_request_part_filename::HELPER,
+            &mut arriving,
+            &[part],
+        )
+        .expect("a part the walk yielded reads back its own declarations");
         assert_eq!(
             claimed
                 .as_text()
@@ -6548,7 +6563,12 @@ pub(crate) mod tests {
         spend(part);
         lend(cursor);
         assert!(
-            nvs_runtime::call(nvs_core_request_files_advance, &mut arriving, &[cursor]).is_err(),
+            nvs_runtime::call(
+                nvs_core_request_files_advance::HELPER,
+                &mut arriving,
+                &[cursor]
+            )
+            .is_err(),
             "the second part needed a chunk the connection never delivered"
         );
         spend(cursor);
@@ -6727,7 +6747,7 @@ pub(crate) mod tests {
             Some(Chunks::of(&[&b"--X--\r\n"[..]])),
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_files, &mut unreadable, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_files::HELPER, &mut unreadable, &[]).is_err(),
             "a multipart body with no boundary is ambiguous, and ambiguity is refused"
         );
 
@@ -6735,7 +6755,7 @@ pub(crate) mod tests {
             "multipart/form-data; boundary=X",
             Some(Chunks::of(&[&b"there is no delimiter in here at all"[..]])),
         );
-        let files = nvs_runtime::call(nvs_core_request_files, &mut malformed, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut malformed, &[])
             .expect("the `Content-Type` was readable; the body is what is not");
         assert!(
             parts_of(&mut malformed, files).is_err(),
@@ -6758,7 +6778,7 @@ pub(crate) mod tests {
             "multipart/form-data; boundary=X",
             Some(Chunks::failing_at(&UPLOAD[..1], 1)),
         );
-        let files = nvs_runtime::call(nvs_core_request_files, &mut cut_off, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut cut_off, &[])
             .expect("the failure is the wire's, and it has not happened yet");
         assert!(
             parts_of(&mut cut_off, files).is_err(),
@@ -6806,14 +6826,14 @@ pub(crate) mod tests {
     /// there is nothing to build beside it.
     pub(crate) fn next_part(ctx: &mut Ctx, files: Value) -> Result<Value, i32> {
         lend(files);
-        let more = nvs_runtime::call(nvs_core_request_files_advance, ctx, &[files])?;
+        let more = nvs_runtime::call(nvs_core_request_files_advance::HELPER, ctx, &[files])?;
         assert_eq!(
             more.as_bool(),
             Some(true),
             "the walk was asked for a part it does not have"
         );
         lend(files);
-        nvs_runtime::call(nvs_core_request_files_current, ctx, &[files])
+        nvs_runtime::call(nvs_core_request_files_current::HELPER, ctx, &[files])
     }
 
     /// Drives the three names a `foreach` over `$part->content()` drives,
@@ -6823,20 +6843,28 @@ pub(crate) mod tests {
     /// walk being named on a part the parse has left, or the body failing under
     /// it.
     fn content_of(ctx: &mut Ctx, part: Value) -> Result<Vec<Vec<u8>>, i32> {
-        let walk = nvs_runtime::call(nvs_core_request_part_content, ctx, &[part])?;
+        let walk = nvs_runtime::call(nvs_core_request_part_content::HELPER, ctx, &[part])?;
         lend(walk);
-        let cursor = nvs_runtime::call(nvs_core_request_part_content_iterate, ctx, &[walk])
+        let cursor = nvs_runtime::call(nvs_core_request_part_content_iterate::HELPER, ctx, &[walk])
             .expect("a content walk is its own iterator, so naming it cannot fail");
         let mut seen = Vec::new();
         let walked = loop {
             lend(cursor);
-            match nvs_runtime::call(nvs_core_request_part_content_advance, ctx, &[cursor]) {
+            match nvs_runtime::call(
+                nvs_core_request_part_content_advance::HELPER,
+                ctx,
+                &[cursor],
+            ) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
             lend(cursor);
-            match nvs_runtime::call(nvs_core_request_part_content_current, ctx, &[cursor]) {
+            match nvs_runtime::call(
+                nvs_core_request_part_content_current::HELPER,
+                ctx,
+                &[cursor],
+            ) {
                 Err(why) => break Err(why),
                 Ok(chunk) => {
                     seen.push(chunk.as_bytes().expect("a chunk is `bytes`").to_vec());
@@ -6853,7 +6881,7 @@ pub(crate) mod tests {
     /// is [`READ_ALL_OPTIONS`]'s own default and the bare call.
     fn read_all(ctx: &mut Ctx, part: Value, max: u64) -> Result<Vec<u8>, i32> {
         let answer = nvs_runtime::call(
-            nvs_core_request_part_read_all,
+            nvs_core_request_part_read_all::HELPER,
             ctx,
             &[part, Value::uint(max)],
         )?;
@@ -6884,7 +6912,7 @@ pub(crate) mod tests {
     #[test]
     fn a_parts_content_walks_the_bytes_of_the_part_the_walk_is_on() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
 
         let first = next_part(&mut arriving, files).expect("the body carries two file parts");
@@ -6916,7 +6944,7 @@ pub(crate) mod tests {
     #[test]
     fn a_byte_source_reads_a_part_forward_as_content_does() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let first = next_part(&mut arriving, files).expect("the body carries two file parts");
 
@@ -6959,7 +6987,7 @@ pub(crate) mod tests {
     #[test]
     fn a_part_the_walk_has_moved_past_refuses_rather_than_reading_the_current_one() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let stale = next_part(&mut arriving, files).expect("the body carries two file parts");
         let current = next_part(&mut arriving, files).expect("and the walk reaches the second");
@@ -6997,7 +7025,7 @@ pub(crate) mod tests {
             "multipart/form-data; boundary=X",
             Some(Chunks::failing_at(CUT_OFF, 1)),
         );
-        let files = nvs_runtime::call(nvs_core_request_files, &mut cut_off, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut cut_off, &[])
             .expect("the failure is the wire's, and it has not happened yet");
         let part = next_part(&mut cut_off, files).expect("the part's header block did arrive");
         assert!(
@@ -7020,7 +7048,7 @@ pub(crate) mod tests {
             "multipart/form-data; boundary=X",
             Some(Chunks::failing_at(CUT_OFF, 1)),
         );
-        let files = nvs_runtime::call(nvs_core_request_files, &mut cut_off, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut cut_off, &[])
             .expect("the failure is the wire's, and it has not happened yet");
         let part = next_part(&mut cut_off, files).expect("the part's header block did arrive");
         assert!(
@@ -7050,7 +7078,7 @@ pub(crate) mod tests {
 
         let mut at_the_bound =
             uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut at_the_bound, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut at_the_bound, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut at_the_bound, files).expect("the body carries two file parts");
         let held = read_all(&mut at_the_bound, part, CONTENT.len() as u64)
@@ -7064,7 +7092,7 @@ pub(crate) mod tests {
         dropped(files);
 
         let mut over_it = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut over_it, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut over_it, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut over_it, files).expect("the body carries two file parts");
         assert!(
@@ -7091,7 +7119,7 @@ pub(crate) mod tests {
     fn a_read_all_max_over_the_requests_own_memory_is_refused_at_the_call() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
         arriving.set_memory_limit(1 << 20);
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
@@ -7173,7 +7201,7 @@ pub(crate) mod tests {
         /// answered as the octets that came back.
         fn through(consume: impl FnOnce(&mut Ctx, Value) -> Vec<u8>) -> Vec<u8> {
             let mut arriving = saving(Chunks::of(UPLOAD));
-            let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+            let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
                 .expect("a request that declared a multipart body can be walked");
             let part = next_part(&mut arriving, files).expect("the body carries two file parts");
             let octets = consume(&mut arriving, part);
@@ -7255,7 +7283,7 @@ pub(crate) mod tests {
     ) -> Result<(), i32> {
         let written = Value::text(&path.to_string_lossy());
         let answered = nvs_runtime::call(
-            nvs_core_request_part_save_to,
+            nvs_core_request_part_save_to::HELPER,
             ctx,
             &[part, written, Value::uint(u64::MAX), Value::bool(overwrite)],
         );
@@ -7288,7 +7316,7 @@ pub(crate) mod tests {
     #[test]
     fn save_to_writes_the_part_whole_and_defaults_to_not_replacing() {
         let mut arriving = saving(Chunks::of(UPLOAD));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
         let (_dir, path) = scratch("upload.pdf");
@@ -7335,7 +7363,7 @@ pub(crate) mod tests {
     #[test]
     fn save_to_refuses_a_part_the_walk_has_moved_past_and_creates_nothing() {
         let mut arriving = saving(Chunks::of(UPLOAD));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let stale = next_part(&mut arriving, files).expect("the body carries two file parts");
         let current = next_part(&mut arriving, files).expect("and the walk reaches the second");
@@ -7370,7 +7398,7 @@ pub(crate) mod tests {
     /// `peek` on `part`, at `max` bytes.
     fn peek(ctx: &mut Ctx, part: Value, max: u64) -> Result<Vec<u8>, i32> {
         let answer = nvs_runtime::call(
-            super::nvs_core_request_part_peek,
+            super::nvs_core_request_part_peek::HELPER,
             ctx,
             &[part, Value::uint(max)],
         )?;
@@ -7410,7 +7438,7 @@ pub(crate) mod tests {
     #[test]
     fn part_peek_gives_the_first_bytes_and_content_still_gives_all_of_them() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
@@ -7454,7 +7482,7 @@ pub(crate) mod tests {
     #[test]
     fn part_peek_then_save_to_writes_the_whole_part() {
         let mut arriving = saving(Chunks::of(UPLOAD));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
         let (_dir, path) = scratch("peeked.pdf");
@@ -7480,7 +7508,7 @@ pub(crate) mod tests {
     fn part_peek_over_the_memory_ceiling_throws_before_reading() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
         arriving.set_memory_limit(1 << 20);
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
@@ -7503,7 +7531,7 @@ pub(crate) mod tests {
     #[test]
     fn a_prefix_read_after_a_consumer_started_throws() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
@@ -7533,7 +7561,7 @@ pub(crate) mod tests {
     #[test]
     fn a_prefix_read_of_a_part_the_walk_passed_throws() {
         let mut arriving = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let stale = next_part(&mut arriving, files).expect("the body carries two file parts");
         let current = next_part(&mut arriving, files).expect("and the walk reaches the second");
@@ -7565,7 +7593,7 @@ pub(crate) mod tests {
     #[test]
     fn a_random_read_of_a_part_is_held_under_request_body_and_save_to_still_writes_it() {
         let mut arriving = saving(Chunks::of(UPLOAD));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut arriving, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
@@ -7603,7 +7631,7 @@ pub(crate) mod tests {
             Some(Chunks::of(&[&body])),
         );
         configured(&mut over, "[limits]\nrequest_body = \"1K\"\n");
-        let files = nvs_runtime::call(nvs_core_request_files, &mut over, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut over, &[])
             .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut over, files).expect("the body carries one file part");
         let (mut source, holder) =
@@ -7626,7 +7654,7 @@ pub(crate) mod tests {
     #[test]
     fn a_body_stream_gives_its_start_without_being_consumed() {
         let mut arriving = answering(Some(Chunks::of(&[b"\x89PNG\r\n\x1a\n", b"and the rest"])));
-        let stream = nvs_runtime::call(nvs_core_request_body_stream, &mut arriving, &[])
+        let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut arriving, &[])
             .expect("a request with a body can be streamed");
 
         assert_eq!(
@@ -7662,11 +7690,11 @@ pub(crate) mod tests {
     #[test]
     fn body_stream_peek_gives_the_first_bytes_and_the_loop_still_gives_all_of_them() {
         let mut arriving = answering(Some(Chunks::of(&[b"PK\x03\x04", b"rest of the zip"])));
-        let stream = nvs_runtime::call(nvs_core_request_body_stream, &mut arriving, &[])
+        let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut arriving, &[])
             .expect("a request with a body can be streamed");
         let peek = |ctx: &mut Ctx, max: u64| -> Result<Vec<u8>, i32> {
             let answer = nvs_runtime::call(
-                super::nvs_core_request_body_stream_peek,
+                super::nvs_core_request_body_stream_peek::HELPER,
                 ctx,
                 &[stream, Value::uint(max)],
             )?;
@@ -7721,7 +7749,7 @@ pub(crate) mod tests {
     /// released the way a compiled call site releases it.
     fn posted(ctx: &mut Ctx, name: &str) -> Result<Value, i32> {
         let asked = Value::text(name);
-        let answered = nvs_runtime::call(nvs_core_request_form_field, ctx, &[asked]);
+        let answered = nvs_runtime::call(nvs_core_request_form_field::HELPER, ctx, &[asked]);
         dropped(asked);
         answered
     }
@@ -7729,7 +7757,7 @@ pub(crate) mod tests {
     /// `Core\Request::formFields(name)` on `ctx`, as [`posted`] calls `formField`.
     fn posted_array(ctx: &mut Ctx, name: &str) -> Result<Value, i32> {
         let asked = Value::text(name);
-        let answered = nvs_runtime::call(nvs_core_request_form_fields, ctx, &[asked]);
+        let answered = nvs_runtime::call(nvs_core_request_form_fields::HELPER, ctx, &[asked]);
         dropped(asked);
         answered
     }
@@ -7792,7 +7820,7 @@ pub(crate) mod tests {
     #[test]
     fn post_reads_the_fields_a_files_walk_buffered() {
         let mut walked = uploading("multipart/form-data; boundary=X", Some(Chunks::of(MIXED)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut walked, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut walked, &[])
             .expect("a request that declared a multipart body can be walked");
         // `parts_of` consumes the reference it is handed, as `iterate` does.
         let parts = parts_of(&mut walked, files).expect("the walk reaches the closing delimiter");
@@ -7842,7 +7870,7 @@ pub(crate) mod tests {
         );
         dropped(after);
         assert!(
-            nvs_runtime::call(nvs_core_request_files, &mut alone, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_files::HELPER, &mut alone, &[]).is_err(),
             "reading to the last field consumed the parts, so the walk is refused rather than \
              answered empty"
         );
@@ -7928,7 +7956,7 @@ pub(crate) mod tests {
     /// `Core\Request::body()` on `ctx` as bytes, with the answer released the
     /// way a compiled call site releases it.
     fn read_body(ctx: &mut Ctx) -> Result<Vec<u8>, i32> {
-        let answered = nvs_runtime::call(nvs_core_request_body, ctx, &[])?;
+        let answered = nvs_runtime::call(nvs_core_request_body::HELPER, ctx, &[])?;
         let read = answered
             .as_text()
             .map(|text| text.as_bytes().to_vec())
@@ -7944,7 +7972,7 @@ pub(crate) mod tests {
     /// tag is half of what this member answers, so one that spanned them would
     /// pass a `string` through.
     fn read_bytes(ctx: &mut Ctx) -> Result<Vec<u8>, i32> {
-        let answered = nvs_runtime::call(nvs_core_request_bytes, ctx, &[])?;
+        let answered = nvs_runtime::call(nvs_core_request_bytes::HELPER, ctx, &[])?;
         let read = answered
             .as_bytes()
             .map(<[u8]>::to_vec)
@@ -8025,7 +8053,7 @@ pub(crate) mod tests {
     /// a `Const::Uint` default, and there is no call site here.
     fn read_json(ctx: &mut Ctx) -> Result<Value, i32> {
         nvs_runtime::call(
-            nvs_core_request_json,
+            nvs_core_request_json::HELPER,
             ctx,
             &[Value::uint(crate::json::DEFAULT_MAX_DEPTH)],
         )
@@ -8131,7 +8159,7 @@ pub(crate) mod tests {
     /// call site here.
     fn read_json_as(ctx: &mut Ctx, class: *const ClassDesc) -> Result<Value, i32> {
         nvs_runtime::call(
-            nvs_core_request_json_as,
+            nvs_core_request_json_as::HELPER,
             ctx,
             &[
                 Value::class_desc(class),
@@ -8323,7 +8351,7 @@ pub(crate) mod tests {
             "the second call is handed the document the first one decoded"
         );
 
-        let deep = nvs_runtime::call(nvs_core_request_json, &mut ctx, &[Value::uint(2)]);
+        let deep = nvs_runtime::call(nvs_core_request_json::HELPER, &mut ctx, &[Value::uint(2)]);
         assert!(
             deep.is_err(),
             "the list under `n` sits at depth 3, so a cap of 2 refuses this document"
@@ -8547,7 +8575,7 @@ pub(crate) mod tests {
         ] {
             let mut ctx = answering(Some(Chunks::of(&[text.as_bytes()])));
             let answer = nvs_runtime::call(
-                nvs_core_request_json_as,
+                nvs_core_request_json_as::HELPER,
                 &mut ctx,
                 &[
                     Value::class_desc(class),
@@ -8628,7 +8656,7 @@ pub(crate) mod tests {
             "application/x-www-form-urlencoded",
             Some(Chunks::of(&[b"title=Q3+report"])),
         );
-        let chunks = nvs_runtime::call(nvs_core_request_body_stream, &mut streamed, &[])
+        let chunks = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut streamed, &[])
             .expect("naming the walk cannot fail on a request that carried a body");
         dropped(chunks);
         assert!(
@@ -8636,28 +8664,28 @@ pub(crate) mod tests {
             "naming that walk is the reading, whether or not a chunk was pulled"
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut streamed, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut streamed, &[]).is_err(),
             "and the octets are gone, so the reader that copies them out is refused"
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_files, &mut streamed, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_files::HELPER, &mut streamed, &[]).is_err(),
             "as is the other reader that needs the wire"
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_body_stream, &mut streamed, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut streamed, &[]).is_err(),
             "including a second walk of its own, which is a later reader like any other"
         );
 
         let mut walking = uploading("multipart/form-data; boundary=X", Some(Chunks::of(UPLOAD)));
-        let files = nvs_runtime::call(nvs_core_request_files, &mut walking, &[])
+        let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut walking, &[])
             .expect("a request that declared a multipart body can be walked");
         dropped(files);
         assert!(
-            nvs_runtime::call(nvs_core_request_body, &mut walking, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body::HELPER, &mut walking, &[]).is_err(),
             "what a walk holds is the fields it buffered, so the whole-body reader is refused"
         );
         assert!(
-            nvs_runtime::call(nvs_core_request_body_stream, &mut walking, &[]).is_err(),
+            nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut walking, &[]).is_err(),
             "and the wire it walked is not there to be walked again"
         );
     }
@@ -8755,7 +8783,7 @@ pub(crate) mod tests {
         shape: (*const ClassDesc, *const ShapeCodec),
         name: Option<&str>,
     ) -> Result<Value, i32> {
-        shaped_read(nvs_core_request_form_fields_as, ctx, shape, name)
+        shaped_read(nvs_core_request_form_fields_as::HELPER, ctx, shape, name)
     }
 
     /// [`read_post_as`]'s member over the query string instead of the body, at
@@ -8766,13 +8794,18 @@ pub(crate) mod tests {
         shape: (*const ClassDesc, *const ShapeCodec),
         name: Option<&str>,
     ) -> Result<Value, i32> {
-        shaped_read(nvs_core_request_query_parameters_as, ctx, shape, name)
+        shaped_read(
+            nvs_core_request_query_parameters_as::HELPER,
+            ctx,
+            shape,
+            name,
+        )
     }
 
     /// What the two above share, written once so a difference between them is
     /// the member and never the driver.
     fn shaped_read(
-        member: NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut Ctx,
         shape: (*const ClassDesc, *const ShapeCodec),
         name: Option<&str>,
@@ -9019,7 +9052,7 @@ pub(crate) mod tests {
         let mut streamed = Ctx::buffered();
         streamed.set_inbound(inbound);
 
-        let chunks = nvs_runtime::call(nvs_core_request_body_stream, &mut streamed, &[])
+        let chunks = nvs_runtime::call(nvs_core_request_body_stream::HELPER, &mut streamed, &[])
             .expect("naming the walk cannot fail on a request that carried a body");
         dropped(chunks);
 

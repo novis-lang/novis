@@ -782,8 +782,8 @@ mod tests {
     fn a_parsed_node_carries_its_productions_own_class() {
         let source = Value::text("<?nvs echo 1 + 2;");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
         let mut seen: Vec<String> = Vec::new();
         collect_classes(tree, &mut seen);
         assert_eq!(
@@ -822,7 +822,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
-        let answered = call(super::nvs_core_ast_parse, &mut ctx, &[source]);
+        let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
 
         assert!(
@@ -880,8 +880,8 @@ mod tests {
     fn children_answers_the_nodes_own_array_with_a_reference_of_its_own() {
         let source = Value::text("<?nvs echo 1 + 2;");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
         let receiver = tree.obj_ptr().expect("a node is an object");
         let array = crate::instance::slot(receiver, CHILDREN_SLOT)
             .array_ptr()
@@ -893,7 +893,7 @@ mod tests {
                       test holds the only reference to"
         )]
         let before = unsafe { NvsArray::refcount_of(array) };
-        let answer = call(super::nvs_core_ast_node_children, &mut ctx, &[tree])
+        let answer = call(super::nvs_core_ast_node_children::HELPER, &mut ctx, &[tree])
             .expect("a node answers its children");
         assert_eq!(
             answer.array_ptr(),
@@ -946,8 +946,8 @@ mod tests {
         let text = "<?nvs\necho \"ä\", 7 + 1;\n";
         let source = Value::text(text);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
 
         let mut map = SourceMap::new();
         let id = map.add("a-node's-column", text);
@@ -992,7 +992,7 @@ mod tests {
     /// Asserts that `node`'s `column` member agrees with `file`'s own column for
     /// `node`'s offset, and answers the column it checked.
     fn column_agrees(node: Value, file: &SourceFile, ctx: &mut Ctx) -> i64 {
-        let answered = call(super::nvs_core_ast_node_column, ctx, &[node])
+        let answered = call(super::nvs_core_ast_node_column::HELPER, ctx, &[node])
             .expect("a node answers its column")
             .as_int()
             .expect("a column is a whole number");
@@ -1027,8 +1027,8 @@ mod tests {
             "<?nvs\nint $count = 2;\nif ($count > 1) { foreach ([1, 2] as int $n) { echo $n; } }\n",
         );
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
 
         let mut seen = std::collections::BTreeSet::new();
         let mut asked = 0usize;
@@ -1059,8 +1059,8 @@ mod tests {
         seen: &mut std::collections::BTreeSet<String>,
         asked: &mut usize,
     ) {
-        let answered =
-            call(super::nvs_core_ast_node_kind, ctx, &[node]).expect("a node answers its kind");
+        let answered = call(super::nvs_core_ast_node_kind::HELPER, ctx, &[node])
+            .expect("a node answers its kind");
         let name = answered
             .as_text()
             .expect("a kind is text — the grammar's name for the production")
@@ -1117,8 +1117,8 @@ mod tests {
     fn nodes_answers_a_fresh_array_holding_a_reference_to_every_node_in_it() {
         let source = Value::text("<?nvs if (1) { echo 2; }");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
         let receiver = tree.obj_ptr().expect("a node is an object");
         let own = crate::instance::slot(receiver, CHILDREN_SLOT)
             .array_ptr()
@@ -1139,7 +1139,7 @@ mod tests {
         )]
         let before = unsafe { NvsObj::refcount_of(branch) };
 
-        let walk = call(super::nvs_core_ast_node_nodes, &mut ctx, &[tree])
+        let walk = call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree])
             .expect("a node answers its walk");
         let answered = walk.array_ptr().expect("the walk is an array");
         assert_ne!(
@@ -1166,7 +1166,7 @@ mod tests {
              the array after the tree goes still holds live nodes"
         );
 
-        let again = call(super::nvs_core_ast_node_nodes, &mut ctx, &[tree])
+        let again = call(super::nvs_core_ast_node_nodes::HELPER, &mut ctx, &[tree])
             .expect("a node answers its walk a second time");
         assert_ne!(
             again.array_ptr(),
@@ -1222,8 +1222,8 @@ mod tests {
         let text = "<?nvs\necho 1;\necho \"a\nb\nc\";\necho 2 + 3;\n";
         let source = Value::text(text);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
 
         let mut map = SourceMap::new();
         let id = map.add("a-node's-line", text);
@@ -1256,7 +1256,7 @@ mod tests {
         ctx: &mut Ctx,
         seen: &mut std::collections::BTreeSet<i64>,
     ) {
-        let answered = call(super::nvs_core_ast_node_line, ctx, &[node])
+        let answered = call(super::nvs_core_ast_node_line::HELPER, ctx, &[node])
             .expect("a node answers its line")
             .as_int()
             .expect("a line is a whole number");
@@ -1304,8 +1304,8 @@ mod tests {
         let text = "<?nvs\necho \"\u{1F600}\", 7 + 1;\n";
         let source = Value::text(text);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
 
         let mut map = SourceMap::new();
         let id = map.add("a-node's-offset", text);
@@ -1339,9 +1339,9 @@ mod tests {
         ctx: &mut Ctx,
         seen: &mut std::collections::BTreeSet<i64>,
     ) {
-        let answered = member_int(super::nvs_core_ast_node_offset, node, ctx, "offset");
-        let line = member_int(super::nvs_core_ast_node_line, node, ctx, "line");
-        let column = member_int(super::nvs_core_ast_node_column, node, ctx, "column");
+        let answered = member_int(super::nvs_core_ast_node_offset::HELPER, node, ctx, "offset");
+        let line = member_int(super::nvs_core_ast_node_line::HELPER, node, ctx, "line");
+        let column = member_int(super::nvs_core_ast_node_column::HELPER, node, ctx, "column");
         let at = file.offset_of(
             usize::try_from(line - 1).expect("a line is 1-based"),
             usize::try_from(column - 1).expect("a column is 1-based"),
@@ -1378,7 +1378,7 @@ mod tests {
     }
 
     /// The whole number `member` answers for `node`.
-    fn member_int(member: nvs_runtime::NvsFn, node: Value, ctx: &mut Ctx, what: &str) -> i64 {
+    fn member_int(member: nvs_runtime::Helper, node: Value, ctx: &mut Ctx, what: &str) -> i64 {
         call(member, ctx, &[node])
             .unwrap_or_else(|_| panic!("a node answers its {what}"))
             .as_int()
@@ -1498,8 +1498,8 @@ mod tests {
 
         let source = Value::text("<?nvs class C { public function m(): void {} }");
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let tree =
-            call(super::nvs_core_ast_parse, &mut ctx, &[source]).expect("that source parses");
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source])
+            .expect("that source parses");
         let mut seen = 0usize;
         assert_data(tree, &mut seen);
         // File, ClassDecl, Method — the walk reached every one of them, so the
@@ -1606,7 +1606,7 @@ mod tests {
 
             let value = Value::text(&source);
             let mut ctx = Ctx::new(OutputSink::Sink);
-            match call(super::nvs_core_ast_parse, &mut ctx, &[value]) {
+            match call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[value]) {
                 Ok(tree) => {
                     parsed += 1;
                     assert!(

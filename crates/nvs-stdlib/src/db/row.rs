@@ -1374,7 +1374,7 @@ mod tests {
                 &COLUMN,
                 [Value::text(expected), Value::int(0), Value::bool(true)],
             );
-            let answered = nvs_runtime::call(nvs_core_db_column_name, &mut ctx, &[column])
+            let answered = nvs_runtime::call(nvs_core_db_column_name::HELPER, &mut ctx, &[column])
                 .expect("`name` reads one slot and has nothing to throw");
             assert_eq!(
                 answered.as_text(),
@@ -1453,7 +1453,7 @@ mod tests {
                 &COLUMN,
                 [Value::text(&column.name), declared, Value::bool(true)],
             );
-            let answered = nvs_runtime::call(nvs_core_db_column_type, &mut ctx, &[built])
+            let answered = nvs_runtime::call(nvs_core_db_column_type::HELPER, &mut ctx, &[built])
                 .expect("`type` reads one slot and has nothing to throw");
             assert_eq!(
                 answered.as_int(),
@@ -1523,8 +1523,9 @@ mod tests {
             let column = described
                 .get_index(index)
                 .expect("a column this loop is walking is one the array carries");
-            let answered = nvs_runtime::call(nvs_core_db_column_is_nullable, &mut ctx, &[column])
-                .expect("`isNullable` reads one slot and has nothing to throw");
+            let answered =
+                nvs_runtime::call(nvs_core_db_column_is_nullable::HELPER, &mut ctx, &[column])
+                    .expect("`isNullable` reads one slot and has nothing to throw");
             assert_eq!(
                 answered.as_bool(),
                 Some(true),
@@ -1668,7 +1669,7 @@ mod tests {
         )]
         let before = unsafe { nvs_runtime::NvsObj::refcount_of(held) };
         let name = Value::text("born");
-        let answered = nvs_runtime::call(nvs_core_db_row_date, &mut ctx, &[row, name])
+        let answered = nvs_runtime::call(nvs_core_db_row_date::HELPER, &mut ctx, &[row, name])
             .expect("a `DATE` column is what `date` reads");
         assert_eq!(
             answered.obj_ptr(),
@@ -1690,7 +1691,7 @@ mod tests {
 
         // 2. The neighbouring class, which is an instance and is not a day.
         let other = Value::text("opens");
-        nvs_runtime::call(nvs_core_db_row_date, &mut ctx, &[row, other])
+        nvs_runtime::call(nvs_core_db_row_date::HELPER, &mut ctx, &[row, other])
             .expect_err("a `TIME` column has no `date` reading");
         let message = ctx
             .take_pending()
@@ -1704,7 +1705,7 @@ mod tests {
         // 3. And the column with no value, which is an absence rather than a
         //    day the reader had to invent.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_date, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_date::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(nothing.tag(), Some(Tag::Null));
         released(absent);
@@ -1743,7 +1744,7 @@ mod tests {
         // 1. Each reader over its own column, and the octets come back as they
         //    were stored rather than as whatever they could be decoded into.
         let name = Value::text("photo");
-        let answered = nvs_runtime::call(nvs_core_db_row_bytes, &mut ctx, &[row, name])
+        let answered = nvs_runtime::call(nvs_core_db_row_bytes::HELPER, &mut ctx, &[row, name])
             .expect("a `BLOB` column is what `bytes` reads");
         assert_eq!(
             answered.as_bytes(),
@@ -1756,12 +1757,8 @@ mod tests {
         // 2. The refusals, both directions. Neither reader is a way into the
         //    other's column, and each names the column it was asked about.
         for (reader, column, member) in [
-            (
-                nvs_core_db_row_bytes as unsafe extern "C" fn(_, _, _) -> i32,
-                "label",
-                "bytes",
-            ),
-            (nvs_core_db_row_string, "photo", "string"),
+            (nvs_core_db_row_bytes::HELPER, "label", "bytes"),
+            (nvs_core_db_row_string::HELPER, "photo", "string"),
         ] {
             let asked = Value::text(column);
             nvs_runtime::call(reader, &mut ctx, &[row, asked])
@@ -1780,7 +1777,7 @@ mod tests {
         //    and never an empty buffer — the one answer that is not a refusal
         //    and not the octets.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_bytes, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_bytes::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(
             nothing.tag(),
@@ -1824,7 +1821,7 @@ mod tests {
         // 1. The exact number, with the digits and the scale it was stored
         //    with, and nothing allocated to carry them.
         let name = Value::text("amount");
-        let answered = nvs_runtime::call(nvs_core_db_row_decimal, &mut ctx, &[row, name])
+        let answered = nvs_runtime::call(nvs_core_db_row_decimal::HELPER, &mut ctx, &[row, name])
             .expect("a `DECIMAL` column is what `decimal` reads");
         assert_eq!(
             answered.as_decimal(),
@@ -1842,12 +1839,8 @@ mod tests {
         // 2. The refusals, both directions. Neither reader is a way into the
         //    other's column, and each names the column it was asked about.
         for (reader, column, member) in [
-            (
-                nvs_core_db_row_decimal as unsafe extern "C" fn(_, _, _) -> i32,
-                "rate",
-                "decimal",
-            ),
-            (nvs_core_db_row_float, "amount", "float"),
+            (nvs_core_db_row_decimal::HELPER, "rate", "decimal"),
+            (nvs_core_db_row_float::HELPER, "amount", "float"),
         ] {
             let asked = Value::text(column);
             nvs_runtime::call(reader, &mut ctx, &[row, asked])
@@ -1865,7 +1858,7 @@ mod tests {
         // 3. And the column with no value, which is an absence rather than the
         //    zero a number column makes so easy to answer instead.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_decimal, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_decimal::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(
             nothing.tag(),
@@ -1919,7 +1912,7 @@ mod tests {
         let mut answers = Vec::new();
         for _ in 0..3 {
             let name = Value::text("opens");
-            let answered = nvs_runtime::call(nvs_core_db_row_time, &mut ctx, &[row, name])
+            let answered = nvs_runtime::call(nvs_core_db_row_time::HELPER, &mut ctx, &[row, name])
                 .expect("a `TIME` column is what `time` reads");
             assert_eq!(
                 answered.obj_ptr(),
@@ -1955,7 +1948,7 @@ mod tests {
         // 2. The neighbouring class, which is an instance and is not a clock
         //    reading.
         let other = Value::text("born");
-        nvs_runtime::call(nvs_core_db_row_time, &mut ctx, &[row, other])
+        nvs_runtime::call(nvs_core_db_row_time::HELPER, &mut ctx, &[row, other])
             .expect_err("a `DATE` column has no `time` reading");
         let message = ctx
             .take_pending()
@@ -1969,7 +1962,7 @@ mod tests {
         // 3. And the column with no value, which is an absence rather than
         //    midnight, the reading a member inventing one would pick.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_time, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_time::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(nothing.tag(), Some(Tag::Null));
         released(absent);
@@ -2014,7 +2007,7 @@ mod tests {
             .obj_ptr()
             .expect("a `Core\\Time\\Instant` is an object");
         let name = Value::text("at");
-        let answered = nvs_runtime::call(nvs_core_db_row_instant, &mut ctx, &[row, name])
+        let answered = nvs_runtime::call(nvs_core_db_row_instant::HELPER, &mut ctx, &[row, name])
             .expect("a `TIMESTAMPTZ` column is what `instant` reads");
         assert_eq!(
             answered.obj_ptr(),
@@ -2031,7 +2024,7 @@ mod tests {
 
         // 2. The neighbouring class, which is an instance and carries no zone.
         let other = Value::text("seen");
-        nvs_runtime::call(nvs_core_db_row_instant, &mut ctx, &[row, other])
+        nvs_runtime::call(nvs_core_db_row_instant::HELPER, &mut ctx, &[row, other])
             .expect_err("a reading with no zone is not a moment");
         let message = ctx
             .take_pending()
@@ -2045,7 +2038,7 @@ mod tests {
         // 3. And the column with no value, which is an absence rather than the
         //    epoch, the moment a member inventing one would pick.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_instant, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_instant::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(nothing.tag(), Some(Tag::Null));
         released(absent);
@@ -2090,7 +2083,7 @@ mod tests {
         // 1. The one column of the four that is an id, answered as the object
         //    the row itself holds.
         let name = Value::text("id");
-        let answered = nvs_runtime::call(nvs_core_db_row_uuid, &mut ctx, &[row, name])
+        let answered = nvs_runtime::call(nvs_core_db_row_uuid::HELPER, &mut ctx, &[row, name])
             .expect("a `UUID` column is what `uuid` reads");
         assert_eq!(
             answered.obj_ptr(),
@@ -2104,7 +2097,7 @@ mod tests {
         for column in [b"at".as_slice(), b"born".as_slice(), b"opens".as_slice()] {
             let label = core::str::from_utf8(column).expect("these column names are ASCII");
             let other = Value::text(label);
-            nvs_runtime::call(nvs_core_db_row_uuid, &mut ctx, &[row, other])
+            nvs_runtime::call(nvs_core_db_row_uuid::HELPER, &mut ctx, &[row, other])
                 .expect_err("a reading of another class is not an id");
             let message = ctx
                 .take_pending()
@@ -2119,7 +2112,7 @@ mod tests {
         // 3. And the column with no value, which is an absence rather than the
         //    nil id, the value a member inventing one would pick.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_uuid, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_uuid::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(nothing.tag(), Some(Tag::Null));
         released(absent);
@@ -2156,8 +2149,9 @@ mod tests {
         //    row itself holds.
         let name = Value::text("name");
         for _ in 0..4 {
-            let answered = nvs_runtime::call(nvs_core_db_row_string, &mut ctx, &[row, name])
-                .expect("a `TEXT` column is what `string` reads");
+            let answered =
+                nvs_runtime::call(nvs_core_db_row_string::HELPER, &mut ctx, &[row, name])
+                    .expect("a `TEXT` column is what `string` reads");
             assert_eq!(
                 answered.as_str_bytes(),
                 Some("Amélie".as_bytes()),
@@ -2175,7 +2169,7 @@ mod tests {
         // 2. And the column with no value, which is an absence rather than the
         //    empty text, the value a member inventing one would pick.
         let absent = Value::text("empty");
-        let nothing = nvs_runtime::call(nvs_core_db_row_string, &mut ctx, &[row, absent])
+        let nothing = nvs_runtime::call(nvs_core_db_row_string::HELPER, &mut ctx, &[row, absent])
             .expect("a NULL column is read rather than refused");
         assert_eq!(nothing.tag(), Some(Tag::Null));
         released(absent);
@@ -2218,7 +2212,7 @@ mod tests {
         for (label, stored) in ENDS {
             #[expect(clippy::disallowed_methods, reason = "the test's labels are ASCII")]
             let name = Value::str(NvsStr::new(label));
-            let answered = nvs_runtime::call(nvs_core_db_row_int, &mut ctx, &[row, name])
+            let answered = nvs_runtime::call(nvs_core_db_row_int::HELPER, &mut ctx, &[row, name])
                 .expect("an integer column is what `int` reads");
             assert_eq!(
                 answered.as_int(),
@@ -2231,7 +2225,7 @@ mod tests {
         // 2. And the nearest double to the ceiling, which is a fractional
         //    column however round its value is.
         let near = Value::text("near");
-        nvs_runtime::call(nvs_core_db_row_int, &mut ctx, &[row, near])
+        nvs_runtime::call(nvs_core_db_row_int::HELPER, &mut ctx, &[row, near])
             .expect_err("a `REAL` column is not an integer, whatever it holds");
         let message = ctx
             .take_pending()
@@ -2268,7 +2262,7 @@ mod tests {
         // 1. The column this reader answers, which is a signed one that is not
         //    negative.
         let name = Value::text("size");
-        let answered = nvs_runtime::call(nvs_core_db_row_uint, &mut ctx, &[row, name])
+        let answered = nvs_runtime::call(nvs_core_db_row_uint::HELPER, &mut ctx, &[row, name])
             .expect("a signed column that is not negative has a `uint` reading");
         assert_eq!(answered.as_uint(), Some(18432));
         released(name);
@@ -2277,7 +2271,7 @@ mod tests {
         let mut said = Vec::new();
         for column in ["owed", "label"] {
             let asked = Value::text(column);
-            nvs_runtime::call(nvs_core_db_row_uint, &mut ctx, &[row, asked])
+            nvs_runtime::call(nvs_core_db_row_uint::HELPER, &mut ctx, &[row, asked])
                 .expect_err("neither a negative number nor a text is a `uint`");
             said.push(
                 ctx.take_pending()
@@ -2342,7 +2336,7 @@ mod tests {
             ("missed", Tag::Null),
         ] {
             let name = Value::text(column);
-            let answered = nvs_runtime::call(nvs_core_db_row_get, &mut ctx, &[row, name])
+            let answered = nvs_runtime::call(nvs_core_db_row_get::HELPER, &mut ctx, &[row, name])
                 .expect("every column the row carries is one this member answers");
             assert_eq!(
                 answered.tag(),
@@ -2360,7 +2354,7 @@ mod tests {
             .map(<[u8]>::as_ptr)
             .expect("the column was built holding a text");
         let label = Value::text("label");
-        let answered = nvs_runtime::call(nvs_core_db_row_get, &mut ctx, &[row, label])
+        let answered = nvs_runtime::call(nvs_core_db_row_get::HELPER, &mut ctx, &[row, label])
             .expect("a `TEXT` column is one this member answers");
         assert_eq!(
             answered.as_str_bytes().map(<[u8]>::as_ptr),
@@ -2373,7 +2367,7 @@ mod tests {
         // 3. And the name that is no column, which is the one refusal this
         //    member has — `Core\Db\Row::has` answers `false` for it instead.
         let missing = Value::text("missing");
-        nvs_runtime::call(nvs_core_db_row_get, &mut ctx, &[row, missing])
+        nvs_runtime::call(nvs_core_db_row_get::HELPER, &mut ctx, &[row, missing])
             .expect_err("a name the row does not carry is refused rather than answered");
         let message = ctx
             .take_pending()
@@ -2426,7 +2420,7 @@ mod tests {
         )]
         let before = unsafe { NvsArray::refcount_of(array) };
 
-        let whole = nvs_runtime::call(nvs_core_db_row_to_array, &mut ctx, &[row])
+        let whole = nvs_runtime::call(nvs_core_db_row_to_array::HELPER, &mut ctx, &[row])
             .expect("a row answers the columns it carries");
         assert_eq!(
             whole.array_ptr(),
@@ -2464,7 +2458,7 @@ mod tests {
         );
 
         let label = Value::text("label");
-        let answered = nvs_runtime::call(nvs_core_db_row_get, &mut ctx, &[row, label])
+        let answered = nvs_runtime::call(nvs_core_db_row_get::HELPER, &mut ctx, &[row, label])
             .expect("the row still carries the column it lent out");
         assert_eq!(
             answered.as_str_bytes(),
@@ -2507,7 +2501,7 @@ mod tests {
             ("", false),
         ] {
             let name = Value::text(column);
-            let answered = nvs_runtime::call(nvs_core_db_row_has, &mut ctx, &[row, name])
+            let answered = nvs_runtime::call(nvs_core_db_row_has::HELPER, &mut ctx, &[row, name])
                 .expect("`has` answers every name it is given and throws for none");
             assert_eq!(
                 answered.as_bool(),
@@ -2573,7 +2567,7 @@ mod tests {
         for (label, held) in STORED {
             #[expect(clippy::disallowed_methods, reason = "the test's labels are ASCII")]
             let name = Value::str(NvsStr::new(label));
-            let answered = nvs_runtime::call(nvs_core_db_row_float, &mut ctx, &[row, name])
+            let answered = nvs_runtime::call(nvs_core_db_row_float::HELPER, &mut ctx, &[row, name])
                 .expect("a floating-point column is what `float` reads");
             assert_eq!(
                 answered.as_float().map(f64::to_bits),
@@ -2587,7 +2581,7 @@ mod tests {
         //    have a reader each that is not this one.
         for column in ["seats", "folders"] {
             let asked = Value::text(column);
-            nvs_runtime::call(nvs_core_db_row_float, &mut ctx, &[row, asked])
+            nvs_runtime::call(nvs_core_db_row_float::HELPER, &mut ctx, &[row, asked])
                 .expect_err("an integer column is no floating-point one, however round it reads");
             let message = ctx
                 .take_pending()
@@ -3139,7 +3133,7 @@ mod tests {
             .map(|row| unsafe { NvsArray::refcount_of(*row) })
             .collect();
 
-        let all = nvs_runtime::call(nvs_core_db_rows_all, &mut ctx, &[result])
+        let all = nvs_runtime::call(nvs_core_db_rows_all::HELPER, &mut ctx, &[result])
             .expect("a result set answers the rows it holds");
         let answered = crate::arr::borrowed(all.array_ptr().expect("`all` answers an `array<T>`"));
         assert_eq!(
@@ -3194,7 +3188,7 @@ mod tests {
             );
         }
 
-        let again = nvs_runtime::call(nvs_core_db_rows_all, &mut ctx, &[result])
+        let again = nvs_runtime::call(nvs_core_db_rows_all::HELPER, &mut ctx, &[result])
             .expect("the result still holds the rows it lent out");
         let twice = crate::arr::borrowed(again.array_ptr().expect("`all` answers an `array<T>`"));
         assert_eq!(
@@ -3262,7 +3256,7 @@ mod tests {
         )]
         let before = unsafe { NvsStr::refcount_of(text) };
 
-        let taken = nvs_runtime::call(nvs_core_db_rows_column, &mut ctx, &[result, key])
+        let taken = nvs_runtime::call(nvs_core_db_rows_column::HELPER, &mut ctx, &[result, key])
             .expect("every row carries the column named");
         let list = crate::arr::borrowed(taken.array_ptr().expect("`column` answers an array"));
         assert_eq!(list.count(), 2, "one value per row and nothing else");
@@ -3317,7 +3311,7 @@ mod tests {
         )]
         let taken_once = unsafe { NvsStr::refcount_of(collected) };
 
-        let refused = nvs_runtime::call(nvs_core_db_rows_column, &mut ctx, &[partial, key])
+        let refused = nvs_runtime::call(nvs_core_db_rows_column::HELPER, &mut ctx, &[partial, key])
             .expect_err("a row that does not carry the key is a `LogicError`");
         assert_eq!(refused, nvs_runtime::THROWN, "the refusal is a throw");
         let message = ctx.take_pending().expect("a throw leaves its message");
@@ -3385,9 +3379,9 @@ mod tests {
         )]
         let before = unsafe { NvsArray::refcount_of(held) };
 
-        let first = nvs_runtime::call(nvs_core_db_rows_columns, &mut ctx, &[result])
+        let first = nvs_runtime::call(nvs_core_db_rows_columns::HELPER, &mut ctx, &[result])
             .expect("`columns` reads one slot and has nothing to throw");
-        let second = nvs_runtime::call(nvs_core_db_rows_columns, &mut ctx, &[result])
+        let second = nvs_runtime::call(nvs_core_db_rows_columns::HELPER, &mut ctx, &[result])
             .expect("a second call reads the same slot");
         assert_eq!(
             first.array_ptr(),
@@ -3430,7 +3424,7 @@ mod tests {
              took"
         );
 
-        let again = nvs_runtime::call(nvs_core_db_rows_columns, &mut ctx, &[result])
+        let again = nvs_runtime::call(nvs_core_db_rows_columns::HELPER, &mut ctx, &[result])
             .expect("the description is still the result's own");
         assert_eq!(
             crate::arr::borrowed(again.array_ptr().expect("`columns` answers an array")).count(),
@@ -3481,7 +3475,7 @@ mod tests {
         )]
         let before = unsafe { NvsArray::refcount_of(held) };
 
-        let counted = nvs_runtime::call(nvs_core_db_rows_count, &mut ctx, &[result])
+        let counted = nvs_runtime::call(nvs_core_db_rows_count::HELPER, &mut ctx, &[result])
             .expect("`count` reads a length and has nothing to throw");
         assert_eq!(
             counted.as_uint(),
@@ -3501,10 +3495,10 @@ mod tests {
              length rather than a walk"
         );
 
-        let walked = nvs_runtime::call(nvs_core_db_rows_all, &mut ctx, &[result])
+        let walked = nvs_runtime::call(nvs_core_db_rows_all::HELPER, &mut ctx, &[result])
             .expect("the rows of a result read whole");
         released(walked);
-        let again = nvs_runtime::call(nvs_core_db_rows_count, &mut ctx, &[result])
+        let again = nvs_runtime::call(nvs_core_db_rows_count::HELPER, &mut ctx, &[result])
             .expect("a counted result counts again");
         assert_eq!(
             again.as_uint(),
@@ -3522,7 +3516,7 @@ mod tests {
                 Value::array(NvsArray::new()),
             ],
         );
-        let none = nvs_runtime::call(nvs_core_db_rows_count, &mut ctx, &[empty])
+        let none = nvs_runtime::call(nvs_core_db_rows_count::HELPER, &mut ctx, &[empty])
             .expect("a result that matched nothing is counted like any other");
         assert_eq!(
             none.as_uint(),
@@ -3573,9 +3567,9 @@ mod tests {
             .map(|row| unsafe { NvsArray::refcount_of(*row) })
             .collect();
 
-        let head = nvs_runtime::call(nvs_core_db_rows_first, &mut ctx, &[result])
+        let head = nvs_runtime::call(nvs_core_db_rows_first::HELPER, &mut ctx, &[result])
             .expect("a result over two rows has a first one");
-        let again = nvs_runtime::call(nvs_core_db_rows_first, &mut ctx, &[result])
+        let again = nvs_runtime::call(nvs_core_db_rows_first::HELPER, &mut ctx, &[result])
             .expect("a second call answers the first row again");
 
         #[expect(
@@ -3626,7 +3620,7 @@ mod tests {
                 Value::array(NvsArray::new()),
             ],
         );
-        let none = nvs_runtime::call(nvs_core_db_rows_first, &mut ctx, &[empty])
+        let none = nvs_runtime::call(nvs_core_db_rows_first::HELPER, &mut ctx, &[empty])
             .expect("an empty result is an answer rather than a failure");
         assert_eq!(
             none.tag_byte(),
@@ -3687,7 +3681,7 @@ mod tests {
         //    first row itself holds, and each of them the *first* column rather
         //    than the second the same row carries.
         for _ in 0..4 {
-            let answered = nvs_runtime::call(nvs_core_db_rows_value, &mut ctx, &[result])
+            let answered = nvs_runtime::call(nvs_core_db_rows_value::HELPER, &mut ctx, &[result])
                 .expect("a result over two rows has a first value");
             assert_eq!(
                 answered.as_str_bytes(),
@@ -3733,7 +3727,7 @@ mod tests {
                     Value::array(NvsArray::new()),
                 ],
             );
-            let nothing = nvs_runtime::call(nvs_core_db_rows_value, &mut ctx, &[empty])
+            let nothing = nvs_runtime::call(nvs_core_db_rows_value::HELPER, &mut ctx, &[empty])
                 .expect("an absent value is an answer rather than a failure");
             assert_eq!(
                 nothing.tag(),

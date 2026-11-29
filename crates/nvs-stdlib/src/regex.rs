@@ -2740,26 +2740,27 @@ mod tests {
         let subject = Value::text("é abc");
         let pattern = Value::text(r"(?<word>[a-z]+)([0-9]+)?");
         let found = nvs_runtime::call(
-            nvs_core_regex_match,
+            nvs_core_regex_match::HELPER,
             &mut ctx,
             &[subject, pattern, Value::int(0)],
         )
         .expect("matches");
         let text_of = |value: Value| value.as_str_bytes().map(<[u8]>::to_vec);
 
-        let offset =
-            nvs_runtime::call(nvs_core_regex_match_offset, &mut ctx, &[found]).expect("offset");
+        let offset = nvs_runtime::call(nvs_core_regex_match_offset::HELPER, &mut ctx, &[found])
+            .expect("offset");
         assert_eq!(
             offset.as_int(),
             Some(2),
             "`é` is one grapheme and two bytes"
         );
 
-        let text = nvs_runtime::call(nvs_core_regex_match_text, &mut ctx, &[found]).expect("text");
+        let text =
+            nvs_runtime::call(nvs_core_regex_match_text::HELPER, &mut ctx, &[found]).expect("text");
         assert_eq!(text_of(text), Some(b"abc".to_vec()));
 
-        let groups =
-            nvs_runtime::call(nvs_core_regex_match_groups, &mut ctx, &[found]).expect("groups");
+        let groups = nvs_runtime::call(nvs_core_regex_match_groups::HELPER, &mut ctx, &[found])
+            .expect("groups");
         let held = crate::arr::borrowed(groups.array_ptr().expect("an array"));
         assert_eq!(
             held.keys(),
@@ -2773,11 +2774,12 @@ mod tests {
         assert!(held.get(b"2").is_some_and(|v| v.tag() == Some(Tag::Null)));
 
         let word = Value::text("word");
-        let by_name = nvs_runtime::call(nvs_core_regex_match_group, &mut ctx, &[found, word])
-            .expect("a name");
+        let by_name =
+            nvs_runtime::call(nvs_core_regex_match_group::HELPER, &mut ctx, &[found, word])
+                .expect("a name");
         assert_eq!(text_of(by_name), Some(b"abc".to_vec()));
         let unreached = nvs_runtime::call(
-            nvs_core_regex_match_group,
+            nvs_core_regex_match_group::HELPER,
             &mut ctx,
             &[found, Value::int(2)],
         )
@@ -2785,7 +2787,7 @@ mod tests {
         assert_eq!(unreached.tag(), Some(Tag::Null));
         assert!(
             nvs_runtime::call(
-                nvs_core_regex_match_group,
+                nvs_core_regex_match_group::HELPER,
                 &mut ctx,
                 &[found, Value::int(3)]
             )
@@ -3086,7 +3088,7 @@ mod tests {
         let subject = Value::text(&"a".repeat(groups));
         let pattern = Value::text(&many);
         let args = [subject, pattern, Value::int(0)];
-        assert!(nvs_runtime::call(nvs_core_regex_match, &mut ctx, &args).is_err());
+        assert!(nvs_runtime::call(nvs_core_regex_match::HELPER, &mut ctx, &args).is_err());
         assert!(
             ctx.memory_used() < ceiling,
             "{} bytes held",
@@ -3248,7 +3250,7 @@ mod tests {
         let subject = Value::text("aaa");
         let pattern = Value::text(&wide);
         let args = [subject, pattern, Value::int(0)];
-        assert!(nvs_runtime::call(nvs_core_regex_match, &mut ctx, &args).is_err());
+        assert!(nvs_runtime::call(nvs_core_regex_match::HELPER, &mut ctx, &args).is_err());
         #[expect(unsafe_code, reason = "this frame owns the two strings it built")]
         unsafe {
             subject.release();
@@ -3298,7 +3300,8 @@ mod tests {
         let (on, off) = (Value::bool(true), Value::bool(false));
         let written = Value::text(r"^order-[0-9]+$");
         let args = [Value::int(PREPARED_NONE), written, on, off, on, off];
-        let pattern = nvs_runtime::call(nvs_core_regex_compile, &mut ctx, &args).expect("compiles");
+        let pattern =
+            nvs_runtime::call(nvs_core_regex_compile::HELPER, &mut ctx, &args).expect("compiles");
 
         let given = pattern_of(&pattern, "match").expect("a `Pattern` is a pattern");
         assert_eq!(given.text.as_str_bytes(), Some(&br"^order-[0-9]+$"[..]));
@@ -3314,7 +3317,7 @@ mod tests {
 
         let unclosed = Value::text("(unclosed");
         let args = [Value::int(PREPARED_NONE), unclosed, on, off, off, off];
-        assert!(nvs_runtime::call(nvs_core_regex_compile, &mut ctx, &args).is_err());
+        assert!(nvs_runtime::call(nvs_core_regex_compile::HELPER, &mut ctx, &args).is_err());
         let message = ctx.take_pending().expect("a throw leaves its message");
         assert!(message.contains("`(unclosed`"), "{message}");
         assert!(!message.contains("(?i:"), "{message}");
@@ -3343,7 +3346,8 @@ mod tests {
         let mut found = Vec::new();
         for from in [0, 2, -2, 5, 6, 100] {
             let args = [subject, digits, Value::int(from)];
-            let answer = nvs_runtime::call(nvs_core_regex_match, &mut ctx, &args).expect("answers");
+            let answer =
+                nvs_runtime::call(nvs_core_regex_match::HELPER, &mut ctx, &args).expect("answers");
             found.push(answer.obj_ptr().map(|object| {
                 let groups = crate::instance::slot(object, GROUPS_SLOT);
                 let held = crate::arr::borrowed(groups.array_ptr().expect("an array"));
@@ -3391,7 +3395,11 @@ mod tests {
         let mut ask = |subject: &str, pattern: &str| {
             let subject = Value::text(subject);
             let pattern = Value::text(pattern);
-            let answer = nvs_runtime::call(nvs_core_regex_matches, &mut ctx, &[subject, pattern]);
+            let answer = nvs_runtime::call(
+                nvs_core_regex_matches::HELPER,
+                &mut ctx,
+                &[subject, pattern],
+            );
             #[expect(unsafe_code, reason = "this frame owns the two strings it built")]
             unsafe {
                 subject.release();
@@ -3422,8 +3430,8 @@ mod tests {
         for pattern in [r"[0-9]+", r"([0-9])\1*", "z"] {
             let pattern = Value::text(pattern);
             let args = [subject, pattern];
-            let answer =
-                nvs_runtime::call(nvs_core_regex_match_all, &mut ctx, &args).expect("answers");
+            let answer = nvs_runtime::call(nvs_core_regex_match_all::HELPER, &mut ctx, &args)
+                .expect("answers");
             let list = crate::arr::borrowed(answer.array_ptr().expect("an array"));
             let found: Vec<_> = (0..list.count())
                 .map(|nth| {
@@ -3505,7 +3513,7 @@ mod tests {
                 Value::text(replacement),
                 Value::uint(limit),
             ];
-            let answer = nvs_runtime::call(nvs_core_regex_replace, &mut ctx, &args)
+            let answer = nvs_runtime::call(nvs_core_regex_replace::HELPER, &mut ctx, &args)
                 .map(|out| {
                     let text = out.as_text().expect("a string").to_owned();
                     #[expect(unsafe_code, reason = "this frame owns the string `replace` returned")]
@@ -3646,19 +3654,20 @@ mod tests {
                     callable_of(invoke),
                     Value::uint(limit),
                 ];
-                let answer = nvs_runtime::call(nvs_core_regex_replace_with, &mut ctx, &args)
-                    .map(|out| {
-                        let text = out.as_text().expect("a string").to_owned();
-                        #[expect(
-                            unsafe_code,
-                            reason = "this frame owns the string `replaceWith` returned"
-                        )]
-                        unsafe {
-                            out.release();
-                        }
-                        text
-                    })
-                    .ok();
+                let answer =
+                    nvs_runtime::call(nvs_core_regex_replace_with::HELPER, &mut ctx, &args)
+                        .map(|out| {
+                            let text = out.as_text().expect("a string").to_owned();
+                            #[expect(
+                                unsafe_code,
+                                reason = "this frame owns the string `replaceWith` returned"
+                            )]
+                            unsafe {
+                                out.release();
+                            }
+                            text
+                        })
+                        .ok();
                 #[expect(
                     unsafe_code,
                     reason = "this frame owns the two strings and the callable it built"
@@ -3705,7 +3714,7 @@ mod tests {
         ];
         let mut ctx = Ctx::buffered();
         ctx.set_memory_limit(limit);
-        let answered = nvs_runtime::call(nvs_core_regex_split, &mut ctx, &args);
+        let answered = nvs_runtime::call(nvs_core_regex_split::HELPER, &mut ctx, &args);
         let refusal = ctx.take_pending().map(Cow::into_owned);
         assert!(answered.is_err(), "split refuses an array past the limit");
         let refusal = refusal.expect("a refusal leaves its message in the context");
@@ -3739,7 +3748,7 @@ mod tests {
                 Value::int(limit),
                 Value::bool(keep_empty),
             ];
-            let answer = nvs_runtime::call(nvs_core_regex_split, &mut ctx, &args)
+            let answer = nvs_runtime::call(nvs_core_regex_split::HELPER, &mut ctx, &args)
                 .map(|out| {
                     let list = crate::arr::borrowed(out.array_ptr().expect("an array"));
                     let pieces: Vec<String> = (0..list.count())
@@ -3810,7 +3819,7 @@ mod tests {
         let literal = r"#$&()*+-.?[\]^{|}~ a.b";
         let argument = Value::text(literal);
         let quoted =
-            nvs_runtime::call(nvs_core_regex_quote, &mut ctx, &[argument]).expect("quotes");
+            nvs_runtime::call(nvs_core_regex_quote::HELPER, &mut ctx, &[argument]).expect("quotes");
         let pattern = quoted.as_text().expect("a string").to_owned();
         assert_eq!(pattern, r"\#\$\&\(\)\*\+\-\.\?\[\\\]\^\{\|\}\~ a\.b");
         let held = built(&pattern, NO_FLAGS, "quote").expect("compiles");
@@ -3940,7 +3949,7 @@ mod tests {
     fn a_deadline_inside_a_backtracking_search_is_fatal_and_a_spent_budget_is_thrown() {
         let run = |ctx: &mut Ctx, subject: &str, pattern: &str| {
             let args = [Value::text(subject), Value::text(pattern)];
-            let status = nvs_runtime::call(nvs_core_regex_matches, ctx, &args);
+            let status = nvs_runtime::call(nvs_core_regex_matches::HELPER, ctx, &args);
             #[expect(unsafe_code, reason = "this frame owns the two strings it built")]
             unsafe {
                 args[0].release();

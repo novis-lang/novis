@@ -484,7 +484,7 @@ fn too_long(what: &str, len: usize, member: &str) -> Fault {
 #[cfg(test)]
 mod tests {
     use nvs_runtime::metrics::{self, Refused, Written};
-    use nvs_runtime::{Ctx, Fault, NvsFn, ThrownClass, Value};
+    use nvs_runtime::{Ctx, Fault, ThrownClass, Value};
 
     use super::{
         CLASS, NAME, mismatch, nvs_core_metrics_increment, nvs_core_metrics_observe,
@@ -494,7 +494,12 @@ mod tests {
 
     /// One member called the way a compiled call site calls it: no call site,
     /// the name, the one value-or-option argument, and no labels.
-    fn called(member: NvsFn, ctx: &mut Ctx, name: &str, value: Value) -> Result<Value, i32> {
+    fn called(
+        member: nvs_runtime::Helper,
+        ctx: &mut Ctx,
+        name: &str,
+        value: Value,
+    ) -> Result<Value, i32> {
         let name = Value::text(name);
         let answer = nvs_runtime::call(
             member,
@@ -523,7 +528,15 @@ mod tests {
     fn a_metric_name_past_the_key_bound_throws_without_quoting_it() {
         let mut ctx = Ctx::buffered();
         let long = "a".repeat(super::KEY_BYTES + 1);
-        assert!(called(nvs_core_metrics_increment, &mut ctx, &long, Value::null()).is_err());
+        assert!(
+            called(
+                nvs_core_metrics_increment::HELPER,
+                &mut ctx,
+                &long,
+                Value::null()
+            )
+            .is_err()
+        );
         let message = ctx.take_pending().expect("a throw is pending");
         assert!(message.contains("at most 1024 bytes"), "{message}");
         assert!(
@@ -534,7 +547,7 @@ mod tests {
         let at_bound = "b".repeat(super::KEY_BYTES);
         assert!(
             called(
-                nvs_core_metrics_increment,
+                nvs_core_metrics_increment::HELPER,
                 &mut ctx,
                 &at_bound,
                 Value::null()
@@ -552,7 +565,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         for level in [5.0, 2.0] {
             called(
-                nvs_core_metrics_set_gauge,
+                nvs_core_metrics_set_gauge::HELPER,
                 &mut ctx,
                 "pool_connections_open",
                 Value::float(level),
@@ -560,7 +573,7 @@ mod tests {
             .expect("a gauge write is recorded");
         }
         called(
-            nvs_core_metrics_increment,
+            nvs_core_metrics_increment::HELPER,
             &mut ctx,
             "pool_connections_open",
             Value::uint(1),
@@ -584,14 +597,14 @@ mod tests {
     fn increment_adds_one_by_default_and_by_when_given() {
         let mut ctx = Ctx::buffered();
         called(
-            nvs_core_metrics_increment,
+            nvs_core_metrics_increment::HELPER,
             &mut ctx,
             "emails_sent_total",
             Value::null(),
         )
         .expect("a counter write is recorded");
         called(
-            nvs_core_metrics_increment,
+            nvs_core_metrics_increment::HELPER,
             &mut ctx,
             "emails_sent_total",
             Value::uint(4),
@@ -613,7 +626,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         for seconds in [0.5, 1.5] {
             called(
-                nvs_core_metrics_observe,
+                nvs_core_metrics_observe::HELPER,
                 &mut ctx,
                 "upload_seconds",
                 Value::float(seconds),

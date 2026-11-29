@@ -324,7 +324,7 @@ mod tests {
             "a context nobody wrote an identity onto is the fixture"
         );
         assert_eq!(
-            call(super::nvs_core_program_id, &mut ctx, &[])
+            call(super::nvs_core_program_id::HELPER, &mut ctx, &[])
                 .expect_err("a context with no identity has nothing to answer with"),
             nvs_runtime::THROWN
         );
@@ -348,7 +348,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let written = "0".repeat(32) + &"f".repeat(32);
         ctx.set_program_id(written.as_str().into());
-        let answer = call(super::nvs_core_program_id, &mut ctx, &[])
+        let answer = call(super::nvs_core_program_id::HELPER, &mut ctx, &[])
             .expect("a context carrying an identity answers it");
         assert_eq!(
             answer.as_str_bytes().expect("`id` answers text"),

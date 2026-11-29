@@ -130,8 +130,8 @@ macro_rules! flag_helpers {
             not(test),
             expect(dead_code, reason = "only this module's tests walk every reader")
         )]
-        const READERS: &[(nvs_runtime::NvsFn, &str, &str)] =
-            &[$($(($symbol, $class.name, $name),)*)*];
+        const READERS: &[(nvs_runtime::Helper, &str, &str)] =
+            &[$($(($symbol::HELPER, $class.name, $name),)*)*];
 
         /// Each reader's symbol beside the name of the flag it reads. A
         /// reader's own name says what the flag means, so it is not the flag's.
@@ -306,17 +306,21 @@ mod tests {
             assert_eq!(read.as_bool(), Some(set.contains(&name)), "{class}::{name}");
         }
 
-        let read = |ctx: &mut Ctx, member: nvs_runtime::NvsFn, args: &[Value]| {
+        let read = |ctx: &mut Ctx, member: nvs_runtime::Helper, args: &[Value]| {
             call(member, ctx, args).expect("a flag member never throws")
         };
-        let bits = read(&mut ctx, nvs_core_ldap_ad_account_flags_bits, &[account]);
+        let bits = read(
+            &mut ctx,
+            nvs_core_ldap_ad_account_flags_bits::HELPER,
+            &[account],
+        );
         assert_eq!(bits.as_int(), Some(0x242));
-        let must_change = nvs_core_ldap_ad_account_flags_must_change_password;
+        let must_change = nvs_core_ldap_ad_account_flags_must_change_password::HELPER;
         assert_eq!(
             read(&mut ctx, must_change, &[account]).as_bool(),
             Some(true)
         );
-        let group_bits = read(&mut ctx, nvs_core_ldap_ad_group_type_bits, &[group]);
+        let group_bits = read(&mut ctx, nvs_core_ldap_ad_group_type_bits::HELPER, &[group]);
         assert_eq!(group_bits.as_int(), Some(-2_147_483_646));
 
         // `with({ disabled: false })`: the second settable flag is cleared, and
@@ -325,14 +329,18 @@ mod tests {
         options[1] = Value::bool(false);
         let enabled = read(
             &mut ctx,
-            nvs_core_ldap_ad_account_flags_with,
+            nvs_core_ldap_ad_account_flags_with::HELPER,
             &[&[account][..], &options].concat(),
         );
-        let enabled_bits = read(&mut ctx, nvs_core_ldap_ad_account_flags_bits, &[enabled]);
+        let enabled_bits = read(
+            &mut ctx,
+            nvs_core_ldap_ad_account_flags_bits::HELPER,
+            &[enabled],
+        );
         assert_eq!(enabled_bits.as_int(), Some(0x240));
         let locked = read(
             &mut ctx,
-            nvs_core_ldap_ad_account_flags_is_locked_out,
+            nvs_core_ldap_ad_account_flags_is_locked_out::HELPER,
             &[enabled],
         );
         assert_eq!(locked.as_bool(), Some(true));
@@ -347,10 +355,14 @@ mod tests {
         options[6] = Value::bool(false);
         let distribution = read(
             &mut ctx,
-            nvs_core_ldap_ad_group_type_with,
+            nvs_core_ldap_ad_group_type_with::HELPER,
             &[&[group][..], &options].concat(),
         );
-        let distribution_bits = read(&mut ctx, nvs_core_ldap_ad_group_type_bits, &[distribution]);
+        let distribution_bits = read(
+            &mut ctx,
+            nvs_core_ldap_ad_group_type_bits::HELPER,
+            &[distribution],
+        );
         assert_eq!(distribution_bits.as_int(), Some(2));
 
         #[expect(

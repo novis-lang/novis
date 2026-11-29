@@ -1455,7 +1455,7 @@ mod tests {
 
     /// One `receive()` on a connection whose peer answers `script`.
     fn receive_on(ctx: &mut Ctx, conn: Value) -> Value {
-        nvs_runtime::call(nvs_core_socket_receive, ctx, &[conn]).expect("the wait answered")
+        nvs_runtime::call(nvs_core_socket_receive::HELPER, ctx, &[conn]).expect("the wait answered")
     }
 
     /// `rule:concurrency/a-connection-is-a-loop`'s one wait is one member over two sources, so a connection
@@ -1481,28 +1481,29 @@ mod tests {
             "an empty queue takes the first delivery"
         );
 
-        let conn = nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect("a connection isolate answers `current()`");
 
         let delivery = receive_on(&mut ctx, conn);
-        let topic = nvs_runtime::call(nvs_core_socket_message_topic, &mut ctx, &[delivery])
+        let topic = nvs_runtime::call(nvs_core_socket_message_topic::HELPER, &mut ctx, &[delivery])
             .expect("a delivery names its topic");
         assert_eq!(topic.as_text(), Some("room:lobby"));
-        let carried = nvs_runtime::call(nvs_core_socket_message_value, &mut ctx, &[delivery])
-            .expect("a delivery carries its value");
+        let carried =
+            nvs_runtime::call(nvs_core_socket_message_value::HELPER, &mut ctx, &[delivery])
+                .expect("a delivery carries its value");
         assert_eq!(carried.as_int(), Some(7));
 
         let frame = receive_on(&mut ctx, conn);
-        let text = nvs_runtime::call(nvs_core_socket_message_text, &mut ctx, &[frame])
+        let text = nvs_runtime::call(nvs_core_socket_message_text::HELPER, &mut ctx, &[frame])
             .expect("a text frame carries its payload");
         assert_eq!(text.as_text(), Some("hello"));
-        let no_topic = nvs_runtime::call(nvs_core_socket_message_topic, &mut ctx, &[frame])
+        let no_topic = nvs_runtime::call(nvs_core_socket_message_topic::HELPER, &mut ctx, &[frame])
             .expect("a peer frame answers its topic");
         assert!(
             no_topic.as_text().is_none(),
             "a peer frame was reported as a delivery"
         );
-        let no_bytes = nvs_runtime::call(nvs_core_socket_message_bytes, &mut ctx, &[frame])
+        let no_bytes = nvs_runtime::call(nvs_core_socket_message_bytes::HELPER, &mut ctx, &[frame])
             .expect("a text frame answers `bytes`");
         assert!(
             no_bytes.as_bytes().is_none(),
@@ -1593,12 +1594,12 @@ mod tests {
         conn.set_peer(Box::new(peer));
         sched.spawn(conn, nvs_runtime::TaskRoot::Worker, move |ctx| {
             let name = Value::text(topic);
-            nvs_runtime::call(crate::topic::nvs_core_topic_subscribe, ctx, &[name])
+            nvs_runtime::call(crate::topic::nvs_core_topic_subscribe::HELPER, ctx, &[name])
                 .expect("a connection may subscribe");
-            let handle = nvs_runtime::call(nvs_core_socket_current, ctx, &[])
+            let handle = nvs_runtime::call(nvs_core_socket_current::HELPER, ctx, &[])
                 .expect("a connection isolate answers `current()`");
             let message = receive_on(ctx, handle);
-            let named = nvs_runtime::call(nvs_core_socket_message_topic, ctx, &[message])
+            let named = nvs_runtime::call(nvs_core_socket_message_topic::HELPER, ctx, &[message])
                 .expect("a message answers its topic");
             *into.borrow_mut() = named.as_text().map(str::to_owned);
             for value in [named, message, handle, name] {
@@ -1626,7 +1627,7 @@ mod tests {
             received_while_parked(Parking::default(), "socket:parked-here", |ctx| {
                 let name = Value::text("socket:parked-here");
                 let published = nvs_runtime::call(
-                    crate::topic::nvs_core_topic_publish,
+                    crate::topic::nvs_core_topic_publish::HELPER,
                     ctx,
                     &[name, Value::int(5)],
                 )
@@ -1657,7 +1658,7 @@ mod tests {
             let mut ctx = Ctx::buffered();
             let name = Value::text("socket:parked-there");
             let published = nvs_runtime::call(
-                crate::topic::nvs_core_topic_publish,
+                crate::topic::nvs_core_topic_publish::HELPER,
                 &mut ctx,
                 &[name, Value::int(9)],
             )
@@ -1706,19 +1707,20 @@ mod tests {
         );
         let null_tag = Value::null().tag_byte();
 
-        let conn = nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect("a connection isolate answers `current()`");
 
         let delivery = receive_on(&mut ctx, conn);
-        let delivered_text = nvs_runtime::call(nvs_core_socket_message_text, &mut ctx, &[delivery])
-            .expect("a delivery answers `text`");
+        let delivered_text =
+            nvs_runtime::call(nvs_core_socket_message_text::HELPER, &mut ctx, &[delivery])
+                .expect("a delivery answers `text`");
         assert_eq!(
             delivered_text.tag_byte(),
             null_tag,
             "a delivery carried text"
         );
         let delivered_bytes =
-            nvs_runtime::call(nvs_core_socket_message_bytes, &mut ctx, &[delivery])
+            nvs_runtime::call(nvs_core_socket_message_bytes::HELPER, &mut ctx, &[delivery])
                 .expect("a delivery answers `bytes`");
         assert_eq!(
             delivered_bytes.tag_byte(),
@@ -1727,24 +1729,24 @@ mod tests {
         );
 
         let frame = receive_on(&mut ctx, conn);
-        let octets = nvs_runtime::call(nvs_core_socket_message_bytes, &mut ctx, &[frame])
+        let octets = nvs_runtime::call(nvs_core_socket_message_bytes::HELPER, &mut ctx, &[frame])
             .expect("a binary frame carries its payload");
         assert_eq!(octets.as_bytes(), Some(&[0xde_u8, 0xad][..]));
-        let no_text = nvs_runtime::call(nvs_core_socket_message_text, &mut ctx, &[frame])
+        let no_text = nvs_runtime::call(nvs_core_socket_message_text::HELPER, &mut ctx, &[frame])
             .expect("a binary frame answers `text`");
         assert_eq!(
             no_text.tag_byte(),
             null_tag,
             "a binary frame answered as text"
         );
-        let no_value = nvs_runtime::call(nvs_core_socket_message_value, &mut ctx, &[frame])
+        let no_value = nvs_runtime::call(nvs_core_socket_message_value::HELPER, &mut ctx, &[frame])
             .expect("a peer frame answers `value`");
         assert_eq!(
             no_value.tag_byte(),
             null_tag,
             "a peer frame carried a value"
         );
-        let no_topic = nvs_runtime::call(nvs_core_socket_message_topic, &mut ctx, &[frame])
+        let no_topic = nvs_runtime::call(nvs_core_socket_message_topic::HELPER, &mut ctx, &[frame])
             .expect("a binary frame answers `topic`");
         assert_eq!(
             no_topic.tag_byte(),
@@ -1777,7 +1779,7 @@ mod tests {
         peer.0.borrow_mut().incoming.push_back(Ok(None));
         let mut ctx = connected(&peer);
 
-        let conn = nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect("a connection isolate answers `current()`");
         let closed = receive_on(&mut ctx, conn);
         assert!(
@@ -1801,10 +1803,10 @@ mod tests {
             Some("the send wait of 10s expired with the frame unbuffered".to_owned());
         let mut ctx = connected(&peer);
 
-        let conn = nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect("a connection isolate answers `current()`");
         let payload = Value::text("ack");
-        nvs_runtime::call(nvs_core_socket_send, &mut ctx, &[conn, payload])
+        nvs_runtime::call(nvs_core_socket_send::HELPER, &mut ctx, &[conn, payload])
             .expect_err("a send that could not buffer is a throw");
         let reported = ctx
             .pending()
@@ -1822,8 +1824,12 @@ mod tests {
         // The binary twin takes the same wait and reports it the same way,
         // which is what says the two rows are one operation and not two.
         let octets = Value::bytes(NvsStr::new(b"ack"));
-        nvs_runtime::call(nvs_core_socket_send_bytes, &mut ctx, &[conn, octets])
-            .expect_err("a binary send that could not buffer is a throw");
+        nvs_runtime::call(
+            nvs_core_socket_send_bytes::HELPER,
+            &mut ctx,
+            &[conn, octets],
+        )
+        .expect_err("a binary send that could not buffer is a throw");
 
         dropped(payload);
         dropped(octets);
@@ -1839,14 +1845,18 @@ mod tests {
         let peer = Peer::default();
         let mut ctx = connected(&peer);
 
-        let conn = nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect("a connection isolate answers `current()`");
         let text = Value::text("héllo");
-        nvs_runtime::call(nvs_core_socket_send, &mut ctx, &[conn, text])
+        nvs_runtime::call(nvs_core_socket_send::HELPER, &mut ctx, &[conn, text])
             .expect("a peer that reads takes a text frame");
         let octets = Value::bytes(NvsStr::new(&[0x00, 0xff, 0x80]));
-        nvs_runtime::call(nvs_core_socket_send_bytes, &mut ctx, &[conn, octets])
-            .expect("a peer that reads takes a binary frame");
+        nvs_runtime::call(
+            nvs_core_socket_send_bytes::HELPER,
+            &mut ctx,
+            &[conn, octets],
+        )
+        .expect("a peer that reads takes a binary frame");
 
         assert_eq!(
             peer.0.borrow().sent,
@@ -1873,9 +1883,9 @@ mod tests {
         )));
         let mut ctx = connected(&peer);
 
-        let conn = nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect("a connection isolate answers `current()`");
-        nvs_runtime::call(nvs_core_socket_receive, &mut ctx, &[conn])
+        nvs_runtime::call(nvs_core_socket_receive::HELPER, &mut ctx, &[conn])
             .expect_err("a failed socket is a throw");
         let reported = ctx
             .pending()
@@ -1895,7 +1905,7 @@ mod tests {
     #[test]
     fn the_connection_members_refuse_a_context_with_no_peer() {
         let mut ctx = Ctx::buffered();
-        nvs_runtime::call(nvs_core_socket_current, &mut ctx, &[])
+        nvs_runtime::call(nvs_core_socket_current::HELPER, &mut ctx, &[])
             .expect_err("a program that is not a connection has no socket");
         let reported = ctx
             .pending()
@@ -1911,10 +1921,10 @@ mod tests {
         // really is — the refusal is about the *context* and not about the
         // receiver.
         let conn = crate::instance::build(&CLASS, []);
-        nvs_runtime::call(nvs_core_socket_receive, &mut ctx, &[conn])
+        nvs_runtime::call(nvs_core_socket_receive::HELPER, &mut ctx, &[conn])
             .expect_err("there is no peer to wait on");
         let payload = Value::text("ack");
-        nvs_runtime::call(nvs_core_socket_send, &mut ctx, &[conn, payload])
+        nvs_runtime::call(nvs_core_socket_send::HELPER, &mut ctx, &[conn, payload])
             .expect_err("there is no peer to send to");
         dropped(payload);
         dropped(conn);
@@ -2115,8 +2125,12 @@ mod tests {
 
         let path = Value::text("/sockets/chat.nvs");
         let mine = a_room();
-        nvs_runtime::call(nvs_core_socket_upgrade, &mut ctx, &upgrading(path, mine))
-            .expect("an offered slot takes the upgrade");
+        nvs_runtime::call(
+            nvs_core_socket_upgrade::HELPER,
+            &mut ctx,
+            &upgrading(path, mine),
+        )
+        .expect("an offered slot takes the upgrade");
 
         let (program, crossed, _) = slot
             .take()
@@ -2158,7 +2172,7 @@ mod tests {
 
         let path = Value::text("/sockets/chat.nvs");
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut ctx,
             &upgrading(path, Value::null()),
         )
@@ -2195,7 +2209,7 @@ mod tests {
             upgradable(&mut ctx, &slot);
 
             nvs_runtime::call(
-                nvs_core_socket_upgrade,
+                nvs_core_socket_upgrade::HELPER,
                 &mut ctx,
                 &upgrading(path, Value::null()),
             )
@@ -2231,7 +2245,7 @@ mod tests {
 
         let path = Value::text("sockets/chat.nvs");
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut ctx,
             &upgrading(path, Value::null()),
         )
@@ -2273,7 +2287,7 @@ mod tests {
 
         let path = Value::text("/sockets/chat.nvs");
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut ctx,
             &upgrading(path, Value::unset()),
         )
@@ -2322,7 +2336,7 @@ mod tests {
         let path = Value::text("/sockets/chat.nvs");
         let path_args = a_room();
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut by_path,
             &upgrading(path, path_args),
         )
@@ -2334,7 +2348,7 @@ mod tests {
         let entry = a_callable("room", echoes_room);
         let method_args = a_room();
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut by_method,
             &upgrading(entry, method_args),
         )
@@ -2390,8 +2404,12 @@ mod tests {
         upgradable(&mut ctx, &slot);
         let entry = a_callable("room", echoes_room);
         let mine = a_room();
-        nvs_runtime::call(nvs_core_socket_upgrade, &mut ctx, &upgrading(entry, mine))
-            .expect("a static method entry fills the slot");
+        nvs_runtime::call(
+            nvs_core_socket_upgrade::HELPER,
+            &mut ctx,
+            &upgrading(entry, mine),
+        )
+        .expect("a static method entry fills the slot");
         let object = entry.obj_ptr().expect("the entry is an object");
         #[expect(
             unsafe_code,
@@ -2436,8 +2454,12 @@ mod tests {
         // parameter with no entry and an entry naming no parameter.
         let entry = a_callable("userId", echoes_room);
         let mine = a_room();
-        nvs_runtime::call(nvs_core_socket_upgrade, &mut ctx, &upgrading(entry, mine))
-            .expect_err("`arguments:` that does not name the entry's parameters is refused");
+        nvs_runtime::call(
+            nvs_core_socket_upgrade::HELPER,
+            &mut ctx,
+            &upgrading(entry, mine),
+        )
+        .expect_err("`arguments:` that does not name the entry's parameters is refused");
         let reported = ctx
             .pending()
             .expect("the throw is on the context")
@@ -2469,13 +2491,13 @@ mod tests {
         let first = Value::text("/sockets/chat.nvs");
         let second = Value::text("/sockets/other-and-longer.nvs");
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut ctx,
             &upgrading(first, Value::null()),
         )
         .expect("the first upgrade fills the slot");
         nvs_runtime::call(
-            nvs_core_socket_upgrade,
+            nvs_core_socket_upgrade::HELPER,
             &mut ctx,
             &upgrading(second, Value::null()),
         )

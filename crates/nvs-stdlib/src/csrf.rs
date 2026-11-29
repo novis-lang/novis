@@ -488,7 +488,7 @@ mod tests {
     /// `Core\Csrf::token` called the way a program calls it, with the token as
     /// text, or the thrown message.
     fn token_of(ctx: &mut nvs_runtime::Ctx) -> Result<String, String> {
-        match nvs_runtime::call(nvs_core_csrf_token, ctx, &[]) {
+        match nvs_runtime::call(nvs_core_csrf_token::HELPER, ctx, &[]) {
             Ok(value) => {
                 let text = value.as_text().expect("a token is a `string`").to_owned();
                 released(value);
@@ -630,9 +630,9 @@ mod tests {
         let session = Value::text("sid-ada");
         let other = Value::text("sid-grace");
 
-        let first = nvs_runtime::call(nvs_core_csrf_issue, &mut ctx, &[session, key])
+        let first = nvs_runtime::call(nvs_core_csrf_issue::HELPER, &mut ctx, &[session, key])
             .expect("a short identifier seals");
-        let second = nvs_runtime::call(nvs_core_csrf_issue, &mut ctx, &[session, key])
+        let second = nvs_runtime::call(nvs_core_csrf_issue::HELPER, &mut ctx, &[session, key])
             .expect("a short identifier seals");
         assert_ne!(
             first.as_text(),
@@ -643,7 +643,7 @@ mod tests {
 
         for token in [first, second] {
             let verdict = |ctx: &mut nvs_runtime::Ctx, against: Value| {
-                nvs_runtime::call(nvs_core_csrf_verify, ctx, &[token, against, key])
+                nvs_runtime::call(nvs_core_csrf_verify::HELPER, ctx, &[token, against, key])
                     .expect("a verdict answers")
                     .as_bool()
             };
@@ -660,7 +660,7 @@ mod tests {
         // A `bytes` that was never a key is a program bug, and the only thing
         // this member throws for.
         let short = Value::bytes(NvsStr::new(&[7_u8; KEY_LEN - 1]));
-        nvs_runtime::call(nvs_core_csrf_issue, &mut ctx, &[session, short])
+        nvs_runtime::call(nvs_core_csrf_issue::HELPER, &mut ctx, &[session, short])
             .expect_err("a `bytes` of 31 octets is not a key");
         assert!(
             ctx.take_pending().is_some(),
@@ -695,7 +695,7 @@ mod tests {
         let elsewhere = Value::text("sid-grace");
 
         let issued = |ctx: &mut nvs_runtime::Ctx, session: Value, key: Value| {
-            nvs_runtime::call(nvs_core_csrf_issue, ctx, &[session, key])
+            nvs_runtime::call(nvs_core_csrf_issue::HELPER, ctx, &[session, key])
                 .expect("a short identifier seals")
         };
         let mine = issued(&mut ctx, session, key);
@@ -711,7 +711,7 @@ mod tests {
         ];
 
         let verdict = |ctx: &mut nvs_runtime::Ctx, token: Value| {
-            nvs_runtime::call(nvs_core_csrf_verify, ctx, &[token, session, key])
+            nvs_runtime::call(nvs_core_csrf_verify::HELPER, ctx, &[token, session, key])
                 .expect("a verdict answers")
                 .as_bool()
         };
@@ -730,8 +730,12 @@ mod tests {
         );
 
         let short = Value::bytes(NvsStr::new(&[7_u8; KEY_LEN - 1]));
-        nvs_runtime::call(nvs_core_csrf_verify, &mut ctx, &[mine, session, short])
-            .expect_err("a `bytes` of 31 octets is not a key");
+        nvs_runtime::call(
+            nvs_core_csrf_verify::HELPER,
+            &mut ctx,
+            &[mine, session, short],
+        )
+        .expect_err("a `bytes` of 31 octets is not a key");
         assert!(ctx.take_pending().is_some());
 
         released(short);

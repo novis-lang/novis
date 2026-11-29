@@ -995,7 +995,7 @@ mod tests {
     /// case's second answer a race.
     fn arrival(ctx: &mut Ctx) -> bool {
         let answered = nvs_runtime::call(
-            nvs_core_ratelimit_consume_locally,
+            nvs_core_ratelimit_consume_locally::HELPER,
             ctx,
             &[
                 Value::text(SHED_KEY),
@@ -1132,8 +1132,12 @@ mod tests {
                 Value::null(),
             ]
         };
-        assert!(nvs_runtime::call(nvs_core_ratelimit_consume, &mut ctx, &arguments(0)).is_err());
-        assert!(nvs_runtime::call(nvs_core_ratelimit_consume, &mut ctx, &arguments(5)).is_err());
+        assert!(
+            nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &arguments(0)).is_err()
+        );
+        assert!(
+            nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &arguments(5)).is_err()
+        );
         let filed: Vec<_> = ctx
             .trace()
             .iter()
@@ -1170,7 +1174,7 @@ mod tests {
         };
 
         let zero = nvs_runtime::call(
-            nvs_core_ratelimit_consume,
+            nvs_core_ratelimit_consume::HELPER,
             &mut ctx,
             &arguments(0, Value::null()),
         );
@@ -1198,7 +1202,7 @@ mod tests {
             sent
         });
         let answered = nvs_runtime::call(
-            nvs_core_ratelimit_consume,
+            nvs_core_ratelimit_consume::HELPER,
             &mut ctx,
             &arguments(5, Value::uint(2)),
         )
@@ -1511,23 +1515,23 @@ mod tests {
 
         for (decision, admitted, left) in [(allowed, true, 4), (refused, false, 0)] {
             let receiver = [decision];
-            let read = |reader: nvs_runtime::NvsFn, ctx: &mut Ctx| {
+            let read = |reader: nvs_runtime::Helper, ctx: &mut Ctx| {
                 nvs_runtime::call(reader, ctx, &receiver).expect("a reader cannot fail")
             };
             assert_eq!(
-                read(nvs_core_ratelimit_decision_is_allowed, &mut ctx).as_bool(),
+                read(nvs_core_ratelimit_decision_is_allowed::HELPER, &mut ctx).as_bool(),
                 Some(admitted)
             );
             assert_eq!(
-                read(nvs_core_ratelimit_decision_limit, &mut ctx).as_uint(),
+                read(nvs_core_ratelimit_decision_limit::HELPER, &mut ctx).as_uint(),
                 Some(5),
                 "`limit` is the limit the decision was made against, allowed or not"
             );
             assert_eq!(
-                read(nvs_core_ratelimit_decision_remaining, &mut ctx).as_uint(),
+                read(nvs_core_ratelimit_decision_remaining::HELPER, &mut ctx).as_uint(),
                 Some(left)
             );
-            let wait = read(nvs_core_ratelimit_decision_retry_after, &mut ctx);
+            let wait = read(nvs_core_ratelimit_decision_retry_after::HELPER, &mut ctx);
             if admitted {
                 assert!(
                     wait.tag() == Some(Tag::Null),

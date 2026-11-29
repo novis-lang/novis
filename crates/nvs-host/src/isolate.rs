@@ -3389,8 +3389,9 @@ mod tests {
         args: *const Value,
         _out: *mut Value,
     ) -> i32 {
-        // SAFETY: `nvs_runtime::call` is handed a one-element slice below, so
-        // slot 0 is a live, initialized `Value`.
+        // SAFETY: `BUILD_A_CYCLE` pairs this function with an arity of one, so
+        // `nvs_runtime::call` hands it a one-element slice and slot 0 is a
+        // live, initialized `Value`.
         let class = unsafe { *args }
             .as_class_desc()
             .expect("slot 0 carries the class to allocate from");
@@ -3405,6 +3406,15 @@ mod tests {
         nvs_runtime::OK
     }
 
+    /// [`build_a_cycle`] with the one argument slot it reads.
+    #[expect(
+        unsafe_code,
+        reason = "`build_a_cycle` reads slot 0 and nothing past it, the one slot named here"
+    )]
+    // SAFETY: the function reads exactly one argument slot.
+    const BUILD_A_CYCLE: nvs_runtime::Helper =
+        unsafe { nvs_runtime::Helper::new(build_a_cycle, 1) };
+
     /// Runs one isolate whose program builds `pairs` cycles, and answers what
     /// this thread was holding at the moment the child had them all — the
     /// reading a caller compares its own baseline against.
@@ -3417,7 +3427,7 @@ mod tests {
         let inside = Rc::clone(&peak);
         let program: Program = Box::new(move |child: &mut Ctx, _args| {
             for _ in 0..pairs {
-                nvs_runtime::call(build_a_cycle, child, &[Value::class_desc(class)])
+                nvs_runtime::call(BUILD_A_CYCLE, child, &[Value::class_desc(class)])
                     .expect("the builder answers OK");
             }
             inside.set(nvs_runtime::budget::live_bytes());

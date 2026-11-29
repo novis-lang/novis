@@ -262,17 +262,17 @@ mod tests {
         let block = Value::text("partner");
         for (open, kind, label) in [
             (
-                crate::ldap::nvs_core_ldap_connect as nvs_runtime::NvsFn,
+                crate::ldap::nvs_core_ldap_connect::HELPER,
                 TraceKind::Ldap,
                 r"Core\Ldap::connect failed",
             ),
             (
-                crate::imap::nvs_core_imap_open,
+                crate::imap::nvs_core_imap_open::HELPER,
                 TraceKind::Imap,
                 r"Core\Imap::open failed",
             ),
             (
-                crate::file_transfer::nvs_core_file_transfer_open,
+                crate::file_transfer::nvs_core_file_transfer_open::HELPER,
                 TraceKind::FileTransfer,
                 r"Core\FileTransfer::open failed",
             ),

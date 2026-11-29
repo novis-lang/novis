@@ -316,14 +316,21 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let result = ran(3, b"giving up\n", b"the disk is full\n");
         for round in 0..2 {
-            let code = nvs_runtime::call(nvs_core_test_run_result_exit_code, &mut ctx, &[result])
-                .expect("reading the exit code cannot fail");
-            let out = nvs_runtime::call(nvs_core_test_run_result_stdout, &mut ctx, &[result])
-                .expect("UTF-8 standard output is a string");
-            let err = nvs_runtime::call(nvs_core_test_run_result_stderr, &mut ctx, &[result])
-                .expect("UTF-8 standard error is a string");
-            let raw = nvs_runtime::call(nvs_core_test_run_result_bytes, &mut ctx, &[result])
-                .expect("reading the bytes cannot fail");
+            let code = nvs_runtime::call(
+                nvs_core_test_run_result_exit_code::HELPER,
+                &mut ctx,
+                &[result],
+            )
+            .expect("reading the exit code cannot fail");
+            let out =
+                nvs_runtime::call(nvs_core_test_run_result_stdout::HELPER, &mut ctx, &[result])
+                    .expect("UTF-8 standard output is a string");
+            let err =
+                nvs_runtime::call(nvs_core_test_run_result_stderr::HELPER, &mut ctx, &[result])
+                    .expect("UTF-8 standard error is a string");
+            let raw =
+                nvs_runtime::call(nvs_core_test_run_result_bytes::HELPER, &mut ctx, &[result])
+                    .expect("reading the bytes cannot fail");
             assert_eq!(code.as_int(), Some(3), "round {round}: the exit code");
             assert_eq!(out.as_text(), Some("giving up\n"), "round {round}: stdout");
             assert_eq!(
@@ -343,13 +350,13 @@ mod tests {
         dropped(result);
 
         let binary = ran(0, &[0x89, b'P', b'N', b'G'], &[0xff]);
-        let raw = nvs_runtime::call(nvs_core_test_run_result_bytes, &mut ctx, &[binary])
+        let raw = nvs_runtime::call(nvs_core_test_run_result_bytes::HELPER, &mut ctx, &[binary])
             .expect("bytes that are not UTF-8 are still bytes");
         assert_eq!(raw.as_bytes(), Some(&[0x89, b'P', b'N', b'G'][..]));
         dropped(raw);
         for reader in [
-            nvs_core_test_run_result_stdout as nvs_runtime::NvsFn,
-            nvs_core_test_run_result_stderr,
+            nvs_core_test_run_result_stdout::HELPER,
+            nvs_core_test_run_result_stderr::HELPER,
         ] {
             assert!(
                 nvs_runtime::call(reader, &mut ctx, &[binary]).is_err(),
@@ -365,7 +372,12 @@ mod tests {
 
         let stranger = Value::int(7);
         assert!(
-            nvs_runtime::call(nvs_core_test_run_result_exit_code, &mut ctx, &[stranger]).is_err(),
+            nvs_runtime::call(
+                nvs_core_test_run_result_exit_code::HELPER,
+                &mut ctx,
+                &[stranger]
+            )
+            .is_err(),
             "a receiver that is not a run result throws"
         );
         let _ = ctx.take_pending();

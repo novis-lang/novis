@@ -6903,11 +6903,11 @@ pub(crate) mod tests {
                 ctx.expire_deadline();
             }
             let text = Value::text(&numbers);
-            let decode = nvs_runtime::call(nvs_core_json_decode, &mut ctx, &[text, max]);
-            let valid = nvs_runtime::call(nvs_core_json_is_valid, &mut ctx, &[text]);
+            let decode = nvs_runtime::call(nvs_core_json_decode::HELPER, &mut ctx, &[text, max]);
+            let valid = nvs_runtime::call(nvs_core_json_is_valid::HELPER, &mut ctx, &[text]);
             let value = read(&numbers, DEFAULT_MAX_DEPTH_U32).expect("the list parses");
             let args = [value, Value::bool(false), Value::bool(false)];
-            let encode = nvs_runtime::call(nvs_core_json_encode, &mut ctx, &args);
+            let encode = nvs_runtime::call(nvs_core_json_encode::HELPER, &mut ctx, &args);
             #[expect(
                 unsafe_code,
                 reason = "`int_shape` leaks its table, so both addresses outlive \
@@ -8199,7 +8199,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut ask = |text: &str, max: u64| {
             let args = [Value::text(text), Value::uint(max)];
-            let answer = nvs_runtime::call(nvs_core_json_decode, &mut ctx, &args);
+            let answer = nvs_runtime::call(nvs_core_json_decode::HELPER, &mut ctx, &args);
             let why = ctx
                 .take_pending()
                 .map(std::borrow::Cow::into_owned)
@@ -8246,7 +8246,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut ask = |value: Value, pretty: bool, escape: bool| {
             let args = [value, Value::bool(pretty), Value::bool(escape)];
-            let answer = nvs_runtime::call(nvs_core_json_encode, &mut ctx, &args);
+            let answer = nvs_runtime::call(nvs_core_json_encode::HELPER, &mut ctx, &args);
             let why = ctx
                 .take_pending()
                 .map(std::borrow::Cow::into_owned)
@@ -8308,7 +8308,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let mut ask = |text: &str| {
             let args = [Value::text(text)];
-            let answer = nvs_runtime::call(nvs_core_json_is_valid, &mut ctx, &args)
+            let answer = nvs_runtime::call(nvs_core_json_is_valid::HELPER, &mut ctx, &args)
                 .expect("isValid never throws for text");
             assert!(
                 ctx.take_pending().is_none(),
@@ -8353,7 +8353,7 @@ pub(crate) mod tests {
         drop(document);
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_memory_limit(limit);
-        let answered = nvs_runtime::call(nvs_core_json_is_valid, &mut ctx, &args);
+        let answered = nvs_runtime::call(nvs_core_json_is_valid::HELPER, &mut ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         assert!(
             answered.is_err(),
@@ -8387,7 +8387,7 @@ pub(crate) mod tests {
             let args = [Value::text(text)];
             let mut ctx = nvs_runtime::Ctx::buffered();
             ctx.set_memory_limit(limit);
-            let valid = nvs_runtime::call(nvs_core_json_is_valid, &mut ctx, &args)
+            let valid = nvs_runtime::call(nvs_core_json_is_valid::HELPER, &mut ctx, &args)
                 .expect("a document that builds nothing fits under the limit")
                 .as_bool()
                 .expect("isValid returns a bool");
@@ -8623,7 +8623,7 @@ pub(crate) mod tests {
         for escape in [false, true] {
             let args = [value, Value::bool(false), Value::bool(escape)];
             let before = nvs_runtime::budget::allocations();
-            let answer = nvs_runtime::call(nvs_core_json_encode, &mut ctx, &args)
+            let answer = nvs_runtime::call(nvs_core_json_encode::HELPER, &mut ctx, &args)
                 .expect("the value encodes");
             allocations.push(nvs_runtime::budget::allocations() - before);
             written.push(
@@ -10061,7 +10061,7 @@ pub(crate) mod tests {
         /// object in, and the words its own refusal is written with.
         struct Asked {
             member: &'static str,
-            function: nvs_runtime::NvsFn,
+            function: nvs_runtime::Helper,
             refusal: &'static str,
             args: fn(Value) -> Vec<Value>,
         }
@@ -10076,13 +10076,13 @@ pub(crate) mod tests {
         let asked = [
             Asked {
                 member: r"Core\Json::encode",
-                function: nvs_core_json_encode,
+                function: nvs_core_json_encode::HELPER,
                 refusal: "`self`",
                 args: |object| vec![object, Value::bool(false), Value::bool(false)],
             },
             Asked {
                 member: r"Core\Csv::format",
-                function: crate::csv::nvs_core_csv_format,
+                function: crate::csv::nvs_core_csv_format::HELPER,
                 refusal: "is not a `string`",
                 args: |object| {
                     let mut record = NvsArray::new();
@@ -10100,7 +10100,7 @@ pub(crate) mod tests {
             },
             Asked {
                 member: r"Core\Uri::buildQuery",
-                function: crate::uri::nvs_core_uri_build_query,
+                function: crate::uri::nvs_core_uri_build_query::HELPER,
                 refusal: "does not implement `Parses`",
                 args: |object| {
                     let mut parameters = NvsArray::new();
@@ -10110,7 +10110,7 @@ pub(crate) mod tests {
             },
             Asked {
                 member: r"Core\Encoding::toHex",
-                function: crate::encoding::nvs_core_encoding_to_hex,
+                function: crate::encoding::nvs_core_encoding_to_hex::HELPER,
                 refusal: "expected a `bytes`",
                 args: |object| vec![object],
             },
@@ -10189,7 +10189,7 @@ pub(crate) mod tests {
             drop(document);
             let mut ctx = nvs_runtime::Ctx::buffered();
             ctx.set_memory_limit(limit);
-            let answered = nvs_runtime::call(nvs_core_json_decode, &mut ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_json_decode::HELPER, &mut ctx, &args);
             let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
             assert!(
                 answered.is_err(),

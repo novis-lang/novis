@@ -6,7 +6,7 @@ use nvs_stdlib::uri::{nvs_core_uri_compare_to, nvs_core_uri_parse, nvs_core_uri_
 /// most inputs, and not a failure.
 fn parse(ctx: &mut Ctx, text: &str) -> Option<Owned> {
     let argument = Owned::text(text);
-    call(nvs_core_uri_parse, ctx, &[argument.get()])
+    call(nvs_core_uri_parse::HELPER, ctx, &[argument.get()])
 }
 
 /// `Core\Uri::parse` must not panic on any text, and whatever it accepts must
@@ -27,7 +27,7 @@ pub fn uri(data: &[u8]) {
         return;
     };
 
-    let rendered = call(nvs_core_uri_to_string, &mut ctx, &[once.get()])
+    let rendered = call(nvs_core_uri_to_string::HELPER, &mut ctx, &[once.get()])
         .expect("`toString` reads a slot and never throws");
     let rendered_text = String::from_utf8(
         rendered
@@ -41,7 +41,7 @@ pub fn uri(data: &[u8]) {
 
     let twice = parse(&mut ctx, &rendered_text).expect("text that parsed once parses again");
     let ordering = call(
-        nvs_core_uri_compare_to,
+        nvs_core_uri_compare_to::HELPER,
         &mut ctx,
         &[once.get(), twice.get()],
     )

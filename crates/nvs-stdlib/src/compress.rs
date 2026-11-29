@@ -2025,12 +2025,18 @@ mod tests {
             let octets = Value::bytes(NvsStr::new(payload));
             let as_text = Value::text(&text);
 
-            let from_octets =
-                nvs_runtime::call(nvs_core_compress_compress, &mut ctx, &[octets, case])
-                    .expect("a frame answers");
-            let from_text =
-                nvs_runtime::call(nvs_core_compress_compress, &mut ctx, &[as_text, case])
-                    .expect("a frame answers");
+            let from_octets = nvs_runtime::call(
+                nvs_core_compress_compress::HELPER,
+                &mut ctx,
+                &[octets, case],
+            )
+            .expect("a frame answers");
+            let from_text = nvs_runtime::call(
+                nvs_core_compress_compress::HELPER,
+                &mut ctx,
+                &[as_text, case],
+            )
+            .expect("a frame answers");
 
             let frame = from_octets
                 .as_bytes()
@@ -2086,12 +2092,12 @@ mod tests {
             ];
             let tight = [frame, case, Value::uint(1), Value::uint(1)];
 
-            let whole = nvs_runtime::call(nvs_core_compress_decompress, &mut ctx, &roomy)
+            let whole = nvs_runtime::call(nvs_core_compress_decompress::HELPER, &mut ctx, &roomy)
                 .expect("an honest frame answers");
             let answered = whole.as_bytes() == Some(&payload[..]);
 
             let refused =
-                nvs_runtime::call(nvs_core_compress_decompress, &mut ctx, &tight).is_err();
+                nvs_runtime::call(nvs_core_compress_decompress::HELPER, &mut ctx, &tight).is_err();
             let caught = ctx
                 .take_pending()
                 .is_some_and(|why| why.contains("decompresses to more than") && why.contains(NAME));
@@ -2128,25 +2134,37 @@ mod tests {
         let mut agreed = 0_usize;
         for (ordinal, codec) in EVERY.into_iter().enumerate() {
             let case = Value::int(i64::try_from(ordinal).expect("five cases fit an `i64`"));
-            let first = nvs_runtime::call(nvs_core_compress_compressor, &mut ctx, &[case])
+            let first = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
                 .expect("a stream opens");
-            let second = nvs_runtime::call(nvs_core_compress_compressor, &mut ctx, &[case])
+            let second = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
                 .expect("a second stream opens");
 
             let head = Value::bytes(NvsStr::new(left));
             let tail = Value::bytes(NvsStr::new(right));
             let mut fed = |stream: Value, chunk: Value| {
-                nvs_runtime::call(nvs_core_compress_compressor_add, &mut ctx, &[stream, chunk])
-                    .expect("an open stream takes a chunk");
+                nvs_runtime::call(
+                    nvs_core_compress_compressor_add::HELPER,
+                    &mut ctx,
+                    &[stream, chunk],
+                )
+                .expect("an open stream takes a chunk");
             };
             fed(first, head);
             fed(first, tail);
             fed(second, tail);
 
-            let whole = nvs_runtime::call(nvs_core_compress_compressor_finish, &mut ctx, &[first])
-                .expect("finishes");
-            let alone = nvs_runtime::call(nvs_core_compress_compressor_finish, &mut ctx, &[second])
-                .expect("finishes");
+            let whole = nvs_runtime::call(
+                nvs_core_compress_compressor_finish::HELPER,
+                &mut ctx,
+                &[first],
+            )
+            .expect("finishes");
+            let alone = nvs_runtime::call(
+                nvs_core_compress_compressor_finish::HELPER,
+                &mut ctx,
+                &[second],
+            )
+            .expect("finishes");
 
             let over_both =
                 whole.as_bytes() == Some(&compress_to(codec, &joined).expect("compresses")[..]);
@@ -2192,10 +2210,10 @@ mod tests {
                 Value::uint(DEFAULT_MAX_BYTES),
                 Value::uint(DEFAULT_MAX_RATIO),
             ];
-            let whole = nvs_runtime::call(nvs_core_compress_decompressor, &mut ctx, &roomy)
+            let whole = nvs_runtime::call(nvs_core_compress_decompressor::HELPER, &mut ctx, &roomy)
                 .expect("a stream opens");
             let tight = [case, Value::uint(u64::MAX), Value::uint(1)];
-            let drip = nvs_runtime::call(nvs_core_compress_decompressor, &mut ctx, &tight)
+            let drip = nvs_runtime::call(nvs_core_compress_decompressor::HELPER, &mut ctx, &tight)
                 .expect("a second stream opens");
 
             let mut chunks = Vec::new();
@@ -2203,7 +2221,7 @@ mod tests {
                 let chunk = Value::bytes(NvsStr::new(piece));
                 for stream in [whole, drip] {
                     nvs_runtime::call(
-                        nvs_core_compress_decompressor_add,
+                        nvs_core_compress_decompressor_add::HELPER,
                         &mut ctx,
                         &[stream, chunk],
                     )
@@ -2212,13 +2230,20 @@ mod tests {
                 chunks.push(chunk);
             }
 
-            let read = nvs_runtime::call(nvs_core_compress_decompressor_finish, &mut ctx, &[whole])
-                .expect("an honest stream answers");
+            let read = nvs_runtime::call(
+                nvs_core_compress_decompressor_finish::HELPER,
+                &mut ctx,
+                &[whole],
+            )
+            .expect("an honest stream answers");
             let answered = read.as_bytes() == Some(&payload[..]);
 
-            let refused =
-                nvs_runtime::call(nvs_core_compress_decompressor_finish, &mut ctx, &[drip])
-                    .is_err();
+            let refused = nvs_runtime::call(
+                nvs_core_compress_decompressor_finish::HELPER,
+                &mut ctx,
+                &[drip],
+            )
+            .is_err();
             let caught = ctx
                 .take_pending()
                 .is_some_and(|why| why.contains("decompresses to more than"));
@@ -2263,11 +2288,15 @@ mod tests {
         let buffer = chunk
             .buffer_ptr()
             .expect("a `bytes` value carries a buffer");
-        let stream = nvs_runtime::call(nvs_core_compress_compressor, &mut ctx, &[case])
+        let stream = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
             .expect("a stream opens");
         for _ in 0..FED {
-            nvs_runtime::call(nvs_core_compress_compressor_add, &mut ctx, &[stream, chunk])
-                .expect("an open stream takes a chunk");
+            nvs_runtime::call(
+                nvs_core_compress_compressor_add::HELPER,
+                &mut ctx,
+                &[stream, chunk],
+            )
+            .expect("an open stream takes a chunk");
         }
 
         #[expect(
@@ -2276,8 +2305,12 @@ mod tests {
                       the buffer is live across every read below"
         )]
         let while_open = unsafe { NvsStr::refcount_of(buffer) };
-        let frame = nvs_runtime::call(nvs_core_compress_compressor_finish, &mut ctx, &[stream])
-            .expect("finishes");
+        let frame = nvs_runtime::call(
+            nvs_core_compress_compressor_finish::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("finishes");
         #[expect(
             unsafe_code,
             reason = "the frame's own reference outlives `finish`, which released \
@@ -2318,23 +2351,34 @@ mod tests {
         let mut agreed = 0_usize;
         for (ordinal, codec) in EVERY.into_iter().enumerate() {
             let case = Value::int(i64::try_from(ordinal).expect("five cases fit an `i64`"));
-            let stream = nvs_runtime::call(nvs_core_compress_compressor, &mut ctx, &[case])
+            let stream = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
                 .expect("a stream opens");
 
-            let frame = nvs_runtime::call(nvs_core_compress_compressor_finish, &mut ctx, &[stream])
-                .expect("an open stream finishes");
+            let frame = nvs_runtime::call(
+                nvs_core_compress_compressor_finish::HELPER,
+                &mut ctx,
+                &[stream],
+            )
+            .expect("an open stream finishes");
             let whole = frame.as_bytes() == Some(&compress_to(codec, b"").expect("compresses")[..]);
 
-            let twice = nvs_runtime::call(nvs_core_compress_compressor_finish, &mut ctx, &[stream])
-                .is_err();
+            let twice = nvs_runtime::call(
+                nvs_core_compress_compressor_finish::HELPER,
+                &mut ctx,
+                &[stream],
+            )
+            .is_err();
             let said = ctx.take_pending().is_some_and(|why| {
                 why.contains(r"Core\Compress\Compressor::finish(): this stream is finished")
             });
 
             let chunk = Value::bytes(NvsStr::new(b"after the end".as_slice()));
-            let later =
-                nvs_runtime::call(nvs_core_compress_compressor_add, &mut ctx, &[stream, chunk])
-                    .is_err();
+            let later = nvs_runtime::call(
+                nvs_core_compress_compressor_add::HELPER,
+                &mut ctx,
+                &[stream, chunk],
+            )
+            .is_err();
             let _ = ctx.take_pending();
 
             if whole && twice && said && later {
@@ -2368,7 +2412,7 @@ mod tests {
         for ordinal in 0..EVERY.len() {
             let case = Value::int(i64::try_from(ordinal).expect("five cases fit an `i64`"));
             let stream = nvs_runtime::call(
-                nvs_core_compress_decompressor,
+                nvs_core_compress_decompressor::HELPER,
                 &mut ctx,
                 &[case, Value::uint(0), Value::uint(0)],
             )
@@ -2376,15 +2420,18 @@ mod tests {
 
             let took = (0..64).all(|_| {
                 nvs_runtime::call(
-                    nvs_core_compress_decompressor_add,
+                    nvs_core_compress_decompressor_add::HELPER,
                     &mut ctx,
                     &[stream, junk],
                 )
                 .is_ok()
             });
-            let refused =
-                nvs_runtime::call(nvs_core_compress_decompressor_finish, &mut ctx, &[stream])
-                    .is_err();
+            let refused = nvs_runtime::call(
+                nvs_core_compress_decompressor_finish::HELPER,
+                &mut ctx,
+                &[stream],
+            )
+            .is_err();
             let _ = ctx.take_pending();
 
             if took && refused {
@@ -2424,34 +2471,40 @@ mod tests {
                 &compress_to(codec, &payload).expect("compresses"),
             ));
             let stream = nvs_runtime::call(
-                nvs_core_compress_decompressor,
+                nvs_core_compress_decompressor::HELPER,
                 &mut ctx,
                 &[case, Value::uint(8), Value::uint(DEFAULT_MAX_RATIO)],
             )
             .expect("a stream opens");
             nvs_runtime::call(
-                nvs_core_compress_decompressor_add,
+                nvs_core_compress_decompressor_add::HELPER,
                 &mut ctx,
                 &[stream, frame],
             )
             .expect("an open stream takes a piece");
 
-            let refused =
-                nvs_runtime::call(nvs_core_compress_decompressor_finish, &mut ctx, &[stream])
-                    .is_err();
+            let refused = nvs_runtime::call(
+                nvs_core_compress_decompressor_finish::HELPER,
+                &mut ctx,
+                &[stream],
+            )
+            .is_err();
             let bound = ctx
                 .take_pending()
                 .is_some_and(|why| why.contains("decompresses to more than"));
 
-            let twice =
-                nvs_runtime::call(nvs_core_compress_decompressor_finish, &mut ctx, &[stream])
-                    .is_err();
+            let twice = nvs_runtime::call(
+                nvs_core_compress_decompressor_finish::HELPER,
+                &mut ctx,
+                &[stream],
+            )
+            .is_err();
             let closed = ctx.take_pending().is_some_and(|why| {
                 why.contains(r"Core\Compress\Decompressor::finish(): this stream is finished")
             });
 
             let later = nvs_runtime::call(
-                nvs_core_compress_decompressor_add,
+                nvs_core_compress_decompressor_add::HELPER,
                 &mut ctx,
                 &[stream, frame],
             )
@@ -2522,7 +2575,7 @@ mod tests {
             Value::uint(DEFAULT_MAX_BYTES),
             Value::uint(DEFAULT_MAX_RATIO),
         ];
-        let whole = nvs_runtime::call(nvs_core_compress_decompress, &mut ctx, &roomy)
+        let whole = nvs_runtime::call(nvs_core_compress_decompress::HELPER, &mut ctx, &roomy)
             .expect("an honest frame in a file answers");
         assert_eq!(whole.as_bytes(), Some(&text[..]));
 
@@ -2532,12 +2585,12 @@ mod tests {
             Value::uint(1000),
             Value::uint(DEFAULT_MAX_RATIO),
         ];
-        assert!(nvs_runtime::call(nvs_core_compress_decompress, &mut ctx, &small).is_err());
+        assert!(nvs_runtime::call(nvs_core_compress_decompress::HELPER, &mut ctx, &small).is_err());
         let why = ctx.take_pending().expect("the limit in bytes throws");
         assert!(why.contains("the limit of 1000 bytes"), "{why}");
 
         let steep = [file, gzip, Value::uint(DEFAULT_MAX_BYTES), Value::uint(2)];
-        assert!(nvs_runtime::call(nvs_core_compress_decompress, &mut ctx, &steep).is_err());
+        assert!(nvs_runtime::call(nvs_core_compress_decompress::HELPER, &mut ctx, &steep).is_err());
         let why = ctx.take_pending().expect("the ratio throws");
         assert!(why.contains("2 times its"), "{why}");
 
@@ -2567,7 +2620,7 @@ mod tests {
             Value::uint(DEFAULT_MAX_BYTES),
             Value::uint(4),
         ];
-        assert!(nvs_runtime::call(nvs_core_compress_decompress, &mut ctx, &args).is_err());
+        assert!(nvs_runtime::call(nvs_core_compress_decompress::HELPER, &mut ctx, &args).is_err());
         let why = ctx.take_pending().expect("the running ratio throws");
         let read: usize = why
             .split("4 times its ")
@@ -2594,7 +2647,7 @@ mod tests {
         let codecs: &[Codec] = if cfg!(miri) { &[Codec::Gzip] } else { &EVERY };
         for &codec in codecs {
             let frame = nvs_runtime::call(
-                nvs_core_compress_compress,
+                nvs_core_compress_compress::HELPER,
                 &mut ctx,
                 &[file, ordinal(codec)],
             )

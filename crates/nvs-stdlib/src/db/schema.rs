@@ -871,11 +871,11 @@ mod tests {
         let args = [empty_schema(), connection("reports")];
         for (apply, label) in [
             (
-                nvs_core_db_schema_apply_safe as nvs_runtime::NvsFn,
+                nvs_core_db_schema_apply_safe::HELPER,
                 r"Core\Db\Schema::applySafe failed",
             ),
             (
-                nvs_core_db_schema_apply_including_risky,
+                nvs_core_db_schema_apply_including_risky::HELPER,
                 r"Core\Db\Schema::applyIncludingRisky failed",
             ),
         ] {
@@ -1024,7 +1024,7 @@ mod tests {
         )]
         let before = unsafe { NvsArray::refcount_of(held) };
 
-        let schema = nvs_runtime::call(nvs_core_db_schema_from_array, &mut ctx, &[written])
+        let schema = nvs_runtime::call(nvs_core_db_schema_from_array::HELPER, &mut ctx, &[written])
             .expect("one table with one column is a schema every backend takes");
 
         #[expect(
@@ -1039,7 +1039,7 @@ mod tests {
              writing to its own array afterwards would be editing the schema"
         );
 
-        let answered = nvs_runtime::call(nvs_core_db_schema_to_array, &mut ctx, &[schema])
+        let answered = nvs_runtime::call(nvs_core_db_schema_to_array::HELPER, &mut ctx, &[schema])
             .expect("a schema value answers its own array");
         assert_ne!(
             answered.array_ptr(),
@@ -1096,11 +1096,11 @@ mod tests {
     fn to_array_hands_on_the_one_array_the_schema_holds_and_retains_it_per_call() {
         let mut ctx = Ctx::buffered();
         let written = smallest();
-        let schema = nvs_runtime::call(nvs_core_db_schema_from_array, &mut ctx, &[written])
+        let schema = nvs_runtime::call(nvs_core_db_schema_from_array::HELPER, &mut ctx, &[written])
             .expect("one table with one column is a schema every backend takes");
         released(written);
 
-        let first = nvs_runtime::call(nvs_core_db_schema_to_array, &mut ctx, &[schema])
+        let first = nvs_runtime::call(nvs_core_db_schema_to_array::HELPER, &mut ctx, &[schema])
             .expect("a schema value answers its own array");
         let held = first
             .array_ptr()
@@ -1113,7 +1113,7 @@ mod tests {
         )]
         let after_one = unsafe { NvsArray::refcount_of(held) };
 
-        let second = nvs_runtime::call(nvs_core_db_schema_to_array, &mut ctx, &[schema])
+        let second = nvs_runtime::call(nvs_core_db_schema_to_array::HELPER, &mut ctx, &[schema])
             .expect("a schema value answers its own array as often as it is asked");
         assert_eq!(
             second.array_ptr(),

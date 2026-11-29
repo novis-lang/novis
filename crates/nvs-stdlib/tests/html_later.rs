@@ -198,7 +198,7 @@ fn member(symbol: &str) -> nvs_runtime::NvsFn {
 /// Calls `symbol` with `args` and writes `refused` when it threw
 /// `LogicError`, `allowed` when it did not.
 fn try_head(ctx: &mut Ctx, symbol: &str, args: &[Value]) {
-    let verdict: &[u8] = match nvs_runtime::call(member(symbol), ctx, args) {
+    let verdict: &[u8] = match call_symbol(member(symbol), ctx, args) {
         Ok(_) => b"allowed",
         Err(_) if ctx.pending_class().as_deref() == Some("LogicError") => {
             let _caught = ctx.take_pending();
@@ -246,7 +246,7 @@ slot_fn!(writes_too_much, |ctx| {
 
 /// A `Core\Html\Markup` holding `text`, escaped.
 fn markup(ctx: &mut Ctx, text: &str) -> Value {
-    nvs_runtime::call(nvs_core_html_escape, ctx, &[Value::text(text)])
+    nvs_runtime::call(nvs_core_html_escape::HELPER, ctx, &[Value::text(text)])
         .expect("escaping a string cannot fail")
 }
 
@@ -273,7 +273,7 @@ fn later(
     let placeholder = placeholder.map_or_else(Value::null, |text| markup(ctx, text));
     let error = error.map_or_else(Value::null, |text| markup(ctx, text));
     nvs_runtime::call(
-        nvs_core_html_later,
+        nvs_core_html_later::HELPER,
         ctx,
         &[callable, placeholder, error, deadline.unwrap_or_default()],
     )
@@ -411,7 +411,7 @@ fn a_later_past_its_deadline_fills_its_slot_with_its_error_fragment() {
     let began = Instant::now();
     let done = serve(|ctx| {
         let deadline = nvs_runtime::call(
-            nvs_stdlib::time::nvs_core_time_duration_milliseconds,
+            nvs_stdlib::time::nvs_core_time_duration_milliseconds::HELPER,
             ctx,
             &[Value::int(50)],
         )
@@ -511,7 +511,7 @@ fn a_visitor_string_that_copies_the_placeholder_fills_nothing() {
 #[test]
 fn a_later_callable_that_changes_the_response_head_throws() {
     let done = serve(|ctx| {
-        nvs_runtime::call(
+        call_symbol(
             member("nvs_core_response_set_status"),
             ctx,
             &[Value::uint(201)],
@@ -590,4 +590,19 @@ fn after_response_work_runs_after_the_last_later() {
         ORDER.with(|order| order.borrow().clone()),
         ["later", "deferred"]
     );
+}
+
+/// Calls a member found by its symbol. A symbol carries no arity for
+/// `nvs_runtime::call` to check, so each caller passes the member's whole
+/// argument list.
+fn call_symbol(function: nvs_runtime::NvsFn, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
+    #[expect(
+        unsafe_code,
+        reason = "a member found by its symbol carries no arity to check"
+    )]
+    // SAFETY: every caller in this file passes the member's whole argument
+    // list, as the member's declaration in `nvs-stdlib` states it.
+    unsafe {
+        nvs_runtime::call_unchecked(function, ctx, args)
+    }
 }

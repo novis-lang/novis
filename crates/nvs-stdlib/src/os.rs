@@ -308,7 +308,7 @@ mod tests {
 
     /// The rendered answer, or the sentence the throw carried — which is what a
     /// `catch` in a program reads, so it is what these assertions compare.
-    fn answer(function: nvs_runtime::NvsFn) -> Result<Value, String> {
+    fn answer(function: nvs_runtime::Helper) -> Result<Value, String> {
         let mut ctx = Ctx::buffered();
         match call(function, &mut ctx, &[]) {
             Ok(value) => Ok(value),
@@ -331,33 +331,33 @@ mod tests {
     #[test]
     fn pid_hostname_cpu_count_resident_bytes_and_load_average_all_answer() {
         assert!(
-            answer(super::nvs_core_os_pid)
+            answer(super::nvs_core_os_pid::HELPER)
                 .expect("a process has a pid")
                 .as_uint()
                 .is_some_and(|pid| pid > 0),
             "`pid` answered no process number"
         );
-        let hostname = answer(super::nvs_core_os_hostname).expect("a host has a name");
+        let hostname = answer(super::nvs_core_os_hostname::HELPER).expect("a host has a name");
         assert!(
             hostname.as_text().is_some_and(|name| !name.is_empty()),
             "`hostname` answered an empty name"
         );
         assert!(
-            answer(super::nvs_core_os_cpu_count)
+            answer(super::nvs_core_os_cpu_count::HELPER)
                 .expect("a process runs on at least one core")
                 .as_uint()
                 .is_some_and(|count| count > 0),
             "`cpuCount` answered no cores"
         );
         assert!(
-            answer(super::nvs_core_os_resident_bytes)
+            answer(super::nvs_core_os_resident_bytes::HELPER)
                 .expect("a running process holds memory")
                 .as_uint()
                 .is_some_and(|bytes| bytes > 0),
             "`residentBytes` answered nothing held"
         );
         assert_eq!(
-            answer(super::nvs_core_os_load_average).is_ok(),
+            answer(super::nvs_core_os_load_average::HELPER).is_ok(),
             cfg!(unix),
             "the load average is the one fact Windows keeps none of"
         );
@@ -372,7 +372,7 @@ mod tests {
     fn cpu_count_answers_the_number_serve_fans_out_over() {
         let fanout = std::thread::available_parallelism().expect("a host reports its parallelism");
         assert_eq!(
-            answer(super::nvs_core_os_cpu_count)
+            answer(super::nvs_core_os_cpu_count::HELPER)
                 .expect("a host that reports its parallelism answers this member")
                 .as_uint(),
             u64::try_from(fanout.get()).ok(),
@@ -393,7 +393,7 @@ mod tests {
         // Bound rather than written into the assertions, because `assert!(cfg!(…))`
         // is a constant assertion and clippy refuses one.
         let keeps_one = cfg!(unix);
-        match answer(super::nvs_core_os_load_average) {
+        match answer(super::nvs_core_os_load_average::HELPER) {
             Ok(value) => {
                 assert!(
                     keeps_one,

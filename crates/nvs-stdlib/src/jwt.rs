@@ -3272,7 +3272,7 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        let answer = nvs_runtime::call(nvs_core_jwt_sign, ctx, &args);
+        let answer = nvs_runtime::call(nvs_core_jwt_sign::HELPER, ctx, &args);
         let token = answer.map(|token| {
             let text = String::from_utf8(
                 token
@@ -3333,7 +3333,7 @@ mod tests {
         );
 
         let args = [Value::text(&token), Value::bytes(NvsStr::new(&key))];
-        let claims = nvs_runtime::call(nvs_core_jwt_verify, &mut ctx, &args)
+        let claims = nvs_runtime::call(nvs_core_jwt_verify::HELPER, &mut ctx, &args)
             .expect("the key that signed the token verifies it before `exp`");
         #[expect(unsafe_code, reason = "this frame holds every one of these references")]
         unsafe {
@@ -3378,7 +3378,7 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        let answer = nvs_runtime::call(nvs_core_jwt_sign_object, ctx, &args);
+        let answer = nvs_runtime::call(nvs_core_jwt_sign_object::HELPER, ctx, &args);
         let token = answer.map(|token| {
             let text = String::from_utf8(
                 token
@@ -3421,7 +3421,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_fixed_clock(i128::from(NOW) * 1_000_000_000);
         let pair = nvs_runtime::call(
-            crypto::nvs_core_crypto_generate_key_pair,
+            crypto::nvs_core_crypto_generate_key_pair::HELPER,
             &mut ctx,
             &[Value::int(KeyKind::Ed25519.tag())],
         )
@@ -3467,7 +3467,7 @@ mod tests {
             "`iat` is the member's own claim"
         );
         let agrees_only = nvs_runtime::call(
-            crypto::nvs_core_crypto_generate_key_pair,
+            crypto::nvs_core_crypto_generate_key_pair::HELPER,
             &mut ctx,
             &[Value::int(KeyKind::X25519.tag())],
         )
@@ -3493,7 +3493,7 @@ mod tests {
         names: &[&str],
     ) -> Result<(usize, Vec<Option<String>>), String> {
         let args = [Value::text(token), Value::bytes(NvsStr::new(key))];
-        let answer = nvs_runtime::call(nvs_core_jwt_verify, ctx, &args);
+        let answer = nvs_runtime::call(nvs_core_jwt_verify::HELPER, ctx, &args);
         let read = match answer {
             Ok(claims) => {
                 let read = {
@@ -3655,7 +3655,7 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        let answer = nvs_runtime::call(nvs_core_jwt_verify_issued, ctx, &args);
+        let answer = nvs_runtime::call(nvs_core_jwt_verify_issued::HELPER, ctx, &args);
         let read = match answer {
             Ok(instance) => {
                 let sub = {
@@ -3715,7 +3715,7 @@ mod tests {
         ctx.set_fixed_clock(i128::from(NOW) * 1_000_000_000);
         let pair_of = |ctx: &mut nvs_runtime::Ctx| {
             nvs_runtime::call(
-                crypto::nvs_core_crypto_generate_key_pair,
+                crypto::nvs_core_crypto_generate_key_pair::HELPER,
                 ctx,
                 &[Value::int(KeyKind::Ed25519.tag())],
             )
@@ -3723,7 +3723,7 @@ mod tests {
         };
         let pair = pair_of(&mut ctx);
         let public = nvs_runtime::call(
-            crypto::nvs_core_crypto_key_pair_public_key,
+            crypto::nvs_core_crypto_key_pair_public_key::HELPER,
             &mut ctx,
             &[pair],
         )
@@ -3749,7 +3749,7 @@ mod tests {
 
         let other = pair_of(&mut ctx);
         let stranger = nvs_runtime::call(
-            crypto::nvs_core_crypto_key_pair_public_key,
+            crypto::nvs_core_crypto_key_pair_public_key::HELPER,
             &mut ctx,
             &[other],
         )
@@ -3809,7 +3809,11 @@ mod tests {
     /// options, answering the set or the sentence it threw.
     fn key_set(ctx: &mut nvs_runtime::Ctx, jwks: &str) -> Result<Value, String> {
         let document = Value::text(jwks);
-        let answer = nvs_runtime::call(nvs_core_jwt_key_set_read, ctx, &[document, Value::null()]);
+        let answer = nvs_runtime::call(
+            nvs_core_jwt_key_set_read::HELPER,
+            ctx,
+            &[document, Value::null()],
+        );
         #[expect(
             unsafe_code,
             reason = "the callee borrows its args, so this frame owns it"
@@ -3840,7 +3844,7 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_fixed_clock(i128::from(NOW) * 1_000_000_000);
         let pair = nvs_runtime::call(
-            crypto::nvs_core_crypto_generate_key_pair,
+            crypto::nvs_core_crypto_generate_key_pair::HELPER,
             &mut ctx,
             &[Value::int(KeyKind::Ed25519.tag())],
         )

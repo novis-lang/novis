@@ -945,7 +945,7 @@ mod tests {
 
     /// `Core\Mime::detect` on `data`, as the case it answered.
     fn detected(ctx: &mut nvs_runtime::Ctx, data: Value) -> Result<Media, i32> {
-        let answer = nvs_runtime::call(nvs_core_mime_detect, ctx, &[data])?;
+        let answer = nvs_runtime::call(nvs_core_mime_detect::HELPER, ctx, &[data])?;
         Ok(answer
             .as_int()
             .and_then(Media::of_ordinal)
@@ -964,8 +964,12 @@ mod tests {
     fn detect_reads_a_part_and_save_to_still_writes_the_whole_part() {
         use crate::request::tests::{Chunks, UPLOAD, dropped, next_part, save_to, saving, scratch};
         let mut arriving = saving(Chunks::of(UPLOAD));
-        let files = nvs_runtime::call(crate::request::nvs_core_request_files, &mut arriving, &[])
-            .expect("a request that declared a multipart body can be walked");
+        let files = nvs_runtime::call(
+            crate::request::nvs_core_request_files::HELPER,
+            &mut arriving,
+            &[],
+        )
+        .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
         assert_eq!(

@@ -1073,13 +1073,13 @@ mod tests {
             AUTH,
         );
         let to = nvs_runtime::call(
-            nvs_core_webpush_subscription,
+            nvs_core_webpush_subscription::HELPER,
             &mut ctx,
             &[Value::text(&json)],
         )
         .expect("the subscription reads");
         let sent = nvs_runtime::call(
-            nvs_core_webpush_send,
+            nvs_core_webpush_send::HELPER,
             &mut ctx,
             &[
                 to,
@@ -1118,7 +1118,7 @@ mod tests {
             .and_then(|rest| rest.split_once(", k="))
             .expect("RFC 8292 § 3's `vapid t=…, k=…`");
         let published = nvs_runtime::call(
-            nvs_core_webpush_application_server_key,
+            nvs_core_webpush_application_server_key::HELPER,
             &mut ctx,
             &[vapid_pair()],
         )
@@ -1133,9 +1133,9 @@ mod tests {
             serde_json::from_slice(&LENIENT.decode(claims).unwrap()).unwrap();
         assert_eq!(claims["aud"], format!("https://localhost:{port}"));
 
-        let status = nvs_runtime::call(nvs_core_webpush_sent_status, &mut ctx, &[sent]);
+        let status = nvs_runtime::call(nvs_core_webpush_sent_status::HELPER, &mut ctx, &[sent]);
         assert_eq!(status.expect("a status").as_int(), Some(201));
-        let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone, &mut ctx, &[sent]);
+        let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone::HELPER, &mut ctx, &[sent]);
         assert_eq!(gone.expect("an answer").as_bool(), Some(false));
     }
 
@@ -1147,9 +1147,9 @@ mod tests {
     #[test]
     fn a_410_answer_is_a_subscription_that_is_gone() {
         let (sent, _, _, mut ctx) = sent_to(410, b"hello");
-        let status = nvs_runtime::call(nvs_core_webpush_sent_status, &mut ctx, &[sent]);
+        let status = nvs_runtime::call(nvs_core_webpush_sent_status::HELPER, &mut ctx, &[sent]);
         assert_eq!(status.expect("a status").as_int(), Some(410));
-        let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone, &mut ctx, &[sent]);
+        let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone::HELPER, &mut ctx, &[sent]);
         assert_eq!(gone.expect("an answer").as_bool(), Some(true));
     }
 
@@ -1170,14 +1170,14 @@ mod tests {
         });
         let json = subscription_json("https://push.example.com/send/abc", UA_PUBLIC, AUTH);
         let to = nvs_runtime::call(
-            nvs_core_webpush_subscription,
+            nvs_core_webpush_subscription::HELPER,
             &mut ctx,
             &[Value::text(&json)],
         )
         .expect("the subscription reads");
         let send = |ctx: &mut nvs_runtime::Ctx, to: Value| {
             nvs_runtime::call(
-                nvs_core_webpush_send,
+                nvs_core_webpush_send::HELPER,
                 ctx,
                 &[
                     to,
@@ -1189,9 +1189,9 @@ mod tests {
             )
         };
         let sent = send(&mut ctx, to).expect("the table answers");
-        let status = nvs_runtime::call(nvs_core_webpush_sent_status, &mut ctx, &[sent]);
+        let status = nvs_runtime::call(nvs_core_webpush_sent_status::HELPER, &mut ctx, &[sent]);
         assert_eq!(status.expect("a status").as_int(), Some(404));
-        let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone, &mut ctx, &[sent]);
+        let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone::HELPER, &mut ctx, &[sent]);
         assert_eq!(gone.expect("an answer").as_bool(), Some(true));
 
         let recorded = ctx.faked_http().sent();
@@ -1212,7 +1212,7 @@ mod tests {
         // A row for another host leaves this endpoint unanswered, and nothing connects.
         let json = subscription_json("https://other.example.com/send/abc", UA_PUBLIC, AUTH);
         let elsewhere = nvs_runtime::call(
-            nvs_core_webpush_subscription,
+            nvs_core_webpush_subscription::HELPER,
             &mut ctx,
             &[Value::text(&json)],
         )
@@ -1234,13 +1234,17 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let json = subscription_json("https://push.example.com/send/abc", UA_PUBLIC, AUTH);
         let to = nvs_runtime::call(
-            nvs_core_webpush_subscription,
+            nvs_core_webpush_subscription::HELPER,
             &mut ctx,
             &[Value::text(&json)],
         )
         .expect("the subscription reads");
-        let endpoint = nvs_runtime::call(nvs_core_webpush_subscription_endpoint, &mut ctx, &[to])
-            .expect("an endpoint");
+        let endpoint = nvs_runtime::call(
+            nvs_core_webpush_subscription_endpoint::HELPER,
+            &mut ctx,
+            &[to],
+        )
+        .expect("an endpoint");
         assert_eq!(
             endpoint.as_text(),
             Some("https://push.example.com/send/abc")
@@ -1263,8 +1267,12 @@ mod tests {
         let pair = vapid_of(&args, 0, "send").unwrap();
         let mut ctx = nvs_runtime::Ctx::buffered();
         // The token verifies under the key a browser is given, so the two halves agree.
-        let published = nvs_runtime::call(nvs_core_webpush_application_server_key, &mut ctx, &args)
-            .expect("the public key");
+        let published = nvs_runtime::call(
+            nvs_core_webpush_application_server_key::HELPER,
+            &mut ctx,
+            &args,
+        )
+        .expect("the public key");
         let key = LENIENT.decode(published.as_text().expect("text")).unwrap();
         assert_eq!(key.len(), POINT_LEN);
         assert_eq!(key[0], 0x04, "an uncompressed point");

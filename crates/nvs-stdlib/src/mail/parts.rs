@@ -438,12 +438,12 @@ pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 
 /// The constructors and `src`, for the tests of [`super`]: a helper is a private `fn`.
 #[cfg(test)]
-pub(super) const HELPERS: [nvs_runtime::NvsFn; 5] = [
-    nvs_core_mail_attachment_from_file,
-    nvs_core_mail_attachment_from_bytes,
-    nvs_core_mail_attachment_inline_file,
-    nvs_core_mail_attachment_inline_bytes,
-    nvs_core_mail_attachment_src,
+pub(super) const HELPERS: [nvs_runtime::Helper; 5] = [
+    nvs_core_mail_attachment_from_file::HELPER,
+    nvs_core_mail_attachment_from_bytes::HELPER,
+    nvs_core_mail_attachment_inline_file::HELPER,
+    nvs_core_mail_attachment_inline_bytes::HELPER,
+    nvs_core_mail_attachment_src::HELPER,
 ];
 
 /// One attachment of a message, read back out of its value and checked again.

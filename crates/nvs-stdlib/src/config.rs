@@ -576,8 +576,12 @@ mod tests {
             crate::regex::PREPARED_NONE
         };
         let argument = text(name);
-        let answered = call(nvs_core_config_get, ctx, &[Value::int(word), argument])
-            .expect("`get` refuses nothing");
+        let answered = call(
+            nvs_core_config_get::HELPER,
+            ctx,
+            &[Value::int(word), argument],
+        )
+        .expect("`get` refuses nothing");
         let out = answered_text(answered);
         #[expect(
             unsafe_code,
@@ -605,8 +609,8 @@ mod tests {
     /// `Core\Config::set` with `word` as its argument 0.
     fn set_with(ctx: &mut Ctx, word: i64, name: &str, value: &str) -> bool {
         let args = [Value::int(word), text(name), text(value)];
-        let answered =
-            call(nvs_core_config_set, ctx, &args).expect("a refusal is `false` and never a fault");
+        let answered = call(nvs_core_config_set::HELPER, ctx, &args)
+            .expect("a refusal is `false` and never a fault");
         #[expect(
             unsafe_code,
             reason = "this frame owns the two arguments it built, and the \
@@ -634,8 +638,12 @@ mod tests {
     /// `Core\Config::restore` with `word` as its argument 0.
     fn restore_with(ctx: &mut Ctx, word: i64, name: &str) {
         let argument = text(name);
-        let answered = call(nvs_core_config_restore, ctx, &[Value::int(word), argument])
-            .expect("`restore` refuses nothing");
+        let answered = call(
+            nvs_core_config_restore::HELPER,
+            ctx,
+            &[Value::int(word), argument],
+        )
+        .expect("`restore` refuses nothing");
         #[expect(
             unsafe_code,
             reason = "this frame owns the argument it built, and the answer is \
@@ -649,7 +657,7 @@ mod tests {
 
     /// `Core\Config::all`'s answer, in the order the member reported it.
     fn all(ctx: &mut Ctx) -> Vec<(String, String)> {
-        let answered = call(nvs_core_config_all, ctx, &[]).expect("`all` refuses nothing");
+        let answered = call(nvs_core_config_all::HELPER, ctx, &[]).expect("`all` refuses nothing");
         #[expect(
             unsafe_code,
             reason = "this frame owns the array the member built, and the \

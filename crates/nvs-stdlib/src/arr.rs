@@ -7187,7 +7187,7 @@ mod tests {
         subject: Value,
     ) -> Result<Value, i32> {
         call(
-            super::nvs_core_arr_shape_as,
+            super::nvs_core_arr_shape_as::HELPER,
             ctx,
             &[
                 Value::class_desc(contract.0),
@@ -7289,7 +7289,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let subject = Value::array(array);
-        let result = call(super::nvs_core_arr_count, &mut ctx, &[subject])
+        let result = call(super::nvs_core_arr_count::HELPER, &mut ctx, &[subject])
             .expect("counting an array never fails");
         assert_eq!(result.as_uint(), Some(1));
 
@@ -7325,7 +7325,11 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
 
-        let answered = call(super::nvs_core_arr_flatten_deep, &mut ctx, &[subject]);
+        let answered = call(
+            super::nvs_core_arr_flatten_deep::HELPER,
+            &mut ctx,
+            &[subject],
+        );
 
         assert!(answered.is_err(), "16 rows of {width} values do not fit");
         assert!(nvs_runtime::budget::refused(), "the breach is recorded");
@@ -7354,10 +7358,14 @@ mod tests {
 
         let asked = |key: Value| {
             let mut ctx = Ctx::new(OutputSink::Sink);
-            call(super::nvs_core_arr_has_key, &mut ctx, &[subject, key])
-                .expect("asking never fails")
-                .as_bool()
-                .expect("hasKey returns a bool")
+            call(
+                super::nvs_core_arr_has_key::HELPER,
+                &mut ctx,
+                &[subject, key],
+            )
+            .expect("asking never fails")
+            .as_bool()
+            .expect("hasKey returns a bool")
         };
         assert!(asked(Value::int(5)));
         assert!(asked(Value::text("5")));
@@ -7415,7 +7423,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         call(
-            super::nvs_core_arr_has_key,
+            super::nvs_core_arr_has_key::HELPER,
             &mut ctx,
             &[subject, Value::text("a")],
         )
@@ -7447,7 +7455,7 @@ mod tests {
             }
             let subject = Value::array(array);
             let mut ctx = Ctx::new(OutputSink::Sink);
-            let answer = call(super::nvs_core_arr_is_list, &mut ctx, &[subject])
+            let answer = call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject])
                 .expect("asking never fails")
                 .as_bool()
                 .expect("isList returns a bool");
@@ -7476,7 +7484,7 @@ mod tests {
         let subject = Value::array(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         assert_eq!(
-            call(super::nvs_core_arr_is_list, &mut ctx, &[subject])
+            call(super::nvs_core_arr_is_list::HELPER, &mut ctx, &[subject])
                 .expect("asking never fails")
                 .as_bool(),
             Some(false)
@@ -7503,7 +7511,7 @@ mod tests {
         let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(super::nvs_core_arr_values, &mut ctx, &[subject])
+        let result = call(super::nvs_core_arr_values::HELPER, &mut ctx, &[subject])
             .expect("taking values never fails");
         #[expect(
             unsafe_code,
@@ -7650,8 +7658,8 @@ mod tests {
     fn keys_yields_the_stored_spelling_of_every_key() {
         let subject = mixed_keys();
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result =
-            call(super::nvs_core_arr_keys, &mut ctx, &[subject]).expect("taking keys never fails");
+        let result = call(super::nvs_core_arr_keys::HELPER, &mut ctx, &[subject])
+            .expect("taking keys never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -7683,7 +7691,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
         let renumbered = call(
-            super::nvs_core_arr_reverse,
+            super::nvs_core_arr_reverse::HELPER,
             &mut ctx,
             &[mixed_keys(), Value::bool(false)],
         )
@@ -7698,7 +7706,7 @@ mod tests {
         );
 
         let kept = call(
-            super::nvs_core_arr_reverse,
+            super::nvs_core_arr_reverse::HELPER,
             &mut ctx,
             &[mixed_keys(), Value::bool(true)],
         )
@@ -7723,8 +7731,12 @@ mod tests {
         array.set(NvsStr::new(b"c"), Value::text("p"));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(super::nvs_core_arr_flip, &mut ctx, &[Value::array(array)])
-            .expect("an int|uint|string value never fails");
+        let result = call(
+            super::nvs_core_arr_flip::HELPER,
+            &mut ctx,
+            &[Value::array(array)],
+        )
+        .expect("an int|uint|string value never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -7743,8 +7755,12 @@ mod tests {
         array.set(NvsStr::new(b"a"), Value::bool(true));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_flip, &mut ctx, &[Value::array(array)])
-            .expect_err("a bool is not a key");
+        let status = call(
+            super::nvs_core_arr_flip::HELPER,
+            &mut ctx,
+            &[Value::array(array)],
+        )
+        .expect_err("a bool is not a key");
         assert_eq!(status, nvs_runtime::FATAL);
     }
 
@@ -7766,7 +7782,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_flatten,
+            super::nvs_core_arr_flatten::HELPER,
             &mut ctx,
             &[Value::array(outer)],
         )
@@ -7801,7 +7817,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_flatten_deep,
+            super::nvs_core_arr_flatten_deep::HELPER,
             &mut ctx,
             &[Value::array(outer)],
         )
@@ -7891,7 +7907,7 @@ mod tests {
         let by_id = Value::text("id");
 
         let appended = call(
-            super::nvs_core_arr_column,
+            super::nvs_core_arr_column::HELPER,
             &mut ctx,
             &[subject, cell, Value::null()],
         )
@@ -7902,7 +7918,7 @@ mod tests {
         );
 
         let keyed = call(
-            super::nvs_core_arr_column,
+            super::nvs_core_arr_column::HELPER,
             &mut ctx,
             &[subject, cell, by_id],
         )
@@ -7988,7 +8004,7 @@ mod tests {
         let subject = out_of_order_holding_long_values();
 
         let sorted = call(
-            super::nvs_core_arr_sort_by_key,
+            super::nvs_core_arr_sort_by_key::HELPER,
             &mut ctx,
             &[subject, Value::int(0), Value::null(), Value::null()],
         )
@@ -8000,7 +8016,7 @@ mod tests {
 
         let comparator = callable_of(2, compares_with_a_nan);
         call(
-            super::nvs_core_arr_sort_by_key,
+            super::nvs_core_arr_sort_by_key::HELPER,
             &mut ctx,
             &[subject, Value::int(0), comparator, Value::null()],
         )
@@ -8029,7 +8045,7 @@ mod tests {
     fn range_of(start: i64, end: i64, step: i64) -> Vec<i64> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_range,
+            super::nvs_core_arr_range::HELPER,
             &mut ctx,
             &[Value::int(start), Value::int(end), Value::int(step)],
         )
@@ -8082,7 +8098,7 @@ mod tests {
         for step in [0, -1] {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let status = call(
-                super::nvs_core_arr_range,
+                super::nvs_core_arr_range::HELPER,
                 &mut ctx,
                 &[Value::int(1), Value::int(5), Value::int(step)],
             )
@@ -8103,7 +8119,7 @@ mod tests {
     fn a_chunk_size_of_zero_throws() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_chunk,
+            super::nvs_core_arr_chunk::HELPER,
             &mut ctx,
             &[mixed_keys(), Value::uint(0), Value::bool(false)],
         )
@@ -8126,7 +8142,7 @@ mod tests {
         let window = |ctx: &mut Ctx, preserve: bool| {
             entries_of(
                 call(
-                    super::nvs_core_arr_slice,
+                    super::nvs_core_arr_slice::HELPER,
                     ctx,
                     &[subject, Value::int(1), Value::int(2), Value::bool(preserve)],
                 )
@@ -8179,7 +8195,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let out = entries_of(
             call(
-                super::nvs_core_arr_replace_range,
+                super::nvs_core_arr_replace_range::HELPER,
                 &mut ctx,
                 &[subject, Value::int(1), Value::int(1), handed],
             )
@@ -8243,7 +8259,7 @@ mod tests {
         let subject = Value::array(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_sort,
+            super::nvs_core_arr_sort::HELPER,
             &mut ctx,
             &[
                 subject,
@@ -8422,7 +8438,7 @@ mod tests {
         let subject = Value::array(array);
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_sort,
+            super::nvs_core_arr_sort::HELPER,
             &mut ctx,
             &[
                 subject,
@@ -8454,7 +8470,7 @@ mod tests {
         let subject = Value::array(NvsArray::new());
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_sort,
+            super::nvs_core_arr_sort::HELPER,
             &mut ctx,
             &[
                 subject,
@@ -8490,7 +8506,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_from,
+            super::nvs_core_arr_from::HELPER,
             &mut ctx,
             &[subject, Value::null()],
         )
@@ -8505,7 +8521,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let limited = call(
-            super::nvs_core_arr_from,
+            super::nvs_core_arr_from::HELPER,
             &mut ctx,
             &[subject, Value::uint(1)],
         )
@@ -8542,8 +8558,12 @@ mod tests {
         let layers = Value::array(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(super::nvs_core_arr_overlay, &mut ctx, &[base, layers])
-            .expect("a base and one layer are what overlay takes");
+        let result = call(
+            super::nvs_core_arr_overlay::HELPER,
+            &mut ctx,
+            &[base, layers],
+        )
+        .expect("a base and one layer are what overlay takes");
         assert_eq!(
             entries_of(result),
             vec![
@@ -8560,8 +8580,12 @@ mod tests {
         wrong.append(Value::int(7));
         let wrong = Value::array(wrong);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_overlay, &mut ctx, &[base, wrong])
-            .expect_err("7 is not a layer");
+        let status = call(
+            super::nvs_core_arr_overlay::HELPER,
+            &mut ctx,
+            &[base, wrong],
+        )
+        .expect_err("7 is not a layer");
         assert_eq!(status, nvs_runtime::FATAL);
 
         #[expect(
@@ -8606,8 +8630,12 @@ mod tests {
         let layers = Value::array(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let deep = call(super::nvs_core_arr_overlay_deep, &mut ctx, &[base, layers])
-            .expect("a base and one layer are what overlayDeep takes");
+        let deep = call(
+            super::nvs_core_arr_overlay_deep::HELPER,
+            &mut ctx,
+            &[base, layers],
+        )
+        .expect("a base and one layer are what overlayDeep takes");
         assert_eq!(
             maps_of(deep),
             vec![
@@ -8624,8 +8652,12 @@ mod tests {
         );
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let shallow = call(super::nvs_core_arr_overlay, &mut ctx, &[base, layers])
-            .expect("the same two arrays are what overlay takes");
+        let shallow = call(
+            super::nvs_core_arr_overlay::HELPER,
+            &mut ctx,
+            &[base, layers],
+        )
+        .expect("the same two arrays are what overlay takes");
         assert_eq!(
             maps_of(shallow),
             vec![
@@ -8671,8 +8703,12 @@ mod tests {
         let layers = Value::array(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(super::nvs_core_arr_underlay, &mut ctx, &[base, layers])
-            .expect("a base and two layers are what underlay takes");
+        let result = call(
+            super::nvs_core_arr_underlay::HELPER,
+            &mut ctx,
+            &[base, layers],
+        )
+        .expect("a base and two layers are what underlay takes");
         assert_eq!(
             entries_of(result),
             vec![
@@ -8690,8 +8726,12 @@ mod tests {
         wrong.append(Value::int(7));
         let wrong = Value::array(wrong);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_underlay, &mut ctx, &[base, wrong])
-            .expect_err("7 is not a layer");
+        let status = call(
+            super::nvs_core_arr_underlay::HELPER,
+            &mut ctx,
+            &[base, wrong],
+        )
+        .expect_err("7 is not a layer");
         assert_eq!(status, nvs_runtime::FATAL);
 
         #[expect(
@@ -8730,8 +8770,12 @@ mod tests {
         let layers = Value::array(tail);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(super::nvs_core_arr_append_all, &mut ctx, &[base, layers])
-            .expect("a first array and three more are what appendAll takes");
+        let result = call(
+            super::nvs_core_arr_append_all::HELPER,
+            &mut ctx,
+            &[base, layers],
+        )
+        .expect("a first array and three more are what appendAll takes");
         assert_eq!(
             entries_of(result),
             vec![
@@ -8774,7 +8818,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let kept = call(
-            super::nvs_core_arr_difference,
+            super::nvs_core_arr_difference::HELPER,
             &mut ctx,
             &[a, b, Value::int(0), Value::null(), Value::null()],
         )
@@ -8819,7 +8863,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let kept = call(
-            super::nvs_core_arr_intersection,
+            super::nvs_core_arr_intersection::HELPER,
             &mut ctx,
             &[a, b, Value::int(0), Value::null(), Value::null()],
         )
@@ -8939,7 +8983,7 @@ mod tests {
             let mut present = Vec::new();
             let mut absent = Vec::new();
             for (index, value) in values.iter().enumerate() {
-                let found = call(super::nvs_core_arr_contains, &mut ctx, &[b, *value])
+                let found = call(super::nvs_core_arr_contains::HELPER, &mut ctx, &[b, *value])
                     .expect("contains takes an array and a value");
                 let key = index.to_string().into_bytes();
                 if found.as_bool() == Some(true) {
@@ -8950,13 +8994,13 @@ mod tests {
             }
             let options = [Value::int(0), Value::null(), Value::null()];
             let diff = call(
-                super::nvs_core_arr_difference,
+                super::nvs_core_arr_difference::HELPER,
                 &mut ctx,
                 &[a, b, options[0], options[1], options[2]],
             )
             .expect("two arrays and the default options are what diff takes");
             let intersect = call(
-                super::nvs_core_arr_intersection,
+                super::nvs_core_arr_intersection::HELPER,
                 &mut ctx,
                 &[a, b, options[0], options[1], options[2]],
             )
@@ -8996,8 +9040,12 @@ mod tests {
         let a = Value::array(entries);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let kept = call(super::nvs_core_arr_unique, &mut ctx, &[a, Value::null()])
-            .expect("an array and the default option are what unique takes");
+        let kept = call(
+            super::nvs_core_arr_unique::HELPER,
+            &mut ctx,
+            &[a, Value::null()],
+        )
+        .expect("an array and the default option are what unique takes");
         assert_eq!(
             entries_of(kept),
             vec![
@@ -9012,8 +9060,12 @@ mod tests {
         let b = Value::array(spellings);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let both = call(super::nvs_core_arr_unique, &mut ctx, &[b, Value::null()])
-            .expect("an array and the default option are what unique takes");
+        let both = call(
+            super::nvs_core_arr_unique::HELPER,
+            &mut ctx,
+            &[b, Value::null()],
+        )
+        .expect("an array and the default option are what unique takes");
         assert_eq!(length_of(both), 2);
 
         #[expect(
@@ -9032,8 +9084,12 @@ mod tests {
     #[test]
     fn a_non_array_argument_is_a_contained_fault() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_count, &mut ctx, &[Value::int(7)])
-            .expect_err("an int is not an array");
+        let status = call(
+            super::nvs_core_arr_count::HELPER,
+            &mut ctx,
+            &[Value::int(7)],
+        )
+        .expect_err("an int is not an array");
         assert_eq!(status, nvs_runtime::FATAL);
 
         // `map` decodes its subject before it ever looks at the callback, so a
@@ -9041,7 +9097,7 @@ mod tests {
         // value that is not a callable either.
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_map,
+            super::nvs_core_arr_map::HELPER,
             &mut ctx,
             &[Value::int(7), Value::int(7)],
         )
@@ -9057,8 +9113,12 @@ mod tests {
     fn dropping_an_end_entry_leaves_every_surviving_key_alone() {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
-        let tail = call(super::nvs_core_arr_without_first, &mut ctx, &[mixed_keys()])
-            .expect("dropping the first entry never fails");
+        let tail = call(
+            super::nvs_core_arr_without_first::HELPER,
+            &mut ctx,
+            &[mixed_keys()],
+        )
+        .expect("dropping the first entry never fails");
         assert_eq!(
             entries_of(tail),
             vec![
@@ -9067,8 +9127,12 @@ mod tests {
             ]
         );
 
-        let head = call(super::nvs_core_arr_without_last, &mut ctx, &[mixed_keys()])
-            .expect("dropping the last entry never fails");
+        let head = call(
+            super::nvs_core_arr_without_last::HELPER,
+            &mut ctx,
+            &[mixed_keys()],
+        )
+        .expect("dropping the last entry never fails");
         assert_eq!(
             entries_of(head),
             vec![
@@ -9088,8 +9152,8 @@ mod tests {
         single.set(NvsStr::new(b"only"), Value::text("a"));
 
         for member in [
-            super::nvs_core_arr_without_first,
-            super::nvs_core_arr_without_last,
+            super::nvs_core_arr_without_first::HELPER,
+            super::nvs_core_arr_without_last::HELPER,
         ] {
             for subject in [Value::array(NvsArray::new()), Value::array(single.clone())] {
                 let result = call(member, &mut ctx, &[subject]).expect("dropping never fails");
@@ -9121,7 +9185,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_from_keys_and_values,
+            super::nvs_core_arr_from_keys_and_values::HELPER,
             &mut ctx,
             &[Value::array(keys), Value::array(values)],
         )
@@ -9148,7 +9212,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_from_keys_and_values,
+            super::nvs_core_arr_from_keys_and_values::HELPER,
             &mut ctx,
             &[Value::array(keys), Value::array(values)],
         )
@@ -9196,7 +9260,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_group_counts,
+            super::nvs_core_arr_group_counts::HELPER,
             &mut ctx,
             &[Value::array(array), Value::null()],
         )
@@ -9221,7 +9285,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_group_counts,
+            super::nvs_core_arr_group_counts::HELPER,
             &mut ctx,
             &[Value::array(array), Value::null()],
         )
@@ -9245,16 +9309,16 @@ mod tests {
         let subject = Value::array(entries);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let smallest = call(super::nvs_core_arr_min, &mut ctx, &[subject])
+        let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[subject])
             .expect("three numbers have an order");
         assert_eq!(smallest.as_float(), Some(1.0));
-        let largest = call(super::nvs_core_arr_max, &mut ctx, &[subject])
+        let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[subject])
             .expect("three numbers have an order");
         assert_eq!(largest.as_int(), Some(3));
 
         for helper in [
-            super::nvs_core_arr_min as nvs_runtime::NvsFn,
-            super::nvs_core_arr_max,
+            super::nvs_core_arr_min::HELPER,
+            super::nvs_core_arr_max::HELPER,
         ] {
             let answer = call(helper, &mut ctx, &[Value::array(NvsArray::new())])
                 .expect("an empty array is not a failure");
@@ -9286,7 +9350,7 @@ mod tests {
         let loose = Value::array(mixed);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_min, &mut ctx, &[loose])
+        let status = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[loose])
             .expect_err("a string and an int have no order between them");
         assert_eq!(status, nvs_runtime::THROWN);
 
@@ -9296,11 +9360,11 @@ mod tests {
         let texts = Value::array(numerals);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let smallest =
-            call(super::nvs_core_arr_min, &mut ctx, &[texts]).expect("two strings have an order");
+        let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[texts])
+            .expect("two strings have an order");
         assert_eq!(rendered_value(smallest), b"1e2");
-        let largest =
-            call(super::nvs_core_arr_max, &mut ctx, &[texts]).expect("two strings have an order");
+        let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[texts])
+            .expect("two strings have an order");
         assert_eq!(rendered_value(largest), b"50");
 
         #[expect(
@@ -9327,7 +9391,8 @@ mod tests {
         let ints = Value::array(whole);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let total = call(super::nvs_core_arr_sum, &mut ctx, &[ints]).expect("two ints add up");
+        let total =
+            call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[ints]).expect("two ints add up");
         assert_eq!(total.as_int(), Some(42));
 
         let mut mixed = NvsArray::new();
@@ -9335,12 +9400,12 @@ mod tests {
         mixed.append(Value::float(0.5));
         let numbers = Value::array(mixed);
 
-        let promoted =
-            call(super::nvs_core_arr_sum, &mut ctx, &[numbers]).expect("an int and a float add up");
+        let promoted = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[numbers])
+            .expect("an int and a float add up");
         assert_eq!(promoted.as_float(), Some(2.5));
 
         let empty = call(
-            super::nvs_core_arr_sum,
+            super::nvs_core_arr_sum::HELPER,
             &mut ctx,
             &[Value::array(NvsArray::new())],
         )
@@ -9370,8 +9435,12 @@ mod tests {
         array.append(Value::int(1));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(super::nvs_core_arr_sum, &mut ctx, &[Value::array(array)])
-            .expect_err("the total leaves `int`'s range");
+        let status = call(
+            super::nvs_core_arr_sum::HELPER,
+            &mut ctx,
+            &[Value::array(array)],
+        )
+        .expect_err("the total leaves `int`'s range");
         assert_eq!(status, nvs_runtime::THROWN);
     }
 
@@ -9387,7 +9456,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
         let empty = call(
-            super::nvs_core_arr_product,
+            super::nvs_core_arr_product::HELPER,
             &mut ctx,
             &[Value::array(NvsArray::new())],
         )
@@ -9398,7 +9467,7 @@ mod tests {
         mixed.append(Value::int(3));
         mixed.append(Value::float(0.5));
         let numbers = Value::array(mixed);
-        let promoted = call(super::nvs_core_arr_product, &mut ctx, &[numbers])
+        let promoted = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[numbers])
             .expect("an int and a float multiply");
         assert_eq!(promoted.as_float(), Some(1.5));
 
@@ -9406,7 +9475,7 @@ mod tests {
         large.append(Value::int(i64::MAX));
         large.append(Value::int(2));
         let doubled = Value::array(large);
-        let status = call(super::nvs_core_arr_product, &mut ctx, &[doubled])
+        let status = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[doubled])
             .expect_err("the product leaves `int`'s range");
         assert_eq!(status, nvs_runtime::THROWN);
 
@@ -9432,7 +9501,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
         let nothing = call(
-            super::nvs_core_arr_average,
+            super::nvs_core_arr_average::HELPER,
             &mut ctx,
             &[Value::array(NvsArray::new())],
         )
@@ -9443,8 +9512,8 @@ mod tests {
         whole.append(Value::int(4));
         whole.append(Value::int(5));
         let ints = Value::array(whole);
-        let mean =
-            call(super::nvs_core_arr_average, &mut ctx, &[ints]).expect("two ints have a mean");
+        let mean = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[ints])
+            .expect("two ints have a mean");
         assert_eq!(mean.as_float(), Some(4.5));
 
         let mut thirds = NvsArray::new();
@@ -9452,7 +9521,7 @@ mod tests {
             thirds.append(Value::decimal(super::Decimal::from_i64(entry)));
         }
         let exact = Value::array(thirds);
-        let third = call(super::nvs_core_arr_average, &mut ctx, &[exact])
+        let third = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[exact])
             .expect("three decimals have a mean");
         assert_eq!(third.tag_byte(), Tag::Decimal as u8);
         assert_eq!(
@@ -9482,7 +9551,7 @@ mod tests {
         let pad = || Value::text("z");
 
         let started = call(
-            super::nvs_core_arr_pad_start,
+            super::nvs_core_arr_pad_start::HELPER,
             &mut ctx,
             &[mixed_keys(), Value::uint(4), pad()],
         )
@@ -9498,7 +9567,7 @@ mod tests {
         );
 
         let ended = call(
-            super::nvs_core_arr_pad_end,
+            super::nvs_core_arr_pad_end::HELPER,
             &mut ctx,
             &[mixed_keys(), Value::uint(4), pad()],
         )
@@ -9520,7 +9589,10 @@ mod tests {
     #[test]
     fn a_subject_already_long_enough_gains_no_entries() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        for member in [super::nvs_core_arr_pad_start, super::nvs_core_arr_pad_end] {
+        for member in [
+            super::nvs_core_arr_pad_start::HELPER,
+            super::nvs_core_arr_pad_end::HELPER,
+        ] {
             for size in [0u64, 3] {
                 let result = call(
                     member,
@@ -9548,7 +9620,7 @@ mod tests {
     fn fill_repeats_one_value_under_a_fresh_run_of_keys() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_fill,
+            super::nvs_core_arr_fill::HELPER,
             &mut ctx,
             &[Value::uint(3), Value::text("v")],
         )
@@ -9563,7 +9635,7 @@ mod tests {
         );
 
         let none = call(
-            super::nvs_core_arr_fill,
+            super::nvs_core_arr_fill::HELPER,
             &mut ctx,
             &[Value::uint(0), Value::text("v")],
         )
@@ -9585,7 +9657,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_arr_fill_keys,
+            super::nvs_core_arr_fill_keys::HELPER,
             &mut ctx,
             &[Value::array(keys), Value::text("v")],
         )
@@ -9610,7 +9682,7 @@ mod tests {
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
-            super::nvs_core_arr_fill_keys,
+            super::nvs_core_arr_fill_keys::HELPER,
             &mut ctx,
             &[Value::array(keys), Value::text("v")],
         )
@@ -9625,13 +9697,13 @@ mod tests {
     #[test]
     fn the_four_end_members_read_insertion_order() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let asked = |ctx: &mut Ctx, helper: nvs_runtime::NvsFn| {
+        let asked = |ctx: &mut Ctx, helper: nvs_runtime::Helper| {
             rendered_value(call(helper, ctx, &[mixed_keys()]).expect("asking an end never fails"))
         };
-        assert_eq!(asked(&mut ctx, super::nvs_core_arr_first), b"a");
-        assert_eq!(asked(&mut ctx, super::nvs_core_arr_last), b"c");
-        assert_eq!(asked(&mut ctx, super::nvs_core_arr_first_key), b"x");
-        assert_eq!(asked(&mut ctx, super::nvs_core_arr_last_key), b"y");
+        assert_eq!(asked(&mut ctx, super::nvs_core_arr_first::HELPER), b"a");
+        assert_eq!(asked(&mut ctx, super::nvs_core_arr_last::HELPER), b"c");
+        assert_eq!(asked(&mut ctx, super::nvs_core_arr_first_key::HELPER), b"x");
+        assert_eq!(asked(&mut ctx, super::nvs_core_arr_last_key::HELPER), b"y");
     }
 
     /// An empty subject answers `null` at all four ends rather than throwing —
@@ -9641,10 +9713,10 @@ mod tests {
     fn an_empty_array_has_no_ends() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         for helper in [
-            super::nvs_core_arr_first as nvs_runtime::NvsFn,
-            super::nvs_core_arr_last,
-            super::nvs_core_arr_first_key,
-            super::nvs_core_arr_last_key,
+            super::nvs_core_arr_first::HELPER,
+            super::nvs_core_arr_last::HELPER,
+            super::nvs_core_arr_first_key::HELPER,
+            super::nvs_core_arr_last_key::HELPER,
         ] {
             let answer = call(helper, &mut ctx, &[Value::array(NvsArray::new())])
                 .expect("an empty array is not a failure");
@@ -9667,8 +9739,8 @@ mod tests {
         let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer =
-            call(super::nvs_core_arr_first, &mut ctx, &[subject]).expect("a one-entry array");
+        let answer = call(super::nvs_core_arr_first::HELPER, &mut ctx, &[subject])
+            .expect("a one-entry array");
         #[expect(
             unsafe_code,
             reason = "the answer is a fresh reference this test owns, and the \
@@ -9693,10 +9765,10 @@ mod tests {
     fn a_predicate_member_over_a_non_array_subject_is_a_contained_fault() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         for helper in [
-            super::nvs_core_arr_find as nvs_runtime::NvsFn,
-            super::nvs_core_arr_find_key,
-            super::nvs_core_arr_any,
-            super::nvs_core_arr_all,
+            super::nvs_core_arr_find::HELPER,
+            super::nvs_core_arr_find_key::HELPER,
+            super::nvs_core_arr_any::HELPER,
+            super::nvs_core_arr_all::HELPER,
         ] {
             let status = call(helper, &mut ctx, &[Value::int(1), Value::null()])
                 .expect_err("an int is not an array");
@@ -9934,7 +10006,7 @@ mod tests {
         json: &str,
     ) -> Result<Value, i32> {
         call(
-            crate::json::nvs_core_json_decode_as,
+            crate::json::nvs_core_json_decode_as::HELPER,
             ctx,
             &[
                 Value::class_desc(contract.0),
@@ -10162,8 +10234,12 @@ mod tests {
         ROWS.with(|rows| rows.set(list_of(&[1, 2, 3])));
         let callback = callable_of(1, appends_to_rows);
         let subject = ROWS.with(std::cell::Cell::get);
-        let answer = call(super::nvs_core_arr_filter, &mut ctx, &[subject, callback])
-            .expect("the member answered");
+        let answer = call(
+            super::nvs_core_arr_filter::HELPER,
+            &mut ctx,
+            &[subject, callback],
+        )
+        .expect("the member answered");
         let rows = ROWS.with(|rows| rows.replace(Value::null()));
         let kept = answer
             .array_ptr()
@@ -10177,7 +10253,7 @@ mod tests {
 
     /// What `member` answered over `entries` against [`below_ten`], and how
     /// many entries that predicate was shown.
-    fn walked(member: nvs_runtime::NvsFn, entries: &[i64]) -> (Option<bool>, usize) {
+    fn walked(member: nvs_runtime::Helper, entries: &[i64]) -> (Option<bool>, usize) {
         let guard = PREDICATE_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -10208,14 +10284,17 @@ mod tests {
     fn all_stops_at_the_first_entry_its_predicate_rejects() {
         // 40 is the third entry and the first at or above ten.
         assert_eq!(
-            walked(super::nvs_core_arr_all, &[3, 4, 40, 5]),
+            walked(super::nvs_core_arr_all::HELPER, &[3, 4, 40, 5]),
             (Some(false), 3)
         );
         assert_eq!(
-            walked(super::nvs_core_arr_all, &[3, 4, 5, 6]),
+            walked(super::nvs_core_arr_all::HELPER, &[3, 4, 5, 6]),
             (Some(true), 4)
         );
-        assert_eq!(walked(super::nvs_core_arr_all, &[]), (Some(true), 0));
+        assert_eq!(
+            walked(super::nvs_core_arr_all::HELPER, &[]),
+            (Some(true), 0)
+        );
     }
 
     /// The other half of the same walk: it stops at the first entry its
@@ -10230,14 +10309,17 @@ mod tests {
     fn any_stops_at_the_first_entry_its_predicate_accepts() {
         // 3 is the third entry and the first below ten.
         assert_eq!(
-            walked(super::nvs_core_arr_any, &[40, 50, 3, 60]),
+            walked(super::nvs_core_arr_any::HELPER, &[40, 50, 3, 60]),
             (Some(true), 3)
         );
         assert_eq!(
-            walked(super::nvs_core_arr_any, &[40, 50, 60]),
+            walked(super::nvs_core_arr_any::HELPER, &[40, 50, 60]),
             (Some(false), 3)
         );
-        assert_eq!(walked(super::nvs_core_arr_any, &[]), (Some(false), 0));
+        assert_eq!(
+            walked(super::nvs_core_arr_any::HELPER, &[]),
+            (Some(false), 0)
+        );
     }
 
     /// What `member` answered over `entries` against [`below_ten`], and how
@@ -10245,7 +10327,7 @@ mod tests {
     ///
     /// The answer comes back as it was given, because the two members reading
     /// this walk answer in different types, and the caller owes its release.
-    fn first_match(member: nvs_runtime::NvsFn, entries: &[i64]) -> (Value, usize) {
+    fn first_match(member: nvs_runtime::Helper, entries: &[i64]) -> (Value, usize) {
         let guard = PREDICATE_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -10273,15 +10355,15 @@ mod tests {
     #[test]
     fn find_answers_the_first_accepted_entry_and_stops_there() {
         // 3 is the third entry and the first below ten.
-        let (answer, seen) = first_match(super::nvs_core_arr_find, &[40, 50, 3, 4]);
+        let (answer, seen) = first_match(super::nvs_core_arr_find::HELPER, &[40, 50, 3, 4]);
         assert_eq!((answer.as_int(), seen), (Some(3), 3));
         dropped(answer);
 
-        let (answer, seen) = first_match(super::nvs_core_arr_find, &[40, 50, 60]);
+        let (answer, seen) = first_match(super::nvs_core_arr_find::HELPER, &[40, 50, 60]);
         assert_eq!((answer.tag(), seen), (Some(Tag::Null), 3));
         dropped(answer);
 
-        let (answer, seen) = first_match(super::nvs_core_arr_find, &[]);
+        let (answer, seen) = first_match(super::nvs_core_arr_find::HELPER, &[]);
         assert_eq!((answer.tag(), seen), (Some(Tag::Null), 0));
         dropped(answer);
     }
@@ -10297,11 +10379,11 @@ mod tests {
     #[test]
     fn find_key_answers_the_key_of_the_first_accepted_entry() {
         // 3 is the third entry and the first below ten, so its key is "2".
-        let (answer, seen) = first_match(super::nvs_core_arr_find_key, &[40, 50, 3, 4]);
+        let (answer, seen) = first_match(super::nvs_core_arr_find_key::HELPER, &[40, 50, 3, 4]);
         assert_eq!((answer.as_str_bytes(), seen), (Some(b"2".as_slice()), 3));
         dropped(answer);
 
-        let (answer, seen) = first_match(super::nvs_core_arr_find_key, &[40, 50, 60]);
+        let (answer, seen) = first_match(super::nvs_core_arr_find_key::HELPER, &[40, 50, 60]);
         assert_eq!((answer.tag(), seen), (Some(Tag::Null), 3));
         dropped(answer);
     }
@@ -10310,7 +10392,7 @@ mod tests {
     ///
     /// The subject stays the caller's, because a case asking one array two
     /// questions builds it once.
-    fn asked(member: nvs_runtime::NvsFn, arguments: &[Value]) -> Option<bool> {
+    fn asked(member: nvs_runtime::Helper, arguments: &[Value]) -> Option<bool> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let answer = call(member, &mut ctx, arguments).expect("the member answered");
         let verdict = answer.as_bool();
@@ -10330,18 +10412,21 @@ mod tests {
     #[test]
     fn is_empty_is_true_only_for_an_array_holding_no_entry() {
         let empty = Value::array(NvsArray::new());
-        assert_eq!(asked(super::nvs_core_arr_is_empty, &[empty]), Some(true));
+        assert_eq!(
+            asked(super::nvs_core_arr_is_empty::HELPER, &[empty]),
+            Some(true)
+        );
 
         let mut holding_null = NvsArray::new();
         holding_null.append(Value::null());
         let holding_null = Value::array(holding_null);
         assert_eq!(
-            asked(super::nvs_core_arr_is_empty, &[holding_null]),
+            asked(super::nvs_core_arr_is_empty::HELPER, &[holding_null]),
             Some(false)
         );
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let first = call(super::nvs_core_arr_first, &mut ctx, &[holding_null])
+        let first = call(super::nvs_core_arr_first::HELPER, &mut ctx, &[holding_null])
             .expect("an empty array is not a failure");
         assert_eq!(
             first.tag(),
@@ -10368,15 +10453,18 @@ mod tests {
         let ten = Value::text("10");
         let absent = Value::text("z");
         assert_eq!(
-            asked(super::nvs_core_arr_has_key, &[subject, Value::int(10)]),
+            asked(
+                super::nvs_core_arr_has_key::HELPER,
+                &[subject, Value::int(10)]
+            ),
             Some(true)
         );
         assert_eq!(
-            asked(super::nvs_core_arr_has_key, &[subject, ten]),
+            asked(super::nvs_core_arr_has_key::HELPER, &[subject, ten]),
             Some(true)
         );
         assert_eq!(
-            asked(super::nvs_core_arr_has_key, &[subject, absent]),
+            asked(super::nvs_core_arr_has_key::HELPER, &[subject, absent]),
             Some(false)
         );
         dropped(absent);
@@ -10388,7 +10476,7 @@ mod tests {
         let holding_null = Value::array(holding_null);
         let note = Value::text("note");
         assert_eq!(
-            asked(super::nvs_core_arr_has_key, &[holding_null, note]),
+            asked(super::nvs_core_arr_has_key::HELPER, &[holding_null, note]),
             Some(true),
             "a stored null is an entry the key names"
         );
@@ -10411,15 +10499,15 @@ mod tests {
         let list = list_of(&[40, 50, 3]);
         let three = Value::text("3");
         assert_eq!(
-            asked(super::nvs_core_arr_contains, &[list, Value::int(3)]),
+            asked(super::nvs_core_arr_contains::HELPER, &[list, Value::int(3)]),
             Some(true)
         );
         assert_eq!(
-            asked(super::nvs_core_arr_contains, &[list, Value::int(4)]),
+            asked(super::nvs_core_arr_contains::HELPER, &[list, Value::int(4)]),
             Some(false)
         );
         assert_eq!(
-            asked(super::nvs_core_arr_contains, &[list, three]),
+            asked(super::nvs_core_arr_contains::HELPER, &[list, three]),
             Some(false),
             "a text is not the number it spells"
         );
@@ -10430,7 +10518,10 @@ mod tests {
         fractional.append(Value::float(1.0));
         let fractional = Value::array(fractional);
         assert_eq!(
-            asked(super::nvs_core_arr_contains, &[fractional, Value::int(1)]),
+            asked(
+                super::nvs_core_arr_contains::HELPER,
+                &[fractional, Value::int(1)]
+            ),
             Some(true),
             "one numeric domain: the int 1 is the entry 1.0"
         );
@@ -10438,7 +10529,10 @@ mod tests {
 
         let empty = Value::array(NvsArray::new());
         assert_eq!(
-            asked(super::nvs_core_arr_contains, &[empty, Value::int(1)]),
+            asked(
+                super::nvs_core_arr_contains::HELPER,
+                &[empty, Value::int(1)]
+            ),
             Some(false)
         );
         dropped(empty);
@@ -10456,8 +10550,12 @@ mod tests {
     fn key_of_answers_the_key_of_the_first_identical_entry() {
         let list = list_of(&[40, 3, 3]);
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer = call(super::nvs_core_arr_key_of, &mut ctx, &[list, Value::int(3)])
-            .expect("the member answered");
+        let answer = call(
+            super::nvs_core_arr_key_of::HELPER,
+            &mut ctx,
+            &[list, Value::int(3)],
+        )
+        .expect("the member answered");
         assert_eq!(
             answer.as_str_bytes(),
             Some(b"1".as_slice()),
@@ -10465,16 +10563,24 @@ mod tests {
         );
         dropped(answer);
 
-        let answer = call(super::nvs_core_arr_key_of, &mut ctx, &[list, Value::int(9)])
-            .expect("the member answered");
+        let answer = call(
+            super::nvs_core_arr_key_of::HELPER,
+            &mut ctx,
+            &[list, Value::int(9)],
+        )
+        .expect("the member answered");
         assert_eq!(answer.tag(), Some(Tag::Null));
         dropped(answer);
         dropped(list);
 
         let subject = mixed_keys();
         let needle = Value::text("b");
-        let answer = call(super::nvs_core_arr_key_of, &mut ctx, &[subject, needle])
-            .expect("the member answered");
+        let answer = call(
+            super::nvs_core_arr_key_of::HELPER,
+            &mut ctx,
+            &[subject, needle],
+        )
+        .expect("the member answered");
         assert_eq!(
             answer.as_str_bytes(),
             Some(b"10".as_slice()),
@@ -10512,8 +10618,12 @@ mod tests {
 
         let subject = mixed_keys();
         let tail = trailing(&["d", "e"]);
-        let result = call(super::nvs_core_arr_append, &mut ctx, &[subject, tail])
-            .expect("a free integer key never fails");
+        let result = call(
+            super::nvs_core_arr_append::HELPER,
+            &mut ctx,
+            &[subject, tail],
+        )
+        .expect("a free integer key never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -10527,8 +10637,12 @@ mod tests {
         dropped(tail);
 
         let empty = trailing(&[]);
-        let same = call(super::nvs_core_arr_append, &mut ctx, &[subject, empty])
-            .expect("adding nothing never fails");
+        let same = call(
+            super::nvs_core_arr_append::HELPER,
+            &mut ctx,
+            &[subject, empty],
+        )
+        .expect("adding nothing never fails");
         assert_eq!(
             entries_of(same),
             vec![
@@ -10556,14 +10670,22 @@ mod tests {
         let subject = array_of([("9223372036854775807", Value::text("a"))]);
         let tail = trailing(&["b"]);
 
-        let status = call(super::nvs_core_arr_append, &mut ctx, &[subject, tail])
-            .expect_err("the next integer key is taken");
+        let status = call(
+            super::nvs_core_arr_append::HELPER,
+            &mut ctx,
+            &[subject, tail],
+        )
+        .expect_err("the next integer key is taken");
         assert_eq!(status, nvs_runtime::THROWN);
 
         // The subject is untouched, which is what building a result buys.
         let empty = trailing(&[]);
-        let kept = call(super::nvs_core_arr_append, &mut ctx, &[subject, empty])
-            .expect("adding nothing never fails");
+        let kept = call(
+            super::nvs_core_arr_append::HELPER,
+            &mut ctx,
+            &[subject, empty],
+        )
+        .expect("adding nothing never fails");
         assert_eq!(
             entries_of(kept),
             vec![(b"9223372036854775807".to_vec(), b"a".to_vec())]
@@ -10588,8 +10710,12 @@ mod tests {
 
         let subject = mixed_keys();
         let tail = trailing(&["d", "e"]);
-        let result = call(super::nvs_core_arr_prepend, &mut ctx, &[subject, tail])
-            .expect("prepending never fails");
+        let result = call(
+            super::nvs_core_arr_prepend::HELPER,
+            &mut ctx,
+            &[subject, tail],
+        )
+        .expect("prepending never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -10607,7 +10733,7 @@ mod tests {
         // any other, so this side has nothing to refuse.
         let full = array_of([("9223372036854775807", Value::text("a"))]);
         let one = trailing(&["b"]);
-        let renumbered = call(super::nvs_core_arr_prepend, &mut ctx, &[full, one])
+        let renumbered = call(super::nvs_core_arr_prepend::HELPER, &mut ctx, &[full, one])
             .expect("prepending never fails");
         assert_eq!(
             entries_of(renumbered),
@@ -10635,8 +10761,12 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
         let subject = mixed_keys();
-        let result = call(super::nvs_core_arr_without_first, &mut ctx, &[subject])
-            .expect("dropping the first entry never fails");
+        let result = call(
+            super::nvs_core_arr_without_first::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("dropping the first entry never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -10647,13 +10777,13 @@ mod tests {
         dropped(subject);
 
         let one = list_of(&[7]);
-        let emptied = call(super::nvs_core_arr_without_first, &mut ctx, &[one])
+        let emptied = call(super::nvs_core_arr_without_first::HELPER, &mut ctx, &[one])
             .expect("dropping the first entry never fails");
         assert!(entries_of(emptied).is_empty());
         dropped(one);
 
         let none = list_of(&[]);
-        let still_empty = call(super::nvs_core_arr_without_first, &mut ctx, &[none])
+        let still_empty = call(super::nvs_core_arr_without_first::HELPER, &mut ctx, &[none])
             .expect("dropping the first entry never fails");
         assert!(entries_of(still_empty).is_empty());
         dropped(none);
@@ -10674,8 +10804,12 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
         let subject = mixed_keys();
-        let result = call(super::nvs_core_arr_without_last, &mut ctx, &[subject])
-            .expect("dropping the last entry never fails");
+        let result = call(
+            super::nvs_core_arr_without_last::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("dropping the last entry never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -10686,13 +10820,13 @@ mod tests {
         dropped(subject);
 
         let one = list_of(&[7]);
-        let emptied = call(super::nvs_core_arr_without_last, &mut ctx, &[one])
+        let emptied = call(super::nvs_core_arr_without_last::HELPER, &mut ctx, &[one])
             .expect("dropping the last entry never fails");
         assert!(entries_of(emptied).is_empty());
         dropped(one);
 
         let none = list_of(&[]);
-        let still_empty = call(super::nvs_core_arr_without_last, &mut ctx, &[none])
+        let still_empty = call(super::nvs_core_arr_without_last::HELPER, &mut ctx, &[none])
             .expect("dropping the last entry never fails");
         assert!(entries_of(still_empty).is_empty());
         dropped(none);
@@ -10714,8 +10848,12 @@ mod tests {
         array.set(NvsStr::new(b"y"), Value::text(""));
         array.set(NvsStr::new(b"z"), Value::null());
         let subject = Value::array(array);
-        let result = call(super::nvs_core_arr_without_null, &mut ctx, &[subject])
-            .expect("removing null never fails");
+        let result = call(
+            super::nvs_core_arr_without_null::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("removing null never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -10726,7 +10864,7 @@ mod tests {
         dropped(subject);
 
         let none = list_of(&[]);
-        let still_empty = call(super::nvs_core_arr_without_null, &mut ctx, &[none])
+        let still_empty = call(super::nvs_core_arr_without_null::HELPER, &mut ctx, &[none])
             .expect("removing null never fails");
         assert!(entries_of(still_empty).is_empty());
         dropped(none);
@@ -10749,7 +10887,7 @@ mod tests {
         let filler = Value::text("-");
 
         let result = call(
-            super::nvs_core_arr_pad_start,
+            super::nvs_core_arr_pad_start::HELPER,
             &mut ctx,
             &[subject, Value::uint(5), filler],
         )
@@ -10766,7 +10904,7 @@ mod tests {
         );
 
         let unpadded = call(
-            super::nvs_core_arr_pad_start,
+            super::nvs_core_arr_pad_start::HELPER,
             &mut ctx,
             &[subject, Value::uint(2), filler],
         )
@@ -10800,7 +10938,7 @@ mod tests {
         let filler = Value::text("-");
 
         let result = call(
-            super::nvs_core_arr_pad_end,
+            super::nvs_core_arr_pad_end::HELPER,
             &mut ctx,
             &[subject, Value::uint(5), filler],
         )
@@ -10817,7 +10955,7 @@ mod tests {
         );
 
         let unpadded = call(
-            super::nvs_core_arr_pad_end,
+            super::nvs_core_arr_pad_end::HELPER,
             &mut ctx,
             &[subject, Value::uint(2), filler],
         )
@@ -10842,7 +10980,7 @@ mod tests {
     /// over and releases it on drop.
     fn counted_and_walked(subject: Value) -> (u64, u64) {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let counted = call(super::nvs_core_arr_count, &mut ctx, &[subject])
+        let counted = call(super::nvs_core_arr_count::HELPER, &mut ctx, &[subject])
             .expect("counting an array never fails")
             .as_uint()
             .expect("the member returns a uint");
@@ -10908,8 +11046,12 @@ mod tests {
         let subject = mixed_keys();
         let mapper = callable_of(1, labels_every_entry);
 
-        let result = call(super::nvs_core_arr_map, &mut ctx, &[subject, mapper])
-            .expect("this callback never fails");
+        let result = call(
+            super::nvs_core_arr_map::HELPER,
+            &mut ctx,
+            &[subject, mapper],
+        )
+        .expect("this callback never fails");
         #[expect(
             unsafe_code,
             reason = "the handle takes over the one reference the member \
@@ -11030,8 +11172,12 @@ mod tests {
         let subject = mixed_keys_holding_long_values();
         let namer = callable_of(2, names_the_entry_after_its_key);
 
-        let result = call(super::nvs_core_arr_map_keys, &mut ctx, &[subject, namer])
-            .expect("this callback never fails");
+        let result = call(
+            super::nvs_core_arr_map_keys::HELPER,
+            &mut ctx,
+            &[subject, namer],
+        )
+        .expect("this callback never fails");
         #[expect(
             unsafe_code,
             reason = "the handle takes over the one reference the member \
@@ -11144,8 +11290,12 @@ mod tests {
         let namer = callable_of(1, groups_by_the_last_character);
 
         PREDICATE_CALLS.store(0, std::sync::atomic::Ordering::Relaxed);
-        let result = call(super::nvs_core_arr_group_by, &mut ctx, &[subject, namer])
-            .expect("this callback never fails");
+        let result = call(
+            super::nvs_core_arr_group_by::HELPER,
+            &mut ctx,
+            &[subject, namer],
+        )
+        .expect("this callback never fails");
         let seen = PREDICATE_CALLS.load(std::sync::atomic::Ordering::Relaxed);
         drop(guard);
 
@@ -11245,11 +11395,8 @@ mod tests {
         let namer = callable_of(1, buckets_by_remainder);
 
         for (member, helper) in [
-            (
-                "groupBy",
-                super::nvs_core_arr_group_by as nvs_runtime::NvsFn,
-            ),
-            ("groupCounts", super::nvs_core_arr_group_counts),
+            ("groupBy", super::nvs_core_arr_group_by::HELPER),
+            ("groupCounts", super::nvs_core_arr_group_counts::HELPER),
         ] {
             let before = nvs_runtime::budget::allocations();
             let result =
@@ -11325,7 +11472,7 @@ mod tests {
         let seed = Value::text("a seed long enough to be its own text");
 
         let answer = call(
-            super::nvs_core_arr_reduce,
+            super::nvs_core_arr_reduce::HELPER,
             &mut ctx,
             &[subject, folder, seed],
         )
@@ -11402,8 +11549,12 @@ mod tests {
         let subject = mixed_keys();
         let predicate = callable_of(1, keeps_what_is_not_b);
 
-        let result = call(super::nvs_core_arr_filter, &mut ctx, &[subject, predicate])
-            .expect("this predicate never fails");
+        let result = call(
+            super::nvs_core_arr_filter::HELPER,
+            &mut ctx,
+            &[subject, predicate],
+        )
+        .expect("this predicate never fails");
         assert_eq!(
             entries_of(result),
             vec![

@@ -1666,7 +1666,7 @@ mod tests {
 
     /// One call of the member, as compiled code makes it, answering the token.
     fn encrypted(ctx: &mut nvs_runtime::Ctx, payload: Value, key: Value) -> String {
-        let answer = nvs_runtime::call(nvs_core_jwe_encrypt, ctx, &[payload, key])
+        let answer = nvs_runtime::call(nvs_core_jwe_encrypt::HELPER, ctx, &[payload, key])
             .expect("every key here agrees on something and every payload is affordable");
         let token = String::from_utf8(
             answer
@@ -1815,7 +1815,7 @@ mod tests {
         }
         let ring = Value::array(ring);
         let token = Value::text(token);
-        let answer = nvs_runtime::call(nvs_core_jwe_decrypt, ctx, &[token, ring]);
+        let answer = nvs_runtime::call(nvs_core_jwe_decrypt::HELPER, ctx, &[token, ring]);
         let out = match answer {
             Ok(plain) => {
                 let bytes = plain
@@ -1941,7 +1941,7 @@ mod tests {
     /// sentence it left pending. The argument is released here.
     fn constructed(
         ctx: &mut nvs_runtime::Ctx,
-        member: unsafe extern "C" fn(*mut nvs_runtime::Ctx, *const Value, *mut Value) -> i32,
+        member: nvs_runtime::Helper,
         argument: Value,
     ) -> Result<Value, String> {
         let answer = nvs_runtime::call(member, ctx, &[argument]);
@@ -1966,7 +1966,7 @@ mod tests {
         let octets = [5_u8; crypto::KEY_LEN];
         let key = constructed(
             &mut ctx,
-            nvs_core_jwe_key_shared,
+            nvs_core_jwe_key_shared::HELPER,
             Value::bytes(NvsStr::new(&octets)),
         )
         .expect("a key of the right length builds");
@@ -1988,7 +1988,7 @@ mod tests {
             let wrong = vec![b'Z'; len];
             let refused = constructed(
                 &mut ctx,
-                nvs_core_jwe_key_shared,
+                nvs_core_jwe_key_shared::HELPER,
                 Value::bytes(NvsStr::new(&wrong)),
             )
             .expect_err("a key of the wrong length");
@@ -2017,8 +2017,12 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let payload = Value::text("note");
         for password in ["", "correct horse", "pässwört 🔑"] {
-            let key = constructed(&mut ctx, nvs_core_jwe_key_password, Value::text(password))
-                .expect("every text is a password");
+            let key = constructed(
+                &mut ctx,
+                nvs_core_jwe_key_password::HELPER,
+                Value::text(password),
+            )
+            .expect("every text is a password");
             let token = encrypted(&mut ctx, payload, key);
             #[expect(unsafe_code, reason = "this frame holds the only reference")]
             unsafe {
@@ -2061,8 +2065,12 @@ mod tests {
 
     /// The public half of `pair`, as `$pair->publicKey()` answers it.
     fn public_of(ctx: &mut nvs_runtime::Ctx, pair: Value) -> Value {
-        nvs_runtime::call(crypto::nvs_core_crypto_key_pair_public_key, ctx, &[pair])
-            .expect("every generated pair has a public half")
+        nvs_runtime::call(
+            crypto::nvs_core_crypto_key_pair_public_key::HELPER,
+            ctx,
+            &[pair],
+        )
+        .expect("every generated pair has a public half")
     }
 
     /// `recipient` takes the public half of a `P256` or `X25519` pair: the key
@@ -2078,7 +2086,7 @@ mod tests {
             let (mine, der) = pair(&mut ctx, kind);
             let (theirs, other) = pair(&mut ctx, kind);
             let public = public_of(&mut ctx, mine);
-            let key = constructed(&mut ctx, nvs_core_jwe_key_recipient, public)
+            let key = constructed(&mut ctx, nvs_core_jwe_key_recipient::HELPER, public)
                 .expect("an agreement key builds");
             let token = encrypted(&mut ctx, payload, key);
             #[expect(unsafe_code, reason = "this frame holds the only references")]
@@ -2120,7 +2128,7 @@ mod tests {
         unsafe {
             signing.release();
         }
-        let refused = constructed(&mut ctx, nvs_core_jwe_key_recipient, public)
+        let refused = constructed(&mut ctx, nvs_core_jwe_key_recipient::HELPER, public)
             .expect_err("an Ed25519 key agrees on nothing");
         assert!(
             refused
@@ -2142,10 +2150,10 @@ mod tests {
             let (mine, der) = pair(&mut ctx, kind);
             let (theirs, other) = pair(&mut ctx, kind);
             let public = public_of(&mut ctx, mine);
-            let sending = constructed(&mut ctx, nvs_core_jwe_key_recipient, public)
+            let sending = constructed(&mut ctx, nvs_core_jwe_key_recipient::HELPER, public)
                 .expect("an agreement key builds");
             let received = encrypted(&mut ctx, payload, sending);
-            let key = constructed(&mut ctx, nvs_core_jwe_key_own, mine)
+            let key = constructed(&mut ctx, nvs_core_jwe_key_own::HELPER, mine)
                 .expect("an agreement pair builds");
             let sealed = encrypted(&mut ctx, payload, key);
             #[expect(unsafe_code, reason = "this frame holds the only references")]
@@ -2175,7 +2183,7 @@ mod tests {
         }
 
         let (signing, _) = pair(&mut ctx, KeyKind::Ed25519);
-        let refused = constructed(&mut ctx, nvs_core_jwe_key_own, signing)
+        let refused = constructed(&mut ctx, nvs_core_jwe_key_own::HELPER, signing)
             .expect_err("an Ed25519 pair agrees on nothing");
         assert!(
             refused.starts_with("Core\\Jwe\\Key::own(): ECDH-ES agrees over P-256 and X25519"),

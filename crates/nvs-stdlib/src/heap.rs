@@ -962,7 +962,7 @@ mod tests {
     use nvs_runtime::call;
 
     /// Runs `member` with `heap` as the receiver and `rest` past it.
-    fn on(heap: Value, member: nvs_runtime::NvsFn, rest: &[Value]) -> Value {
+    fn on(heap: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
         let mut ctx = Ctx::buffered();
         let mut args = vec![heap];
         args.extend_from_slice(rest);
@@ -972,7 +972,8 @@ mod tests {
     /// A fresh heap with no comparator, ordered naturally.
     fn natural() -> Value {
         let mut ctx = Ctx::buffered();
-        call(nvs_core_heap_new, &mut ctx, &[Value::null()]).expect("a fresh heap does not throw")
+        call(nvs_core_heap_new::HELPER, &mut ctx, &[Value::null()])
+            .expect("a fresh heap does not throw")
     }
 
     /// Releases a value this frame owns the only reference to.
@@ -996,13 +997,16 @@ mod tests {
     fn a_natural_heap_pops_in_ascending_order() {
         let heap = natural();
         for n in [8, 3, 9, 1, 7, 2, 6, 4, 5] {
-            on(heap, nvs_core_heap_push, &[Value::int(n)]);
+            on(heap, nvs_core_heap_push::HELPER, &[Value::int(n)]);
         }
-        assert_eq!(on(heap, nvs_core_heap_count, &[]).as_uint(), Some(9));
+        assert_eq!(
+            on(heap, nvs_core_heap_count::HELPER, &[]).as_uint(),
+            Some(9)
+        );
 
         let mut popped = Vec::new();
-        while on(heap, nvs_core_heap_is_empty, &[]).as_bool() == Some(false) {
-            popped.push(on(heap, nvs_core_heap_pop, &[]).as_int());
+        while on(heap, nvs_core_heap_is_empty::HELPER, &[]).as_bool() == Some(false) {
+            popped.push(on(heap, nvs_core_heap_pop::HELPER, &[]).as_int());
         }
         assert_eq!(
             popped,
@@ -1018,14 +1022,17 @@ mod tests {
     #[test]
     fn peek_leaves_the_element_and_an_empty_heap_throws() {
         let heap = natural();
-        on(heap, nvs_core_heap_push, &[Value::int(4)]);
-        assert_eq!(on(heap, nvs_core_heap_peek, &[]).as_int(), Some(4));
-        assert_eq!(on(heap, nvs_core_heap_count, &[]).as_uint(), Some(1));
-        assert_eq!(on(heap, nvs_core_heap_pop, &[]).as_int(), Some(4));
+        on(heap, nvs_core_heap_push::HELPER, &[Value::int(4)]);
+        assert_eq!(on(heap, nvs_core_heap_peek::HELPER, &[]).as_int(), Some(4));
+        assert_eq!(
+            on(heap, nvs_core_heap_count::HELPER, &[]).as_uint(),
+            Some(1)
+        );
+        assert_eq!(on(heap, nvs_core_heap_pop::HELPER, &[]).as_int(), Some(4));
 
         let mut ctx = Ctx::buffered();
         assert!(
-            call(nvs_core_heap_peek, &mut ctx, &[heap]).is_err(),
+            call(nvs_core_heap_peek::HELPER, &mut ctx, &[heap]).is_err(),
             "`peek` on an empty heap throws"
         );
         release(heap);
@@ -1046,13 +1053,13 @@ mod tests {
         let heap = natural();
         for second in [30, 10, 20, 40] {
             let instant = instant_at(second);
-            on(heap, nvs_core_heap_push, &[instant]);
+            on(heap, nvs_core_heap_push::HELPER, &[instant]);
             release(instant);
         }
 
         let mut popped = Vec::new();
-        while on(heap, nvs_core_heap_is_empty, &[]).as_bool() == Some(false) {
-            let instant = on(heap, nvs_core_heap_pop, &[]);
+        while on(heap, nvs_core_heap_is_empty::HELPER, &[]).as_bool() == Some(false) {
+            let instant = on(heap, nvs_core_heap_pop::HELPER, &[]);
             popped.push(second_of(instant));
             release(instant);
         }
@@ -1085,13 +1092,16 @@ mod tests {
     fn a_heap_holds_duplicates() {
         let heap = natural();
         for n in [2, 1, 2, 1] {
-            on(heap, nvs_core_heap_push, &[Value::int(n)]);
+            on(heap, nvs_core_heap_push::HELPER, &[Value::int(n)]);
         }
-        assert_eq!(on(heap, nvs_core_heap_count, &[]).as_uint(), Some(4));
-        assert_eq!(on(heap, nvs_core_heap_pop, &[]).as_int(), Some(1));
-        assert_eq!(on(heap, nvs_core_heap_pop, &[]).as_int(), Some(1));
-        assert_eq!(on(heap, nvs_core_heap_pop, &[]).as_int(), Some(2));
-        assert_eq!(on(heap, nvs_core_heap_pop, &[]).as_int(), Some(2));
+        assert_eq!(
+            on(heap, nvs_core_heap_count::HELPER, &[]).as_uint(),
+            Some(4)
+        );
+        assert_eq!(on(heap, nvs_core_heap_pop::HELPER, &[]).as_int(), Some(1));
+        assert_eq!(on(heap, nvs_core_heap_pop::HELPER, &[]).as_int(), Some(1));
+        assert_eq!(on(heap, nvs_core_heap_pop::HELPER, &[]).as_int(), Some(2));
+        assert_eq!(on(heap, nvs_core_heap_pop::HELPER, &[]).as_int(), Some(2));
         release(heap);
     }
 }

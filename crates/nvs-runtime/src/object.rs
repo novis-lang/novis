@@ -6159,7 +6159,8 @@ const NATIVE_PARSES: &str = "Parses";
 /// # Safety
 ///
 /// `class` must refer to a live descriptor whose method table `nvs-codegen`
-/// has already filled.
+/// has already filled, and `args` must have at least one value per parameter
+/// its constructor declares.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -6245,7 +6246,9 @@ pub unsafe fn constructor_of(class: *const ClassDesc) -> Result<Constructor, Fau
 /// # Safety
 ///
 /// As [`construct`]'s, and `constructor` must be [`constructor_of`]'s answer
-/// for `class`.
+/// for `class`. `slots` must be the receiver's place and at least one value
+/// per parameter the constructor declares, since the constructor reads that
+/// many slots.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -6279,7 +6282,14 @@ pub unsafe fn construct_found(
         ));
     };
     *receiver = value;
-    match crate::abi::call(constructor.0, ctx, slots) {
+    #[expect(
+        unsafe_code,
+        reason = "the caller's contract covers every slot the constructor reads"
+    )]
+    // SAFETY: this function's caller passes the receiver's place and one value
+    // per parameter the constructor declares.
+    let result = unsafe { crate::abi::call_unchecked(constructor.0, ctx, slots) };
+    match result {
         Ok(_) => Ok(value),
         Err(status) => {
             #[expect(

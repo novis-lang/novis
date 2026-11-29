@@ -516,7 +516,7 @@ mod tests {
         let mut fields = NvsArray::new();
         fields.set(NvsStr::new(b"class"), Value::text(&thrown.class_name()));
         call(
-            nvs_core_log_write,
+            nvs_core_log_write::HELPER,
             &mut ctx,
             &[
                 no_source(),
@@ -563,7 +563,7 @@ mod tests {
     fn from_source(source: Value) -> String {
         let mut ctx = logging();
         call(
-            nvs_core_log_write,
+            nvs_core_log_write::HELPER,
             &mut ctx,
             &[
                 source,
@@ -662,7 +662,7 @@ mod tests {
     /// One `Core\Log::write` of `message` on `ctx`, as the line it wrote.
     fn written(ctx: &mut Ctx, message: &str) -> String {
         call(
-            nvs_core_log_write,
+            nvs_core_log_write::HELPER,
             ctx,
             &[
                 no_source(),
@@ -988,7 +988,7 @@ mod tests {
         )));
 
         call(
-            nvs_core_log_write,
+            nvs_core_log_write::HELPER,
             &mut ctx,
             &[
                 no_source(),
@@ -1059,7 +1059,7 @@ mod tests {
 
         for level in Level::ALL {
             call(
-                nvs_core_log_write,
+                nvs_core_log_write::HELPER,
                 &mut ctx,
                 &[
                     no_source(),
@@ -1121,7 +1121,7 @@ mod tests {
         ctx.set_config(crate::tests::granting("[log]\nlevel = \"Warn\"\n"));
         let write = |ctx: &mut Ctx, level: Level, message: &str| {
             call(
-                nvs_core_log_write,
+                nvs_core_log_write::HELPER,
                 ctx,
                 &[
                     no_source(),
@@ -1166,7 +1166,7 @@ mod tests {
         )));
 
         call(
-            nvs_core_log_write,
+            nvs_core_log_write::HELPER,
             &mut ctx,
             &[
                 no_source(),

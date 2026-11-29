@@ -1822,7 +1822,11 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_fixed_clock(i128::from(second) * i128::from(NANOS_PER_SECOND));
         let carried = Value::text(token);
-        let answered = nvs_runtime::call(nvs_core_signature_verify, &mut ctx, &[carried, *ring]);
+        let answered = nvs_runtime::call(
+            nvs_core_signature_verify::HELPER,
+            &mut ctx,
+            &[carried, *ring],
+        );
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         dropped(carried);
         match answered {
@@ -2015,7 +2019,7 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         let token = nvs_runtime::call(
-            nvs_core_signature_sign,
+            nvs_core_signature_sign::HELPER,
             &mut ctx,
             &[held, keys, Value::null()],
         )
@@ -2038,7 +2042,7 @@ mod tests {
 
         let empty = ring_of(&[]);
         let refused = nvs_runtime::call(
-            nvs_core_signature_sign,
+            nvs_core_signature_sign::HELPER,
             &mut ctx,
             &[held, empty, Value::null()],
         );

@@ -1676,7 +1676,7 @@ mod tests {
         let key = ctx.hold_open_connection(Some("main".to_owned()), None, Box::new(Opened));
         let handle = crate::instance::build(&CONNECTION, [Value::uint(key), Value::text("main")]);
 
-        let before = nvs_runtime::call(nvs_core_db_connection_is_open, &mut ctx, &[handle])
+        let before = nvs_runtime::call(nvs_core_db_connection_is_open::HELPER, &mut ctx, &[handle])
             .expect("`isOpen` answers a `bool` and refuses nothing");
         assert_eq!(
             before.as_bool(),
@@ -1684,10 +1684,10 @@ mod tests {
             "a connection the request is holding is open"
         );
 
-        nvs_runtime::call(nvs_core_db_connection_close, &mut ctx, &[handle])
+        nvs_runtime::call(nvs_core_db_connection_close::HELPER, &mut ctx, &[handle])
             .expect("`close` answers `void`");
 
-        let after = nvs_runtime::call(nvs_core_db_connection_is_open, &mut ctx, &[handle])
+        let after = nvs_runtime::call(nvs_core_db_connection_is_open::HELPER, &mut ctx, &[handle])
             .expect("`isOpen` is the member a closed connection still answers");
         assert_eq!(
             after.as_bool(),
@@ -1711,7 +1711,7 @@ mod tests {
             "the refusal says which of the two `None`s it was: {message}"
         );
 
-        nvs_runtime::call(nvs_core_db_connection_close, &mut ctx, &[handle])
+        nvs_runtime::call(nvs_core_db_connection_close::HELPER, &mut ctx, &[handle])
             .expect("a second `close` asks for a state that already holds");
         assert!(
             !ctx.close_open_connection(key),
@@ -1957,20 +1957,21 @@ mod tests {
         let mut agreed = 0_usize;
         for name in names {
             let subject = Value::text(name);
-            let agrees = match nvs_runtime::call(nvs_core_db_quote_identifier, &mut ctx, &[subject])
-            {
-                Ok(answered) => {
-                    let unchanged = answered.as_text() == Some(name);
-                    released(answered);
-                    nvs_db::is_bare_identifier(name) && unchanged
-                }
-                Err(_) => {
-                    let message = ctx
-                        .take_pending()
-                        .expect("a refusal is a throw, and it carries a sentence");
-                    !nvs_db::is_bare_identifier(name) && message.contains(name)
-                }
-            };
+            let agrees =
+                match nvs_runtime::call(nvs_core_db_quote_identifier::HELPER, &mut ctx, &[subject])
+                {
+                    Ok(answered) => {
+                        let unchanged = answered.as_text() == Some(name);
+                        released(answered);
+                        nvs_db::is_bare_identifier(name) && unchanged
+                    }
+                    Err(_) => {
+                        let message = ctx
+                            .take_pending()
+                            .expect("a refusal is a throw, and it carries a sentence");
+                        !nvs_db::is_bare_identifier(name) && message.contains(name)
+                    }
+                };
             if agrees {
                 agreed += 1;
             }
@@ -2006,7 +2007,7 @@ mod tests {
             "utc_date",
         ] {
             let subject = Value::text(name);
-            match nvs_runtime::call(nvs_core_db_quote_identifier, &mut ctx, &[subject]) {
+            match nvs_runtime::call(nvs_core_db_quote_identifier::HELPER, &mut ctx, &[subject]) {
                 Ok(answered) => released(answered),
                 Err(_) => {
                     let message = ctx.take_pending().expect("a refusal carries a sentence");
@@ -2020,8 +2021,9 @@ mod tests {
 
         for name in ["users", "user_id", "current_users", "username"] {
             let subject = Value::text(name);
-            let answered = nvs_runtime::call(nvs_core_db_quote_identifier, &mut ctx, &[subject])
-                .unwrap_or_else(|_| panic!("`{name}` is an ordinary column name"));
+            let answered =
+                nvs_runtime::call(nvs_core_db_quote_identifier::HELPER, &mut ctx, &[subject])
+                    .unwrap_or_else(|_| panic!("`{name}` is an ordinary column name"));
             assert_eq!(answered.as_text(), Some(name));
             released(answered);
             released(subject);
@@ -2188,7 +2190,7 @@ mod tests {
         )]
         let before = unsafe { nvs_runtime::NvsArray::refcount_of(array) };
 
-        let marker = nvs_runtime::call(super::nvs_core_db_in_list, &mut ctx, &[values])
+        let marker = nvs_runtime::call(super::nvs_core_db_in_list::HELPER, &mut ctx, &[values])
             .expect("a run of a thousand ids is a run the member accepts");
         let carried = crate::instance::slot(
             marker.obj_ptr().expect("an `InList` is an object"),
@@ -2255,7 +2257,7 @@ mod tests {
             let mut ctx = Ctx::buffered();
             ctx.set_config(crate::tests::granting(config));
             let args = [Value::text(name), Value::bool(true), Value::null()];
-            let answered = nvs_runtime::call(super::nvs_core_db_connect, &mut ctx, &args);
+            let answered = nvs_runtime::call(super::nvs_core_db_connect::HELPER, &mut ctx, &args);
             released(args[0]);
             assert!(
                 answered.is_err(),
@@ -2311,7 +2313,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let handle = crate::instance::build(&CONNECTION, [Value::uint(7), Value::text("notes")]);
 
-        let open = nvs_runtime::call(nvs_core_db_connection_is_open, &mut ctx, &[handle])
+        let open = nvs_runtime::call(nvs_core_db_connection_is_open::HELPER, &mut ctx, &[handle])
             .expect("`isOpen` answers rather than throwing");
         assert_eq!(
             open.as_bool(),
@@ -2322,7 +2324,7 @@ mod tests {
         // And the member beside it, on the same handle: it wants the connection
         // itself, so the answer is the `LogicError` every other member gives.
         let refused =
-            nvs_runtime::call(nvs_core_db_connection_driver, &mut ctx, &[handle]).is_err();
+            nvs_runtime::call(nvs_core_db_connection_driver::HELPER, &mut ctx, &[handle]).is_err();
         assert!(
             refused && ctx.take_pending().is_some(),
             "a member needing the connection answered for a handle that names none"
@@ -2330,7 +2332,7 @@ mod tests {
 
         // Asked again after that refusal, which is the sequence a cleanup step
         // runs: the second reading is the first one.
-        let again = nvs_runtime::call(nvs_core_db_connection_is_open, &mut ctx, &[handle])
+        let again = nvs_runtime::call(nvs_core_db_connection_is_open::HELPER, &mut ctx, &[handle])
             .expect("`isOpen` answers rather than throwing");
         assert_eq!(
             again.as_bool(),

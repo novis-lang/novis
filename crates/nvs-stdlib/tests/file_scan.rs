@@ -100,7 +100,7 @@ fn release(value: nvs_runtime::Value) {
 /// What `Core\IO::list(path)` returned under `ctx`, in its order, or the message of its throw.
 fn listed(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<Vec<String>, String> {
     let argument = nvs_runtime::Value::text(&path.to_string_lossy());
-    let answer = call(nvs_stdlib::io::nvs_core_io_list, ctx, argument)?;
+    let answer = call(nvs_stdlib::io::nvs_core_io_list::HELPER, ctx, argument)?;
     let names = {
         let array = answer.as_array().expect("`list` returns an array");
         (0..array.count())
@@ -119,7 +119,7 @@ fn listed(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<Vec<String>, String
 
 /// `member(argument)` under `ctx`: its answer, or the message a throw left.
 fn call(
-    member: nvs_runtime::NvsFn,
+    member: nvs_runtime::Helper,
     ctx: &mut nvs_runtime::Ctx,
     argument: nvs_runtime::Value,
 ) -> Result<nvs_runtime::Value, String> {
@@ -254,7 +254,7 @@ fn matches_member(pattern: &str, path: &str) -> Result<bool, String> {
         nvs_runtime::Value::text(path),
     ];
     let answer = nvs_runtime::call(
-        nvs_stdlib::path::nvs_core_path_matches,
+        nvs_stdlib::path::nvs_core_path_matches::HELPER,
         &mut ctx,
         &arguments,
     );
@@ -528,7 +528,7 @@ fn walk_with(
         nvs_runtime::Value::text(&path.to_string_lossy()),
         nvs_runtime::Value::array(patterns),
     ];
-    let answer = nvs_runtime::call(nvs_stdlib::io::nvs_core_io_walk, ctx, &arguments);
+    let answer = nvs_runtime::call(nvs_stdlib::io::nvs_core_io_walk::HELPER, ctx, &arguments);
     for argument in arguments {
         release(argument);
     }
@@ -543,7 +543,7 @@ fn walk_with(
 /// `member(walk)` for one of the walk's iteration trio, which takes over the reference it is
 /// handed, as a virtual call does. The test keeps its own.
 fn trio(
-    member: nvs_runtime::NvsFn,
+    member: nvs_runtime::Helper,
     ctx: &mut nvs_runtime::Ctx,
     walk: nvs_runtime::Value,
 ) -> Result<nvs_runtime::Value, String> {
@@ -574,16 +574,16 @@ fn next(
     ctx: &mut nvs_runtime::Ctx,
     walk: nvs_runtime::Value,
 ) -> Result<Option<nvs_runtime::Value>, String> {
-    let more = trio(nvs_stdlib::io::nvs_core_io_walk_advance, ctx, walk)?;
+    let more = trio(nvs_stdlib::io::nvs_core_io_walk_advance::HELPER, ctx, walk)?;
     if more.as_bool() != Some(true) {
         return Ok(None);
     }
-    trio(nvs_stdlib::io::nvs_core_io_walk_current, ctx, walk).map(Some)
+    trio(nvs_stdlib::io::nvs_core_io_walk_current::HELPER, ctx, walk).map(Some)
 }
 
 /// The `string` an entry member returns.
 fn entry_text(
-    member: nvs_runtime::NvsFn,
+    member: nvs_runtime::Helper,
     ctx: &mut nvs_runtime::Ctx,
     entry: nvs_runtime::Value,
 ) -> String {
@@ -598,7 +598,7 @@ fn entry_text(
 
 /// The `bool` an entry member returns.
 fn entry_bool(
-    member: nvs_runtime::NvsFn,
+    member: nvs_runtime::Helper,
     ctx: &mut nvs_runtime::Ctx,
     entry: nvs_runtime::Value,
 ) -> bool {
@@ -610,13 +610,13 @@ fn entry_bool(
 fn seen(ctx: &mut nvs_runtime::Ctx, entry: nvs_runtime::Value) -> Seen {
     use nvs_stdlib::io;
     let read = Seen {
-        path: entry_text(io::nvs_core_io_entry_path, ctx, entry),
-        relative: entry_text(io::nvs_core_io_entry_relative_path, ctx, entry),
-        name: entry_text(io::nvs_core_io_entry_name, ctx, entry),
+        path: entry_text(io::nvs_core_io_entry_path::HELPER, ctx, entry),
+        relative: entry_text(io::nvs_core_io_entry_relative_path::HELPER, ctx, entry),
+        name: entry_text(io::nvs_core_io_entry_name::HELPER, ctx, entry),
         kind: [
-            entry_bool(io::nvs_core_io_entry_is_file, ctx, entry),
-            entry_bool(io::nvs_core_io_entry_is_directory, ctx, entry),
-            entry_bool(io::nvs_core_io_entry_is_link, ctx, entry),
+            entry_bool(io::nvs_core_io_entry_is_file::HELPER, ctx, entry),
+            entry_bool(io::nvs_core_io_entry_is_directory::HELPER, ctx, entry),
+            entry_bool(io::nvs_core_io_entry_is_link::HELPER, ctx, entry),
         ],
     };
     release(entry);
@@ -859,8 +859,12 @@ fn a_second_loop_goes_on_where_the_first_stopped() {
     let mut ctx = cli_reading(&root);
     let walked = walk(&mut ctx, &root).expect("a granted folder walks");
     let loop_over = |ctx: &mut nvs_runtime::Ctx| {
-        let cursor = trio(nvs_stdlib::io::nvs_core_io_walk_iterate, ctx, walked)
-            .expect("`iterate` never throws");
+        let cursor = trio(
+            nvs_stdlib::io::nvs_core_io_walk_iterate::HELPER,
+            ctx,
+            walked,
+        )
+        .expect("`iterate` never throws");
         assert_eq!(cursor.bits(), walked.bits(), "the walk is its own iterator");
         release(cursor);
     };
@@ -990,7 +994,11 @@ fn skip_never_opens_a_matching_folder() {
         unsafe {
             whole.retain();
         }
-        match nvs_runtime::call(nvs_stdlib::io::nvs_core_io_walk_advance, &mut ctx, &[whole]) {
+        match nvs_runtime::call(
+            nvs_stdlib::io::nvs_core_io_walk_advance::HELPER,
+            &mut ctx,
+            &[whole],
+        ) {
             Ok(more) if more.as_bool() == Some(true) => {}
             Ok(_) => break Ok(()),
             Err(status) => break Err(status),
@@ -1042,7 +1050,7 @@ fn lines(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<nvs_runtime::Value, 
         nvs_runtime::Value::text(&path.to_string_lossy()),
         nvs_runtime::Value::int(0),
     ];
-    let answer = nvs_runtime::call(nvs_stdlib::io::nvs_core_io_lines, ctx, &arguments);
+    let answer = nvs_runtime::call(nvs_stdlib::io::nvs_core_io_lines::HELPER, ctx, &arguments);
     release(arguments[1]);
     answer.map_err(|status| {
         assert_eq!(status, nvs_runtime::THROWN, "a refusal here is catchable");
@@ -1055,11 +1063,19 @@ fn lines(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<nvs_runtime::Value, 
 /// One `advance()` of `lines` and, when it gave a line, `current()`: the line, `None` at the
 /// end, or the message of a throw.
 fn line(ctx: &mut nvs_runtime::Ctx, lines: nvs_runtime::Value) -> Result<Option<String>, String> {
-    let more = trio(nvs_stdlib::io::nvs_core_io_lines_advance, ctx, lines)?;
+    let more = trio(
+        nvs_stdlib::io::nvs_core_io_lines_advance::HELPER,
+        ctx,
+        lines,
+    )?;
     if more.as_bool() != Some(true) {
         return Ok(None);
     }
-    let current = trio(nvs_stdlib::io::nvs_core_io_lines_current, ctx, lines)?;
+    let current = trio(
+        nvs_stdlib::io::nvs_core_io_lines_current::HELPER,
+        ctx,
+        lines,
+    )?;
     let text = current.as_text().expect("a line is a string").to_owned();
     release(current);
     Ok(Some(text))

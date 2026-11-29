@@ -184,13 +184,17 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsFn, NvsStr, StrHeader, Value};
+    use nvs_runtime::{Ctx, NvsStr, StrHeader, Value};
 
     /// Calls `member` over `value` and a reason, and answers whether the same
     /// allocation came back, with how many owners it had before the call,
     /// after it, and after the caller released the answer. Releases
     /// everything it was handed.
-    fn identity_of(member: NvsFn, value: Value, reason: Option<&str>) -> (bool, [usize; 3]) {
+    fn identity_of(
+        member: nvs_runtime::Helper,
+        value: Value,
+        reason: Option<&str>,
+    ) -> (bool, [usize; 3]) {
         let header: *const StrHeader = value
             .buffer_ptr()
             .expect("the value revealed is a `string` or a `bytes`");
@@ -234,7 +238,7 @@ mod tests {
         for reason in [Some("the print-token command shows it once"), None] {
             let value = Value::text("hunter2 — ключ 🔑");
             assert_eq!(
-                identity_of(super::nvs_core_secret_reveal, value, reason),
+                identity_of(super::nvs_core_secret_reveal::HELPER, value, reason),
                 (true, [1, 2, 1]),
                 "`reveal` answers its argument, retained once, with reason {reason:?}"
             );
@@ -255,7 +259,7 @@ mod tests {
         );
         let reason = Some("the signer takes the key as bytes");
         assert_eq!(
-            identity_of(super::nvs_core_secret_reveal_bytes, value, reason),
+            identity_of(super::nvs_core_secret_reveal_bytes::HELPER, value, reason),
             (true, [1, 2, 1]),
             "`revealBytes` answers its argument, retained once"
         );

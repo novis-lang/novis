@@ -1679,10 +1679,7 @@ mod tests {
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at, releasing every value this test built afterwards — the helper
     /// convention borrows, so the caller still owns them.
-    fn run(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        args: &[Value],
-    ) -> Result<Value, i32> {
+    fn run(member: nvs_runtime::Helper, args: &[Value]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(member, &mut ctx, args);
         for arg in args {
@@ -1707,7 +1704,7 @@ mod tests {
     /// `parse` over the default dialect, as the key/value pairs of each row.
     fn parse(text: &str, header: bool) -> Vec<Vec<(String, String)>> {
         let answer = run(
-            super::nvs_core_csv_parse,
+            super::nvs_core_csv_parse::HELPER,
             &[s(text), s(","), s("\""), s(""), Value::bool(header)],
         )
         .expect("the default dialect never throws");
@@ -1733,7 +1730,7 @@ mod tests {
         assert_eq!(parse("x,y\n", false), parse_fresh("x,y\n"));
 
         let semicolons = run(
-            super::nvs_core_csv_parse,
+            super::nvs_core_csv_parse::HELPER,
             &[s("x;y\n"), s(";"), s("\""), s(""), Value::bool(false)],
         )
         .expect("a semicolon dialect parses");
@@ -1930,7 +1927,7 @@ mod tests {
         rows.append(list(&["10", "plain"]));
 
         let document = run(
-            super::nvs_core_csv_format,
+            super::nvs_core_csv_format::HELPER,
             &[
                 Value::array(rows),
                 s(";"),
@@ -1946,7 +1943,7 @@ mod tests {
         // No `header` option writes no header record, and no rows at all is
         // the empty document rather than a bare terminator.
         let empty = run(
-            super::nvs_core_csv_format,
+            super::nvs_core_csv_format::HELPER,
             &[
                 Value::array(NvsArray::new()),
                 s(","),
@@ -1963,7 +1960,7 @@ mod tests {
         // refusal a source program reaches this member's own guard for.
         assert!(
             run(
-                super::nvs_core_csv_format,
+                super::nvs_core_csv_format::HELPER,
                 &[
                     Value::array(NvsArray::new()),
                     s(";"),
@@ -2039,7 +2036,7 @@ mod tests {
             Value::bool(header),
             Value::int(charset),
         ];
-        let answer = call(super::nvs_core_csv_rows, ctx, &args)
+        let answer = call(super::nvs_core_csv_rows::HELPER, ctx, &args)
             .expect("the default dialect over an open handle never throws");
         for arg in &args {
             #[expect(
@@ -2497,7 +2494,7 @@ mod tests {
             drop(document);
             let mut ctx = Ctx::new(OutputSink::Sink);
             ctx.set_memory_limit(limit);
-            let answered = call(super::nvs_core_csv_parse, &mut ctx, &args);
+            let answered = call(super::nvs_core_csv_parse::HELPER, &mut ctx, &args);
             let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
             assert!(
                 answered.is_err(),
@@ -2563,7 +2560,7 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             ctx.expire_deadline();
             assert_eq!(
-                call(super::nvs_core_csv_parse, &mut ctx, &args).map(|_| ()),
+                call(super::nvs_core_csv_parse::HELPER, &mut ctx, &args).map(|_| ()),
                 Err(nvs_runtime::FATAL),
                 "parse of {shape}"
             );
@@ -2580,7 +2577,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.expire_deadline();
         assert_eq!(
-            call(super::nvs_core_csv_format, &mut ctx, &args).map(|_| ()),
+            call(super::nvs_core_csv_format::HELPER, &mut ctx, &args).map(|_| ()),
             Err(nvs_runtime::FATAL),
             "format"
         );

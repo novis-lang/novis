@@ -746,7 +746,7 @@ mod tests {
     /// Calls `member` on `record`, passes the answer to `with`, and releases it.
     fn read<T>(
         ctx: &mut Ctx,
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         record: Value,
         with: impl FnOnce(Value) -> T,
     ) -> T {
@@ -777,32 +777,57 @@ mod tests {
         });
         ctx.set_test_records(records);
 
-        let logs = nvs_runtime::call(nvs_core_test_logs, &mut ctx, &[]).expect("logs cannot fail");
+        let logs =
+            nvs_runtime::call(nvs_core_test_logs::HELPER, &mut ctx, &[]).expect("logs cannot fail");
         assert_eq!(count(logs), 2, "one record for each write");
         let warning = at(logs, 0);
         let started = at(logs, 1);
         let text = |value: Value| value.as_text().expect("a string").to_owned();
         for _ in 0..2 {
             assert_eq!(
-                read(&mut ctx, nvs_core_test_log_record_level, warning, text),
+                read(
+                    &mut ctx,
+                    nvs_core_test_log_record_level::HELPER,
+                    warning,
+                    text
+                ),
                 "warn"
             );
             assert_eq!(
-                read(&mut ctx, nvs_core_test_log_record_message, warning, text),
+                read(
+                    &mut ctx,
+                    nvs_core_test_log_record_message::HELPER,
+                    warning,
+                    text
+                ),
                 "login failed"
             );
         }
         assert_eq!(
-            read(&mut ctx, nvs_core_test_log_record_level, started, text),
+            read(
+                &mut ctx,
+                nvs_core_test_log_record_level::HELPER,
+                started,
+                text
+            ),
             "info"
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_log_record_message, started, text),
+            read(
+                &mut ctx,
+                nvs_core_test_log_record_message::HELPER,
+                started,
+                text
+            ),
             "started"
         );
 
-        let fields = nvs_runtime::call(nvs_core_test_log_record_fields, &mut ctx, &[warning])
-            .expect("the kept fields are a JSON object");
+        let fields = nvs_runtime::call(
+            nvs_core_test_log_record_fields::HELPER,
+            &mut ctx,
+            &[warning],
+        )
+        .expect("the kept fields are a JSON object");
         {
             let array = fields.as_array().expect("fields are an array");
             assert_eq!(array.count(), 4, "every field is kept");
@@ -823,13 +848,23 @@ mod tests {
         }
         dropped(fields);
         assert_eq!(
-            read(&mut ctx, nvs_core_test_log_record_fields, started, count),
+            read(
+                &mut ctx,
+                nvs_core_test_log_record_fields::HELPER,
+                started,
+                count
+            ),
             0,
             "a record with no fields has an empty array"
         );
 
         assert!(
-            nvs_runtime::call(nvs_core_test_log_record_level, &mut ctx, &[Value::int(7)]).is_err(),
+            nvs_runtime::call(
+                nvs_core_test_log_record_level::HELPER,
+                &mut ctx,
+                &[Value::int(7)]
+            )
+            .is_err(),
             "a receiver that is not a record throws"
         );
         let _ = ctx.take_pending();
@@ -849,7 +884,7 @@ mod tests {
     #[test]
     fn sent_mail_members_read_each_parameter_and_an_absent_part_is_empty_or_null() {
         let mut ctx = Ctx::buffered();
-        let none = nvs_runtime::call(nvs_core_test_sent_mail, &mut ctx, &[])
+        let none = nvs_runtime::call(nvs_core_test_sent_mail::HELPER, &mut ctx, &[])
             .expect("sentMail cannot fail");
         assert_eq!(count(none), 0, "outside a test, nothing is kept");
         dropped(none);
@@ -890,7 +925,7 @@ mod tests {
         });
         ctx.set_test_records(records);
 
-        let sent = nvs_runtime::call(nvs_core_test_sent_mail, &mut ctx, &[])
+        let sent = nvs_runtime::call(nvs_core_test_sent_mail::HELPER, &mut ctx, &[])
             .expect("sentMail cannot fail");
         assert_eq!(count(sent), 2, "one message for each send, in order");
         let news = at(sent, 0);
@@ -898,99 +933,173 @@ mod tests {
         let text = |value: Value| value.as_text().map(str::to_owned);
 
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_endpoint, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_endpoint::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("site")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_to, news, texts),
+            read(&mut ctx, nvs_core_test_sent_mail_to::HELPER, news, texts),
             ["ada@example.com", "bo@example.com"]
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_subject, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_subject::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("News")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_text, news, text).as_deref(),
+            read(&mut ctx, nvs_core_test_sent_mail_text::HELPER, news, text).as_deref(),
             Some("The news in text.")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_cc, news, texts),
+            read(&mut ctx, nvs_core_test_sent_mail_cc::HELPER, news, texts),
             ["editor@example.com"]
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_bcc, news, texts),
+            read(&mut ctx, nvs_core_test_sent_mail_bcc::HELPER, news, texts),
             ["archive@example.com", "audit@example.com"]
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_reply_to, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_reply_to::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("desk@example.com")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_html, news, text).as_deref(),
+            read(&mut ctx, nvs_core_test_sent_mail_html::HELPER, news, text).as_deref(),
             Some("<p>The news.</p>")
         );
 
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_endpoint, alert, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_endpoint::HELPER,
+                alert,
+                text
+            )
+            .as_deref(),
             Some("alerts")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_text, alert, text).as_deref(),
+            read(&mut ctx, nvs_core_test_sent_mail_text::HELPER, alert, text).as_deref(),
             Some("")
         );
-        assert_eq!(read(&mut ctx, nvs_core_test_sent_mail_cc, alert, count), 0);
-        assert_eq!(read(&mut ctx, nvs_core_test_sent_mail_bcc, alert, count), 0);
+        assert_eq!(
+            read(&mut ctx, nvs_core_test_sent_mail_cc::HELPER, alert, count),
+            0
+        );
+        assert_eq!(
+            read(&mut ctx, nvs_core_test_sent_mail_bcc::HELPER, alert, count),
+            0
+        );
         let is_null = |value: Value| value.tag() == Some(nvs_runtime::Tag::Null);
         assert!(read(
             &mut ctx,
-            nvs_core_test_sent_mail_reply_to,
+            nvs_core_test_sent_mail_reply_to::HELPER,
             alert,
             is_null
         ));
-        assert!(read(&mut ctx, nvs_core_test_sent_mail_html, alert, is_null));
+        assert!(read(
+            &mut ctx,
+            nvs_core_test_sent_mail_html::HELPER,
+            alert,
+            is_null
+        ));
 
         // The parts `send` added: the id, the name, the thread, the attachments.
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_message_id, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_message_id::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("1f2e@example.com")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_from_name, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_from_name::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("Shop")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_in_reply_to, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_in_reply_to::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("0a@example.com")
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_references, news, texts),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_references::HELPER,
+                news,
+                texts
+            ),
             ["09@example.com", "0a@example.com"]
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_unsubscribe, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_unsubscribe::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("https://example.com/unsubscribe")
         );
         assert_eq!(
             read(
                 &mut ctx,
-                nvs_core_test_sent_mail_auto_submitted,
+                nvs_core_test_sent_mail_auto_submitted::HELPER,
                 news,
                 |value| value.as_bool()
             ),
             Some(true)
         );
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_bounce_tag, news, text).as_deref(),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_bounce_tag::HELPER,
+                news,
+                text
+            )
+            .as_deref(),
             Some("order-7")
         );
-        let attachments = nvs_runtime::call(nvs_core_test_sent_mail_attachments, &mut ctx, &[news])
-            .expect("a reader cannot fail");
+        let attachments = nvs_runtime::call(
+            nvs_core_test_sent_mail_attachments::HELPER,
+            &mut ctx,
+            &[news],
+        )
+        .expect("a reader cannot fail");
         assert_eq!(count(attachments), 1);
         let logo = at(attachments, 0);
         assert_eq!(
             read(
                 &mut ctx,
-                crate::mail::nvs_core_mail_attachment_name,
+                crate::mail::nvs_core_mail_attachment_name::HELPER,
                 logo,
                 text
             )
@@ -1000,7 +1109,7 @@ mod tests {
         assert_eq!(
             read(
                 &mut ctx,
-                crate::mail::nvs_core_mail_attachment_type,
+                crate::mail::nvs_core_mail_attachment_type::HELPER,
                 logo,
                 text
             )
@@ -1010,7 +1119,7 @@ mod tests {
         assert_eq!(
             read(
                 &mut ctx,
-                crate::mail::nvs_core_mail_attachment_bytes,
+                crate::mail::nvs_core_mail_attachment_bytes::HELPER,
                 logo,
                 |value| value.as_bytes().map(<[u8]>::to_vec)
             ),
@@ -1019,7 +1128,7 @@ mod tests {
         assert_eq!(
             read(
                 &mut ctx,
-                crate::mail::nvs_core_mail_attachment_is_inline,
+                crate::mail::nvs_core_mail_attachment_is_inline::HELPER,
                 logo,
                 |value| value.as_bool()
             ),
@@ -1030,40 +1139,50 @@ mod tests {
         // A message that set none of them: `null`, empty, and `Auto-Submitted` off.
         assert!(read(
             &mut ctx,
-            nvs_core_test_sent_mail_from_name,
+            nvs_core_test_sent_mail_from_name::HELPER,
             alert,
             is_null
         ));
         assert!(read(
             &mut ctx,
-            nvs_core_test_sent_mail_in_reply_to,
+            nvs_core_test_sent_mail_in_reply_to::HELPER,
             alert,
             is_null
         ));
         assert!(read(
             &mut ctx,
-            nvs_core_test_sent_mail_unsubscribe,
+            nvs_core_test_sent_mail_unsubscribe::HELPER,
             alert,
             is_null
         ));
         assert!(read(
             &mut ctx,
-            nvs_core_test_sent_mail_bounce_tag,
+            nvs_core_test_sent_mail_bounce_tag::HELPER,
             alert,
             is_null
         ));
         assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_references, alert, count),
-            0
-        );
-        assert_eq!(
-            read(&mut ctx, nvs_core_test_sent_mail_attachments, alert, count),
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_references::HELPER,
+                alert,
+                count
+            ),
             0
         );
         assert_eq!(
             read(
                 &mut ctx,
-                nvs_core_test_sent_mail_auto_submitted,
+                nvs_core_test_sent_mail_attachments::HELPER,
+                alert,
+                count
+            ),
+            0
+        );
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_sent_mail_auto_submitted::HELPER,
                 alert,
                 |value| value.as_bool()
             ),
@@ -1071,7 +1190,12 @@ mod tests {
         );
 
         assert!(
-            nvs_runtime::call(nvs_core_test_sent_mail_to, &mut ctx, &[Value::int(7)]).is_err(),
+            nvs_runtime::call(
+                nvs_core_test_sent_mail_to::HELPER,
+                &mut ctx,
+                &[Value::int(7)]
+            )
+            .is_err(),
             "a receiver that is not a message throws"
         );
         let _ = ctx.take_pending();

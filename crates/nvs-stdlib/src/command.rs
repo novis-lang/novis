@@ -2084,7 +2084,7 @@ mod tests {
     fn command_run_dispatches_through_the_compiled_table() {
         RECEIVED.with_borrow_mut(|received| *received = None);
         let mut ctx = dispatching(&["deploy", "prod", "-n"], vec![deploy_row()]);
-        let status = call(super::nvs_core_command_run, &mut ctx, &[])
+        let status = call(super::nvs_core_command_run::HELPER, &mut ctx, &[])
             .expect("a command line this table answers")
             .as_uint();
         assert_eq!(
@@ -2107,7 +2107,7 @@ mod tests {
     fn a_handler_the_program_does_not_declare_is_a_logic_error() {
         let mut ctx = dispatching(&["deploy", "prod"], Vec::new());
         assert_eq!(
-            call(super::nvs_core_command_run, &mut ctx, &[])
+            call(super::nvs_core_command_run::HELPER, &mut ctx, &[])
                 .expect_err("a label naming no declared method"),
             nvs_runtime::THROWN
         );
@@ -2133,8 +2133,12 @@ mod tests {
     #[test]
     fn help_renders_the_programs_page_and_refuses_a_name_no_command_has() {
         let mut ctx = dispatching(&[], vec![deploy_row()]);
-        let page = call(super::nvs_core_command_help, &mut ctx, &[Value::null()])
-            .expect("the program's own page");
+        let page = call(
+            super::nvs_core_command_help::HELPER,
+            &mut ctx,
+            &[Value::null()],
+        )
+        .expect("the program's own page");
         let carrier = page.obj_ptr().expect("a `Cli\\Text` is an object");
         let want = overview(&CommandTable::new(vec![deploy()]));
         assert_eq!(
@@ -2146,7 +2150,7 @@ mod tests {
 
         let name = Value::text("deplyo");
         assert_eq!(
-            call(super::nvs_core_command_help, &mut ctx, &[name])
+            call(super::nvs_core_command_help::HELPER, &mut ctx, &[name])
                 .expect_err("a name this table holds no row for"),
             nvs_runtime::THROWN
         );
@@ -2293,7 +2297,7 @@ mod tests {
         ctx.set_commands(std::sync::Arc::new(CommandTable::new(vec![deploy()])));
         assert_eq!(
             call(
-                super::nvs_core_command_completions,
+                super::nvs_core_command_completions::HELPER,
                 &mut ctx,
                 &[Value::int(0)]
             )

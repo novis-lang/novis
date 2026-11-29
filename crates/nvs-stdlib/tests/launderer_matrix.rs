@@ -115,7 +115,7 @@ fn free(value: Value) {
 /// Calls `symbol` with `args`, which it frees afterwards. `None` is a throw. A fatal error fails
 /// the test, since a launderer must not end a request on its own input.
 fn call(ctx: &mut Ctx, symbol: &str, args: Vec<Value>) -> Option<Value> {
-    let answer = nvs_runtime::call(member(symbol), ctx, &args);
+    let answer = call_symbol(member(symbol), ctx, &args);
     for arg in args {
         free(arg);
     }
@@ -796,5 +796,20 @@ fn a_plain_answer_a_path_reads_as_a_step_has_a_gap_record() {
     );
     for (member, keeps) in CROSS_SINK {
         assert!(!keeps.is_empty(), "{member} says what its answer keeps");
+    }
+}
+
+/// Calls a member found by its symbol. A symbol carries no arity for
+/// `nvs_runtime::call` to check, so each caller passes the member's whole
+/// argument list.
+fn call_symbol(function: nvs_runtime::NvsFn, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
+    #[expect(
+        unsafe_code,
+        reason = "a member found by its symbol carries no arity to check"
+    )]
+    // SAFETY: every caller in this file passes the member's whole argument
+    // list, as the member's declaration in `nvs-stdlib` states it.
+    unsafe {
+        nvs_runtime::call_unchecked(function, ctx, args)
     }
 }

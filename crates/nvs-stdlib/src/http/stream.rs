@@ -1482,9 +1482,9 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let mut fields = |event: Value| -> Vec<Option<String>> {
             [
-                super::nvs_core_http_event_data,
-                super::nvs_core_http_event_name,
-                super::nvs_core_http_event_id,
+                super::nvs_core_http_event_data::HELPER,
+                super::nvs_core_http_event_name::HELPER,
+                super::nvs_core_http_event_id::HELPER,
             ]
             .into_iter()
             .map(|reader| {
@@ -1761,9 +1761,9 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let mut read = |event: Value, member: &str| {
             let reader = match member {
-                "data" => super::nvs_core_http_event_data,
-                "name" => super::nvs_core_http_event_name,
-                _ => super::nvs_core_http_event_id,
+                "data" => super::nvs_core_http_event_data::HELPER,
+                "name" => super::nvs_core_http_event_name::HELPER,
+                _ => super::nvs_core_http_event_id::HELPER,
             };
             nvs_runtime::call(reader, &mut ctx, &[event]).expect("a reader reads a slot")
         };
@@ -1826,8 +1826,12 @@ mod tests {
             ],
         );
         let mut ctx = Ctx::buffered();
-        let walk = nvs_runtime::call(super::nvs_core_http_stream_chunks, &mut ctx, &[stream])
-            .expect("nothing has read the body yet");
+        let walk = nvs_runtime::call(
+            super::nvs_core_http_stream_chunks::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("nothing has read the body yet");
         let walked = walk.obj_ptr().expect("a walk is an object");
         assert_eq!(crate::instance::slot(walked, 0).as_uint(), Some(41));
         assert_eq!(crate::instance::slot(walked, 1).tag(), Some(Tag::Null));
@@ -1836,7 +1840,11 @@ mod tests {
         assert_eq!(crate::instance::slot(taken, 2).tag(), Some(Tag::Null));
         assert_eq!(crate::instance::slot(taken, 3).as_text(), Some("chunks"));
 
-        let again = nvs_runtime::call(super::nvs_core_http_stream_chunks, &mut ctx, &[stream]);
+        let again = nvs_runtime::call(
+            super::nvs_core_http_stream_chunks::HELPER,
+            &mut ctx,
+            &[stream],
+        );
         assert!(again.is_err(), "a second reader walked the body");
         let message = ctx.take_pending().expect("the refusal says why");
         assert!(
@@ -1864,8 +1872,12 @@ mod tests {
             ],
         );
         let mut ctx = Ctx::buffered();
-        let walk = nvs_runtime::call(super::nvs_core_http_stream_events, &mut ctx, &[stream])
-            .expect("nothing has read the body yet");
+        let walk = nvs_runtime::call(
+            super::nvs_core_http_stream_events::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("nothing has read the body yet");
         let walked = walk.obj_ptr().expect("a walk is an object");
         assert_eq!(crate::instance::slot(walked, 0).as_uint(), Some(7));
         assert_eq!(crate::instance::slot(walked, 1).tag(), Some(Tag::Null));
@@ -1874,7 +1886,11 @@ mod tests {
         let taken = stream.obj_ptr().expect("a stream is an object");
         assert_eq!(crate::instance::slot(taken, 3).as_text(), Some("events"));
 
-        let late = nvs_runtime::call(super::nvs_core_http_stream_lines, &mut ctx, &[stream]);
+        let late = nvs_runtime::call(
+            super::nvs_core_http_stream_lines::HELPER,
+            &mut ctx,
+            &[stream],
+        );
         assert!(late.is_err(), "`lines()` walked a body `events()` took");
         let message = ctx.take_pending().expect("the refusal says why");
         assert!(
@@ -1909,7 +1925,7 @@ mod tests {
         let mut header = |name: &str| {
             let name = Value::text(name);
             nvs_runtime::call(
-                super::nvs_core_http_stream_header,
+                super::nvs_core_http_stream_header::HELPER,
                 &mut ctx,
                 &[stream, name],
             )
@@ -1921,12 +1937,16 @@ mod tests {
         assert_eq!(header("x-absent").expect("no field").tag(), Some(Tag::Null));
         assert!(header("Set-Cookie").is_err(), "two cookies were joined");
 
-        nvs_runtime::call(super::nvs_core_http_stream_chunks, &mut ctx, &[stream])
-            .expect("nothing has read the body yet");
+        nvs_runtime::call(
+            super::nvs_core_http_stream_chunks::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("nothing has read the body yet");
         let mut header = |name: &str| {
             let name = Value::text(name);
             nvs_runtime::call(
-                super::nvs_core_http_stream_header,
+                super::nvs_core_http_stream_header::HELPER,
                 &mut ctx,
                 &[stream, name],
             )
@@ -1959,8 +1979,12 @@ mod tests {
             ],
         );
         let mut ctx = Ctx::buffered();
-        let walk = nvs_runtime::call(super::nvs_core_http_stream_lines, &mut ctx, &[stream])
-            .expect("nothing has read the body yet");
+        let walk = nvs_runtime::call(
+            super::nvs_core_http_stream_lines::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("nothing has read the body yet");
         let walked = walk.obj_ptr().expect("a walk is an object");
         assert_eq!(crate::instance::slot(walked, 0).as_uint(), Some(12));
         assert_eq!(crate::instance::slot(walked, 1).tag(), Some(Tag::Null));
@@ -1968,7 +1992,11 @@ mod tests {
         let taken = stream.obj_ptr().expect("a stream is an object");
         assert_eq!(crate::instance::slot(taken, 3).as_text(), Some("lines"));
 
-        let late = nvs_runtime::call(super::nvs_core_http_stream_chunks, &mut ctx, &[stream]);
+        let late = nvs_runtime::call(
+            super::nvs_core_http_stream_chunks::HELPER,
+            &mut ctx,
+            &[stream],
+        );
         assert!(late.is_err(), "`chunks()` walked a body `lines()` took");
         let message = ctx.take_pending().expect("the refusal says why");
         assert!(
@@ -2002,14 +2030,26 @@ mod tests {
             ],
         );
         let mut ctx = Ctx::buffered();
-        let status = nvs_runtime::call(super::nvs_core_http_stream_status, &mut ctx, &[stream])
-            .expect("a head carries a code");
+        let status = nvs_runtime::call(
+            super::nvs_core_http_stream_status::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("a head carries a code");
         assert_eq!(status.as_int(), Some(503));
 
-        nvs_runtime::call(super::nvs_core_http_stream_lines, &mut ctx, &[stream])
-            .expect("nothing has read the body yet");
-        let status = nvs_runtime::call(super::nvs_core_http_stream_status, &mut ctx, &[stream])
-            .expect("the head outlives the body");
+        nvs_runtime::call(
+            super::nvs_core_http_stream_lines::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("nothing has read the body yet");
+        let status = nvs_runtime::call(
+            super::nvs_core_http_stream_status::HELPER,
+            &mut ctx,
+            &[stream],
+        )
+        .expect("the head outlives the body");
         assert_eq!(status.as_int(), Some(503));
     }
 
@@ -2038,7 +2078,7 @@ mod tests {
         let mut headers = |name: &str| {
             let name = Value::text(name);
             let list = nvs_runtime::call(
-                super::nvs_core_http_stream_headers,
+                super::nvs_core_http_stream_headers::HELPER,
                 &mut ctx,
                 &[stream, name],
             )
@@ -2091,7 +2131,7 @@ mod tests {
             ],
         );
         let again = nvs_runtime::call(
-            super::nvs_core_http_stream_save_to,
+            super::nvs_core_http_stream_save_to::HELPER,
             &mut ctx,
             &[taken, target, Value::uint(1024)],
         );
@@ -2113,7 +2153,7 @@ mod tests {
             ],
         );
         let denied = nvs_runtime::call(
-            super::nvs_core_http_stream_save_to,
+            super::nvs_core_http_stream_save_to::HELPER,
             &mut ctx,
             &[fresh, target, Value::uint(1024)],
         );

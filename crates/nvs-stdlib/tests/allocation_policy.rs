@@ -148,7 +148,7 @@ fn allocations_of(
     // built outside the window on purpose: what is being counted is what the
     // member spends on its *result*.
     let before = nvs_runtime::budget::allocations();
-    let answer = nvs_runtime::call(member, &mut ctx, args);
+    let answer = call_symbol(member, &mut ctx, args);
     let spent = nvs_runtime::budget::allocations() - before;
     (spent, answer.expect("the member answered"))
 }
@@ -695,7 +695,7 @@ fn a_successful_call_by_name_allocates_nothing() {
                   and `Counter` declares no fields, so a fresh allocation is a whole instance"
     )]
     let subject = Value::object(unsafe { NvsObj::new(desc) });
-    let info = nvs_runtime::call(member("nvs_core_reflect_for_object"), &mut ctx, &[subject])
+    let info = call_symbol(member("nvs_core_reflect_for_object"), &mut ctx, &[subject])
         .expect("every object has a description");
     let reflect_call = member("nvs_core_reflect_class_info_call");
 
@@ -708,14 +708,14 @@ fn a_successful_call_by_name_allocates_nothing() {
                 let before = nvs_runtime::budget::allocations();
                 for _ in 0..calls {
                     let answer = if door == "ClassInfo::call" {
-                        nvs_runtime::call(
+                        call_symbol(
                             reflect_call,
                             &mut ctx,
                             &[info, subject, *method, *list, Value::null()],
                         )
                     } else {
                         nvs_runtime::call(
-                            nvs_runtime::dispatch::nvs_call_erased_method,
+                            nvs_runtime::dispatch::nvs_call_erased_method::HELPER,
                             &mut ctx,
                             &[subject, *method, *list],
                         )
@@ -809,7 +809,7 @@ fn description_allocations(
 ) -> usize {
     let before = nvs_runtime::budget::allocations();
     for _ in 0..calls {
-        let info = nvs_runtime::call(door, ctx, &[argument]).expect("the door returns");
+        let info = call_symbol(door, ctx, &[argument]).expect("the door returns");
         assert!(info.obj_ptr().is_some(), "the class is declared");
         release(info);
     }
@@ -876,7 +876,7 @@ fn a_description_is_the_same_object_twice() {
         (_, enum_of, status),
     ] = description_doors(order);
     let mut describe = |door: nvs_runtime::NvsFn, argument: nvs_runtime::Value| {
-        let info = nvs_runtime::call(door, &mut ctx, &[argument]).expect("the door returns");
+        let info = call_symbol(door, &mut ctx, &[argument]).expect("the door returns");
         let address = info.obj_ptr().expect("the class is declared");
         release(info);
         address
@@ -908,7 +908,7 @@ fn a_description_is_the_same_object_twice() {
 #[cfg(debug_assertions)]
 fn order_info(ctx: &mut nvs_runtime::Ctx) -> nvs_runtime::Value {
     let name = nvs_runtime::Value::text("Shop\\Order");
-    let info = nvs_runtime::call(member("nvs_core_reflect_for_class"), ctx, &[name])
+    let info = call_symbol(member("nvs_core_reflect_for_class"), ctx, &[name])
         .expect("`forClass` returns");
     release(name);
     info
@@ -920,7 +920,7 @@ fn order_info(ctx: &mut nvs_runtime::Ctx) -> nvs_runtime::Value {
 fn properties_of(ctx: &mut nvs_runtime::Ctx, info: nvs_runtime::Value) -> nvs_runtime::Value {
     static PROPERTIES: std::sync::OnceLock<nvs_runtime::NvsFn> = std::sync::OnceLock::new();
     let properties = *PROPERTIES.get_or_init(|| member("nvs_core_reflect_class_info_properties"));
-    let listed = nvs_runtime::call(properties, ctx, &[info]).expect("the roster always returns");
+    let listed = call_symbol(properties, ctx, &[info]).expect("the roster always returns");
     assert!(
         listed.array_ptr().is_some(),
         "`properties` returns an array"
@@ -1021,5 +1021,25 @@ fn a_roster_written_by_the_program_separates() {
     assert_eq!(count, 2, "the kept array still lists the two properties");
     for value in [written, again, info, order, other] {
         release(value);
+    }
+}
+
+/// Calls a member found by its symbol. A symbol carries no arity for
+/// `nvs_runtime::call` to check, so each caller passes the member's whole
+/// argument list.
+#[cfg(debug_assertions)]
+fn call_symbol(
+    function: nvs_runtime::NvsFn,
+    ctx: &mut nvs_runtime::Ctx,
+    args: &[nvs_runtime::Value],
+) -> Result<nvs_runtime::Value, i32> {
+    #[expect(
+        unsafe_code,
+        reason = "a member found by its symbol carries no arity to check"
+    )]
+    // SAFETY: every caller in this file passes the member's whole argument
+    // list, as the member's declaration in `nvs-stdlib` states it.
+    unsafe {
+        nvs_runtime::call_unchecked(function, ctx, args)
     }
 }

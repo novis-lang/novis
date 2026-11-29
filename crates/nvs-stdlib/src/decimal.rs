@@ -987,7 +987,7 @@ mod tests {
     fn exact(ctx: &mut Ctx, value: &str, divisor: &str) -> Result<String, String> {
         answer(
             ctx,
-            nvs_core_decimal_divide_exact,
+            nvs_core_decimal_divide_exact::HELPER,
             &[decimal(value), decimal(divisor)],
         )
     }
@@ -1001,7 +1001,7 @@ mod tests {
     ) -> Result<String, String> {
         answer(
             ctx,
-            nvs_core_decimal_divide_rounded,
+            nvs_core_decimal_divide_rounded::HELPER,
             &[
                 decimal(value),
                 decimal(divisor),
@@ -1015,7 +1015,7 @@ mod tests {
     /// a `catch` in a program reads, so it is what these assertions compare.
     fn answer(
         ctx: &mut Ctx,
-        function: nvs_runtime::NvsFn,
+        function: nvs_runtime::Helper,
         args: &[Value],
     ) -> Result<String, String> {
         match call(function, ctx, args) {
@@ -1111,7 +1111,7 @@ mod tests {
     fn power(ctx: &mut Ctx, base: &str, exponent: u64) -> Result<String, String> {
         answer(
             ctx,
-            nvs_core_decimal_power,
+            nvs_core_decimal_power::HELPER,
             &[decimal(base), Value::uint(exponent)],
         )
     }
@@ -1184,7 +1184,11 @@ mod tests {
     /// at, over an array rather than a scalar.
     fn split(ctx: &mut Ctx, amount: &str, weights: &[&str]) -> Result<Vec<Decimal>, String> {
         let list = ratios(weights);
-        let parts = match call(nvs_core_decimal_allocate, ctx, &[decimal(amount), list]) {
+        let parts = match call(
+            nvs_core_decimal_allocate::HELPER,
+            ctx,
+            &[decimal(amount), list],
+        ) {
             Ok(value) => {
                 let answer =
                     crate::arr::borrowed(value.array_ptr().expect("`allocate` answers an array"));
@@ -1362,7 +1366,7 @@ mod tests {
     /// One of the three cuts that need no mode, at a named scale.
     fn cut_at(
         ctx: &mut Ctx,
-        function: nvs_runtime::NvsFn,
+        function: nvs_runtime::Helper,
         value: &str,
         scale: u64,
     ) -> Result<String, String> {
@@ -1374,7 +1378,7 @@ mod tests {
     fn cut_round(ctx: &mut Ctx, value: &str, mode: i64, scale: u64) -> Result<String, String> {
         answer(
             ctx,
-            nvs_core_decimal_round,
+            nvs_core_decimal_round::HELPER,
             &[decimal(value), Value::int(mode), Value::uint(scale)],
         )
     }
@@ -1392,19 +1396,19 @@ mod tests {
         // cutting a wider one, and `rule:types/conversion` makes that
         // observable.
         assert_eq!(
-            cut_at(&mut ctx, nvs_core_decimal_floor, "1.005", 2),
+            cut_at(&mut ctx, nvs_core_decimal_floor::HELPER, "1.005", 2),
             Ok("1.00".to_owned())
         );
         assert_eq!(
-            cut_at(&mut ctx, nvs_core_decimal_ceil, "1.001", 2),
+            cut_at(&mut ctx, nvs_core_decimal_ceil::HELPER, "1.001", 2),
             Ok("1.01".to_owned())
         );
         assert_eq!(
-            cut_at(&mut ctx, nvs_core_decimal_truncate, "1.999", 2),
+            cut_at(&mut ctx, nvs_core_decimal_truncate::HELPER, "1.999", 2),
             Ok("1.99".to_owned())
         );
         assert_eq!(
-            cut_at(&mut ctx, nvs_core_decimal_truncate, "1.5", 3),
+            cut_at(&mut ctx, nvs_core_decimal_truncate::HELPER, "1.5", 3),
             Ok("1.500".to_owned()),
             "a scale wider than the value's pads rather than reduces"
         );
@@ -1422,17 +1426,17 @@ mod tests {
             ("-0.4", "-1", "0", "0"),
         ] {
             assert_eq!(
-                cut_at(&mut ctx, nvs_core_decimal_floor, value, 0).as_deref(),
+                cut_at(&mut ctx, nvs_core_decimal_floor::HELPER, value, 0).as_deref(),
                 Ok(floor),
                 "floor({value})"
             );
             assert_eq!(
-                cut_at(&mut ctx, nvs_core_decimal_ceil, value, 0).as_deref(),
+                cut_at(&mut ctx, nvs_core_decimal_ceil::HELPER, value, 0).as_deref(),
                 Ok(ceil),
                 "ceil({value})"
             );
             assert_eq!(
-                cut_at(&mut ctx, nvs_core_decimal_truncate, value, 0).as_deref(),
+                cut_at(&mut ctx, nvs_core_decimal_truncate::HELPER, value, 0).as_deref(),
                 Ok(truncate),
                 "truncate({value})"
             );
@@ -1473,9 +1477,9 @@ mod tests {
         // past 28, and a value with too many digits before the point to
         // carry that many after it.
         for (function, name) in [
-            (nvs_core_decimal_floor as nvs_runtime::NvsFn, "floor"),
-            (nvs_core_decimal_ceil, "ceil"),
-            (nvs_core_decimal_truncate, "truncate"),
+            (nvs_core_decimal_floor::HELPER, "floor"),
+            (nvs_core_decimal_ceil::HELPER, "ceil"),
+            (nvs_core_decimal_truncate::HELPER, "truncate"),
         ] {
             let scale = cut_at(&mut ctx, function, "1.5", 29).expect_err("28 is the bound");
             assert!(

@@ -2529,7 +2529,7 @@ mod tests {
 
     /// A member end to end through the `rule:errors/propagation` boundary compiled code will
     /// reach it at, as `crate::arr`'s own tests do.
-    fn float_result(function: nvs_runtime::NvsFn, args: &[Value]) -> f64 {
+    fn float_result(function: nvs_runtime::Helper, args: &[Value]) -> f64 {
         let mut ctx = Ctx::buffered();
         call(function, &mut ctx, args)
             .expect("the call succeeds")
@@ -2539,7 +2539,7 @@ mod tests {
 
     /// A member over two `int`s, returning its `int` result or the message of
     /// the error it threw.
-    fn int_pair(function: nvs_runtime::NvsFn, a: i64, b: i64) -> Result<i64, String> {
+    fn int_pair(function: nvs_runtime::Helper, a: i64, b: i64) -> Result<i64, String> {
         let mut ctx = Ctx::buffered();
         match call(function, &mut ctx, &[Value::int(a), Value::int(b)]) {
             Ok(result) => Ok(result.as_int().expect("an int result")),
@@ -2551,7 +2551,7 @@ mod tests {
     }
 
     /// A member over one `float`, returning its `bool` result.
-    fn bool_result(function: nvs_runtime::NvsFn, n: f64) -> bool {
+    fn bool_result(function: nvs_runtime::Helper, n: f64) -> bool {
         let mut ctx = Ctx::buffered();
         call(function, &mut ctx, &[Value::float(n)])
             .expect("the call succeeds")
@@ -2559,7 +2559,7 @@ mod tests {
             .expect("a bool result")
     }
 
-    fn text_result(function: nvs_runtime::NvsFn, args: &[Value]) -> String {
+    fn text_result(function: nvs_runtime::Helper, args: &[Value]) -> String {
         let mut ctx = Ctx::buffered();
         let value = call(function, &mut ctx, args).expect("the call succeeds");
         let text = String::from_utf8(value.as_str_bytes().expect("a string result").to_vec())
@@ -2589,7 +2589,7 @@ mod tests {
             let options = [Value::int(0), Value::int(mode)];
             assert_eq!(
                 float_result(
-                    nvs_core_math_round,
+                    nvs_core_math_round::HELPER,
                     &[Value::float(2.5), options[0], options[1]]
                 ),
                 positive,
@@ -2597,7 +2597,7 @@ mod tests {
             );
             assert_eq!(
                 float_result(
-                    nvs_core_math_round,
+                    nvs_core_math_round::HELPER,
                     &[Value::float(-2.5), options[0], options[1]]
                 ),
                 negative,
@@ -2616,7 +2616,7 @@ mod tests {
         let half_up = [Value::int(2), Value::int(0)];
         assert_eq!(
             float_result(
-                nvs_core_math_round,
+                nvs_core_math_round::HELPER,
                 &[Value::float(1.005), half_up[0], half_up[1]]
             ),
             1.0
@@ -2624,7 +2624,7 @@ mod tests {
         let tens = [Value::int(-2), Value::int(0)];
         assert_eq!(
             float_result(
-                nvs_core_math_round,
+                nvs_core_math_round::HELPER,
                 &[Value::float(1250.0), tens[0], tens[1]]
             ),
             1300.0
@@ -2639,7 +2639,7 @@ mod tests {
     fn round_breaks_a_tie_by_mode_at_a_precision_and_leaves_what_it_cannot_round() {
         let round = |n: f64, precision: i64, mode: i64| {
             float_result(
-                nvs_core_math_round,
+                nvs_core_math_round::HELPER,
                 &[Value::float(n), Value::int(precision), Value::int(mode)],
             )
         };
@@ -2684,7 +2684,7 @@ mod tests {
         ] {
             assert_eq!(
                 text_result(
-                    nvs_core_math_format,
+                    nvs_core_math_format::HELPER,
                     &[Value::float(value), Value::uint(0), point, comma]
                 ),
                 want
@@ -2712,7 +2712,7 @@ mod tests {
         ctx.set_memory_limit(LIMIT);
 
         let answered = call(
-            nvs_core_math_format,
+            nvs_core_math_format::HELPER,
             &mut ctx,
             &[Value::float(1e300), Value::uint(0), point, separator],
         );
@@ -2737,13 +2737,13 @@ mod tests {
         for value in [0i64, 7, -7, 48879, i64::MAX, i64::MIN] {
             for base in [2u64, 8, 16, 36] {
                 let written = text_result(
-                    nvs_core_math_to_base,
+                    nvs_core_math_to_base::HELPER,
                     &[Value::int(value), Value::uint(base)],
                 );
                 let text = Value::text(&written);
                 let mut ctx = Ctx::buffered();
                 let read = call(
-                    nvs_core_math_from_base,
+                    nvs_core_math_from_base::HELPER,
                     &mut ctx,
                     &[text, Value::uint(base)],
                 )
@@ -2766,32 +2766,48 @@ mod tests {
     #[test]
     fn abs_keeps_the_arguments_type_and_throws_only_where_it_has_no_answer() {
         let mut ctx = Ctx::buffered();
-        let int = call(nvs_core_math_abs, &mut ctx, &[Value::int(-42)]).expect("an int answer");
+        let int =
+            call(nvs_core_math_abs::HELPER, &mut ctx, &[Value::int(-42)]).expect("an int answer");
         assert_eq!(int.as_int(), Some(42));
-        let largest = call(nvs_core_math_abs, &mut ctx, &[Value::int(-i64::MAX)])
-            .expect("the negated largest int has an answer");
+        let largest = call(
+            nvs_core_math_abs::HELPER,
+            &mut ctx,
+            &[Value::int(-i64::MAX)],
+        )
+        .expect("the negated largest int has an answer");
         assert_eq!(largest.as_int(), Some(i64::MAX));
-        let widest = call(nvs_core_math_abs, &mut ctx, &[Value::uint(u64::MAX)])
-            .expect("a uint has no sign, so every one has an answer");
+        let widest = call(
+            nvs_core_math_abs::HELPER,
+            &mut ctx,
+            &[Value::uint(u64::MAX)],
+        )
+        .expect("a uint has no sign, so every one has an answer");
         assert_eq!(widest.as_uint(), Some(u64::MAX));
 
-        let zero = float_result(nvs_core_math_abs, &[Value::float(-0.0)]);
+        let zero = float_result(nvs_core_math_abs::HELPER, &[Value::float(-0.0)]);
         assert!(zero == 0.0 && zero.is_sign_positive(), "-0.0 becomes 0.0");
         assert_eq!(
-            float_result(nvs_core_math_abs, &[Value::float(f64::NEG_INFINITY)]),
+            float_result(
+                nvs_core_math_abs::HELPER,
+                &[Value::float(f64::NEG_INFINITY)]
+            ),
             f64::INFINITY
         );
-        assert!(float_result(nvs_core_math_abs, &[Value::float(f64::NAN)]).is_nan());
+        assert!(float_result(nvs_core_math_abs::HELPER, &[Value::float(f64::NAN)]).is_nan());
 
         let price = Decimal::parse("-19.90").expect("a decimal literal");
-        let exact = call(nvs_core_math_abs, &mut ctx, &[Value::decimal(price)])
-            .expect("a decimal answer")
-            .as_decimal()
-            .expect("a decimal result");
+        let exact = call(
+            nvs_core_math_abs::HELPER,
+            &mut ctx,
+            &[Value::decimal(price)],
+        )
+        .expect("a decimal answer")
+        .as_decimal()
+        .expect("a decimal result");
         assert_eq!(exact.to_string(), "19.90", "the scale is kept");
 
         let mut ctx = Ctx::buffered();
-        assert!(call(nvs_core_math_abs, &mut ctx, &[Value::int(i64::MIN)]).is_err());
+        assert!(call(nvs_core_math_abs::HELPER, &mut ctx, &[Value::int(i64::MIN)]).is_err());
         let message = ctx.take_pending().expect("the refusal is pending");
         assert!(message.contains("Core\\Math::abs"), "{message}");
     }
@@ -2801,7 +2817,7 @@ mod tests {
     // covers: Core\Math::acos
     #[test]
     fn acos_answers_on_its_closed_range_and_nan_one_step_outside_it() {
-        let acos = |n: f64| float_result(nvs_core_math_acos, &[Value::float(n)]);
+        let acos = |n: f64| float_result(nvs_core_math_acos::HELPER, &[Value::float(n)]);
         assert_eq!(acos(1.0), 0.0);
         assert_eq!(acos(-1.0), std::f64::consts::PI);
         assert_eq!(acos(0.0), std::f64::consts::FRAC_PI_2);
@@ -2823,7 +2839,7 @@ mod tests {
     // covers: Core\Math::acosh
     #[test]
     fn acosh_answers_from_one_up_stays_finite_at_the_largest_float_and_nan_below_one() {
-        let acosh = |n: f64| float_result(nvs_core_math_acosh, &[Value::float(n)]);
+        let acosh = |n: f64| float_result(nvs_core_math_acosh::HELPER, &[Value::float(n)]);
         assert_eq!(acosh(1.0), 0.0);
         assert!((acosh(3.0f64.cosh()) - 3.0).abs() < 1e-12, "undoes cosh");
         let largest = acosh(f64::MAX);
@@ -2852,7 +2868,7 @@ mod tests {
     // covers: Core\Math::asin
     #[test]
     fn asin_answers_on_its_closed_range_keeps_a_zeros_sign_and_nan_one_step_outside_it() {
-        let asin = |n: f64| float_result(nvs_core_math_asin, &[Value::float(n)]);
+        let asin = |n: f64| float_result(nvs_core_math_asin::HELPER, &[Value::float(n)]);
         assert_eq!(asin(1.0), std::f64::consts::FRAC_PI_2);
         assert_eq!(asin(-1.0), -std::f64::consts::FRAC_PI_2);
         assert_eq!(asin(0.0).to_bits(), 0.0f64.to_bits());
@@ -2875,7 +2891,7 @@ mod tests {
     // covers: Core\Math::asinh
     #[test]
     fn asinh_answers_every_float_keeps_its_sign_and_stays_finite_at_the_largest() {
-        let asinh = |n: f64| float_result(nvs_core_math_asinh, &[Value::float(n)]);
+        let asinh = |n: f64| float_result(nvs_core_math_asinh::HELPER, &[Value::float(n)]);
         assert_eq!(asinh(0.0).to_bits(), 0.0f64.to_bits());
         assert_eq!(asinh(-0.0).to_bits(), (-0.0f64).to_bits());
         assert!((asinh(2.0f64.sinh()) - 2.0).abs() < 1e-12, "undoes sinh");
@@ -2902,7 +2918,7 @@ mod tests {
     #[test]
     fn atan_answers_every_float_reaches_its_ends_only_at_infinity_and_keeps_its_sign() {
         use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
-        let atan = |n: f64| float_result(nvs_core_math_atan, &[Value::float(n)]);
+        let atan = |n: f64| float_result(nvs_core_math_atan::HELPER, &[Value::float(n)]);
         assert_eq!(atan(1.0), FRAC_PI_4);
         assert_eq!(atan(f64::INFINITY), FRAC_PI_2);
         assert_eq!(atan(f64::NEG_INFINITY), -FRAC_PI_2);
@@ -2924,8 +2940,12 @@ mod tests {
     #[test]
     fn atan2_takes_y_first_answers_every_quadrant_and_zero_at_the_origin() {
         use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
-        let atan2 =
-            |y: f64, x: f64| float_result(nvs_core_math_atan2, &[Value::float(y), Value::float(x)]);
+        let atan2 = |y: f64, x: f64| {
+            float_result(
+                nvs_core_math_atan2::HELPER,
+                &[Value::float(y), Value::float(x)],
+            )
+        };
         assert_eq!(atan2(1.0, 0.0), FRAC_PI_2, "y first");
         assert_eq!(atan2(1.0, 1.0), FRAC_PI_4);
         assert!((atan2(1.0, -1.0) - 3.0 * FRAC_PI_4).abs() < 1e-15);
@@ -2946,7 +2966,7 @@ mod tests {
     // covers: Core\Math::atanh
     #[test]
     fn atanh_answers_infinity_at_the_ends_nan_outside_them_and_keeps_its_sign() {
-        let atanh = |n: f64| float_result(nvs_core_math_atanh, &[Value::float(n)]);
+        let atanh = |n: f64| float_result(nvs_core_math_atanh::HELPER, &[Value::float(n)]);
         assert!((atanh(0.5) - 0.549_306_144_334_054_9).abs() < 1e-15);
         assert!((atanh(2.0f64.tanh()) - 2.0).abs() < 1e-12, "undoes tanh");
         assert_eq!(atanh(1.0), f64::INFINITY);
@@ -2982,7 +3002,7 @@ mod tests {
     // covers: Core\Math::cbrt
     #[test]
     fn cbrt_answers_every_float_keeps_its_sign_and_is_exact_on_exact_cubes() {
-        let cbrt = |n: f64| float_result(nvs_core_math_cbrt, &[Value::float(n)]);
+        let cbrt = |n: f64| float_result(nvs_core_math_cbrt::HELPER, &[Value::float(n)]);
         assert_eq!(cbrt(27.0), 3.0);
         assert_eq!(cbrt(-8.0), -2.0);
         assert!((-8.0f64).powf(1.0 / 3.0).is_nan(), "the idiom it replaces");
@@ -3013,7 +3033,7 @@ mod tests {
     // covers: Core\Math::ceil
     #[test]
     fn ceil_rounds_toward_positive_infinity_and_keeps_a_negative_zero() {
-        let ceil = |n: f64| float_result(nvs_core_math_ceil, &[Value::float(n)]);
+        let ceil = |n: f64| float_result(nvs_core_math_ceil::HELPER, &[Value::float(n)]);
         assert_eq!(ceil(4.1), 5.0);
         assert_eq!(ceil(4.0), 4.0);
         assert_eq!(ceil(-4.1), -4.0);
@@ -3037,7 +3057,7 @@ mod tests {
         let clamp = |n: i64, low: i64, high: i64| {
             let mut ctx = Ctx::buffered();
             call(
-                nvs_core_math_clamp,
+                nvs_core_math_clamp::HELPER,
                 &mut ctx,
                 &[Value::int(n), Value::int(low), Value::int(high)],
             )
@@ -3055,7 +3075,7 @@ mod tests {
 
         let clamp_float = |n: f64, low: f64, high: f64| {
             float_result(
-                nvs_core_math_clamp,
+                nvs_core_math_clamp::HELPER,
                 &[Value::float(n), Value::float(low), Value::float(high)],
             )
         };
@@ -3070,7 +3090,7 @@ mod tests {
             [Value::float(0.5), Value::null(), Value::float(1.0)],
         ] {
             let mut ctx = Ctx::buffered();
-            assert!(call(nvs_core_math_clamp, &mut ctx, &refused).is_err());
+            assert!(call(nvs_core_math_clamp::HELPER, &mut ctx, &refused).is_err());
             let message = ctx.take_pending().expect("the refusal is pending");
             assert!(message.contains("Core\\Math::clamp"), "{message}");
         }
@@ -3083,7 +3103,7 @@ mod tests {
     #[test]
     fn cos_stays_in_its_range_is_even_and_answers_nan_for_an_infinity() {
         use std::f64::consts::PI;
-        let cos = |n: f64| float_result(nvs_core_math_cos, &[Value::float(n)]);
+        let cos = |n: f64| float_result(nvs_core_math_cos::HELPER, &[Value::float(n)]);
         assert_eq!(cos(0.0), 1.0);
         assert_eq!(cos(-0.0), 1.0);
         assert_eq!(cos(PI), -1.0);
@@ -3108,7 +3128,7 @@ mod tests {
     // covers: Core\Math::cosh
     #[test]
     fn cosh_is_at_least_one_is_even_and_overflows_to_infinity_past_710() {
-        let cosh = |n: f64| float_result(nvs_core_math_cosh, &[Value::float(n)]);
+        let cosh = |n: f64| float_result(nvs_core_math_cosh::HELPER, &[Value::float(n)]);
         assert_eq!(cosh(0.0), 1.0);
         assert_eq!(cosh(-0.0), 1.0);
         assert!((cosh(1.0) - 1.543_080_634_815_243_7).abs() < 1e-15);
@@ -3128,7 +3148,7 @@ mod tests {
     // covers: Core\Math::exp
     #[test]
     fn exp_is_never_negative_overflows_past_709_78_and_underflows_to_zero() {
-        let exp = |n: f64| float_result(nvs_core_math_exp, &[Value::float(n)]);
+        let exp = |n: f64| float_result(nvs_core_math_exp::HELPER, &[Value::float(n)]);
         assert_eq!(exp(0.0), 1.0);
         assert_eq!(exp(-0.0), 1.0);
         assert_eq!(exp(1.0), std::f64::consts::E);
@@ -3158,7 +3178,10 @@ mod tests {
     #[test]
     fn fdiv_answers_a_zero_divisor_with_a_signed_infinity_and_never_throws() {
         let fdiv = |a: f64, b: f64| {
-            float_result(nvs_core_math_divide, &[Value::float(a), Value::float(b)])
+            float_result(
+                nvs_core_math_divide::HELPER,
+                &[Value::float(a), Value::float(b)],
+            )
         };
         assert_eq!(fdiv(10.0, 4.0), 2.5);
         assert_eq!(fdiv(1.0, 0.0), f64::INFINITY);
@@ -3188,7 +3211,7 @@ mod tests {
     // covers: Core\Math::floor
     #[test]
     fn floor_rounds_toward_negative_infinity_and_keeps_every_whole_number() {
-        let floor = |n: f64| float_result(nvs_core_math_floor, &[Value::float(n)]);
+        let floor = |n: f64| float_result(nvs_core_math_floor::HELPER, &[Value::float(n)]);
         assert_eq!(floor(4.9), 4.0);
         assert_eq!(floor(4.0), 4.0);
         assert_eq!(floor(-4.1), -5.0);
@@ -3216,7 +3239,7 @@ mod tests {
     // covers: Core\Math::gcd
     #[test]
     fn gcd_ignores_both_signs_and_throws_only_where_the_result_is_two_to_the_63() {
-        let gcd = |a: i64, b: i64| int_pair(nvs_core_math_gcd, a, b);
+        let gcd = |a: i64, b: i64| int_pair(nvs_core_math_gcd::HELPER, a, b);
         for (a, b) in [(12, 18), (-12, 18), (12, -18), (-12, -18), (18, 12)] {
             assert_eq!(gcd(a, b), Ok(6), "gcd({a}, {b})");
         }
@@ -3244,8 +3267,12 @@ mod tests {
     // covers: Core\Math::hypot
     #[test]
     fn hypot_ignores_both_signs_survives_the_naive_overflow_and_prefers_infinity_to_nan() {
-        let hypot =
-            |a: f64, b: f64| float_result(nvs_core_math_hypot, &[Value::float(a), Value::float(b)]);
+        let hypot = |a: f64, b: f64| {
+            float_result(
+                nvs_core_math_hypot::HELPER,
+                &[Value::float(a), Value::float(b)],
+            )
+        };
         for (a, b) in [
             (3.0, 4.0),
             (-3.0, 4.0),
@@ -3277,7 +3304,7 @@ mod tests {
     // covers: Core\Math::quotient
     #[test]
     fn int_div_truncates_toward_zero_and_throws_for_a_zero_divisor_and_int_min_by_minus_one() {
-        let int_div = |a: i64, b: i64| int_pair(nvs_core_math_quotient, a, b);
+        let int_div = |a: i64, b: i64| int_pair(nvs_core_math_quotient::HELPER, a, b);
         assert_eq!(int_div(7, 2), Ok(3));
         assert_eq!(int_div(-7, 2), Ok(-3));
         assert_eq!(int_div(7, -2), Ok(-3));
@@ -3303,7 +3330,10 @@ mod tests {
     #[test]
     fn mod_keeps_the_sign_of_a_and_throws_for_a_zero_divisor_of_either_sign() {
         let modulo = |a: f64, b: f64| {
-            float_result(nvs_core_math_remainder, &[Value::float(a), Value::float(b)])
+            float_result(
+                nvs_core_math_remainder::HELPER,
+                &[Value::float(a), Value::float(b)],
+            )
         };
         assert_eq!(modulo(7.5, 2.0), 1.5);
         assert_eq!(modulo(-7.5, 2.0), -1.5);
@@ -3330,7 +3360,7 @@ mod tests {
                 let mut ctx = Ctx::buffered();
                 assert!(
                     call(
-                        nvs_core_math_remainder,
+                        nvs_core_math_remainder::HELPER,
                         &mut ctx,
                         &[Value::float(a), Value::float(zero)]
                     )
@@ -3351,7 +3381,7 @@ mod tests {
     // covers: Core\Math::isFinite
     #[test]
     fn is_finite_is_true_up_to_the_far_ends_and_false_for_both_infinities_and_nan() {
-        let is_finite = |n: f64| bool_result(nvs_core_math_is_finite, n);
+        let is_finite = |n: f64| bool_result(nvs_core_math_is_finite::HELPER, n);
         for n in [
             0.0,
             -0.0,
@@ -3366,7 +3396,7 @@ mod tests {
         for n in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, -f64::NAN] {
             assert!(!is_finite(n), "{n}");
         }
-        let is_infinite = |n: f64| !is_finite(n) && !bool_result(nvs_core_math_is_nan, n);
+        let is_infinite = |n: f64| !is_finite(n) && !bool_result(nvs_core_math_is_nan::HELPER, n);
         assert!(is_infinite(f64::INFINITY) && is_infinite(f64::NEG_INFINITY));
         assert!(!is_infinite(f64::NAN) && !is_infinite(f64::MAX));
     }
@@ -3376,7 +3406,7 @@ mod tests {
     // covers: Core\Math::isNan
     #[test]
     fn is_nan_is_true_for_every_nan_and_false_for_both_infinities() {
-        let is_nan = |n: f64| bool_result(nvs_core_math_is_nan, n);
+        let is_nan = |n: f64| bool_result(nvs_core_math_is_nan::HELPER, n);
         let quiet = f64::NAN;
         let payload = f64::from_bits(f64::NAN.to_bits() | 1);
         let overflow = f64::MAX * 2.0;
@@ -3408,7 +3438,7 @@ mod tests {
     // covers: Core\Math::lcm
     #[test]
     fn lcm_ignores_both_signs_returns_zero_for_a_zero_and_throws_past_int_max() {
-        let lcm = |a: i64, b: i64| int_pair(nvs_core_math_lcm, a, b);
+        let lcm = |a: i64, b: i64| int_pair(nvs_core_math_lcm::HELPER, a, b);
         for (a, b) in [(4, 6), (-4, 6), (4, -6), (-4, -6), (6, 4)] {
             assert_eq!(lcm(a, b), Ok(12), "lcm({a}, {b})");
         }
@@ -3443,7 +3473,7 @@ mod tests {
         let log = |n: f64, base: f64| {
             let mut ctx = Ctx::buffered();
             match call(
-                nvs_core_math_log,
+                nvs_core_math_log::HELPER,
                 &mut ctx,
                 &[Value::float(n), Value::float(base)],
             ) {
@@ -3511,7 +3541,8 @@ mod tests {
     fn max_returns_a_on_a_tie_orders_floats_totally_and_throws_for_an_unordered_pair() {
         let max = |a: Value, b: Value| {
             let mut ctx = Ctx::buffered();
-            call(nvs_core_math_max, &mut ctx, &[a, b]).expect("an ordered pair has an answer")
+            call(nvs_core_math_max::HELPER, &mut ctx, &[a, b])
+                .expect("an ordered pair has an answer")
         };
         for (a, b) in [(3, 7), (7, 3), (-7, -3), (i64::MIN, i64::MAX)] {
             assert_eq!(max(Value::int(a), Value::int(b)).as_int(), Some(a.max(b)));
@@ -3543,7 +3574,7 @@ mod tests {
             [Value::float(0.5), Value::null()],
         ] {
             let mut ctx = Ctx::buffered();
-            assert!(call(nvs_core_math_max, &mut ctx, &refused).is_err());
+            assert!(call(nvs_core_math_max::HELPER, &mut ctx, &refused).is_err());
             let message = ctx.take_pending().expect("the refusal is pending");
             assert!(message.contains("Core\\Math::max"), "{message}");
         }
@@ -3557,7 +3588,8 @@ mod tests {
     fn min_returns_a_on_a_tie_orders_floats_totally_and_throws_for_an_unordered_pair() {
         let min = |a: Value, b: Value| {
             let mut ctx = Ctx::buffered();
-            call(nvs_core_math_min, &mut ctx, &[a, b]).expect("an ordered pair has an answer")
+            call(nvs_core_math_min::HELPER, &mut ctx, &[a, b])
+                .expect("an ordered pair has an answer")
         };
         for (a, b) in [(3, 7), (7, 3), (-7, -3), (i64::MIN, i64::MAX)] {
             assert_eq!(min(Value::int(a), Value::int(b)).as_int(), Some(a.min(b)));
@@ -3596,7 +3628,7 @@ mod tests {
             [Value::float(0.5), Value::null()],
         ] {
             let mut ctx = Ctx::buffered();
-            assert!(call(nvs_core_math_min, &mut ctx, &refused).is_err());
+            assert!(call(nvs_core_math_min::HELPER, &mut ctx, &refused).is_err());
             let message = ctx.take_pending().expect("the refusal is pending");
             assert!(message.contains("Core\\Math::min"), "{message}");
         }
@@ -3610,7 +3642,7 @@ mod tests {
     fn sign_answers_every_side_of_zero_and_throws_for_nan_and_a_uint_past_int_max() {
         let sign = |n: Value| {
             let mut ctx = Ctx::buffered();
-            call(nvs_core_math_sign, &mut ctx, &[n])
+            call(nvs_core_math_sign::HELPER, &mut ctx, &[n])
                 .expect("a number with a side has an answer")
                 .as_int()
         };
@@ -3635,7 +3667,7 @@ mod tests {
 
         for refused in [Value::float(f64::NAN), Value::uint(u64::MAX)] {
             let mut ctx = Ctx::buffered();
-            assert!(call(nvs_core_math_sign, &mut ctx, &[refused]).is_err());
+            assert!(call(nvs_core_math_sign::HELPER, &mut ctx, &[refused]).is_err());
             let message = ctx.take_pending().expect("the refusal is pending");
             assert!(message.contains("Core\\Math::sign"), "{message}");
         }
@@ -3648,7 +3680,7 @@ mod tests {
     // covers: Core\Math::truncate
     #[test]
     fn truncate_moves_toward_zero_and_keeps_a_negative_zero() {
-        let truncate = |n: f64| float_result(nvs_core_math_truncate, &[Value::float(n)]);
+        let truncate = |n: f64| float_result(nvs_core_math_truncate::HELPER, &[Value::float(n)]);
         for (n, want) in [(2.7, 2.0), (-2.7, -2.0), (2.0, 2.0), (0.999_999, 0.0)] {
             assert_eq!(truncate(n), want, "truncate({n})");
         }
@@ -3670,7 +3702,7 @@ mod tests {
     // covers: Core\Math::sqrt
     #[test]
     fn sqrt_is_exact_on_squares_nan_below_zero_and_keeps_a_zeros_sign() {
-        let sqrt = |n: f64| float_result(nvs_core_math_sqrt, &[Value::float(n)]);
+        let sqrt = |n: f64| float_result(nvs_core_math_sqrt::HELPER, &[Value::float(n)]);
         for (n, want) in [
             (0.0, 0.0),
             (1.0, 1.0),
@@ -3697,7 +3729,7 @@ mod tests {
     #[test]
     fn sin_stays_in_its_range_is_odd_and_answers_nan_for_an_infinity() {
         use std::f64::consts::PI;
-        let sin = |n: f64| float_result(nvs_core_math_sin, &[Value::float(n)]);
+        let sin = |n: f64| float_result(nvs_core_math_sin::HELPER, &[Value::float(n)]);
         assert_eq!(sin(0.0), 0.0);
         let negative_zero = sin(-0.0);
         assert!(negative_zero == 0.0 && negative_zero.is_sign_negative());
@@ -3723,7 +3755,7 @@ mod tests {
     // covers: Core\Math::sinh
     #[test]
     fn sinh_is_odd_and_overflows_to_a_signed_infinity_past_710() {
-        let sinh = |n: f64| float_result(nvs_core_math_sinh, &[Value::float(n)]);
+        let sinh = |n: f64| float_result(nvs_core_math_sinh::HELPER, &[Value::float(n)]);
         assert_eq!(sinh(0.0), 0.0);
         let negative_zero = sinh(-0.0);
         assert!(negative_zero == 0.0 && negative_zero.is_sign_negative());
@@ -3746,7 +3778,7 @@ mod tests {
     #[test]
     fn tan_is_odd_finite_at_the_float_nearest_a_quarter_circle_and_nan_for_an_infinity() {
         use std::f64::consts::PI;
-        let tan = |n: f64| float_result(nvs_core_math_tan, &[Value::float(n)]);
+        let tan = |n: f64| float_result(nvs_core_math_tan::HELPER, &[Value::float(n)]);
         assert_eq!(tan(0.0), 0.0);
         let negative_zero = tan(-0.0);
         assert!(negative_zero == 0.0 && negative_zero.is_sign_negative());
@@ -3770,7 +3802,7 @@ mod tests {
     // covers: Core\Math::tanh
     #[test]
     fn tanh_is_odd_stays_in_its_range_and_reaches_one_from_20() {
-        let tanh = |n: f64| float_result(nvs_core_math_tanh, &[Value::float(n)]);
+        let tanh = |n: f64| float_result(nvs_core_math_tanh::HELPER, &[Value::float(n)]);
         assert_eq!(tanh(0.0), 0.0);
         let negative_zero = tanh(-0.0);
         assert!(negative_zero == 0.0 && negative_zero.is_sign_negative());
@@ -3795,7 +3827,8 @@ mod tests {
     #[test]
     fn to_radians_is_exact_on_half_and_quarter_turns_and_passes_an_infinity_through() {
         use std::f64::consts::PI;
-        let to_radians = |n: f64| float_result(nvs_core_math_to_radians, &[Value::float(n)]);
+        let to_radians =
+            |n: f64| float_result(nvs_core_math_to_radians::HELPER, &[Value::float(n)]);
         assert_eq!(to_radians(180.0), PI);
         assert_eq!(to_radians(90.0), PI / 2.0);
         assert_eq!(to_radians(-180.0), -PI);
@@ -3817,8 +3850,10 @@ mod tests {
     #[test]
     fn to_degrees_undoes_to_radians_and_overflows_to_a_signed_infinity() {
         use std::f64::consts::PI;
-        let to_degrees = |n: f64| float_result(nvs_core_math_to_degrees, &[Value::float(n)]);
-        let to_radians = |n: f64| float_result(nvs_core_math_to_radians, &[Value::float(n)]);
+        let to_degrees =
+            |n: f64| float_result(nvs_core_math_to_degrees::HELPER, &[Value::float(n)]);
+        let to_radians =
+            |n: f64| float_result(nvs_core_math_to_radians::HELPER, &[Value::float(n)]);
         assert_eq!(to_degrees(PI), 180.0);
         assert_eq!(to_degrees(PI / 2.0), 90.0);
         for degrees in [30.0, 45.0, 60.0, 90.0, 180.0, 360.0, -30.0] {
@@ -3843,7 +3878,7 @@ mod tests {
         let to_base = |n: i64, base: u64| {
             let mut ctx = Ctx::buffered();
             match call(
-                nvs_core_math_to_base,
+                nvs_core_math_to_base::HELPER,
                 &mut ctx,
                 &[Value::int(n), Value::uint(base)],
             ) {
@@ -3901,7 +3936,11 @@ mod tests {
         let from_base = |text: &str, base: u64| {
             let mut ctx = Ctx::buffered();
             let arg = Value::text(text);
-            let result = call(nvs_core_math_from_base, &mut ctx, &[arg, Value::uint(base)]);
+            let result = call(
+                nvs_core_math_from_base::HELPER,
+                &mut ctx,
+                &[arg, Value::uint(base)],
+            );
             #[expect(
                 unsafe_code,
                 reason = "the argument carries the one reference this test owns"
@@ -3970,7 +4009,7 @@ mod tests {
                 Value::text(group),
             ];
             let mut ctx = Ctx::buffered();
-            let result = match call(nvs_core_math_format, &mut ctx, &args) {
+            let result = match call(nvs_core_math_format::HELPER, &mut ctx, &args) {
                 Ok(value) => {
                     let written =
                         String::from_utf8(value.as_str_bytes().expect("a string result").to_vec())

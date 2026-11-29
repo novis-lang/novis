@@ -1420,8 +1420,8 @@ mod tests {
     #[test]
     fn args_answers_the_isolates_own_value_as_a_second_reference() {
         let mut ctx = Ctx::buffered();
-        let none =
-            call(super::nvs_core_script_arguments, &mut ctx, &[]).expect("`arguments` cannot fail");
+        let none = call(super::nvs_core_script_arguments::HELPER, &mut ctx, &[])
+            .expect("`arguments` cannot fail");
         assert_eq!(
             none.bits(),
             Value::null().bits(),
@@ -1434,7 +1434,7 @@ mod tests {
             .str_ptr()
             .expect("the argument is a string");
         for read in 1..=3 {
-            let answer = call(super::nvs_core_script_arguments, &mut ctx, &[])
+            let answer = call(super::nvs_core_script_arguments::HELPER, &mut ctx, &[])
                 .expect("`arguments` cannot fail");
             assert_eq!(answer.str_ptr(), Some(held), "read {read} is not a copy");
             #[expect(
@@ -1890,7 +1890,7 @@ mod tests {
     /// takes a reference of its own, so the caller still owns what it passed.
     fn register(ctx: &mut Ctx, arity: usize, invoke: NvsFn) -> Value {
         let hook = callable_of(arity, invoke);
-        call(nvs_core_script_on_exit, ctx, &[hook])
+        call(nvs_core_script_on_exit::HELPER, ctx, &[hook])
             .expect("registering answers `void` and cannot fail");
         hook
     }
@@ -2041,7 +2041,7 @@ mod tests {
             let report = super::report_of(reason, 0, None, 0);
             for read in 1..=2 {
                 let answer = call(
-                    super::nvs_core_script_exit_report_reason,
+                    super::nvs_core_script_exit_report_reason::HELPER,
                     &mut ctx,
                     &[report],
                 )
@@ -2061,7 +2061,7 @@ mod tests {
         for status in [0, 1, 42, 255, -1, i64::MIN, i64::MAX] {
             let report = super::report_of(super::EXIT_CALL, status, None, 0);
             let answer = call(
-                super::nvs_core_script_exit_report_status,
+                super::nvs_core_script_exit_report_status::HELPER,
                 &mut ctx,
                 &[report],
             )
@@ -2080,7 +2080,7 @@ mod tests {
         for (peak, want) in [(0, 0), (4096, 4096), (usize::MAX, i64::MAX)] {
             let report = super::report_of(super::NORMAL, 0, None, peak);
             let answer = call(
-                super::nvs_core_script_exit_report_memory_peak,
+                super::nvs_core_script_exit_report_memory_peak::HELPER,
                 &mut ctx,
                 &[report],
             )
@@ -2099,8 +2099,12 @@ mod tests {
     fn error_answers_the_thrown_object_itself_as_a_reference_of_its_own() {
         let mut ctx = Ctx::buffered();
         let none = super::report_of(super::EXIT_CALL, 2, None, 0);
-        let answer = call(super::nvs_core_script_exit_report_error, &mut ctx, &[none])
-            .expect("`error` cannot fail");
+        let answer = call(
+            super::nvs_core_script_exit_report_error::HELPER,
+            &mut ctx,
+            &[none],
+        )
+        .expect("`error` cannot fail");
         assert_eq!(
             answer.bits(),
             Value::null().bits(),
@@ -2124,7 +2128,7 @@ mod tests {
             .expect("an installed class promotes the failure to an object");
         let report = super::report_of(super::UNCAUGHT_THROW, 1, Some(&thrown), 0);
         let answer = call(
-            super::nvs_core_script_exit_report_error,
+            super::nvs_core_script_exit_report_error::HELPER,
             &mut ctx,
             &[report],
         )

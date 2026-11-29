@@ -9,7 +9,7 @@ const MAX_DEPTH: u64 = 1024;
 fn decode(ctx: &mut Ctx, text: &str) -> Option<Owned> {
     let argument = Owned::text(text);
     call(
-        nvs_core_json_decode,
+        nvs_core_json_decode::HELPER,
         ctx,
         &[argument.get(), Value::uint(MAX_DEPTH)],
     )
@@ -18,7 +18,7 @@ fn decode(ctx: &mut Ctx, text: &str) -> Option<Owned> {
 /// `Core\Json::encode($value)`'s text, or `None` where it threw.
 fn encode(ctx: &mut Ctx, value: &Owned) -> Option<String> {
     let written = call(
-        nvs_core_json_encode,
+        nvs_core_json_encode::HELPER,
         ctx,
         &[value.get(), Value::bool(false), Value::bool(false)],
     )?;

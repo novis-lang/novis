@@ -3643,10 +3643,7 @@ mod tests {
 
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at — [`crate::random`]'s own test helper, for its reasons.
-    fn run(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        subject: &str,
-    ) -> Result<String, i32> {
+    fn run(member: nvs_runtime::Helper, subject: &str) -> Result<String, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = Value::text(subject);
         let answer = call(member, &mut ctx, &[argument]);
@@ -3680,10 +3677,7 @@ mod tests {
     /// `bytes`*. Kept separate rather than folded into `run` for the reason
     /// `Value::as_bytes` gives: a caller that means text must not silently
     /// accept octets.
-    fn octets(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        subject: &str,
-    ) -> Vec<u8> {
+    fn octets(member: nvs_runtime::Helper, subject: &str) -> Vec<u8> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = Value::text(subject);
         let answer = call(member, &mut ctx, &[argument]).expect("a decoder refuses nothing");
@@ -3713,14 +3707,12 @@ mod tests {
         let subject: String = (0..=127_u8).map(char::from).chain(['é', '→']).collect();
         for (encoder, decoder) in [
             (
-                super::nvs_core_uri_encode_component
-                    as unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-                super::nvs_core_uri_decode_component
-                    as unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
+                super::nvs_core_uri_encode_component::HELPER,
+                super::nvs_core_uri_decode_component::HELPER,
             ),
             (
-                super::nvs_core_uri_encode_form_value,
-                super::nvs_core_uri_decode_form_value,
+                super::nvs_core_uri_encode_form_value::HELPER,
+                super::nvs_core_uri_decode_form_value::HELPER,
             ),
         ] {
             let encoded = run(encoder, &subject).expect("an encoder never fails");
@@ -3743,11 +3735,13 @@ mod tests {
             .collect();
         for (member, form) in [
             (
-                super::nvs_core_uri_encode_component
-                    as unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
+                super::nvs_core_uri_encode_component::HELPER,
                 Form::Component,
             ),
-            (super::nvs_core_uri_encode_form_value, Form::FormValue),
+            (
+                super::nvs_core_uri_encode_form_value::HELPER,
+                Form::FormValue,
+            ),
         ] {
             for text in [subject.as_str(), "", "plain", " a b "] {
                 assert_eq!(run(member, text), Ok(encode(text.as_bytes(), form)));
@@ -3805,7 +3799,11 @@ mod tests {
     fn parsed(query: &str) -> Result<String, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = Value::text(query);
-        let answer = call(super::nvs_core_uri_parse_query, &mut ctx, &[argument]);
+        let answer = call(
+            super::nvs_core_uri_parse_query::HELPER,
+            &mut ctx,
+            &[argument],
+        );
         let out = answer.map(|value| {
             let text = rendered(value);
             #[expect(unsafe_code, reason = "this frame owns the array the helper built")]
@@ -3888,13 +3886,17 @@ mod tests {
     fn rebuilt(query: &str) -> Result<String, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = Value::text(query);
-        let parsed = call(super::nvs_core_uri_parse_query, &mut ctx, &[argument]);
+        let parsed = call(
+            super::nvs_core_uri_parse_query::HELPER,
+            &mut ctx,
+            &[argument],
+        );
         #[expect(unsafe_code, reason = "this frame owns the argument it built")]
         unsafe {
             argument.release();
         }
         let parsed = parsed?;
-        let built = call(super::nvs_core_uri_build_query, &mut ctx, &[parsed]);
+        let built = call(super::nvs_core_uri_build_query::HELPER, &mut ctx, &[parsed]);
         #[expect(unsafe_code, reason = "this frame owns the array `parseQuery` built")]
         unsafe {
             parsed.release();
@@ -3982,7 +3984,14 @@ mod tests {
             parameters = Value::array(level);
         }
 
-        assert!(call(super::nvs_core_uri_build_query, &mut ctx, &[parameters]).is_err());
+        assert!(
+            call(
+                super::nvs_core_uri_build_query::HELPER,
+                &mut ctx,
+                &[parameters]
+            )
+            .is_err()
+        );
         assert!(
             ctx.memory_peak() < 2 * limit,
             "{} bytes at the peak",
@@ -4013,35 +4022,35 @@ mod tests {
     #[test]
     fn decode_component_answers_octets_that_are_not_valid_utf8() {
         assert_eq!(
-            octets(super::nvs_core_uri_decode_component, "%ff%fe%fd"),
+            octets(super::nvs_core_uri_decode_component::HELPER, "%ff%fe%fd"),
             [0xff, 0xfe, 0xfd]
         );
         assert_eq!(
-            octets(super::nvs_core_uri_decode_component, "a%FFb"),
+            octets(super::nvs_core_uri_decode_component::HELPER, "a%FFb"),
             [b'a', 0xff, b'b']
         );
         // A truncated sequence, a lone surrogate's encoding and an overlong
         // form: the three shapes `String::from_utf8` refused, all answered.
         assert_eq!(
-            octets(super::nvs_core_uri_decode_form_value, "%C3%28"),
+            octets(super::nvs_core_uri_decode_form_value::HELPER, "%C3%28"),
             [0xc3, 0x28]
         );
         assert_eq!(
-            octets(super::nvs_core_uri_decode_form_value, "%ED%A0%80"),
+            octets(super::nvs_core_uri_decode_form_value::HELPER, "%ED%A0%80"),
             [0xed, 0xa0, 0x80]
         );
         assert_eq!(
-            octets(super::nvs_core_uri_decode_component, "%C0%AF"),
+            octets(super::nvs_core_uri_decode_component::HELPER, "%C0%AF"),
             [0xc0, 0xaf]
         );
         // Still text where the octets are text, and still one pass: the `+`
         // rule is the only thing the two decoders disagree on.
         assert_eq!(
-            octets(super::nvs_core_uri_decode_component, "caf%C3%A9+x"),
+            octets(super::nvs_core_uri_decode_component::HELPER, "caf%C3%A9+x"),
             "café+x".as_bytes()
         );
         assert_eq!(
-            octets(super::nvs_core_uri_decode_form_value, "caf%C3%A9+x"),
+            octets(super::nvs_core_uri_decode_form_value::HELPER, "caf%C3%A9+x"),
             "café x".as_bytes()
         );
     }
@@ -4123,23 +4132,23 @@ mod tests {
     #[test]
     fn the_two_encoders_still_take_text_and_answer_text() {
         for member in [
-            super::nvs_core_uri_encode_component,
-            super::nvs_core_uri_encode_form_value,
+            super::nvs_core_uri_encode_component::HELPER,
+            super::nvs_core_uri_encode_form_value::HELPER,
         ] {
             let answer = run(member, "a b/c?d é").expect("an encoder never throws");
             assert!(answer.is_ascii(), "for {answer:?}");
         }
         assert_eq!(
             octets(
-                super::nvs_core_uri_decode_component,
-                &run(super::nvs_core_uri_encode_component, "a b/c?d é").expect("no throw"),
+                super::nvs_core_uri_decode_component::HELPER,
+                &run(super::nvs_core_uri_encode_component::HELPER, "a b/c?d é").expect("no throw"),
             ),
             "a b/c?d é".as_bytes()
         );
         assert_eq!(
             octets(
-                super::nvs_core_uri_decode_form_value,
-                &run(super::nvs_core_uri_encode_form_value, "a b/c?d é").expect("no throw"),
+                super::nvs_core_uri_decode_form_value::HELPER,
+                &run(super::nvs_core_uri_encode_form_value::HELPER, "a b/c?d é").expect("no throw"),
             ),
             "a b/c?d é".as_bytes()
         );
@@ -4159,7 +4168,7 @@ mod tests {
             ("%2f", "/"),
         ] {
             assert_eq!(
-                octets(super::nvs_core_uri_decode_component, subject),
+                octets(super::nvs_core_uri_decode_component::HELPER, subject),
                 expected.as_bytes()
             );
         }
@@ -4356,7 +4365,7 @@ mod tests {
     fn uri_of(text: &str) -> Value {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = Value::text(text);
-        let uri = call(super::nvs_core_uri_parse, &mut ctx, &[argument])
+        let uri = call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument])
             .expect("every subject here is a URI reference");
         #[expect(unsafe_code, reason = "this frame owns the argument it built")]
         unsafe {
@@ -4369,10 +4378,14 @@ mod tests {
     fn compared(left: &str, right: &str) -> i64 {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let (left, right) = (uri_of(left), uri_of(right));
-        let answer = call(super::nvs_core_uri_compare_to, &mut ctx, &[left, right])
-            .expect("comparing two `Uri`s never throws")
-            .as_int()
-            .expect("`compareTo` answers an `int`");
+        let answer = call(
+            super::nvs_core_uri_compare_to::HELPER,
+            &mut ctx,
+            &[left, right],
+        )
+        .expect("comparing two `Uri`s never throws")
+        .as_int()
+        .expect("`compareTo` answers an `int`");
         #[expect(
             unsafe_code,
             reason = "this frame owns both instances, and `compareTo` borrows \
@@ -4393,7 +4406,7 @@ mod tests {
     /// ask it is the same one.
     fn text_of(uri: Value) -> String {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let answer = call(super::nvs_core_uri_to_string, &mut ctx, &[uri])
+        let answer = call(super::nvs_core_uri_to_string::HELPER, &mut ctx, &[uri])
             .expect("`toString` reads a slot and never throws");
         let out = String::from_utf8(
             answer
@@ -4424,7 +4437,7 @@ mod tests {
     fn tried(text: &str) -> Option<String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let argument = Value::text(text);
-        let answer = call(super::nvs_core_uri_try_parse, &mut ctx, &[argument])
+        let answer = call(super::nvs_core_uri_try_parse::HELPER, &mut ctx, &[argument])
             .expect("`tryParse` answers `null` where `parse` throws");
         #[expect(unsafe_code, reason = "this frame owns the argument it built")]
         unsafe {
@@ -4457,7 +4470,7 @@ mod tests {
             let mut ctx = Ctx::new(OutputSink::Sink);
             let argument = Value::text(subject);
             assert!(
-                call(super::nvs_core_uri_parse, &mut ctx, &[argument]).is_err(),
+                call(super::nvs_core_uri_parse::HELPER, &mut ctx, &[argument]).is_err(),
                 "`parse` throws on {subject:?}"
             );
             #[expect(unsafe_code, reason = "this frame owns the argument it built")]
@@ -4595,7 +4608,7 @@ mod tests {
     }
 
     /// The signature every `nvs_helper!` member symbol has.
-    type Reader = unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32;
+    type Reader = nvs_runtime::Helper;
 
     /// One reader called on a fresh `Core\Uri::parse($text)`, through the
     /// member symbol compiled code calls. `None` is a `null` answer, so it
@@ -4632,10 +4645,10 @@ mod tests {
     #[test]
     fn the_four_readers_answer_what_was_written_and_null_only_where_nothing_was() {
         let readers = [
-            ("host", super::nvs_core_uri_host as Reader),
-            ("port", super::nvs_core_uri_port),
-            ("path", super::nvs_core_uri_path),
-            ("fragment", super::nvs_core_uri_fragment),
+            ("host", super::nvs_core_uri_host::HELPER as Reader),
+            ("port", super::nvs_core_uri_port::HELPER),
+            ("path", super::nvs_core_uri_path::HELPER),
+            ("fragment", super::nvs_core_uri_fragment::HELPER),
         ];
         // Each row is the text, then what `host`, `port`, `path` and `fragment` answer.
         let rows: [(&str, [Option<&str>; 4]); 9] = [
@@ -4735,7 +4748,7 @@ mod tests {
     fn with_of(subject: &str, options: [Value; 6]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let args: Vec<Value> = std::iter::once(uri_of(subject)).chain(options).collect();
-        let answer = call(super::nvs_core_uri_with, &mut ctx, &args);
+        let answer = call(super::nvs_core_uri_with::HELPER, &mut ctx, &args);
         #[expect(
             unsafe_code,
             reason = "this frame owns the receiver it parsed and every option \
@@ -4762,10 +4775,7 @@ mod tests {
     /// rather than off the recomposed text is the point: those are the two
     /// states `rule:core-api/omission-is-not-a-written-null` exists to keep
     /// apart, and a text with a `?` in it is not evidence about either one.
-    fn nullable(
-        uri: Value,
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-    ) -> Option<String> {
+    fn nullable(uri: Value, member: nvs_runtime::Helper) -> Option<String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let answer = call(member, &mut ctx, &[uri]).expect("a component reader never throws");
         let out = answer.as_str_bytes().map(|bytes| {
@@ -4875,7 +4885,7 @@ mod tests {
             assert_eq!(
                 nullable(
                     one(SUBJECT, QUERY, state_of(state)).expect("no throw"),
-                    super::nvs_core_uri_query,
+                    super::nvs_core_uri_query::HELPER,
                 )
                 .as_deref(),
                 query,
@@ -4887,7 +4897,7 @@ mod tests {
         // wrote, which `parse` keeps and `query` reports as `""` rather than
         // as nothing.
         assert_eq!(
-            nullable(uri_of("http://h/p?"), super::nvs_core_uri_query).as_deref(),
+            nullable(uri_of("http://h/p?"), super::nvs_core_uri_query::HELPER).as_deref(),
             Some("")
         );
         // And removing that one leaves no `?` at all, rather than the bare
@@ -4948,8 +4958,12 @@ mod tests {
     fn with_parameter_of(subject: &str, name: &str, value: Value) -> Value {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let args = [uri_of(subject), wrote(name), value];
-        let answer = call(super::nvs_core_uri_with_query_parameter, &mut ctx, &args)
-            .expect("every subject here recomposes into a URI reference");
+        let answer = call(
+            super::nvs_core_uri_with_query_parameter::HELPER,
+            &mut ctx,
+            &args,
+        )
+        .expect("every subject here recomposes into a URI reference");
         #[expect(
             unsafe_code,
             reason = "this frame owns the receiver it parsed, the name it \
@@ -4975,7 +4989,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let written = wrote(name);
         let answer = call(
-            super::nvs_core_uri_query_parameter,
+            super::nvs_core_uri_query_parameter::HELPER,
             &mut ctx,
             &[uri, written],
         )
@@ -5062,7 +5076,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let (name, value) = (wrote("x"), wrote("9"));
         let answer = call(
-            super::nvs_core_uri_with_query_parameter,
+            super::nvs_core_uri_with_query_parameter::HELPER,
             &mut ctx,
             &[receiver, name, value],
         )
@@ -5103,7 +5117,7 @@ mod tests {
         assert_eq!(
             nullable(
                 with_parameter_of("https://example.com/a?only=1", "only", Value::null()),
-                super::nvs_core_uri_query,
+                super::nvs_core_uri_query::HELPER,
             ),
             None,
             "the last removal leaves no query, not the empty one a bare `?` is"
@@ -5201,7 +5215,7 @@ mod tests {
     fn resolved(base: &str, reference: &str) -> Result<String, String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let args = [uri_of(base), wrote(reference)];
-        let answered = call(super::nvs_core_uri_resolved, &mut ctx, &args);
+        let answered = call(super::nvs_core_uri_resolved::HELPER, &mut ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         #[expect(
             unsafe_code,
@@ -5286,7 +5300,7 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(
-                reader(super::nvs_core_uri_scheme, subject).as_deref(),
+                reader(super::nvs_core_uri_scheme::HELPER, subject).as_deref(),
                 scheme,
                 "{subject:?}"
             );
@@ -5310,7 +5324,7 @@ mod tests {
             ("/a/b", None),
         ] {
             assert_eq!(
-                reader(super::nvs_core_uri_user_info, subject).as_deref(),
+                reader(super::nvs_core_uri_user_info::HELPER, subject).as_deref(),
                 user_info,
                 "{subject:?}"
             );
@@ -5344,7 +5358,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let uri = uri_of(subject);
         let signed = call(
-            super::nvs_core_uri_signed,
+            super::nvs_core_uri_signed::HELPER,
             &mut ctx,
             &[uri, keys, Value::null()],
         )
@@ -5365,7 +5379,11 @@ mod tests {
     fn verify(subject: &str, keys: Value) -> Result<Value, String> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let uri = uri_of(subject);
-        let answered = call(super::nvs_core_uri_verify_signature, &mut ctx, &[uri, keys]);
+        let answered = call(
+            super::nvs_core_uri_verify_signature::HELPER,
+            &mut ctx,
+            &[uri, keys],
+        );
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         #[expect(
             unsafe_code,

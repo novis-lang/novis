@@ -19,7 +19,7 @@
 
 use std::cell::RefCell;
 
-use nvs_runtime::{Ctx, NvsArray, NvsStr, THROWN, Value, call};
+use nvs_runtime::{Ctx, NvsArray, NvsStr, THROWN, Value};
 use nvs_stdlib::registry::{CLASSES, CoreMethod, CoreTy};
 
 /// The three kinds a member can own.
@@ -153,7 +153,7 @@ fn an_owning_helper_leaves_a_refused_subject_with_its_caller() {
     // A count no string can hold throws in `check`. The reference passed in
     // is still the caller's, so the count is unchanged and the text is intact.
     let passed = Value::str(kept.clone());
-    let refused = call(repeat, &mut ctx, &[passed, Value::uint(u64::MAX)]);
+    let refused = call_symbol(repeat, &mut ctx, &[passed, Value::uint(u64::MAX)]);
     assert_eq!(refused.err(), Some(THROWN));
     drop(ctx.take_pending());
     assert_eq!(
@@ -173,7 +173,7 @@ fn an_owning_helper_leaves_a_refused_subject_with_its_caller() {
 
     // A call that succeeds consumes the reference it was passed.
     let passed = Value::str(kept.clone());
-    let result = call(repeat, &mut ctx, &[passed, Value::uint(2)]);
+    let result = call_symbol(repeat, &mut ctx, &[passed, Value::uint(2)]);
     let result = result.unwrap_or_else(|status| panic!("repeat returned status {status}"));
     assert_eq!(result.as_text(), Some("abab"));
     assert_eq!(
@@ -327,7 +327,7 @@ fn a_reduce_callback_changes_its_carry_in_place() {
     let mut ctx = Ctx::buffered();
     let (subject, seed) = three_entries_and_a_seed();
     let folder = callable_of_two(records_its_carry);
-    let answer = call(reduce, &mut ctx, &[subject, folder, seed])
+    let answer = call_symbol(reduce, &mut ctx, &[subject, folder, seed])
         .unwrap_or_else(|status| panic!("reduce returned status {status}"));
     // The caller still holds the seed, so the first call shares it and copies
     // once. Every later call holds the only reference to its carry.
@@ -351,7 +351,7 @@ fn a_reduce_callback_that_throws_frees_the_carry_once() {
     let mut ctx = Ctx::buffered();
     let (subject, seed) = three_entries_and_a_seed();
     let folder = callable_of_two(records_its_carry);
-    let refused = call(reduce, &mut ctx, &[subject, folder, seed]);
+    let refused = call_symbol(reduce, &mut ctx, &[subject, folder, seed]);
     assert_eq!(refused.err(), Some(THROWN));
     drop(ctx.take_pending());
     // The second call's carry is the first call's fresh copy, which the
@@ -683,7 +683,7 @@ fn every_arr_member_keeps_what_it_does_not_change() {
         let rest = args();
         let mut passed = vec![subject];
         passed.extend(rest.iter().copied());
-        let result = call(entry, &mut ctx, &passed)
+        let result = call_symbol(entry, &mut ctx, &passed)
             .unwrap_or_else(|status| panic!("Core\\Arr::{name} returned status {status}"));
         if result.array_ptr() != storage {
             wrong.push(format!(
@@ -713,7 +713,7 @@ fn a_shared_subject_builds_only_the_window_it_keeps() {
     }
     let subject = Value::array(big);
     let kept = NvsArray::clone(&subject.as_array().expect("an array"));
-    let result = call(
+    let result = call_symbol(
         slice,
         &mut ctx,
         &[subject, Value::int(500), Value::int(10), Value::bool(false)],
@@ -1141,7 +1141,7 @@ fn every_string_member_keeps_what_it_does_not_change() {
         let rest = args();
         let mut all = vec![passed];
         all.extend(rest.iter().copied());
-        let result = call(entry, &mut ctx, &all)
+        let result = call_symbol(entry, &mut ctx, &all)
             .unwrap_or_else(|status| panic!("{class}::{name} returned status {status}"));
         if result.buffer_ptr() != storage {
             wrong.push(format!(
@@ -1186,7 +1186,7 @@ fn last_piece_is_kept(
     let rest = args();
     let mut all = vec![passed];
     all.extend(rest.iter().copied());
-    let result = call(entry, &mut ctx, &all)
+    let result = call_symbol(entry, &mut ctx, &all)
         .unwrap_or_else(|status| panic!("{class}::{name} returned status {status}"));
     let pointer = result
         .array_ptr()
@@ -1218,4 +1218,19 @@ fn last_piece_is_kept(
         dropped(value);
     }
     wrong
+}
+
+/// Calls a member found by its symbol. A symbol carries no arity for
+/// `nvs_runtime::call` to check, so each caller passes the member's whole
+/// argument list.
+fn call_symbol(function: nvs_runtime::NvsFn, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
+    #[expect(
+        unsafe_code,
+        reason = "a member found by its symbol carries no arity to check"
+    )]
+    // SAFETY: every caller in this file passes the member's whole argument
+    // list, as the member's declaration in `nvs-stdlib` states it.
+    unsafe {
+        nvs_runtime::call_unchecked(function, ctx, args)
+    }
 }

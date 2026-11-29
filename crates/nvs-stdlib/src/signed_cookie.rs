@@ -492,8 +492,12 @@ mod tests {
         let value = Value::text("user=ada");
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let cookie = nvs_runtime::call(nvs_core_signed_cookie_seal, &mut ctx, &[name, value, keys])
-            .expect("a ring of one well-formed key seals");
+        let cookie = nvs_runtime::call(
+            nvs_core_signed_cookie_seal::HELPER,
+            &mut ctx,
+            &[name, value, keys],
+        )
+        .expect("a ring of one well-formed key seals");
         let text = cookie.as_text().expect("seal returns a string").to_owned();
         assert!(
             text.bytes()
@@ -506,8 +510,12 @@ mod tests {
             "8 octets of value and 40 of overhead, in base64's four-thirds"
         );
 
-        let back = nvs_runtime::call(nvs_core_signed_cookie_open, &mut ctx, &[name, cookie, keys])
-            .expect("open reads what seal wrote");
+        let back = nvs_runtime::call(
+            nvs_core_signed_cookie_open::HELPER,
+            &mut ctx,
+            &[name, cookie, keys],
+        )
+        .expect("open reads what seal wrote");
         assert_eq!(
             back.as_text(),
             Some("user=ada"),
@@ -517,8 +525,11 @@ mod tests {
         dropped(cookie);
 
         let empty = crate::keyring::tests::ring_of(&[]);
-        let refused =
-            nvs_runtime::call(nvs_core_signed_cookie_seal, &mut ctx, &[name, value, empty]);
+        let refused = nvs_runtime::call(
+            nvs_core_signed_cookie_seal::HELPER,
+            &mut ctx,
+            &[name, value, empty],
+        );
         let sentence = ctx.take_pending().map(std::borrow::Cow::into_owned);
         assert!(
             refused.is_err(),
@@ -548,10 +559,14 @@ mod tests {
         let value = Value::text("cart=3");
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let cookie = nvs_runtime::call(nvs_core_signed_cookie_seal, &mut ctx, &[name, value, old])
-            .expect("a ring of one well-formed key seals");
+        let cookie = nvs_runtime::call(
+            nvs_core_signed_cookie_seal::HELPER,
+            &mut ctx,
+            &[name, value, old],
+        )
+        .expect("a ring of one well-formed key seals");
         let back = nvs_runtime::call(
-            nvs_core_signed_cookie_open,
+            nvs_core_signed_cookie_open::HELPER,
             &mut ctx,
             &[name, cookie, rotated],
         )
@@ -570,8 +585,11 @@ mod tests {
 
         let mut sentences = Vec::new();
         for (text, ring) in [(forged, rotated), (cookie, retired)] {
-            let refused =
-                nvs_runtime::call(nvs_core_signed_cookie_open, &mut ctx, &[name, text, ring]);
+            let refused = nvs_runtime::call(
+                nvs_core_signed_cookie_open::HELPER,
+                &mut ctx,
+                &[name, text, ring],
+            );
             assert!(
                 refused.is_err(),
                 "neither a forgery nor a retired key opens"
@@ -609,15 +627,28 @@ mod tests {
         let value = Value::text("1");
 
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let cookie = nvs_runtime::call(nvs_core_signed_cookie_seal, &mut ctx, &[seen, value, keys])
-            .expect("a ring of one well-formed key seals");
+        let cookie = nvs_runtime::call(
+            nvs_core_signed_cookie_seal::HELPER,
+            &mut ctx,
+            &[seen, value, keys],
+        )
+        .expect("a ring of one well-formed key seals");
         assert!(
-            nvs_runtime::call(nvs_core_signed_cookie_open, &mut ctx, &[uid, cookie, keys]).is_err(),
+            nvs_runtime::call(
+                nvs_core_signed_cookie_open::HELPER,
+                &mut ctx,
+                &[uid, cookie, keys]
+            )
+            .is_err(),
             "a cookie sealed for `last_seen` does not open as `uid`"
         );
         drop(ctx.take_pending());
-        let back = nvs_runtime::call(nvs_core_signed_cookie_open, &mut ctx, &[seen, cookie, keys])
-            .expect("the cookie opens under its own name");
+        let back = nvs_runtime::call(
+            nvs_core_signed_cookie_open::HELPER,
+            &mut ctx,
+            &[seen, cookie, keys],
+        )
+        .expect("the cookie opens under its own name");
         assert_eq!(back.as_text(), Some("1"));
         dropped(back);
 
@@ -630,7 +661,7 @@ mod tests {
         for name in [seen, uid, empty] {
             assert!(
                 nvs_runtime::call(
-                    nvs_core_signed_cookie_open,
+                    nvs_core_signed_cookie_open::HELPER,
                     &mut ctx,
                     &[name, foreign, keys]
                 )

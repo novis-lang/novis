@@ -3616,7 +3616,12 @@ mod tests {
     fn clear_short_lived_keeps_long_lived_keys_and_moves_the_session() {
         let mut ctx = Ctx::buffered();
         assert!(
-            nvs_runtime::call(super::nvs_core_session_clear_short_lived, &mut ctx, &[]).is_err(),
+            nvs_runtime::call(
+                super::nvs_core_session_clear_short_lived::HELPER,
+                &mut ctx,
+                &[]
+            )
+            .is_err(),
             "a program answering no request has no session to clear"
         );
         drop(ctx.take_pending());
@@ -3633,8 +3638,12 @@ mod tests {
             .expect("the session is open")
             .touched
             .insert(b"cart".to_vec());
-        nvs_runtime::call(super::nvs_core_session_clear_short_lived, &mut ctx, &[])
-            .expect("a value this unit cannot decode is still clearable");
+        nvs_runtime::call(
+            super::nvs_core_session_clear_short_lived::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a value this unit cannot decode is still clearable");
 
         let cleared = ctx.session().expect("the session is still open");
         assert_ne!(
@@ -3666,8 +3675,12 @@ mod tests {
         );
 
         ctx.open_session(super::fresh_session());
-        nvs_runtime::call(super::nvs_core_session_clear_short_lived, &mut ctx, &[])
-            .expect("a session nobody wrote is clearable");
+        nvs_runtime::call(
+            super::nvs_core_session_clear_short_lived::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a session nobody wrote is clearable");
         let fresh = ctx.session().expect("the session is still open");
         assert!(
             !fresh.dirty && !fresh.cleared_short,
@@ -4466,7 +4479,7 @@ mod tests {
 
     /// `Core\Csrf::token` called the way a program calls it.
     fn token(ctx: &mut Ctx) {
-        let token = nvs_runtime::call(crate::csrf::nvs_core_csrf_token, ctx, &[])
+        let token = nvs_runtime::call(crate::csrf::nvs_core_csrf_token::HELPER, ctx, &[])
             .expect("a started session with a key gets a token");
         dropped(token);
     }
@@ -4489,7 +4502,7 @@ mod tests {
                 let value = Value::text("17");
                 let site = Value::int(0);
                 nvs_runtime::call(
-                    super::nvs_core_session_set_short_lived,
+                    super::nvs_core_session_set_short_lived::HELPER,
                     &mut ctx,
                     &[key, value, site],
                 )
@@ -4534,7 +4547,7 @@ mod tests {
                 let value = Value::text("17");
                 let site = Value::int(0);
                 nvs_runtime::call(
-                    super::nvs_core_session_set_short_lived,
+                    super::nvs_core_session_set_short_lived::HELPER,
                     &mut ctx,
                     &[key, value, site],
                 )
@@ -4702,14 +4715,14 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(SHARED_BLOCK));
         assert!(
-            nvs_runtime::call(super::nvs_core_session_clear_all, &mut ctx, &[]).is_err(),
+            nvs_runtime::call(super::nvs_core_session_clear_all::HELPER, &mut ctx, &[]).is_err(),
             "a program answering no request has no session to delete"
         );
         drop(ctx.take_pending());
 
         ctx.open_session(loaded(record()));
         assert!(
-            nvs_runtime::call(super::nvs_core_session_clear_all, &mut ctx, &[]).is_err(),
+            nvs_runtime::call(super::nvs_core_session_clear_all::HELPER, &mut ctx, &[]).is_err(),
             "no `[cache.shared] url`, so no store heard the sign-out"
         );
         drop(ctx.take_pending());
@@ -4731,7 +4744,7 @@ mod tests {
              [cache.shared]\nurl = \"redis://{address}\"\n"
         )));
 
-        nvs_runtime::call(super::nvs_core_session_clear_all, &mut ctx, &[])
+        nvs_runtime::call(super::nvs_core_session_clear_all::HELPER, &mut ctx, &[])
             .expect("a configured store forgets the record");
         assert!(
             !held
@@ -4770,14 +4783,14 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(SHARED_BLOCK));
         assert!(
-            nvs_runtime::call(super::nvs_core_session_regenerate, &mut ctx, &[]).is_err(),
+            nvs_runtime::call(super::nvs_core_session_regenerate::HELPER, &mut ctx, &[]).is_err(),
             "a program answering no request has no session to move"
         );
         drop(ctx.take_pending());
 
         ctx.open_session(loaded(record()));
         assert!(
-            nvs_runtime::call(super::nvs_core_session_regenerate, &mut ctx, &[]).is_err(),
+            nvs_runtime::call(super::nvs_core_session_regenerate::HELPER, &mut ctx, &[]).is_err(),
             "no `[cache.shared] url`, so no store can take the record"
         );
         drop(ctx.take_pending());
@@ -4799,7 +4812,7 @@ mod tests {
              [cache.shared]\nurl = \"redis://{address}\"\n"
         )));
 
-        nvs_runtime::call(super::nvs_core_session_regenerate, &mut ctx, &[])
+        nvs_runtime::call(super::nvs_core_session_regenerate::HELPER, &mut ctx, &[])
             .expect("a configured store takes the record under a new id");
         let moved = ctx.session().expect("the request keeps a session");
         assert_ne!(moved.id, ID, "the identifier is new");
@@ -4890,7 +4903,7 @@ mod tests {
 
         let late = [Value::text(FORGED)];
         let answer = nvs_runtime::call(
-            super::nvs_core_session_open_with_identifier,
+            super::nvs_core_session_open_with_identifier::HELPER,
             &mut ctx,
             &late,
         );
@@ -4917,7 +4930,7 @@ mod tests {
         fresh.set_config(config);
         let forged = [Value::text(FORGED)];
         let answer = nvs_runtime::call(
-            super::nvs_core_session_open_with_identifier,
+            super::nvs_core_session_open_with_identifier::HELPER,
             &mut fresh,
             &forged,
         );
@@ -4968,7 +4981,7 @@ mod tests {
         for _ in 0..requests {
             let mut ctx = request();
             let read = [Value::text("user"), Value::int(0)];
-            let answer = nvs_runtime::call(super::nvs_core_session_get, &mut ctx, &read);
+            let answer = nvs_runtime::call(super::nvs_core_session_get::HELPER, &mut ctx, &read);
             read.into_iter().for_each(dropped);
             dropped(answer.expect("an empty session reads"));
             ctx.end_session();
@@ -4984,7 +4997,11 @@ mod tests {
 
         let mut ctx = request();
         let write = [Value::text("user"), Value::text("ada"), Value::int(0)];
-        let answer = nvs_runtime::call(super::nvs_core_session_set_short_lived, &mut ctx, &write);
+        let answer = nvs_runtime::call(
+            super::nvs_core_session_set_short_lived::HELPER,
+            &mut ctx,
+            &write,
+        );
         write.into_iter().for_each(dropped);
         dropped(answer.expect("the first write is kept"));
         let headers = ctx.take_headers();
@@ -5032,7 +5049,7 @@ mod tests {
         fn got(ctx: &mut Ctx, key: &[u8]) -> Result<Value, i32> {
             let key = Value::text(std::str::from_utf8(key).expect("the test writes UTF-8"));
             let args = [key, Value::int(0)];
-            let answer = nvs_runtime::call(super::nvs_core_session_get, ctx, &args);
+            let answer = nvs_runtime::call(super::nvs_core_session_get::HELPER, ctx, &args);
             dropped(key);
             answer
         }
@@ -5089,7 +5106,7 @@ mod tests {
         fn removed(ctx: &mut Ctx, key: &[u8]) -> Result<Value, i32> {
             let key = Value::text(std::str::from_utf8(key).expect("the test writes UTF-8"));
             let args = [key, Value::int(0)];
-            let answer = nvs_runtime::call(super::nvs_core_session_remove, ctx, &args);
+            let answer = nvs_runtime::call(super::nvs_core_session_remove::HELPER, ctx, &args);
             dropped(key);
             answer
         }
@@ -5136,7 +5153,8 @@ mod tests {
             let key = Value::text(std::str::from_utf8(key).expect("the test writes UTF-8"));
             let value = Value::text(std::str::from_utf8(value).expect("the test writes UTF-8"));
             let args = [key, value, Value::int(0)];
-            let answer = nvs_runtime::call(super::nvs_core_session_set_short_lived, ctx, &args);
+            let answer =
+                nvs_runtime::call(super::nvs_core_session_set_short_lived::HELPER, ctx, &args);
             dropped(key);
             dropped(value);
             answer
@@ -5177,7 +5195,7 @@ mod tests {
         ctx.set_query_sites(Arc::new(sites));
 
         let args = [Value::text("cart"), Value::int(1)];
-        let answer = nvs_runtime::call(super::nvs_core_session_get, &mut ctx, &args);
+        let answer = nvs_runtime::call(super::nvs_core_session_get::HELPER, &mut ctx, &args);
         args.into_iter().for_each(dropped);
         dropped(answer.expect("an empty record reads"));
 
@@ -5207,7 +5225,11 @@ mod tests {
             crate::keyring::tests::ring_of(ring),
             Value::int(0),
         ];
-        let answer = nvs_runtime::call(super::nvs_core_session_set_short_lived_secret, ctx, &args);
+        let answer = nvs_runtime::call(
+            super::nvs_core_session_set_short_lived_secret::HELPER,
+            ctx,
+            &args,
+        );
         args.into_iter().for_each(dropped);
         answer
     }
@@ -5219,7 +5241,7 @@ mod tests {
             crate::keyring::tests::ring_of(ring),
             Value::int(0),
         ];
-        let answer = nvs_runtime::call(super::nvs_core_session_get_secret, ctx, &args);
+        let answer = nvs_runtime::call(super::nvs_core_session_get_secret::HELPER, ctx, &args);
         args.into_iter().for_each(dropped);
         answer.map(|value| {
             let text = value.as_text().map(str::to_owned);
@@ -5681,7 +5703,7 @@ mod tests {
     }
 
     /// `member(key, n)` called the way a program calls `setShortLived` or `setLongLived`.
-    fn set_with(ctx: &mut Ctx, member: nvs_runtime::NvsFn, key: &str, n: i64) {
+    fn set_with(ctx: &mut Ctx, member: nvs_runtime::Helper, key: &str, n: i64) {
         let args = [Value::text(key), Value::int(n), Value::int(0)];
         let answer = nvs_runtime::call(member, ctx, &args);
         args.into_iter().for_each(dropped);
@@ -5691,7 +5713,7 @@ mod tests {
     /// `Core\Session::get(key)` called the way a program calls it, read as an integer.
     fn got_int(ctx: &mut Ctx, key: &str) -> Option<i64> {
         let args = [Value::text(key), Value::int(0)];
-        let answer = nvs_runtime::call(super::nvs_core_session_get, ctx, &args);
+        let answer = nvs_runtime::call(super::nvs_core_session_get::HELPER, ctx, &args);
         args.into_iter().for_each(dropped);
         let value = answer.expect("the session reads");
         let int = value.as_int();
@@ -5702,19 +5724,19 @@ mod tests {
     /// `Core\Session::remove(key)` called the way a program calls it.
     fn removed(ctx: &mut Ctx, key: &str) {
         let args = [Value::text(key), Value::int(0)];
-        let answer = nvs_runtime::call(super::nvs_core_session_remove, ctx, &args);
+        let answer = nvs_runtime::call(super::nvs_core_session_remove::HELPER, ctx, &args);
         args.into_iter().for_each(dropped);
         dropped(answer.expect("the key is removed"));
     }
 
     /// A member with no arguments, such as `clearAll`, called the way a program calls it.
-    fn called(ctx: &mut Ctx, member: nvs_runtime::NvsFn) {
+    fn called(ctx: &mut Ctx, member: nvs_runtime::Helper) {
         dropped(nvs_runtime::call(member, ctx, &[]).expect("the member runs"));
     }
 
     /// `member(key, value, ring)` called the way a program calls `setShortLivedSecret` or
     /// `setLongLivedSecret`.
-    fn sealed_with(ctx: &mut Ctx, member: nvs_runtime::NvsFn, key: &str, value: &str) {
+    fn sealed_with(ctx: &mut Ctx, member: nvs_runtime::Helper, key: &str, value: &str) {
         let args = [
             Value::text(key),
             Value::text(value),
@@ -5755,13 +5777,13 @@ mod tests {
             let mut first = a_visitor();
             set_with(
                 &mut first,
-                super::nvs_core_session_set_short_lived,
+                super::nvs_core_session_set_short_lived::HELPER,
                 "cart",
                 3,
             );
             set_with(
                 &mut first,
-                super::nvs_core_session_set_long_lived,
+                super::nvs_core_session_set_long_lived::HELPER,
                 "consent",
                 1,
             );
@@ -5823,7 +5845,7 @@ mod tests {
             let mut first = a_visitor();
             set_with(
                 &mut first,
-                super::nvs_core_session_set_long_lived,
+                super::nvs_core_session_set_long_lived::HELPER,
                 "consent",
                 1,
             );
@@ -5999,7 +6021,12 @@ mod tests {
             );
 
             let mut ctx = returning(&store, LIVE, Some(SHORT_TOKEN), false);
-            set_with(&mut ctx, super::nvs_core_session_set_short_lived, "cart", 2);
+            set_with(
+                &mut ctx,
+                super::nvs_core_session_set_short_lived::HELPER,
+                "cart",
+                2,
+            );
             ended(ctx, &store);
             let after = crate::queue::now_millis();
 
@@ -6110,7 +6137,12 @@ mod tests {
             );
 
             let mut ctx = returning(&store, LIVE, Some(SHORT_TOKEN), false);
-            set_with(&mut ctx, super::nvs_core_session_set_long_lived, "pref", 2);
+            set_with(
+                &mut ctx,
+                super::nvs_core_session_set_long_lived::HELPER,
+                "pref",
+                2,
+            );
             ended(ctx, &store);
             let record = record_under(&store, LIVE).expect("the session is kept");
             assert_eq!(
@@ -6130,7 +6162,12 @@ mod tests {
             );
 
             let mut ctx = returning(&store, LIVE, Some(SHORT_TOKEN), false);
-            set_with(&mut ctx, super::nvs_core_session_set_short_lived, "pref", 3);
+            set_with(
+                &mut ctx,
+                super::nvs_core_session_set_short_lived::HELPER,
+                "pref",
+                3,
+            );
             ended(ctx, &store);
             let record = record_under(&store, LIVE).expect("the session is kept");
             assert_eq!(
@@ -6297,7 +6334,7 @@ mod tests {
         let cookies = format!("nvsid={LIVE}; nvsid-short={SHORT_TOKEN}");
 
         let mut ctx = a_browser(&config, &cookies);
-        called(&mut ctx, super::nvs_core_session_clear_all);
+        called(&mut ctx, super::nvs_core_session_clear_all::HELPER);
         assert_eq!(kept.rows(), 0, "the row is deleted");
         let headers = ctx.take_headers();
         for name in ["nvsid", "nvsid-short"] {
@@ -6340,7 +6377,7 @@ mod tests {
         let mut first = a_browser(&config, "");
         set_with(
             &mut first,
-            super::nvs_core_session_set_short_lived,
+            super::nvs_core_session_set_short_lived::HELPER,
             "cart",
             3,
         );
@@ -6352,7 +6389,7 @@ mod tests {
         );
         set_with(
             &mut first,
-            super::nvs_core_session_set_long_lived,
+            super::nvs_core_session_set_long_lived::HELPER,
             "consent",
             1,
         );
@@ -6386,14 +6423,17 @@ mod tests {
         );
         set_with(
             &mut second,
-            super::nvs_core_session_set_long_lived,
+            super::nvs_core_session_set_long_lived::HELPER,
             "consent",
             2,
         );
         let (_, line) = sent_cookie(&second.take_headers(), "nvsid")
             .expect("a long-lived value arriving sends it again");
         assert!(line.contains(&long_max_age()), "{line}");
-        called(&mut second, super::nvs_core_session_clear_long_lived);
+        called(
+            &mut second,
+            super::nvs_core_session_clear_long_lived::HELPER,
+        );
         let (moved, line) = sent_cookie(&second.take_headers(), "nvsid")
             .expect("`clearLongLived` sends the new identifier");
         assert_ne!(moved, id, "the identifier is new");
@@ -6487,8 +6527,11 @@ mod tests {
         let by_hand = || {
             let mut ctx = a_browser(&config, "");
             let id = [Value::text(LIVE)];
-            let answer =
-                nvs_runtime::call(super::nvs_core_session_open_with_identifier, &mut ctx, &id);
+            let answer = nvs_runtime::call(
+                super::nvs_core_session_open_with_identifier::HELPER,
+                &mut ctx,
+                &id,
+            );
             id.into_iter().for_each(dropped);
             dropped(answer.expect("the store has the identifier"));
             ctx
@@ -6500,7 +6543,12 @@ mod tests {
             Some(3),
             "no short cookie, and the short-lived value is there"
         );
-        set_with(&mut api, super::nvs_core_session_set_short_lived, "more", 4);
+        set_with(
+            &mut api,
+            super::nvs_core_session_set_short_lived::HELPER,
+            "more",
+            4,
+        );
         assert!(
             api.take_headers().is_empty(),
             "no browser, so a write sends no cookie"
@@ -6537,13 +6585,13 @@ mod tests {
             let mut first = a_visitor();
             sealed_with(
                 &mut first,
-                super::nvs_core_session_set_long_lived_secret,
+                super::nvs_core_session_set_long_lived_secret::HELPER,
                 "refresh",
                 PLAIN,
             );
             sealed_with(
                 &mut first,
-                super::nvs_core_session_set_short_lived_secret,
+                super::nvs_core_session_set_short_lived_secret::HELPER,
                 "login",
                 "sess-9",
             );
@@ -6597,40 +6645,48 @@ mod tests {
     fn every_write(ctx: &mut Ctx) {
         let ring = crate::keyring::tests::ring_of(&[NEW]);
         let (key, value, site) = (Value::text("cart"), Value::text("9"), Value::int(0));
-        let calls: [(&'static str, nvs_runtime::NvsFn, &[Value]); 9] = [
+        let calls: [(&'static str, nvs_runtime::Helper, &[Value]); 9] = [
             (
                 "setShortLived",
-                super::nvs_core_session_set_short_lived,
+                super::nvs_core_session_set_short_lived::HELPER,
                 &[key, value, site],
             ),
             (
                 "setLongLived",
-                super::nvs_core_session_set_long_lived,
+                super::nvs_core_session_set_long_lived::HELPER,
                 &[key, value, site],
             ),
-            ("remove", super::nvs_core_session_remove, &[key, site]),
+            (
+                "remove",
+                super::nvs_core_session_remove::HELPER,
+                &[key, site],
+            ),
             (
                 "setShortLivedSecret",
-                super::nvs_core_session_set_short_lived_secret,
+                super::nvs_core_session_set_short_lived_secret::HELPER,
                 &[key, value, ring, site],
             ),
             (
                 "setLongLivedSecret",
-                super::nvs_core_session_set_long_lived_secret,
+                super::nvs_core_session_set_long_lived_secret::HELPER,
                 &[key, value, ring, site],
             ),
             (
                 "clearShortLived",
-                super::nvs_core_session_clear_short_lived,
+                super::nvs_core_session_clear_short_lived::HELPER,
                 &[],
             ),
             (
                 "clearLongLived",
-                super::nvs_core_session_clear_long_lived,
+                super::nvs_core_session_clear_long_lived::HELPER,
                 &[],
             ),
-            ("clearAll", super::nvs_core_session_clear_all, &[]),
-            ("regenerate", super::nvs_core_session_regenerate, &[]),
+            ("clearAll", super::nvs_core_session_clear_all::HELPER, &[]),
+            (
+                "regenerate",
+                super::nvs_core_session_regenerate::HELPER,
+                &[],
+            ),
         ];
         for (name, member, args) in calls {
             let class = match nvs_runtime::call(member, ctx, args) {

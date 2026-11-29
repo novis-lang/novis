@@ -5264,8 +5264,12 @@ mod tests {
             items.append(Value::text(item));
         }
         let args = [Value::array(items), Value::bool(false)];
-        let pieces = nvs_runtime::call(crate::json::nvs_core_json_encode_each, &mut ctx, &args)
-            .expect("the walk starts");
+        let pieces = nvs_runtime::call(
+            crate::json::nvs_core_json_encode_each::HELPER,
+            &mut ctx,
+            &args,
+        )
+        .expect("the walk starts");
         for arg in args {
             discard(arg);
         }
@@ -5288,8 +5292,12 @@ mod tests {
             Value::bool(false),
             Value::uint(u64::from(crate::json::DEFAULT_MAX_DEPTH_U32)),
         ];
-        let elements = nvs_runtime::call(crate::json::nvs_core_json_decode_each, &mut ctx, &args)
-            .expect("the read starts");
+        let elements = nvs_runtime::call(
+            crate::json::nvs_core_json_decode_each::HELPER,
+            &mut ctx,
+            &args,
+        )
+        .expect("the read starts");
         for arg in args {
             discard(arg);
         }
@@ -5435,7 +5443,7 @@ mod tests {
             .to_str()
             .expect("a scratch path this suite spelled itself");
         let args = [Value::int(0), Value::text(written), Value::int(0)];
-        let answered = nvs_runtime::call(nvs_core_io_read, ctx, &args);
+        let answered = nvs_runtime::call(nvs_core_io_read::HELPER, ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         for argument in args {
             #[expect(unsafe_code, reason = "the list holds the one reference it built")]
@@ -5556,7 +5564,7 @@ mod tests {
     /// `member(args)` driven as a program drives it, answering what it returned or the message
     /// the refusal left in `ctx`. The caller releases a returned reference it keeps.
     fn call_with(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         texts: &[&str],
     ) -> Result<Value, String> {
@@ -5566,7 +5574,7 @@ mod tests {
     /// [`call_with`] for a member on [`crate::registry::OWN_FILE_READS`], whose argument 0 is
     /// the own-file word. It passes `0`, the word of a path the compiler did not approve.
     fn call_read(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         texts: &[&str],
     ) -> Result<Value, String> {
@@ -5576,7 +5584,7 @@ mod tests {
     /// [`call_with`] for a member on [`crate::registry::RECORDED_SITE_MEMBERS`], whose last
     /// argument is the call-site word. It passes `0`, the word that names no site.
     fn call_sited(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         texts: &[&str],
     ) -> Result<Value, String> {
@@ -5586,7 +5594,7 @@ mod tests {
     /// [`call_read`] for a member on [`crate::registry::RECORDED_SITE_MEMBERS`]: the own-file
     /// word `0` first, and the site word `0` last.
     fn call_sited_read(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         texts: &[&str],
     ) -> Result<Value, String> {
@@ -5595,7 +5603,7 @@ mod tests {
 
     /// [`call_with`], with `leading` ahead of the texts.
     fn call_after(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         leading: &[Value],
         texts: &[&str],
@@ -5605,7 +5613,7 @@ mod tests {
 
     /// [`call_with`], with `leading` ahead of the texts and `trailing` after them.
     fn call_around(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         leading: &[Value],
         texts: &[&str],
@@ -5652,23 +5660,31 @@ mod tests {
             ("short\n", b"short\n"),
             ("", b""),
         ] {
-            call_sited(nvs_core_io_write, &mut ctx, &[spelled(&file), content])
-                .expect("`fs.write` is granted everywhere");
+            call_sited(
+                nvs_core_io_write::HELPER,
+                &mut ctx,
+                &[spelled(&file), content],
+            )
+            .expect("`fs.write` is granted everywhere");
             assert_eq!(std::fs::read(&file).expect("the file the write left"), left);
         }
 
         let orphan = root.join("missing").join("note.txt");
-        let failed = call_sited(nvs_core_io_write, &mut ctx, &[spelled(&orphan), "x"])
-            .expect_err("the folder is not there");
+        let failed = call_sited(
+            nvs_core_io_write::HELPER,
+            &mut ctx,
+            &[spelled(&orphan), "x"],
+        )
+        .expect_err("the folder is not there");
         assert!(failed.contains(r"Core\IO::write"), "{failed}");
         assert!(!orphan.exists(), "a failed write created the file");
-        call_sited(nvs_core_io_write, &mut ctx, &[spelled(&root), "x"])
+        call_sited(nvs_core_io_write::HELPER, &mut ctx, &[spelled(&root), "x"])
             .expect_err("a folder is not a file");
         assert!(root.is_dir(), "a failed write leaves the folder");
 
         let refused_path = root.join("refused.txt");
         let refused = call_sited(
-            nvs_core_io_write,
+            nvs_core_io_write::HELPER,
             &mut reading("1MiB"),
             &[spelled(&refused_path), "x"],
         )
@@ -5692,8 +5708,12 @@ mod tests {
         let (_dir, path) = scratch("append.log");
         let mut ctx = writing();
         for content in ["one\n", "", "two\n"] {
-            call_sited(nvs_core_io_append, &mut ctx, &[spelled(&path), content])
-                .expect("`fs.write` is granted everywhere");
+            call_sited(
+                nvs_core_io_append::HELPER,
+                &mut ctx,
+                &[spelled(&path), content],
+            )
+            .expect("`fs.write` is granted everywhere");
         }
         assert_eq!(
             std::fs::read(&path).expect("the file the first append created"),
@@ -5706,7 +5726,7 @@ mod tests {
             "[capabilities.fs]\nread = true\nwrite = []\n",
         ));
         let refused = call_sited(
-            nvs_core_io_append,
+            nvs_core_io_append::HELPER,
             &mut reading_only,
             &[spelled(&refused_path), "x"],
         )
@@ -5736,13 +5756,17 @@ mod tests {
         both.set_config(crate::tests::granting(
             "[capabilities.fs]\nread = true\nwrite = true\n",
         ));
-        call_with(nvs_core_io_copy, &mut both, &[spelled(&from), spelled(&to)])
-            .expect("both grants are there");
+        call_with(
+            nvs_core_io_copy::HELPER,
+            &mut both,
+            &[spelled(&from), spelled(&to)],
+        )
+        .expect("both grants are there");
         assert_eq!(std::fs::read(&to).expect("the copy"), b"the content");
         assert_eq!(std::fs::read(&from).expect("the source"), b"the content");
 
         let refused = call_with(
-            nvs_core_io_copy,
+            nvs_core_io_copy::HELPER,
             &mut both,
             &[spelled(&from), spelled(&from)],
         )
@@ -5760,7 +5784,7 @@ mod tests {
             "[capabilities.fs]\nread = true\nwrite = []\n",
         ));
         let refused = call_with(
-            nvs_core_io_copy,
+            nvs_core_io_copy::HELPER,
             &mut reading_only,
             &[spelled(&from), spelled(&fresh)],
         )
@@ -5786,7 +5810,7 @@ mod tests {
 
         let mut ctx = reading("1MiB");
         let mut resolve = |path: &str| -> Result<String, String> {
-            let value = call_with(nvs_core_io_canonicalize, &mut ctx, &[path])?;
+            let value = call_with(nvs_core_io_canonicalize::HELPER, &mut ctx, &[path])?;
             let text = value
                 .as_text()
                 .expect("`canonicalize` answers a string")
@@ -5809,7 +5833,7 @@ mod tests {
 
         let mut writing_only = writing();
         let refused = call_with(
-            nvs_core_io_canonicalize,
+            nvs_core_io_canonicalize::HELPER,
             &mut writing_only,
             &[spelled(&file)],
         )
@@ -5823,17 +5847,17 @@ mod tests {
     /// `fs.read`, answering the three `bool`s in that order.
     /// The member is on [`crate::registry::OWN_FILE_READS`], so it is called through
     /// [`call_read`].
-    fn kinds_of(member: nvs_runtime::NvsFn, name: &str) -> [bool; 3] {
+    fn kinds_of(member: nvs_runtime::Helper, name: &str) -> [bool; 3] {
         kinds_under(member, name, &mut reading("1MiB"), call_read)
     }
 
     /// [`kinds_of`] under the context the caller built and called through `call`, for a member
     /// whose grant is not `fs.read` or that takes no own-file word.
     fn kinds_under(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         name: &str,
         ctx: &mut nvs_runtime::Ctx,
-        call: fn(nvs_runtime::NvsFn, &mut nvs_runtime::Ctx, &[&str]) -> Result<Value, String>,
+        call: fn(nvs_runtime::Helper, &mut nvs_runtime::Ctx, &[&str]) -> Result<Value, String>,
     ) -> [bool; 3] {
         let (_dir, file) = scratch(&format!("{name}.txt"));
         std::fs::write(&file, b"x").expect("a file to ask about");
@@ -5861,9 +5885,12 @@ mod tests {
     )]
     #[test]
     fn core_io_exists_finds_both_kinds_and_a_refusal_is_not_false() {
-        assert_eq!(kinds_of(nvs_core_io_exists, "exists"), [true, true, false]);
+        assert_eq!(
+            kinds_of(nvs_core_io_exists::HELPER, "exists"),
+            [true, true, false]
+        );
         let refused = call_read(
-            nvs_core_io_exists,
+            nvs_core_io_exists::HELPER,
             &mut writing(),
             &[spelled(&scratch("x").1)],
         )
@@ -5882,11 +5909,11 @@ mod tests {
     #[test]
     fn core_io_is_file_answers_true_for_a_file_alone_and_a_refusal_throws() {
         assert_eq!(
-            kinds_of(nvs_core_io_is_file, "is-file"),
+            kinds_of(nvs_core_io_is_file::HELPER, "is-file"),
             [true, false, false]
         );
         let refused = call_read(
-            nvs_core_io_is_file,
+            nvs_core_io_is_file::HELPER,
             &mut writing(),
             &[spelled(&scratch("x").1)],
         )
@@ -5905,7 +5932,7 @@ mod tests {
     fn core_io_is_dir_answers_true_for_a_directory_alone_and_a_refusal_throws() {
         assert_eq!(
             kinds_under(
-                nvs_core_io_is_directory,
+                nvs_core_io_is_directory::HELPER,
                 "is-dir",
                 &mut reading("1MiB"),
                 call_with
@@ -5913,7 +5940,7 @@ mod tests {
             [false, true, false]
         );
         let refused = call_with(
-            nvs_core_io_is_directory,
+            nvs_core_io_is_directory::HELPER,
             &mut writing(),
             &[spelled(&scratch("x").1)],
         )
@@ -5929,11 +5956,11 @@ mod tests {
     #[test]
     fn core_io_is_readable_answers_for_both_kinds_and_a_refusal_throws() {
         assert_eq!(
-            kinds_of(nvs_core_io_is_readable, "is-readable"),
+            kinds_of(nvs_core_io_is_readable::HELPER, "is-readable"),
             [true, true, false]
         );
         let refused = call_read(
-            nvs_core_io_is_readable,
+            nvs_core_io_is_readable::HELPER,
             &mut writing(),
             &[spelled(&scratch("x").1)],
         )
@@ -5951,7 +5978,7 @@ mod tests {
     fn core_io_is_writable_needs_fs_write_and_answers_false_for_a_missing_name() {
         assert_eq!(
             kinds_under(
-                nvs_core_io_is_writable,
+                nvs_core_io_is_writable::HELPER,
                 "is-writable",
                 &mut writing(),
                 call_with
@@ -5959,7 +5986,7 @@ mod tests {
             [true, true, false]
         );
         let refused = call_with(
-            nvs_core_io_is_writable,
+            nvs_core_io_is_writable::HELPER,
             &mut reading("1MiB"),
             &[spelled(&scratch("x").1)],
         )
@@ -5984,7 +6011,7 @@ mod tests {
         std::fs::write(&empty, b"").expect("an empty file to measure");
         let mut ctx = reading("1MiB");
         let size_of = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
-            call_read(nvs_core_io_size, ctx, &[spelled(path)])
+            call_read(nvs_core_io_size::HELPER, ctx, &[spelled(path)])
                 .map(|value| value.as_uint().expect("`size` answers a `uint`"))
         };
         assert_eq!(
@@ -6018,7 +6045,7 @@ mod tests {
         let dir = file.parent().expect("a scratch file sits in a directory");
         let mut ctx = reading("1MiB");
         let stat_of = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
-            call_read(nvs_core_io_metadata, ctx, &[spelled(path)]).map(|value| {
+            call_read(nvs_core_io_metadata::HELPER, ctx, &[spelled(path)]).map(|value| {
                 let slot = |index| {
                     metadata_slot(&[value], index, "metadata").expect("a `Core\\IO\\Metadata`")
                 };
@@ -6052,12 +6079,13 @@ mod tests {
     /// `Core\IO::metadata(path)` under `ctx`, as the `Core\IO\Metadata` a program holds. The caller
     /// owns the one reference returned.
     fn stat_on(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Value {
-        call_read(nvs_core_io_metadata, ctx, &[spelled(path)]).expect("a path the case created")
+        call_read(nvs_core_io_metadata::HELPER, ctx, &[spelled(path)])
+            .expect("a path the case created")
     }
 
     /// One `Core\IO\Metadata` member on `metadata`, as a program calls it. The caller owns the
     /// one reference returned.
-    fn asked(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::NvsFn, metadata: Value) -> Value {
+    fn asked(ctx: &mut nvs_runtime::Ctx, member: nvs_runtime::Helper, metadata: Value) -> Value {
         nvs_runtime::call(member, ctx, &[metadata]).expect("a member of a snapshot cannot fail")
     }
 
@@ -6075,7 +6103,7 @@ mod tests {
         std::fs::write(&path, "Café".as_bytes()).expect("a file to measure");
         let mut ctx = reading("1MiB");
         let size_of = |ctx: &mut nvs_runtime::Ctx, metadata| {
-            asked(ctx, nvs_core_io_metadata_size, metadata)
+            asked(ctx, nvs_core_io_metadata_size::HELPER, metadata)
                 .as_uint()
                 .expect("`size` returns a uint")
         };
@@ -6128,7 +6156,7 @@ mod tests {
         };
         let mut ctx = reading("1MiB");
         let iso_of = |ctx: &mut nvs_runtime::Ctx, metadata| {
-            let instant = asked(ctx, nvs_core_io_metadata_modified_at, metadata);
+            let instant = asked(ctx, nvs_core_io_metadata_modified_at::HELPER, metadata);
             let iso = crate::time::instant_iso(instant).expect("`modifiedAt` returns an Instant");
             let_go(instant);
             iso
@@ -6152,10 +6180,10 @@ mod tests {
     /// `isFile` and `isDirectory` of one `Core\IO\Metadata`, in that order.
     fn kind_of(ctx: &mut nvs_runtime::Ctx, metadata: Value) -> (bool, bool) {
         (
-            asked(ctx, nvs_core_io_metadata_is_file, metadata)
+            asked(ctx, nvs_core_io_metadata_is_file::HELPER, metadata)
                 .as_bool()
                 .expect("`isFile` returns a bool"),
-            asked(ctx, nvs_core_io_metadata_is_directory, metadata)
+            asked(ctx, nvs_core_io_metadata_is_directory::HELPER, metadata)
                 .as_bool()
                 .expect("`isDirectory` returns a bool"),
         )
@@ -6243,7 +6271,7 @@ mod tests {
             .expect("a modification time the test chose");
         let mut ctx = reading("1MiB");
         let iso_of = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
-            call_read(nvs_core_io_modified_at, ctx, &[spelled(path)]).map(|value| {
+            call_read(nvs_core_io_modified_at::HELPER, ctx, &[spelled(path)]).map(|value| {
                 let iso = crate::time::instant_iso(value).expect("`modifiedAt` answers an Instant");
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
                 unsafe {
@@ -6282,8 +6310,12 @@ mod tests {
         std::fs::write(&from, b"the new content").expect("a file to move");
         std::fs::write(&to, b"old").expect("a file to replace");
         let mut ctx = writing();
-        call_with(nvs_core_io_move, &mut ctx, &[spelled(&from), spelled(&to)])
-            .expect("a move under `fs.write`");
+        call_with(
+            nvs_core_io_move::HELPER,
+            &mut ctx,
+            &[spelled(&from), spelled(&to)],
+        )
+        .expect("a move under `fs.write`");
         assert!(!from.exists(), "the source is gone");
         assert_eq!(
             std::fs::read(&to).expect("the destination"),
@@ -6292,7 +6324,7 @@ mod tests {
 
         let (_dir, missing) = scratch("move-missing.txt");
         let failed = call_with(
-            nvs_core_io_move,
+            nvs_core_io_move::HELPER,
             &mut ctx,
             &[spelled(&missing), spelled(&from)],
         )
@@ -6301,7 +6333,7 @@ mod tests {
         assert!(failed.contains("move-from.txt"), "{failed}");
 
         let refused = call_with(
-            nvs_core_io_move,
+            nvs_core_io_move::HELPER,
             &mut reading("1MiB"),
             &[spelled(&to), spelled(&from)],
         )
@@ -6326,26 +6358,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let nested = root.join("a").join("b").join("c");
         let mut ctx = writing();
-        call_with(nvs_core_io_make_directory, &mut ctx, &[spelled(&nested)]).expect("a new tree");
+        call_with(
+            nvs_core_io_make_directory::HELPER,
+            &mut ctx,
+            &[spelled(&nested)],
+        )
+        .expect("a new tree");
         assert!(nested.is_dir(), "every missing parent was created");
-        call_with(nvs_core_io_make_directory, &mut ctx, &[spelled(&nested)])
-            .expect("a folder already there is success");
+        call_with(
+            nvs_core_io_make_directory::HELPER,
+            &mut ctx,
+            &[spelled(&nested)],
+        )
+        .expect("a folder already there is success");
 
         let file = root.join("file.txt");
         std::fs::write(&file, b"x").expect("a file in the way");
         let failed = call_with(
-            nvs_core_io_make_directory,
+            nvs_core_io_make_directory::HELPER,
             &mut ctx,
             &[spelled(&file.join("sub"))],
         )
         .expect_err("a file is not a folder");
         assert!(failed.contains(r"Core\IO::makeDirectory"), "{failed}");
-        call_with(nvs_core_io_make_directory, &mut ctx, &[""])
+        call_with(nvs_core_io_make_directory::HELPER, &mut ctx, &[""])
             .expect_err("an empty path names no folder, so none exists afterwards");
 
         let other = root.join("refused");
         let refused = call_with(
-            nvs_core_io_make_directory,
+            nvs_core_io_make_directory::HELPER,
             &mut reading("1MiB"),
             &[spelled(&other)],
         )
@@ -6372,22 +6413,26 @@ mod tests {
         let file = root.join("gone.txt");
         std::fs::write(&file, b"x").expect("a file to delete");
         let mut ctx = writing();
-        call_with(nvs_core_io_remove, &mut ctx, &[spelled(&file)]).expect("a removal");
+        call_with(nvs_core_io_remove::HELPER, &mut ctx, &[spelled(&file)]).expect("a removal");
         assert!(!file.exists(), "the file is gone");
 
-        let again = call_with(nvs_core_io_remove, &mut ctx, &[spelled(&file)])
+        let again = call_with(nvs_core_io_remove::HELPER, &mut ctx, &[spelled(&file)])
             .expect_err("nothing is left to delete");
         assert!(again.contains(r"Core\IO::remove"), "{again}");
         assert!(again.contains("gone.txt"), "{again}");
 
-        call_with(nvs_core_io_remove, &mut ctx, &[spelled(&root)])
+        call_with(nvs_core_io_remove::HELPER, &mut ctx, &[spelled(&root)])
             .expect_err("a folder is `removeDirectory`'s argument");
         assert!(root.is_dir(), "a refused removal leaves the folder");
 
         let kept = root.join("kept.txt");
         std::fs::write(&kept, b"x").expect("a file to keep");
-        let refused = call_with(nvs_core_io_remove, &mut reading("1MiB"), &[spelled(&kept)])
-            .expect_err("`fs.read` is not `fs.write`");
+        let refused = call_with(
+            nvs_core_io_remove::HELPER,
+            &mut reading("1MiB"),
+            &[spelled(&kept)],
+        )
+        .expect_err("`fs.read` is not `fs.write`");
         assert!(refused.contains("fs.write"), "{refused}");
         assert!(kept.exists(), "a refused call deletes nothing");
 
@@ -6409,30 +6454,47 @@ mod tests {
         let empty = root.join("empty");
         std::fs::create_dir_all(&empty).expect("an empty folder");
         let mut ctx = writing();
-        call_with(nvs_core_io_remove_directory, &mut ctx, &[spelled(&empty)]).expect("a removal");
+        call_with(
+            nvs_core_io_remove_directory::HELPER,
+            &mut ctx,
+            &[spelled(&empty)],
+        )
+        .expect("a removal");
         assert!(!empty.exists(), "the folder is gone");
 
         let full = root.join("full");
         let inside = full.join("keep.txt");
         std::fs::create_dir_all(&full).expect("a folder to fill");
         std::fs::write(&inside, b"x").expect("a file inside");
-        let failed = call_with(nvs_core_io_remove_directory, &mut ctx, &[spelled(&full)])
-            .expect_err("a folder with entries is not empty");
+        let failed = call_with(
+            nvs_core_io_remove_directory::HELPER,
+            &mut ctx,
+            &[spelled(&full)],
+        )
+        .expect_err("a folder with entries is not empty");
         assert!(failed.contains(r"Core\IO::removeDirectory"), "{failed}");
         assert!(
             inside.exists(),
             "a refused removal keeps what the folder has"
         );
 
-        call_with(nvs_core_io_remove_directory, &mut ctx, &[spelled(&inside)])
-            .expect_err("a file is `remove`'s argument");
-        call_with(nvs_core_io_remove_directory, &mut ctx, &[spelled(&empty)])
-            .expect_err("nothing is left to delete");
+        call_with(
+            nvs_core_io_remove_directory::HELPER,
+            &mut ctx,
+            &[spelled(&inside)],
+        )
+        .expect_err("a file is `remove`'s argument");
+        call_with(
+            nvs_core_io_remove_directory::HELPER,
+            &mut ctx,
+            &[spelled(&empty)],
+        )
+        .expect_err("nothing is left to delete");
 
         let kept = root.join("kept");
         std::fs::create_dir_all(&kept).expect("a folder to keep");
         let refused = call_with(
-            nvs_core_io_remove_directory,
+            nvs_core_io_remove_directory::HELPER,
             &mut reading("1MiB"),
             &[spelled(&kept)],
         )
@@ -6446,7 +6508,7 @@ mod tests {
     /// `Core\IO::list(path)` under `ctx`, answering the names it returned in its order, or the
     /// message the refusal left.
     fn listed(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
-        let answer = call_with(nvs_core_io_list, ctx, &[spelled(path)])?;
+        let answer = call_with(nvs_core_io_list::HELPER, ctx, &[spelled(path)])?;
         let names: Vec<String> =
             crate::str::Elements::of(answer.array_ptr().expect("`list` returns an array"))
                 .map(|name| {
@@ -6510,7 +6572,13 @@ mod tests {
     /// the refusal left.
     fn walked(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
         let skip = Value::array(nvs_runtime::NvsArray::new());
-        let answer = call_around(nvs_core_io_walk, ctx, &[], &[spelled(path)], &[skip])?;
+        let answer = call_around(
+            nvs_core_io_walk::HELPER,
+            ctx,
+            &[],
+            &[spelled(path)],
+            &[skip],
+        )?;
         assert!(
             crate::instance::is_instance(answer, &WALK),
             "`walk` returns its own class"
@@ -6522,7 +6590,7 @@ mod tests {
             unsafe {
                 answer.retain();
             }
-            let stepped = nvs_runtime::call(nvs_core_io_walk_advance, ctx, &[answer])
+            let stepped = nvs_runtime::call(nvs_core_io_walk_advance::HELPER, ctx, &[answer])
                 .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
             match stepped {
                 Ok(more) if more.as_bool() == Some(true) => {}
@@ -6539,9 +6607,9 @@ mod tests {
             unsafe {
                 answer.retain();
             }
-            let entry = nvs_runtime::call(nvs_core_io_walk_current, ctx, &[answer])
+            let entry = nvs_runtime::call(nvs_core_io_walk_current::HELPER, ctx, &[answer])
                 .expect("a step that gave `true` has an entry");
-            let relative = call_with_value(nvs_core_io_entry_relative_path, ctx, entry);
+            let relative = call_with_value(nvs_core_io_entry_relative_path::HELPER, ctx, entry);
             entries.push(relative.replace(std::path::MAIN_SEPARATOR, "/"));
             #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
             unsafe {
@@ -6560,7 +6628,7 @@ mod tests {
 
     /// The `string` `member` returns for the borrowed receiver `entry`.
     fn call_with_value(
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         ctx: &mut nvs_runtime::Ctx,
         entry: Value,
     ) -> String {
@@ -6647,7 +6715,7 @@ mod tests {
     #[test]
     fn core_io_temporary_dir_makes_a_new_empty_folder_each_call_and_needs_fs_write() {
         let made = |ctx: &mut nvs_runtime::Ctx| {
-            call_with(nvs_core_io_create_temporary_directory, ctx, &[]).map(|value| {
+            call_with(nvs_core_io_create_temporary_directory::HELPER, ctx, &[]).map(|value| {
                 let path = std::path::PathBuf::from(value.as_text().expect("a path is a string"));
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
                 unsafe {
@@ -6698,7 +6766,7 @@ mod tests {
         std::fs::create_dir_all(root.join("sub")).expect("a base with a folder in it");
         std::fs::write(root.join("sub").join("a.txt"), b"x").expect("a file inside the base");
         let within = |ctx: &mut nvs_runtime::Ctx, base: &std::path::Path, path: &str| {
-            call_with(nvs_core_io_within, ctx, &[spelled(base), path]).map(|value| {
+            call_with(nvs_core_io_within::HELPER, ctx, &[spelled(base), path]).map(|value| {
                 let answer = value.as_text().expect("a path is a string").to_owned();
                 #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
                 unsafe {
@@ -6774,16 +6842,17 @@ mod tests {
             // A granted plain name resolves the base with `openat`, which Miri does not
             // emulate. The aliases are refused by their text, so Miri still checks those.
             if !(cfg!(miri) && granted) {
-                let plain = call_with(nvs_core_io_within, &mut ctx, &[spelled(&root), "x.txt"])
-                    .map(|value| {
-                        #[expect(
-                            unsafe_code,
-                            reason = "the member handed back a reference of its own"
-                        )]
-                        unsafe {
-                            value.release();
-                        }
-                    });
+                let plain = call_with(
+                    nvs_core_io_within::HELPER,
+                    &mut ctx,
+                    &[spelled(&root), "x.txt"],
+                )
+                .map(|value| {
+                    #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
+                    unsafe {
+                        value.release();
+                    }
+                });
                 assert_eq!(
                     plain.is_ok(),
                     granted,
@@ -6815,7 +6884,7 @@ mod tests {
             "PROBE~1.NVS",
             "PROGRA~12/x.txt",
         ] {
-            let refused = call_with(nvs_core_io_within, ctx, &[spelled(root), alias])
+            let refused = call_with(nvs_core_io_within::HELPER, ctx, &[spelled(root), alias])
                 .map(|value| {
                     #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
                     unsafe {
@@ -6835,7 +6904,7 @@ mod tests {
     /// `current()`: the lines in file order, or the message of the call's throw or of a throw
     /// inside the loop.
     fn lined(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Result<Vec<String>, String> {
-        let answer = call_sited_read(nvs_core_io_lines, ctx, &[spelled(path)])?;
+        let answer = call_sited_read(nvs_core_io_lines::HELPER, ctx, &[spelled(path)])?;
         assert!(
             crate::instance::is_instance(answer, &LINES),
             "`lines` returns its own class"
@@ -6846,7 +6915,7 @@ mod tests {
             unsafe {
                 answer.retain();
             }
-            let stepped = nvs_runtime::call(nvs_core_io_lines_advance, ctx, &[answer])
+            let stepped = nvs_runtime::call(nvs_core_io_lines_advance::HELPER, ctx, &[answer])
                 .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
             match stepped {
                 Ok(more) if more.as_bool() == Some(true) => {}
@@ -6857,7 +6926,7 @@ mod tests {
             unsafe {
                 answer.retain();
             }
-            let line = nvs_runtime::call(nvs_core_io_lines_current, ctx, &[answer])
+            let line = nvs_runtime::call(nvs_core_io_lines_current::HELPER, ctx, &[answer])
                 .expect("a step that gave `true` has a line");
             lines.push(line.as_text().expect("a line is a string").to_owned());
             #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
@@ -6928,7 +6997,7 @@ mod tests {
         let (_dir, path) = scratch("read.txt");
         let mut ctx = reading("1MiB");
         let read = |ctx: &mut nvs_runtime::Ctx, path: &std::path::Path| {
-            call_sited_read(nvs_core_io_read, ctx, &[spelled(path)]).map(|value| {
+            call_sited_read(nvs_core_io_read::HELPER, ctx, &[spelled(path)]).map(|value| {
                 let text = value.as_text().expect("`read` returns a string").to_owned();
                 #[expect(
                     unsafe_code,
@@ -6983,7 +7052,7 @@ mod tests {
                 Value::int(charset),
                 Value::int(0),
             ];
-            let answered = nvs_runtime::call(nvs_core_io_read_text, ctx, &args);
+            let answered = nvs_runtime::call(nvs_core_io_read_text::HELPER, ctx, &args);
             let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
             #[expect(unsafe_code, reason = "the list holds the one reference it built")]
             unsafe {
@@ -7042,7 +7111,7 @@ mod tests {
     /// left in `ctx`.
     fn opened(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path, mode: i64) -> Result<(), String> {
         let args = [Value::text(spelled(path)), Value::int(mode), Value::int(0)];
-        let answered = nvs_runtime::call(nvs_core_io_open, ctx, &args);
+        let answered = nvs_runtime::call(nvs_core_io_open::HELPER, ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         let outcome = match answered {
             Ok(handle) => {
@@ -7050,7 +7119,7 @@ mod tests {
                     crate::instance::is_instance(handle, &FILE),
                     "`open` returns a `Core\\IO\\File`"
                 );
-                nvs_runtime::call(nvs_core_io_file_close, ctx, &[handle])
+                nvs_runtime::call(nvs_core_io_file_close::HELPER, ctx, &[handle])
                     .expect("a handle `open` just returned closes");
                 #[expect(
                     unsafe_code,
@@ -7287,7 +7356,8 @@ mod tests {
             Value::int(READ_WRITE),
             Value::int(0),
         ];
-        let handle = nvs_runtime::call(nvs_core_io_open, ctx, &args).expect("a scratch file opens");
+        let handle =
+            nvs_runtime::call(nvs_core_io_open::HELPER, ctx, &args).expect("a scratch file opens");
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
             args[0].release();
@@ -7299,7 +7369,7 @@ mod tests {
     /// message its refusal left in `ctx`.
     fn on_handle(
         ctx: &mut nvs_runtime::Ctx,
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         handle: Value,
         rest: &[Value],
     ) -> Result<(), String> {
@@ -7337,22 +7407,24 @@ mod tests {
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
         let text = Value::text("kept");
-        on_handle(&mut ctx, nvs_core_io_file_write, file, &[text]).expect("an open handle writes");
+        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text])
+            .expect("an open handle writes");
         #[expect(unsafe_code, reason = "the case owns the text it built")]
         unsafe {
             text.release();
         }
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         assert_eq!(std::fs::read(&path).expect("the closed file"), b"kept");
 
-        let twice = on_handle(&mut ctx, nvs_core_io_file_close, file, &[])
+        let twice = on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
             .expect_err("a second close is a bug in the program");
         assert!(
             twice.contains(r"Core\IO\File::close: this handle is closed")
                 && twice.contains(spelled(&path)),
             "{twice}"
         );
-        let after = on_handle(&mut ctx, nvs_core_io_file_flush, file, &[])
+        let after = on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
             .expect_err("a closed handle does nothing");
         assert!(after.contains(r"Core\IO\File::flush"), "{after}");
 
@@ -7374,21 +7446,25 @@ mod tests {
         let (_dir, path) = scratch("file-flush.txt");
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
-        on_handle(&mut ctx, nvs_core_io_file_flush, file, &[]).expect("nothing written flushes");
+        on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
+            .expect("nothing written flushes");
         let text = Value::text("line one\n");
-        on_handle(&mut ctx, nvs_core_io_file_write, file, &[text]).expect("an open handle writes");
+        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[text])
+            .expect("an open handle writes");
         #[expect(unsafe_code, reason = "the case owns the text it built")]
         unsafe {
             text.release();
         }
         assert_eq!(std::fs::read(&path).expect("the file"), b"line one\n");
         for _ in 0..2 {
-            on_handle(&mut ctx, nvs_core_io_file_flush, file, &[]).expect("an open handle flushes");
+            on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
+                .expect("an open handle flushes");
             assert_eq!(std::fs::read(&path).expect("the file"), b"line one\n");
         }
 
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
-        let closed = on_handle(&mut ctx, nvs_core_io_file_flush, file, &[])
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
+        let closed = on_handle(&mut ctx, nvs_core_io_file_flush::HELPER, file, &[])
             .expect_err("a closed handle has nothing to flush");
         assert!(
             closed.contains(r"Core\IO\File::flush: this handle is closed"),
@@ -7416,22 +7492,22 @@ mod tests {
         let second = handle_on(&mut ctx, &path);
         let elsewhere = handle_on(&mut ctx, &other);
 
-        on_handle(&mut ctx, nvs_core_io_file_lock, first, &[]).expect("a free file locks");
-        let busy = on_handle(&mut ctx, nvs_core_io_file_lock, second, &[])
+        on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, first, &[]).expect("a free file locks");
+        let busy = on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, second, &[])
             .expect_err("two handles never hold one lock");
         assert!(
             busy.contains(r"Core\IO\File::lock: another handle already holds the lock on")
                 && busy.contains(spelled(&path)),
             "{busy}"
         );
-        on_handle(&mut ctx, nvs_core_io_file_lock, elsewhere, &[])
+        on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, elsewhere, &[])
             .expect("a lock on one file leaves another file free");
 
-        on_handle(&mut ctx, nvs_core_io_file_close, first, &[]).expect("the holder closes");
-        on_handle(&mut ctx, nvs_core_io_file_lock, second, &[])
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, first, &[]).expect("the holder closes");
+        on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, second, &[])
             .expect("closing the holder frees the lock");
 
-        let closed = on_handle(&mut ctx, nvs_core_io_file_lock, first, &[])
+        let closed = on_handle(&mut ctx, nvs_core_io_file_lock::HELPER, first, &[])
             .expect_err("a closed handle cannot lock");
         assert!(
             closed.contains(r"Core\IO\File::lock: this handle is closed"),
@@ -7439,7 +7515,8 @@ mod tests {
         );
 
         for file in [second, elsewhere] {
-            on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+            on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+                .expect("an open handle closes");
         }
         for file in [first, second, elsewhere] {
             let_go(file);
@@ -7452,7 +7529,7 @@ mod tests {
     /// refusal left in `ctx`.
     fn read_on(ctx: &mut nvs_runtime::Ctx, handle: Value, max: u64) -> Result<String, String> {
         let args = [handle, Value::uint(max)];
-        let answered = nvs_runtime::call(nvs_core_io_file_read, ctx, &args);
+        let answered = nvs_runtime::call(nvs_core_io_file_read::HELPER, ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         match answered {
             Ok(text) => {
@@ -7496,7 +7573,8 @@ mod tests {
         for _ in 0..2 {
             assert_eq!(read_on(&mut ctx, file, 100).as_deref(), Ok(""));
         }
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let closed = read_on(&mut ctx, file, 1).expect_err("a closed handle reads nothing");
         assert!(
             closed.contains(r"Core\IO\File::read: this handle is closed"),
@@ -7511,7 +7589,8 @@ mod tests {
             assert!(refused.contains("not valid UTF-8"), "{refused}");
         }
         assert_eq!(read_on(&mut ctx, file, 2).as_deref(), Ok("ok"));
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let_go(file);
 
         std::fs::write(&path, "x".repeat(4 << 20)).expect("a file of four megabytes");
@@ -7543,7 +7622,7 @@ mod tests {
     /// `Core\IO\File::readLine` on `handle`: the line it returned, `None` at the end of the
     /// file, or the message its refusal left in `ctx`.
     fn read_line_on(ctx: &mut nvs_runtime::Ctx, handle: Value) -> Result<Option<String>, String> {
-        let answered = nvs_runtime::call(nvs_core_io_file_read_line, ctx, &[handle]);
+        let answered = nvs_runtime::call(nvs_core_io_file_read_line::HELPER, ctx, &[handle]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         match answered {
             Ok(line) if line.tag() == Some(Tag::Null) => Ok(None),
@@ -7586,7 +7665,8 @@ mod tests {
         for _ in 0..2 {
             assert_eq!(read_line_on(&mut ctx, file), Ok(None));
         }
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let closed = read_line_on(&mut ctx, file).expect_err("a closed handle reads nothing");
         assert!(
             closed.contains(r"Core\IO\File::readLine: this handle is closed"),
@@ -7600,10 +7680,16 @@ mod tests {
             let refused = read_line_on(&mut ctx, file).expect_err("0xFF is never UTF-8");
             assert!(refused.contains("not valid UTF-8"), "{refused}");
         }
-        on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(5)])
-            .expect("a position inside the file");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(5)],
+        )
+        .expect("a position inside the file");
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some("ok".to_owned())));
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let_go(file);
 
         std::fs::write(&path, "x".repeat(4 << 20)).expect("a line of four megabytes");
@@ -7648,7 +7734,7 @@ mod tests {
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
         let tell = |ctx: &mut nvs_runtime::Ctx| {
-            nvs_runtime::call(nvs_core_io_file_tell, ctx, &[file])
+            nvs_runtime::call(nvs_core_io_file_tell::HELPER, ctx, &[file])
                 .expect("an open handle has a position")
                 .as_uint()
         };
@@ -7666,16 +7752,22 @@ mod tests {
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some("three".to_owned())));
         on_handle(
             &mut ctx,
-            nvs_core_io_file_write,
+            nvs_core_io_file_write::HELPER,
             file,
             &[Value::text("FOUR")],
         )
         .expect("the handle writes");
         assert_eq!(read_line_on(&mut ctx, file), Ok(None));
-        on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(0)])
-            .expect("a position inside the file");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(0)],
+        )
+        .expect("a position inside the file");
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some("one".to_owned())));
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let_go(file);
         drop(ctx);
         assert_eq!(
@@ -7689,7 +7781,7 @@ mod tests {
     /// refusal left in `ctx`.
     fn write_on(ctx: &mut nvs_runtime::Ctx, handle: Value, data: &str) -> Result<u64, String> {
         let text = Value::text(data);
-        let answered = nvs_runtime::call(nvs_core_io_file_write, ctx, &[handle, text]);
+        let answered = nvs_runtime::call(nvs_core_io_file_write::HELPER, ctx, &[handle, text]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         #[expect(unsafe_code, reason = "the case owns the string it built")]
         unsafe {
@@ -7717,7 +7809,8 @@ mod tests {
         assert_eq!(write_on(&mut ctx, file, "café"), Ok(5));
         assert_eq!(write_on(&mut ctx, file, ""), Ok(0));
         assert_eq!(write_on(&mut ctx, file, " au lait"), Ok(8));
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let closed = write_on(&mut ctx, file, "x").expect_err("a closed handle writes nothing");
         assert!(
             closed.contains(r"Core\IO\File::write: this handle is closed"),
@@ -7730,14 +7823,16 @@ mod tests {
         );
 
         let args = [Value::text(spelled(&path)), Value::int(0), Value::int(0)];
-        let reader = nvs_runtime::call(nvs_core_io_open, &mut ctx, &args).expect("a file opens");
+        let reader =
+            nvs_runtime::call(nvs_core_io_open::HELPER, &mut ctx, &args).expect("a file opens");
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
             args[0].release();
         }
         let refused = write_on(&mut ctx, reader, "lost").expect_err("a reader cannot write");
         assert!(refused.contains(r"Core\IO\File::write"), "{refused}");
-        on_handle(&mut ctx, nvs_core_io_file_close, reader, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, reader, &[])
+            .expect("an open handle closes");
         let_go(reader);
         assert_eq!(
             std::fs::read_to_string(&path).as_deref().ok(),
@@ -7749,7 +7844,7 @@ mod tests {
     /// `Core\IO\File::tell` on `handle`: the position it returned, or the message its
     /// refusal left in `ctx`.
     fn tell_on(ctx: &mut nvs_runtime::Ctx, handle: Value) -> Result<u64, String> {
-        let answered = nvs_runtime::call(nvs_core_io_file_tell, ctx, &[handle]);
+        let answered = nvs_runtime::call(nvs_core_io_file_tell::HELPER, ctx, &[handle]);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         match answered {
             Ok(at) => Ok(at.as_uint().expect("`tell` returns a uint")),
@@ -7772,19 +7867,40 @@ mod tests {
         std::fs::write(&path, "café au lait").expect("a scratch file");
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
-        on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(6)])
-            .expect("a position inside the file");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(6)],
+        )
+        .expect("a position inside the file");
         assert_eq!(read_on(&mut ctx, file, 2).as_deref(), Ok("au"));
-        on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(0)])
-            .expect("the start of the file");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(0)],
+        )
+        .expect("the start of the file");
         assert_eq!(read_on(&mut ctx, file, 3).as_deref(), Ok("caf"));
-        on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(20)])
-            .expect("a position past the end");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(20)],
+        )
+        .expect("a position past the end");
         assert_eq!(read_on(&mut ctx, file, 5).as_deref(), Ok(""));
         assert_eq!(write_on(&mut ctx, file, "!"), Ok(1));
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
-        let closed = on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(0)])
-            .expect_err("a closed handle has no position");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
+        let closed = on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(0)],
+        )
+        .expect_err("a closed handle has no position");
         assert!(
             closed.contains(r"Core\IO\File::seek: this handle is closed"),
             "{closed}"
@@ -7818,11 +7934,17 @@ mod tests {
         assert_eq!(write_on(&mut ctx, file, "-"), Ok(1));
         assert_eq!(tell_on(&mut ctx, file), Ok(6));
         for at in [0, 13, u64::from(u32::MAX) + 1] {
-            on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(at)])
-                .expect("any offset from the start");
+            on_handle(
+                &mut ctx,
+                nvs_core_io_file_seek::HELPER,
+                file,
+                &[Value::uint(at)],
+            )
+            .expect("any offset from the start");
             assert_eq!(tell_on(&mut ctx, file), Ok(at));
         }
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
         let closed = tell_on(&mut ctx, file).expect_err("a closed handle has no position");
         assert!(
             closed.contains(r"Core\IO\File::tell: this handle is closed"),
@@ -7847,28 +7969,54 @@ mod tests {
         std::fs::write(&path, "café au lait").expect("a scratch file");
         let mut ctx = handling();
         let file = handle_on(&mut ctx, &path);
-        on_handle(&mut ctx, nvs_core_io_file_seek, file, &[Value::uint(10)])
-            .expect("a position inside the file");
-        on_handle(&mut ctx, nvs_core_io_file_truncate, file, &[Value::uint(5)])
-            .expect("a shorter length");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_seek::HELPER,
+            file,
+            &[Value::uint(10)],
+        )
+        .expect("a position inside the file");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_truncate::HELPER,
+            file,
+            &[Value::uint(5)],
+        )
+        .expect("a shorter length");
         assert_eq!(
             std::fs::read(&path).ok().as_deref(),
             Some("café".as_bytes())
         );
         assert_eq!(tell_on(&mut ctx, file), Ok(10));
-        on_handle(&mut ctx, nvs_core_io_file_truncate, file, &[Value::uint(8)])
-            .expect("a longer length");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_truncate::HELPER,
+            file,
+            &[Value::uint(8)],
+        )
+        .expect("a longer length");
         assert_eq!(
             std::fs::read(&path).ok().as_deref(),
             Some(&b"caf\xc3\xa9\0\0\0"[..])
         );
-        on_handle(&mut ctx, nvs_core_io_file_truncate, file, &[Value::uint(0)])
-            .expect("an empty file");
+        on_handle(
+            &mut ctx,
+            nvs_core_io_file_truncate::HELPER,
+            file,
+            &[Value::uint(0)],
+        )
+        .expect("an empty file");
         assert_eq!(std::fs::read(&path).map(|bytes| bytes.len()).ok(), Some(0));
         assert_eq!(tell_on(&mut ctx, file), Ok(10));
-        on_handle(&mut ctx, nvs_core_io_file_close, file, &[]).expect("an open handle closes");
-        let closed = on_handle(&mut ctx, nvs_core_io_file_truncate, file, &[Value::uint(0)])
-            .expect_err("a closed handle resizes nothing");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, file, &[])
+            .expect("an open handle closes");
+        let closed = on_handle(
+            &mut ctx,
+            nvs_core_io_file_truncate::HELPER,
+            file,
+            &[Value::uint(0)],
+        )
+        .expect_err("a closed handle resizes nothing");
         assert!(
             closed.contains(r"Core\IO\File::truncate: this handle is closed"),
             "{closed}"
@@ -7877,20 +8025,22 @@ mod tests {
 
         std::fs::write(&path, "kept").expect("a scratch file");
         let args = [Value::text(spelled(&path)), Value::int(0), Value::int(0)];
-        let reader = nvs_runtime::call(nvs_core_io_open, &mut ctx, &args).expect("a file opens");
+        let reader =
+            nvs_runtime::call(nvs_core_io_open::HELPER, &mut ctx, &args).expect("a file opens");
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
             args[0].release();
         }
         let refused = on_handle(
             &mut ctx,
-            nvs_core_io_file_truncate,
+            nvs_core_io_file_truncate::HELPER,
             reader,
             &[Value::uint(0)],
         )
         .expect_err("a reader cannot resize");
         assert!(refused.contains(r"Core\IO\File::truncate"), "{refused}");
-        on_handle(&mut ctx, nvs_core_io_file_close, reader, &[]).expect("an open handle closes");
+        on_handle(&mut ctx, nvs_core_io_file_close::HELPER, reader, &[])
+            .expect("an open handle closes");
         let_go(reader);
         assert_eq!(std::fs::read_to_string(&path).as_deref().ok(), Some("kept"));
         let _ = std::fs::remove_file(&path);
@@ -7913,7 +8063,8 @@ mod tests {
     fn read_bytes_on(ctx: &mut nvs_runtime::Ctx, handle: Value, max: u64) -> Vec<u8> {
         let args = [handle, Value::uint(max)];
         octets_of(
-            nvs_runtime::call(nvs_core_io_file_read_bytes, ctx, &args).expect("`readBytes` reads"),
+            nvs_runtime::call(nvs_core_io_file_read_bytes::HELPER, ctx, &args)
+                .expect("`readBytes` reads"),
         )
     }
 
@@ -7967,7 +8118,7 @@ mod tests {
         let content: Vec<u8> = (0..=255u8).cycle().take(3 * 64 * 1024 + 7).collect();
         std::fs::write(&path, &content).expect("the case writes its file");
         let mut ctx = reading("1MiB");
-        let read = call_sited_read(nvs_core_io_read_bytes, &mut ctx, &[spelled(&path)])
+        let read = call_sited_read(nvs_core_io_read_bytes::HELPER, &mut ctx, &[spelled(&path)])
             .expect("`readBytes` reads a granted file");
         assert_eq!(octets_of(read), content);
     }
@@ -7985,13 +8136,13 @@ mod tests {
         let target = Value::text(spelled(&path));
         let first = Value::bytes(nvs_runtime::NvsStr::new(b"\x00\xff"));
         let site = Value::int(0);
-        nvs_runtime::call(nvs_core_io_write, &mut ctx, &[target, first, site])
+        nvs_runtime::call(nvs_core_io_write::HELPER, &mut ctx, &[target, first, site])
             .expect("`write` writes");
         let more = Value::bytes(nvs_runtime::NvsStr::new(b"\x01"));
-        nvs_runtime::call(nvs_core_io_append, &mut ctx, &[target, more, site])
+        nvs_runtime::call(nvs_core_io_append::HELPER, &mut ctx, &[target, more, site])
             .expect("`append` adds");
         let text = Value::text("z");
-        nvs_runtime::call(nvs_core_io_append, &mut ctx, &[target, text, site])
+        nvs_runtime::call(nvs_core_io_append::HELPER, &mut ctx, &[target, text, site])
             .expect("`append` adds");
         assert_eq!(
             std::fs::read(&path).expect("the file exists"),
@@ -8022,7 +8173,7 @@ mod tests {
         let content = Value::text("recorded");
 
         nvs_runtime::call(
-            nvs_core_io_write,
+            nvs_core_io_write::HELPER,
             &mut ctx,
             &[target, content, Value::int(1)],
         )
@@ -8088,8 +8239,8 @@ mod tests {
         let mut ctx = handling();
         for (mode, name) in [(1, "FileMode::Write"), (2, "FileMode::Append")] {
             let args = [Value::text(spelled(&path)), Value::int(mode), Value::int(0)];
-            let handle =
-                nvs_runtime::call(nvs_core_io_open, &mut ctx, &args).expect("a scratch file opens");
+            let handle = nvs_runtime::call(nvs_core_io_open::HELPER, &mut ctx, &args)
+                .expect("a scratch file opens");
             let made =
                 crate::byte_source::ByteSource::from_arg(&mut ctx, handle, "Core\\Csv::rows");
             match made {

@@ -4917,8 +4917,12 @@ pub(crate) mod tests {
         )]
         let alone = unsafe { NvsStr::refcount_of(value.str_ptr().expect("the value is a text")) };
 
-        let entry = nvs_runtime::call(nvs_core_cache_secret_entry_of, &mut ctx, &[value, ttl])
-            .expect("a text and a `Duration` build an entry");
+        let entry = nvs_runtime::call(
+            nvs_core_cache_secret_entry_of::HELPER,
+            &mut ctx,
+            &[value, ttl],
+        )
+        .expect("a text and a `Duration` build an entry");
         let held = crate::instance::receiver(entry, &SECRET_ENTRY, "test")
             .expect("the member answers its own class");
         let secret = crate::instance::slot(held, 0);
@@ -4972,7 +4976,7 @@ pub(crate) mod tests {
         let key = Value::text("recorded-cache-read");
 
         let args = [store, key, Value::int(1)];
-        let answer = nvs_runtime::call(super::nvs_core_cache_get, &mut ctx, &args)
+        let answer = nvs_runtime::call(super::nvs_core_cache_get::HELPER, &mut ctx, &args)
             .expect("a miss on the memory tier is `null`");
 
         assert!(

@@ -680,7 +680,7 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use std::sync::Arc;
 
-    use nvs_runtime::{Ctx, NvsArray, NvsFn, Value, call};
+    use nvs_runtime::{Ctx, NvsArray, Value, call};
 
     use super::{
         mode_ordinal, nvs_core_env_all, nvs_core_env_get, nvs_core_env_mode, nvs_core_env_secret,
@@ -701,7 +701,7 @@ mod tests {
 
     /// `Core\Env::all`'s answer, in the order the member reported it.
     fn all(ctx: &mut Ctx) -> Vec<(String, String)> {
-        let answered = call(nvs_core_env_all, ctx, &[]).expect("`all` refuses nothing");
+        let answered = call(nvs_core_env_all::HELPER, ctx, &[]).expect("`all` refuses nothing");
         assert!(ctx.take_pending().is_none(), "`all` left a refusal behind");
         #[expect(
             unsafe_code,
@@ -732,13 +732,13 @@ mod tests {
 
     /// `Core\Env::get`'s answer for `name`, or `None` where it answered `null`.
     fn get(ctx: &mut Ctx, name: &str) -> Option<String> {
-        read(nvs_core_env_get, "get", ctx, name)
+        read(nvs_core_env_get::HELPER, "get", ctx, name)
     }
 
     /// The answer of `member`, `get` or `secret`, for `name`. The two return
     /// the same bytes at run time, because `secret` is a type the checker
     /// enforces and not a different value.
-    fn read(member: NvsFn, label: &str, ctx: &mut Ctx, name: &str) -> Option<String> {
+    fn read(member: nvs_runtime::Helper, label: &str, ctx: &mut Ctx, name: &str) -> Option<String> {
         let argument = Value::text(name);
         let answered = call(member, ctx, &[argument]).expect("the member answers");
         assert!(
@@ -856,14 +856,14 @@ mod tests {
         );
         for (name, _) in &reported {
             assert_eq!(
-                read(nvs_core_env_secret, "secret", &mut ctx, name),
+                read(nvs_core_env_secret::HELPER, "secret", &mut ctx, name),
                 get(&mut ctx, name),
                 "{name:?}"
             );
         }
         for name in ["", "NVS=SPLIT", "NVS\0NUL", "NVS_ENV_A_NAME_NOBODY_EXPORTS"] {
             assert_eq!(
-                read(nvs_core_env_secret, "secret", &mut ctx, name),
+                read(nvs_core_env_secret::HELPER, "secret", &mut ctx, name),
                 None,
                 "{name:?}"
             );
@@ -880,7 +880,8 @@ mod tests {
     #[test]
     fn mode_is_production_until_the_configuration_says_development() {
         let asked = |ctx: &mut Ctx| {
-            let answered = call(nvs_core_env_mode, ctx, &[]).expect("`mode` refuses nothing");
+            let answered =
+                call(nvs_core_env_mode::HELPER, ctx, &[]).expect("`mode` refuses nothing");
             assert!(ctx.take_pending().is_none(), "`mode` left a refusal behind");
             answered.as_int().expect("an enum answers as its ordinal")
         };
@@ -974,8 +975,12 @@ mod tests {
     // covers: Core\Env::context
     #[test]
     fn context_answers_command_for_a_new_context() {
-        let answered =
-            call(super::nvs_core_env_context, &mut Ctx::buffered(), &[]).expect("never throws");
+        let answered = call(
+            super::nvs_core_env_context::HELPER,
+            &mut Ctx::buffered(),
+            &[],
+        )
+        .expect("never throws");
         assert_eq!(answered.as_int(), Some(1));
     }
 }

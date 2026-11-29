@@ -1341,10 +1341,7 @@ mod tests {
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at, releasing every string this test built afterwards — the helper
     /// convention borrows, so the caller still owns them.
-    fn run(
-        member: unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32,
-        args: &[Value],
-    ) -> Result<Value, i32> {
+    fn run(member: nvs_runtime::Helper, args: &[Value]) -> Result<Value, i32> {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(member, &mut ctx, args);
         for arg in args {
@@ -1392,7 +1389,7 @@ mod tests {
     fn file_name(path: &str, without_extension: bool) -> String {
         taken(
             run(
-                super::nvs_core_path_file_name,
+                super::nvs_core_path_file_name::HELPER,
                 &[s(path), Value::bool(without_extension)],
             )
             .expect("fileName never fails"),
@@ -1402,15 +1399,18 @@ mod tests {
     /// `parent`, with the option written out.
     fn parent(path: &str, levels: u64) -> String {
         taken(
-            run(super::nvs_core_path_parent, &[s(path), Value::uint(levels)])
-                .expect("parent never fails"),
+            run(
+                super::nvs_core_path_parent::HELPER,
+                &[s(path), Value::uint(levels)],
+            )
+            .expect("parent never fails"),
         )
     }
 
     /// `extension`, as the `?string` it answers.
     fn extension(path: &str) -> Option<String> {
         let result =
-            run(super::nvs_core_path_extension, &[s(path)]).expect("extension never fails");
+            run(super::nvs_core_path_extension::HELPER, &[s(path)]).expect("extension never fails");
         match result.tag() {
             Some(nvs_runtime::Tag::Null) => None,
             _ => Some(taken(result)),
@@ -1419,7 +1419,8 @@ mod tests {
 
     /// `split`, read back in order.
     fn split(path: &str) -> Vec<String> {
-        let result = run(super::nvs_core_path_split, &[s(path)]).expect("split never fails");
+        let result =
+            run(super::nvs_core_path_split::HELPER, &[s(path)]).expect("split never fails");
         #[expect(
             unsafe_code,
             reason = "the helper returned one fresh reference, which the \
@@ -1448,7 +1449,7 @@ mod tests {
 
     /// `isAbsolute`.
     fn is_absolute(path: &str) -> bool {
-        run(super::nvs_core_path_is_absolute, &[s(path)])
+        run(super::nvs_core_path_is_absolute::HELPER, &[s(path)])
             .expect("isAbsolute never fails")
             .as_bool()
             .expect("isAbsolute returns a bool")
@@ -1525,8 +1526,11 @@ mod tests {
     fn with_extension_is_extensions_inverse() {
         let set = |path: &str, extension: Value| {
             taken(
-                run(super::nvs_core_path_with_extension, &[s(path), extension])
-                    .expect("a valid extension never fails"),
+                run(
+                    super::nvs_core_path_with_extension::HELPER,
+                    &[s(path), extension],
+                )
+                .expect("a valid extension never fails"),
             )
         };
         assert_eq!(set("/a/b/c.txt", s("md")), "/a/b/c.md");
@@ -1544,13 +1548,16 @@ mod tests {
     #[test]
     fn with_extension_refuses_what_extension_never_answers() {
         for bad in [".txt", "", "a/b", "a\\b"] {
-            let status = run(super::nvs_core_path_with_extension, &[s("a.txt"), s(bad)])
-                .expect_err("a dotted, empty or split extension is refused");
+            let status = run(
+                super::nvs_core_path_with_extension::HELPER,
+                &[s("a.txt"), s(bad)],
+            )
+            .expect_err("a dotted, empty or split extension is refused");
             assert_eq!(status, nvs_runtime::THROWN, "{bad}");
         }
         for nameless in ["/", ""] {
             let status = run(
-                super::nvs_core_path_with_extension,
+                super::nvs_core_path_with_extension::HELPER,
                 &[s(nameless), s("txt")],
             )
             .expect_err("a path with no name is refused");
@@ -1577,20 +1584,28 @@ mod tests {
             tail.append(s(segment));
         }
         taken(
-            run(super::nvs_core_path_join, &[s(base), Value::array(tail)])
-                .expect("join never fails"),
+            run(
+                super::nvs_core_path_join::HELPER,
+                &[s(base), Value::array(tail)],
+            )
+            .expect("join never fails"),
         )
     }
 
     /// `normalize`.
     fn normalize(path: &str) -> String {
-        taken(run(super::nvs_core_path_normalize, &[s(path)]).expect("normalize never fails"))
+        taken(
+            run(super::nvs_core_path_normalize::HELPER, &[s(path)]).expect("normalize never fails"),
+        )
     }
 
     /// `relativeTo`, as the `?string` it answers.
     fn relative_to(path: &str, base: &str) -> Option<String> {
-        let result = run(super::nvs_core_path_relative_to, &[s(path), s(base)])
-            .expect("relativeTo never fails");
+        let result = run(
+            super::nvs_core_path_relative_to::HELPER,
+            &[s(path), s(base)],
+        )
+        .expect("relativeTo never fails");
         match result.tag() {
             Some(nvs_runtime::Tag::Null) => None,
             _ => Some(taken(result)),
@@ -1786,7 +1801,7 @@ mod tests {
         ctx.set_inbound(nvs_runtime::Inbound::new("GET", "/", ""));
         let path = s("report.txt");
         let result = call(
-            super::nvs_core_path_from_working_directory,
+            super::nvs_core_path_from_working_directory::HELPER,
             &mut ctx,
             &[path],
         );
@@ -1814,14 +1829,14 @@ mod tests {
     #[test]
     fn this_file_and_this_dir_throw_without_a_file() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(super::nvs_core_path_this_file, &mut ctx, &[]);
+        let result = call(super::nvs_core_path_this_file::HELPER, &mut ctx, &[]);
         assert!(result.is_err(), "no file to name");
         let message = ctx.pending().expect("the throw is pending").into_owned();
         assert!(message.contains("has no file to name"), "{message}");
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
-            super::nvs_core_path_this_directory,
+            super::nvs_core_path_this_directory::HELPER,
             &mut ctx,
             &[Value::null()],
         );

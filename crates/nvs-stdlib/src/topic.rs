@@ -809,7 +809,11 @@ pub fn publish_text(config: Option<Arc<nvs_config::Snapshot>>, topic: &str, text
     }
     let name = Value::text(topic);
     let payload = Value::text(text);
-    let reached = nvs_runtime::call(nvs_core_topic_publish, &mut publisher, &[name, payload]);
+    let reached = nvs_runtime::call(
+        nvs_core_topic_publish::HELPER,
+        &mut publisher,
+        &[name, payload],
+    );
     #[expect(
         unsafe_code,
         reason = "this frame owns the two references it built for the arguments, \
@@ -895,7 +899,7 @@ mod tests {
     use std::sync::Arc;
 
     use nvs_runtime::{
-        ClassTable, Closing, Ctx, ErrorClass, EventStreamDoor, INBOX_CAP, NvsFn, NvsObj, PeerError,
+        ClassTable, Closing, Ctx, ErrorClass, EventStreamDoor, INBOX_CAP, NvsObj, PeerError,
         PeerFrame, PeerSocket, Value, budget,
     };
 
@@ -966,7 +970,7 @@ mod tests {
     }
 
     /// One `subscribe`/`unsubscribe` call, with the name as an argument.
-    fn call(member: NvsFn, ctx: &mut Ctx, topic: &str) -> Result<Value, i32> {
+    fn call(member: nvs_runtime::Helper, ctx: &mut Ctx, topic: &str) -> Result<Value, i32> {
         let name = Value::text(topic);
         let answered = nvs_runtime::call(member, ctx, &[name]);
         #[expect(
@@ -1005,7 +1009,7 @@ mod tests {
         let live = budget::live_bytes();
         let held = budget::detached_bytes();
         for name in &names {
-            call(nvs_core_topic_subscribe, &mut joining, name).expect("it joins");
+            call(nvs_core_topic_subscribe::HELPER, &mut joining, name).expect("it joins");
         }
 
         assert!(
@@ -1019,7 +1023,7 @@ mod tests {
 
         let stored = budget::detached_bytes();
         for name in &names {
-            call(nvs_core_topic_unsubscribe, &mut joining, name).expect("and leaves");
+            call(nvs_core_topic_unsubscribe::HELPER, &mut joining, name).expect("and leaves");
         }
         assert!(
             budget::detached_bytes() <= stored - TOTAL.cast_signed(),
@@ -1036,10 +1040,15 @@ mod tests {
     fn a_connection_joins_at_most_its_cap_of_topics() {
         let mut ctx = connected();
         for i in 0..nvs_runtime::TOPIC_CAP {
-            call(nvs_core_topic_subscribe, &mut ctx, &format!("cap:{i}")).expect("under the cap");
+            call(
+                nvs_core_topic_subscribe::HELPER,
+                &mut ctx,
+                &format!("cap:{i}"),
+            )
+            .expect("under the cap");
         }
         assert!(
-            call(nvs_core_topic_subscribe, &mut ctx, "cap:one-more").is_err(),
+            call(nvs_core_topic_subscribe::HELPER, &mut ctx, "cap:one-more").is_err(),
             "one topic past the cap joined"
         );
         assert_eq!(
@@ -1047,18 +1056,25 @@ mod tests {
             0,
             "and the refusal left no row"
         );
-        call(nvs_core_topic_subscribe, &mut ctx, "cap:0").expect("a topic already joined");
+        call(nvs_core_topic_subscribe::HELPER, &mut ctx, "cap:0").expect("a topic already joined");
 
-        call(nvs_core_topic_unsubscribe, &mut ctx, "cap:0").expect("it leaves");
-        call(nvs_core_topic_subscribe, &mut ctx, "cap:one-more").expect("and that makes room");
+        call(nvs_core_topic_unsubscribe::HELPER, &mut ctx, "cap:0").expect("it leaves");
+        call(nvs_core_topic_subscribe::HELPER, &mut ctx, "cap:one-more")
+            .expect("and that makes room");
 
         // A second connection has a cap of its own.
         let mut other = connected();
-        call(nvs_core_topic_subscribe, &mut other, "cap:1").expect("another connection joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut other, "cap:1")
+            .expect("another connection joins");
         for i in 0..nvs_runtime::TOPIC_CAP {
-            call(nvs_core_topic_unsubscribe, &mut ctx, &format!("cap:{i}")).expect("it leaves");
+            call(
+                nvs_core_topic_unsubscribe::HELPER,
+                &mut ctx,
+                &format!("cap:{i}"),
+            )
+            .expect("it leaves");
         }
-        call(nvs_core_topic_unsubscribe, &mut ctx, "cap:one-more").expect("it leaves");
+        call(nvs_core_topic_unsubscribe::HELPER, &mut ctx, "cap:one-more").expect("it leaves");
     }
 
     /// A name of `NAME_CAP` bytes is taken by all three members, and one byte
@@ -1069,18 +1085,18 @@ mod tests {
         let long = "l".repeat(super::NAME_CAP + 1);
         let mut ctx = connected();
 
-        call(nvs_core_topic_subscribe, &mut ctx, &fits).expect("the longest name joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut ctx, &fits).expect("the longest name joins");
         assert_eq!(publish(&mut ctx, &fits, "hi"), Ok(1), "and is published to");
-        call(nvs_core_topic_unsubscribe, &mut ctx, &fits).expect("and is left");
+        call(nvs_core_topic_unsubscribe::HELPER, &mut ctx, &fits).expect("and is left");
         drained(&mut ctx, &fits);
 
         assert!(
-            call(nvs_core_topic_subscribe, &mut ctx, &long).is_err(),
+            call(nvs_core_topic_subscribe::HELPER, &mut ctx, &long).is_err(),
             "subscribe took it"
         );
         assert!(publish(&mut ctx, &long, "hi").is_err(), "publish took it");
         assert!(
-            call(nvs_core_topic_unsubscribe, &mut ctx, &long).is_err(),
+            call(nvs_core_topic_unsubscribe::HELPER, &mut ctx, &long).is_err(),
             "unsubscribe took it"
         );
         assert_eq!(subscriber_count(&long), 0, "and no row was made");
@@ -1094,7 +1110,12 @@ mod tests {
     fn a_row_nobody_walks_again_is_swept() {
         for i in 0..=(super::SWEEP_FLOOR * 2) {
             let mut gone = connected();
-            call(nvs_core_topic_subscribe, &mut gone, &format!("swept:{i}")).expect("it joins");
+            call(
+                nvs_core_topic_subscribe::HELPER,
+                &mut gone,
+                &format!("swept:{i}"),
+            )
+            .expect("it joins");
         }
         let rows = super::SUBSCRIBERS.with_borrow(|table| {
             table
@@ -1113,7 +1134,7 @@ mod tests {
     fn publish(ctx: &mut Ctx, topic: &str, text: &str) -> Result<u64, i32> {
         let name = Value::text(topic);
         let payload = Value::text(text);
-        let answered = nvs_runtime::call(nvs_core_topic_publish, ctx, &[name, payload]);
+        let answered = nvs_runtime::call(nvs_core_topic_publish::HELPER, ctx, &[name, payload]);
         #[expect(
             unsafe_code,
             reason = "the case owns the two references it made for the arguments, and \
@@ -1188,7 +1209,7 @@ mod tests {
     /// One `publish` of `value`, which the call borrows.
     fn publish_value(ctx: &mut Ctx, topic: &str, value: Value) -> Result<u64, i32> {
         let name = Value::text(topic);
-        let answered = nvs_runtime::call(nvs_core_topic_publish, ctx, &[name, value]);
+        let answered = nvs_runtime::call(nvs_core_topic_publish::HELPER, ctx, &[name, value]);
         release(name);
         answered.map(|count| count.as_uint().expect("`publish` answers a `uint`"))
     }
@@ -1212,7 +1233,12 @@ mod tests {
         let theirs = declaring("Note");
         let mine = declaring("Note");
         let mut subscriber = connected_with(&mine);
-        call(nvs_core_topic_subscribe, &mut subscriber, "room:own-class").expect("it joins");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut subscriber,
+            "room:own-class",
+        )
+        .expect("it joins");
 
         let mut publisher = Ctx::buffered();
         let sent = note(&theirs, "Note", "hello");
@@ -1236,7 +1262,12 @@ mod tests {
         let theirs = declaring("Note");
         let mine = declaring("Other");
         let mut subscriber = connected_with(&mine);
-        call(nvs_core_topic_subscribe, &mut subscriber, "room:lacks").expect("it joins");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut subscriber,
+            "room:lacks",
+        )
+        .expect("it joins");
 
         let mut publisher = Ctx::buffered();
         let sent = note(&theirs, "Note", "hello");
@@ -1244,10 +1275,14 @@ mod tests {
         release(sent);
         assert_eq!(publish(&mut publisher, "room:lacks", "next"), Ok(1));
 
-        let conn = nvs_runtime::call(crate::socket::nvs_core_socket_current, &mut subscriber, &[])
-            .expect("a connection isolate answers `current()`");
+        let conn = nvs_runtime::call(
+            crate::socket::nvs_core_socket_current::HELPER,
+            &mut subscriber,
+            &[],
+        )
+        .expect("a connection isolate answers `current()`");
         let refused = nvs_runtime::call(
-            crate::socket::nvs_core_socket_receive,
+            crate::socket::nvs_core_socket_receive::HELPER,
             &mut subscriber,
             &[conn],
         );
@@ -1266,13 +1301,13 @@ mod tests {
         drop(thrown);
 
         let next = nvs_runtime::call(
-            crate::socket::nvs_core_socket_receive,
+            crate::socket::nvs_core_socket_receive::HELPER,
             &mut subscriber,
             &[conn],
         )
         .expect("the next message is read");
         let value = nvs_runtime::call(
-            crate::socket::nvs_core_socket_message_value,
+            crate::socket::nvs_core_socket_message_value::HELPER,
             &mut subscriber,
             &[next],
         )
@@ -1292,8 +1327,13 @@ mod tests {
         let lacks = declaring("Other");
         let mut reader = connected_with(&reads);
         let mut stranger = connected_with(&lacks);
-        call(nvs_core_topic_subscribe, &mut stranger, "room:mixed").expect("one joins");
-        call(nvs_core_topic_subscribe, &mut reader, "room:mixed").expect("and another");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut stranger,
+            "room:mixed",
+        )
+        .expect("one joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut reader, "room:mixed").expect("and another");
 
         let mut publisher = Ctx::buffered();
         let sent = note(&theirs, "Note", "hello");
@@ -1318,8 +1358,18 @@ mod tests {
             let lacks = declaring("Other");
             let mut reader = connected_with(&reads);
             let mut stranger = connected_with(&lacks);
-            call(nvs_core_topic_subscribe, &mut stranger, "room:mixed-far").expect("one joins");
-            call(nvs_core_topic_subscribe, &mut reader, "room:mixed-far").expect("and another");
+            call(
+                nvs_core_topic_subscribe::HELPER,
+                &mut stranger,
+                "room:mixed-far",
+            )
+            .expect("one joins");
+            call(
+                nvs_core_topic_subscribe::HELPER,
+                &mut reader,
+                "room:mixed-far",
+            )
+            .expect("and another");
             joined.send(()).expect("the publisher is waiting");
             sent.recv()
                 .expect("the publisher says when it has published");
@@ -1359,7 +1409,7 @@ mod tests {
         let measure = |count: usize, topic: &str| {
             let mut subscribers: Vec<Ctx> = (0..count).map(|_| connected()).collect();
             for ctx in &mut subscribers {
-                call(nvs_core_topic_subscribe, ctx, topic).expect("it joins");
+                call(nvs_core_topic_subscribe::HELPER, ctx, topic).expect("it joins");
             }
             let before = ENCODES.with(std::cell::Cell::get);
             let mut publisher = Ctx::buffered();
@@ -1392,8 +1442,8 @@ mod tests {
     fn a_publish_reaches_every_subscriber_on_this_core_and_answers_how_many() {
         let mut first = connected();
         let mut second = connected();
-        call(nvs_core_topic_subscribe, &mut first, "room:fanout").expect("one joins");
-        call(nvs_core_topic_subscribe, &mut second, "room:fanout").expect("and another");
+        call(nvs_core_topic_subscribe::HELPER, &mut first, "room:fanout").expect("one joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut second, "room:fanout").expect("and another");
 
         let mut publisher = Ctx::buffered();
         let reached = publish(&mut publisher, "room:fanout", "hello").expect("a publish");
@@ -1421,7 +1471,7 @@ mod tests {
         let (published, sent) = std::sync::mpsc::channel::<()>();
         let subscriber = std::thread::spawn(move || {
             let mut ctx = connected();
-            call(nvs_core_topic_subscribe, &mut ctx, "room:crosscore").expect("it joins");
+            call(nvs_core_topic_subscribe::HELPER, &mut ctx, "room:crosscore").expect("it joins");
             joined.send(()).expect("the publisher is waiting");
             sent.recv()
                 .expect("the publisher says when it has published");
@@ -1458,8 +1508,18 @@ mod tests {
     fn a_published_value_is_a_copy_shared_with_nobody() {
         let mut first = connected();
         let mut second = connected();
-        call(nvs_core_topic_subscribe, &mut first, "room:unshared").expect("one joins");
-        call(nvs_core_topic_subscribe, &mut second, "room:unshared").expect("and another");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut first,
+            "room:unshared",
+        )
+        .expect("one joins");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut second,
+            "room:unshared",
+        )
+        .expect("and another");
 
         let text = "a payload long enough to be an allocation rather than a few bytes in a value";
         let mut publisher = Ctx::buffered();
@@ -1500,8 +1560,18 @@ mod tests {
 
         let mut staying = connected();
         let mut leaving = connected();
-        call(nvs_core_topic_subscribe, &mut staying, "room:thinning").expect("one joins");
-        call(nvs_core_topic_subscribe, &mut leaving, "room:thinning").expect("and another");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut staying,
+            "room:thinning",
+        )
+        .expect("one joins");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut leaving,
+            "room:thinning",
+        )
+        .expect("and another");
         drop(leaving);
 
         assert_eq!(
@@ -1517,7 +1587,7 @@ mod tests {
     #[test]
     fn a_connection_publishing_to_its_own_topic_is_one_of_the_subscribers() {
         let mut talking = connected();
-        call(nvs_core_topic_subscribe, &mut talking, "room:echo").expect("it joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut talking, "room:echo").expect("it joins");
 
         assert_eq!(
             publish(&mut talking, "room:echo", "said").expect("and speaks"),
@@ -1540,14 +1610,16 @@ mod tests {
         let mut first = connected();
         let mut second = connected();
 
-        call(nvs_core_topic_subscribe, &mut first, "room:lobby").expect("a connection subscribes");
-        call(nvs_core_topic_subscribe, &mut first, "room:lobby").expect("and may say so twice");
+        call(nvs_core_topic_subscribe::HELPER, &mut first, "room:lobby")
+            .expect("a connection subscribes");
+        call(nvs_core_topic_subscribe::HELPER, &mut first, "room:lobby")
+            .expect("and may say so twice");
         assert_eq!(subscriber_count("room:lobby"), 1);
 
-        call(nvs_core_topic_subscribe, &mut second, "room:lobby").expect("so does another");
+        call(nvs_core_topic_subscribe::HELPER, &mut second, "room:lobby").expect("so does another");
         assert_eq!(subscriber_count("room:lobby"), 2);
 
-        call(nvs_core_topic_unsubscribe, &mut first, "room:lobby").expect("one leaves");
+        call(nvs_core_topic_unsubscribe::HELPER, &mut first, "room:lobby").expect("one leaves");
         assert_eq!(subscriber_count("room:lobby"), 1);
     }
 
@@ -1561,7 +1633,7 @@ mod tests {
     #[test]
     fn a_connection_that_ended_is_no_longer_a_subscriber() {
         let mut ended = connected();
-        call(nvs_core_topic_subscribe, &mut ended, "room:closing").expect("it subscribes");
+        call(nvs_core_topic_subscribe::HELPER, &mut ended, "room:closing").expect("it subscribes");
         assert_eq!(subscriber_count("room:closing"), 1);
 
         drop(ended);
@@ -1577,11 +1649,12 @@ mod tests {
     #[test]
     fn unsubscribing_from_a_topic_that_was_never_joined_is_the_state_it_asks_for() {
         let mut ctx = connected();
-        call(nvs_core_topic_unsubscribe, &mut ctx, "room:never").expect("it is not an error");
+        call(nvs_core_topic_unsubscribe::HELPER, &mut ctx, "room:never")
+            .expect("it is not an error");
         assert_eq!(subscriber_count("room:never"), 0);
 
-        call(nvs_core_topic_subscribe, &mut ctx, "room:brief").expect("joined");
-        call(nvs_core_topic_unsubscribe, &mut ctx, "room:brief").expect("and left");
+        call(nvs_core_topic_subscribe::HELPER, &mut ctx, "room:brief").expect("joined");
+        call(nvs_core_topic_unsubscribe::HELPER, &mut ctx, "room:brief").expect("and left");
         assert_eq!(subscriber_count("room:brief"), 0);
     }
 
@@ -1598,12 +1671,22 @@ mod tests {
     #[test]
     fn an_event_stream_connection_subscribes_and_a_streaming_response_is_refused() {
         let mut connection = over_events(EventStreamDoor::Connection);
-        call(nvs_core_topic_subscribe, &mut connection, "room:door-one").expect("joined");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut connection,
+            "room:door-one",
+        )
+        .expect("joined");
         assert_eq!(subscriber_count("room:door-one"), 1);
 
         let mut response = over_events(EventStreamDoor::Response);
         assert!(
-            call(nvs_core_topic_subscribe, &mut response, "room:door-one").is_err(),
+            call(
+                nvs_core_topic_subscribe::HELPER,
+                &mut response,
+                "room:door-one"
+            )
+            .is_err(),
             "a streaming response is not a connection"
         );
         assert_eq!(subscriber_count("room:door-one"), 1);
@@ -1629,8 +1712,10 @@ mod tests {
         let socket = Watched::default();
         let mut sleeper = connected_to(&socket);
         let mut reader = connected();
-        call(nvs_core_topic_subscribe, &mut sleeper, "room:slow").expect("the slow one joins");
-        call(nvs_core_topic_subscribe, &mut reader, "room:slow").expect("and one that reads");
+        call(nvs_core_topic_subscribe::HELPER, &mut sleeper, "room:slow")
+            .expect("the slow one joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut reader, "room:slow")
+            .expect("and one that reads");
 
         let closed_before = nvs_runtime::slow_subscribers_closed();
         let mut publisher = Ctx::buffered();
@@ -1655,10 +1740,14 @@ mod tests {
         // The subscriber's own next wait is what performs the close, and it
         // answers `null` — the condition `rule:concurrency/a-connection-is-a-loop`'s
         // `while` loop ends on.
-        let conn = nvs_runtime::call(crate::socket::nvs_core_socket_current, &mut sleeper, &[])
-            .expect("a connection isolate answers `current()`");
+        let conn = nvs_runtime::call(
+            crate::socket::nvs_core_socket_current::HELPER,
+            &mut sleeper,
+            &[],
+        )
+        .expect("a connection isolate answers `current()`");
         let answered = nvs_runtime::call(
-            crate::socket::nvs_core_socket_receive,
+            crate::socket::nvs_core_socket_receive::HELPER,
             &mut sleeper,
             &[conn],
         )
@@ -1693,7 +1782,8 @@ mod tests {
         const LIMIT: usize = 64 * 1024;
         let mut sleeper = connected();
         sleeper.set_memory_limit(LIMIT);
-        call(nvs_core_topic_subscribe, &mut sleeper, "room:large").expect("the slow one joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut sleeper, "room:large")
+            .expect("the slow one joins");
         let inbox = sleeper.deliveries().expect("a subscribe makes the queue");
 
         let large = "x".repeat(16 * 1024);
@@ -1751,8 +1841,8 @@ mod tests {
     fn two_applications_with_one_topic_name_do_not_reach_each_other() {
         let mut shop = connected_in("/srv/shop");
         let mut blog = connected_in("/srv/blog");
-        call(nvs_core_topic_subscribe, &mut shop, "room:apps").expect("one joins");
-        call(nvs_core_topic_subscribe, &mut blog, "room:apps").expect("and another");
+        call(nvs_core_topic_subscribe::HELPER, &mut shop, "room:apps").expect("one joins");
+        call(nvs_core_topic_subscribe::HELPER, &mut blog, "room:apps").expect("and another");
 
         let mut from_shop = publisher_in("/srv/shop", 1);
         assert_eq!(publish(&mut from_shop, "room:apps", "for the shop"), Ok(1));
@@ -1776,7 +1866,12 @@ mod tests {
     #[test]
     fn a_topic_reaches_its_application_across_a_reload() {
         let mut subscriber = connected_in("/srv/shop");
-        call(nvs_core_topic_subscribe, &mut subscriber, "room:reload").expect("it joins");
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut subscriber,
+            "room:reload",
+        )
+        .expect("it joins");
         let mut reloaded = publisher_in("/srv/shop", 2);
         assert_eq!(
             publish(&mut reloaded, "room:reload", "after the reload"),
@@ -1795,8 +1890,9 @@ mod tests {
         let subscribers = std::thread::spawn(move || {
             let mut shop = connected_in("/srv/shop");
             let mut blog = connected_in("/srv/blog");
-            call(nvs_core_topic_subscribe, &mut shop, "room:far-apps").expect("one joins");
-            call(nvs_core_topic_subscribe, &mut blog, "room:far-apps").expect("and another");
+            call(nvs_core_topic_subscribe::HELPER, &mut shop, "room:far-apps").expect("one joins");
+            call(nvs_core_topic_subscribe::HELPER, &mut blog, "room:far-apps")
+                .expect("and another");
             joined.send(()).expect("the publisher is waiting");
             sent.recv()
                 .expect("the publisher says when it has published");

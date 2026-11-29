@@ -1473,7 +1473,7 @@ mod tests {
         ctx.set_test_records(std::rc::Rc::clone(&records));
 
         let named = nvs_runtime::call(
-            nvs_core_mail_address_of,
+            nvs_core_mail_address_of::HELPER,
             &mut ctx,
             &[Value::text("ada@example.com"), Value::text("Ada Lovelace")],
         )
@@ -1499,7 +1499,8 @@ mod tests {
             Value::bool(true),
             Value::null(),
         ];
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         let id = sent.as_text().expect("send returns a string").to_owned();
         let (random, domain) = id.split_once('@').expect("the id is local@domain");
         assert_eq!(
@@ -1517,7 +1518,8 @@ mod tests {
             "a named recipient is kept by its address"
         );
 
-        let again = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let again =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         assert_ne!(
             again.as_text(),
             Some(id.as_str()),
@@ -1525,7 +1527,7 @@ mod tests {
         );
 
         let refused = nvs_runtime::call(
-            nvs_core_mail_address_of,
+            nvs_core_mail_address_of::HELPER,
             &mut ctx,
             &[Value::text("Ada <ada@example.com>"), Value::text("Ada")],
         );
@@ -1616,7 +1618,8 @@ mod tests {
         let html =
             "<p>Hello <b>Ada</b>.</p><p><a href=\"https://example.com/o/1\">Your order</a></p>";
         let args = send_args(markup(html), Value::null(), Vec::new());
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         {
             let kept = &records.sent()[0];
             assert_eq!(kept.html.as_deref(), Some(html));
@@ -1635,14 +1638,15 @@ mod tests {
     fn a_string_body_sends_plain_text_only() {
         let (mut ctx, records) = kept_site(None);
         let args = send_args(Value::text("<b>Hi</b>"), Value::null(), Vec::new());
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         {
             let kept = &records.sent()[0];
             assert_eq!(kept.text, "<b>Hi</b>");
             assert_eq!(kept.html, None);
         }
         let both = send_args(Value::text("Hi"), Value::text("Hi"), Vec::new());
-        assert!(nvs_runtime::call(nvs_core_mail_send, &mut ctx, &both).is_err());
+        assert!(nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &both).is_err());
         assert_eq!(records.sent().len(), 1, "a refused send keeps nothing");
         release(args.into_iter().chain(both).chain([sent]));
     }
@@ -1660,14 +1664,15 @@ mod tests {
         let html = "<style>p { color: red } a:hover { color: blue }</style>\
                     <p>Hello <a href=\"https://example.com\">Ada</a>.</p>";
         let args = send_args(markup(html), Value::null(), Vec::new());
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         let shown = [
             markup(html),
             Value::null(),
             Value::array(nvs_runtime::NvsArray::new()),
         ];
         let preview =
-            nvs_runtime::call(nvs_core_mail_preview, &mut ctx, &shown).expect("a preview");
+            nvs_runtime::call(nvs_core_mail_preview::HELPER, &mut ctx, &shown).expect("a preview");
         let mut read = |helper: usize| {
             nvs_runtime::call(css::HELPERS[helper], &mut ctx, &[preview]).expect("a reader")
         };
@@ -1694,19 +1699,21 @@ mod tests {
             Value::array(nvs_runtime::NvsArray::new()),
         ];
         let text_only =
-            nvs_runtime::call(nvs_core_mail_preview, &mut ctx, &plain).expect("a preview");
+            nvs_runtime::call(nvs_core_mail_preview::HELPER, &mut ctx, &plain).expect("a preview");
         let none = nvs_runtime::call(css::HELPERS[0], &mut ctx, &[text_only]).expect("a reader");
         assert_eq!(none.tag(), Some(Tag::Null));
 
         let linked = "<link rel=\"stylesheet\" href=\"a.css\"><p>Hi</p>";
         let refused = send_args(markup(linked), Value::null(), Vec::new());
-        assert!(nvs_runtime::call(nvs_core_mail_send, &mut ctx, &refused).is_err());
+        assert!(nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &refused).is_err());
         let refused_preview = [
             markup(linked),
             Value::null(),
             Value::array(nvs_runtime::NvsArray::new()),
         ];
-        assert!(nvs_runtime::call(nvs_core_mail_preview, &mut ctx, &refused_preview).is_err());
+        assert!(
+            nvs_runtime::call(nvs_core_mail_preview::HELPER, &mut ctx, &refused_preview).is_err()
+        );
         assert_eq!(records.sent().len(), 1, "a refused send keeps nothing");
         release(
             args.into_iter()
@@ -1724,7 +1731,8 @@ mod tests {
     fn the_text_option_replaces_the_generated_text() {
         let (mut ctx, records) = kept_site(None);
         let args = send_args(markup("<p>Hello</p>"), Value::text("Hi there"), Vec::new());
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         assert_eq!(records.sent()[0].text, "Hi there");
         release(args.into_iter().chain([sent]));
     }
@@ -1895,7 +1903,8 @@ mod tests {
             Value::null(),
             vec![logo],
         );
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         assert_eq!(records.sent()[0].text, "Logo\n");
 
         let plain = nvs_runtime::call(parts::HELPERS[1], &mut ctx, &[name, data, Value::null()])
@@ -1975,12 +1984,12 @@ mod tests {
         let mut ctx = granted_site("capture = true\nfrom = \"noreply@example.com\"\n", false);
         assert!(ctx.test_records().is_none(), "this is not a test");
         let args = send_args(Value::text("Hello."), Value::null(), Vec::new());
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args)
+        let sent = nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args)
             .expect("a capture block keeps the message");
         let id = sent.as_text().expect("send returns a string").to_owned();
         assert!(id.ends_with("@example.com"), "{id}");
-        let again =
-            nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("every message is kept");
+        let again = nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args)
+            .expect("every message is kept");
         assert_ne!(again.as_text(), Some(id.as_str()));
         release(args.into_iter().chain([sent, again]));
     }
@@ -2013,7 +2022,8 @@ mod tests {
         )
         .expect("bytes with a name");
         let args = send_args(markup(html), Value::null(), vec![report]);
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a kept send");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");
         let id = sent.as_text().expect("an id").to_owned();
         release(args.into_iter().chain([sent]));
 
@@ -2072,7 +2082,8 @@ mod tests {
             true,
         );
         let args = send_args(Value::text("reset-link-7f3a9"), Value::null(), Vec::new());
-        let sent = nvs_runtime::call(nvs_core_mail_send, &mut ctx, &args).expect("a sent message");
+        let sent =
+            nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a sent message");
         release(args.into_iter().chain([sent]));
         let seen = server.join().expect("the server");
         assert!(seen.contains(&"<body>".to_owned()), "{seen:?}");

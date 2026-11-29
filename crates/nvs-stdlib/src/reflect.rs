@@ -4128,8 +4128,12 @@ mod tests {
     #[test]
     fn a_reflective_call_to_a_private_method_from_outside_fails_like_the_ordinary_call() {
         let (mut ctx, subject) = vault();
-        let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
 
         let ordinary = nvs_runtime::call_erased_method(&mut ctx, subject, "sealed", &[])
             .expect_err("`sealed` is not public, and this site is outside every class");
@@ -4141,7 +4145,7 @@ mod tests {
         let none = Value::array(NvsArray::new());
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, sealed, none, OUTSIDE],
             )
@@ -4165,7 +4169,7 @@ mod tests {
         let none = Value::array(NvsArray::new());
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, open, none, OUTSIDE],
             )
@@ -4184,7 +4188,7 @@ mod tests {
         let site = inside("Vault::open");
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, sealed, none, site.1],
             )
@@ -4361,14 +4365,18 @@ mod tests {
         assert!(!ctx.method_is_visible_from(base_ref, &on_base, Some("Heir")));
 
         let subject = Value::object(unsafe { NvsObj::new(heir) });
-        let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
         let name = Value::text("again");
         let none = Value::array(NvsArray::new());
         let site = inside("Heir::run");
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, name, none, site.1],
             )
@@ -4381,7 +4389,7 @@ mod tests {
         let site = inside("Base::run");
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, name, none, site.1],
             )
@@ -4468,8 +4476,12 @@ mod tests {
                       fields, so a fresh allocation is a fully initialized instance"
         )]
         let subject = Value::object(unsafe { NvsObj::new(desc) });
-        let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
 
         #[expect(
             unsafe_code,
@@ -4486,7 +4498,7 @@ mod tests {
         let none = Value::array(NvsArray::new());
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_construct,
+                super::nvs_core_reflect_class_info_construct::HELPER,
                 &mut ctx,
                 &[info, none, OUTSIDE],
             )
@@ -4512,7 +4524,7 @@ mod tests {
 
         let site = inside("Singleton::load");
         let built = call(
-            super::nvs_core_reflect_class_info_construct,
+            super::nvs_core_reflect_class_info_construct::HELPER,
             &mut ctx,
             &[info, none, site.1],
         )
@@ -4675,14 +4687,18 @@ mod tests {
     fn a_reflective_property_write_runs_the_hook_an_ordinary_write_runs() {
         OBSERVED.with_borrow_mut(Vec::clear);
         let (mut ctx, subject) = ledger(true);
-        let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
 
         assert_eq!(ordinary_write(&mut ctx, subject, "n", Value::uint(7)), OK);
 
         let name = Value::text("n");
         call(
-            super::nvs_core_reflect_class_info_set,
+            super::nvs_core_reflect_class_info_set::HELPER,
             &mut ctx,
             &[info, subject, name, Value::uint(7), OUTSIDE],
         )
@@ -4711,7 +4727,7 @@ mod tests {
         // observation above a report of a store rather than a report instead
         // of one.
         let read = call(
-            super::nvs_core_reflect_class_info_get,
+            super::nvs_core_reflect_class_info_get::HELPER,
             &mut ctx,
             &[info, subject, name, OUTSIDE],
         )
@@ -4721,14 +4737,18 @@ mod tests {
         // `rule:classes/property-observer-costs-nothing-when-unused`: a class that implements nothing pays nothing, through
         // either door.
         let (mut plain_ctx, plain) = ledger(false);
-        let plain_info = call(super::nvs_core_reflect_for_object, &mut plain_ctx, &[plain])
-            .expect("every object has a description");
+        let plain_info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut plain_ctx,
+            &[plain],
+        )
+        .expect("every object has a description");
         assert_eq!(
             ordinary_write(&mut plain_ctx, plain, "n", Value::uint(9)),
             OK
         );
         call(
-            super::nvs_core_reflect_class_info_set,
+            super::nvs_core_reflect_class_info_set::HELPER,
             &mut plain_ctx,
             &[plain_info, plain, name, Value::uint(9), OUTSIDE],
         )
@@ -4870,14 +4890,18 @@ mod tests {
     fn a_reflective_property_read_takes_the_route_an_ordinary_read_takes() {
         READINGS.set(0);
         let (mut ctx, subject, tags) = gauge();
-        let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
         let name = |text: &str| Value::text(text);
 
         // A plain slot: the same array, with one more owner — the caller.
         let tags_name = name("tags");
         let read = call(
-            super::nvs_core_reflect_class_info_get,
+            super::nvs_core_reflect_class_info_get::HELPER,
             &mut ctx,
             &[info, subject, tags_name, OUTSIDE],
         )
@@ -4900,7 +4924,7 @@ mod tests {
         assert_eq!(READINGS.get(), 1, "the ordinary read runs the `get` hook");
         let reading_name = name("reading");
         let read = call(
-            super::nvs_core_reflect_class_info_get,
+            super::nvs_core_reflect_class_info_get::HELPER,
             &mut ctx,
             &[info, subject, reading_name, OUTSIDE],
         )
@@ -4928,7 +4952,7 @@ mod tests {
         let late_name = name("late");
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_get,
+                super::nvs_core_reflect_class_info_get::HELPER,
                 &mut ctx,
                 &[info, subject, late_name, OUTSIDE],
             )
@@ -4980,16 +5004,28 @@ mod tests {
     fn for_class_and_for_object_describe_the_same_class_and_an_unknown_name_is_null() {
         let (mut ctx, subject) = vault();
         let named = |ctx: &mut Ctx, info: Value| {
-            let name = call(super::nvs_core_reflect_class_info_name, ctx, &[info])
-                .expect("every description has a name");
+            let name = call(
+                super::nvs_core_reflect_class_info_name::HELPER,
+                ctx,
+                &[info],
+            )
+            .expect("every description has a name");
             name.as_text().expect("a class name is text").to_owned()
         };
 
-        let by_value = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let by_value = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
         let vault_name = Value::text("Vault");
-        let by_name = call(super::nvs_core_reflect_for_class, &mut ctx, &[vault_name])
-            .expect("asking for a class by name never throws");
+        let by_name = call(
+            super::nvs_core_reflect_for_class::HELPER,
+            &mut ctx,
+            &[vault_name],
+        )
+        .expect("asking for a class by name never throws");
         assert_eq!(
             by_name.tag(),
             Some(Tag::Object),
@@ -4999,8 +5035,12 @@ mod tests {
         assert_eq!(named(&mut ctx, by_name), "Vault");
 
         let unknown = Value::text("Vaults");
-        let absent = call(super::nvs_core_reflect_for_class, &mut ctx, &[unknown])
-            .expect("a name no class has is an absence, not a failure");
+        let absent = call(
+            super::nvs_core_reflect_for_class::HELPER,
+            &mut ctx,
+            &[unknown],
+        )
+        .expect("a name no class has is an absence, not a failure");
         assert_eq!(absent.tag(), Some(Tag::Null));
     }
 
@@ -5031,11 +5071,19 @@ mod tests {
             ("Unset", None),
         ] {
             let asked = Value::text(name);
-            let info = call(super::nvs_core_reflect_for_class, &mut ctx, &[asked])
-                .expect("asking for a class by name never throws");
+            let info = call(
+                super::nvs_core_reflect_for_class::HELPER,
+                &mut ctx,
+                &[asked],
+            )
+            .expect("asking for a class by name never throws");
             assert_eq!(info.tag(), Some(Tag::Object), "{name} is not described");
-            let parent = call(super::nvs_core_reflect_class_info_parent, &mut ctx, &[info])
-                .expect("`parent` always answers");
+            let parent = call(
+                super::nvs_core_reflect_class_info_parent::HELPER,
+                &mut ctx,
+                &[info],
+            )
+            .expect("`parent` always answers");
             assert_eq!(parent.as_text(), expected, "{name}'s parent");
             if expected.is_none() {
                 assert_eq!(parent.tag(), Some(Tag::Null), "{name}'s parent is not null");
@@ -5102,12 +5150,16 @@ mod tests {
                           released below without a slot being read"
             )]
             let subject = Value::object(unsafe { NvsObj::new(desc) });
-            let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-                .expect("every object has a description");
+            let info = call(
+                super::nvs_core_reflect_for_object::HELPER,
+                &mut ctx,
+                &[subject],
+            )
+            .expect("every object has a description");
             let before = ctx.memory_used();
             assert_eq!(
                 call(
-                    super::nvs_core_reflect_class_info_construct,
+                    super::nvs_core_reflect_class_info_construct::HELPER,
                     &mut ctx,
                     &[info, none, OUTSIDE],
                 )
@@ -5154,14 +5206,22 @@ mod tests {
         ] {
             assert!(ctx.class_desc(name).is_some(), "the context reaches {name}");
             let asked = Value::text(name);
-            let answer = call(super::nvs_core_reflect_for_class, &mut ctx, &[asked])
-                .expect("asking for a class by name never throws");
+            let answer = call(
+                super::nvs_core_reflect_for_class::HELPER,
+                &mut ctx,
+                &[asked],
+            )
+            .expect("asking for a class by name never throws");
             assert_eq!(answer.tag(), Some(Tag::Null), "{name} is described");
         }
         for name in ["Shape", "Named", r"Core\Db\DbError"] {
             let asked = Value::text(name);
-            let answer = call(super::nvs_core_reflect_for_class, &mut ctx, &[asked])
-                .expect("asking for a class by name never throws");
+            let answer = call(
+                super::nvs_core_reflect_for_class::HELPER,
+                &mut ctx,
+                &[asked],
+            )
+            .expect("asking for a class by name never throws");
             assert_eq!(answer.tag(), Some(Tag::Object), "{name} is not described");
             #[expect(unsafe_code, reason = "this frame owns the fresh description")]
             unsafe {
@@ -5172,7 +5232,7 @@ mod tests {
 
     /// One text-returning `AttributeInfo` member's answer, as an owned string,
     /// with the reference it handed back released.
-    fn attribute_text(ctx: &mut Ctx, member: NvsFn, info: Value) -> String {
+    fn attribute_text(ctx: &mut Ctx, member: nvs_runtime::Helper, info: Value) -> String {
         let answer = call(member, ctx, &[info]).expect("a text slot always answers");
         let text = answer.as_text().expect("the slot holds text").to_owned();
         #[expect(
@@ -5225,15 +5285,19 @@ mod tests {
             .map(|rows| rows.attributes[0].info)
             .expect("`Page` is described with one attach site");
 
-        let name = attribute_text(&mut ctx, super::nvs_core_reflect_attribute_info_name, info);
+        let name = attribute_text(
+            &mut ctx,
+            super::nvs_core_reflect_attribute_info_name::HELPER,
+            info,
+        );
         let target = attribute_text(
             &mut ctx,
-            super::nvs_core_reflect_attribute_info_target,
+            super::nvs_core_reflect_attribute_info_target::HELPER,
             info,
         );
         let parameter = attribute_text(
             &mut ctx,
-            super::nvs_core_reflect_attribute_info_parameter,
+            super::nvs_core_reflect_attribute_info_parameter::HELPER,
             info,
         );
         assert_eq!(
@@ -5242,7 +5306,7 @@ mod tests {
         );
 
         let listed = call(
-            super::nvs_core_reflect_attribute_info_fields,
+            super::nvs_core_reflect_attribute_info_fields::HELPER,
             &mut ctx,
             &[info],
         )
@@ -5273,7 +5337,7 @@ mod tests {
         for field in &fields {
             let asked = Value::text(field);
             match call(
-                super::nvs_core_reflect_attribute_info_field,
+                super::nvs_core_reflect_attribute_info_field::HELPER,
                 &mut ctx,
                 &[info, asked],
             ) {
@@ -5307,7 +5371,7 @@ mod tests {
         let misspelt = Value::text("paths");
         assert_eq!(
             call(
-                super::nvs_core_reflect_attribute_info_field,
+                super::nvs_core_reflect_attribute_info_field::HELPER,
                 &mut ctx,
                 &[info, misspelt]
             )
@@ -5380,8 +5444,12 @@ mod tests {
             )]
             let info = super::description_of(unsafe { &*classes.desc(id) }, "a test")
                 .expect("the unit is described");
-            let roster = call(super::nvs_core_reflect_class_info_attributes, ctx, &[info])
-                .expect("the roster always answers");
+            let roster = call(
+                super::nvs_core_reflect_class_info_attributes::HELPER,
+                ctx,
+                &[info],
+            )
+            .expect("the roster always answers");
             #[expect(
                 unsafe_code,
                 reason = "the description is this frame's alone, and the roster `attributes` \
@@ -5406,13 +5474,21 @@ mod tests {
         for at in 0..rows.count() {
             let row = rows.value_at(at).expect("every position holds a row");
             read.push((
-                attribute_text(&mut ctx, super::nvs_core_reflect_attribute_info_target, row),
                 attribute_text(
                     &mut ctx,
-                    super::nvs_core_reflect_attribute_info_parameter,
+                    super::nvs_core_reflect_attribute_info_target::HELPER,
                     row,
                 ),
-                attribute_text(&mut ctx, super::nvs_core_reflect_attribute_info_name, row),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_attribute_info_parameter::HELPER,
+                    row,
+                ),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_attribute_info_name::HELPER,
+                    row,
+                ),
             ));
         }
         let expected: Vec<(String, String, String)> = sites
@@ -5492,7 +5568,7 @@ mod tests {
         let mut ask = |name: &str, site: Value| -> Result<Value, String> {
             let asked = Value::text(name);
             let answer = call(
-                super::nvs_core_reflect_class_info_constant,
+                super::nvs_core_reflect_class_info_constant::HELPER,
                 &mut ctx,
                 &[info, asked, site],
             );
@@ -5563,7 +5639,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let classes = described(classes);
         ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::clone(&classes), limits));
-        let bit = |ctx: &mut Ctx, member: NvsFn, row: Value| {
+        let bit = |ctx: &mut Ctx, member: nvs_runtime::Helper, row: Value| {
             call(member, ctx, &[row])
                 .expect("a bit slot always answers")
                 .as_bool()
@@ -5578,13 +5654,13 @@ mod tests {
         let info = super::description_of(unsafe { &*classes.desc(limits) }, "a test")
             .expect("the unit is described");
         let listed = call(
-            super::nvs_core_reflect_class_info_constants,
+            super::nvs_core_reflect_class_info_constants::HELPER,
             &mut ctx,
             &[info],
         )
         .expect("the roster always answers");
         let again = call(
-            super::nvs_core_reflect_class_info_constants,
+            super::nvs_core_reflect_class_info_constants::HELPER,
             &mut ctx,
             &[info],
         )
@@ -5606,15 +5682,19 @@ mod tests {
         for at in 0..roster.count() {
             let row = roster.value_at(at).expect("every position holds a row");
             read.push((
-                attribute_text(&mut ctx, super::nvs_core_reflect_constant_info_name, row),
-                bit(
+                attribute_text(
                     &mut ctx,
-                    super::nvs_core_reflect_constant_info_is_public,
+                    super::nvs_core_reflect_constant_info_name::HELPER,
                     row,
                 ),
                 bit(
                     &mut ctx,
-                    super::nvs_core_reflect_constant_info_has_value,
+                    super::nvs_core_reflect_constant_info_is_public::HELPER,
+                    row,
+                ),
+                bit(
+                    &mut ctx,
+                    super::nvs_core_reflect_constant_info_has_value::HELPER,
                     row,
                 ),
             ));
@@ -5638,7 +5718,7 @@ mod tests {
         let bare = super::description_of(unsafe { &*classes.desc(plain) }, "a test")
             .expect("the unit is described");
         let empty = call(
-            super::nvs_core_reflect_class_info_constants,
+            super::nvs_core_reflect_class_info_constants::HELPER,
             &mut ctx,
             &[bare],
         )
@@ -5720,13 +5800,13 @@ mod tests {
         let info = super::description_of(unsafe { &*classes.desc(router) }, "a test")
             .expect("the unit is described");
         let listed = call(
-            super::nvs_core_reflect_class_info_methods,
+            super::nvs_core_reflect_class_info_methods::HELPER,
             &mut ctx,
             &[info],
         )
         .expect("the roster always answers");
         let again = call(
-            super::nvs_core_reflect_class_info_methods,
+            super::nvs_core_reflect_class_info_methods::HELPER,
             &mut ctx,
             &[info],
         )
@@ -5748,9 +5828,13 @@ mod tests {
         for at in 0..roster.count() {
             let row = roster.value_at(at).expect("every position holds a row");
             read.push((
-                attribute_text(&mut ctx, super::nvs_core_reflect_method_info_name, row),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_method_info_name::HELPER,
+                    row,
+                ),
                 call(
-                    super::nvs_core_reflect_method_info_is_public,
+                    super::nvs_core_reflect_method_info_is_public::HELPER,
                     &mut ctx,
                     &[row],
                 )
@@ -5758,7 +5842,7 @@ mod tests {
                 .as_bool()
                 .expect("the slot holds a bool"),
                 call(
-                    super::nvs_core_reflect_method_info_parameter_count,
+                    super::nvs_core_reflect_method_info_parameter_count::HELPER,
                     &mut ctx,
                     &[row],
                 )
@@ -5785,7 +5869,7 @@ mod tests {
         let bare = super::description_of(unsafe { &*classes.desc(plain) }, "a test")
             .expect("the unit is described");
         let empty = call(
-            super::nvs_core_reflect_class_info_methods,
+            super::nvs_core_reflect_class_info_methods::HELPER,
             &mut ctx,
             &[bare],
         )
@@ -5828,14 +5912,18 @@ mod tests {
     #[test]
     fn class_info_has_method_agrees_with_what_a_call_from_inside_the_class_reaches() {
         let (mut ctx, subject) = vault();
-        let info = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let info = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
         let none = Value::array(NvsArray::new());
         let site = inside("Vault::check");
         for probe in ["open", "sealed", "OPEN", "ope", "opened", ""] {
             let name = Value::text(probe);
             let declared = call(
-                super::nvs_core_reflect_class_info_has_method,
+                super::nvs_core_reflect_class_info_has_method::HELPER,
                 &mut ctx,
                 &[info, name],
             )
@@ -5843,7 +5931,7 @@ mod tests {
             .as_bool()
             .expect("`hasMethod` answers a bool");
             let reached = call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, name, none, site.1],
             );
@@ -5864,7 +5952,7 @@ mod tests {
         let sealed = Value::text("sealed");
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_call,
+                super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
                 &[info, subject, sealed, none, OUTSIDE],
             )
@@ -5929,7 +6017,7 @@ mod tests {
         let info = super::description_of(unsafe { &*classes.desc(limits) }, "a test")
             .expect("the unit is described");
         let listed = call(
-            super::nvs_core_reflect_class_info_constants,
+            super::nvs_core_reflect_class_info_constants::HELPER,
             &mut ctx,
             &[info],
         )
@@ -5945,10 +6033,18 @@ mod tests {
         assert_eq!(roster.count(), names.len());
         for (at, name) in names.iter().enumerate() {
             let row = roster.value_at(at).expect("every position holds a row");
-            let first = call(super::nvs_core_reflect_constant_info_name, &mut ctx, &[row])
-                .expect("a text slot always answers");
-            let second = call(super::nvs_core_reflect_constant_info_name, &mut ctx, &[row])
-                .expect("a text slot always answers");
+            let first = call(
+                super::nvs_core_reflect_constant_info_name::HELPER,
+                &mut ctx,
+                &[row],
+            )
+            .expect("a text slot always answers");
+            let second = call(
+                super::nvs_core_reflect_constant_info_name::HELPER,
+                &mut ctx,
+                &[row],
+            )
+            .expect("a text slot always answers");
             assert_eq!(first.as_text(), Some(*name), "row {at} reads its own name");
             assert_eq!(
                 first.as_text().map(str::as_ptr),
@@ -5964,14 +6060,18 @@ mod tests {
                 second.release();
             }
             assert_eq!(
-                attribute_text(&mut ctx, super::nvs_core_reflect_constant_info_name, row),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_constant_info_name::HELPER,
+                    row
+                ),
                 *name,
                 "releasing both answers left the row's name in place"
             );
         }
 
         let refused = call(
-            super::nvs_core_reflect_constant_info_name,
+            super::nvs_core_reflect_constant_info_name::HELPER,
             &mut ctx,
             &[Value::int(7)],
         );
@@ -6016,7 +6116,7 @@ mod tests {
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_runtime_error_class(ErrorClass::new(classes, id));
         let listed = call(
-            super::nvs_core_reflect_class_info_constants,
+            super::nvs_core_reflect_class_info_constants::HELPER,
             &mut ctx,
             &[info],
         )
@@ -6042,7 +6142,7 @@ mod tests {
     fn read_constant(ctx: &mut Ctx, info: Value, name: &str, site: Value) -> Result<Value, String> {
         let asked = Value::text(name);
         let answer = call(
-            super::nvs_core_reflect_class_info_constant,
+            super::nvs_core_reflect_class_info_constant::HELPER,
             ctx,
             &[info, asked, site],
         );
@@ -6083,7 +6183,7 @@ mod tests {
         let mut bits = Vec::new();
         for (name, row) in &rows {
             let public = call(
-                super::nvs_core_reflect_constant_info_is_public,
+                super::nvs_core_reflect_constant_info_is_public::HELPER,
                 &mut ctx,
                 &[*row],
             )
@@ -6155,7 +6255,7 @@ mod tests {
         let mut bits = Vec::new();
         for (name, row) in &rows {
             let has = call(
-                super::nvs_core_reflect_constant_info_has_value,
+                super::nvs_core_reflect_constant_info_has_value::HELPER,
                 &mut ctx,
                 &[*row],
             )
@@ -6246,7 +6346,7 @@ mod tests {
 
         let asked = |value: Value| {
             let mut ctx = Ctx::new(OutputSink::Sink);
-            call(super::nvs_core_reflect_type_of, &mut ctx, &[value])
+            call(super::nvs_core_reflect_type_of::HELPER, &mut ctx, &[value])
                 .expect("typeOf reads a tag and never fails")
                 .as_int()
                 .expect("an enum answers as its ordinal")
@@ -6373,32 +6473,60 @@ mod tests {
         )]
         let subject = Value::object(unsafe { NvsObj::new(post_desc) });
 
-        let by_value = call(super::nvs_core_reflect_for_object, &mut ctx, &[subject])
-            .expect("every object has a description");
+        let by_value = call(
+            super::nvs_core_reflect_for_object::HELPER,
+            &mut ctx,
+            &[subject],
+        )
+        .expect("every object has a description");
         assert_eq!(
-            attribute_text(&mut ctx, super::nvs_core_reflect_class_info_name, by_value),
+            attribute_text(
+                &mut ctx,
+                super::nvs_core_reflect_class_info_name::HELPER,
+                by_value
+            ),
             "Blog\\Post",
             "the object's own class, not the parent it extends"
         );
 
         for declared in ["Blog\\Entry", "Blog\\Post"] {
             let asked = Value::text(declared);
-            let info = call(super::nvs_core_reflect_for_class, &mut ctx, &[asked])
-                .expect("asking for a class by name never throws");
-            let first = call(super::nvs_core_reflect_class_info_name, &mut ctx, &[info])
-                .expect("every description has a name");
-            let second = call(super::nvs_core_reflect_class_info_name, &mut ctx, &[info])
-                .expect("every description has a name");
+            let info = call(
+                super::nvs_core_reflect_for_class::HELPER,
+                &mut ctx,
+                &[asked],
+            )
+            .expect("asking for a class by name never throws");
+            let first = call(
+                super::nvs_core_reflect_class_info_name::HELPER,
+                &mut ctx,
+                &[info],
+            )
+            .expect("every description has a name");
+            let second = call(
+                super::nvs_core_reflect_class_info_name::HELPER,
+                &mut ctx,
+                &[info],
+            )
+            .expect("every description has a name");
             assert_eq!(first.as_text(), Some(declared), "the name as declared");
             assert_eq!(
                 first.as_text().map(str::as_ptr),
                 second.as_text().map(str::as_ptr),
                 "both answers are the description's own string, not two copies"
             );
-            let again = call(super::nvs_core_reflect_for_class, &mut ctx, &[first])
-                .expect("asking for a class by name never throws");
+            let again = call(
+                super::nvs_core_reflect_for_class::HELPER,
+                &mut ctx,
+                &[first],
+            )
+            .expect("asking for a class by name never throws");
             assert_eq!(
-                attribute_text(&mut ctx, super::nvs_core_reflect_class_info_name, again),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_class_info_name::HELPER,
+                    again
+                ),
                 declared,
                 "`forClass(name())` describes the same class"
             );
@@ -6417,7 +6545,7 @@ mod tests {
         }
 
         let refused = call(
-            super::nvs_core_reflect_class_info_name,
+            super::nvs_core_reflect_class_info_name::HELPER,
             &mut ctx,
             &[Value::int(7)],
         );
@@ -6505,8 +6633,12 @@ mod tests {
     /// Every row of a description's property roster, as its name and its
     /// `isPublic` bit.
     fn property_rows(ctx: &mut Ctx, info: Value) -> Vec<(String, bool)> {
-        let listed = call(super::nvs_core_reflect_class_info_properties, ctx, &[info])
-            .expect("the roster always answers");
+        let listed = call(
+            super::nvs_core_reflect_class_info_properties::HELPER,
+            ctx,
+            &[info],
+        )
+        .expect("the roster always answers");
         #[expect(
             unsafe_code,
             reason = "`properties` answered an array this frame owns one reference to, and the \
@@ -6519,11 +6651,15 @@ mod tests {
         for at in 0..roster.count() {
             let row = roster.value_at(at).expect("every position holds a row");
             read.push((
-                attribute_text(ctx, super::nvs_core_reflect_property_info_name, row),
-                call(super::nvs_core_reflect_property_info_is_public, ctx, &[row])
-                    .expect("a bit slot always answers")
-                    .as_bool()
-                    .expect("the slot holds a bool"),
+                attribute_text(ctx, super::nvs_core_reflect_property_info_name::HELPER, row),
+                call(
+                    super::nvs_core_reflect_property_info_is_public::HELPER,
+                    ctx,
+                    &[row],
+                )
+                .expect("a bit slot always answers")
+                .as_bool()
+                .expect("the slot holds a bool"),
             ));
         }
         #[expect(
@@ -6571,13 +6707,13 @@ mod tests {
         );
 
         let first = call(
-            super::nvs_core_reflect_class_info_properties,
+            super::nvs_core_reflect_class_info_properties::HELPER,
             &mut ctx,
             &[ledger],
         )
         .expect("the roster always answers");
         let second = call(
-            super::nvs_core_reflect_class_info_properties,
+            super::nvs_core_reflect_class_info_properties::HELPER,
             &mut ctx,
             &[ledger],
         )
@@ -6617,7 +6753,7 @@ mod tests {
         let walk = |ctx: &mut Ctx, info: Value, site: Value| {
             texts(
                 call(
-                    super::nvs_core_reflect_class_info_readable_properties,
+                    super::nvs_core_reflect_class_info_readable_properties::HELPER,
                     ctx,
                     &[info, site],
                 )
@@ -6673,7 +6809,7 @@ mod tests {
         let has = |ctx: &mut Ctx, info: Value, probe: &str| {
             let name = Value::text(probe);
             let found = call(
-                super::nvs_core_reflect_class_info_has_property,
+                super::nvs_core_reflect_class_info_has_property::HELPER,
                 ctx,
                 &[info, name],
             )
@@ -6688,7 +6824,7 @@ mod tests {
         };
         let inside_walk = texts(
             call(
-                super::nvs_core_reflect_class_info_readable_properties,
+                super::nvs_core_reflect_class_info_readable_properties::HELPER,
                 &mut ctx,
                 &[ledger, own.1],
             )
@@ -6706,7 +6842,7 @@ mod tests {
 
         let outside_walk = texts(
             call(
-                super::nvs_core_reflect_class_info_readable_properties,
+                super::nvs_core_reflect_class_info_readable_properties::HELPER,
                 &mut ctx,
                 &[ledger, OUTSIDE],
             )
@@ -6763,8 +6899,12 @@ mod tests {
         ctx.set_runtime_error_class(ErrorClass::new(described(classes), anchor));
         let infos = ["Shop\\Status", "Shop\\Level", "Shop\\Nothing"].map(|name| {
             let asked = Value::text(name);
-            let info = call(super::nvs_core_reflect_enum_info_of, &mut ctx, &[asked])
-                .expect("asking for an enum by name never throws");
+            let info = call(
+                super::nvs_core_reflect_enum_info_of::HELPER,
+                &mut ctx,
+                &[asked],
+            )
+            .expect("asking for an enum by name never throws");
             #[expect(
                 unsafe_code,
                 reason = "this frame built the name and is its only owner"
@@ -6789,8 +6929,12 @@ mod tests {
         let (mut ctx, [status, level, nothing]) = shop_enums();
         let listed = |ctx: &mut Ctx, info: Value| {
             texts(
-                call(super::nvs_core_reflect_enum_info_cases, ctx, &[info])
-                    .expect("the case list always answers"),
+                call(
+                    super::nvs_core_reflect_enum_info_cases::HELPER,
+                    ctx,
+                    &[info],
+                )
+                .expect("the case list always answers"),
             )
         };
         assert_eq!(
@@ -6801,10 +6945,18 @@ mod tests {
         assert_eq!(listed(&mut ctx, level), ["Bronze", "Gold"]);
         assert_eq!(listed(&mut ctx, nothing), Vec::<String>::new());
 
-        let first = call(super::nvs_core_reflect_enum_info_cases, &mut ctx, &[status])
-            .expect("the case list always answers");
-        let second = call(super::nvs_core_reflect_enum_info_cases, &mut ctx, &[status])
-            .expect("the case list always answers");
+        let first = call(
+            super::nvs_core_reflect_enum_info_cases::HELPER,
+            &mut ctx,
+            &[status],
+        )
+        .expect("the case list always answers");
+        let second = call(
+            super::nvs_core_reflect_enum_info_cases::HELPER,
+            &mut ctx,
+            &[status],
+        )
+        .expect("the case list always answers");
         assert_eq!(
             first.array_ptr(),
             second.array_ptr(),
@@ -6812,7 +6964,7 @@ mod tests {
         );
 
         let refused = call(
-            super::nvs_core_reflect_enum_info_cases,
+            super::nvs_core_reflect_enum_info_cases::HELPER,
             &mut ctx,
             &[Value::int(7)],
         );
@@ -6846,17 +6998,21 @@ mod tests {
     fn enum_info_is_unsigned_is_the_declared_backing_and_nothing_else() {
         let (mut ctx, [status, level, nothing]) = shop_enums();
         let unsigned = |ctx: &mut Ctx, info: Value| {
-            call(super::nvs_core_reflect_enum_info_is_unsigned, ctx, &[info])
-                .expect("a bit slot always answers")
-                .as_bool()
-                .expect("the slot holds a bool")
+            call(
+                super::nvs_core_reflect_enum_info_is_unsigned::HELPER,
+                ctx,
+                &[info],
+            )
+            .expect("a bit slot always answers")
+            .as_bool()
+            .expect("the slot holds a bool")
         };
         assert!(!unsigned(&mut ctx, status), "`Shop\\Status` is `int`");
         assert!(unsigned(&mut ctx, level), "`Shop\\Level` is `uint`");
         assert!(!unsigned(&mut ctx, nothing), "no case is still `int`");
 
         let refused = call(
-            super::nvs_core_reflect_enum_info_is_unsigned,
+            super::nvs_core_reflect_enum_info_is_unsigned::HELPER,
             &mut ctx,
             &[Value::bool(true)],
         );
@@ -6886,7 +7042,7 @@ mod tests {
         let (mut ctx, infos) = shop_enums();
         let asked = |ctx: &mut Ctx, name: &str| {
             let text = Value::text(name);
-            let answer = call(super::nvs_core_reflect_enum_info_of, ctx, &[text])
+            let answer = call(super::nvs_core_reflect_enum_info_of::HELPER, ctx, &[text])
                 .expect("asking for an enum by name never throws");
             #[expect(
                 unsafe_code,
@@ -6912,7 +7068,7 @@ mod tests {
         );
 
         let refused = call(
-            super::nvs_core_reflect_enum_info_of,
+            super::nvs_core_reflect_enum_info_of::HELPER,
             &mut ctx,
             &[Value::int(7)],
         );
@@ -6943,13 +7099,25 @@ mod tests {
             .iter()
             .zip(["Shop\\Status", "Shop\\Level", "Shop\\Nothing"])
         {
-            let name = call(super::nvs_core_reflect_enum_info_name, &mut ctx, &[*info])
-                .expect("a text slot always answers");
+            let name = call(
+                super::nvs_core_reflect_enum_info_name::HELPER,
+                &mut ctx,
+                &[*info],
+            )
+            .expect("a text slot always answers");
             assert_eq!(name.as_text(), Some(want));
-            let again = call(super::nvs_core_reflect_enum_info_of, &mut ctx, &[name])
-                .expect("asking for an enum by name never throws");
-            let round = call(super::nvs_core_reflect_enum_info_name, &mut ctx, &[again])
-                .expect("a text slot always answers");
+            let again = call(
+                super::nvs_core_reflect_enum_info_of::HELPER,
+                &mut ctx,
+                &[name],
+            )
+            .expect("asking for an enum by name never throws");
+            let round = call(
+                super::nvs_core_reflect_enum_info_name::HELPER,
+                &mut ctx,
+                &[again],
+            )
+            .expect("a text slot always answers");
             assert_eq!(round.as_text(), Some(want), "the name reaches its own enum");
             #[expect(
                 unsafe_code,
@@ -6964,7 +7132,7 @@ mod tests {
         }
 
         let refused = call(
-            super::nvs_core_reflect_enum_info_name,
+            super::nvs_core_reflect_enum_info_name::HELPER,
             &mut ctx,
             &[Value::null()],
         );
@@ -6995,7 +7163,7 @@ mod tests {
         let value = |ctx: &mut Ctx, info: Value, case: &str| {
             let text = Value::text(case);
             let answer = call(
-                super::nvs_core_reflect_enum_info_value_of,
+                super::nvs_core_reflect_enum_info_value_of::HELPER,
                 ctx,
                 &[info, text],
             );
@@ -7106,7 +7274,7 @@ mod tests {
         let info = super::description_of(unsafe { &*classes.desc(mailer) }, "a test")
             .expect("the unit is described");
         let listed = call(
-            super::nvs_core_reflect_class_info_methods,
+            super::nvs_core_reflect_class_info_methods::HELPER,
             &mut ctx,
             &[info],
         )
@@ -7141,7 +7309,7 @@ mod tests {
     /// with every reference the members handed back released.
     fn parameter_rows(ctx: &mut Ctx, method: Value) -> Vec<(String, Option<String>)> {
         let listed = call(
-            super::nvs_core_reflect_method_info_parameters,
+            super::nvs_core_reflect_method_info_parameters::HELPER,
             ctx,
             &[method],
         )
@@ -7157,10 +7325,13 @@ mod tests {
         let read = (0..roster.count())
             .map(|at| {
                 let parameter = roster.value_at(at).expect("every position holds a row");
-                let name =
-                    attribute_text(ctx, super::nvs_core_reflect_parameter_info_name, parameter);
+                let name = attribute_text(
+                    ctx,
+                    super::nvs_core_reflect_parameter_info_name::HELPER,
+                    parameter,
+                );
                 let ty = call(
-                    super::nvs_core_reflect_parameter_info_type,
+                    super::nvs_core_reflect_parameter_info_type::HELPER,
                     ctx,
                     &[parameter],
                 )
@@ -7197,7 +7368,9 @@ mod tests {
         let (mut ctx, info, listed, rows) = mailer_methods();
         let read = |ctx: &mut Ctx| -> Vec<String> {
             rows.iter()
-                .map(|row| attribute_text(ctx, super::nvs_core_reflect_method_info_name, *row))
+                .map(|row| {
+                    attribute_text(ctx, super::nvs_core_reflect_method_info_name::HELPER, *row)
+                })
                 .collect()
         };
         let first = read(&mut ctx);
@@ -7209,7 +7382,7 @@ mod tests {
         );
 
         let refused = call(
-            super::nvs_core_reflect_method_info_name,
+            super::nvs_core_reflect_method_info_name::HELPER,
             &mut ctx,
             &[Value::int(7)],
         );
@@ -7234,10 +7407,14 @@ mod tests {
         let bits = |ctx: &mut Ctx| -> Vec<bool> {
             rows.iter()
                 .map(|row| {
-                    call(super::nvs_core_reflect_method_info_is_public, ctx, &[*row])
-                        .expect("a bit slot always answers")
-                        .as_bool()
-                        .expect("the slot holds a bool")
+                    call(
+                        super::nvs_core_reflect_method_info_is_public::HELPER,
+                        ctx,
+                        &[*row],
+                    )
+                    .expect("a bit slot always answers")
+                    .as_bool()
+                    .expect("the slot holds a bool")
                 })
                 .collect()
         };
@@ -7261,7 +7438,7 @@ mod tests {
         let mut counts = Vec::new();
         for row in &rows {
             let count = call(
-                super::nvs_core_reflect_method_info_parameter_count,
+                super::nvs_core_reflect_method_info_parameter_count::HELPER,
                 &mut ctx,
                 &[*row],
             )
@@ -7310,13 +7487,13 @@ mod tests {
         );
 
         let first = call(
-            super::nvs_core_reflect_method_info_parameters,
+            super::nvs_core_reflect_method_info_parameters::HELPER,
             &mut ctx,
             &[rows[3]],
         )
         .expect("a roster slot always answers");
         let second = call(
-            super::nvs_core_reflect_method_info_parameters,
+            super::nvs_core_reflect_method_info_parameters::HELPER,
             &mut ctx,
             &[rows[3]],
         )
@@ -7399,7 +7576,7 @@ mod tests {
         );
 
         let refused = call(
-            super::nvs_core_reflect_property_info_name,
+            super::nvs_core_reflect_property_info_name::HELPER,
             &mut ctx,
             &[Value::int(7)],
         );
@@ -7474,7 +7651,7 @@ mod tests {
         ctx.set_runtime_error_class(ErrorClass::new(classes, order));
 
         let listed = call(
-            super::nvs_core_reflect_class_info_properties,
+            super::nvs_core_reflect_class_info_properties::HELPER,
             &mut ctx,
             &[info],
         )
@@ -7490,8 +7667,12 @@ mod tests {
         let types: Vec<Option<String>> = (0..roster.count())
             .map(|at| {
                 let row = roster.value_at(at).expect("every position holds a row");
-                let ty = call(super::nvs_core_reflect_property_info_type, &mut ctx, &[row])
-                    .expect("a type slot always answers");
+                let ty = call(
+                    super::nvs_core_reflect_property_info_type::HELPER,
+                    &mut ctx,
+                    &[row],
+                )
+                .expect("a type slot always answers");
                 let written = ty.as_text().map(str::to_owned);
                 #[expect(
                     unsafe_code,
@@ -7543,7 +7724,7 @@ mod tests {
         let graph = "Order\ncustomer\t00000021\ntotal\t-\n\nCustomer\nname\t-\n\n";
         let path = Value::text("customer.name");
         let answer = call(
-            super::nvs_core_reflect_steps,
+            super::nvs_core_reflect_steps::HELPER,
             &mut ctx,
             &[path, Value::text(graph)],
         )
@@ -7560,8 +7741,16 @@ mod tests {
         for at in 0..rows.count() {
             let row = rows.value_at(at).expect("every position holds a row");
             read.push((
-                attribute_text(&mut ctx, super::nvs_core_reflect_property_info_name, row),
-                attribute_text(&mut ctx, super::nvs_core_reflect_property_info_type, row),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_property_info_name::HELPER,
+                    row,
+                ),
+                attribute_text(
+                    &mut ctx,
+                    super::nvs_core_reflect_property_info_type::HELPER,
+                    row,
+                ),
             ));
         }
         let owned = |name: &str, ty: &str| (name.to_owned(), ty.to_owned());
@@ -7573,7 +7762,7 @@ mod tests {
 
         assert_eq!(
             call(
-                super::nvs_core_reflect_steps,
+                super::nvs_core_reflect_steps::HELPER,
                 &mut ctx,
                 &[path, Value::text("")],
             )
@@ -7617,7 +7806,7 @@ mod tests {
         let mut rows_of = |text: &str| {
             let path = Value::text(text);
             let answer = call(
-                super::nvs_core_reflect_steps,
+                super::nvs_core_reflect_steps::HELPER,
                 &mut ctx,
                 &[path, Value::text(graph)],
             )
@@ -7635,8 +7824,16 @@ mod tests {
                 let row = rows.value_at(at).expect("every position holds a row");
                 read.push(format!(
                     "{}: {}",
-                    attribute_text(&mut ctx, super::nvs_core_reflect_property_info_name, row),
-                    attribute_text(&mut ctx, super::nvs_core_reflect_property_info_type, row),
+                    attribute_text(
+                        &mut ctx,
+                        super::nvs_core_reflect_property_info_name::HELPER,
+                        row
+                    ),
+                    attribute_text(
+                        &mut ctx,
+                        super::nvs_core_reflect_property_info_type::HELPER,
+                        row
+                    ),
                 ));
             }
             #[expect(
@@ -7706,9 +7903,17 @@ mod tests {
 
     /// Every row of a description's property roster, as its name and the bit
     /// `member` reads.
-    fn modifier_rows(ctx: &mut Ctx, info: Value, member: NvsFn) -> Vec<(String, bool)> {
-        let listed = call(super::nvs_core_reflect_class_info_properties, ctx, &[info])
-            .expect("the roster always answers");
+    fn modifier_rows(
+        ctx: &mut Ctx,
+        info: Value,
+        member: nvs_runtime::Helper,
+    ) -> Vec<(String, bool)> {
+        let listed = call(
+            super::nvs_core_reflect_class_info_properties::HELPER,
+            ctx,
+            &[info],
+        )
+        .expect("the roster always answers");
         #[expect(
             unsafe_code,
             reason = "`properties` answered an array this frame owns one reference to, and the \
@@ -7721,7 +7926,7 @@ mod tests {
         for at in 0..roster.count() {
             let row = roster.value_at(at).expect("every position holds a row");
             read.push((
-                attribute_text(ctx, super::nvs_core_reflect_property_info_name, row),
+                attribute_text(ctx, super::nvs_core_reflect_property_info_name::HELPER, row),
                 call(member, ctx, &[row])
                     .expect("a bit slot always answers")
                     .as_bool()
@@ -7749,7 +7954,7 @@ mod tests {
             modifier_rows(
                 &mut ctx,
                 post,
-                super::nvs_core_reflect_property_info_is_late_init
+                super::nvs_core_reflect_property_info_is_late_init::HELPER
             ),
             vec![
                 owned("title", false),
@@ -7769,7 +7974,7 @@ mod tests {
             modifier_rows(
                 &mut ctx,
                 post,
-                super::nvs_core_reflect_property_info_is_readonly
+                super::nvs_core_reflect_property_info_is_readonly::HELPER
             ),
             vec![
                 owned("title", false),
@@ -7791,7 +7996,7 @@ mod tests {
             modifier_rows(
                 &mut ctx,
                 article,
-                super::nvs_core_reflect_property_info_is_late_init
+                super::nvs_core_reflect_property_info_is_late_init::HELPER
             ),
             vec![
                 owned("title", false),
@@ -7804,7 +8009,7 @@ mod tests {
             modifier_rows(
                 &mut ctx,
                 article,
-                super::nvs_core_reflect_property_info_is_readonly
+                super::nvs_core_reflect_property_info_is_readonly::HELPER
             ),
             vec![
                 owned("title", false),
@@ -7838,8 +8043,8 @@ mod tests {
             "an immortal description is copied, so the receiving side owns what it holds"
         );
         for member in [
-            super::nvs_core_reflect_property_info_is_late_init,
-            super::nvs_core_reflect_property_info_is_readonly,
+            super::nvs_core_reflect_property_info_is_late_init::HELPER,
+            super::nvs_core_reflect_property_info_is_readonly::HELPER,
         ] {
             assert_eq!(
                 modifier_rows(&mut ctx, copy, member),
@@ -7874,7 +8079,7 @@ mod tests {
 
         assert_eq!(
             call(
-                super::nvs_core_reflect_class_info_properties,
+                super::nvs_core_reflect_class_info_properties::HELPER,
                 &mut ctx,
                 &[copy]
             )

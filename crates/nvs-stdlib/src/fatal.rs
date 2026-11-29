@@ -259,14 +259,14 @@ mod tests {
         let count_of = |ptr| unsafe { NvsObj::refcount_of(ptr) };
         let before = count_of(first_ptr);
 
-        call(nvs_core_fatal_on_limit, &mut ctx, &[first])
+        call(nvs_core_fatal_on_limit::HELPER, &mut ctx, &[first])
             .expect("registering answers `void` and cannot fail");
         assert_eq!(
             count_of(first_ptr),
             before + 1,
             "the context keeps a reference of its own past the call"
         );
-        call(nvs_core_fatal_on_limit, &mut ctx, &[second])
+        call(nvs_core_fatal_on_limit::HELPER, &mut ctx, &[second])
             .expect("registering answers `void` and cannot fail");
         assert_eq!(
             count_of(first_ptr),
@@ -361,8 +361,12 @@ mod tests {
         );
 
         let handler = callable_of(1, records);
-        call(nvs_core_fatal_on_uncaught_throw, &mut ctx, &[handler])
-            .expect("registering answers `void` and cannot fail");
+        call(
+            nvs_core_fatal_on_uncaught_throw::HELPER,
+            &mut ctx,
+            &[handler],
+        )
+        .expect("registering answers `void` and cannot fail");
         assert!(
             ctx.has_uncaught_handler(),
             "the member's whole job is to fill the slot the ladder reads"

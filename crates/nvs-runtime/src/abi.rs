@@ -67,8 +67,10 @@ pub const EXITED: i32 = 3;
 /// `unsafe` because the three pointers carry a contract the type cannot
 /// express: each must be non-null, aligned and valid for the duration of the
 /// call, `args` must point at every slot the callee reads, and `out` must be
-/// writable. Compiled code satisfies this by construction; hand callers go
-/// through [`call`].
+/// writable. Compiled code satisfies this by construction. A hand caller calls
+/// a helper through [`call`] with the helper's [`Helper`], which checks the
+/// slice's length against the helper's arity, and calls anything else through
+/// [`call_unchecked`], whose caller states where the slot count comes from.
 ///
 /// **`args` is not the argument list — it is the argument list behind an
 /// implicit receiver.** A compiled *method* reads slot 0 as its receiver and
@@ -80,10 +82,10 @@ pub const EXITED: i32 = 3;
 /// owns the numbering). A *script frame* is the one compiled function with no
 /// receiver at all, so it takes an empty array.
 ///
-/// Every compiled call site writes that leading slot, so a hand caller that
-/// passes only the declared arguments does not get a diagnostic — it reads one
-/// `Value` past the end of its own slice for **every** parameter, and answers
-/// with whatever was next in memory. [`crate::dispatch`], [`crate::callable`]
+/// Every compiled call site writes that leading slot. A hand caller of
+/// [`call_unchecked`] that passes only the declared arguments gets no
+/// diagnostic: the callee reads one `Value` past the end of the slice, which is
+/// undefined behaviour. [`crate::dispatch`], [`crate::callable`]
 /// and `nvs_codegen::Unit`'s named entry points — `script`, `call_static`,
 /// `call_on_new_instance`, `build_fixture` — are the constructors that get it
 /// right, and that type's own docs are the table of which one is which; prefer
@@ -93,6 +95,49 @@ pub type NvsFn = unsafe extern "C" fn(*mut Ctx, *const Value, *mut Value) -> i32
 /// A runtime helper. Identical to [`NvsFn`] — that identity is the point of
 /// having one convention.
 pub type HelperFn = NvsFn;
+
+/// A runtime helper together with the number of argument slots it reads.
+///
+/// [`nvs_helper!`](crate::nvs_helper) emits one beside every helper, as
+/// `<helper>::HELPER`, from the same arity the helper's body reads. [`call`]
+/// takes it, so a safe caller cannot pass a slice shorter than the helper reads.
+/// The value is two words, built at compile time, and nothing on the request
+/// path reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct Helper {
+    function: NvsFn,
+    arity: usize,
+}
+
+impl Helper {
+    /// Pairs a helper with its arity.
+    ///
+    /// # Safety
+    ///
+    /// `function` reads at most `arity` argument slots, and otherwise meets
+    /// [`NvsFn`]'s contract when `args` points at `arity` live values.
+    #[must_use]
+    #[expect(
+        unsafe_code,
+        reason = "the pairing is only sound when the arity is the helper's own, which \
+                  the type cannot check"
+    )]
+    pub const unsafe fn new(function: NvsFn, arity: usize) -> Self {
+        Self { function, arity }
+    }
+
+    /// The helper's entry point.
+    #[must_use]
+    pub const fn function(self) -> NvsFn {
+        self.function
+    }
+
+    /// The number of argument slots the helper reads.
+    #[must_use]
+    pub const fn arity(self) -> usize {
+        self.arity
+    }
+}
 
 /// How a helper body reports a failure.
 #[derive(Debug)]
@@ -1133,7 +1178,7 @@ pub(crate) fn panic_message(
 /// }
 ///
 /// let mut ctx = Ctx::buffered();
-/// assert_eq!(call(nvs_double, &mut ctx, &[Value::int(21)]).unwrap().as_int(), Some(42));
+/// assert_eq!(call(nvs_double::HELPER, &mut ctx, &[Value::int(21)]).unwrap().as_int(), Some(42));
 /// ```
 ///
 /// # The owning form
@@ -1158,7 +1203,7 @@ pub(crate) fn panic_message(
 /// # fn main() {
 /// let mut ctx = Ctx::buffered();
 /// let text = Value::str(NvsStr::new(b"kept"));
-/// let same = call(nvs_same, &mut ctx, &[text]).unwrap();
+/// let same = call(nvs_same::HELPER, &mut ctx, &[text]).unwrap();
 /// assert_eq!(same.as_text(), Some("kept"));
 /// # unsafe { same.release(); text.release() };
 /// # }
@@ -1190,8 +1235,8 @@ macro_rules! nvs_helper {
         /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
         /// the duration of the call; `args` must point at as many values as
         /// this helper's arity; and `out` must be writable. Compiled Novis code
-        /// satisfies this by construction — hand callers go through
-        /// [`call`](crate::call).
+        /// satisfies this by construction. A hand caller passes the module's
+        /// `HELPER` to [`call`](crate::call), which checks the count.
         #[allow(
             unsafe_code,
             reason = "a runtime helper's signature is fixed by `rule:errors/propagation`; the \
@@ -1204,7 +1249,7 @@ macro_rules! nvs_helper {
             args: *const $crate::Value,
             out: *mut $crate::Value,
         ) -> i32 {
-            let arity: usize = $arity;
+            let arity: usize = $name::ARITY;
             let body = |ctx: &mut $crate::Ctx, args: &[$crate::Value]| {
                 $crate::run_borrowed::<$subject_ty, $plan>(ctx, args, $name::SLOT, $name::check, $name::apply)
             };
@@ -1224,6 +1269,18 @@ macro_rules! nvs_helper {
 
             /// The argument slot of the subject.
             pub const SLOT: usize = 0 $(+ $slot)?;
+
+            /// The number of argument slots both entries read.
+            pub const ARITY: usize = $arity;
+
+            const _: () = assert!(SLOT < ARITY, "the subject's slot is one of the helper's arguments");
+
+            /// The borrowing entry and its arity, for [`call`](crate::call).
+            #[allow(
+                unsafe_code,
+                reason = "the entry reads exactly `ARITY` slots, the count it is paired with"
+            )]
+            pub const HELPER: $crate::Helper = unsafe { $crate::Helper::new(super::$name, ARITY) };
 
             /// Reads every argument borrowed and returns the plan, or the
             /// fault the subject is left with its caller on.
@@ -1258,7 +1315,7 @@ macro_rules! nvs_helper {
                 args: *const $crate::Value,
                 out: *mut $crate::Value,
             ) -> i32 {
-                let arity: usize = $arity;
+                let arity: usize = ARITY;
                 #[allow(
                     unsafe_code,
                     reason = "the caller transferred the first argument's reference"
@@ -1300,8 +1357,8 @@ macro_rules! nvs_helper {
         /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
         /// the duration of the call; `args` must point at as many values as
         /// this helper's arity; and `out` must be writable. Compiled Novis code
-        /// satisfies this by construction — hand callers go through
-        /// [`call`](crate::call).
+        /// satisfies this by construction. A hand caller passes the module's
+        /// `HELPER` to [`call`](crate::call), which checks the count.
         #[allow(
             unsafe_code,
             reason = "a runtime helper's signature is fixed by `rule:errors/propagation`; the \
@@ -1318,7 +1375,7 @@ macro_rules! nvs_helper {
             // nothing a caller of this macro wrote is ever *inside* one — the
             // block covers exactly `run_helper`'s pointer contract and nothing
             // else.
-            let arity: usize = $arity;
+            let arity: usize = $name::ARITY;
             let body = |$ctx: &mut $crate::Ctx, $args: &[$crate::Value]| $body;
             #[allow(
                 unsafe_code,
@@ -1328,37 +1385,100 @@ macro_rules! nvs_helper {
                 $crate::run_helper(ctx, args, arity, out, body)
             }
         }
+
+        #[doc = concat!("The arity of [`", stringify!($name), "`], paired with it for [`call`](crate::call).")]
+        pub mod $name {
+            #[allow(unused_imports, reason = "the arity may name a constant of the parent's scope")]
+            use super::*;
+
+            /// The number of argument slots the helper reads.
+            pub const ARITY: usize = $arity;
+
+            /// The helper and its arity, for [`call`](crate::call).
+            #[allow(
+                unsafe_code,
+                reason = "the helper reads exactly `ARITY` slots, the count it is paired with"
+            )]
+            pub const HELPER: $crate::Helper = unsafe { $crate::Helper::new(super::$name, ARITY) };
+        }
     };
 }
 
-/// Calls a compiled function or a helper from Rust.
+/// Calls a runtime helper from Rust, safely.
 ///
-/// The safe wrapper hand callers — this crate's tests, `nvs-codegen`'s tests,
-/// and eventually `nvs run` itself — use instead of building the three
-/// pointers by hand.
+/// `helper` is the `HELPER` constant [`nvs_helper!`](crate::nvs_helper) emits
+/// beside every helper, as in `call(nvs_core_x::HELPER, &mut ctx, &args)`.
+/// `args` is the helper's argument list, and its length must equal the
+/// helper's arity. This is what makes the call sound: the helper reads exactly
+/// that many slots, so it never reads past the slice.
 ///
-/// `args` is passed through **exactly as given**: it is the callee's ABI slot
-/// array, not its argument list, and the two differ for a compiled method by
-/// the implicit receiver [`NvsFn`] describes. A helper's slots are its
-/// arguments and nothing else; a method's slot 0 is its receiver and its
-/// parameters start at slot 1. Nothing here can tell the two apart, which is
-/// why the shape is the caller's to get right.
+/// Hand callers use it: tests, and host code that calls one helper directly.
+/// It is off the request path. Compiled code calls helpers through the native
+/// call the code generator writes, and the runtime calls compiled functions
+/// through [`call_unchecked`]. The cost over that is one length comparison.
+///
+/// # Panics
+///
+/// When `args.len()` differs from the helper's arity. The message names both
+/// counts.
 ///
 /// # Errors
 ///
 /// The [`THROWN`] or [`FATAL`] status, with the message left in `ctx` for the
 /// caller to [`Ctx::take_pending`].
-pub fn call(function: NvsFn, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
+#[expect(
+    unsafe_code,
+    reason = "`Helper::new`'s contract is that the helper reads at most `arity` slots, \
+              and the assert makes `args` exactly that long"
+)]
+pub fn call(helper: Helper, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
+    assert_eq!(
+        args.len(),
+        helper.arity(),
+        "a helper call passed {} arguments to a helper that reads {}",
+        args.len(),
+        helper.arity()
+    );
+    // SAFETY: the helper reads `helper.arity()` slots, and `args` has that many.
+    unsafe { call_unchecked(helper.function(), ctx, args) }
+}
+
+/// Calls a compiled function or a helper from Rust, with no check of the slot
+/// count.
+///
+/// The runtime's own callers use it: [`crate::dispatch`], [`crate::callable`],
+/// the object table and `nvs_codegen::Unit`'s entry points. Each one takes the
+/// slot count from where the callee's arity is recorded, such as a class
+/// table or a callable's arity. This is the request path's code, and it does
+/// nothing beyond the native call: no check and no extra work.
+///
+/// `args` is passed through **exactly as given**: it is the callee's ABI slot
+/// array, not its argument list, and the two differ for a compiled method by
+/// the implicit receiver [`NvsFn`] describes. A helper's slots are its
+/// arguments and nothing else; a method's slot 0 is its receiver and its
+/// parameters start at slot 1.
+///
+/// # Safety
+///
+/// `args.len()` is at least the number of slots `function` reads. For a
+/// compiled method, that count includes the receiver's slot.
+///
+/// # Errors
+///
+/// The [`THROWN`] or [`FATAL`] status, with the message left in `ctx` for the
+/// caller to [`Ctx::take_pending`].
+#[expect(
+    unsafe_code,
+    reason = "the slot count cannot be checked here, so it is this function's contract; \
+              every pointer it builds is derived from a live Rust reference"
+)]
+pub unsafe fn call_unchecked(function: NvsFn, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
     let mut out = Value::null();
     // What the release path reaches a context through, since a decrement
     // carries none — `crate::ctx::CurrentCtx` owns the argument.
     let _current = crate::ctx::CurrentCtx::install(ctx);
-    #[expect(
-        unsafe_code,
-        reason = "every pointer here is derived from a live Rust reference, and \
-                  `args.len()` is by construction the arity the callee is being \
-                  asked for"
-    )]
+    // SAFETY: the pointers come from live references, and this function's
+    // contract covers the slot count.
     let status = unsafe { function(&raw mut *ctx, args.as_ptr(), &raw mut out) };
     if status == OK { Ok(out) } else { Err(status) }
 }
@@ -1728,6 +1848,30 @@ mod tests {
     }
 
     nvs_helper! {
+        /// Reads both of its two arguments.
+        fn nvs_test_reads_two(_ctx, args: [2]) {
+            Ok(Value::bool(args[0].as_int() == args[1].as_int()))
+        }
+    }
+
+    /// `call` checks the slice against the helper's arity before it calls,
+    /// so a slice one value short stops at the check. The helper never runs,
+    /// and nothing reads past the slice.
+    #[test]
+    #[should_panic(expected = "a helper call passed 1 arguments to a helper that reads 2")]
+    fn a_call_with_too_few_arguments_panics_before_the_helper_runs() {
+        let mut ctx = Ctx::buffered();
+        let _ = call(nvs_test_reads_two::HELPER, &mut ctx, &[Value::int(1)]);
+    }
+
+    #[test]
+    fn a_helper_carries_the_arity_its_body_reads() {
+        assert_eq!(nvs_test_reads_two::HELPER.arity(), 2);
+        assert_eq!(nvs_test_identity::HELPER.arity(), 1);
+        assert_eq!(nvs_test_arity_zero::HELPER.arity(), 0);
+    }
+
+    nvs_helper! {
         /// Reports whether a helper frame is counted while a helper runs.
         fn nvs_test_counts_its_frame(_ctx, _args: [0]) {
             Ok(Value::bool(HelperFrame::on_this_stack()))
@@ -1780,7 +1924,7 @@ mod tests {
     #[test]
     fn a_helper_returns_its_result_through_out() {
         let mut ctx = Ctx::buffered();
-        let value = call(nvs_test_identity, &mut ctx, &[Value::int(5)]).unwrap();
+        let value = call(nvs_test_identity::HELPER, &mut ctx, &[Value::int(5)]).unwrap();
         assert_eq!(value.as_int(), Some(5));
         assert_eq!(ctx.pending(), None);
     }
@@ -1819,7 +1963,7 @@ mod tests {
     #[test]
     fn a_zero_arity_helper_gets_an_empty_slice_not_a_null_deref() {
         let mut ctx = Ctx::buffered();
-        let value = call(nvs_test_arity_zero, &mut ctx, &[]).unwrap();
+        let value = call(nvs_test_arity_zero::HELPER, &mut ctx, &[]).unwrap();
         assert_eq!(value.as_bool(), Some(true));
     }
 
@@ -1834,7 +1978,7 @@ mod tests {
             !HelperFrame::on_this_stack(),
             "a frame was counted outside every helper"
         );
-        let value = call(nvs_test_counts_its_frame, &mut ctx, &[]).unwrap();
+        let value = call(nvs_test_counts_its_frame::HELPER, &mut ctx, &[]).unwrap();
         assert_eq!(value.as_bool(), Some(true));
         assert!(
             !HelperFrame::on_this_stack(),
@@ -1845,14 +1989,20 @@ mod tests {
     #[test]
     fn a_thrown_fault_becomes_thrown_with_its_message() {
         let mut ctx = Ctx::buffered();
-        assert_eq!(call(nvs_test_throws, &mut ctx, &[]).unwrap_err(), THROWN);
+        assert_eq!(
+            call(nvs_test_throws::HELPER, &mut ctx, &[]).unwrap_err(),
+            THROWN
+        );
         assert_eq!(ctx.take_pending().as_deref(), Some("thrown from a helper"));
     }
 
     #[test]
     fn a_fatal_fault_becomes_fatal_with_its_message() {
         let mut ctx = Ctx::buffered();
-        assert_eq!(call(nvs_test_fatal, &mut ctx, &[]).unwrap_err(), FATAL);
+        assert_eq!(
+            call(nvs_test_fatal::HELPER, &mut ctx, &[]).unwrap_err(),
+            FATAL
+        );
         assert_eq!(ctx.take_pending().as_deref(), Some("fatal from a helper"));
     }
 
@@ -1863,7 +2013,7 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         assert_eq!(
-            call(nvs_test_panics_static, &mut ctx, &[]).unwrap_err(),
+            call(nvs_test_panics_static::HELPER, &mut ctx, &[]).unwrap_err(),
             FATAL
         );
         assert_eq!(
@@ -1872,7 +2022,7 @@ mod tests {
         );
 
         assert_eq!(
-            call(nvs_test_panics_owned, &mut ctx, &[]).unwrap_err(),
+            call(nvs_test_panics_owned::HELPER, &mut ctx, &[]).unwrap_err(),
             FATAL
         );
         assert_eq!(
@@ -1890,21 +2040,21 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         assert_eq!(
-            call(nvs_test_panics_static, &mut ctx, &[]).unwrap_err(),
+            call(nvs_test_panics_static::HELPER, &mut ctx, &[]).unwrap_err(),
             FATAL
         );
         let _ = ctx.take_pending();
 
         panic::set_hook(previous);
 
-        let value = call(nvs_test_identity, &mut ctx, &[Value::bool(true)]).unwrap();
+        let value = call(nvs_test_identity::HELPER, &mut ctx, &[Value::bool(true)]).unwrap();
         assert_eq!(value.tag(), Some(Tag::Bool));
     }
 
     #[test]
     fn a_helper_reaches_the_requests_own_output() {
         let mut ctx = Ctx::buffered();
-        call(nvs_test_writes, &mut ctx, &[]).unwrap();
+        call(nvs_test_writes::HELPER, &mut ctx, &[]).unwrap();
         assert_eq!(ctx.take_buffered_output().as_deref(), Some(&b"written"[..]));
     }
 
@@ -1961,7 +2111,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let status = quietly(|| {
             run_task(TaskRoot::Request, || {
-                call(nvs_test_panics_static, &mut ctx, &[]).unwrap_err()
+                call(nvs_test_panics_static::HELPER, &mut ctx, &[]).unwrap_err()
             })
         })
         .expect("the inner boundary contains it, so nothing reaches this one");
@@ -2096,7 +2246,7 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_memory_limit(1 << 20);
         assert_eq!(
-            call(nvs_test_grows_past_its_ceiling, &mut ctx, &[]).err(),
+            call(nvs_test_grows_past_its_ceiling::HELPER, &mut ctx, &[]).err(),
             Some(FATAL),
             "a member that held 32 times its ceiling returned as if it fitted"
         );
@@ -2116,7 +2266,7 @@ mod tests {
     #[test]
     fn a_member_with_no_ceiling_is_not_held_to_the_backstop() {
         let mut ctx = Ctx::buffered();
-        assert!(call(nvs_test_grows_past_its_ceiling, &mut ctx, &[]).is_ok());
+        assert!(call(nvs_test_grows_past_its_ceiling::HELPER, &mut ctx, &[]).is_ok());
     }
 
     /// A context whose request has `[limits] wall_time = "<wall_time>"`.
@@ -2180,7 +2330,10 @@ mod tests {
             std::hint::spin_loop();
         }
 
-        assert_eq!(call(nvs_test_throws, &mut ctx, &[]).err(), Some(FATAL));
+        assert_eq!(
+            call(nvs_test_throws::HELPER, &mut ctx, &[]).err(),
+            Some(FATAL)
+        );
         assert_eq!(ctx.limit_reached(), Some(crate::Limit::WallTime));
         let message = ctx
             .pending()
@@ -2190,7 +2343,10 @@ mod tests {
 
         // Inside the wall time the member's own error is what the caller sees.
         let mut early = timed("1h");
-        assert_eq!(call(nvs_test_throws, &mut early, &[]).err(), Some(THROWN));
+        assert_eq!(
+            call(nvs_test_throws::HELPER, &mut early, &[]).err(),
+            Some(THROWN)
+        );
         assert_eq!(early.limit_reached(), None);
     }
 }

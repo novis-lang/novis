@@ -842,7 +842,7 @@ mod tests {
 
         let ask = |subject: Value| {
             let mut ctx = Ctx::new(OutputSink::Sink);
-            call(nvs_core_validate_is_ascii, &mut ctx, &[subject])
+            call(nvs_core_validate_is_ascii::HELPER, &mut ctx, &[subject])
         };
         for text in [
             "",
@@ -893,7 +893,11 @@ mod tests {
         let ask = |text: &str, version: Value| {
             let subject = Value::text(text);
             let mut ctx = Ctx::new(OutputSink::Sink);
-            let answer = call(nvs_core_validate_is_ip, &mut ctx, &[subject, version]);
+            let answer = call(
+                nvs_core_validate_is_ip::HELPER,
+                &mut ctx,
+                &[subject, version],
+            );
             #[expect(
                 unsafe_code,
                 reason = "this Rust closure owns the string it built; the helper borrowed its \
@@ -953,7 +957,7 @@ mod tests {
 
         let ask = |subject: Value| {
             let mut ctx = Ctx::new(OutputSink::Sink);
-            call(nvs_core_validate_is_printable, &mut ctx, &[subject])
+            call(nvs_core_validate_is_printable::HELPER, &mut ctx, &[subject])
         };
         for (text, want) in [
             ("", true),

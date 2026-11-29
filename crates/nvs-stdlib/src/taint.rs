@@ -228,7 +228,7 @@ mod tests {
             let reason = written.map_or_else(Value::null, Value::text);
             let mut ctx = Ctx::buffered();
             let answer = nvs_runtime::call(
-                super::nvs_core_taint_assert_trusted,
+                super::nvs_core_taint_assert_trusted::HELPER,
                 &mut ctx,
                 &[value, reason],
             )
@@ -269,7 +269,7 @@ mod tests {
         let reason = Value::text("the program wrote these bytes itself");
         let mut ctx = Ctx::buffered();
         let answer = nvs_runtime::call(
-            super::nvs_core_taint_assert_trusted_bytes,
+            super::nvs_core_taint_assert_trusted_bytes::HELPER,
             &mut ctx,
             &[value, reason],
         )

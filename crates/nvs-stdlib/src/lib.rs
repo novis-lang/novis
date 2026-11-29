@@ -779,7 +779,7 @@ mod tests {
     /// is empty for a member on no roster at all.
     fn ran(
         ctx: &mut nvs_runtime::Ctx,
-        member: nvs_runtime::NvsFn,
+        member: nvs_runtime::Helper,
         leading: &[nvs_runtime::Value],
         strings: &[&str],
         rest: &[nvs_runtime::Value],
@@ -872,7 +872,7 @@ mod tests {
             for options in OPTIONS {
                 let thrown = ran(
                     &mut ctx,
-                    regex::nvs_core_regex_compile,
+                    regex::nvs_core_regex_compile::HELPER,
                     // A refused literal prepared nothing, which is the word a
                     // call site whose pattern never folded carries too.
                     &[Value::int(regex::PREPARED_NONE)],
@@ -901,7 +901,7 @@ mod tests {
             for options in OPTIONS {
                 ran(
                     &mut ctx,
-                    regex::nvs_core_regex_compile,
+                    regex::nvs_core_regex_compile::HELPER,
                     // Told what the fold settled, which is the whole of what
                     // `registry::PREPARED_MEMBERS` carries: the runtime half is
                     // asserted against the *prepared* call and not only against
@@ -922,8 +922,14 @@ mod tests {
             "http://exa mple.com/",
         ] {
             let checked = uri::validate(written).expect_err("a refusal");
-            let thrown = ran(&mut ctx, uri::nvs_core_uri_parse, &[], &[written], &[])
-                .expect_err("a refusal");
+            let thrown = ran(
+                &mut ctx,
+                uri::nvs_core_uri_parse::HELPER,
+                &[],
+                &[written],
+                &[],
+            )
+            .expect_err("a refusal");
             assert_eq!(
                 thrown,
                 format!("Core\\Uri::parse(): {checked}"),
@@ -936,14 +942,20 @@ mod tests {
             "/relative/path",
         ] {
             uri::validate(written).expect("a URI reference");
-            ran(&mut ctx, uri::nvs_core_uri_parse, &[], &[written], &[])
-                .expect("the runtime parses what the checker prepared");
+            ran(
+                &mut ctx,
+                uri::nvs_core_uri_parse::HELPER,
+                &[],
+                &[written],
+                &[],
+            )
+            .expect("the runtime parses what the checker prepared");
         }
 
         // The CLDR pattern, through the member that takes one as a `string`
         // beside the text it reads.
         let named = text("UTC");
-        let zone = nvs_runtime::call(time::nvs_core_time_zone_of, &mut ctx, &[named])
+        let zone = nvs_runtime::call(time::nvs_core_time_zone_of::HELPER, &mut ctx, &[named])
             .expect("`UTC` is an identifier the zone database carries");
         #[expect(
             unsafe_code,
@@ -956,7 +968,7 @@ mod tests {
             let checked = cldr::validate(pattern).expect_err("a refusal");
             let thrown = ran(
                 &mut ctx,
-                time::nvs_core_time_datetime_parse,
+                time::nvs_core_time_datetime_parse::HELPER,
                 // A pattern the fold refused prepared nothing, so the call site
                 // carries the zero word and the runtime makes the refusal
                 // itself — which is what these cases compare.
@@ -978,7 +990,7 @@ mod tests {
             cldr::validate(pattern).expect("a pattern");
             ran(
                 &mut ctx,
-                time::nvs_core_time_datetime_parse,
+                time::nvs_core_time_datetime_parse::HELPER,
                 // Told what the fold settled, as the regex cases above are:
                 // the runtime half is asserted against the *prepared* call and
                 // not only against the untold one.

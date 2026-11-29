@@ -271,7 +271,7 @@ pub(super) fn address(symbol: &str) -> Option<*const u8> {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, NvsFn, OutputSink, Tag, Value, call};
+    use nvs_runtime::{Ctx, OutputSink, Tag, Value, call};
 
     use super::super::flags::{
         nvs_core_ldap_ad_account_flags_bits, nvs_core_ldap_ad_group_type_bits,
@@ -344,7 +344,12 @@ mod tests {
         Value::text(name)
     }
 
-    fn read(ctx: &mut Ctx, member: NvsFn, entry: Value, name: &str) -> Result<Value, i32> {
+    fn read(
+        ctx: &mut Ctx,
+        member: nvs_runtime::Helper,
+        entry: Value,
+        name: &str,
+    ) -> Result<Value, i32> {
         call(member, ctx, &[entry, named(name)])
     }
 
@@ -373,16 +378,17 @@ mod tests {
         let entry = person(false);
         let ok = |result: Result<Value, i32>| result.expect("the reader returns");
 
-        let dn = ok(call(nvs_core_ldap_entry_dn, ctx, &[entry]));
+        let dn = ok(call(nvs_core_ldap_entry_dn::HELPER, ctx, &[entry]));
         let dn = ok(call(
-            super::super::dn::nvs_core_ldap_dn_to_string,
+            super::super::dn::nvs_core_ldap_dn_to_string::HELPER,
             ctx,
             &[dn],
         ));
         assert_eq!(text_of(dn), DN);
 
-        let has =
-            |ctx: &mut Ctx, name| ok(read(ctx, nvs_core_ldap_entry_has, entry, name)).as_bool();
+        let has = |ctx: &mut Ctx, name| {
+            ok(read(ctx, nvs_core_ldap_entry_has::HELPER, entry, name)).as_bool()
+        };
         assert_eq!(
             has(ctx, "SAMACCOUNTNAME"),
             Some(true),
@@ -392,27 +398,32 @@ mod tests {
 
         let string = ok(read(
             ctx,
-            nvs_core_ldap_entry_string,
+            nvs_core_ldap_entry_string::HELPER,
             entry,
             "samaccountname",
         ));
         assert_eq!(text_of(string), "anna.berg");
         assert!(is_null(ok(read(
             ctx,
-            nvs_core_ldap_entry_string,
+            nvs_core_ldap_entry_string::HELPER,
             entry,
             "telephoneNumber"
         ))));
         assert!(
-            read(ctx, nvs_core_ldap_entry_string, entry, "memberOf").is_err(),
+            read(ctx, nvs_core_ldap_entry_string::HELPER, entry, "memberOf").is_err(),
             "a list is not one value"
         );
         assert!(
-            read(ctx, nvs_core_ldap_entry_string, entry, "objectGUID").is_err(),
+            read(ctx, nvs_core_ldap_entry_string::HELPER, entry, "objectGUID").is_err(),
             "a GUID is not text"
         );
 
-        let groups = ok(read(ctx, nvs_core_ldap_entry_strings, entry, "memberOf"));
+        let groups = ok(read(
+            ctx,
+            nvs_core_ldap_entry_strings::HELPER,
+            entry,
+            "memberOf",
+        ));
         let groups = groups.as_array().expect("a list");
         assert_eq!(groups.count(), 2);
         assert_eq!(
@@ -421,45 +432,87 @@ mod tests {
             "the values keep the server's order"
         );
 
-        let bytes = ok(read(ctx, nvs_core_ldap_entry_bytes, entry, "objectGUID"));
+        let bytes = ok(read(
+            ctx,
+            nvs_core_ldap_entry_bytes::HELPER,
+            entry,
+            "objectGUID",
+        ));
         assert_eq!(bytes.as_bytes(), Some(&GUID[..]));
 
-        let int = ok(read(ctx, nvs_core_ldap_entry_int, entry, "logonCount"));
+        let int = ok(read(
+            ctx,
+            nvs_core_ldap_entry_int::HELPER,
+            entry,
+            "logonCount",
+        ));
         assert_eq!(int.as_int(), Some(7));
-        assert!(read(ctx, nvs_core_ldap_entry_int, entry, "sAMAccountName").is_err());
+        assert!(
+            read(
+                ctx,
+                nvs_core_ldap_entry_int::HELPER,
+                entry,
+                "sAMAccountName"
+            )
+            .is_err()
+        );
         let bool = ok(read(
             ctx,
-            nvs_core_ldap_entry_bool,
+            nvs_core_ldap_entry_bool::HELPER,
             entry,
             "showInAdvancedViewOnly",
         ));
         assert_eq!(bool.as_bool(), Some(false));
-        assert!(read(ctx, nvs_core_ldap_entry_bool, entry, "logonCount").is_err());
+        assert!(read(ctx, nvs_core_ldap_entry_bool::HELPER, entry, "logonCount").is_err());
 
-        let uuid = ok(read(ctx, nvs_core_ldap_entry_uuid, entry, "objectGUID"));
-        let uuid = ok(call(crate::uuid::nvs_core_uuid_to_string, ctx, &[uuid]));
+        let uuid = ok(read(
+            ctx,
+            nvs_core_ldap_entry_uuid::HELPER,
+            entry,
+            "objectGUID",
+        ));
+        let uuid = ok(call(
+            crate::uuid::nvs_core_uuid_to_string::HELPER,
+            ctx,
+            &[uuid],
+        ));
         assert_eq!(text_of(uuid), "6f9619ff-8b86-d011-b42d-00c04fc964ff");
-        assert!(read(ctx, nvs_core_ldap_entry_uuid, entry, "logonCount").is_err());
+        assert!(read(ctx, nvs_core_ldap_entry_uuid::HELPER, entry, "logonCount").is_err());
 
-        let to_text = super::super::sid::nvs_core_ldap_sid_to_string;
+        let to_text = super::super::sid::nvs_core_ldap_sid_to_string::HELPER;
         assert!(
-            read(ctx, nvs_core_ldap_entry_sid, entry, "objectSid").is_err(),
+            read(ctx, nvs_core_ldap_entry_sid::HELPER, entry, "objectSid").is_err(),
             "two SIDs are not one value"
         );
-        let sids = ok(read(ctx, nvs_core_ldap_entry_sids, entry, "objectSid"));
+        let sids = ok(read(
+            ctx,
+            nvs_core_ldap_entry_sids::HELPER,
+            entry,
+            "objectSid",
+        ));
         let sids = sids.as_array().expect("a list");
         assert_eq!(sids.count(), 2);
         let sid = ok(call(to_text, ctx, &[sids.get_index(0).expect("a SID")]));
         assert_eq!(text_of(sid), "S-1-5-32-544");
 
-        let epoch_seconds = crate::time::nvs_core_time_instant_to_epoch_seconds;
-        let set = ok(read(ctx, nvs_core_ldap_entry_instant, entry, "pwdLastSet"));
+        let epoch_seconds = crate::time::nvs_core_time_instant_to_epoch_seconds::HELPER;
+        let set = ok(read(
+            ctx,
+            nvs_core_ldap_entry_instant::HELPER,
+            entry,
+            "pwdLastSet",
+        ));
         assert_eq!(
             ok(call(epoch_seconds, ctx, &[set])).as_int(),
             Some(0),
             "a FILETIME"
         );
-        let created = ok(read(ctx, nvs_core_ldap_entry_instant, entry, "whenCreated"));
+        let created = ok(read(
+            ctx,
+            nvs_core_ldap_entry_instant::HELPER,
+            entry,
+            "whenCreated",
+        ));
         assert_eq!(
             ok(call(epoch_seconds, ctx, &[created])).as_int(),
             Some(1_704_110_400),
@@ -467,24 +520,40 @@ mod tests {
         );
         let lockout = ok(read(
             ctx,
-            nvs_core_ldap_entry_duration,
+            nvs_core_ldap_entry_duration::HELPER,
             entry,
             "lockoutDuration",
         ));
-        let seconds = crate::time::nvs_core_time_duration_to_seconds;
+        let seconds = crate::time::nvs_core_time_duration_to_seconds::HELPER;
         assert_eq!(ok(call(seconds, ctx, &[lockout])).as_int(), Some(1800));
 
-        let flags = ok(call(nvs_core_ldap_entry_account_flags, ctx, &[entry]));
-        let bits = ok(call(nvs_core_ldap_ad_account_flags_bits, ctx, &[flags]));
+        let flags = ok(call(
+            nvs_core_ldap_entry_account_flags::HELPER,
+            ctx,
+            &[entry],
+        ));
+        let bits = ok(call(
+            nvs_core_ldap_ad_account_flags_bits::HELPER,
+            ctx,
+            &[flags],
+        ));
         assert_eq!(bits.as_int(), Some(514));
-        let group = ok(call(nvs_core_ldap_entry_group_type, ctx, &[entry]));
-        let bits = ok(call(nvs_core_ldap_ad_group_type_bits, ctx, &[group]));
+        let group = ok(call(nvs_core_ldap_entry_group_type::HELPER, ctx, &[entry]));
+        let bits = ok(call(
+            nvs_core_ldap_ad_group_type_bits::HELPER,
+            ctx,
+            &[group],
+        ));
         assert_eq!(
             bits.as_int(),
             Some(-2_147_483_646),
             "signed, as AD writes it"
         );
-        let kind = ok(call(nvs_core_ldap_entry_account_type, ctx, &[entry]));
+        let kind = ok(call(
+            nvs_core_ldap_entry_account_type::HELPER,
+            ctx,
+            &[entry],
+        ));
         let user = ACCOUNT_TYPE.cases.iter().find(|(name, _)| *name == "User");
         assert_eq!(kind.as_int(), user.map(|(_, ordinal)| *ordinal));
         assert_eq!(
@@ -493,7 +562,7 @@ mod tests {
             "the `?AccountType` it returns is a case, so `is` and a condition read it as one"
         );
 
-        let all = ok(call(nvs_core_ldap_entry_to_array, ctx, &[entry]));
+        let all = ok(call(nvs_core_ldap_entry_to_array::HELPER, ctx, &[entry]));
         let all = all.as_array().expect("an array");
         assert_eq!(all.count(), 12);
         assert!(
@@ -503,7 +572,7 @@ mod tests {
         assert!(all.get(b"samaccountname").is_none());
 
         let deleted =
-            |ctx: &mut Ctx, entry| ok(call(nvs_core_ldap_entry_is_deleted, ctx, &[entry]));
+            |ctx: &mut Ctx, entry| ok(call(nvs_core_ldap_entry_is_deleted::HELPER, ctx, &[entry]));
         assert_eq!(deleted(ctx, entry).as_bool(), Some(false));
         assert_eq!(deleted(ctx, person(true)).as_bool(), Some(true));
     }

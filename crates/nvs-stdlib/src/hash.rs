@@ -1497,7 +1497,7 @@ mod tests {
                 Value::bytes(NvsStr::new(left)),
                 Value::bytes(NvsStr::new(right)),
             ];
-            let answer = nvs_runtime::call(nvs_core_hash_equals, &mut ctx, &args)
+            let answer = nvs_runtime::call(nvs_core_hash_equals::HELPER, &mut ctx, &args)
                 .expect("`equals` is total over two `bytes`")
                 .as_bool();
             assert_eq!(answer, Some(want), "{left:?} against {right:?}");
@@ -1533,13 +1533,13 @@ mod tests {
     /// A stream opened under `ordinal` — the integer a `Core\Hash::Digest` case
     /// arrives as.
     fn opened(ctx: &mut nvs_runtime::Ctx, ordinal: i64) -> Value {
-        nvs_runtime::call(nvs_core_hash_stream, ctx, &[Value::int(ordinal)])
+        nvs_runtime::call(nvs_core_hash_stream::HELPER, ctx, &[Value::int(ordinal)])
             .expect("every `Core\\Hash::Digest` case opens a stream")
     }
 
     /// The digest `finish` answers for `stream`, as octets.
     fn finished(ctx: &mut nvs_runtime::Ctx, stream: Value) -> Vec<u8> {
-        let digest = nvs_runtime::call(nvs_core_hash_stream_finish, ctx, &[stream])
+        let digest = nvs_runtime::call(nvs_core_hash_stream_finish::HELPER, ctx, &[stream])
             .expect("an open stream finishes");
         let octets = digest
             .as_bytes()
@@ -1580,7 +1580,11 @@ mod tests {
             let mut ctx = nvs_runtime::Ctx::buffered();
             ctx.expire_deadline();
             stopped(
-                nvs_runtime::call(nvs_core_hash_of, &mut ctx, &[large, Value::int(ordinal)]),
+                nvs_runtime::call(
+                    nvs_core_hash_of::HELPER,
+                    &mut ctx,
+                    &[large, Value::int(ordinal)],
+                ),
                 OF,
                 &label,
             );
@@ -1588,7 +1592,7 @@ mod tests {
                 hmac_count += 1;
                 stopped(
                     nvs_runtime::call(
-                        nvs_core_hash_hmac,
+                        nvs_core_hash_hmac::HELPER,
                         &mut ctx,
                         &[large, key, Value::int(ordinal)],
                     ),
@@ -1598,11 +1602,15 @@ mod tests {
             }
             let mut open = nvs_runtime::Ctx::buffered();
             let stream = opened(&mut open, ordinal);
-            nvs_runtime::call(nvs_core_hash_stream_update, &mut open, &[stream, large])
-                .expect("an open stream takes a chunk");
+            nvs_runtime::call(
+                nvs_core_hash_stream_update::HELPER,
+                &mut open,
+                &[stream, large],
+            )
+            .expect("an open stream takes a chunk");
             open.expire_deadline();
             stopped(
-                nvs_runtime::call(nvs_core_hash_stream_finish, &mut open, &[stream]),
+                nvs_runtime::call(nvs_core_hash_stream_finish::HELPER, &mut open, &[stream]),
                 FINISH,
                 &label,
             );
@@ -1633,7 +1641,7 @@ mod tests {
         }
         assert_eq!(opened_count, 15);
         assert!(
-            nvs_runtime::call(nvs_core_hash_stream, &mut ctx, &[Value::int(15)]).is_err(),
+            nvs_runtime::call(nvs_core_hash_stream::HELPER, &mut ctx, &[Value::int(15)]).is_err(),
             "an ordinal that is no case is refused when the stream opens"
         );
     }
@@ -1660,8 +1668,12 @@ mod tests {
                 let stream = opened(&mut ctx, ordinal);
                 for chunk in chunks {
                     let data = Value::bytes(NvsStr::new(chunk));
-                    nvs_runtime::call(nvs_core_hash_stream_update, &mut ctx, &[stream, data])
-                        .expect("an open stream takes any `bytes`");
+                    nvs_runtime::call(
+                        nvs_core_hash_stream_update::HELPER,
+                        &mut ctx,
+                        &[stream, data],
+                    )
+                    .expect("an open stream takes any `bytes`");
                     released([data]);
                 }
                 assert_eq!(
@@ -1676,8 +1688,12 @@ mod tests {
             let stream = opened(&mut ctx, ordinal);
             let data = Value::bytes(NvsStr::new(text));
             for _ in 0..2 {
-                nvs_runtime::call(nvs_core_hash_stream_update, &mut ctx, &[stream, data])
-                    .expect("an open stream takes any `bytes`");
+                nvs_runtime::call(
+                    nvs_core_hash_stream_update::HELPER,
+                    &mut ctx,
+                    &[stream, data],
+                )
+                .expect("an open stream takes any `bytes`");
             }
             released([data]);
             let twice = [text, text].concat();
@@ -1698,18 +1714,31 @@ mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let stream = opened(&mut ctx, 3);
         let data = Value::bytes(NvsStr::new(b"abc"));
-        nvs_runtime::call(nvs_core_hash_stream_update, &mut ctx, &[stream, data])
-            .expect("an open stream takes any `bytes`");
+        nvs_runtime::call(
+            nvs_core_hash_stream_update::HELPER,
+            &mut ctx,
+            &[stream, data],
+        )
+        .expect("an open stream takes any `bytes`");
         assert_eq!(
             finished(&mut ctx, stream),
             &*digest_of(DigestKind::Sha256, b"abc")
         );
 
-        assert!(nvs_runtime::call(nvs_core_hash_stream_finish, &mut ctx, &[stream]).is_err());
+        assert!(
+            nvs_runtime::call(nvs_core_hash_stream_finish::HELPER, &mut ctx, &[stream]).is_err()
+        );
         let again = ctx.take_pending().expect("a second `finish` throws");
         assert!(again.contains("this stream is finished"), "{again}");
 
-        assert!(nvs_runtime::call(nvs_core_hash_stream_update, &mut ctx, &[stream, data]).is_err());
+        assert!(
+            nvs_runtime::call(
+                nvs_core_hash_stream_update::HELPER,
+                &mut ctx,
+                &[stream, data]
+            )
+            .is_err()
+        );
         let late = ctx
             .take_pending()
             .expect("an `update` after `finish` throws");
@@ -1742,8 +1771,9 @@ mod tests {
             nvs_runtime::capability::Access::Read,
         );
 
-        let digest = nvs_runtime::call(nvs_core_hash_of, &mut ctx, &[handle, Value::int(3)])
-            .expect("an open file is a source");
+        let digest =
+            nvs_runtime::call(nvs_core_hash_of::HELPER, &mut ctx, &[handle, Value::int(3)])
+                .expect("an open file is a source");
         assert_eq!(
             digest.as_bytes().expect("a digest is bytes"),
             &*digest_of(DigestKind::Sha256, &content),
@@ -1761,7 +1791,7 @@ mod tests {
 
         let key_bytes = Value::bytes(NvsStr::new(b"key"));
         let mac = nvs_runtime::call(
-            nvs_core_hash_hmac,
+            nvs_core_hash_hmac::HELPER,
             &mut ctx,
             &[handle, key_bytes, Value::int(3)],
         )
@@ -1781,12 +1811,20 @@ mod tests {
     fn hash_of_a_part_equals_hash_of_its_bytes() {
         use crate::request::tests::{Chunks, UPLOAD, dropped, next_part, saving};
         let mut arriving = saving(Chunks::of(UPLOAD));
-        let files = nvs_runtime::call(crate::request::nvs_core_request_files, &mut arriving, &[])
-            .expect("a request that declared a multipart body can be walked");
+        let files = nvs_runtime::call(
+            crate::request::nvs_core_request_files::HELPER,
+            &mut arriving,
+            &[],
+        )
+        .expect("a request that declared a multipart body can be walked");
         let part = next_part(&mut arriving, files).expect("the body carries two file parts");
 
-        let digest = nvs_runtime::call(nvs_core_hash_of, &mut arriving, &[part, Value::int(3)])
-            .expect("a fresh part is a source");
+        let digest = nvs_runtime::call(
+            nvs_core_hash_of::HELPER,
+            &mut arriving,
+            &[part, Value::int(3)],
+        )
+        .expect("a fresh part is a source");
         assert_eq!(
             digest.as_bytes().expect("a digest is bytes"),
             &*digest_of(DigestKind::Sha256, b"%PDF-1.4 and the rest of it"),

@@ -1052,7 +1052,7 @@ fn to_html_each_holds_one_block_group_of_a_file_not_the_document() {
     );
     let null = Value::null();
     let groups_value = nvs_runtime::call(
-        each::nvs_core_markdown_to_html_each,
+        each::nvs_core_markdown_to_html_each::HELPER,
         &mut ctx,
         &[handle, null, null, null, null],
     )
@@ -1431,8 +1431,8 @@ fn from_html_reads_a_node_a_program_already_holds() {
     let mut ctx = Ctx::new(OutputSink::Sink);
     let tree = crate::html::parse("<p>a</p><div><script>x()</script><p><em>b</em></p></div>");
     let node = crate::xml::instance_of(tree, &[]);
-    let written =
-        nvs_runtime::call(nvs_core_markdown_from_html, &mut ctx, &[node]).expect("a node converts");
+    let written = nvs_runtime::call(nvs_core_markdown_from_html::HELPER, &mut ctx, &[node])
+        .expect("a node converts");
     assert_eq!(written.as_text(), Some("a\n\n*b*\n"));
     #[expect(
         unsafe_code,
@@ -1849,7 +1849,7 @@ fn to_html_stops_at_an_expired_deadline() {
     let mut ctx = Ctx::buffered();
     ctx.expire_deadline();
     let result = nvs_runtime::call(
-        nvs_core_markdown_to_html,
+        nvs_core_markdown_to_html::HELPER,
         &mut ctx,
         &[markdown, null, null, null, null],
     );
