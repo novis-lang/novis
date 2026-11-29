@@ -196,7 +196,11 @@ pub struct Isolate {
     awaited: Option<Rc<RefCell<Option<String>>>>,
     /// The upgrading request's trace and route, for a connection's debug record —
     /// [`Isolate::recording_connection`], and `None` for every other isolate.
-    connection_of: Option<(nvs_runtime::TraceContext, String)>,
+    /// Boxed, because an isolate is moved by value through every frame that
+    /// builds and starts a request's, and each copy is resident on a waiting
+    /// connection's stack (`crate::stack`'s *What a waiting request holds*).
+    /// What it spends: one allocation per recorded connection.
+    connection_of: Option<Box<(nvs_runtime::TraceContext, String)>>,
 }
 
 /// Which of `rule:security/isolate-shares-nothing`'s two entry forms built the program this isolate holds.
@@ -640,7 +644,7 @@ impl Isolate {
     /// records one: on any other isolate this changes nothing.
     #[must_use]
     pub fn recording_connection(mut self, trace: nvs_runtime::TraceContext, route: String) -> Self {
-        self.connection_of = Some((trace, route));
+        self.connection_of = Some(Box::new((trace, route)));
         self
     }
 
@@ -857,18 +861,8 @@ impl Isolate {
         }
         // The connection's debug record, before its first statement, so its `open` line is
         // written before any frame is counted.
-        if connection
-            && let Some((trace, route)) = connection_of
-            && let Some(store) = isolate_ctx.config().and_then(nvs_runtime::spool::Store::of)
-        {
-            let of = if peer.is_some() {
-                nvs_runtime::spool::ConnectionOf::Websocket
-            } else {
-                nvs_runtime::spool::ConnectionOf::EventStream
-            };
-            isolate_ctx.record_connection(nvs_runtime::spool::Connecting::open(
-                store, trace, of, route,
-            ));
+        if connection {
+            record_the_connection(&mut isolate_ctx, connection_of, peer.is_some());
         }
         // The request this child answers, on the context that will run it and
         // before it can run — [`Isolate::answering`] owns why it arrives here
@@ -1415,6 +1409,36 @@ pub(crate) fn run_here(
     }
     completion
     // `isolate_ctx` is dropped here: `rule:security/isolate-teardown-is-a-drain-then-a-sweep`'s wholesale release.
+}
+
+/// Starts the debug record of the connection `isolate_ctx` runs, under the upgrading request's
+/// trace and route in `recorded`, where it has them and `[debug] store` is on for it. A WebSocket
+/// where `websocket`, and an event stream otherwise.
+///
+/// Never inlined. Inlined, the record and its line are part of [`Isolate::start`]'s frame, which
+/// every request's start puts on its connection's stack (`crate::stack`'s *What a waiting request
+/// holds*).
+#[inline(never)]
+fn record_the_connection(
+    isolate_ctx: &mut Ctx,
+    recorded: Option<Box<(nvs_runtime::TraceContext, String)>>,
+    websocket: bool,
+) {
+    let Some(recorded) = recorded else {
+        return;
+    };
+    let Some(store) = isolate_ctx.config().and_then(nvs_runtime::spool::Store::of) else {
+        return;
+    };
+    let (trace, route) = *recorded;
+    let of = if websocket {
+        nvs_runtime::spool::ConnectionOf::Websocket
+    } else {
+        nvs_runtime::spool::ConnectionOf::EventStream
+    };
+    isolate_ctx.record_connection(nvs_runtime::spool::Connecting::open(
+        store, trace, of, route,
+    ));
 }
 
 /// Classifies how the isolate ended and copies its answer **out** of the arena

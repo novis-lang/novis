@@ -2833,28 +2833,19 @@ where
             }
         });
         if let Some((upgrade, place)) = opened {
-            let (program, args, narrowing) = upgrade.into_parts();
             // The body before the isolate that writes it, because the two halves
             // are one call: the writing half goes into the isolate and the
             // reading half is what this connection answers with, so neither can
             // be handed anywhere before both exist.
             let (events, body) = Answer::stream(&bounds);
-            // A fresh tree first, so the request's `wall_time` does not end the
-            // stream (`nvs_runtime::Ctx::reroot_for_a_connection`).
-            ctx.borrow_mut().reroot_for_a_connection();
-            let mut isolate = Isolate::new(program, args, Output::Capture)
-                .narrowed_by(narrowing)
-                .over_event_stream(events);
-            if let Some((trace, route)) = connection_record(traced, &labelled) {
-                isolate = isolate.recording_connection(trace, route);
-            }
-            match isolate.start(&mut ctx.borrow_mut()) {
+            let recorded = connection_record(traced, &labelled);
+            match start_event_stream(upgrade, events, recorded, ctx) {
                 // The head goes out here and the events after it, so this
                 // **replaces** whatever the request wrote for itself, for the
                 // reason the upgrade's `101` does: this connection has one response
                 // left and the peer is owed the stream it asked for rather than
                 // a page it stopped reading for.
-                Ok(running) => {
+                Some(running) => {
                     answered = event_stream(
                         body,
                         place,
@@ -2875,7 +2866,7 @@ where
                 // above does: the peer asked for something this server then
                 // failed to build, and answering it as though it had succeeded
                 // is the one thing that would be a lie.
-                Err(_refused) => answered = failed(),
+                None => answered = failed(),
             }
         }
         // The request took as long as it took — a request's own runtime is
@@ -3024,22 +3015,27 @@ where
     let ended_cleanly = matches!(driven, Some(Ok(())));
     let framed = driven.unwrap_or(Ok(()));
     let upgrade = pending_socket.borrow_mut().take();
-    let parts = if upgrade.is_some() || ended_cleanly {
+    let kept = upgrade.is_some() || ended_cleanly;
+    // A head `hyper` could not parse was already answered `400` by `hyper`
+    // itself, and its bytes are still at the front of the read buffer. A TLS
+    // handshake is counted for the accept loop's warning. Only this failed path
+    // reads the bytes, so a good request pays nothing. Both paths take the
+    // parts through the one `into_parts` below: a second call is a second
+    // `Parts` in this frame, which stays on every connection's stack while it
+    // waits (`nvs_host::stack`'s *What a waiting request holds*).
+    let unparsed = !kept && framed.as_ref().is_err_and(hyper::Error::is_parse);
+    let parts = if kept || unparsed {
         let parts = connection.into_parts();
-        Some((parts.io, parts.read_buf))
-    } else {
-        // A head `hyper` could not parse was already answered `400` by `hyper`
-        // itself, and its bytes are still at the front of the read buffer. A
-        // TLS handshake is counted for the accept loop's warning. Only this
-        // failed path reads the bytes, so a good request pays nothing.
-        if framed.as_ref().is_err_and(hyper::Error::is_parse) {
-            let parts = connection.into_parts();
-            if starts_a_tls_handshake(&parts.read_buf) {
-                on_core.tls_on_plain_port.seen();
-            }
-        } else {
-            drop(connection);
+        if unparsed && starts_a_tls_handshake(&parts.read_buf) {
+            on_core.tls_on_plain_port.seen();
         }
+        if kept {
+            Some((parts.io, parts.read_buf))
+        } else {
+            None
+        }
+    } else {
+        drop(connection);
         None
     };
     let drain_ends = draining
@@ -3167,6 +3163,33 @@ fn after_the_drive(
 /// The upgrading request's trace and route, which a connection's debug record is written under
 /// (`nvs_host::Isolate::recording_connection`), or `None` where the request had no trace.
 type Recorded = Option<(nvs_runtime::TraceContext, String)>;
+
+/// Starts the isolate of the event stream `upgrade` opened, which writes `events`, with its debug
+/// record under `recorded` where the request has one. `None` where the argument had no meaning
+/// on the other side.
+///
+/// Never inlined. Inlined, the isolate it builds and each copy its builder calls make are part
+/// of the request's future, whose frame stays on the connection's stack while every request
+/// waits (`nvs_host::stack`'s *What a waiting request holds*).
+#[inline(never)]
+fn start_event_stream(
+    upgrade: nvs_runtime::Upgrade,
+    events: nvs_runtime::stream::Emit,
+    recorded: Recorded,
+    ctx: &RefCell<&mut Ctx>,
+) -> Option<Box<dyn Running>> {
+    let (program, args, narrowing) = upgrade.into_parts();
+    // A fresh tree first, so the request's `wall_time` does not end the
+    // stream (`nvs_runtime::Ctx::reroot_for_a_connection`).
+    ctx.borrow_mut().reroot_for_a_connection();
+    let mut isolate = Isolate::new(program, args, Output::Capture)
+        .narrowed_by(narrowing)
+        .over_event_stream(events);
+    if let Some((trace, route)) = recorded {
+        isolate = isolate.recording_connection(trace, route);
+    }
+    isolate.start(&mut ctx.borrow_mut()).ok()
+}
 
 /// The [`Recorded`] of the request `traced` names, on the route `labelled` names. A request no
 /// route matched has an empty route.
