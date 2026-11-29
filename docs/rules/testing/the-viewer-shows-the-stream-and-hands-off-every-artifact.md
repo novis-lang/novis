@@ -60,20 +60,23 @@ it looks is `rule:testing/the-viewer-wears-the-websites-palette`.
 **A dump is found without knowing its request.** A `dump` record in the stream carries its value
 tree and its `elided` flag, so a dump's row shows its value on one line after its site and its detail
 shows the whole tree, or says that the value was too large to keep. The Debug page, `/debug`, lists
-every record a `Core\Debug` call leaves, across every request and run: today a dump and a profile.
+every record a `Core\Debug` call leaves, across every request and run: a dump, a profile and a trace.
 Its Newest tab is every such record newest first, live, filtered by kind, call site, route and words
-in a dumped value, each row naming its request or its run and a profile opening the way the request
-page opens one. Its By site tab is one row per kind and call site with its count, its first and last
-time and its newest value, and a row opens Newest at that site. By site groups dumps, profiles and
-traces by the call that made them: `dump`, `startProfile` or `startTrace`. The per-site counts are an
+in a dumped value. Each row names its call site and its request or its run, a profile and a trace
+show their file, and a profile opens the way the request page opens one. A profile or a trace an
+older build wrote has no call site, and shows in Newest alone. Its By site tab is one row per kind
+and call site with its count, its first and last time and a dump site's newest value, and a row opens
+Newest at that site and kind. By site groups dumps, profiles and traces by the call that made them:
+`dump`, `startProfile` or `startTrace`. The rail's Debug count reads the count endpoint below, so it
+is exact at any number. The per-site counts are an
 index table its triggers keep at ingest and at every deletion
 (`rule:testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`), so neither tab ever
 reads a whole table. `GET /api/debug/count?since=<us>` gives the exact number of debug records
 written after a time, counted on each table's time index. `GET /api/debug`, `GET /api/debug/sites`
 and the count are `crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per
 kind and call site and one `_site` index entry per dump, profile and trace; in the browser, the rows
-loaded so far, and for the rail's count one page of 100 debug records read again at most once a
-second while records arrive.
+loaded so far, and for the rail's count one count read again at most once a second while records
+arrive, which reads one range of each time index on the service.
 
 The value tree the browser receives is already finite — `rule:errors/record-transformations` bounded
 it with elision and resolved every repeat to an identity before it was written — so a repeat renders

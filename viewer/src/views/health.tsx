@@ -6,16 +6,16 @@
 // and a click opens the list of what was lost on the settings page (`settings.tsx`).
 //
 // The Errors count is the number of exception groups thrown since the tab opened. It reads the first
-// page of `GET /api/exceptions`. The Debug count is the number of dumps and profiles recorded since
-// the tab opened. It reads the newest 100 records of `GET /api/debug`, and shows `100+` past them.
+// page of `GET /api/exceptions`. The Debug count is the number of dumps, profiles and traces recorded
+// since the tab opened. It reads `GET /api/debug/count`, which counts every record with no cap.
 //
 // All of them read again after a new watermark, at most once a second.
 //
-// What it spends: one health answer, one page of exception groups and one page of 100 debug records,
-// each with its bounded value, while the tab is open.
+// What it spends: one health answer, one page of exception groups and one count, while the tab is
+// open.
 
 import { createResource, createSignal, onCleanup, Show } from "solid-js";
-import { debugRecords, exceptions, health, replayTarget, watermarks } from "../api.ts";
+import { debugCount, exceptions, health, replayTarget, watermarks } from "../api.ts";
 
 /** The least time between two reads, in milliseconds. */
 const EVERY_MS = 1000;
@@ -92,19 +92,14 @@ export function LivePill() {
   );
 }
 
-/** The number of debug records that arrived since the tab opened, counted on the newest page of
- *  `GET /api/debug`. `more` is true when that whole page is new, so the count is at least this. */
-export function createDebugCount(): { count: () => number; more: () => boolean } {
+/** The number of debug records written since the tab opened, as `GET /api/debug/count` counts them. */
+export function createDebugCount(): () => number {
   listen();
   const controller = new AbortController();
   onCleanup(() => controller.abort());
-  const [page] = createResource(tick, () => debugRecords({ kinds: [] }, { limit: DEBUG_PAGE }, controller.signal).catch(() => undefined));
-  const count = () => (page.latest?.records ?? []).filter((record) => record.at_us >= OPENED_US).length;
-  return { count, more: () => count() === DEBUG_PAGE && (page.latest?.older ?? null) !== null };
+  const [answer] = createResource(tick, () => debugCount(OPENED_US, controller.signal).catch(() => undefined));
+  return () => answer.latest?.count ?? 0;
 }
-
-/** The records the Debug count reads. */
-const DEBUG_PAGE = 100;
 
 /** The number of exception groups thrown since the tab opened. */
 export function createErrorCount(): () => number {

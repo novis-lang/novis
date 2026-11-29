@@ -1,16 +1,17 @@
 // The Debug page at `/debug`: every record a `Core\Debug` call left, across every request and run.
 // It has two tabs, and the tab is part of the link.
 //
-// Newest (`/debug?<filter>`) lists every dump and profile, newest first, and follows new ones as the
-// stream does (`createFeed`, `ui/list.tsx`). The filter is the kind, the call site, the route and words
-// in a dumped value. A row shows the time, the kind, the site, the value on one line (`preview.ts`)
-// or the profile's file, and the request or run it belongs to. The selected record is shown in full
-// below the list: a dump's value as a tree, or a profile's file with the ways to open it.
+// Newest (`/debug?<filter>`) lists every dump, profile and trace, newest first, and follows new ones
+// as the stream does (`createFeed`, `ui/list.tsx`). The filter is the kind, the call site, the route
+// and words in a dumped value. A row shows the time, the kind, the site, the value on one line
+// (`preview.ts`) or the profile's or trace's file, and the request or run it belongs to. The selected
+// record is shown in full below the list: a dump's value as a tree, a profile's file with the ways to
+// open it, or a trace's file.
 //
 // By site (`/debug?tab=sites`) lists one row per kind and call site: how many records the index has,
-// the first and last time, and the newest value. It loads its first page again at each watermark, as
-// the exceptions list does (`livePages`). A click opens Newest at that site. A profile has no call
-// site yet, so it is in Newest alone.
+// the first and last time, and a dump site's newest value. It loads its first page again at each
+// watermark, as the exceptions list does (`livePages`). A click opens Newest at that site and kind.
+// A profile or a trace an older build wrote has no call site, so it is in Newest alone.
 //
 // What it spends: the rows loaded so far, at most `KEEP` records while following, each with its
 // bounded value, and the sites loaded so far, a few hundred bytes each.
@@ -44,7 +45,7 @@ import { saved } from "./saved.tsx";
 import { ValueTree } from "./value-tree.tsx";
 
 /** The words for each kind in the filter and the rows. */
-const KIND_LABEL: Record<DebugKind, string> = { dump: "Dump", profile: "Profile" };
+const KIND_LABEL: Record<DebugKind, string> = { dump: "Dump", profile: "Profile", trace: "Trace" };
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -151,10 +152,16 @@ function OwnerLink(props: { record: DebugRecord }) {
   );
 }
 
-/** What a row shows after the site: a dump's value on one line, or a profile's file. */
+/** What a row shows after the site: a dump's value on one line, or a profile's or trace's file. */
 function summary(record: DebugRecord): string {
-  if (record.kind === "profile") return record.path ?? "";
+  if (record.kind !== "dump") return record.path ?? "";
   return record.elided ? "Too large to record" : preview(dumped(record.value));
+}
+
+/** What a site row shows last: a dump site's newest value, or nothing for a profile or trace site. */
+function siteSummary(site: DebugSite): string {
+  if (site.kind !== "dump") return "";
+  return site.elided ? "Too large to record" : preview(dumped(site.value));
 }
 
 /** Newest: every record the filter keeps, newest first, live. */
@@ -202,7 +209,8 @@ function Newest(props: { filter: DebugFilter }) {
         noun={["record", "records"]}
         empty={
           <Empty icon="debug" title="No debug records match this filter">
-            They show here when your code calls <code>Core\Debug::dump</code> or <code>Core\Debug::startProfile</code>.
+            They show here when your code calls <code>Core\Debug::dump</code>, <code>Core\Debug::startProfile</code> or{" "}
+            <code>Core\Debug::startTrace</code>.
           </Empty>
         }
       >
@@ -211,7 +219,7 @@ function Newest(props: { filter: DebugFilter }) {
             <span class="at">{clock(record.at_us)}</span>
             <span class="kind">
               <KindDot kind={record.kind} />
-              {record.kind}
+              {KIND_LABEL[record.kind]}
             </span>
             <span class="site">
               <Show when={record.file !== null && record.line !== null} fallback={<span class="note">No call site</span>}>
@@ -230,7 +238,8 @@ function Newest(props: { filter: DebugFilter }) {
   );
 }
 
-/** The selected record in full: a dump's whole value, or a profile's file and how to open it. */
+/** The selected record in full: a dump's whole value, a profile's file and how to open it, or a
+ *  trace's file. */
 function DebugDetail(props: { record: DebugRecord }) {
   const r = () => props.record;
   return (
@@ -239,7 +248,7 @@ function DebugDetail(props: { record: DebugRecord }) {
         <dt>Kind</dt>
         <dd class="detail-kind">
           <KindDot kind={r().kind} />
-          {r().kind}
+          {KIND_LABEL[r().kind]}
         </dd>
         <dt>Time</dt>
         <dd class="detail-time">{when(r().at_us)}</dd>
@@ -277,6 +286,13 @@ function DebugDetail(props: { record: DebugRecord }) {
             <a href={profileDownload(r().id)} class="profile-download" download="">
               Download
             </a>
+          </dd>
+        </Show>
+        <Show when={r().kind === "trace"}>
+          <dt>Trace file</dt>
+          <dd class="trace-file">
+            <span class="site-text">{r().path}</span>
+            <p class="note">The trace file is on the computer that ran the program.</p>
           </dd>
         </Show>
       </dl>
@@ -322,7 +338,8 @@ function BySite() {
       error={live.error() ? message(live.error()) : null}
       empty={
         <Empty icon="debug" title="No call sites yet">
-          A site shows here when your code calls <code>Core\Debug::dump</code> there.
+          A site shows here when your code calls <code>Core\Debug::dump</code>, <code>Core\Debug::startProfile</code> or{" "}
+          <code>Core\Debug::startTrace</code> there.
         </Empty>
       }
     >
@@ -333,13 +350,13 @@ function BySite() {
           </span>
           <span class="kind">
             <KindDot kind={site.kind} />
-            {site.kind}
+            {KIND_LABEL[site.kind]}
           </span>
           <span class="num">{site.count}</span>
           <span class="at">{when(site.first_us)}</span>
           <span class="at">{when(site.last_us)}</span>
-          <span class="text value-preview" title={site.elided ? "" : preview(dumped(site.value))}>
-            {site.elided ? "Too large to record" : preview(dumped(site.value))}
+          <span class="text value-preview" title={siteSummary(site)}>
+            {siteSummary(site)}
           </span>
         </>
       )}

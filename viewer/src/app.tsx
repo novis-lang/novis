@@ -215,9 +215,9 @@ export function App() {
                     {errors()}
                   </span>
                 </Show>
-                <Show when={one.href === "/debug" && debugs.count() > 0}>
-                  <span class="rail-count" title="Dumps and profiles recorded since this tab opened">
-                    {debugs.more() ? `${debugs.count()}+` : debugs.count()}
+                <Show when={one.href === "/debug" && debugs() > 0}>
+                  <span class="rail-count" title="Dumps, profiles and traces recorded since this tab opened">
+                    {debugs()}
                   </span>
                 </Show>
               </a>

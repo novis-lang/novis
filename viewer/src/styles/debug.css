@@ -38,6 +38,10 @@
   background: var(--k-own);
 }
 
+.rk-trace {
+  background: var(--k-file);
+}
+
 .value-preview {
   font-family: var(--mono);
   font-size: var(--fs-2);

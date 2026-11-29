@@ -737,11 +737,12 @@ export function exceptionRequests(key: ExceptionKey, before?: number, signal?: A
 }
 
 /** The kinds of record a `Core\Debug` call leaves, which the Debug page lists. */
-export const DEBUG_KINDS = ["dump", "profile"] as const;
+export const DEBUG_KINDS = ["dump", "profile", "trace"] as const;
 
 export type DebugKind = (typeof DEBUG_KINDS)[number];
 
-/** One record of `GET /api/debug`: a dump or a profile, with the request or the run it belongs to. */
+/** One record of `GET /api/debug`: a dump, a profile or a trace, with the request or the run it
+ *  belongs to. */
 export interface DebugRecord {
   /** Unique on the page, and the record's place in `before`. */
   key: number;
@@ -751,14 +752,14 @@ export interface DebugRecord {
   at_us: number;
   batch: number;
   trace: string;
-  /** The call site. `null` for a profile, which has none yet. */
+  /** The call site. `null` for a profile or a trace an older build wrote, which has none. */
   file: string | null;
   line: number | null;
   /** A dump's value tree. */
   value: Json;
   /** Whether a dump's value was too large to record. */
   elided: boolean;
-  /** A profile's file, on the machine that ran it. */
+  /** A profile's or a trace's file, on the machine that ran it. */
   path: string | null;
   request: RecordOwner | null;
   /** The run the record belongs to, when no request has it. */
@@ -833,9 +834,21 @@ export interface DebugSite {
   count: number;
   first_us: number;
   last_us: number;
-  /** The newest value a dump site dumped. */
+  /** The newest value a dump site dumped. `null` for a profile or a trace site. */
   value: Json;
   elided: boolean;
+}
+
+/** The answer of `GET /api/debug/count`: the exact number of records of every kind written after
+ *  `since`, with no cap. */
+export interface DebugCount {
+  watermark: number;
+  count: number;
+}
+
+/** The number of debug records written after `since`, in Unix microseconds. */
+export function debugCount(since: number, signal?: AbortSignal): Promise<DebugCount> {
+  return get<DebugCount>(`/api/debug/count?since=${since}`, signal);
 }
 
 /** One page of `GET /api/debug/sites`, the site used last first. A site changes in place, so a new
