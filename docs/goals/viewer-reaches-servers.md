@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-config/src/default.toml, crates/nvs-config/src/tree.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/src/debug/secure.rs]
   - id: 3
     title: a server's debug service accepts only listed keys over mutual TLS, logs each connection, and a production nvs serve starts it
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/serve.rs]
   - id: 4
     title: a capture is armed through the server's endpoint, records only what it matches, and ends on its own
@@ -269,6 +269,21 @@ live. `debug.remote` is `Reload`, `debug.remote.listen` is `Boot`, and `debug.se
 since only the developer's service reads it, once at start. `allow` and `max_window` defaults are
 rows of the one defaults table, under `Scope::Written("debug.remote")`.
 
+**What a remote connection reaches, and how the service learns of a reload (my call, stage 3).**
+- Only `GET` and `HEAD` under `/api/`, without `/api/settings`, which is the developer's own file.
+  An `Origin` is refused, because the client is a developer's `nvs debug` and never a browser.
+  Stage 4 adds the capture routes, and `POST /api/replay` and `/api/index/discard` stay local:
+  a replay or a discard on a production server is not a remote developer's to start.
+- Every refusal of a presented certificate is one `rustls::Error::General`, so it ends with
+  `handshake_failure`. A client with no certificate gets `certificate_required`, which TLS 1.3
+  requires. The rule says so.
+- The service is not reached by the server's reload, so it takes the configuration files' stamps
+  every `crate::reload::CHECK` itself (`listen::reload_keys`) and swaps the keys in its `Gate`. That
+  costs one thread and a `stat` per file every two seconds, only with `[debug.remote]`.
+- A connection's end and a refused key are `remote` records too, as the rule's audit paragraph
+  says. A refused key's record names the presented key, at most once a minute with a count.
+- A production child is never given the replay target.
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3, 4 and 5 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/`. Stage 6 touches only
 `viewer/` and runs as a side goal once stage 5 is committed. Stage 7 needs stage 3 and touches
@@ -318,18 +333,18 @@ before it lands.** No item is added to a stage after it starts.
 
 ### 3. a server's debug service accepts only listed keys over mutual TLS, logs each connection, and a production nvs serve starts it
 
-- [ ] `crates/nvs-cli/src/debug/secure.rs:1`: the remote `ServerConfig`, TLS 1.3 only, with a client
+- [x] `crates/nvs-cli/src/debug/secure.rs:1`: the remote `ServerConfig`, TLS 1.3 only, with a client
   verifier that compares the certificate's public key to `keys` in constant time and keeps the name.
   Every failed handshake ends with the same alert. The remote certificate and the off-loopback local
   one have an empty subject and only the host names (`secure.rs:128`).
-- [ ] `crates/nvs-cli/src/debug/listen.rs:1`: `[debug.remote] listen` binds beside `[debug] listen`.
+- [x] `crates/nvs-cli/src/debug/listen.rs:1`: `[debug.remote] listen` binds beside `[debug] listen`.
   A request on it skips the token and the cookie and carries its key's name. A reload that removes a
   key ends its connections.
-- [ ] Each connection writes a `Log` record with source `remote` and the key's name.
-- [ ] `crates/nvs-cli/src/serve.rs:1`: a production server with `[debug.remote]` starts
+- [x] Each connection writes a `Log` record with source `remote` and the key's name.
+- [x] `crates/nvs-cli/src/serve.rs:1`: a production server with `[debug.remote]` starts
   `nvs debug --parent` (`crates/nvs-cli/src/debug.rs:291`), and the server writes its fingerprint
   line to its log at start.
-- [ ] Rust tests, each named with `remote_debug_listed_keys_only`, over real sockets: a listed key
+- [x] Rust tests, each named with `remote_debug_listed_keys_only`, over real sockets: a listed key
   reads `GET /api/requests`, another key and no key end in the handshake, and the log record exists.
   The check `listed-keys-only` runs them, and `bun nv linux-test` runs them in WSL once.
 
@@ -428,37 +443,33 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 2 is done in one session (81d626073d, 75d2fd55f3), and `looper check --name debug-keys` is
-green. `nvs_config::debug_remote` checks `[debug.remote]` and `[[debug.server]]` over the merged tree
-and owns the one spelling of a key and a fingerprint (`public_key`, `fingerprint`, `spell_key`,
-`spell_fingerprint`, `ALLOW`, `APP`); stages 3 and 5 read through it. `nvs_config::data::developer()`
-is the developer's folder, `DEVELOPER_KEY` its file. In `crates/nvs-cli/src/debug/secure.rs`,
-`developer_key(folder)` returns the `rcgen::KeyPair` stage 5's client certificate wraps,
-`remote_files` the certificate and key stage 3 serves, and `spki_sha256` the hash stage 5's pin
-check compares. `crates/nvs-cli/tests/debug_remote.rs` is the CLI test file the later stages' tests
-can join. Its `covers:` markers name `directive:debug.remote` and `directive:debug.server`; stage 8
-adds the `nvs debug key` and `nvs debug fingerprint` tool features and their markers.
+Stages 1 to 3 are done, one session each; stage 3 is 80ad8d5e4a. `remote_debug_listed_keys_only_*`
+pass by name on Windows and in WSL (`crates/nvs-cli/tests/debug_remote.rs`, and one unit test in
+`secure.rs`). That test file's `Remote` and `Pinned` are a client stage 5's tests can copy.
+`secure.rs` has `Gate` (`name_of`, `replace`, `enter`), `Verifier`, `remote_config`,
+`fingerprint_line`, `remote_log` and `developer_key`; `listen.rs` has `start_remote`,
+`reload_keys`, `remote_handshake`, `Access` on `Site` and `remote_admit`. A remote request's key
+name is held in `remote_handshake`'s `Ended` and does not reach `Site::answer` yet. `LogSource::Remote`
+is new, and `viewer/src/api.ts:652`'s `SERVER_SOURCES` lacks `remote` until stage 6. The service
+starts no remote listener for `listen = "app"` until stage 7. `nvs_config::debug_remote` owns the
+spelling of a key and a fingerprint. Stage 8 adds the `nvs debug key` and `nvs debug fingerprint`
+tool features and their `covers:` markers.
 
-The nightly sweep's seven failures (run 46138941811) were all fixed on `main` before this session;
-the proofs Windows failure was the IMAP search attack, fixed by 3e8d16c551.
-
-Stage 1 is done in one session. Three designed rules owned by this goal exist:
-`rule:testing/a-server-is-reached-by-listed-keys-only`, `rule:testing/a-capture-is-armed-for-a-window`
-and `rule:testing/the-project-lists-its-debug-servers`, listed in `data/rules/testing.json` after
-`the-viewer-is-framed-only-by-the-editor-under-a-token-path`. The three shipped rules cite them and
-say the remote half is designed by this goal. When stage 10 ships the goal, set each of the three
-records' `status` to `shipped`, drop its `goal`, and remove the "designed and owned by goal
-`viewer-reaches-servers`" phrases from the three shipped fragments.
+The three rules this goal designs (`a-server-is-reached-by-listed-keys-only`,
+`a-capture-is-armed-for-a-window`, `the-project-lists-its-debug-servers`) are `designed` in
+`data/rules/testing.json`. When stage 10 ships the goal, set each `status` to `shipped`, drop its
+`goal`, and remove the "designed and owned by goal `viewer-reaches-servers`" phrases from the three
+shipped fragments that cite them.
 
 ### Next
 
-Stage 3 from its first item: the remote `ServerConfig` in `crates/nvs-cli/src/debug/secure.rs`
-(`Secure::load` at the top, `remote_files` and `generate_remote` below `FingerprintArgs`), then the
-second listener in `crates/nvs-cli/src/debug/listen.rs`, reading `[debug.remote]` from
-`super::snapshot` (`crates/nvs-cli/src/debug.rs`, beside `settings`). The off-loopback viewer's
-`generate` still writes rcgen's default subject; stage 3's first item clears it. The checks
-`listed-keys-only`, `capture-window`, `remote-client` and `debug_alpn_route` stay red until their
-stages write the tests.
+Stage 4 from its split: the `Explore` subagent for where `crates/nvs-server/src/` decides a request
+records, then the `capture 1 <json>` line in `crates/nvs-cli/src/reload_endpoint.rs` (`REQUEST` and
+`LINE` near the top). The service's capture routes go in `listen.rs`'s `Site::route`, and
+`remote_admit` (`listen.rs:970`) admits them on a remote connection once `Site::answer` carries the
+key name from `remote_handshake`'s `Ended` (`listen.rs:496`). The checks `capture-window`,
+`remote-client` and `alpn-route` stay red until their stages write the tests. No existing test is
+expected to go red; `LogSource::ALL` grew to eight, and only `stream.rs` and the demo read it.
 
 ### Backlog
 

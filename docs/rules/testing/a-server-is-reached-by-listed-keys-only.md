@@ -27,13 +27,25 @@ private half, and it covers that one handshake, so a captured handshake cannot b
 
 **No HTTP byte is read before the key is checked.** The verifier runs inside the handshake, and
 `hyper` starts only on a connection whose handshake ended. On a public port, the code an attacker
-without a listed key reaches is the `rustls` handshake alone. A failed handshake ends with the same
-generic alert whatever its cause, so a scan learns nothing about which check failed. The server
+without a listed key reaches is the `rustls` handshake alone. Every refusal of a presented
+certificate ends with the same alert, `handshake_failure`, whatever its cause: another key, another
+algorithm or a bad signature. A client that presents no certificate gets `certificate_required`,
+which TLS 1.3 requires, and which tells it only what it already knows. So a scan learns nothing about
+which check failed. Plain HTTP gets no answer. The server
 still writes one line naming the client's address and the cause, at most one a minute
 (`rule:security/a-failed-tls-connection-names-its-fix`).
 
 **No token and no cookie on a remote connection.** The key is the identity. Each request carries its
-key's name from the handshake to the handler, and every audit record names it.
+key's name from the handshake to the handler, and every audit record names it. The client is a
+developer's own `nvs debug` and never a browser, so a request that sends an `Origin` is refused, and
+only the reading routes under `/api/` answer. The viewer's own settings file is the developer's,
+and is not reached from another machine. A route that changes the server is added with the capture
+that needs it.
+
+**The service reloads its keys itself.** It is a process of its own and is not reached by the
+server's reload, so it takes the stamps of the files its configuration was read from, as the server's
+configuration check does, and reads the keys again when one moved and held. A removed key's open
+connections are shut at once, and a key removed during a handshake is not admitted.
 
 **The server is checked against the fingerprint its entry pins.** A `[[debug.server]]` entry's
 `fingerprint` is `sha256:` and the SHA-256 of the server certificate's public key, so a certificate
