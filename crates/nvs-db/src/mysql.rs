@@ -1088,12 +1088,18 @@ pub(crate) struct Greeting {
 /// server that lacks TLS is told to turn it on, so its name is the one the reader looks for.
 fn capability_words(flags: CapabilityFlags) -> Vec<&'static str> {
     [
-        (CapabilityFlags::CLIENT_PROTOCOL_41, "the protocol of MySQL 4.1 and later"),
+        (
+            CapabilityFlags::CLIENT_PROTOCOL_41,
+            "the protocol of MySQL 4.1 and later",
+        ),
         (
             CapabilityFlags::CLIENT_SECURE_CONNECTION,
             "password authentication with a challenge",
         ),
-        (CapabilityFlags::CLIENT_PLUGIN_AUTH, "authentication plugins"),
+        (
+            CapabilityFlags::CLIENT_PLUGIN_AUTH,
+            "authentication plugins",
+        ),
         (CapabilityFlags::CLIENT_SSL, "TLS"),
     ]
     .into_iter()

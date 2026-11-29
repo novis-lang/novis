@@ -957,7 +957,12 @@ mod tests {
         };
         let reply = "LDAP result 2, `unsupported extended operation`".to_owned();
         let cases = [
-            (Upgrade::Ldap { reply: reply.clone() }, ldap),
+            (
+                Upgrade::Ldap {
+                    reply: reply.clone(),
+                },
+                ldap,
+            ),
             (Upgrade::Ldap { reply }, PROGRAM),
             (Upgrade::PostgresOff, db),
             (Upgrade::PostgresError, db),
