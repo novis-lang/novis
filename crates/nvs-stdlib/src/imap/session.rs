@@ -155,13 +155,17 @@ fn io(message: String) -> Fault {
 /// A TLS session over `stream`, verified against `host` and the block's `tls_ca_file`.
 fn handshake(stream: NvsTcp, server: &Server, member: &str) -> Result<NvsTls, Fault> {
     let name = server.host.as_str();
+    let port = stream.peer_addr().map_or(0, |at| at.port());
     NvsTls::over_policy(stream, name, &server.trust, None).map_err(|why| {
         let block = format!("imap.{}", server.name);
         let fix = crate::tls_fix::Settings::Block {
             block: &block,
             address: "host",
+            mode: Some("tls"),
         };
-        io(crate::tls_fix::handshake_failed(member, name, &why, fix))
+        io(crate::tls_fix::handshake_failed(
+            member, name, port, &why, fix,
+        ))
     })
 }
 

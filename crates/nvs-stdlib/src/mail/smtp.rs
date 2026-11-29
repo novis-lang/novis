@@ -171,8 +171,9 @@ fn handshake(stream: NvsTcp, endpoint: &Endpoint, member: &str) -> Result<NvsTls
         let fix = crate::tls_fix::Settings::Block {
             block: &block,
             address: "host",
+            mode: Some("tls"),
         };
-        let message = crate::tls_fix::handshake_failed(member, name, &why, fix);
+        let message = crate::tls_fix::handshake_failed(member, name, endpoint.port, &why, fix);
         Fault::thrown_as(ThrownClass::Io, message)
     })
 }
@@ -1252,8 +1253,8 @@ pub(crate) mod tests {
 
     pub(in crate::mail) const MESSAGE: &str = "Subject: hi\r\n\r\nhello";
 
-    /// A certificate from an issuer the block does not trust gives an `IOError` that names
-    /// `[mail.<name>] tls_ca_file` and `[tls.client] roots` as the fix, and no `MAIL FROM` is
+    /// A self-signed certificate the block does not trust gives an `IOError` that names
+    /// `[mail.<name>] tls_pin` and `[mail.<name>] tls_ca_file` as the fix, and no `MAIL FROM` is
     /// sent.
     // covers: Core\Mail::send
     #[cfg_attr(
@@ -1261,7 +1262,7 @@ pub(crate) mod tests {
         ignore = "`ring` runs C and assembly, which Miri cannot interpret"
     )]
     #[test]
-    fn an_unknown_issuer_names_the_tls_ca_file() {
+    fn a_self_signed_certificate_names_the_pin_and_the_ca_file() {
         let (certificate, _dir, _ca) = localhost();
         let (address, server) = serve(Fake {
             starttls: true,
@@ -1274,9 +1275,10 @@ pub(crate) mod tests {
         };
         let said = format!("{fault:?}");
         assert!(
-            said.contains("`[mail.relay] tls_ca_file`")
-                && said.contains("`[tls.client] roots`")
-                && said.contains("does not trust"),
+            said.contains("self-signed")
+                && said.contains("`[mail.relay] tls_pin`")
+                && said.contains("`[mail.relay] tls_ca_file`")
+                && !said.contains("tls_verify"),
             "{said}"
         );
         let seen = server.join().expect("the server");
@@ -1353,7 +1355,10 @@ pub(crate) mod tests {
         let Err(fault) = send_to(address, &endpoint, "noreply@example.com", &ada(), MESSAGE) else {
             panic!("a certificate nobody signed was accepted");
         };
-        assert!(format!("{fault:?}").contains("TLS handshake"), "{fault:?}");
+        assert!(
+            format!("{fault:?}").contains("the TLS connection to `localhost` failed."),
+            "{fault:?}"
+        );
         let seen = server.join().expect("the server");
         assert!(
             !seen.iter().any(|line| line.starts_with("MAIL")),

@@ -3437,10 +3437,11 @@ A failed handshake says what happened, who can fix it and how, as
 [`security/a-failed-tls-connection-names-its-fix`](security.md#security-a-failed-tls-connection-names-its-fix) says, worded once in
 `crates/nvs-stdlib/src/tls_fix.rs` for every client. Where the fix is a trust setting, the message
 names this block's: a certificate from a CA this host does not trust names the block's `tls_ca_file`
-and `[tls.client] roots`, then the block's `tls_pin`, and never `tls_verify`. It names `roots` alone
-where there is no block or the block has no CA file (the shared cache). An HTTP call that named its
-own CAs with `tlsCa` gets no `roots` hint, because `roots` does not apply to it. A certificate for
-another name names the setting that holds the address, never a CA setting, because no CA fixes a name.
+and `[tls.client] roots`, a self-signed one names the block's `tls_pin` first, and no message names
+`tls_verify`. It names `roots` alone where there is no block or the block has no CA file (the shared
+cache, the mail token server and `nvs package`). A call that named its own CAs with `tlsCa` is told to
+add the CA there, because `roots` does not apply to it. A certificate for another name names the
+setting that holds the address, never a CA setting, because no CA fixes a name.
 
 `1.2` as the shipped floor is the one place the client trades a stronger default for reach: a great many
 corporate and payment endpoints still speak nothing else, and a client that cannot reach them is a client
@@ -3536,15 +3537,18 @@ the setting that holds the `tls` mode and the server's operator, who can turn TL
 The verifier `floored` builds, the pin verifier `PresentedKey` and `AnyName` are each wrapped in one
 verifier that delegates every call unchanged. Only when the inner verifier returns `UnknownIssuer` does
 the wrapper read the `end_entity` and `intermediates` it was given, and return
-`CertificateError::Other` carrying a `Diagnosis`, which `diagnosis()` reads back. The pin verifier
+`CertificateError::Other` carrying a `Diagnosis`, which `diagnosis()` reads back. A `BadSignature`
+on a leaf that is its own issuer is `SelfSigned` too: the verifier found a trusted anchor with the
+leaf's name, and that anchor's key did not sign it. The pin verifier
 returns `PinMismatch` with the presented hash in place of `ApplicationVerificationFailure`. Every other
 case is read off the `rustls` error or the socket's error kind. Every error a handshake returns carries
 its `Diagnosis`, with its `io::ErrorKind` and its text unchanged. A test checks that the wrapper
 accepts and rejects exactly the certificates the inner verifier does, and that a caller reads the same
 text.
 
-The one change on the wire: for an unknown issuer and a failed pin, the alert this client sends the
-server is `certificate_unknown`, where `rustls` sent `unknown_ca` and `access_denied`. `rustls` derives
+The one change on the wire: for an unknown issuer, a failed pin and a self-signed leaf reported as a
+bad signature, the alert this client sends the server is `certificate_unknown`, where `rustls` sent
+`unknown_ca`, `access_denied` and `decrypt_error`. `rustls` derives
 the alert from the error, and the error is what carries the cause.
 
 **How a demanded client certificate is found.** `rustls` gives a client-certificate resolver no

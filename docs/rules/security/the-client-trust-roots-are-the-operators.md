@@ -27,10 +27,11 @@ A failed handshake says what happened, who can fix it and how, as
 `rule:security/a-failed-tls-connection-names-its-fix` says, worded once in
 `crates/nvs-stdlib/src/tls_fix.rs` for every client. Where the fix is a trust setting, the message
 names this block's: a certificate from a CA this host does not trust names the block's `tls_ca_file`
-and `[tls.client] roots`, then the block's `tls_pin`, and never `tls_verify`. It names `roots` alone
-where there is no block or the block has no CA file (the shared cache). An HTTP call that named its
-own CAs with `tlsCa` gets no `roots` hint, because `roots` does not apply to it. A certificate for
-another name names the setting that holds the address, never a CA setting, because no CA fixes a name.
+and `[tls.client] roots`, a self-signed one names the block's `tls_pin` first, and no message names
+`tls_verify`. It names `roots` alone where there is no block or the block has no CA file (the shared
+cache, the mail token server and `nvs package`). A call that named its own CAs with `tlsCa` is told to
+add the CA there, because `roots` does not apply to it. A certificate for another name names the
+setting that holds the address, never a CA setting, because no CA fixes a name.
 
 `1.2` as the shipped floor is the one place the client trades a stronger default for reach: a great many
 corporate and payment endpoints still speak nothing else, and a client that cannot reach them is a client

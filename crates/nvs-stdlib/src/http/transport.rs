@@ -255,6 +255,9 @@ pub(crate) struct Call<'a> {
     /// besides, so every call on a core carries the same block and nothing a
     /// request writes can move it.
     pub(crate) proxy: Option<Proxy>,
+    /// Whether an `nvs` command sends this call for itself, as `nvs package` does. A failed TLS
+    /// connection is then worded for the command, which has no `tlsCa`, `tlsPin` or `identity`.
+    pub(crate) tool: bool,
 }
 
 /// The forward proxy a call leaves through, as the operator wrote it and as
@@ -1885,7 +1888,6 @@ fn dialled(
         }
     };
     call.span.borrow_mut().connected(socket, opened.elapsed());
-    let reached = reached_at(parts, socket);
     // Before the handshake, not after it: the TLS flight waits on this socket
     // and the deadline is what bounds every wait on it.
     stream.set_deadline(Some(call.deadline));
@@ -1912,39 +1914,27 @@ fn dialled(
             }
             // A name or a certificate this build will not accept is settled:
             // the module doc's paragraph on `https` is why only one of these
-            // two shapes is handed back for another attempt.
-            // A refusal a setting fixes names that setting. A call that named its own CAs
-            // with `tlsCa` is not fixed by `[tls.client] roots`, so an unknown issuer there
-            // keeps the error alone.
-            Err(err) if matches!(err.kind(), ErrorKind::InvalidData | ErrorKind::InvalidInput) => {
-                let fix = match nvs_host::tls::diagnosis(&err) {
-                    Some(
-                        nvs_host::tls::Diagnosis::UntrustedCa { .. }
-                        | nvs_host::tls::Diagnosis::SelfSigned { .. }
-                        | nvs_host::tls::Diagnosis::MissingIntermediate { .. },
-                    ) if call.policy.anchors.is_some() => None,
-                    Some(diagnosis) => crate::tls_fix::fix_for(
-                        &diagnosis,
-                        &parts.host,
-                        crate::tls_fix::Settings::Program,
-                    ),
-                    None => None,
-                };
-                return Err(Fault::thrown(match fix {
-                    Some(fix) => format!(
-                        "{}: the TLS handshake with `{}` was refused and nothing was sent. {fix}",
-                        call.member, parts.host
-                    ),
-                    None => format!(
-                        "{}: the TLS handshake with `{}` was refused and nothing was sent — {err}",
-                        call.member, parts.host
-                    ),
-                }));
-            }
+            // two shapes is handed back for another attempt. Both are worded by
+            // `crate::tls_fix`, which names the call's `tlsCa` in place of
+            // `[tls.client] roots` when the call named its own CAs.
             Err(err) => {
-                return Ok(Dialled::Failed(format!(
-                    "the TLS handshake with {reached} failed: {err}"
-                )));
+                let settings = if call.tool {
+                    crate::tls_fix::Settings::Command
+                } else {
+                    crate::tls_fix::Settings::Program {
+                        own_ca: call.policy.anchors.is_some(),
+                        identity: true,
+                    }
+                };
+                let said =
+                    crate::tls_fix::connection_failed(&parts.host, parts.port, &err, settings);
+                if matches!(err.kind(), ErrorKind::InvalidData | ErrorKind::InvalidInput) {
+                    return Err(Fault::thrown(format!(
+                        "{}: {said} Nothing was sent.",
+                        call.member
+                    )));
+                }
+                return Ok(Dialled::Failed(said));
             }
         }
     } else {
@@ -3722,6 +3712,7 @@ pub(crate) mod tests {
             traceparent: None,
             span: RefCell::new(HttpSpan::opened("GET", Duration::ZERO)),
             proxy: None,
+            tool: false,
         }
     }
 
@@ -6390,8 +6381,11 @@ pub(crate) mod tests {
 
         let said = format!("{refused:?}");
         assert!(
-            said.contains("the TLS handshake with `localhost` was refused"),
-            "the refusal names the host and says nothing was sent: {said}"
+            said.contains("the TLS connection to `localhost` failed.")
+                && said.contains("self-signed")
+                && said.contains("`tlsPin`")
+                && said.contains("Nothing was sent."),
+            "the failure names the host, the cause and that nothing was sent: {said}"
         );
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(
@@ -7142,8 +7136,10 @@ pub(crate) mod tests {
         };
         let refused = format!("{why:?}").to_lowercase();
         assert!(
-            refused.contains("tls handshake"),
-            "the refusal is the session's, not the socket's: {refused}"
+            refused.contains("the tls connection to `localhost` failed")
+                && refused.contains("`tlsca`"),
+            "the failure is the session's, not the socket's, and names the call's own CAs: \
+             {refused}"
         );
         served.join().expect("the origin thread");
     }

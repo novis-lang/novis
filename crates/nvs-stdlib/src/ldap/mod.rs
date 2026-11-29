@@ -314,24 +314,21 @@ fn login_fault(member: &str, error: &nvs_ldap::Error) -> Fault {
     fault_of(member, error)
 }
 
-/// [`fault_of`] for a dial to `host` that failed, with the setting that fixes a certificate the
-/// handshake refused (`crate::tls_fix`).
+/// [`fault_of`] for a dial to `host` and `port` that failed. A failed TLS connection says what
+/// happened and who can fix it (`crate::tls_fix`).
 fn dial_fault(
     member: &str,
     error: &nvs_ldap::Error,
-    host: &str,
+    (host, port): (&str, u16),
     fix: crate::tls_fix::Settings<'_>,
 ) -> Fault {
-    let Some(advice) = error
-        .diagnosis()
-        .and_then(|diagnosis| crate::tls_fix::fix_for(diagnosis, host, fix))
-    else {
+    let Some(diagnosis) = error.diagnosis() else {
         return fault_of(member, error);
     };
     let message = format!(
-        "{member}: {}: {}. {advice}",
+        "{member}: {}: {}",
         error.kind().name(),
-        error.message(),
+        crate::tls_fix::failure(diagnosis, host, port, fix),
     );
     ldap_error(message, error)
 }
@@ -531,6 +528,7 @@ fn walk(
 ) -> Result<Held, Fault> {
     let mut last = None;
     let mut last_host = String::new();
+    let mut last_port = 0;
     for written in nvs_config::ldap::urls_of(block) {
         let Some(url) = nvs_ldap::Url::parse(written) else {
             return Err(Fault::thrown(format!(
@@ -563,6 +561,7 @@ fn walk(
                 Err(error) => {
                     last = Some(error);
                     last_host.clone_from(&url.host);
+                    last_port = url.port;
                 }
             }
         }
@@ -570,20 +569,24 @@ fn walk(
     let error = last.unwrap_or_else(|| {
         nvs_ldap::Error::new(nvs_ldap::Kind::Unavailable, "the block names no URL")
     });
-    let mut message = format!(
-        "{member}: no URL in `[ldap.{name}]` answered, and the last one said: {}",
-        error.message()
-    );
-    if let Some(diagnosis) = error.diagnosis() {
-        let block = format!("ldap.{name}");
-        let fix = crate::tls_fix::Settings::Block {
-            block: &block,
-            address: "url",
-        };
-        if let Some(advice) = crate::tls_fix::fix_for(diagnosis, &last_host, fix) {
-            message = format!("{message}. {advice}");
+    let message = match error.diagnosis() {
+        Some(diagnosis) => {
+            let block = format!("ldap.{name}");
+            let fix = crate::tls_fix::Settings::Block {
+                block: &block,
+                address: "url",
+                mode: None,
+            };
+            format!(
+                "{member}: no URL in `[ldap.{name}]` answered. For the last one, {}",
+                crate::tls_fix::failure(diagnosis, &last_host, last_port, fix)
+            )
         }
-    }
+        None => format!(
+            "{member}: no URL in `[ldap.{name}]` answered, and the last one said: {}",
+            error.message()
+        ),
+    };
     Err(ldap_error(message, &error))
 }
 
@@ -626,8 +629,13 @@ pub fn open(
     let pinned = nvs_runtime::capability::pinned_address(ctx, &url.host, OPEN)?;
     let cleartext = cleartext_granted(ctx, settings.tls, &url.host);
     let address = SocketAddr::new(pinned, url.port);
-    let mut held = dial(&url, address, settings, &policy, cleartext)
-        .map_err(|error| dial_fault(OPEN, &error, &url.host, crate::tls_fix::Settings::Program))?;
+    let mut held = dial(&url, address, settings, &policy, cleartext).map_err(|error| {
+        let fix = crate::tls_fix::Settings::Program {
+            own_ca: policy.anchors.is_some(),
+            identity: false,
+        };
+        dial_fault(OPEN, &error, (&url.host, url.port), fix)
+    })?;
     held.base = settings.base.map(str::to_owned);
     held.redial = Some(Redial {
         url,

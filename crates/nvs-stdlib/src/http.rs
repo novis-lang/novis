@@ -4454,6 +4454,7 @@ fn tool_call<'a>(
         traceparent: None,
         span: std::cell::RefCell::new(span::HttpSpan::opened(verb, Duration::ZERO)),
         proxy: None,
+        tool: true,
     })
 }
 
@@ -4741,6 +4742,7 @@ fn call_of<'a>(
         traceparent: traceparent_of(ctx),
         span: std::cell::RefCell::new(span::HttpSpan::opened(verb, resolve)),
         proxy: proxy_of(ctx),
+        tool: false,
     })
 }
 

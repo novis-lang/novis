@@ -314,8 +314,23 @@ fn fetch(
     stream.set_deadline(Some(until));
     // The relay's relaxations never reach this host: only its bundle does.
     let policy = CallPolicy::bundled(anchors().as_deref());
-    let mut tls = NvsTls::over_policy(stream, server, &policy, None)
-        .map_err(|why| failed(&format!("the TLS handshake did not complete ({why})")))?;
+    let port = grant.url.port;
+    let mut tls = NvsTls::over_policy(stream, server, &policy, None).map_err(|why| {
+        // The token server's address is `oauth_token_url`, and the block's `tls_ca_file` and
+        // `tls_pin` are the relay's, so only `[tls.client] roots` trusts a CA for it.
+        let fix = crate::tls_fix::Settings::BlockWithoutCaFile {
+            block,
+            address: "oauth_token_url",
+            pin: false,
+        };
+        Fault::thrown_as(
+            ThrownClass::Io,
+            format!(
+                "{member}: `[{block}]` could not fetch its token, because {} Nothing was sent.",
+                crate::tls_fix::connection_failed(server, port, &why, fix)
+            ),
+        )
+    })?;
     tls.write_all(request_of(grant).as_bytes())
         .and_then(|()| tls.flush())
         .map_err(|why| failed(&why.to_string()))?;

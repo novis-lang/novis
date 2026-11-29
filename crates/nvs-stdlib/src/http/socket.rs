@@ -588,6 +588,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
         traceparent: super::traceparent_of(ctx),
         span: std::cell::RefCell::new(super::span::HttpSpan::opened("GET", resolve)),
         proxy: super::proxy_of(ctx),
+        tool: false,
     };
 
     // The framing carries the message cap

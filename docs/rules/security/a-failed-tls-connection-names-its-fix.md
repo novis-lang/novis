@@ -67,15 +67,18 @@ the setting that holds the `tls` mode and the server's operator, who can turn TL
 The verifier `floored` builds, the pin verifier `PresentedKey` and `AnyName` are each wrapped in one
 verifier that delegates every call unchanged. Only when the inner verifier returns `UnknownIssuer` does
 the wrapper read the `end_entity` and `intermediates` it was given, and return
-`CertificateError::Other` carrying a `Diagnosis`, which `diagnosis()` reads back. The pin verifier
+`CertificateError::Other` carrying a `Diagnosis`, which `diagnosis()` reads back. A `BadSignature`
+on a leaf that is its own issuer is `SelfSigned` too: the verifier found a trusted anchor with the
+leaf's name, and that anchor's key did not sign it. The pin verifier
 returns `PinMismatch` with the presented hash in place of `ApplicationVerificationFailure`. Every other
 case is read off the `rustls` error or the socket's error kind. Every error a handshake returns carries
 its `Diagnosis`, with its `io::ErrorKind` and its text unchanged. A test checks that the wrapper
 accepts and rejects exactly the certificates the inner verifier does, and that a caller reads the same
 text.
 
-The one change on the wire: for an unknown issuer and a failed pin, the alert this client sends the
-server is `certificate_unknown`, where `rustls` sent `unknown_ca` and `access_denied`. `rustls` derives
+The one change on the wire: for an unknown issuer, a failed pin and a self-signed leaf reported as a
+bad signature, the alert this client sends the server is `certificate_unknown`, where `rustls` sent
+`unknown_ca`, `access_denied` and `decrypt_error`. `rustls` derives
 the alert from the error, and the error is what carries the cause.
 
 **How a demanded client certificate is found.** `rustls` gives a client-certificate resolver no

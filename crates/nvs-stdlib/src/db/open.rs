@@ -194,20 +194,17 @@ fn connect_failed(ctx: &mut nvs_runtime::Ctx, said: String, err: &std::io::Error
     Fault::thrown_as(ThrownClass::Io, format!("{said}: {err}"))
 }
 
-/// [`connect_failed`] for a server reached over TCP at `host`, which names the setting that fixes
-/// a certificate the TLS handshake refused (`crate::tls_fix`).
+/// [`connect_failed`] for a server reached over TCP at `host` and `port`. A failed TLS connection
+/// says what happened and who can fix it (`crate::tls_fix`).
 fn dial_failed(
     ctx: &mut nvs_runtime::Ctx,
     said: String,
     err: &std::io::Error,
-    host: &str,
+    (host, port): (&str, u16),
     fix: crate::tls_fix::Settings<'_>,
 ) -> Fault {
-    match crate::tls_fix::advice(err, host, fix) {
-        Some(advice) => Fault::thrown_as(
-            ThrownClass::Io,
-            format!("{said}: the TLS handshake with `{host}` did not complete. {advice}"),
-        ),
+    match crate::tls_fix::advice(err, host, port, fix) {
+        Some(advice) => Fault::thrown_as(ThrownClass::Io, format!("{said}: {advice}")),
         None => connect_failed(ctx, said, err),
     }
 }
@@ -391,15 +388,19 @@ pub(crate) fn open_named(
     // same thing. The server's own sentence goes to the log alone.
     let dotted = format!("db.{name}");
     let host = block.host.as_deref().unwrap_or_default();
-    let opening = |ctx: &mut nvs_runtime::Ctx, at: &dyn std::fmt::Display, err: &std::io::Error| {
+    let opening = |ctx: &mut nvs_runtime::Ctx,
+                   at: &dyn std::fmt::Display,
+                   port: u16,
+                   err: &std::io::Error| {
         dial_failed(
             ctx,
             format!("{named}: `[db.{name}]` at {at} did not open"),
             err,
-            host,
+            (host, port),
             crate::tls_fix::Settings::Block {
                 block: &dotted,
                 address: "host",
+                mode: None,
             },
         )
     };
@@ -480,8 +481,9 @@ pub(crate) fn open_named(
                     nvs_db::mysql::DEFAULT_PORT,
                     nvs_db::mysql::socket_endpoint,
                 )?;
+                let port = block.port.unwrap_or(nvs_db::mysql::DEFAULT_PORT);
                 let conn = nvs_db::MySqlConn::connect(endpoint.clone(), &target, deadline)
-                    .map_err(|err| opening(ctx, &endpoint, &err))?;
+                    .map_err(|err| opening(ctx, &endpoint, port, &err))?;
                 nvs_db::Connection::MySql(conn)
             }
             Some(nvs_db::Driver::MariaDb) => {
@@ -500,8 +502,9 @@ pub(crate) fn open_named(
                     nvs_db::maria::DEFAULT_PORT,
                     nvs_db::mysql::socket_endpoint,
                 )?;
+                let port = block.port.unwrap_or(nvs_db::maria::DEFAULT_PORT);
                 let conn = nvs_db::MariaConn::connect(endpoint.clone(), &target, deadline)
-                    .map_err(|err| opening(ctx, &endpoint, &err))?;
+                    .map_err(|err| opening(ctx, &endpoint, port, &err))?;
                 nvs_db::Connection::MariaDb(conn)
             }
             Some(nvs_db::Driver::SqlServer) => {
@@ -516,7 +519,7 @@ pub(crate) fn open_named(
                     deadline,
                 )?;
                 let conn = nvs_db::TdsConn::connect(address, &target, deadline)
-                    .map_err(|err| opening(ctx, &address, &err))?;
+                    .map_err(|err| opening(ctx, &address, address.port(), &err))?;
                 nvs_db::Connection::SqlServer(conn)
             }
             _ => {
@@ -529,8 +532,9 @@ pub(crate) fn open_named(
                     nvs_db::pg::DEFAULT_PORT,
                     nvs_db::pg::socket_endpoint,
                 )?;
+                let port = block.port.unwrap_or(nvs_db::pg::DEFAULT_PORT);
                 let conn = nvs_db::PgConn::connect(endpoint.clone(), &target, deadline)
-                    .map_err(|err| opening(ctx, &endpoint, &err))?;
+                    .map_err(|err| opening(ctx, &endpoint, port, &err))?;
                 nvs_db::Connection::Postgres(conn)
             }
         },
@@ -823,6 +827,7 @@ nvs_runtime::nvs_helper! {
         let tls_slots = crate::http::Relaxing::at(TLS_CA_ARG);
         crate::http::judge_trust_at(ctx, args, host, OPEN, tls_slots)?;
         let tls = crate::http::trusted_policy(args, OPEN, tls_slots)?;
+        let own_ca = tls.anchors.is_some();
         // And that rule's other half — `rule:http-server/allow-url-pins-the-address`'s table, which is what a
         // program-supplied address is subject to and an operator-written one is
         // not. The name is resolved once, here, and the socket below opens to
@@ -918,8 +923,11 @@ nvs_runtime::nvs_helper! {
                         ctx,
                         format!("{OPEN}: {address} did not open"),
                         err,
-                        host,
-                        crate::tls_fix::Settings::Program,
+                        (host, address.port()),
+                        crate::tls_fix::Settings::Program {
+                            own_ca,
+                            identity: false,
+                        },
                     )
                 };
                 match driver {

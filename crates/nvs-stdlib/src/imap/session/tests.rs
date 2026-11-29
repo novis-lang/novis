@@ -323,7 +323,12 @@ fn imap_speaks_tls_from_the_first_byte_on_993() {
     let Err(fault) = open(address, &block, &password()) else {
         panic!("a plain-text server was read as a TLS one");
     };
-    assert!(said(&fault).contains("TLS handshake"), "{}", said(&fault));
+    assert!(
+        said(&fault).contains("answered with data that is not TLS")
+            && said(&fault).contains("tls` must match"),
+        "{}",
+        said(&fault)
+    );
     let heard = thread.join().expect("the fake server");
     // The fake reads the client's TLS hello as a line, and nothing after it.
     assert_eq!(heard.commands, [UNTAGGED]);

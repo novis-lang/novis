@@ -11,7 +11,9 @@
 //!   and only when the inner verifier returns that error does it read the leaf and the
 //!   intermediates it was given. A leaf that is its own issuer is [`Diagnosis::SelfSigned`]. A leaf
 //!   sent without an intermediate is [`Diagnosis::MissingIntermediate`]. Anything else is
-//!   [`Diagnosis::UntrustedCa`], named by the issuer at the top of the chain the server sent.
+//!   [`Diagnosis::UntrustedCa`], named by the issuer at the top of the chain the server sent. A
+//!   self-signed leaf that shares its name with a trusted anchor reaches the wrapper as
+//!   `BadSignature`, and is [`Diagnosis::SelfSigned`] too.
 //! - **The pin.** `PresentedKey` returns [`Diagnosis::PinMismatch`] with the presented
 //!   `sha256//` hash. That hash is of a public key the server sends to everyone.
 //! - **The client certificate.** `rustls` gives a client-certificate resolver no connection, so
@@ -26,9 +28,10 @@
 //! the `io::Error` `upgraded` returns. The `io::Error`'s text is the text it had before, so every
 //! message that printed the error prints the same words. The kind of the `io::Error` is kept.
 //!
-//! One thing does change on the wire. For the two causes the verifier wraps, the alert this client
-//! sends the server is `certificate_unknown`, where `rustls` sent `unknown_ca` for an unknown issuer
-//! and `access_denied` for a failed pin. The verdict is unchanged, and
+//! One thing does change on the wire. For the causes the verifier wraps, the alert this client
+//! sends the server is `certificate_unknown`, where `rustls` sent `unknown_ca` for an unknown
+//! issuer, `access_denied` for a failed pin and `decrypt_error` for a self-signed leaf reported as
+//! a bad signature. The verdict is unchanged, and
 //! `tls_diagnosis_wrapper_changes_no_verdict` holds it.
 //!
 //! # The `rustls` version guard
@@ -401,12 +404,10 @@ fn unknown_issuer(
     end_entity: &CertificateDer<'_>,
     intermediates: &[CertificateDer<'_>],
 ) -> Option<Diagnosis> {
-    let (_, leaf) = X509Certificate::from_der(end_entity.as_ref()).ok()?;
-    if leaf.subject().as_raw() == leaf.issuer().as_raw() {
-        return Some(Diagnosis::SelfSigned {
-            subject: super::written(leaf.subject()),
-        });
+    if let Some(diagnosis) = self_signed(end_entity) {
+        return Some(diagnosis);
     }
+    let (_, leaf) = X509Certificate::from_der(end_entity.as_ref()).ok()?;
     let Some(top) = intermediates.last() else {
         return Some(Diagnosis::MissingIntermediate {
             issuer: super::written(leaf.issuer()),
@@ -418,6 +419,19 @@ fn unknown_issuer(
     );
     Some(Diagnosis::UntrustedCa {
         issuer: Some(issuer),
+    })
+}
+
+/// [`Diagnosis::SelfSigned`] for a leaf that is its own issuer, or `None`.
+///
+/// A self-signed leaf whose name is also a trusted anchor's name reaches the verifier as a bad
+/// signature: the anchor is found by name, and its key did not sign the leaf. That is still a
+/// self-signed certificate nobody here trusts, and test tools give every such certificate the
+/// same name.
+fn self_signed(end_entity: &CertificateDer<'_>) -> Option<Diagnosis> {
+    let (_, leaf) = X509Certificate::from_der(end_entity.as_ref()).ok()?;
+    (leaf.subject().as_raw() == leaf.issuer().as_raw()).then(|| Diagnosis::SelfSigned {
+        subject: super::written(leaf.subject()),
     })
 }
 
@@ -452,6 +466,13 @@ impl ServerCertVerifier for Diagnosing {
             Err(rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer)) => {
                 let shown = CertificateError::UnknownIssuer;
                 Err(match unknown_issuer(end_entity, intermediates) {
+                    Some(diagnosis) => carrying(diagnosis, &shown),
+                    None => rustls::Error::InvalidCertificate(shown),
+                })
+            }
+            Err(rustls::Error::InvalidCertificate(CertificateError::BadSignature)) => {
+                let shown = CertificateError::BadSignature;
+                Err(match self_signed(end_entity) {
                     Some(diagnosis) => carrying(diagnosis, &shown),
                     None => rustls::Error::InvalidCertificate(shown),
                 })

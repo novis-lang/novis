@@ -210,21 +210,20 @@ impl Connection {
         let stream =
             Transport::dial(&self.dial.target, &self.dial.trust, budget).map_err(|err| {
                 let fix = match &self.dial.target {
-                    Target::Tls { name, .. } => crate::tls_fix::advice(
+                    Target::Tls { name, address } => crate::tls_fix::advice(
                         &err,
                         name,
+                        address.port(),
                         crate::tls_fix::Settings::BlockWithoutCaFile {
                             block: "cache.shared",
                             address: "url",
+                            pin: true,
                         },
                     ),
                     _ => None,
                 };
                 match fix {
-                    Some(fix) => format!(
-                        "connecting to {} failed: the TLS handshake did not complete. {fix}",
-                        self.dial.target
-                    ),
+                    Some(fix) => format!("connecting to {} failed: {fix}", self.dial.target),
                     None => format!("connecting to {} failed: {err}", self.dial.target),
                 }
             })?;
