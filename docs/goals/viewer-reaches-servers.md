@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/debug/listen.rs, crate
 stages:
   - id: 1
     title: the rules say how a viewer reaches a server, who may connect, and what an armed capture records
-    status: open
+    status: done
     context: [docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md, docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md]
   - id: 2
     title: "nvs.toml reads [debug.remote] and [[debug.server]], and nvs debug key and nvs debug fingerprint print the two halves a team commits"
@@ -273,19 +273,19 @@ before it lands.** No item is added to a stage after it starts.
 
 **Split:** none, one session.
 
-- [ ] `docs/rules/testing/a-server-is-reached-by-listed-keys-only.md:1`: a new rule with the
+- [x] `docs/rules/testing/a-server-is-reached-by-listed-keys-only.md:1`: a new rule with the
   decisions above on mutual TLS, the keys, the fingerprint, the audit log and the Declined list, and
   its row in the topic JSON (`bun nv rules --render`).
-- [ ] `docs/rules/testing/a-capture-is-armed-for-a-window.md:1`: a new rule with the capture, its
+- [x] `docs/rules/testing/a-capture-is-armed-for-a-window.md:1`: a new rule with the capture, its
   scopes, its ceiling, its end, `Core\Debug::captureIfArmed`, what it costs and its Declined list.
-- [ ] `docs/rules/testing/the-project-lists-its-debug-servers.md:1`: a new rule for `[[debug.server]]`,
+- [x] `docs/rules/testing/the-project-lists-its-debug-servers.md:1`: a new rule for `[[debug.server]]`,
   the developer's own entries and the group.
-- [ ] `docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md:1`: an armed capture is
+- [x] `docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md:1`: an armed capture is
   the one way a record is written where `store` is off, and code still never turns it on.
-- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:1` and
+- [x] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:1` and
   `docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md:1`: the remote
   listener, and a production server with `[debug.remote]` starts the service.
-- [ ] `bun nv rules --render --check` is green.
+- [x] `bun nv rules --render --check` is green.
 
 ### 2. nvs.toml reads [debug.remote] and [[debug.server]], and nvs debug key and nvs debug fingerprint print the two halves a team commits
 
@@ -413,13 +413,30 @@ changed `.nvs` once they all end.
 
 ### State
 
-Written by the session that planned remote debugging with the user. Nothing is built yet. The
-user's calls and the author's calls are marked under *Standing decisions*.
+Stage 1 is done in one session. Three designed rules owned by this goal exist:
+`rule:testing/a-server-is-reached-by-listed-keys-only`, `rule:testing/a-capture-is-armed-for-a-window`
+and `rule:testing/the-project-lists-its-debug-servers`, listed in `data/rules/testing.json` after
+`the-viewer-is-framed-only-by-the-editor-under-a-token-path`. The three shipped rules cite them and
+say the remote half is designed by this goal. When stage 10 ships the goal, set each of the three
+records' `status` to `shipped`, drop its `goal`, and remove the "designed and owned by goal
+`viewer-reaches-servers`" phrases from the three shipped fragments.
+
+The nightly run 46138941811's six failures were all fixed on `main` before this session: `code_move_*`
+by 33731b2482, the live-edit boot by 0b84ef6303, the IMAP search attack by 3e8d16c551, the browser
+missing-run test by bc0ef4dc86, and the Miri cancellation by ccebb85ae1 (14 shards).
+
+Settled while writing the rules: `nvs` keeps no folder per user (no `APPDATA`, `XDG_CONFIG_HOME` or
+`HOME` read under `crates/*/src`), so stage 2's Explore item is answered: the key goes in the
+platform folder, with `~/.config/nvs` where `XDG_CONFIG_HOME` is unset. A fingerprint pins the
+certificate's public key, so a renewal with the same key keeps its pin.
 
 ### Next
 
-Stage 1 from its first item, once `docs/goals/viewer-sees-everything.md` no longer exists. The checks
-name tests that do not exist yet, and they fail until the stages write them.
+Stage 2 from its first item: `crates/nvs-config/src/default.toml` and `crates/nvs-config/src/tree.rs`
+for `[debug.remote]` and `[[debug.server]]`, then `crates/nvs-config/src/data.rs` for the developer's
+folder (its Explore item is answered above), then `nvs debug key` and `nvs debug fingerprint`. The
+checks name tests that do not exist yet (`debug_remote_config` and the later ones), and they fail
+until the stages write them.
 
 ### Backlog
 

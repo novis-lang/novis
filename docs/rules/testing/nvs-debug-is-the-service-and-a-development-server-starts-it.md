@@ -19,9 +19,14 @@ platform closes it when the server dies, however it dies. A `--parent` child tha
 exits quietly, which is how the server uses the running service. The server prints one line saying
 the service reads its records into the index.
 
-A production server never starts it: a host that records with `store` on runs `nvs debug` itself, where
-and when its operator chooses. The service's listener, its port and its token are the viewer's
-(`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
+A production server starts it only with `[debug.remote]`, which goal `viewer-reaches-servers` builds,
+the same way, as `nvs debug --parent`, so
+a host that runs one process gets the remote API with no second service to install
+(`rule:testing/a-server-is-reached-by-listed-keys-only`). Without that block a production server
+starts nothing, and a host that records with `store` on runs `nvs debug` itself, where and when its
+operator chooses. The service's local listener, its port and its token are the viewer's
+(`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`), and its remote listener
+on `[debug.remote] listen` is the listed keys' alone.
 
 - **Memory:** the service is its own process, so a server holds nothing for it but the child's handle
   and its pipe. The child spends one thread blocked on its standard input.

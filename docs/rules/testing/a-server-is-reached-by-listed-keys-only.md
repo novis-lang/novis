@@ -1,0 +1,89 @@
+A developer's local viewer reaches a server's debug service over TLS 1.3 with mutual authentication.
+The developer presents a key the server's `[debug.remote] keys` lists, and the viewer checks the
+server against the fingerprint the project pins or against the certificate of its domain. A
+connection without a listed key ends in the handshake, before any HTTP byte is read.
+
+**Each server keeps its own records, and the developer's service is a client.** The server's `nvs
+debug` holds its index under its own `index_age` and `index_max`, as every service does
+(`rule:testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`). The developer's
+local `nvs debug` connects to the server's API and serves what it reads to the browser under the same
+API shapes, so every view works on a remote server with no change but a server selector
+(`rule:testing/the-project-lists-its-debug-servers`). Production data stays on the server and never
+fills a laptop. The private key never reaches the browser, and the page's policy of no other origin
+stays (`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
+
+**A developer's key is one Ed25519 key pair per person.** `nvs debug key` makes it once in the
+developer's own Novis folder, outside every project and private to their account, and prints the
+public half as `ed25519:<base64>`. `nvs` keeps no other folder per user, so the folder is the
+platform's configuration folder: `%APPDATA%\nvs`, `~/Library/Application Support/nvs` and
+`$XDG_CONFIG_HOME/nvs`, `~/.config/nvs` where that is unset. A second run prints the same public key
+and makes nothing.
+
+**The client presents a self-signed certificate around that key.** `rcgen` makes it, and a custom
+`rustls` client verifier accepts it when its public key equals one in `[debug.remote] keys`. The
+verifier ignores every other field of the certificate: its names, its dates and its issuer say
+nothing a listed key does not. The TLS 1.3 `CertificateVerify` signature proves the client holds the
+private half, and it covers that one handshake, so a captured handshake cannot be replayed.
+
+**No HTTP byte is read before the key is checked.** The verifier runs inside the handshake, and
+`hyper` starts only on a connection whose handshake ended. On a public port, the code an attacker
+without a listed key reaches is the `rustls` handshake alone. A failed handshake ends with the same
+generic alert whatever its cause, so a scan learns nothing about which check failed. The server
+still writes one line naming the client's address and the cause, at most one a minute
+(`rule:security/a-failed-tls-connection-names-its-fix`).
+
+**No token and no cookie on a remote connection.** The key is the identity. Each request carries its
+key's name from the handshake to the handler, and every audit record names it.
+
+**The server is checked against the fingerprint its entry pins.** A `[[debug.server]]` entry's
+`fingerprint` is `sha256:` and the SHA-256 of the server certificate's public key, so a certificate
+renewed with the same key keeps its pin. An entry without one is checked by the web's certificate
+authorities against its host name (`rule:security/one-tls-client`'s roots). A mismatch never
+connects, and its error names the entry's line in `nvs.toml` to change. There is no "trust it the
+first time". A forged server certificate gains an attacker nothing but showing the developer fake
+data, because the client's signature covers that one handshake and cannot be relayed to the real
+server. `nvs debug fingerprint`, run on the server, prints the `fingerprint = "sha256:..."` line,
+and the server writes the same line to its log at start, for a host where nobody has a shell.
+
+**Nothing on the listener names Novis, and it has no default port.** `[debug.remote] listen` is an
+address the operator picks, or `"app"` for the application's TLS port. A `[debug.remote]` block
+without it stops the start, and the error names both choices. The operator writes the port in the
+firewall and in `[[debug.server]]` anyway, so a default saves nothing, and it would give every scan of
+the internet one port to try on every Novis server. A port alone is not the protection, because a
+scan of all ports of one host takes minutes: the protection is that nothing past the handshake
+answers without a listed key. The server's certificate carries its host names alone, with an empty
+subject. `rcgen::generate_simple_self_signed` writes the subject `rcgen self signed cert`, which a
+scanner can search for, so the remote certificate and the local viewer's certificate off loopback
+both set an empty subject.
+
+**`listen = "app"` splits in TLS, before any path exists.** The application's TLS accept reads the
+ClientHello. One that offers the ALPN protocol `nvs-debug/1` gets the debug `ServerConfig` with the
+client verifier, and once its handshake ends its plain bytes are passed to the service's local socket
+in the data folder's `run/`. The application never parses a debug request, so the reason the viewer
+is kept off the application's listener holds. A load balancer that ends TLS itself cannot carry it,
+and an SSH tunnel to the service's own port is the way there.
+
+**Every connection is logged.** A connection, a refused handshake that named a key, and an end each
+write a `Log` record with source `remote` and the key's name, on the server, so they are in the
+server's index under its window (`rule:testing/the-debug-stream-reaches-the-service-through-the-disk`).
+
+**The keys are reloadable.** `[debug.remote]` is `Reloadable`
+(`rule:config/reloadability-is-its-own-field`), and a reload that removes a key ends that key's open
+connections and every capture it armed (`rule:testing/a-capture-is-armed-for-a-window`).
+
+- **Memory:** a server with no `[debug.remote]` holds nothing. A server with it holds the service
+  process, its parsed key list, and one thread per remote connection inside the listener's bound of
+  64. The developer's service holds one TLS connection per open server.
+
+**Declined:**
+- **A relay service between a server and a developer.** It is new infrastructure to run, and it would
+  be a party that sees the traffic.
+- **A server pushing its records to a developer's machine.** Production data would spread onto
+  laptops, outside the window the server enforces.
+- **The local viewer's shared token and cookie for a remote server.** They give no identity per
+  person, and the HTTP parser is reached before the check.
+- **Raw public keys (RFC 7250).** They negotiate the server's certificate type in the same exchange,
+  and a server with a real certificate for its domain must keep presenting it.
+- **Trust on first use.** The first connection is the one an attacker on the path controls, and a
+  pin a developer copies from the server's own output costs one line.
+- **A default remote port.** Above.

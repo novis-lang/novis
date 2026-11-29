@@ -3,6 +3,8 @@
 
 # Testing
 
+*3 of 96 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="testing-test-attribute"></a>
 
 ## A test is a method marked `#[Test]`, and its table is built while compiling
@@ -3195,6 +3197,15 @@ the predicted-not-taken branch [`testing/debug-probes`](testing.md#testing-debug
 sets no probe bit: `Ctx::records_spans` is the one reader besides the spool's writer, so a run with
 `store` off has the probes of a run that writes no `[debug]` block.
 
+**An armed capture is the one other way a record is written**
+([`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window), designed and owned by goal
+`viewer-reaches-servers`). On a server with `[debug.remote]`, a developer with
+a listed key arms one for a scope and a window, and the requests it matches are spooled where `store`
+is off. The gate's reason holds, because the arm comes from outside the request: no run mode, no log
+level, no request and no code a request runs turns it on. `Core\Debug::captureIfArmed` only returns
+whether a developer armed its point, and arms nothing. A request still turns its own recording off
+with `[debug] store = false` in its tree, and a capture does not reach it.
+
 **Every run the configuration reaches records:** a server's requests, its scheduled runs and its
 queue jobs, and `nvs run` and `nvs test`. A command that shares the server's `nvs.toml` and should
 record nothing is given a later `--config` with `store = false`, which the key's subtract-only
@@ -3472,9 +3483,14 @@ platform closes it when the server dies, however it dies. A `--parent` child tha
 exits quietly, which is how the server uses the running service. The server prints one line saying
 the service reads its records into the index.
 
-A production server never starts it: a host that records with `store` on runs `nvs debug` itself, where
-and when its operator chooses. The service's listener, its port and its token are the viewer's
-([`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact)).
+A production server starts it only with `[debug.remote]`, which goal `viewer-reaches-servers` builds,
+the same way, as `nvs debug --parent`, so
+a host that runs one process gets the remote API with no second service to install
+([`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only)). Without that block a production server
+starts nothing, and a host that records with `store` on runs `nvs debug` itself, where and when its
+operator chooses. The service's local listener, its port and its token are the viewer's
+([`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact)), and its remote listener
+on `[debug.remote] listen` is the listed keys' alone.
 
 - **Memory:** the service is its own process, so a server holds nothing for it but the child's handle
   and its pipe. The child spends one thread blocked on its standard input.
@@ -3997,6 +4013,17 @@ with the sentence that names the printed link. Declined: a peer-credential check
 on every platform. Declined: a token made new at each start, because it signs an open tab out at each
 restart of a development server.
 
+**A remote server is reached through the local service, never by the page.** The listener above is
+the developer's own. A server's `[debug.remote] listen` is a second listener of that server's `nvs
+debug`, which a browser never reaches: it admits only a client certificate whose key `[debug.remote]
+keys` lists, and has no token and no cookie
+([`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only)). The developer's local service is that
+client, and serves what it reads to the page under the same API shapes, so the page's policy of no
+other origin stays and the private key never reaches the browser. The page picks a server from
+`[[debug.server]]` and the developer's own entries
+([`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers)). Both rules are designed and owned by goal
+`viewer-reaches-servers`, and until it ships the page shows the local service alone.
+
 Because it is a browser-facing local listener, `Host` and `Origin` are
 allowlisted against DNS rebinding. On loopback a `Host` names `localhost` or a loopback address with
 the bound port. Off loopback a published port and a container's name change the host a browser uses,
@@ -4323,6 +4350,222 @@ address and the browser are what tell two sign-ins apart.
   the one the browser already uses.
 
 <sub>See also [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact), [`testing/a-site-in-the-viewer-opens-in-the-editor`](testing.md#testing-a-site-in-the-viewer-opens-in-the-editor), [`ide/the-debug-viewer-opens-from-one-button`](ide.md#ide-the-debug-viewer-opens-from-one-button).</sub>
+
+<a id="testing-a-server-is-reached-by-listed-keys-only"></a>
+
+## A developer's viewer reaches a server's debug service over mutual TLS 1.3 with a key the server lists, and a connection without one ends in the handshake  *(designed — owned by goal viewer-reaches-servers)*
+
+`rule:testing/a-server-is-reached-by-listed-keys-only`
+
+A developer's local viewer reaches a server's debug service over TLS 1.3 with mutual authentication.
+The developer presents a key the server's `[debug.remote] keys` lists, and the viewer checks the
+server against the fingerprint the project pins or against the certificate of its domain. A
+connection without a listed key ends in the handshake, before any HTTP byte is read.
+
+**Each server keeps its own records, and the developer's service is a client.** The server's `nvs
+debug` holds its index under its own `index_age` and `index_max`, as every service does
+([`testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`](testing.md#testing-the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time)). The developer's
+local `nvs debug` connects to the server's API and serves what it reads to the browser under the same
+API shapes, so every view works on a remote server with no change but a server selector
+([`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers)). Production data stays on the server and never
+fills a laptop. The private key never reaches the browser, and the page's policy of no other origin
+stays ([`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact)).
+
+**A developer's key is one Ed25519 key pair per person.** `nvs debug key` makes it once in the
+developer's own Novis folder, outside every project and private to their account, and prints the
+public half as `ed25519:<base64>`. `nvs` keeps no other folder per user, so the folder is the
+platform's configuration folder: `%APPDATA%\nvs`, `~/Library/Application Support/nvs` and
+`$XDG_CONFIG_HOME/nvs`, `~/.config/nvs` where that is unset. A second run prints the same public key
+and makes nothing.
+
+**The client presents a self-signed certificate around that key.** `rcgen` makes it, and a custom
+`rustls` client verifier accepts it when its public key equals one in `[debug.remote] keys`. The
+verifier ignores every other field of the certificate: its names, its dates and its issuer say
+nothing a listed key does not. The TLS 1.3 `CertificateVerify` signature proves the client holds the
+private half, and it covers that one handshake, so a captured handshake cannot be replayed.
+
+**No HTTP byte is read before the key is checked.** The verifier runs inside the handshake, and
+`hyper` starts only on a connection whose handshake ended. On a public port, the code an attacker
+without a listed key reaches is the `rustls` handshake alone. A failed handshake ends with the same
+generic alert whatever its cause, so a scan learns nothing about which check failed. The server
+still writes one line naming the client's address and the cause, at most one a minute
+([`security/a-failed-tls-connection-names-its-fix`](security.md#security-a-failed-tls-connection-names-its-fix)).
+
+**No token and no cookie on a remote connection.** The key is the identity. Each request carries its
+key's name from the handshake to the handler, and every audit record names it.
+
+**The server is checked against the fingerprint its entry pins.** A `[[debug.server]]` entry's
+`fingerprint` is `sha256:` and the SHA-256 of the server certificate's public key, so a certificate
+renewed with the same key keeps its pin. An entry without one is checked by the web's certificate
+authorities against its host name ([`security/one-tls-client`](security.md#security-one-tls-client)'s roots). A mismatch never
+connects, and its error names the entry's line in `nvs.toml` to change. There is no "trust it the
+first time". A forged server certificate gains an attacker nothing but showing the developer fake
+data, because the client's signature covers that one handshake and cannot be relayed to the real
+server. `nvs debug fingerprint`, run on the server, prints the `fingerprint = "sha256:..."` line,
+and the server writes the same line to its log at start, for a host where nobody has a shell.
+
+**Nothing on the listener names Novis, and it has no default port.** `[debug.remote] listen` is an
+address the operator picks, or `"app"` for the application's TLS port. A `[debug.remote]` block
+without it stops the start, and the error names both choices. The operator writes the port in the
+firewall and in `[[debug.server]]` anyway, so a default saves nothing, and it would give every scan of
+the internet one port to try on every Novis server. A port alone is not the protection, because a
+scan of all ports of one host takes minutes: the protection is that nothing past the handshake
+answers without a listed key. The server's certificate carries its host names alone, with an empty
+subject. `rcgen::generate_simple_self_signed` writes the subject `rcgen self signed cert`, which a
+scanner can search for, so the remote certificate and the local viewer's certificate off loopback
+both set an empty subject.
+
+**`listen = "app"` splits in TLS, before any path exists.** The application's TLS accept reads the
+ClientHello. One that offers the ALPN protocol `nvs-debug/1` gets the debug `ServerConfig` with the
+client verifier, and once its handshake ends its plain bytes are passed to the service's local socket
+in the data folder's `run/`. The application never parses a debug request, so the reason the viewer
+is kept off the application's listener holds. A load balancer that ends TLS itself cannot carry it,
+and an SSH tunnel to the service's own port is the way there.
+
+**Every connection is logged.** A connection, a refused handshake that named a key, and an end each
+write a `Log` record with source `remote` and the key's name, on the server, so they are in the
+server's index under its window ([`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk)).
+
+**The keys are reloadable.** `[debug.remote]` is `Reloadable`
+([`config/reloadability-is-its-own-field`](config.md#config-reloadability-is-its-own-field)), and a reload that removes a key ends that key's open
+connections and every capture it armed ([`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window)).
+
+- **Memory:** a server with no `[debug.remote]` holds nothing. A server with it holds the service
+  process, its parsed key list, and one thread per remote connection inside the listener's bound of
+  64. The developer's service holds one TLS connection per open server.
+
+**Declined:**
+- **A relay service between a server and a developer.** It is new infrastructure to run, and it would
+  be a party that sees the traffic.
+- **A server pushing its records to a developer's machine.** Production data would spread onto
+  laptops, outside the window the server enforces.
+- **The local viewer's shared token and cookie for a remote server.** They give no identity per
+  person, and the HTTP parser is reached before the check.
+- **Raw public keys (RFC 7250).** They negotiate the server's certificate type in the same exchange,
+  and a server with a real certificate for its domain must keep presenting it.
+- **Trust on first use.** The first connection is the one an attacker on the path controls, and a
+  pin a developer copies from the server's own output costs one line.
+- **A default remote port.** Above.
+
+<sub>See also [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact), [`testing/nvs-debug-is-the-service-and-a-development-server-starts-it`](testing.md#testing-nvs-debug-is-the-service-and-a-development-server-starts-it), [`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window), [`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers), [`security/a-failed-tls-connection-names-its-fix`](security.md#security-a-failed-tls-connection-names-its-fix), [`security/one-tls-client`](security.md#security-one-tls-client).</sub>
+
+<a id="testing-the-project-lists-its-debug-servers"></a>
+
+## The project lists its debug servers in `nvs.toml`, a developer adds their own, and a group's servers are armed together and merge  *(designed — owned by goal viewer-reaches-servers)*
+
+`rule:testing/the-project-lists-its-debug-servers`
+
+The project lists the servers a developer's viewer reaches under `[[debug.server]]` in its
+`nvs.toml`, and a developer adds their own entries in the viewer. The viewer switches between them,
+and servers of one group are armed together and their lists merge.
+
+**Everything in the list is public, so a team commits it.** `[[debug.server]]` has `name`, `address`,
+an optional `group` and an optional `fingerprint`
+([`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only)). `[debug.remote] keys` lists each
+developer's public key under a name. Git history is then the record of who could reach which server
+and when. Only the local service reads `[[debug.server]]`, and a server ignores it, so one file serves
+both.
+
+**A developer's own entries live in the viewer's settings file**, beside the index, with the same
+fields, shown as their own. The project's entries are shown as *from the project*, and the viewer
+cannot change them. Adding a server in the viewer writes the developer's own entry and shows the
+`[[debug.server]]` lines to copy into `nvs.toml`. A developer's entry and a project's with one `name`
+are two rows: the project's keeps its name, and the developer's is shown with its source.
+
+**A developer picks one server, or one group.** The viewer's server selector lists the local service
+first, then each entry. Every view reads the selected server through the local service, under the
+same API shapes.
+
+**A group merges.** Servers that share a `group` sit behind one load balancer, so a request may reach
+any of them. A list on a group reads one page from each server and merges the pages by time. The
+next page continues from each server's own cursor. A server that does not answer is shown as
+missing, and the rest are still shown. Arming a group arms each of its servers
+([`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window)).
+
+- **Memory:** the local service holds the parsed list for its life, one TLS connection per open
+  server, and one page of rows per server of a group while a list merges.
+
+**Declined:**
+- **The viewer writing new servers into `nvs.toml`.** It would change project files on its own, and a
+  change to who reaches a server belongs in a reviewed commit. It shows the lines to copy instead.
+- **A server list for a whole company, outside the project.** A developer's own entries cover a
+  server no project lists.
+- **One merged list across servers of different groups.** Their requests are not one stream, and
+  each server's own page already shows it.
+
+<sub>See also [`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only), [`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window), [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact).</sub>
+
+<a id="testing-a-capture-is-armed-for-a-window"></a>
+
+## A developer arms a capture on a server for a scope, under the server's ceiling and for a window, and no request or its code arms one  *(designed — owned by goal viewer-reaches-servers)*
+
+`rule:testing/a-capture-is-armed-for-a-window`
+
+A developer arms a capture on a server from the viewer, for a scope, up to the ceiling the server's
+`[debug.remote] allow` names and for at most its `max_window`, and the capture ends on its own.
+While it is armed, the requests it matches are recorded as a development request is. No request and
+no code a request runs arms one.
+
+**A capture is armed through the server's own endpoint.** The server's `nvs debug` receives the arm
+from a connection with a listed key ([`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only)) and
+sends `capture 1 <json>\n` on the endpoint in the data folder's `run/`
+([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)), which only the server's account reaches. A
+capture has an id, the name of the key that armed it, a scope, what it records, an end time and an
+optional count of requests.
+
+**Scopes:** `everything`; a route pattern; a session id; a signed-in user's id; a header's name and
+value; a share of requests in percent; and a named point, below.
+
+**The ceiling.** What a capture records is a subset of `allow`: `requests`, `headers`, `bodies`,
+`dumps` and `queries`, with `["requests", "queries"]` the default. Its window is at most
+`max_window`, `"15m"` by default. An arm beyond either is refused, and the refusal names the key that
+limits it. On a production server, a capture inside `allow` may keep bodies and dumped values. Outside
+a capture, a production record keeps no header, no body and no dumped value
+([`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced)).
+
+**Credentials are replaced in every capture**, as a development record replaces them: the four
+credential headers, and the credential fields of a form or a JSON body
+([`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced)).
+
+**It ends on its own:** at its end time, at its count, at a reload that removes the key that armed it,
+and at a disarm. A server restart ends every capture, because nothing about a capture is persisted.
+
+**On the request path,** a server with no capture armed reads one atomic generation number per
+request and goes on. A changed generation makes the worker read the armed list once. A request a
+capture matches records with the capture's subset, and its record names the capture's id. Nothing
+is decided from the request's own input but the match itself.
+
+**`Core\Debug::captureIfArmed(string $point): bool`** names where to record and never when. It does
+nothing until a developer arms a capture with the scope `point` and that name, and returns whether
+this request is now recorded. Code a request runs reaches only that answer, so
+[`testing/writing-a-debug-record-to-disk-is-its-own-gate`](testing.md#testing-writing-a-debug-record-to-disk-is-its-own-gate)'s reason holds: no request, and no code
+an attacker reaches, turns recording on. The viewer lists the points the index has seen, and a name
+never seen can still be typed.
+
+**A group is armed together.** Arming a group arms each server in it
+([`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers)), each under its own ceiling, and a server that
+refuses or does not answer is shown as such beside the ones that armed.
+
+**Every arm and every end is logged** as a `Log` record with source `remote`, the key's name, the
+capture's id, its scope and what ended it. Every connected viewer shows a banner while any capture on
+that server is armed, with who armed it and when it ends.
+
+- **Memory:** with no capture armed, one atomic load per request. An armed capture spends what a
+  development request records, for the requests it matches only, inside the index's `index_max`,
+  and freed with the request. The armed list is a few entries per server, bounded by the open
+  connections that arm them.
+
+**Declined:**
+- **Code that turns recording on.** `Core\Debug::captureIfArmed` only answers an armed point. A call
+  that armed one would let any request an attacker sends start recording other users' bodies.
+- **A capture that survives a restart.** A capture is for a moment, and a persisted one would need
+  its own expiry, cleanup and audit across process lives.
+- **A capture armed by a header or a query parameter of the request.** That is code an attacker
+  reaches, for the same reason as above.
+- **A window past `max_window` for one trusted key.** One ceiling per server is one thing to read in
+  review, and a longer need is a second arm, logged again.
+
+<sub>See also [`testing/writing-a-debug-record-to-disk-is-its-own-gate`](testing.md#testing-writing-a-debug-record-to-disk-is-its-own-gate), [`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced), [`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only), [`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers), [`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits).</sub>
 
 <a id="testing-the-viewer-searches-every-record-and-saves-a-filter"></a>
 

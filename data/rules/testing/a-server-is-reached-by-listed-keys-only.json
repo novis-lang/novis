@@ -1,0 +1,16 @@
+{
+  "title": "A developer's viewer reaches a server's debug service over mutual TLS 1.3 with a key the server lists, and a connection without one ends in the handshake",
+  "status": "designed",
+  "seeAlso": [
+    "testing/the-viewer-shows-the-stream-and-hands-off-every-artifact",
+    "testing/nvs-debug-is-the-service-and-a-development-server-starts-it",
+    "testing/a-capture-is-armed-for-a-window",
+    "testing/the-project-lists-its-debug-servers",
+    "security/a-failed-tls-connection-names-its-fix",
+    "security/one-tls-client"
+  ],
+  "guardedBy": [
+    "crates/nvs-cli/src/debug/secure.rs"
+  ],
+  "goal": "viewer-reaches-servers"
+}

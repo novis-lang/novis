@@ -26,6 +26,15 @@ the predicted-not-taken branch `rule:testing/debug-probes` already pays and noth
 sets no probe bit: `Ctx::records_spans` is the one reader besides the spool's writer, so a run with
 `store` off has the probes of a run that writes no `[debug]` block.
 
+**An armed capture is the one other way a record is written**
+(`rule:testing/a-capture-is-armed-for-a-window`, designed and owned by goal
+`viewer-reaches-servers`). On a server with `[debug.remote]`, a developer with
+a listed key arms one for a scope and a window, and the requests it matches are spooled where `store`
+is off. The gate's reason holds, because the arm comes from outside the request: no run mode, no log
+level, no request and no code a request runs turns it on. `Core\Debug::captureIfArmed` only returns
+whether a developer armed its point, and arms nothing. A request still turns its own recording off
+with `[debug] store = false` in its tree, and a capture does not reach it.
+
 **Every run the configuration reaches records:** a server's requests, its scheduled runs and its
 queue jobs, and `nvs run` and `nvs test`. A command that shares the server's `nvs.toml` and should
 record nothing is given a later `--config` with `store = false`, which the key's subtract-only

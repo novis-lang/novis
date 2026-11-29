@@ -174,6 +174,17 @@ with the sentence that names the printed link. Declined: a peer-credential check
 on every platform. Declined: a token made new at each start, because it signs an open tab out at each
 restart of a development server.
 
+**A remote server is reached through the local service, never by the page.** The listener above is
+the developer's own. A server's `[debug.remote] listen` is a second listener of that server's `nvs
+debug`, which a browser never reaches: it admits only a client certificate whose key `[debug.remote]
+keys` lists, and has no token and no cookie
+(`rule:testing/a-server-is-reached-by-listed-keys-only`). The developer's local service is that
+client, and serves what it reads to the page under the same API shapes, so the page's policy of no
+other origin stays and the private key never reaches the browser. The page picks a server from
+`[[debug.server]]` and the developer's own entries
+(`rule:testing/the-project-lists-its-debug-servers`). Both rules are designed and owned by goal
+`viewer-reaches-servers`, and until it ships the page shows the local service alone.
+
 Because it is a browser-facing local listener, `Host` and `Origin` are
 allowlisted against DNS rebinding. On loopback a `Host` names `localhost` or a loopback address with
 the bound port. Off loopback a published port and a container's name change the host a browser uses,
