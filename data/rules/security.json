@@ -78,6 +78,7 @@
     "security/one-tls-client",
     "security/tls-trust-is-relaxed-only-under-a-host-grant",
     "security/the-client-trust-roots-are-the-operators",
+    "security/a-failed-tls-connection-names-its-fix",
     "security/protocol-roster",
     "security/protocol-admission-test",
     "security/algorithm-comes-from-the-key",

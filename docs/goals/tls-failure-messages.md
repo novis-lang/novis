@@ -6,7 +6,7 @@ context: [crates/nvs-host/src/tls.rs, crates/nvs-stdlib/src/tls_fix.rs, docs/rul
 stages:
   - id: 1
     title: the rule says what every failed TLS connection tells its reader
-    status: open
+    status: done
     context: [docs/agent/doc-style.md, docs/rules/security/one-tls-client.md, docs/rules/security/tls-trust-is-relaxed-only-under-a-host-grant.md]
   - id: 2
     title: "nvs_host::tls classifies every handshake failure, from the chain the server sent"
@@ -244,19 +244,19 @@ No item is added to a stage after it starts.
 
 ### 1. the rule says what every failed TLS connection tells its reader
 
-- [ ] `docs/rules/security/a-failed-tls-connection-names-its-fix.md:1`: the rule, written the way
+- [x] `docs/rules/security/a-failed-tls-connection-names-its-fix.md:1`: the rule, written the way
   `docs/agent/doc-style.md` says, from this file's standing decisions: the three parts of a message,
   the three fixers, the `Diagnosis` table with each cause's fixer and fix, how the chain-aware cases
   and a demanded client certificate are found, the version guard, the inbound listeners, and what it
   costs. Its Declined list is the one above.
-- [ ] `docs/rules/security/the-client-trust-roots-are-the-operators.md:26`: the paragraph that starts
+- [x] `docs/rules/security/the-client-trust-roots-are-the-operators.md:26`: the paragraph that starts
   "A handshake that fails for a reason a setting fixes" points to the new rule, and "Every other
   handshake failure keeps the error `rustls` gave" is removed. The paragraph is rewritten as a whole.
-- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:107`: the viewer's
+- [x] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:107`: the viewer's
   TLS paragraph names the plain-HTTP answer, the logged handshake and the certificate warnings.
-- [ ] `crates/nvs-stdlib/src/tls_fix.rs:1`: the module doc points to the new rule, rewritten as a whole
+- [x] `crates/nvs-stdlib/src/tls_fix.rs:1`: the module doc points to the new rule, rewritten as a whole
   (conventions.md § *A comment*).
-- [ ] `bun nv rules --render`, then `bun nv rules --check` is green.
+- [x] `bun nv rules --render`, then `bun nv rules --check` is green.
 
 ### 2. nvs_host::tls classifies every handshake failure, from the chain the server sent
 
@@ -391,14 +391,23 @@ changed `.nvs` once they all end.
 
 ### State
 
-Written by the session that audited the TLS failure messages with the user. Nothing is built yet.
-Every design choice is above, under *Standing decisions*, and all of them are the session's calls.
-The user asked for every TLS failure to say exactly what to do and which side can fix it.
+Stage 1 is done in one session. `rule:security/a-failed-tls-connection-names-its-fix` is written,
+`designed` and owned by this goal, with `guardedBy` naming only `tls.rs` and `tls_fix.rs` for now.
+The trust-roots paragraph and the viewer's TLS paragraph point to it, and `tls_fix.rs`'s module doc
+is rewritten. `rules --check` and the build are green. The sweep's seven nightly failures were all
+fixed on `main` already (`33731b2482`, `0b84ef6303`, `bc0ef4dc86`, `528473d69e` with `a8ba601cd5`,
+and `ccebb85ae1` for the Miri shard), so nothing changed for them.
+
+The viewer paragraph and the trust-roots paragraph describe stage 3's and stage 5's behaviour ahead
+of the code, as stage 1 asked; they become true when those stages land.
 
 ### Next
 
-Stage 1 from its first item. The checks name tests that do not exist yet, and they fail until stages 2
-to 5 write them.
+Stage 2 from its first item: `crates/nvs-host/src/tls/diagnosis.rs`, replacing `Refusal` and
+`refusal()` (`tls.rs:549`, `tls.rs:558`), the wrapping verifier at `tls.rs:2013`, and the recording
+resolver. When `diagnosis.rs` exists, add it and its tests to the rule's `guardedBy` in
+`data/rules/security/a-failed-tls-connection-names-its-fix.json`. The acceptance checks `diagnosis`,
+`wording`, `no-tls-offered` and `inbound` stay red until stages 2 to 5 write their tests.
 
 ### Backlog
 

@@ -3902,8 +3902,15 @@ an address off loopback, `nvs debug` generates a self-signed certificate with `r
 graph, and a random token, keeps both in the data folder's `debug/` directory, private to the
 service's account, and prints a URL that carries the token. The browser warns about the certificate
 once. `[debug] tls_cert_file`, `tls_key_file` and `token_file` are optional overrides for someone who
-brings their own, and boot does not fail when they are absent. A bind off loopback never serves plain
-HTTP. `crates/nvs-cli/src/debug/secure.rs` makes and loads the certificate and the token.
+brings their own, and boot does not fail when they are absent: the viewer falls back to the
+generated certificate and warns that browsers warn about it, naming `[debug] tls_cert_file`. At
+start, a certificate that has expired, expires within 14 days or is not for the bind address gets a
+warning naming its date or its names. A bind off loopback never serves plain HTTP. A connection
+whose first byte is an ASCII letter, not the `0x16` a TLS record starts with, gets a plain-text `400`
+that says to open the `https://` address, and a failed handshake writes one line to stderr with the
+client's address and the cause, at most one a minute
+([`security/a-failed-tls-connection-names-its-fix`](security.md#security-a-failed-tls-connection-names-its-fix)).
+`crates/nvs-cli/src/debug/secure.rs` makes and loads the certificate and the token.
 
 **Every bind needs the token, loopback too.** A loopback port is open to every local account and to
 every page a browser on the host loads, and the viewer's API reads the spool's request data. The token

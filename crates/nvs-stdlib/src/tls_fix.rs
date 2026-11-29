@@ -1,17 +1,16 @@
-//! What a failed TLS handshake tells the person who can fix it, worded once for every outbound
-//! client: `Core\Http\Client`, `Core\Mail`, `Core\Ldap`, `Core\Db` and the shared cache.
+//! The one place a failed TLS handshake is worded for the person who can fix it, for every
+//! outbound client: `Core\Http\Client`, `Core\Mail`, `Core\Ldap`, `Core\Db` and the shared cache.
+//! `rule:security/a-failed-tls-connection-names-its-fix` says what every such message holds: what
+//! happened with its values, who can fix it, and the fix.
 //!
-//! Two failures have a fix a setting makes, and [`advice`] names that setting:
+//! [`advice`] words the causes `nvs_host::tls` classifies against the connection's [`Settings`].
+//! A certificate from a CA this host does not trust ([`nvs_host::tls::unknown_issuer`]) names the
+//! block's `tls_ca_file` and `[tls.client] roots`, or `roots` alone for an address the program
+//! wrote. A certificate for another name ([`nvs_host::tls::names_presented`]) lists the names it is
+//! for and names the setting that holds the address, never a CA setting. For a failure it does not
+//! classify, [`advice`] returns `None` and the caller keeps the error `rustls` gave.
 //!
-//! - **The certificate is from a CA nobody here trusts** ([`nvs_host::tls::unknown_issuer`]). An
-//!   operator's block names its own `tls_ca_file` and `[tls.client] roots`, and an address the
-//!   program wrote names `[tls.client] roots` alone, because the program has no block.
-//! - **The certificate is for another name** ([`nvs_host::tls::names_presented`]). The message
-//!   lists the names it is for, and the fix is the setting that holds the address. It never names
-//!   a CA setting, because no CA fixes a name.
-//!
-//! Every other handshake failure keeps the error `rustls` gave, and [`advice`] returns `None`.
-//! The advice is built here and not in `nvs-ldap` or `nvs-db`, because only this layer knows the
+//! The wording lives here and not in `nvs-ldap` or `nvs-db`, because only this layer knows the
 //! block's name. It costs one check of the error, on a handshake that already failed.
 
 use std::io;
