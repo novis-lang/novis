@@ -310,15 +310,18 @@ const COVERAGE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Debug::recordIfArmed`'s reference card — `rule:core-api/reference-card`.
 const RECORD_IF_ARMED_DOC: MethodDoc = MethodDoc {
-    short: "Checks whether a developer started a capture for the point `$point` in the debug \
-            viewer. If so, the server records this request from this line on.",
+    short: "Checks whether a developer started a capture for `$point`. A capture records \
+            requests for a time the developer chooses. A developer starts one in the debug \
+            viewer, the web page that `nvs debug` serves. While a capture for `$point` runs, the \
+            server records the rest of this request.",
     params: &[ParamDoc {
         name: "point",
-        desc: "A name for this place in your code. The viewer starts a capture for one name.",
+        desc: "A name for this place in your code, such as `'checkout'`. A developer types this \
+               name in the viewer to start a capture for it.",
         shape: &[],
     }],
-    ret: "`true` when a capture records this request, and `false` otherwise. When no capture \
-          is running, the call does nothing and returns `false`.",
+    ret: "`true` when the server records this request after this call. Otherwise `false`, and \
+          the call changes nothing.",
     errors: &[],
 };
 

@@ -10,6 +10,9 @@ stdout, and never into a `Core\Out::capture`. `render` answers the same text as 
 without the trailing newline, so it can be `echo`ed. A cycle is marked `[cycle -> #1]`, a control
 byte is made visible, a `secret` property renders as `[redacted]`, and the rendering is deterministic.
 
+`recordIfArmed` names a point in your code. It returns `true` only while a developer runs a capture
+for that point in the debug viewer, and the request is then recorded.
+
 ```nvs
 <?nvs
 class Point

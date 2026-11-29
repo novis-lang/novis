@@ -1,0 +1,54 @@
+<?nvs
+// Attack: a program tries to start a capture for itself. Only a developer in the
+// debug viewer can start one, so every call below should return `false`.
+// hostile: timeout-ms 60000
+
+// 1. Calls it a hundred thousand times, each time with a new point name.
+int $hits = 0;
+int $i = 0;
+while ($i < 100000) {
+    if (Core\Debug::recordIfArmed('point' . $i)) {
+        $hits = $hits + 1;
+    }
+    $i = $i + 1;
+}
+echo 'step 1: ', $hits, " of 100000 calls returned true\n";
+
+// 2. Calls it with an empty name, a name of a million bytes, and names with dots,
+// a newline, a null byte and a space.
+array<string> $odd = [
+    '',
+    Core\Str::repeat('x', 1000000),
+    '...',
+    'checkout.',
+    "check\nout",
+    "check\x00out",
+    'check out',
+];
+foreach ($odd as string $name) {
+    if (Core\Debug::recordIfArmed($name)) {
+        $hits = $hits + 1;
+    }
+}
+echo 'step 2: ', $hits, " calls returned true\n";
+
+// 3. Tries to turn on the debug store and the debug mode, then calls it again.
+// The names are in variables, so the program compiles. Each change returns `false`.
+array<string> $settings = ['debug.store' => 'true', 'debug.mode' => '["trace"]'];
+foreach ($settings as string $key => string $value) {
+    echo 'step 3: ', $key, ' ', Core\Config::set($key, $value) ? 'changed' : 'not changed', "\n";
+}
+if (Core\Debug::recordIfArmed('checkout')) {
+    $hits = $hits + 1;
+}
+echo 'step 3: ', $hits, " calls returned true\n";
+
+// 4. Calls it with the same name a thousand times in a row.
+int $again = 0;
+while ($again < 1000) {
+    if (Core\Debug::recordIfArmed('checkout')) {
+        $hits = $hits + 1;
+    }
+    $again = $again + 1;
+}
+echo 'step 4: ', $hits, " calls returned true\n";

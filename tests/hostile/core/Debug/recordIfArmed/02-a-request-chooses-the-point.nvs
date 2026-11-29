@@ -1,0 +1,14 @@
+<?nvs
+// Attack: a request tries to choose which point it reaches.
+// The point name must be written in the code. So none of these steps compiles.
+// hostile: expect-refusal
+
+// 1. Uses the name from the query string.
+var $fromQuery = Core\Debug::recordIfArmed(Core\Request::queryParameter('point') ?? '');
+
+// 2. Uses a tainted variable as the name.
+tainted string $chosen = 'checkout';
+var $fromVariable = Core\Debug::recordIfArmed($chosen);
+
+// 3. Joins the tainted name to a fixed prefix.
+var $joined = Core\Debug::recordIfArmed('shop.' . $chosen);

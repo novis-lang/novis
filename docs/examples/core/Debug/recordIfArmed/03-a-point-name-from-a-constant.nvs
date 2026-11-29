@@ -1,0 +1,14 @@
+<?nvs
+// Shows a point name built from a class constant. The name is written in
+// the code, so it compiles. A name read from the request is tainted, and it does not compile.
+
+class Points
+{
+    public const string PREFIX = 'report.';
+}
+
+// The point name is `report.monthly`.
+string $point = Points::PREFIX . 'monthly';
+
+// Nobody started a capture for this name, so this prints: report.monthly: false.
+echo $point, ': ', Core\Debug::recordIfArmed($point) ? 'true' : 'false', "\n";

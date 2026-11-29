@@ -1,0 +1,14 @@
+<?nvs
+// Shows how to use the result of `Core\Debug::recordIfArmed`. The program
+// writes a log line only when a capture records this request.
+
+bool $recorded = Core\Debug::recordIfArmed('search');
+
+// While a capture for `search` runs, this writes one log record.
+// Nobody started a capture here, so the result is `false` and nothing is written.
+if ($recorded) {
+    Core\Log::write(Core\Log::Level::Info, 'this search is recorded');
+}
+
+// This prints: recorded: no.
+echo 'recorded: ', $recorded ? 'yes' : 'no', "\n";

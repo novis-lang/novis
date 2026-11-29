@@ -1,0 +1,16 @@
+<?nvs
+// Shows a point named `checkout` at the start of a checkout.
+
+array<int> $cart = [1999, 450, 450];
+
+// A capture records requests for a time a developer chooses in the debug viewer.
+// Nobody started a capture for `checkout` here, so this returns `false`.
+Core\Debug::recordIfArmed('checkout');
+
+int $total = 0;
+foreach ($cart as int $price) {
+    $total = $total + $price;
+}
+
+// This prints: total 2899 cents.
+echo 'total ', $total, " cents\n";
