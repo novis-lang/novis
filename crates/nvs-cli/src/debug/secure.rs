@@ -18,6 +18,15 @@
 //! that belongs to another certificate. At start, [`warnings`] reads the first certificate and
 //! warns when it has expired, expires within 14 days or is not for the bound address.
 //!
+//! **The two halves a team commits** (`rule:testing/a-server-is-reached-by-listed-keys-only`).
+//! `nvs debug key` ([`KeyArgs`]) makes the developer's Ed25519 key pair once, in the developer's own
+//! folder ([`nvs_config::data::developer`]), in a file only their account reads, and prints its
+//! public half for `[debug.remote] keys`. `nvs debug fingerprint` ([`FingerprintArgs`]) prints the
+//! `[[debug.server]] fingerprint` line: the SHA-256 of the public key of the certificate the remote
+//! service presents ([`remote_files`]). That is `[debug] tls_cert_file` where it and its key exist,
+//! and otherwise `debug/remote.crt`, generated once with an empty subject and no names, because
+//! the developer's viewer checks it by its fingerprint and a scan should find no text in it.
+//!
 //! **What it spends:** one token file the first time the service runs, one certificate generation
 //! the first time it runs off loopback, one parse of the certificate at start, and the
 //! configuration and token for the service's life. Each viewer request costs one comparison of
@@ -412,6 +421,234 @@ pub(crate) fn sign_ins(api: &super::api::Api, query: Option<&str>) -> (hyper::St
             })?
             .collect::<rusqlite::Result<Vec<_>>>()
     }))
+}
+
+/// Print your public debug key. The first run creates your key pair.
+///
+/// A server lets you read its debug records when its `nvs.toml` lists your public key under
+/// `[debug.remote] keys`. This command prints that key, such as `ed25519:AbC...=`. Add it to
+/// the project's `nvs.toml` with your name.
+///
+/// The first run saves the key pair in your own Novis folder. This folder is `%APPDATA%\nvs` on
+/// Windows, `~/Library/Application Support/nvs` on macOS and `~/.config/nvs` on Linux. Only
+/// your account can read the file. Every later run prints the same key.
+#[derive(clap::Args)]
+pub(crate) struct KeyArgs {}
+
+impl KeyArgs {
+    /// Prints the public key, and creates the key pair when there is none.
+    pub(crate) fn run(self) -> std::process::ExitCode {
+        let Some(folder) = nvs_config::data::developer() else {
+            eprintln!(
+                "error: `nvs debug key` cannot find your configuration folder. Set `APPDATA` on \
+                 Windows, or `HOME` on macOS and Linux."
+            );
+            return std::process::ExitCode::FAILURE;
+        };
+        match developer_key(&folder) {
+            Ok((pair, made)) => {
+                let Ok(public) = <[u8; 32]>::try_from(pair.public_key_raw()) else {
+                    eprintln!(
+                        "error: the key in `{}` is not an Ed25519 key",
+                        folder.display()
+                    );
+                    return std::process::ExitCode::FAILURE;
+                };
+                println!("{}", nvs_config::debug_remote::spell_key(&public));
+                if made {
+                    eprintln!(
+                        "note: your key is saved in `{}`. Add the line above to `[debug.remote] \
+                         keys` in the project's `nvs.toml`, with your name.",
+                        folder.join(nvs_config::data::DEVELOPER_KEY).display()
+                    );
+                }
+                std::process::ExitCode::SUCCESS
+            }
+            Err(message) => {
+                eprintln!("error: {message}");
+                std::process::ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+/// The developer's Ed25519 key pair in `folder`, and whether this call created it. The first call
+/// creates the folder privately and the file only this account can read. A file another run
+/// created in the same moment is read, never replaced.
+pub(crate) fn developer_key(folder: &Path) -> Result<(rcgen::KeyPair, bool), String> {
+    let path = folder.join(nvs_config::data::DEVELOPER_KEY);
+    match std::fs::read_to_string(&path) {
+        Ok(pem) => return read_developer_key(&pem, &path).map(|pair| (pair, false)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("cannot read your key `{}`: {err}", path.display())),
+    }
+    nvs_config::data::create_private_root(folder)
+        .map_err(|err| format!("cannot create the folder `{}`: {err}", folder.display()))?;
+    let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ED25519)
+        .map_err(|err| format!("cannot create a key: {err}"))?;
+    match create_private_new(&path, pair.serialize_pem().as_bytes()) {
+        Ok(()) => Ok((pair, true)),
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            let pem = std::fs::read_to_string(&path)
+                .map_err(|err| format!("cannot read your key `{}`: {err}", path.display()))?;
+            read_developer_key(&pem, &path).map(|pair| (pair, false))
+        }
+        Err(err) => Err(format!("cannot write your key `{}`: {err}", path.display())),
+    }
+}
+
+/// The Ed25519 key pair in the PEM text `pem` from `path`.
+fn read_developer_key(pem: &str, path: &Path) -> Result<rcgen::KeyPair, String> {
+    rcgen::KeyPair::from_pem(pem)
+        .ok()
+        .filter(|pair| pair.is_compatible(&rcgen::PKCS_ED25519))
+        .ok_or_else(|| {
+            format!(
+                "`{}` is not an Ed25519 key. Move the file away, and run `nvs debug key` again to \
+                 create a new key.",
+                path.display()
+            )
+        })
+}
+
+/// Writes `bytes` to the new file `path`, which only this account can read on Unix and which
+/// inherits its folder's private DACL on Windows. `AlreadyExists` when the file exists.
+fn create_private_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
+}
+
+/// Print the line that identifies this server's debug certificate.
+///
+/// Run it on the server. It prints a line such as `fingerprint = "sha256:..."`. Copy the line
+/// into this server's `[[debug.server]]` entry in the project's `nvs.toml`. The debug viewer on a
+/// developer's machine then connects only to a server with this certificate.
+///
+/// The certificate is the file in `[debug] tls_cert_file`. Without that setting, Novis creates a
+/// certificate in `debug/` in the data folder the first time, and keeps it. A new certificate
+/// with the same key keeps the same fingerprint.
+#[derive(clap::Args)]
+pub(crate) struct FingerprintArgs {
+    /// Print the line for this PEM certificate file instead. Use it for the certificate of the
+    /// application's TLS port when `[debug.remote] listen` is `"app"`.
+    #[arg(long, value_name = "FILE")]
+    cert: Option<PathBuf>,
+}
+
+impl FingerprintArgs {
+    /// Prints the `fingerprint = "sha256:..."` line for the run's `--config` list.
+    pub(crate) fn run(self, config: &[PathBuf]) -> std::process::ExitCode {
+        let cert = match self.cert {
+            Some(cert) => cert,
+            None => match remote_cert(config) {
+                Ok(cert) => cert,
+                Err(Some(message)) => {
+                    eprintln!("error: {message}");
+                    return std::process::ExitCode::FAILURE;
+                }
+                Err(None) => return std::process::ExitCode::FAILURE,
+            },
+        };
+        let leaf = read(&cert, "tls_cert_file")
+            .and_then(|pem| chain(&pem, &cert))
+            .and_then(|chain| spki_sha256(&chain[0]));
+        match leaf {
+            Ok(hash) => {
+                println!(
+                    "fingerprint = \"{}\"",
+                    nvs_config::debug_remote::spell_fingerprint(&hash)
+                );
+                std::process::ExitCode::SUCCESS
+            }
+            Err(message) => {
+                eprintln!("error: {message}");
+                std::process::ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+/// The certificate file the remote debug service presents under the configuration `config`.
+/// `Err(None)` when the configuration's own diagnostic is already printed.
+fn remote_cert(config: &[PathBuf]) -> Result<PathBuf, Option<String>> {
+    let snapshot = super::snapshot(config).map_err(|_| None)?;
+    let debug = snapshot.config.debug.as_ref();
+    let listen = debug
+        .and_then(|debug| debug.remote.as_ref())
+        .and_then(|remote| remote.listen.as_deref());
+    if listen == Some(nvs_config::debug_remote::APP) {
+        return Err(Some(
+            "`[debug.remote] listen` is `\"app\"`, so the server uses the certificate of the \
+             application's TLS port. Run `nvs debug fingerprint --cert <file>` with that \
+             certificate file."
+                .to_owned(),
+        ));
+    }
+    let named = |key: fn(&nvs_config::tree::Debug) -> Option<&String>| {
+        debug.and_then(key).map(PathBuf::from)
+    };
+    let Some(folder) = nvs_config::data::current() else {
+        return Err(Some(
+            "`nvs debug fingerprint` needs a data folder, and Novis cannot use one".to_owned(),
+        ));
+    };
+    folder.prepare_spool().map_err(|unusable| {
+        Some(format!(
+            "`nvs debug fingerprint` cannot use the data folder: {}",
+            unusable.reason()
+        ))
+    })?;
+    let (cert, _) = remote_files(
+        named(|debug| debug.tls_cert_file.as_ref()).as_deref(),
+        named(|debug| debug.tls_key_file.as_ref()).as_deref(),
+        folder,
+    )
+    .map_err(Some)?;
+    Ok(cert)
+}
+
+/// The certificate and key files the remote debug service presents: the pair `[debug]
+/// tls_cert_file` and `tls_key_file` name where both exist, and otherwise the data folder's own
+/// pair ([`nvs_config::data::Folder::remote_secrets`]), created the first time.
+pub(crate) fn remote_files(
+    cert: Option<&Path>,
+    key: Option<&Path>,
+    folder: &nvs_config::data::Folder,
+) -> Result<(PathBuf, PathBuf), String> {
+    if let (Some(cert), Some(key)) = (given(cert, "tls_cert_file"), given(key, "tls_key_file")) {
+        return Ok((cert, key));
+    }
+    let [cert, key] = folder.remote_secrets();
+    if !cert.exists() || !key.exists() {
+        generate_remote(&cert, &key)?;
+    }
+    Ok((cert, key))
+}
+
+/// A self-signed certificate with an empty subject and no names, and its key, written to `cert`
+/// and `key`. A developer's viewer checks it by its fingerprint alone, and a certificate with no
+/// text in it gives a scan nothing to search for.
+fn generate_remote(cert: &Path, key: &Path) -> Result<(), String> {
+    let failed = |err: rcgen::Error| format!("cannot create the remote debug certificate: {err}");
+    let pair = rcgen::KeyPair::generate().map_err(failed)?;
+    let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).map_err(failed)?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
+    let made = params.self_signed(&pair).map_err(failed)?;
+    write_private(key, pair.serialize_pem().as_bytes())?;
+    write_private(cert, made.pem().as_bytes())
+}
+
+/// The SHA-256 of `cert`'s SubjectPublicKeyInfo, tag and length included, which a fingerprint
+/// names. A certificate renewed with the same key has the same one.
+pub(crate) fn spki_sha256(cert: &CertificateDer<'_>) -> Result<[u8; 32], String> {
+    use sha2::{Digest as _, Sha256};
+    let (_, parsed) = X509Certificate::from_der(cert.as_ref())
+        .map_err(|err| format!("the certificate cannot be read: {err}"))?;
+    Ok(Sha256::digest(parsed.public_key().raw).into())
 }
 
 #[cfg(test)]

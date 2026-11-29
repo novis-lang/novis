@@ -121,7 +121,8 @@ pub(crate) enum Signal {
 /// already running for the data folder, the server uses that one. In production, run it yourself.
 ///
 /// `nvs debug to-test <TRACE_ID>` prints a test made from one recorded request. `nvs debug link`
-/// prints the link to the viewer and starts nothing.
+/// prints the link to the viewer and starts nothing. `nvs debug key` prints your public key, and
+/// `nvs debug fingerprint` prints the line that identifies a server's certificate.
 #[derive(clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub(crate) struct Args {
@@ -150,6 +151,8 @@ pub(crate) struct Args {
 enum Command {
     ToTest(to_test::Args),
     Link(link::Args),
+    Key(secure::KeyArgs),
+    Fingerprint(secure::FingerprintArgs),
 }
 
 impl Args {
@@ -158,6 +161,8 @@ impl Args {
         match self.command.take() {
             Some(Command::ToTest(args)) => return args.run(),
             Some(Command::Link(args)) => return args.run(config),
+            Some(Command::Key(args)) => return args.run(),
+            Some(Command::Fingerprint(args)) => return args.run(config),
             None => {}
         }
         let (window, mut listen, _) = match settings(config) {
@@ -607,17 +612,7 @@ const LOCK_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 /// `[debug] index_age` and `index_max`, then `listen` and the three files it serves with off
 /// loopback, and `[debug] store`, from the working directory's configuration.
 fn settings(config: &[PathBuf]) -> Result<(Window, Listen, bool), ExitCode> {
-    let mut sources = SourceMap::new();
-    let snapshot = match crate::config::boot_origins(config, None, &mut sources, Init::Never) {
-        Ok((snapshot, _)) => snapshot,
-        Err(diagnostic) => {
-            let mut diags = Diagnostics::new();
-            diags.report(diagnostic);
-            render_diagnostics(&mut diags, &sources);
-            return Err(ExitCode::FAILURE);
-        }
-    };
-    let request = nvs_config::Request::new(snapshot);
+    let request = nvs_config::Request::new(snapshot(config)?);
     let age_key = "debug.index_age";
     let max_key = "debug.index_max";
     let age_us = match Reading::of(age_key, Unit::Duration, request.get(age_key)) {
@@ -641,6 +636,20 @@ fn settings(config: &[PathBuf]) -> Result<(Window, Listen, bool), ExitCode> {
     };
     let store = request.debug_store();
     Ok((Window { age_us, max_bytes }, listen, store))
+}
+
+/// The working directory's configuration, or the failure once its diagnostic is printed.
+pub(crate) fn snapshot(config: &[PathBuf]) -> Result<Arc<nvs_config::Snapshot>, ExitCode> {
+    let mut sources = SourceMap::new();
+    match crate::config::boot_origins(config, None, &mut sources, Init::Never) {
+        Ok((snapshot, _)) => Ok(snapshot),
+        Err(diagnostic) => {
+            let mut diags = Diagnostics::new();
+            diags.report(diagnostic);
+            render_diagnostics(&mut diags, &sources);
+            Err(ExitCode::FAILURE)
+        }
+    }
 }
 
 fn duration_us(duration: std::time::Duration) -> u64 {

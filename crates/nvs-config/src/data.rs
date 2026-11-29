@@ -15,6 +15,10 @@
 //! `[debug] store` on creates ([`Folder::prepare_spool`]), and so does a service install that
 //! grants its account write on it.
 //!
+//! **The developer's folder is not the data folder.** [`developer`] is the platform's configuration
+//! folder and `nvs` in it, and holds what belongs to a person: the private key `nvs debug key`
+//! makes ([`DEVELOPER_KEY`]). It is the one folder per user `nvs` keeps.
+//!
 //! **One value per process.** The CLI names the folder once at startup through [`set`], and every
 //! reader asks [`current`]. A process that never set one — an in-process test, a library caller —
 //! gets the folder beside its own binary, computed the first time anything asks. A failed [`prepare`]
@@ -301,6 +305,16 @@ impl Folder {
     pub fn viewer_secrets(&self) -> [PathBuf; 3] {
         let debug = self.debug();
         ["viewer.crt", "viewer.key", "viewer.token"].map(|name| debug.join(name))
+    }
+
+    /// `debug/remote.crt` and `debug/remote.key`: the certificate the remote debug service
+    /// presents where `[debug] tls_cert_file` names none, generated once and kept, so the
+    /// fingerprint a project pins stays the same across restarts
+    /// (`rule:testing/a-server-is-reached-by-listed-keys-only`).
+    #[must_use]
+    pub fn remote_secrets(&self) -> [PathBuf; 2] {
+        let debug = self.debug();
+        ["remote.crt", "remote.key"].map(|name| debug.join(name))
     }
 
     /// `debug/service.lock`: the lock the one `nvs debug` of this folder holds while it runs, which
@@ -801,6 +815,49 @@ pub fn create_private_dir(path: &Path) -> std::io::Result<()> {
     platform::create(path, false)
 }
 
+/// The file in [`developer`]'s folder that holds the developer's private debug key
+/// (`rule:testing/a-server-is-reached-by-listed-keys-only`).
+pub const DEVELOPER_KEY: &str = "debug-key.pem";
+
+/// The developer's own Novis folder, outside every project and every data folder: the platform's
+/// configuration folder and `nvs` in it. `None` where the environment names no such folder.
+///
+/// It holds what belongs to a person and not to a deployment, which is the private key
+/// `nvs debug key` makes. It is the one folder per user `nvs` keeps, and nothing creates it but
+/// the command that writes into it, with [`create_private_root`].
+#[must_use]
+pub fn developer() -> Option<PathBuf> {
+    developer_for(std::env::consts::OS, |name| std::env::var_os(name))
+}
+
+/// [`developer`] on the platform `os` names, reading the environment through `env`:
+/// `%APPDATA%\nvs` on Windows, `~/Library/Application Support/nvs` on macOS, and elsewhere
+/// `$XDG_CONFIG_HOME/nvs`, or `~/.config/nvs` where that is unset or not absolute.
+#[must_use]
+pub fn developer_for(
+    os: &str,
+    env: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    // A relative value names no folder (the XDG specification ignores one), so it is skipped.
+    // `has_root` and not `is_absolute`, so a test of one platform's rule runs on every host.
+    let absolute = |name: &str| {
+        env(name)
+            .map(PathBuf::from)
+            .filter(|path| path.has_root() || (os == "windows" && !path.as_os_str().is_empty()))
+    };
+    let base = match os {
+        "windows" => absolute("APPDATA")?,
+        "macos" => absolute("HOME")?
+            .join("Library")
+            .join("Application Support"),
+        _ => match absolute("XDG_CONFIG_HOME") {
+            Some(config) => config,
+            None => absolute("HOME")?.join(".config"),
+        },
+    };
+    Some(base.join("nvs"))
+}
+
 #[cfg(unix)]
 mod platform {
     use std::path::Path;
@@ -923,6 +980,49 @@ mod tests {
 
     fn scratch(name: &str) -> nvs_repo::Scratch {
         nvs_repo::scratch(&format!("data-{name}"))
+    }
+
+    // covers: directive:debug.remote
+    #[test]
+    fn debug_remote_config_puts_the_developer_folder_in_the_platform_configuration_folder() {
+        use std::ffi::OsString;
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| OsString::from(value))
+            }
+        };
+        let developer = super::developer_for;
+        assert_eq!(
+            developer(
+                "windows",
+                env(&[("APPDATA", r"C:\Users\ana\AppData\Roaming")])
+            ),
+            Some(PathBuf::from(r"C:\Users\ana\AppData\Roaming").join("nvs"))
+        );
+        assert_eq!(developer("windows", env(&[])), None);
+        assert_eq!(
+            developer("macos", env(&[("HOME", "/Users/ana")])),
+            Some(PathBuf::from("/Users/ana/Library/Application Support/nvs"))
+        );
+        assert_eq!(
+            developer(
+                "linux",
+                env(&[("XDG_CONFIG_HOME", "/cfg"), ("HOME", "/home/ana")])
+            ),
+            Some(PathBuf::from("/cfg/nvs"))
+        );
+        assert_eq!(
+            developer(
+                "linux",
+                env(&[("XDG_CONFIG_HOME", "cfg"), ("HOME", "/home/ana")])
+            ),
+            Some(PathBuf::from("/home/ana/.config/nvs")),
+            "a relative XDG_CONFIG_HOME is ignored"
+        );
+        assert_eq!(developer("linux", env(&[])), None);
     }
 
     #[test]
