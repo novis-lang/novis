@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md, docs/rules/testing/nvs-debug-is-the-service-and-a-development-server-starts-it.md]
   - id: 2
     title: "nvs.toml reads [debug.remote] and [[debug.server]], and nvs debug key and nvs debug fingerprint print the two halves a team commits"
-    status: open
+    status: done
     context: [crates/nvs-config/src/default.toml, crates/nvs-config/src/tree.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/src/debug/secure.rs]
   - id: 3
     title: a server's debug service accepts only listed keys over mutual TLS, logs each connection, and a production nvs serve starts it
@@ -254,6 +254,21 @@ cannot carry it, and the reference page says an SSH tunnel to the service is the
 - **A server list for a whole company, outside the project.** A developer's own entries cover it.
 - **A capture that survives a restart.** A capture is for a moment, and a restart ends it.
 
+**Which certificate the remote service presents (my call, stage 2).** `[debug] tls_cert_file` and
+`tls_key_file` where both exist, as the off-loopback viewer reads them, and otherwise
+`debug/remote.crt` and `remote.key` in the data folder, generated once with an empty subject and no
+names and kept, so a pin outlives a restart (`secure::remote_files`). Stage 3 serves that pair, and
+`nvs debug fingerprint` prints its line. With `listen = "app"` the application's certificate is
+presented, so the command stops and names `--cert <file>`, which prints the line of any PEM file.
+
+**What the configuration crate refuses beyond the stage's list (my call, stage 2).** One public key
+under two names, because the audit log names a connection by its key; two `[[debug.server]]`
+entries with one name; an `address` with no port; a `listen` with port 0; a `max_window` of 0 or
+`false`. A `[debug.remote]` that sets no key is no block, because the shipped file writes the header
+live. `debug.remote` is `Reload`, `debug.remote.listen` is `Boot`, and `debug.server` is `Boot`,
+since only the developer's service reads it, once at start. `allow` and `max_window` defaults are
+rows of the one defaults table, under `Scope::Written("debug.remote")`.
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3, 4 and 5 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/`. Stage 6 touches only
 `viewer/` and runs as a side goal once stage 5 is committed. Stage 7 needs stage 3 and touches
@@ -289,17 +304,17 @@ before it lands.** No item is added to a stage after it starts.
 
 ### 2. nvs.toml reads [debug.remote] and [[debug.server]], and nvs debug key and nvs debug fingerprint print the two halves a team commits
 
-- [ ] `crates/nvs-config/src/default.toml:1` and `crates/nvs-config/src/tree.rs:1`: `[debug.remote]`
+- [x] `crates/nvs-config/src/default.toml:1` and `crates/nvs-config/src/tree.rs:1`: `[debug.remote]`
   with `listen`, `keys`, `allow` and `max_window`, `Reloadable`, and `[[debug.server]]` with `name`,
   `address`, `group` and `fingerprint`. A key that is not `ed25519:` and 32 bytes of base64, a
   fingerprint that is not `sha256:` and 32 bytes, an `allow` name outside the five and two keys with
   one name each stop the start where they are written. A `[debug.remote]` block without `listen`
   stops the start, and the error names a port of the operator's choice and `"app"`.
-- [ ] The developer's Novis folder: an `Explore` subagent first finds whether `nvs` keeps a folder
+- [x] The developer's Novis folder: an `Explore` subagent first finds whether `nvs` keeps a folder
   per user, as `file.rs:NN` and one line each. `crates/nvs-config/src/data.rs` gets the path.
-- [ ] `nvs debug key` makes the key pair once, private to the account, and prints the public half.
+- [x] `nvs debug key` makes the key pair once, private to the account, and prints the public half.
   `nvs debug fingerprint` prints the server's line. Both in `crates/nvs-cli/src/debug/secure.rs`.
-- [ ] Rust tests, each named with `debug_remote_config`. The check `debug-keys` runs them.
+- [x] Rust tests, each named with `debug_remote_config`. The check `debug-keys` runs them.
 
 ### 3. a server's debug service accepts only listed keys over mutual TLS, logs each connection, and a production nvs serve starts it
 
@@ -413,6 +428,20 @@ changed `.nvs` once they all end.
 
 ### State
 
+Stage 2 is done in one session (81d626073d, 75d2fd55f3), and `looper check --name debug-keys` is
+green. `nvs_config::debug_remote` checks `[debug.remote]` and `[[debug.server]]` over the merged tree
+and owns the one spelling of a key and a fingerprint (`public_key`, `fingerprint`, `spell_key`,
+`spell_fingerprint`, `ALLOW`, `APP`); stages 3 and 5 read through it. `nvs_config::data::developer()`
+is the developer's folder, `DEVELOPER_KEY` its file. In `crates/nvs-cli/src/debug/secure.rs`,
+`developer_key(folder)` returns the `rcgen::KeyPair` stage 5's client certificate wraps,
+`remote_files` the certificate and key stage 3 serves, and `spki_sha256` the hash stage 5's pin
+check compares. `crates/nvs-cli/tests/debug_remote.rs` is the CLI test file the later stages' tests
+can join. Its `covers:` markers name `directive:debug.remote` and `directive:debug.server`; stage 8
+adds the `nvs debug key` and `nvs debug fingerprint` tool features and their markers.
+
+The nightly sweep's seven failures (run 46138941811) were all fixed on `main` before this session;
+the proofs Windows failure was the IMAP search attack, fixed by 3e8d16c551.
+
 Stage 1 is done in one session. Three designed rules owned by this goal exist:
 `rule:testing/a-server-is-reached-by-listed-keys-only`, `rule:testing/a-capture-is-armed-for-a-window`
 and `rule:testing/the-project-lists-its-debug-servers`, listed in `data/rules/testing.json` after
@@ -421,22 +450,15 @@ say the remote half is designed by this goal. When stage 10 ships the goal, set 
 records' `status` to `shipped`, drop its `goal`, and remove the "designed and owned by goal
 `viewer-reaches-servers`" phrases from the three shipped fragments.
 
-The nightly run 46138941811's six failures were all fixed on `main` before this session: `code_move_*`
-by 33731b2482, the live-edit boot by 0b84ef6303, the IMAP search attack by 3e8d16c551, the browser
-missing-run test by bc0ef4dc86, and the Miri cancellation by ccebb85ae1 (14 shards).
-
-Settled while writing the rules: `nvs` keeps no folder per user (no `APPDATA`, `XDG_CONFIG_HOME` or
-`HOME` read under `crates/*/src`), so stage 2's Explore item is answered: the key goes in the
-platform folder, with `~/.config/nvs` where `XDG_CONFIG_HOME` is unset. A fingerprint pins the
-certificate's public key, so a renewal with the same key keeps its pin.
-
 ### Next
 
-Stage 2 from its first item: `crates/nvs-config/src/default.toml` and `crates/nvs-config/src/tree.rs`
-for `[debug.remote]` and `[[debug.server]]`, then `crates/nvs-config/src/data.rs` for the developer's
-folder (its Explore item is answered above), then `nvs debug key` and `nvs debug fingerprint`. The
-checks name tests that do not exist yet (`debug_remote_config` and the later ones), and they fail
-until the stages write them.
+Stage 3 from its first item: the remote `ServerConfig` in `crates/nvs-cli/src/debug/secure.rs`
+(`Secure::load` at the top, `remote_files` and `generate_remote` below `FingerprintArgs`), then the
+second listener in `crates/nvs-cli/src/debug/listen.rs`, reading `[debug.remote]` from
+`super::snapshot` (`crates/nvs-cli/src/debug.rs`, beside `settings`). The off-loopback viewer's
+`generate` still writes rcgen's default subject; stage 3's first item clears it. The checks
+`listed-keys-only`, `capture-window`, `remote-client` and `debug_alpn_route` stay red until their
+stages write the tests.
 
 ### Backlog
 
