@@ -1081,6 +1081,10 @@ fn a_minor_version_that_removes_a_method_is_refused() {
 /// never a wait the test relies on.
 const BOOT: Duration = Duration::from_secs(120);
 
+/// Held by [`Registry::start`] from the spawn to the `listening on` line, so the cases of this
+/// binary boot one at a time.
+static BOOTING: Mutex<()> = Mutex::new(());
+
 /// The address the copy's `hosting.json` names. Its host is the passkey's domain.
 const ORIGIN: &str = "http://localhost:8000";
 
@@ -1174,6 +1178,13 @@ impl Registry {
 
         let serve_data = case.root.join("serve-data");
         fs::create_dir_all(&serve_data).expect("the test makes the server's data folder");
+        // One boot at a time. A boot compiles the whole application, so five cases that boot at
+        // once compile it five times from cold beside each other, and on a loaded machine each
+        // took past `BOOT`. One after another, the first boot fills the artifact cache and the
+        // others read most of the program from it.
+        let _booting = BOOTING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut child = nvs_repo::spawn(nvs, &[])
             .arg("--data")
             .arg(&serve_data)
