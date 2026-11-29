@@ -1177,9 +1177,15 @@ pub(crate) fn panic_message(
 ///     }
 /// }
 ///
-/// let mut ctx = Ctx::buffered();
-/// assert_eq!(call(nvs_double::HELPER, &mut ctx, &[Value::int(21)]).unwrap().as_int(), Some(42));
+/// fn main() {
+///     let mut ctx = Ctx::buffered();
+///     assert_eq!(call(nvs_double::HELPER, &mut ctx, &[Value::int(21)]).unwrap().as_int(), Some(42));
+/// }
 /// ```
+///
+/// A helper is an item at module level: the module of its name refers to it
+/// through `super::`, so a helper declared inside a function body does not
+/// compile.
 ///
 /// # The owning form
 ///
