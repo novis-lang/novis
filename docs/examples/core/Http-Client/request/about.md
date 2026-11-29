@@ -9,5 +9,7 @@ It takes the same options as the other functions and returns the same `Core\Http
 `RuntimeError`. A `POST` or `PATCH` that is sent again can do the same thing twice, so a retry
 without `retryIdempotencyKey` also throws a `RuntimeError`.
 
+If a TLS connection fails, the error names the cause and the fix ([TLS connections](/guides/how-to-use/tls-connections/)).
+
 **Good to know:** the examples run without a network, so every request in them throws an error before
 it is sent. They show an `OPTIONS` request, the two checks, and a job that sends saved changes.

@@ -1,0 +1,92 @@
+<?nvs
+// Attack: a server answers with another public key than the one the program pinned.
+// Every call should fail. The error should give the server's real key and say to confirm it with the server's operator.
+// requires: redis
+// hostile: timeout-ms 60000
+
+// The Redis test server on this computer speaks TLS on port 16380.
+// `nvs.toml` allows a pin for `127.0.0.1`.
+string $url = 'https://127.0.0.1:16380/';
+string $wrong = 'sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+// 1. One wrong pin. The call must throw a `RuntimeError` that gives the server's key.
+tainted string $presented = '';
+try {
+    Core\Http\Response $first = Core\Http\Client::get($url, { deadline: 5s, tlsPin: $wrong });
+    throw new LogicError('a server with another key was accepted');
+} catch (RuntimeError $mismatch) {
+    tainted string $key = Core\Str::before(Core\Str::after($mismatch->message, 'public key is `') ?? '', '`') ?? '';
+    if (!Core\Str::startsWith($key, 'sha256//') || $key == $wrong) {
+        throw new LogicError(Core\Str::format('the error does not give the server key: %s', $mismatch->message));
+    }
+    if (!Core\Str::contains($mismatch->message, "server's operator")) {
+        throw new LogicError(Core\Str::format('the error does not name the operator: %s', $mismatch->message));
+    }
+    $presented = $key;
+}
+echo "step 1: refused\n";
+
+// 2. The same call 300 times. Every call must throw, and every error must give the same key.
+uint $same = 0;
+uint $i = 0;
+while ($i < 300) {
+    try {
+        Core\Http\Response $again = Core\Http\Client::get($url, { deadline: 5s, tlsPin: $wrong });
+        throw new LogicError('a repeated call was accepted');
+    } catch (RuntimeError $repeated) {
+        if (Core\Str::contains($repeated->message, $presented)) {
+            $same = $same + 1;
+        }
+    }
+    $i = $i + 1;
+}
+if ($same != 300) {
+    throw new LogicError(Core\Str::format('only %d of 300 errors give the same key', $same));
+}
+echo "step 2: refused 300 times\n";
+
+// 3. A list of 5000 wrong pins. The call must throw, and the error must not repeat the list.
+array<string> $letters = ['A', 'E', 'I', 'M', 'Q', 'U', 'Y', 'c', 'g', 'k'];
+array<string> $pins = [];
+uint $p = 0;
+while ($p < 5000) {
+    $pins[] = 'sha256//' . Core\Str::repeat($letters[$p % 10], 43) . '=';
+    $p = $p + 1;
+}
+try {
+    Core\Http\Response $listed = Core\Http\Client::get($url, { deadline: 5s, tlsPin: $pins });
+    throw new LogicError('a server outside a long pin list was accepted');
+} catch (RuntimeError $tooMany) {
+    if (Core\Str::length($tooMany->message) > 2000) {
+        throw new LogicError('the error repeats the pin list');
+    }
+}
+echo "step 3: refused\n";
+
+// 4. Pins that are empty, too short, of another hash or one million characters long.
+//    Each call must throw an error. Each error is caught, so step 5 still runs.
+array<string> $broken = ['', 'sha256//', 'sha1//AAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'sha256//' . Core\Str::repeat('A', 1000000)];
+foreach ($broken as string $pin) {
+    bool $accepted = false;
+    try {
+        Core\Http\Response $odd = Core\Http\Client::get($url, { deadline: 5s, tlsPin: $pin });
+        $accepted = true;
+    } catch (Throwable $brokenPin) {
+        echo 'step 4: ', $brokenPin::class, "\n";
+    }
+    if ($accepted) {
+        throw new LogicError('a broken pin was accepted');
+    }
+}
+
+// 5. The same server with no pin. The failed calls above must leave no connection
+//    that a call without a pin can use. The test CA is not trusted, so this call throws too.
+try {
+    Core\Http\Response $plain = Core\Http\Client::get($url, { deadline: 5s });
+    throw new LogicError('a call without a pin used a pinned connection');
+} catch (RuntimeError $strict) {
+    if (Core\Str::contains($strict->message, 'public key is')) {
+        throw new LogicError(Core\Str::format('a call without a pin was checked against a pin: %s', $strict->message));
+    }
+}
+echo "step 5: refused\n";

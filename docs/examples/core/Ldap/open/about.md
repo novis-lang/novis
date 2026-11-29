@@ -6,6 +6,8 @@ Use it when the directory is not known in advance, for example when each custome
 
 The connection is encrypted. `ldaps://` encrypts it from the start. `tls: Tls::None` sends the password
 and every answer as plain text, and it works only for a host in `[capabilities.ldap] cleartext`.
+If a TLS connection fails, the error names the cause and the fix
+([TLS connections](/guides/how-to-use/tls-connections/)).
 
 The `url` cannot be `tainted` (a value from a request that is not checked yet), because the password
 is sent to that host. An empty password throws an error before anything is sent. A password with a

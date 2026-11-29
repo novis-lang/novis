@@ -10,8 +10,8 @@ then decrypt your own traffic. `keylog` is not allowed when `[mode] default` is 
 
 A program cannot change these settings.
 
-When a certificate is signed by a CA that Novis does not trust, the error names the setting to
-change. When a certificate is for another host, the error lists the names in the certificate.
+If a TLS connection fails, the error names the cause and the fix
+([TLS connections](/guides/how-to-use/tls-connections/)).
 
 **Good to know:** a running server applies a change when you save `nvs.toml`. If a file in `roots`
 contains no certificate, the old settings stay in use. The server writes a warning to its log.

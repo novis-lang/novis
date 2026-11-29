@@ -1,0 +1,4 @@
+# This attack calls the Redis test server on this computer, which speaks TLS on
+# port 16380. A call may check that server's key with `tlsPin`.
+[capabilities.tls]
+pin = ["127.0.0.1"]

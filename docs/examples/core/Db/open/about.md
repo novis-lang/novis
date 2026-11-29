@@ -9,7 +9,8 @@ The settings are one of two shapes, and `driver` decides which. MySQL, MariaDB, 
 Server take a host, a user and a password. SQLite takes a file path instead.
 
 Two calls with the same settings give you the same connection. The `shared` option turns that off,
-and then every call opens a new one.
+and then every call opens a new one. If a TLS connection fails, the error names the cause and the
+fix ([TLS connections](/guides/how-to-use/tls-connections/)).
 
 **Good to know:** the operator still decides what you may reach. A database on another server needs
 the `db.open` capability for its host, and the host's address is checked like any other connection.

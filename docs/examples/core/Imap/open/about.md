@@ -4,7 +4,8 @@ Opens a mailbox and signs in. The server and the sign-in are set in an `[imap.<n
 The block for a mail server has `host`, `user`, and `password` or `password_file`. The connection
 always uses TLS (the encryption that `https` uses), so the password is never sent as plain text.
 The name must also be listed in `[capabilities.imap] connect`. Otherwise `open` throws a
-`RuntimeError`.
+`RuntimeError`. If a TLS connection fails, the error names the cause and the fix
+([TLS connections](/guides/how-to-use/tls-connections/)).
 
 A block can also be a `directory` block (a folder on disk that works like a mailbox, for tests and
 local work). You write it as `directory = "mailbox"`. Each subdirectory is a mail folder. Each

@@ -7,14 +7,15 @@ A `string` body is sent as plain text. A `Core\Html\Markup` body is sent as HTML
 plain-text version made from it. A `tainted` string (text from outside the program, such as a
 request) is always sent as plain text.
 
-Options add `cc`, `bcc`, `replyTo`, your own plain text (`text`), `attachments`, `inReplyTo`,
-`references`, an `unsubscribe` link and more.
+Options add `cc`, `bcc`, `replyTo`, `attachments`, `inReplyTo`, `references`, an `unsubscribe`
+link and more.
 
 Every address is checked before anything is sent. An address with a line break, a space or a
 second `@` throws a `RuntimeError`. A line break in the subject or a name cannot add a header line.
-An unreachable server throws an `IOError`.
+An unreachable server throws an `IOError`. If a TLS connection fails, the error names the cause and
+the fix ([TLS connections](/guides/how-to-use/tls-connections/)).
 
-The Message-ID is random. Save it to match a reply or a bounce to the message.
+The Message-ID is random. Save it to match a reply or a bounce.
 
 ## Styling a mail
 
