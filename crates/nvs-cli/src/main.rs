@@ -278,6 +278,7 @@ mod runner;
 mod schema;
 mod script;
 mod serve;
+mod server_log;
 mod service;
 mod shared;
 mod stop;

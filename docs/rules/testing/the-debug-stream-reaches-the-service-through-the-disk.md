@@ -37,18 +37,18 @@ in `development`, its input and its response,
 `event` (a trace event, `rule:observability/trace-events-carry-a-kind`, with a `query` event's call
 site where the compiler numbered one, `rule:observability/a-query-span-names-its-call-site`), `dump` (a `Core\Debug::dump` record's bounded tree,
 `rule:errors/record-transformations`), `log` (a log record of the request, because a development
-server logs to its terminal and the viewer has no file to read), `body` (a part of a recorded body too
+server logs to its terminal and the viewer has no file to read, or one of the server's own lines), `body` (a part of a recorded body too
 long to be written inside its `request` line), `profile` (the file a request's
 `Core\Debug::startProfile` writes), `trace` (the file a request's `Core\Debug::startTrace` writes),
 `coverage` (the lines a request ran, where `[debug] mode` names
 `coverage`), `copies` (the copies a recorded request made, by copy site), `run` (a scheduled job, a
 queue job or a command run, `rule:testing/a-run-is-recorded-like-a-request`) and `dropped` (how many
-records the cap evicted). Every line but `dropped` carries the trace id, so the viewer joins them. A line is at most
+records the cap evicted). Every line but `dropped` and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
 4 MiB; a record that would be longer is written with its tree, its fields or its bodies elided to fit,
 and the elision says so. One that is still too long is counted in the next `dropped` line.
 
 Every line has `writer`, `seq` (its number among the writer's lines, from 0), `at_us` (when it was
-written, in Unix microseconds), `kind`, and `trace` (32 hex digits) on every kind but `dropped`. The
+written, in Unix microseconds), `kind`, and `trace` (32 hex digits) on every kind but `dropped` and a server's own `log` line. The
 rest is the kind's. A field marked optional is left out when it has no value, and a reader takes a
 missing optional field as absent, so a field added later still reads an older spool.
 
@@ -57,7 +57,7 @@ missing optional field as absent, so a field added later still reads an older sp
 | `request` | `start_us`, `duration_us`, `method`, `path` without the query, `status`; optional `span` (the server's span id, the third part of its `traceresponse`), `route`, `exception` (an *exception*, below), `input` (`query`, `headers` as name and value pairs, `body`) and `response` (`headers`, `body`), and, where a program ran, `memory_peak` and `memory_limit` (bytes, read as its context ends), `handler` (the name `Route::handler()` gives, where a route matched) and `bytes_in` (the request body bytes the server read); optional `bytes_out` (the response body bytes, where the head knew the length, as the access line counts them: every answer but a streamed one) |
 | `event` | `event` (one of `rule:observability/trace-events-carry-a-kind`'s kinds), `label`, `start_us`, `end_us`; optional `status` (a `call` exit's checked-return status), `query` (`driver`, `sql`, optional `rows` and `site`), `target` (an `http` event's host and path, a `cache` or `session` event's key, a `file` event's path) and `site` (an `http`, `cache`, `session` or `file` call's site); a `site` has `file`, `line` and `hash`. Optional, the event's outcome: `tier` (`memory` or `redis`) on a `cache` event and `hit` on a `get`, `http_status`, `bytes_out` (the request body's length) and `bytes_in` (the reply body's length, where the call read the whole body) on an `http` event, `bytes` on a `file` event that read or wrote a whole file, and `command` (the program's file name, never its directory or an argument) and `exit` (where the program's `wait()` saw it end) on a `spawn` of a process; `recipients` (the number of `to`, `cc` and `bcc` addresses, once all of them parsed) and `ok` on a `mail` event, and `queue`, `job` (the job's script, as `Core\Queue::push` named it) and `delay_ms` (where the push named a `runAt`) on a `queue` event |
 | `dump` | `file`, `line`, `tree` (the dump's JSON, `null` when elided), `elided` |
-| `log` | `level`, `message`, `fields` (an object, empty when elided), `elided` |
+| `log` | `level`, `message`, `fields` (an object, empty when elided), `elided`; on a line a running server wrote about itself, `source` (`start`, `reload`, `compile`, `schedule`, `queue` or `lease`) and no `trace`. Such a line printed before the server read `[debug] store` waits in a buffer of at most 256 lines, and the count the buffer dropped is a `dropped` line |
 | `body` | `of` (`request` or `response`), `offset` (where its bytes start in the body); optional `text` and `base64`, as in a `body` |
 | `profile` | `path` (the profile file's absolute path), `file` and `line` (the `startProfile` call's site, empty and `0` in a line an older build wrote), written when the profile starts |
 | `trace` | `path` (the trace file's absolute path), `file` and `line` (the `startTrace` call's site), written once, when the file is created |

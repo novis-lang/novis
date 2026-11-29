@@ -53,6 +53,11 @@
 //! call site that started it. A trace row is written once, when its file is created. Spends: per
 //! started profile or trace, one path, one file name and one line.
 //!
+//! A `logs` row the server wrote about itself has no trace id and an `origin`, the part of the
+//! server that wrote it, such as `reload`. The Logs page's *Server* filter reads it on the
+//! partial `logs_origin` index, which has only those rows. Spends: per log row, one short name
+//! or null, and per server line, one index entry.
+//!
 //! An `events` row keeps the event's outcome, such as a cache read's hit and tier or an outbound
 //! call's status and sizes, as one JSON text, null where the line has none. The viewer draws it
 //! and never filters or sums on it, so it is one column and not one per field. Spends: per
@@ -120,7 +125,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 19;
+pub(crate) const SCHEMA: i64 = 20;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -400,9 +405,11 @@ CREATE TABLE logs (
     message TEXT NOT NULL,
     fields TEXT NOT NULL,
     elided INTEGER NOT NULL,
-    lossy INTEGER NOT NULL DEFAULT 0
+    lossy INTEGER NOT NULL DEFAULT 0,
+    origin TEXT
 );
 CREATE UNIQUE INDEX logs_key ON logs (writer, seq);
+CREATE INDEX logs_origin ON logs (at_us) WHERE origin IS NOT NULL;
 CREATE UNIQUE INDEX logs_tailed ON logs (source_key, offset);
 CREATE INDEX logs_trace ON logs (trace);
 CREATE INDEX logs_at ON logs (at_us);

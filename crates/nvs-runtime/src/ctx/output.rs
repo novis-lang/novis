@@ -557,6 +557,7 @@ impl Ctx {
                     .unwrap_or_default(),
                 fields: nvs_render::json::fields(&envelope.fields),
                 elided: false,
+                source: None,
             }),
         );
     }

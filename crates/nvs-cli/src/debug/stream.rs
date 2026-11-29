@@ -8,7 +8,8 @@
 //! The log view is this stream with `kind=log`.
 //!
 //! **The filters.** `kind` is a comma list of `request`, `call`, `query`, `spawn`, `gc`, `http`,
-//! `dump`, `log`, `dropped` and `unparseable`. `level` keeps the log lines at that level. `trace`
+//! `dump`, `log`, `dropped` and `unparseable`. `level` keeps the log lines at that level, and
+//! `server` the server's own log lines, `all` of them or one source's, such as `reload`. `trace`
 //! keeps the records of one trace id, and `route` those of the requests with that route; neither
 //! keeps a `dropped` or `unparseable` row, which belong to no trace. `since=<batch>` is what
 //! arrived after a watermark, as in [`super::api`], and `before=<time>.<key>` the page older than
@@ -97,6 +98,9 @@ struct Record {
     elided: Option<bool>,
     /// The request the record belongs to.
     request: Option<Owner>,
+    /// The part of the server that wrote a server's own log line, such as `reload`. `None` for
+    /// every other record.
+    origin: Option<String>,
 }
 
 /// The request a record belongs to.
@@ -124,6 +128,8 @@ struct Quarantined {
 struct Filter {
     kinds: Vec<&'static str>,
     level: Option<String>,
+    /// `server`: the server's own log lines, all of them (`all`) or one source's.
+    server: Option<&'static str>,
     route: Option<String>,
     trace: Option<String>,
     since: Option<i64>,
@@ -162,7 +168,8 @@ pub(crate) fn quarantine(api: &api::Api) -> (hyper::StatusCode, Vec<u8>) {
 }
 
 impl Filter {
-    /// Reads `kind`, `level`, `route`, `trace`, `since`, `before` and `limit`. Any other key is an
+    /// Reads `kind`, `level`, `server`, `route`, `trace`, `since`, `before` and `limit`. Any other
+    /// key is an
     /// error.
     fn parse(query: &str) -> Result<Self, String> {
         let mut filter = Self::default();
@@ -182,6 +189,19 @@ impl Filter {
                 }
                 "level" => {
                     return Err("`level` must be a lower-case level, such as `error`.".into());
+                }
+                "server" => {
+                    let names = nvs_runtime::spool::LogSource::ALL.map(|source| source.name());
+                    let Some(known) = std::iter::once("all")
+                        .chain(names)
+                        .find(|known| *known == value)
+                    else {
+                        return Err(format!(
+                            "`server` must be `all` or one of {}.",
+                            names.map(|name| format!("`{name}`")).join(", ")
+                        ));
+                    };
+                    filter.server = Some(known);
                 }
                 "route" => filter.route = Some(percent_decoded(value)?),
                 "trace" => filter.trace = Some(api::hex(key, value, 32)?),
@@ -249,7 +269,7 @@ const SOURCES: [Source; 6] = [
         time: "start_us",
         traced: true,
         columns: "'request', start_us, batch, trace, method || ' ' || path, NULL, status, NULL, \
-                  NULL, NULL, NULL, NULL, writer, seq",
+                  NULL, NULL, NULL, NULL, writer, seq, NULL",
     },
     Source {
         table: "events",
@@ -257,7 +277,7 @@ const SOURCES: [Source; 6] = [
         time: "at_us",
         traced: true,
         columns: "kind, at_us, batch, trace, label, NULL, status, NULL, NULL, NULL, NULL, NULL, \
-                  writer, seq",
+                  writer, seq, NULL",
     },
     Source {
         table: "dumps",
@@ -265,7 +285,7 @@ const SOURCES: [Source; 6] = [
         time: "at_us",
         traced: true,
         columns: "'dump', at_us, batch, trace, file || ':' || line, NULL, NULL, file, line, NULL, \
-                  tree, elided, writer, seq",
+                  tree, elided, writer, seq, NULL",
     },
     Source {
         table: "logs",
@@ -273,7 +293,7 @@ const SOURCES: [Source; 6] = [
         time: "at_us",
         traced: true,
         columns: "'log', at_us, batch, trace, message, level, NULL, NULL, NULL, fields, NULL, NULL, \
-                  writer, seq",
+                  writer, seq, origin",
     },
     Source {
         table: "dropped",
@@ -281,7 +301,7 @@ const SOURCES: [Source; 6] = [
         time: "at_us",
         traced: false,
         columns: "'dropped', at_us, batch, NULL, '', NULL, NULL, NULL, NULL, \
-                  json_object('records', records, 'files', files), NULL, NULL, NULL, NULL",
+                  json_object('records', records, 'files', files), NULL, NULL, NULL, NULL, NULL",
     },
     Source {
         table: "unparseable",
@@ -291,7 +311,7 @@ const SOURCES: [Source; 6] = [
         columns: "'unparseable', at_us, batch, NULL, excerpt, NULL, NULL, source, NULL, \
                   json_object('reason', reason, 'offset', offset, 'length', length, \
                   'lossy', json(CASE WHEN lossy THEN 'true' ELSE 'false' END)), \
-                  NULL, NULL, NULL, NULL",
+                  NULL, NULL, NULL, NULL, NULL",
     },
 ];
 
@@ -313,9 +333,10 @@ fn page(db: &mut Connection, filter: &Filter) -> rusqlite::Result<Page> {
         // level and `?7` the rows each part reads. Every part names `?7`, so all seven are bound.
         let sql = format!(
             "WITH t (key, kind, at_us, batch, trace, text, level, status, file, line, fields, \
-             value, elided, writer, seq) AS ({}) \
+             value, elided, writer, seq, origin) AS ({}) \
              SELECT t.key, t.kind, t.at_us, t.batch, t.trace, t.text, t.level, t.status, t.file, \
-             t.line, t.fields, t.value, t.elided, r.trace, r.span, r.method, r.path, r.status \
+             t.line, t.fields, t.value, t.elided, r.trace, r.span, r.method, r.path, r.status, \
+             t.origin \
              FROM t LEFT JOIN requests r ON r.id = CASE WHEN t.key % 8 = 1 THEN t.key / 8 \
              ELSE coalesce(\
                 (SELECT o.id FROM requests o WHERE o.writer = t.writer AND o.seq > t.seq \
@@ -392,6 +413,17 @@ fn part(source: &Source, filter: &Filter) -> Option<String> {
         }
         wheres.push("level = ?6".into());
     }
+    if let Some(server) = filter.server {
+        if *table != "logs" {
+            return None;
+        }
+        // `server` is `all` or a source's name from a fixed list, so it is written into the text.
+        wheres.push(if server == "all" {
+            "origin IS NOT NULL".into()
+        } else {
+            format!("origin = '{server}'")
+        });
+    }
     if filter.trace.is_some() || filter.route.is_some() {
         if !traced {
             return None;
@@ -455,6 +487,7 @@ fn record(row: &rusqlite::Row<'_>) -> rusqlite::Result<Record> {
             }),
             None => None,
         },
+        origin: row.get(18)?,
     })
 }
 
@@ -475,6 +508,21 @@ mod tests {
         assert!(Filter::parse("level=ERROR").is_err());
         assert!(Filter::parse("before=12").is_err());
         assert!(Filter::parse("order=asc").is_err());
+    }
+
+    #[test]
+    fn a_server_filter_keeps_the_server_s_own_log_lines() {
+        let filter = Filter::parse("server=reload").expect("a valid filter");
+        let kept: Vec<String> = SOURCES
+            .iter()
+            .filter_map(|source| part(source, &filter))
+            .collect();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert!(kept[0].contains("origin = 'reload'"), "{}", kept[0]);
+        let all = Filter::parse("server=all").expect("a valid filter");
+        assert!(part(&SOURCES[3], &all).is_some_and(|sql| sql.contains("origin IS NOT NULL")));
+        let wrong = Filter::parse("server=boot").expect_err("`boot` is not a source");
+        assert!(wrong.contains("`reload`"), "{wrong}");
     }
 
     #[test]

@@ -1,6 +1,7 @@
-// The log at `/log?<filter>`: the record feed (`feed.tsx`) with `kind=log`, filtered by level, route
-// and trace, with the filter in the link. Each line shows its time, its level as a coloured chip, its
-// message, its fields and the request it belongs to.
+// The log at `/log?<filter>`: the record feed (`feed.tsx`) with `kind=log`, filtered by level, the
+// server's own lines, route and trace, with the filter in the link. Each line shows its time, its
+// level as a coloured chip, its message, its fields and the request it belongs to, or for a line the
+// server wrote about itself, the part of the server that wrote it.
 //
 // What it spends: what the record feed spends (`feed.tsx`).
 

@@ -529,7 +529,13 @@ export interface StreamRecord {
   /** Whether a dump's value was too large to record. `null` for every other kind. */
   elided: boolean | null;
   request: RecordOwner | null;
+  /** The part of the server that wrote a server's own log line. `null` for every other record. */
+  origin: ServerSource | null;
 }
+
+/** The parts of a running server that write its own log lines, in the order the Logs page lists them. */
+export const SERVER_SOURCES = ["start", "reload", "compile", "schedule", "queue", "lease"] as const;
+export type ServerSource = (typeof SERVER_SOURCES)[number];
 
 /** One page of `GET /api/stream`, newest first. */
 export interface StreamPage {
@@ -545,6 +551,8 @@ export interface StreamFilter {
   kinds: RecordKind[];
   /** Only log lines at this level: lower-case letters. */
   level?: string;
+  /** Only the server's own log lines: all of them, or one source's. */
+  server?: "all" | ServerSource;
   /** Only the records of requests with this route. */
   route?: string;
   /** Only the records of this trace id. */
@@ -566,6 +574,7 @@ export function streamQuery(filter: StreamFilter, cursor: StreamCursor = {}): st
   const parts: string[] = [];
   if (filter.kinds.length > 0) parts.push(`kind=${filter.kinds.join(",")}`);
   if (filter.level) parts.push(`level=${encodeURIComponent(filter.level)}`);
+  if (filter.server) parts.push(`server=${filter.server}`);
   if (filter.route) parts.push(`route=${encodeURIComponent(filter.route)}`);
   if (filter.trace) parts.push(`trace=${encodeURIComponent(filter.trace)}`);
   if (cursor.since !== undefined) parts.push(`since=${cursor.since}`);
@@ -584,6 +593,10 @@ export function streamFilter(query: string): StreamFilter {
   for (const key of ["level", "route", "trace"] as const) {
     const value = params.get(key);
     if (value) filter[key] = value;
+  }
+  const server = params.get("server");
+  if (server === "all" || (SERVER_SOURCES as readonly string[]).includes(server ?? "")) {
+    filter.server = server as "all" | ServerSource;
   }
   return filter;
 }

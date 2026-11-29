@@ -75,7 +75,18 @@ export function LevelChip(props: { level: string }) {
 export function OwnerCell(props: { record: StreamRecord }) {
   return (
     <span class="owner">
-      <Show when={props.record.request} fallback={<span class="note">No request</span>}>
+      <Show
+        when={props.record.request}
+        fallback={
+          props.record.origin ? (
+            <span class="origin" title="A line the server wrote about itself">
+              Server: {props.record.origin}
+            </span>
+          ) : (
+            <span class="note">No request</span>
+          )
+        }
+      >
         {(owner) => (
           <a href={requestLink(owner())} tabindex="-1">
             <Method value={owner().method} /> <span class="owner-path">{owner().path}</span> <Status code={owner().status} />

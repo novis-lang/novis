@@ -99,9 +99,11 @@ use nvs_config::{Apply, DIRECTIVES};
 use nvs_diagnostics::{Diagnostic, Renderer, SourceMap};
 use nvs_render::{Level, Node, Record, Rendered, Scalar};
 use nvs_runtime::LogWriter;
+use nvs_runtime::spool::LogSource;
 use nvs_server::{Admission, Ceiling, Draining, Generations};
 
 use crate::script::Compiler;
+use crate::server_log::say;
 use crate::service::{Notify, State};
 
 /// The process `nvs serve` installed, for the two callers that are handed
@@ -344,7 +346,11 @@ impl Process {
                     return Recache::Stay;
                 }
                 let config = nvs_config::Request::new(running);
-                drop(LogWriter::resolve(Some(&config)).write(&uncached(&written, why.message())));
+                logged_as(
+                    &config,
+                    LogSource::Reload,
+                    &uncached(&written, why.message()),
+                );
                 Recache::Keep
             }
         }
@@ -363,7 +369,7 @@ impl Process {
                 let running = self.current.load();
                 let unchanged = crate::config::policy_of(&running) == written;
                 let config = nvs_config::Request::new(running);
-                drop(LogWriter::resolve(Some(&config)).write(&untrusted(&why.to_string())));
+                logged_as(&config, LogSource::Reload, &untrusted(&why.to_string()));
                 if unchanged {
                     Retrust::Stay
                 } else {
@@ -505,7 +511,7 @@ impl Process {
         let serving = self.current.load();
         let moved = crate::config::log_destination(&serving.config);
         if moved != destination {
-            eprintln!("{moved}");
+            say(LogSource::Reload, &moved);
         }
         *lock(&self.sources) = Some((serving.generation, Arc::new(sources)));
         // The new set is opened before the old one is dropped, so a path both
@@ -528,9 +534,14 @@ impl Process {
         // same written value was logged by the reload that first saw it.
         let seen = std::mem::replace(&mut *lock(&self.pending), pending.clone());
         let config = nvs_config::Request::new(Arc::clone(&serving));
+        // A reload that turns `[debug] store` on or off, or moves `spool_max`, is followed by the
+        // server's own lines from here, the records below among them.
+        crate::server_log::opened(&config);
         let mut writer = LogWriter::resolve(Some(&config));
         for fresh in pending.iter().filter(|entry| !seen.contains(entry)) {
-            drop(writer.write(&restart_pending(fresh)));
+            let record = restart_pending(fresh);
+            drop(writer.write(&record));
+            crate::server_log::recorded(LogSource::Reload, &record);
         }
         *lock(&self.refused) = None;
         self.compiler.rekey_to(&serving.config);
@@ -710,7 +721,7 @@ impl Process {
     ///
     fn logged(&self, outcome: &Result<Report, String>, changed: &[PathBuf]) {
         let config = nvs_config::Request::new(self.current.load());
-        drop(LogWriter::resolve(Some(&config)).write(&record(outcome, changed)));
+        logged_as(&config, LogSource::Reload, &record(outcome, changed));
     }
 
     /// Records the timed check's `outcome` in [`Process::events`], beside its
@@ -869,7 +880,10 @@ pub(crate) fn check(process: &Arc<Process>) {
             }
         });
     if let Err(error) = spawned {
-        eprintln!("warning: the configuration files will not be checked for changes: {error}");
+        say(
+            LogSource::Reload,
+            &format!("warning: the configuration files will not be checked for changes: {error}"),
+        );
     }
 }
 
@@ -1034,6 +1048,13 @@ impl std::fmt::Debug for Reports {
     }
 }
 
+/// Writes `record` to the log file `config` names and to the debug spool as the server's own line
+/// from `source`. The log file's write failure is swallowed, per `rule:errors/engine-floor`.
+fn logged_as(config: &nvs_config::Request, source: LogSource, record: &Record) {
+    drop(LogWriter::resolve(Some(config)).write(record));
+    crate::server_log::recorded(source, record);
+}
+
 impl Reports {
     pub(crate) const fn new(current: Arc<Current>, events: Arc<nvs_server::Events>) -> Self {
         Self { current, events }
@@ -1044,7 +1065,7 @@ impl Reports {
     /// fails is swallowed, as [`Process::logged`]'s is.
     pub(crate) fn program(&self, found: &crate::script::Rechecked) {
         let config = nvs_config::Request::new(self.current.load());
-        drop(LogWriter::resolve(Some(&config)).write(&program_record(found)));
+        logged_as(&config, LogSource::Compile, &program_record(found));
     }
 
     /// Records a timed check pass that swapped or refused a program as one

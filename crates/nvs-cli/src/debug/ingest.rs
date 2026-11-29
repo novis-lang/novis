@@ -627,8 +627,8 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
         Record::Log(log) => {
             tx.execute(
                 "INSERT OR IGNORE INTO logs \
-                 (writer, seq, batch, trace, at_us, level, message, fields, elided) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (writer, seq, batch, trace, at_us, level, message, fields, elided, origin) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     key.0,
                     key.1,
@@ -639,6 +639,7 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                     log.message,
                     json(&log.fields),
                     log.elided,
+                    log.source.map(nvs_runtime::spool::LogSource::name),
                 ],
             )?;
         }

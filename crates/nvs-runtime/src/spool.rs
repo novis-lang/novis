@@ -32,6 +32,14 @@
 //! file and then writes a `dropped` line with what it deleted. It counts only its own files, so the
 //! cap needs no directory scan. A file the ingester already deleted is not counted as dropped.
 //!
+//! # The server's own lines
+//!
+//! A running server's own log lines, such as its start, a reload, a compile error or a lease it
+//! lost, are `log` lines with no trace id and a [`LogSource`] ([`server_log`]). They go through one
+//! writer the whole process shares behind a lock, sealed after each call, because they come from
+//! many threads and rarely. A line written before the server read `[debug] store` waits in a buffer
+//! of at most [`SERVER_WAITING_MAX`] lines until [`open_server_log`].
+//!
 //! # The gate
 //!
 //! [`record`] writes nothing unless `[debug] store` is in force for the request
@@ -104,7 +112,8 @@ pub struct Line {
     pub writer: String,
     /// This line's number among its writer's lines, from `0`.
     pub seq: u64,
-    /// The request's trace id as 32 hex digits. Every line has one but `dropped`.
+    /// The request's trace id as 32 hex digits. Every line has one but `dropped` and a server's own
+    /// `log` line ([`server_log`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<String>,
     /// When the line was written, in Unix microseconds.
@@ -984,6 +993,53 @@ pub struct Log {
     /// Whether the fields were removed to keep the line under [`LINE_MAX`].
     #[serde(default)]
     pub elided: bool,
+    /// What part of the server wrote the line, for a line the server wrote about itself
+    /// ([`server_log`]). `None` for a line a program wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<LogSource>,
+}
+
+/// What part of a running server wrote one of its own log lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogSource {
+    /// The start: the configuration read, the mounts, the components, the sockets.
+    Start,
+    /// A configuration reload, and each key it could not apply.
+    Reload,
+    /// A compile error or warning, at start, on a reload or on an edit.
+    Compile,
+    /// The scheduler: an entry armed or not, a scheduled run's outcome.
+    Schedule,
+    /// The queue workers and the queue's storage.
+    Queue,
+    /// A fleet lease taken, renewed or lost.
+    Lease,
+}
+
+impl LogSource {
+    /// Every source, in the order the viewer lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Start,
+        Self::Reload,
+        Self::Compile,
+        Self::Schedule,
+        Self::Queue,
+        Self::Lease,
+    ];
+
+    /// The source's name, as a line writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Reload => "reload",
+            Self::Compile => "compile",
+            Self::Schedule => "schedule",
+            Self::Queue => "queue",
+            Self::Lease => "lease",
+        }
+    }
 }
 
 /// `kind: "profile"`: the file a request's `Core\Debug::startProfile` writes. The line is written
@@ -1828,6 +1884,127 @@ fn report(err: &std::io::Error) {
     }
 }
 
+/// The most of the server's own lines kept before its spool opens ([`open_server_log`]). An older
+/// line is dropped for a newer one, and the count dropped is written as a `dropped` line.
+pub const SERVER_WAITING_MAX: usize = 256;
+
+/// The server's own lines: waiting for the spool to open, written to it, or not recorded.
+enum ServerLog {
+    /// The lines written before the spool opened, each with its time, and the count dropped.
+    Waiting {
+        lines: VecDeque<(u64, Log)>,
+        lost: u64,
+    },
+    /// The writer the server's own lines go to, shared by every thread that writes one.
+    Open(Writer),
+    /// `[debug] store` is off, so no line is kept.
+    Off,
+}
+
+static SERVER_LOG: std::sync::Mutex<ServerLog> = std::sync::Mutex::new(ServerLog::Waiting {
+    lines: VecDeque::new(),
+    lost: 0,
+});
+
+fn server_state() -> std::sync::MutexGuard<'static, ServerLog> {
+    SERVER_LOG
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Writes one of the server's own log lines, from `source`, to the spool: a line with no trace id
+/// that the Logs page shows as the server's. Before [`open_server_log`] the line waits in a buffer
+/// of at most [`SERVER_WAITING_MAX`] lines, and where `[debug] store` is off it is not kept. The
+/// caller prints the line to standard error as well.
+///
+/// The line is sealed at once, so it reaches the viewer with no timer on the writing thread. The
+/// server writes these lines at its start, its reloads and its failures, not per request, so a file
+/// per call is a few files per event. Spends: at most [`SERVER_WAITING_MAX`] lines until the spool
+/// opens, then one lock and one small file per call, and nothing where the store is off.
+pub fn server_log(
+    source: LogSource,
+    level: &str,
+    message: &str,
+    fields: serde_json::Map<String, serde_json::Value>,
+) {
+    let log = Log {
+        level: level.to_owned(),
+        message: message.to_owned(),
+        fields,
+        elided: false,
+        source: Some(source),
+    };
+    if let Err(err) = server_state().push(log, Now::read()) {
+        report(&err);
+    }
+}
+
+/// Opens the server's own lines to the spool under `store`, and writes the lines that waited for
+/// it. With `None`, where `[debug] store` is off, the waiting lines are dropped and later ones are
+/// not kept. The server calls it at start and on each reload, so a reload that turns the store on
+/// or off is followed, and one that changes `[debug] spool_max` moves this writer's share.
+pub fn open_server_log(store: Option<Store>) {
+    let mut state = server_state();
+    let Some(store) = store else {
+        *state = ServerLog::Off;
+        return;
+    };
+    let share = store.spool_max / WRITERS.load(Ordering::Relaxed).max(1);
+    if let ServerLog::Open(writer) = &mut *state {
+        writer.set_share(share);
+        return;
+    }
+    let Some(dir) = spool_dir() else {
+        *state = ServerLog::Off;
+        return;
+    };
+    if let Err(err) = state.open(Writer::new(dir.to_path_buf(), writer_id(), share)) {
+        report(&err);
+    }
+}
+
+impl ServerLog {
+    /// Keeps `log` until the spool opens, writes and seals it once it has, and drops it where the
+    /// store is off.
+    fn push(&mut self, log: Log, now: Now) -> std::io::Result<()> {
+        match self {
+            Self::Waiting { lines, lost } => {
+                if lines.len() >= SERVER_WAITING_MAX {
+                    lines.pop_front();
+                    *lost += 1;
+                }
+                lines.push_back((now.unix_us, log));
+                Ok(())
+            }
+            Self::Open(writer) => {
+                writer.append(None, Record::Log(log), now)?;
+                writer.seal()
+            }
+            Self::Off => Ok(()),
+        }
+    }
+
+    /// Writes the waiting lines through `writer`, after a `dropped` line with the count the buffer
+    /// lost, seals them, and keeps `writer` for the lines to come.
+    fn open(&mut self, mut writer: Writer) -> std::io::Result<()> {
+        let waiting = std::mem::replace(self, Self::Off);
+        let mut written = Ok(());
+        if let Self::Waiting { lines, lost } = waiting {
+            writer.lost.records += lost;
+            written = lines.into_iter().try_for_each(|(unix_us, log)| {
+                let now = Now {
+                    unix_us,
+                    instant: Instant::now(),
+                };
+                writer.append(None, Record::Log(log), now)
+            });
+            written = written.and_then(|()| writer.seal());
+        }
+        *self = Self::Open(writer);
+        written
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -1857,6 +2034,7 @@ mod tests {
             message: message.to_owned(),
             fields: serde_json::Map::new(),
             elided: false,
+            source: None,
         })
     }
 
@@ -1880,6 +2058,67 @@ mod tests {
 
     fn name(path: &Path) -> String {
         path.file_name().unwrap().to_string_lossy().into_owned()
+    }
+
+    /// The server's lines written before the spool opens wait, at most [`SERVER_WAITING_MAX`] of
+    /// them, and reach the spool with no trace id when it opens, after a `dropped` line with the
+    /// count the buffer lost. A line written after that is sealed at once.
+    #[test]
+    fn server_log_reaches_the_spool_after_waiting_and_counts_what_it_dropped() {
+        use super::{LogSource, SERVER_WAITING_MAX, ServerLog};
+        let dir = nvs_repo::scratch("spool-server-log");
+        let base = Instant::now();
+        let line = |n: usize| Log {
+            level: "warn".to_owned(),
+            message: format!("line {n}"),
+            fields: serde_json::Map::new(),
+            elided: false,
+            source: Some(LogSource::Reload),
+        };
+        let mut state = ServerLog::Waiting {
+            lines: std::collections::VecDeque::new(),
+            lost: 0,
+        };
+        let more = 2;
+        for n in 0..SERVER_WAITING_MAX + more {
+            state.push(line(n), at(base, 0)).unwrap();
+        }
+        assert!(
+            files(&dir).is_empty(),
+            "nothing is written before the spool opens"
+        );
+
+        state
+            .open(Writer::new(dir.to_path_buf(), "1-2-9".to_owned(), u64::MAX))
+            .unwrap();
+        let sealed = files(&dir);
+        assert_eq!(sealed.len(), 1, "{sealed:?}");
+        let written = lines(&sealed[0]);
+        assert_eq!(written.len(), SERVER_WAITING_MAX + 1);
+        assert_eq!(
+            written[0].record,
+            Record::Dropped(Dropped {
+                records: u64::try_from(more).unwrap(),
+                files: 0
+            })
+        );
+        assert!(written.iter().all(|line| line.trace.is_none()));
+        let Record::Log(first) = &written[1].record else {
+            panic!("the first waiting line is a log line: {:?}", written[1]);
+        };
+        assert_eq!(
+            first.message,
+            format!("line {more}"),
+            "the oldest lines were dropped"
+        );
+        assert_eq!(first.source, Some(LogSource::Reload));
+
+        state.push(line(0), at(base, 1)).unwrap();
+        assert_eq!(
+            files(&dir).len(),
+            2,
+            "a line after the open is sealed at once"
+        );
     }
 
     #[test]
@@ -2275,6 +2514,7 @@ mod tests {
             message: "stock is empty".to_owned(),
             fields,
             elided: false,
+            source: None,
         });
         let coverage = Record::Coverage(Coverage {
             span: Some("00f067aa0ba902b7".to_owned()),

@@ -144,6 +144,7 @@ use nvs_config::server::{
 use nvs_diagnostics::{Diagnostics, SourceMap};
 use nvs_host::{Isolate, NvsListener, Output};
 use nvs_runtime::script::Program;
+use nvs_runtime::spool::LogSource;
 use nvs_runtime::{Ctx, Inbound, OutputSink, TaskRoot, Value};
 use nvs_server::{
     Admission, Arrived, Ceiling, Cors, Incoming, Origin, Reply, Request, Resolved, Secure, Serving,
@@ -151,6 +152,7 @@ use nvs_server::{
 };
 
 use crate::script::Compiler;
+use crate::server_log::say;
 use crate::service::{Notify, State};
 
 #[cfg(feature = "exporter")]
@@ -271,13 +273,22 @@ pub(crate) fn run(
     // `rule:config/the-resolved-root-is-announced-and-stored`: which file was read is one line
     // here, and a reload reads `root.stored()` rather than choosing again.
     for line in root.lines() {
-        eprintln!("{line}");
+        say(LogSource::Start, &line);
     }
-    eprintln!("{}", crate::config::log_destination(&snapshot.config));
+    say(
+        LogSource::Start,
+        &crate::config::log_destination(&snapshot.config),
+    );
     if !snapshot.warnings.is_empty() {
         let mut diags = Diagnostics::new();
         for warning in &snapshot.warnings {
             diags.report(warning.clone());
+            nvs_runtime::spool::server_log(
+                LogSource::Start,
+                nvs_render::Level::Warn.name(),
+                &warning.message,
+                serde_json::Map::new(),
+            );
         }
         crate::render_diagnostics(&mut diags, &sources);
     }
@@ -374,8 +385,11 @@ pub(crate) fn run(
             .unwrap_or_default(),
     );
     for entry in unreadable {
-        eprintln!(
-            "note: [server] trusted_proxies entry {entry:?} names no address or network, and is ignored"
+        say(
+            LogSource::Start,
+            &format!(
+                "note: [server] trusted_proxies entry {entry:?} names no address or network, and is ignored"
+            ),
         );
     }
     // Read here because the resolved set is about to become the server's, and
@@ -385,7 +399,7 @@ pub(crate) fn run(
     let wanted = match addresses(&configured, listen, port) {
         Ok(wanted) => wanted,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -422,12 +436,15 @@ pub(crate) fn run(
         .unwrap_or(nvs_config::mode::PRODUCTION);
     let wrote_a_server_block = snapshot.config.server.is_some();
     if forgot_its_proxies(nobody_trusted, wrote_a_server_block, started_in, &wanted) {
-        eprintln!(
-            "warning: [server] trusted_proxies is empty and every address this server binds ({}) \
+        say(
+            LogSource::Start,
+            &format!(
+                "warning: [server] trusted_proxies is empty and every address this server binds ({}) \
              is loopback or a Unix socket, so no forwarded header is read and \
              `Core\\Request::clientIp()` will answer the proxy's own address, or `null` over a \
              socket; write the proxy's address or network there",
-            wanted.iter().map(written_as).collect::<Vec<_>>().join(", ")
+                wanted.iter().map(written_as).collect::<Vec<_>>().join(", ")
+            ),
         );
     }
 
@@ -446,7 +463,7 @@ pub(crate) fn run(
         Ok(written) => written,
         Err(NoTable::Reported(diagnostic)) => return report(*diagnostic, &sources),
         Err(NoTable::Said(refusal)) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -473,7 +490,7 @@ pub(crate) fn run(
     let mut mounts = written.clone();
     fold_origins(&mut mounts, &published);
     for line in default_reads(&mounts, &published) {
-        eprintln!("{line}");
+        say(LogSource::Start, &line);
     }
     // `rule:http-server/admission-is-arithmetic-not-a-number`'s numbers, with
     // the largest cap any mounted entry's own snapshot gives a request, because
@@ -572,22 +589,28 @@ pub(crate) fn run(
             }
             Err(Unserved::Uncompiled(message)) => {
                 routes.push(None);
-                eprintln!(
-                    "error: the mount at `{}` serves `{}`, {NOT_COMPILED_AT_START}, and its \
+                say(
+                    LogSource::Compile,
+                    &format!(
+                        "error: the mount at `{}` serves `{}`, {NOT_COMPILED_AT_START}, and its \
                      requests answer 500 until it compiles: {message}",
-                    mounted.prefix,
-                    mounted.entry.display()
+                        mounted.prefix,
+                        mounted.entry.display()
+                    ),
                 );
                 failing.insert(mounted.entry.clone());
             }
             Err(Unserved::Unreached(refusal)) => {
-                eprintln!("error: {refusal}");
+                say(LogSource::Start, &format!("error: {refusal}"));
                 return ExitCode::FAILURE;
             }
         }
     }
     if compiled == 0 {
-        eprintln!("error: no mount compiled, so there is nothing to serve");
+        say(
+            LogSource::Compile,
+            "error: no mount compiled, so there is nothing to serve",
+        );
         return ExitCode::FAILURE;
     }
     // `rule:packaging/the-first-party-components-are-built-in`: every built-in component a
@@ -604,8 +627,11 @@ pub(crate) fn run(
     {
         match loaded {
             Ok(name) => println!("loaded the built-in component `{name}`"),
-            Err(reason) => eprintln!(
-                "warning: a built-in component did not load, and its first call throws: {reason}"
+            Err(reason) => say(
+                LogSource::Start,
+                &format!(
+                    "warning: a built-in component did not load, and its first call throws: {reason}"
+                ),
             ),
         }
     }
@@ -615,10 +641,10 @@ pub(crate) fn run(
     // origin does. A link no row serves is logged, and throws when it runs.
     for unlinked in link_rows(&mut mounts, &routes) {
         if unlinked.tie {
-            eprintln!("error: {}", unlinked.sentence);
+            say(LogSource::Start, &format!("error: {}", unlinked.sentence));
             return ExitCode::FAILURE;
         }
-        eprintln!("warning: {}", unlinked.sentence);
+        say(LogSource::Start, &format!("warning: {}", unlinked.sentence));
     }
     // The rows every core answers from, on the same thread as the check below
     // (`mounts`'s module doc). A tree that writes `[[server.mount]]` has them
@@ -666,7 +692,7 @@ pub(crate) fn run(
     let bound = match passed.and_then(|passed| bind_adopting(&wanted, socket_mode, passed)) {
         Ok(bound) => bound,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -682,7 +708,7 @@ pub(crate) fn run(
     // could not arm it is refused, because a server nothing can stop gracefully
     // is one an operator has to end mid-request (`crate::stop`).
     if let Err(error) = crate::stop::on_termination() {
-        eprintln!("error: {error}");
+        say(LogSource::Start, &format!("error: {error}"));
         return ExitCode::FAILURE;
     }
     // Whatever started this process, taken from the environment it was started
@@ -734,7 +760,7 @@ pub(crate) fn run(
     let mut scrapes = match scrape_socket(&current.load().config) {
         Ok(socket) => socket,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -748,7 +774,7 @@ pub(crate) fn run(
     let collector = match trace_collector(&current.load().config) {
         Ok(collector) => collector,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -760,7 +786,7 @@ pub(crate) fn run(
     let registry_collector = match metrics_collector(&current.load().config) {
         Ok(collector) => collector,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -777,7 +803,7 @@ pub(crate) fn run(
     {
         Ok(endpoint) => endpoint,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -793,7 +819,7 @@ pub(crate) fn run(
     {
         Ok(endpoint) => endpoint,
         Err(refusal) => {
-            eprintln!("error: {refusal}");
+            say(LogSource::Start, &format!("error: {refusal}"));
             return ExitCode::FAILURE;
         }
     };
@@ -813,7 +839,10 @@ pub(crate) fn run(
     let mut rows = match handles_for(&bound, workers) {
         Ok(rows) => rows,
         Err(error) => {
-            eprintln!("error: could not give every worker its own listener handle: {error}");
+            say(
+                LogSource::Start,
+                &format!("error: could not give every worker its own listener handle: {error}"),
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -830,19 +859,22 @@ pub(crate) fn run(
     // say: `nvs_host::cpuclock`'s docs own which those are, and why none of
     // them gets a wall-clock ceiling wearing the CPU one's name instead.
     if let Some(note) = nvs_host::cpuclock::no_ceiling_note() {
-        eprintln!("{note}");
+        say(LogSource::Start, note);
     }
     let cpus = nvs_host::cpus();
     // Each core writes its own debug spool files, so the cores split `[debug] spool_max`.
     nvs_runtime::spool::set_writers(if cpus.is_empty() { 1 } else { workers });
+    // The server's own lines printed so far waited for this, and go to the spool from here on.
+    crate::server_log::opened(&nvs_config::Request::new(Arc::clone(&snapshot)));
     if cpus.is_empty() {
         // A host that enumerates no CPU offers no `CpuId` to pin to, and that
         // is the one shape this fan-out cannot take. Every listener is then
         // accepted on by this thread, which is a server — rather than a start
         // that failed over a number the platform would not answer.
-        eprintln!(
+        say(
+            LogSource::Start,
             "note: this host enumerates no CPU, so `[server] workers` cannot be honoured and this \
-             thread accepts on every listener alone"
+             thread accepts on every listener alone",
         );
         let mut sched = nvs_host::Scheduler::new();
         // This thread is the one core, so it publishes what it holds for
@@ -949,9 +981,12 @@ pub(crate) fn run(
         match nvs_host::Worker::spawn(cpu, move |sched| serve_on_worker(sched, core)) {
             Ok(worker) => running.push(worker),
             Err(error) => {
-                eprintln!(
-                    "error: could not start a worker on CPU {}: {error}",
-                    cpu.raw()
+                say(
+                    LogSource::Start,
+                    &format!(
+                        "error: could not start a worker on CPU {}: {error}",
+                        cpu.raw()
+                    ),
                 );
                 return ExitCode::FAILURE;
             }
@@ -964,7 +999,7 @@ pub(crate) fn run(
         match worker.join() {
             Ok(ended) => served &= ended,
             Err(_) => {
-                eprintln!("error: a worker thread ended in a panic");
+                say(LogSource::Start, "error: a worker thread ended in a panic");
                 served = false;
             }
         }
@@ -1126,7 +1161,10 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     let reactor = match nvs_host::Reactor::new() {
         Ok(reactor) => reactor,
         Err(error) => {
-            eprintln!("error: could not start the reactor: {error}");
+            say(
+                LogSource::Start,
+                &format!("error: could not start the reactor: {error}"),
+            );
             return false;
         }
     };
@@ -1506,7 +1544,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     let arm_roster = |schedule: &[nvs_config::tree::Schedule],
                       lease: Option<&dyn nvs_server::Leases>| {
         let armed = nvs_server::arm(schedule, &Zoned::now(), lease, |note| {
-            eprintln!("note: {note}");
+            say(LogSource::Schedule, &format!("note: {note}"));
         });
         if !armed.is_empty() {
             println!(
@@ -1596,7 +1634,10 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                 drain_period,
             );
             if let Err(error) = ticked {
-                eprintln!("error: the schedule ticker stopped: {error}");
+                say(
+                    LogSource::Schedule,
+                    &format!("error: the schedule ticker stopped: {error}"),
+                );
             }
         });
     }
@@ -1632,7 +1673,10 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         let mut listener = match handle.accepting() {
             Ok(listener) => listener,
             Err(error) => {
-                eprintln!("error: this core could not take its handle on a socket: {error}");
+                say(
+                    LogSource::Start,
+                    &format!("error: this core could not take its handle on a socket: {error}"),
+                );
                 return false;
             }
         };
@@ -1658,11 +1702,14 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                     &draining,
                     // The same place the boot's own notes go: this command is the
                     // logger the server crate deliberately is not.
-                    |note| eprintln!("note: {note}"),
+                    |note| say(LogSource::Start, &format!("note: {note}")),
                     || ControlFlow::Continue(()),
                 );
                 if let Err(error) = served {
-                    eprintln!("error: the accept loop on {named} stopped: {error}");
+                    say(
+                        LogSource::Start,
+                        &format!("error: the accept loop on {named} stopped: {error}"),
+                    );
                     stopped.set(true);
                 }
             }
@@ -1730,7 +1777,10 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // A request answered during the drain may have written a record after the sealing task ended.
     nvs_runtime::spool::seal_now();
     if let Err(error) = ran {
-        eprintln!("error: the scheduler stopped: {error}");
+        say(
+            LogSource::Schedule,
+            &format!("error: the scheduler stopped: {error}"),
+        );
         return false;
     }
     !stopped.get()
@@ -1931,11 +1981,19 @@ fn queue_storage_is_current(
     if missing.is_empty() {
         return Ok(());
     }
-    eprintln!("error: `[db.{name}]` is behind the queue's schema, so this instance will not serve");
+    say(
+        LogSource::Queue,
+        &format!(
+            "error: `[db.{name}]` is behind the queue's schema, so this instance will not serve"
+        ),
+    );
     for line in missing {
-        eprintln!("note: it holds no {line}");
+        say(LogSource::Queue, &format!("note: it holds no {line}"));
     }
-    eprintln!("note: `nvs queue migrate --connection {name}` writes what is missing");
+    say(
+        LogSource::Queue,
+        &format!("note: `nvs queue migrate --connection {name}` writes what is missing"),
+    );
     Err(ExitCode::FAILURE)
 }
 
@@ -2062,16 +2120,22 @@ impl FleetLease {
             // The connection is mid-command on another task. Waiting for it
             // would be the ticker blocking on a fire, which is the one thing a
             // scheduler must not do (`rule:concurrency/one-scheduler`).
-            eprintln!(
-                "note: the lease for `{key}` was not {verb}: this host's one lease connection is \
+            say(
+                LogSource::Lease,
+                &format!(
+                    "note: the lease for `{key}` was not {verb}: this host's one lease connection is \
                  already answering another fire"
+                ),
             );
             return false;
         };
         match ask(&mut store, &self.token) {
             Ok(answer) => answer,
             Err(why) => {
-                eprintln!("warning: the lease for `{key}` was not {verb}: {why}");
+                say(
+                    LogSource::Lease,
+                    &format!("warning: the lease for `{key}` was not {verb}: {why}"),
+                );
                 false
             }
         }
@@ -2123,9 +2187,12 @@ fn fleet_lease(config: &nvs_config::Config) -> Option<FleetLease> {
             token: format!("{}:{}", std::process::id(), Zoned::now()).into_bytes(),
         }),
         Err(why) => {
-            eprintln!(
-                "note: no `scope = \"fleet\"` entry is armed on this host, because its lease \
+            say(
+                LogSource::Lease,
+                &format!(
+                    "note: no `scope = \"fleet\"` entry is armed on this host, because its lease \
                  cannot be held: {why}"
+                ),
             );
             None
         }
@@ -2238,10 +2305,13 @@ impl nvs_server::Fires for Scheduled {
         ) {
             Ok(snapshot) => snapshot,
             Err(refused) => {
-                eprintln!(
-                    "warning: the scheduled entry `{}` was not run: {}",
-                    entry.name(),
-                    refused.message
+                say(
+                    LogSource::Schedule,
+                    &format!(
+                        "warning: the scheduled entry `{}` was not run: {}",
+                        entry.name(),
+                        refused.message
+                    ),
                 );
                 return None;
             }
@@ -2262,9 +2332,12 @@ impl nvs_server::Fires for Scheduled {
         {
             Ok(program) => program,
             Err(refused) => {
-                eprintln!(
-                    "warning: the scheduled entry `{}` was not run: {refused}",
-                    entry.name()
+                say(
+                    LogSource::Schedule,
+                    &format!(
+                        "warning: the scheduled entry `{}` was not run: {refused}",
+                        entry.name()
+                    ),
                 );
                 return None;
             }
@@ -2303,15 +2376,18 @@ impl nvs_server::Fires for Scheduled {
             // having returned, because rendering an arbitrary value is
             // `Core\Debug`'s job and a scheduled run has no sink to hand it to.
             let returned = done.value.as_text().unwrap_or("");
-            eprintln!(
-                "note: the scheduled entry `{}` ran, {} byte(s) of output{}{returned}",
-                entry.name(),
-                done.output.len(),
-                if returned.is_empty() {
-                    ""
-                } else {
-                    ", returning "
-                }
+            say(
+                LogSource::Schedule,
+                &format!(
+                    "note: the scheduled entry `{}` ran, {} byte(s) of output{}{returned}",
+                    entry.name(),
+                    done.output.len(),
+                    if returned.is_empty() {
+                        ""
+                    } else {
+                        ", returning "
+                    }
+                ),
             );
             return;
         }
@@ -2321,21 +2397,27 @@ impl nvs_server::Fires for Scheduled {
         // failures are silent is the failure `rule:config/scheduled-work-is-a-config-block`'s boot refusals exist to
         // prevent.
         match &done.error {
-            Some(failure) => eprintln!(
-                "warning: the scheduled entry `{}` threw {}: {}",
-                entry.name(),
-                failure.class,
-                failure.message
+            Some(failure) => say(
+                LogSource::Schedule,
+                &format!(
+                    "warning: the scheduled entry `{}` threw {}: {}",
+                    entry.name(),
+                    failure.class,
+                    failure.message
+                ),
             ),
-            None => eprintln!(
-                "warning: the scheduled entry `{}` did not return and named no failure",
-                entry.name()
+            None => say(
+                LogSource::Schedule,
+                &format!(
+                    "warning: the scheduled entry `{}` did not return and named no failure",
+                    entry.name()
+                ),
             ),
         }
     }
 
     fn note(&self, note: &str) {
-        eprintln!("note: {note}");
+        say(LogSource::Schedule, &format!("note: {note}"));
     }
 }
 
@@ -2368,9 +2450,12 @@ fn sweep_orphans(config: &nvs_config::Config) {
         return;
     };
     for (path, error) in nvs_runtime::sweep::refusals(nvs_runtime::sweep::orphans(&root)) {
-        eprintln!(
-            "note: a leftover temporary directory could not be removed: {} ({error})",
-            path.display()
+        say(
+            LogSource::Start,
+            &format!(
+                "note: a leftover temporary directory could not be removed: {} ({error})",
+                path.display()
+            ),
         );
     }
 }

@@ -32,8 +32,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use nvs_ir::copies::Reason;
 use nvs_runtime::spool::{
     Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, Dropped, Dump, Event,
-    EventKind, Exception, Frame, Input, Line, Link, Log, Mail, MailPart, Outcome, Profile, Query,
-    QuerySite, Record, Request, Response, Run, RunOf, RunOutcome, Stack, Trace as TraceFile,
+    EventKind, Exception, Frame, Input, Line, Link, Log, LogSource, Mail, MailPart, Outcome,
+    Profile, Query, QuerySite, Record, Request, Response, Run, RunOf, RunOutcome, Stack,
+    Trace as TraceFile,
 };
 
 const SECOND_US: u64 = 1_000_000;
@@ -587,6 +588,10 @@ impl Tally {
                 self.note(outcome_name(run.outcome));
             }
             Record::Body(part) => self.note(body_of_name(part.of)),
+            Record::Log(Log {
+                source: Some(source),
+                ..
+            }) => self.note(&format!("server:{}", source.name())),
             Record::Copies(copies) => {
                 for site in &copies.sites {
                     self.note(&format!("copies:{}", site.reason));
@@ -613,6 +618,11 @@ impl Tally {
         }
         all.extend(REASONS.iter().map(|r| format!("copies:{}", r.name())));
         all.extend(FORMS.iter().map(|&s| s.to_owned()));
+        all.extend(
+            LogSource::ALL
+                .iter()
+                .map(|source| format!("server:{}", source.name())),
+        );
         all
     }
 
@@ -790,6 +800,7 @@ impl Demo {
                     traces.push(self.import(at, day % 5 == 3));
                 }
             }
+            traces.push(self.server(day_start, day, bad_deploy));
             traces.sort_by_key(|t| t.lines.first().map_or(0, |(at, _)| *at));
             for trace in &mut traces {
                 written += self.write(&mut writer, trace)?;
@@ -830,7 +841,16 @@ impl Demo {
         trace.lines.sort_by_key(|(at, _)| *at);
         let mut count = 0;
         for (at_us, record) in trace.lines.drain(..) {
-            let trace_id = (!matches!(record, Record::Dropped(_))).then(|| trace.id.clone());
+            // A `dropped` line and a server's own line belong to no request.
+            let traced = !matches!(
+                &record,
+                Record::Dropped(_)
+                    | Record::Log(Log {
+                        source: Some(_),
+                        ..
+                    })
+            );
+            let trace_id = traced.then(|| trace.id.clone());
             self.tally.line(&record);
             let line = Line {
                 writer: writer.id.clone(),
@@ -1338,9 +1358,117 @@ impl Demo {
                 message: message.to_owned(),
                 fields,
                 elided,
+                source: None,
             }),
         );
         at + 20
+    }
+
+    /// The server's own lines for one day: a deploy's start at 05:00, a reload most days, and on
+    /// the bad deploy's day a program that did not compile. The cleanup's lines are its own, and a
+    /// queue and a lease line come every few days. Each is a `log` line with no trace id, as
+    /// `nvs serve` writes it.
+    fn server(&mut self, day_start: u64, day: u64, bad_deploy: bool) -> Trace {
+        let mut t = Trace::new(&mut self.rng);
+        let fields =
+            |pairs: &[(&str, serde_json::Value)]| -> serde_json::Map<String, serde_json::Value> {
+                pairs
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), v.clone()))
+                    .collect()
+            };
+        let mut line = |at: u64, source, level: &str, message: &str, more| {
+            t.push(
+                at,
+                Record::Log(Log {
+                    level: level.to_owned(),
+                    message: message.to_owned(),
+                    fields: more,
+                    elided: false,
+                    source: Some(source),
+                }),
+            );
+        };
+        let start = day_start + 5 * HOUR_US;
+        let none = serde_json::Map::new;
+        line(
+            start,
+            LogSource::Start,
+            "info",
+            "read the configuration from nvs.toml",
+            none(),
+        );
+        line(
+            start + 2_000,
+            LogSource::Start,
+            "warn",
+            "`[server] trusted_proxies` is empty, so the client address is the socket's",
+            none(),
+        );
+        let reload = start + 2 * HOUR_US + day % 7 * 11 * MINUTE_US;
+        line(
+            reload,
+            LogSource::Reload,
+            "info",
+            "configuration reloaded",
+            fields(&[
+                ("changed", serde_json::json!(["nvs.toml"])),
+                ("applied", serde_json::json!(["limits.memory"])),
+                ("ignored", serde_json::json!(["server.workers"])),
+                ("invalidated", serde_json::json!(0)),
+            ]),
+        );
+        line(
+            reload + 1_000,
+            LogSource::Reload,
+            "warn",
+            "configuration restart pending",
+            fields(&[
+                ("key", serde_json::json!("server.workers")),
+                ("running", serde_json::json!("4")),
+                ("written", serde_json::json!("8")),
+            ]),
+        );
+        if bad_deploy {
+            line(
+                start + 9 * MINUTE_US,
+                LogSource::Compile,
+                "error",
+                "program reload failed",
+                fields(&[
+                    ("entry", serde_json::json!("src/Checkout.nvs")),
+                    ("file", serde_json::json!("src/Checkout.nvs")),
+                    ("line", serde_json::json!(12)),
+                    ("error", serde_json::json!("`$order` is not defined")),
+                ]),
+            );
+        }
+        line(
+            day_start + 3 * HOUR_US,
+            LogSource::Schedule,
+            "info",
+            "arming 2 scheduled entries",
+            none(),
+        );
+        if day % 3 == 1 {
+            line(
+                start + 30 * MINUTE_US,
+                LogSource::Queue,
+                "info",
+                "it holds no `failed_at` column",
+                none(),
+            );
+        }
+        if day % 4 == 2 {
+            line(
+                start + 4 * HOUR_US,
+                LogSource::Lease,
+                "warn",
+                "the lease for `cleanup` was not renewed: the database did not answer",
+                none(),
+            );
+        }
+        t
     }
 
     fn dump(&mut self, t: &mut Trace, at: u64, order: u64, product: u64) -> u64 {

@@ -143,6 +143,12 @@
   min-width: 0;
 }
 
+/* A line the server wrote about itself names the part of the server in place of a request. */
+.owner .origin {
+  color: var(--text-2);
+  font-family: var(--mono);
+}
+
 .owner-path {
   font-family: var(--mono);
 }

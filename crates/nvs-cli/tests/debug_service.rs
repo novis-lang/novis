@@ -475,6 +475,41 @@ fn a_server_whose_spool_is_unusable_logs_it_once_at_start() {
     assert!(logged.contains("\"level\":\"error\""), "{logged}");
 }
 
+/// The server's own lines reach the index as log rows of no request, each with the part of the
+/// server that wrote it: a warning about the configuration printed at the start, before the spool
+/// opened, then a reload's outcome and the key that reload could not apply.
+// covers: tools:cli/nvs-debug
+#[test]
+fn server_log_reaches_the_spool_from_the_start_and_a_reload() {
+    let config = format!("{DEVELOPMENT}\n[debug]\nstore = true\n\n[nothing_here]\n");
+    let served = Served::start("server-log", &config);
+    let index = served.debug().join("index.sqlite");
+    index_answers(
+        &index,
+        "SELECT count(*) FROM logs WHERE origin = 'start' AND trace IS NULL AND level = 'warn' \
+         AND message LIKE '%nothing_here%'",
+        1,
+    );
+
+    std::fs::write(
+        served.dir.join("nvs.toml"),
+        format!("{config}\n[server]\nworkers = 1\n"),
+    )
+    .expect("the configuration is written again");
+    index_answers(
+        &index,
+        "SELECT count(*) FROM logs WHERE origin = 'reload' AND trace IS NULL \
+         AND message = 'configuration reloaded'",
+        1,
+    );
+    index_answers(
+        &index,
+        "SELECT count(*) FROM logs WHERE origin = 'reload' AND trace IS NULL AND level = 'warn' \
+         AND message = 'configuration restart pending' AND fields LIKE '%server.workers%'",
+        1,
+    );
+}
+
 /// With `store` off, a development server writes nothing to the data folder's `debug` folder, and
 /// answers as a server whose configuration has no `[debug]` block.
 #[test]

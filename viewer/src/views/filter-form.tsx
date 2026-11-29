@@ -1,16 +1,19 @@
-// The filter form of the stream and the log: the kinds (the stream only), the level, the route and
-// the trace id. Applying it opens the view's link with the filter in it, and a new link is a new feed.
+// The filter form of the stream and the log: the kinds (the stream only), the server's own lines
+// (the log only), the level, the route and the trace id. Applying it opens the view's link with the
+// filter in it, and a new link is a new feed.
 //
 // What it spends: nothing beyond its inputs.
 
 import { For, Show } from "solid-js";
-import { RECORD_KINDS, streamQuery, type RecordKind, type StreamFilter } from "../api.ts";
+import { RECORD_KINDS, SERVER_SOURCES, streamQuery, type RecordKind, type ServerSource, type StreamFilter } from "../api.ts";
 import { navigate } from "../router.ts";
 import { KindDot } from "./feed.tsx";
 
-/** The filter form of the stream and the log: kind (the stream only), level, route and trace. */
+/** The filter form of the stream and the log: kind (the stream only), server (the log only), level,
+ *  route and trace. */
 export function FilterForm(props: { view: "stream" | "log"; filter: StreamFilter }) {
   let level!: HTMLInputElement;
+  let server: HTMLSelectElement | undefined;
   let route!: HTMLInputElement;
   let trace!: HTMLInputElement;
   const go = (next: StreamFilter) => {
@@ -24,6 +27,8 @@ export function FilterForm(props: { view: "stream" | "log"; filter: StreamFilter
     const r = route.value.trim();
     const t = trace.value.trim().toLowerCase();
     if (l) next.level = l;
+    const s = server?.value;
+    if (s) next.server = s as "all" | ServerSource;
     if (r) next.route = r;
     if (t) next.trace = t;
     return next;
@@ -60,6 +65,16 @@ export function FilterForm(props: { view: "stream" | "log"; filter: StreamFilter
             )}
           </For>
         </fieldset>
+      </Show>
+      <Show when={props.view === "log"}>
+        <label>
+          Server{" "}
+          <select ref={server} name="server" value={props.filter.server ?? ""} onChange={() => go(typed())}>
+            <option value="">Every line</option>
+            <option value="all">The server's own lines</option>
+            <For each={SERVER_SOURCES}>{(one) => <option value={one}>{one}</option>}</For>
+          </select>
+        </label>
       </Show>
       <label>
         Level <input ref={level} name="level" list="levels" size="8" value={props.filter.level ?? ""} autocomplete="off" />

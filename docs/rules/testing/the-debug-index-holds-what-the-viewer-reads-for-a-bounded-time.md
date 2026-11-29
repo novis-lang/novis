@@ -15,7 +15,7 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | `traces` | `trace` line: trace id, the trace file's path, the call site's file and line; indexed on `traces_site` (`file`, `line`, `at_us`) | the Debug page's traces |
 | `coverage` | `coverage` line: trace id, span, each file's lines and counts as JSON | the lines a request ran |
 | `copies` | one copy site of a `copies` line: trace id, span, file, line, file hash, reason, copies, units; indexed on `copies_site` (file hash, line) | a request's copies, and the copies at one site |
-| `logs` | log record: trace id where it has one, level, message, fields, source file and offset for a tailed line | the log view |
+| `logs` | log record: trace id where it has one, level, message, fields, source file and offset for a tailed line, and `origin` for a server's own line | the log view and its *Server* filter |
 | `exceptions` | uncaught exception: trace id, class, message, file, line, group, nullable `frames` and `previous` as JSON with `frames_cut` and `previous_cut`; a nullable `request` and a nullable `run`, so one names its request or its run | a request's or a run's error and its stack (`rule:testing/a-recorded-exception-keeps-its-frames-and-never-a-value`) |
 | `exception_groups` | class and throw site: count, first seen, last seen | grouped exceptions |
 | `search` | searchable text of one row above, with its table and row id | full-text search |
