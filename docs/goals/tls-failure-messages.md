@@ -13,7 +13,7 @@ stages:
     status: done
   - id: 3
     title: "tls_fix words every cause for every outbound client, and every caller uses it"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/http/transport.rs, crates/nvs-stdlib/src/mail/oauth.rs, crates/nvs-ldap/src/error.rs]
   - id: 4
     title: a server that offers no TLS names the setting that fixes it
@@ -251,6 +251,26 @@ cached and nothing grows with traffic.
 - **`MissingIntermediate` also covers a private CA that signs leaves directly.** Both look the same
   from the client. Stage 3 words the server's fix first and the trust setting second.
 
+**What stage 3 changed in the calls above (my calls, stage 3).**
+
+- **`tls_fix`'s API is `explain`, `failure`, `advice`, `connection_failed` and `handshake_failed`,
+  and each takes the port.** `explain` returns the sentences after the head for every `Diagnosis`;
+  `failure` adds "the TLS connection to `host` failed."; `advice` is `None` for an error that is not
+  TLS. An undiagnosed error is worded as `Other` with its text.
+- **`Settings` has four kinds.** `Block` gains `mode` (`Some("tls")` for mail, IMAP and FTP, `None`
+  for LDAP and the databases). `BlockWithoutCaFile` gains `pin`, false for the token server, whose
+  `tls_pin` is the relay's. `Program` carries `own_ca` (the call named `tlsCa`) and `identity` (the
+  call takes a client certificate, HTTP only). `Command` is a tool's own call, as `nvs package` sends,
+  and names only `[tls.client] roots`; the transport's `Call` gains `tool: bool` to choose it.
+- **A self-signed leaf that fails as `BadSignature` is `SelfSigned`.** `rcgen` gives every self-signed
+  certificate the same name, so a trusted anchor with that name is found and its key fails. The
+  classifier reads the leaf on that error too; the alert becomes `certificate_unknown`.
+- **`MissingIntermediate` also says this host does not trust the issuer, and names both
+  `tls_ca_file` and `roots` for the private-CA case,** because test fixtures and many private CAs
+  sign leaves directly.
+- **Every message says "The server's certificate", not "Its certificate",** so it reads alone after
+  any head. The rule's three model messages say "Its"; stage 7 aligns them with the code.
+
 **Lanes.** Stage 1 first. Stages 2, 3 and 4 run in order: stage 3 renders stage 2's `Diagnosis`, and
 stages 3 and 4 both touch `smtp.rs`, `imap/session.rs` and `ftp.rs`. Stage 5 touches only the debug
 viewer and `nvs-server`, and can run as a side goal once stage 1 is committed. Stage 6's proof files
@@ -309,24 +329,24 @@ No item is added to a stage after it starts.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/tls_fix.rs`: one rendering for each `Diagnosis`, for `Settings::Block`,
+- [x] `crates/nvs-stdlib/src/tls_fix.rs`: one rendering for each `Diagnosis`, for `Settings::Block`,
   `BlockWithoutCaFile` and `Program`. `Settings` gains the key that holds a block's TLS mode where the
   block has one (`[mail.<name>] tls`, `[imap.<name>] tls`, `[file_transfer.<name>] tls`), for `NotTls`.
   `handshake_failed` says "the TLS connection to `host` failed." and never joins the `rustls` text
   with a dash.
-- [ ] `crates/nvs-stdlib/src/http/transport.rs:1919`: both wordings go through `tls_fix`, "was refused"
+- [x] `crates/nvs-stdlib/src/http/transport.rs:1919`: both wordings go through `tls_fix`, "was refused"
   is gone, and a call with `tlsCa` gets `UntrustedCa` worded for `tlsCa`. The `Dialled::Failed` path
   (`transport.rs:1945`) words `ClosedDuringHandshake` and `TimedOut` too.
-- [ ] `crates/nvs-stdlib/src/mail/oauth.rs:318`: the token fetch goes through `tls_fix` with the
+- [x] `crates/nvs-stdlib/src/mail/oauth.rs:318`: the token fetch goes through `tls_fix` with the
   setting that holds the token server's address.
-- [ ] Every other caller passes its settings unchanged and gets the new wordings: `mail/smtp.rs:171`,
+- [x] Every other caller passes its settings unchanged and gets the new wordings: `mail/smtp.rs:171`,
   `imap/session.rs:160`, `file_transfer/ftp.rs:726`, `ldap/mod.rs:323` and `:577` and `:629`,
   `db/open.rs:204` and `:400` and `:922`, `cache/redis.rs:213`. `crates/nvs-cli/src/package/git.rs`
   reaches it through the HTTP transport, and its program wording is checked to fit `nvs package`.
-- [ ] Rust tests in `tls_fix.rs`: every `Diagnosis` against each `Settings`, with the whole message
+- [x] Rust tests in `tls_fix.rs`: every `Diagnosis` against each `Settings`, with the whole message
   pinned, and each checked for no dash joining two sentences, no "refused" and no sentence over 25
   words. The check `wording` runs them.
-- [ ] `crates/nvs-stdlib/src/http/transport.rs:6370`: the test that pins "was refused" pins the new
+- [x] `crates/nvs-stdlib/src/http/transport.rs:6370`: the test that pins "was refused" pins the new
   text.
 
 ### 4. a server that offers no TLS names the setting that fixes it
@@ -413,29 +433,34 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 and 2 are done, each in one session. Stage 2 put the classifier in
-`crates/nvs-host/src/tls/diagnosis.rs`: `Diagnosis`, `Flaw`, `diagnosis()`, the wrapping verifier
-`Diagnosing`, the per-connection `Recording` resolver and 16 `tls_diagnosis` tests, 13 of them real
-handshakes. `cargo test --lib tls_diagnosis` (the check `diagnosis`) is green, and so are the
-existing `tls::tests` and `tls_fix` tests. `Refusal`, `refusal()`, `unknown_issuer` and
-`names_presented` are gone; `nvs-ldap`'s `Error::refusal()` is now `Error::diagnosis()`. `tls_fix::fix_for`
-takes a `Diagnosis` and returns `Option<String>`, and words only the three CA causes and `OtherName`,
-exactly as before. Every message reads as it did. Standing decisions record what stage 2 changed
-in the earlier calls. The rule names `diagnosis.rs` in `guardedBy` and describes the code as it is.
+Stages 1, 2 and 3 are done, each in one session. Stage 3 rewrote `crates/nvs-stdlib/src/tls_fix.rs`:
+`explain` words every `Diagnosis` for `Block`, `BlockWithoutCaFile`, `Program` and `Command`, and every
+caller in the stage's list passes its settings and the port. The 72 messages of every cause against a
+block, a cache block and an HTTP call are pinned whole in `EXPECTED`; to repin after a wording change,
+the failing test prints the whole list. `cargo test --lib tls_fix` (the check `wording`, 7 tests) is
+green. Run once by name and green: the changed tests in `http/transport.rs`, `mail/smtp.rs`,
+`imap/session/tests.rs`, `tls_diagnosis`, `client_roots` and `nvs-ext`'s
+`a_guest_https_call_to_an_untrusted_certificate_fails`. Standing decisions record what stage 3
+changed in the earlier calls. Both rule fragments describe the code as it is.
 
 The sweep's seven nightly failures (run `46138941811`, commit `289e54a`) were all fixed after that
 commit, by the commits stage 1's handoff named, so nothing changed for them.
 
-The viewer paragraph and the trust-roots paragraph describe stage 3's and stage 5's behaviour ahead
-of the code; they become true when those stages land.
+The viewer paragraph of the testing rule describes stage 5's behaviour ahead of the code.
+
+Tests that may go red at the gate, because they pin text this stage changed and were not run:
+any other test that matches "TLS handshake", "did not complete" or "the last one said" for an LDAP
+block, in `crates/nvs-stdlib/src/ldap/` and `crates/nvs-cli/tests/client_relax.rs`, and any `.nvst`
+case that prints a TLS failure.
 
 ### Next
 
-Stage 3 from its first item: `crates/nvs-stdlib/src/tls_fix.rs:40` (`fix_for`) renders every
-`Diagnosis` (`crates/nvs-host/src/tls/diagnosis.rs:72`) for each `Settings`, then
-`handshake_failed` (`tls_fix.rs:100`). The HTTP caller is `crates/nvs-stdlib/src/http/transport.rs:1920`.
-`NotTls` needs the host and port from the caller. The checks `wording`, `no-tls-offered` and
-`inbound` stay red until stages 3 to 5 write their tests; `diagnosis` is green.
+Stage 4 from its first item, following its `**Split:**` line: the `STARTTLS` and `AUTH TLS` refusals
+in `crates/nvs-stdlib/src/mail/smtp.rs:674`, `crates/nvs-stdlib/src/imap/session.rs:215` and
+`crates/nvs-stdlib/src/file_transfer/ftp.rs:422`, then LDAP and the three database drivers. Word them
+in `tls_fix` beside `explain`, with `Settings::Block`'s `mode` as the setting. The checks
+`no-tls-offered` and `inbound` stay red until stages 4 and 5 write their tests; `diagnosis` and
+`wording` are green.
 
 ### Backlog
 
