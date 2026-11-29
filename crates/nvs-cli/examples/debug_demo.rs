@@ -31,10 +31,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nvs_ir::copies::Reason;
 use nvs_runtime::spool::{
-    Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, Dropped, Dump, Event,
-    EventKind, Exception, Frame, Input, Line, Link, Log, LogSource, Mail, MailPart, Outcome,
-    Profile, Query, QuerySite, Record, Refused, Request, Response, Run, RunOf, RunOutcome, Stack,
-    Test, TestOutcome, Trace as TraceFile,
+    Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, DeadJob, Dropped, Dump, Event,
+    EventKind, Exception, FireOutcome, Frame, Input, Line, Link, Log, LogSource, Mail, MailPart,
+    Outcome, Profile, Query, QuerySite, Queue, QueueState, Record, Refused, Request, Response, Run,
+    RunOf, RunOutcome, Schedule, ScheduleEntry, ScheduleFire, Stack, Test, TestOutcome,
+    Trace as TraceFile,
 };
 
 const SECOND_US: u64 = 1_000_000;
@@ -462,10 +463,12 @@ const fn record_name(record: &Record) -> &'static str {
         Record::Run(_) => "record:run",
         Record::Mail(_) => "record:mail",
         Record::Test(_) => "record:test",
+        Record::Schedule(_) => "record:schedule",
+        Record::Queue(_) => "record:queue",
     }
 }
 
-const RECORDS: [&str; 13] = [
+const RECORDS: [&str; 15] = [
     "record:request",
     "record:event",
     "record:dump",
@@ -479,6 +482,8 @@ const RECORDS: [&str; 13] = [
     "record:run",
     "record:mail",
     "record:test",
+    "record:schedule",
+    "record:queue",
 ];
 
 const fn event_name(kind: EventKind) -> &'static str {
@@ -609,6 +614,15 @@ impl Tally {
             }
             Record::Body(part) => self.note(body_of_name(part.of)),
             Record::Test(test) => self.note(test_name(test.outcome)),
+            Record::Schedule(schedule) => {
+                for last in schedule
+                    .entries
+                    .iter()
+                    .filter_map(|entry| entry.last.as_ref())
+                {
+                    self.note(&format!("fire:{}", last.outcome.as_str()));
+                }
+            }
             Record::Request(request) => {
                 if let Some(cause) = request.refused {
                     self.note(&format!("refused:{}", cause.name()));
@@ -643,6 +657,11 @@ impl Tally {
             all.push(body_of_name(of).to_owned());
         }
         all.extend(TestOutcome::ALL.iter().map(|&o| test_name(o).to_owned()));
+        all.extend(
+            FireOutcome::ALL
+                .iter()
+                .map(|outcome| format!("fire:{}", outcome.as_str())),
+        );
         all.extend(REASONS.iter().map(|r| format!("copies:{}", r.name())));
         all.extend(FORMS.iter().map(|&s| s.to_owned()));
         all.extend(
@@ -885,6 +904,8 @@ impl Demo {
             let traced = !matches!(
                 &record,
                 Record::Dropped(_)
+                    | Record::Schedule(_)
+                    | Record::Queue(_)
                     | Record::Log(Log {
                         source: Some(_),
                         ..
@@ -1512,6 +1533,69 @@ impl Demo {
                 none(),
             );
         }
+        // The schedule snapshot after the nightly cleanup's fire. On the bad deploy's day the
+        // script did not compile, and every fifth day it threw.
+        let (outcome, message) = if bad_deploy {
+            (
+                FireOutcome::NotStarted,
+                Some("jobs/cleanup.nvs:4: `$cutoff` is not defined".to_owned()),
+            )
+        } else if day % 5 == 3 {
+            (
+                FireOutcome::Failed,
+                Some("Core\\Db\\QueryError: database is locked".to_owned()),
+            )
+        } else {
+            (FireOutcome::Ran, None)
+        };
+        let fired = day_start + 3 * HOUR_US + 2 * SECOND_US;
+        t.push(
+            fired,
+            Record::Schedule(Schedule {
+                entries: vec![ScheduleEntry {
+                    name: "nightly-cleanup".to_owned(),
+                    script: "jobs/cleanup.nvs".to_owned(),
+                    cron: Some("0 3 * * *".to_owned()),
+                    on: None,
+                    timezone: None,
+                    fleet: false,
+                    armed: true,
+                    reason: None,
+                    next_us: Some(day_start + 27 * HOUR_US),
+                    last: Some(ScheduleFire {
+                        at_us: fired,
+                        outcome,
+                        message,
+                    }),
+                }],
+            }),
+        );
+        // The queue snapshot: the receipts the morning's orders pushed, and the jobs that failed
+        // until they were moved to the dead-letter table.
+        let dead = day % 4;
+        t.push(
+            start + 30 * MINUTE_US + SECOND_US,
+            Record::Queue(Queue {
+                connection: "shop".to_owned(),
+                queues: vec![QueueState {
+                    name: "default".to_owned(),
+                    pending: 3 + day % 5,
+                    due: 1 + day % 3,
+                    failed: day % 2,
+                    dead,
+                    dead_jobs: (0..dead)
+                        .map(|n| DeadJob {
+                            id: i64::try_from(day * 10 + n).unwrap_or(i64::MAX),
+                            job: "jobs/receipt.nvs".to_owned(),
+                            at_us: start + n * 7 * MINUTE_US,
+                            attempts: 5,
+                            error: "Core\\Mail\\SendError: the mail server did not answer"
+                                .to_owned(),
+                        })
+                        .collect(),
+                }],
+            }),
+        );
         t
     }
 
@@ -2146,7 +2230,10 @@ impl Demo {
         let tests = [
             (self.sites.test_total.clone(), "aTotalAddsEachLine"),
             (self.sites.test_empty.clone(), "anEmptyCartCostsNothing"),
-            (self.sites.test_discount.clone(), "aDiscountCodeLowersTheTotal"),
+            (
+                self.sites.test_discount.clone(),
+                "aDiscountCodeLowersTheTotal",
+            ),
         ];
         let mut at = start + 2_000;
         let mut report = String::from("  CartTest\n");

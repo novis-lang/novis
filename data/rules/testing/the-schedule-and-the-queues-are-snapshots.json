@@ -1,0 +1,16 @@
+{
+  "title": "A running server records its schedule and its queues as snapshots",
+  "status": "designed",
+  "seeAlso": [
+    "testing/a-run-is-recorded-like-a-request",
+    "testing/the-debug-stream-reaches-the-service-through-the-disk",
+    "config/a-scheduled-run-is-a-root-isolate"
+  ],
+  "guardedBy": [
+    "crates/nvs-runtime/src/spool.rs",
+    "crates/nvs-cli/src/schedule_snapshot.rs",
+    "crates/nvs-cli/src/debug/snapshots.rs",
+    "crates/nvs-cli/tests/debug_api.rs"
+  ],
+  "goal": "viewer-sees-everything"
+}

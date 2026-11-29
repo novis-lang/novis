@@ -626,6 +626,23 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                 ],
             )?;
         }
+        Record::Schedule(_) | Record::Queue(_) => {
+            let kind = if matches!(line.record, Record::Schedule(_)) {
+                "schedule"
+            } else {
+                "queue"
+            };
+            let body = serde_json::to_string(&line.record)
+                .map_err(|_| Insert::Bad("a snapshot line does not serialize"))?;
+            tx.execute(
+                "INSERT INTO snapshots (kind, writer, seq, at_us, body) \
+                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT (kind) DO UPDATE SET writer = excluded.writer, \
+                 seq = excluded.seq, at_us = excluded.at_us, body = excluded.body \
+                 WHERE excluded.at_us >= snapshots.at_us",
+                params![kind, key.0, key.1, at, body],
+            )?;
+        }
         Record::Test(test) => {
             let trace = trace.ok_or(Insert::Bad("a test line has no trace id"))?;
             tx.execute(

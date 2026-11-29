@@ -2323,7 +2323,11 @@ fn test_results_recorded_nvs_run_keeps_its_newest_output_within_the_bound() {
     );
     let text = output["text"].as_str().expect("the output as text");
     assert_eq!(text.len(), 64 * 1024);
-    assert!(text.ends_with("0123\nthe last line\n"), "{}", &text[text.len() - 40..]);
+    assert!(
+        text.ends_with("0123\nthe last line\n"),
+        "{}",
+        &text[text.len() - 40..]
+    );
     drop(service);
 
     std::fs::write(dir.join("nvs.toml"), config("production")).expect("the config is written");
@@ -2334,6 +2338,104 @@ fn test_results_recorded_nvs_run_keeps_its_newest_output_within_the_bound() {
     let service = Service::start_on(data);
     let one = newest_run(&service);
     assert_eq!(one["run"]["name"], "run job.nvs", "{one}");
-    assert_eq!(one["run"]["output"], Value::Null, "production keeps no output");
+    assert_eq!(
+        one["run"]["output"],
+        Value::Null,
+        "production keeps no output"
+    );
     assert_eq!(one["output"], Value::Null);
+}
+
+/// The index keeps the newest `schedule` and `queue` snapshot, and `GET /api/schedule` and
+/// `GET /api/queues` give them: every entry, with the one that is not armed and its reason and the
+/// one whose last fire did not start, and every queue with its counts and dead-letter jobs. A
+/// snapshot older than the one kept, read later, changes nothing. Before any snapshot, both give
+/// `at_us: null` and empty lists.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn schedule_state_reaches_the_api_and_the_newest_snapshot_is_kept() {
+    const HOUR_US: u64 = 3_600_000_000;
+    let now = now_us();
+    let writer = "4848-1700000000000-0";
+    let receipts = |last: Value| {
+        json!({ "name": "receipts", "script": "jobs/receipts.nvs", "cron": "*/5 * * * *",
+                "armed": true, "next_us": now + HOUR_US, "last": last })
+    };
+    let schedule = |seq: u64, at_us: u64, entries: Value| {
+        json!({ "writer": writer, "seq": seq, "at_us": at_us, "kind": "schedule",
+                "entries": entries })
+        .to_string()
+    };
+    let not_started = json!({ "at_us": now - HOUR_US, "outcome": "not_started",
+                              "message": "jobs/receipts.nvs does not compile" });
+    let report = json!({ "name": "report", "script": "jobs/report.nvs", "cron": "0 3 * * *",
+                         "fleet": true, "armed": false,
+                         "reason": "`report` is `scope = \"fleet\"` and is not armed on this host" });
+    let queue = json!({ "writer": writer, "seq": 2, "at_us": now - HOUR_US, "kind": "queue",
+        "connection": "main", "queues": [{ "name": "mail", "pending": 4, "due": 3, "failed": 1,
+        "dead": 1, "dead_jobs": [{ "id": 17, "job": "jobs/send.nvs", "at_us": now - 2 * HOUR_US,
+        "attempts": 5, "error": "Shop\\MailDown: down" }] }] })
+    .to_string();
+
+    let blank = nvs_repo::scratch_private("nvsdata");
+    debug_once(&blank);
+    let empty = Service::start_on(blank);
+    let none = empty.json("/api/schedule");
+    assert_eq!(none, json!({ "at_us": null, "entries": [] }));
+    let none = empty.json("/api/queues");
+    assert_eq!(
+        none,
+        json!({ "at_us": null, "connection": null, "queues": [] })
+    );
+    drop(empty);
+
+    let data = nvs_repo::scratch_private("nvsdata");
+    debug_once(&data);
+    let spool = data.join("debug").join("spool");
+    let first = [
+        schedule(0, now - 2 * HOUR_US, json!([receipts(Value::Null)])),
+        schedule(
+            1,
+            now - HOUR_US,
+            json!([receipts(not_started.clone()), report.clone()]),
+        ),
+        queue,
+    ];
+    std::fs::write(spool.join("1-1-0.0.spool"), first.join("\n") + "\n")
+        .expect("the spool is writable");
+    debug_once(&data);
+    // An older snapshot read in a later pass does not replace the newer one.
+    let older = schedule(3, now - 3 * HOUR_US, json!([]));
+    std::fs::write(spool.join("1-1-0.1.spool"), older + "\n").expect("the spool is writable");
+    debug_once(&data);
+    let service = Service::start_on(data);
+
+    let schedule = service.json("/api/schedule");
+    assert_eq!(schedule["at_us"], json!(now - HOUR_US), "{schedule}");
+    let entries = schedule["entries"].as_array().expect("a list");
+    let names: Vec<&str> = entries
+        .iter()
+        .map(|entry| entry["name"].as_str().expect("a name"))
+        .collect();
+    assert_eq!(names, ["receipts", "report"]);
+    assert_eq!(entries[0]["armed"], true);
+    assert_eq!(entries[0]["next_us"], json!(now + HOUR_US));
+    assert_eq!(entries[0]["last"], not_started);
+    assert_eq!(entries[1]["armed"], false);
+    assert_eq!(entries[1]["reason"], report["reason"]);
+
+    let queues = service.json("/api/queues");
+    assert_eq!(queues["connection"], "main", "{queues}");
+    let mail = &queues["queues"][0];
+    assert_eq!(
+        (
+            &mail["name"],
+            &mail["pending"],
+            &mail["due"],
+            &mail["failed"],
+            &mail["dead"]
+        ),
+        (&json!("mail"), &json!(4), &json!(3), &json!(1), &json!(1))
+    );
+    assert_eq!(mail["dead_jobs"][0]["error"], "Shop\\MailDown: down");
 }

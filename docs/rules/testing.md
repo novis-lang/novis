@@ -3,6 +3,8 @@
 
 # Testing
 
+*1 of 93 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="testing-test-attribute"></a>
 
 ## A test is a method marked `#[Test]`, and its table is built while compiling
@@ -3257,13 +3259,15 @@ long to be written inside its `request` line), `profile` (the file a request's
 `coverage` (the lines a request ran, where `[debug] mode` names
 `coverage`), `copies` (the copies a recorded request made, by copy site), `run` (a scheduled job, a
 queue job or a command run, [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)), `test` (one test of an
-`nvs test` run, [`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) and `dropped` (how many
-records the cap evicted). Every line but `dropped` and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
+`nvs test` run, [`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)), `schedule` and `queue` (a
+running server's snapshot of its `[[schedule]]` entries and of its queues,
+[`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) and `dropped` (how many
+records the cap evicted). Every line but `dropped`, a snapshot and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
 4 MiB; a record that would be longer is written with its tree, its fields or its bodies elided to fit,
 and the elision says so. One that is still too long is counted in the next `dropped` line.
 
 Every line has `writer`, `seq` (its number among the writer's lines, from 0), `at_us` (when it was
-written, in Unix microseconds), `kind`, and `trace` (32 hex digits) on every kind but `dropped` and a server's own `log` line. The
+written, in Unix microseconds), `kind`, and `trace` (32 hex digits) on every kind but `dropped`, `schedule`, `queue` and a server's own `log` line. The
 rest is the kind's. A field marked optional is left out when it has no value, and a reader takes a
 missing optional field as absent, so a field added later still reads an older spool.
 
@@ -3280,6 +3284,8 @@ missing optional field as absent, so a field added later still reads an older sp
 | `copies` | `sites` (each with `file`, `line`, `hash`, `reason`, `copies` and `units`, the most units first, empty when elided), `elided`; optional `span` |
 | `run` | `of` (`schedule`, `queue` or `command`), `name`, `start_us`, `duration_us`, `outcome` (`ok`, `failed` or `cancelled`); optional `memory_peak`, `memory_limit` and `exception` ([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)), and `output` (the bytes it wrote to the terminal, where they were kept, [`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
 | `test` | `class`, `name` (the method), `file`, `line`, `outcome` (`passed`, `failed`, `skipped` or `flaky`), `duration_us`; optional `message` (the first failure or the skip's reason, at most 4 KiB) ([`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
+| `schedule` | `entries`, each with `name`, `script`, `armed`; optional `cron`, `on`, `timezone`, `fleet`, `reason` (why it is not armed), `next_us` and `last` (`at_us`, `outcome` of `ran`, `failed` or `not_started`, optional `message`) ([`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) |
+| `queue` | `connection`, `queues`, each with `name`, `pending`, `due`, `failed`, `dead` and `dead_jobs` (the newest 20, each with `id`, `job`, `at_us`, `attempts` and `error`) ([`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) |
 | `mail` | a message a `capture = true` block kept ([`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport)): `endpoint`, `message_id`, `from`, `to`, `subject`, `text`, `auto_submitted`; optional `from_name`, `cc`, `bcc`, `reply_to`, `html_written` (the HTML as the program wrote it), `html` (as sent, its CSS inlined), `kept_css`, `unused_css`, `in_reply_to`, `references`, `unsubscribe`, `bounce_tag`, `attachments` (each with `name`, `type`, `size`, optional `content_id` for an inline one and `base64`) and `elided` (the bodies and the attachment bytes were removed to fit the line). A block that sends writes only its `mail` event, never a `mail` line |
 | `dropped` | `records` (lost since the last `dropped` line), `files` (deleted by the cap) |
 
@@ -3533,6 +3539,7 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | `inputs` | request recorded with its input: query, headers, body, bytes declared, whether the body was read, and the response's headers and body | compare, replay and a test made from the request ([`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced)) |
 | `body_parts` | `body` line: trace id, request, response or output, offset, bytes | a body too long for its `request` line, read in offset order, and a run's kept output |
 | `tests` | `test` line: trace id, class, name, file, line, outcome, duration, nullable message; indexed on (trace, outcome) | a run's tests ([`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
+| `snapshots` | the newest `schedule` and `queue` line, one row per kind, as JSON; an older line changes nothing, and the deletion window leaves it | the Schedule page ([`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) |
 | `events` | trace event: trace id, kind, label, start, end, status, a `query` event's driver, SQL, rows, the target, and its call site's file, line and file hash, and nullable `outcome`, the event's outcome fields as one JSON object | a request's timeline, and each event's outcome |
 | `dumps` | dump: trace id, file, line, the bounded tree; indexed on `dumps_site` (`file`, `line`, `at_us`) | a request's dumps, the stream's dump rows, and the Debug page's dumps of one site |
 | `debug_sites` | kind of `Core\Debug` record at one call site: `kind`, `file`, `line`, count, first and last time, kept by the `dumps`, `profiles` and `traces` triggers; a profile or a trace with no call site makes no row | the Debug page's By site tab |
@@ -3708,6 +3715,9 @@ outcome, so no new branch runs while `store` is off:
 
 **The Runs view.** The viewer has a Runs view beside Requests: the same list, filters and paging,
 and the same page with its tabs, without the Request and Response tabs, because a run has neither.
+`GET /api/run` gives a run's profiles, copies and coverage by its trace id alone, because a run
+owns its whole trace. The Timeline tab lists the profiles and copies, as a request's does, and the
+Coverage tab shows when the run's lines were counted.
 The index keeps runs in a `runs` table of their own
 ([`testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`](testing.md#testing-the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time)). A long run's
 oldest records are deleted first. When the index has deleted records from after a run started, the
@@ -4518,7 +4528,9 @@ are not kept.
 then in the order they ran, at most 5000, so a cut never hides a failure, and `cut.tests`.
 `counts` counts every test by outcome. `output` gives the kept bytes as text or base64, their
 `offset` and the total `bytes`. The index keeps tests in a `tests` table, deleted with their trace
-or by their own time, as an event is.
+or by their own time, as an event is. The run's page has a *Tests* tab, with a count of each
+outcome and each test's outcome, name, site, duration and message, and an *Output* tab that says
+when older bytes were not kept. Each tab shows only when the run has what it draws.
 
 **What it spends:** nothing while `store` is off, and on a server nothing at all, because only
 `nvs run` and `nvs test` arm the keeper. With it on, one line per test with at most 4 KiB of
@@ -4534,6 +4546,55 @@ message. In `development`, at most 64 KiB of output per process while the run la
   verdict in declaration order where it returns, so one place writes them all.
 
 <sub>See also [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request), [`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk), [`testing/runner-is-strict`](testing.md#testing-runner-is-strict).</sub>
+
+<a id="testing-the-schedule-and-the-queues-are-snapshots"></a>
+
+## A running server records its schedule and its queues as snapshots  *(designed — owned by goal viewer-sees-everything)*
+
+`rule:testing/the-schedule-and-the-queues-are-snapshots`
+
+With `[debug] store` on, a running server records its `[[schedule]]` entries and its queues as
+snapshots: one `schedule` line and one `queue` line, each with no trace id, which the index keeps
+the newest of. `GET /api/schedule` and `GET /api/queues` give them, and the viewer's Schedule page
+draws them.
+
+**A `schedule` line lists every entry.** Each entry has its `name`, as the scheduler names it, its
+`script`, its `cron` or its `on`, its `timezone` and whether it is `fleet`. It says whether this
+server `armed` it, and where it did not, the `reason` is the scheduler's own note, such as a fleet
+entry with no shared store for its lease. An armed `cron` entry has `next_us`, asked of the same
+cron reading the scheduler uses, from the clock when the line is written. `last` is the entry's
+last fire since the server started: when it ended, its `outcome` (`ran`, `failed`, or
+`not_started` where the script's configuration did not fold or it did not compile), and what it
+threw or why it did not start, at most 4 KiB. The server writes the line at its start, at each
+reload that re-arms the roster, and after each fire. Only the core that ticks the roster writes
+it, so a process writes one line per event.
+
+**A `queue` line counts each queue.** It names the `[db.<name>]` block the queue tables are in,
+and each queue has its `pending` jobs, the `due` ones among them, the `failed` ones waiting for a
+retry, its `dead` jobs, and its newest 20 dead-letter jobs, newest first, each with its id, its
+script, when it was moved, its attempts and the first line of its error, at most 4 KiB. The queue
+worker writes it at most once a minute, and only when a count changed.
+
+**The index keeps one row per kind.** A `snapshots` row has the newest line of its kind as JSON.
+A line older than the row changes nothing, so a spool file read again or out of order never moves
+it back. The deletion window leaves the row, because it is the state now and not history. Before
+the first snapshot, each endpoint gives `at_us: null` and empty lists.
+
+**What it spends:** nothing while `store` is off. With it on, per process, one entry per
+`[[schedule]]` entry and its last fire's message; per arming and per fire, one line. Per queue
+minute, one count query per queue and one line when a count changed, and nothing where no queue
+is configured. In the index, two rows.
+
+**Declined:**
+- **The viewer reading a queue's table directly.** The debug service would need every
+  `[db.<name>]` credential. The server writes snapshots instead.
+- **A hook in the ticker for the snapshot.** The configuration and the arming already say every
+  entry and why one did not arm, and the next minute is asked of the same cron reading, so the
+  ticker in `nvs-server` stays as it is.
+- **Keeping every snapshot as history.** A snapshot per fire grows with time and says nothing a
+  run's own record does not. The runs list keeps each fire.
+
+<sub>See also [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request), [`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk), [`config/a-scheduled-run-is-a-root-isolate`](config.md#config-a-scheduled-run-is-a-root-isolate).</sub>
 
 <a id="testing-bench-counters"></a>
 

@@ -38,7 +38,8 @@
 //! lost, are `log` lines with no trace id and a [`LogSource`] ([`server_log`]). They go through one
 //! writer the whole process shares behind a lock, sealed after each call, because they come from
 //! many threads and rarely. A line written before the server read `[debug] store` waits in a buffer
-//! of at most [`SERVER_WAITING_MAX`] lines until [`open_server_log`].
+//! of at most [`SERVER_WAITING_MAX`] lines until [`open_server_log`]. The [`Schedule`] and
+//! [`Queue`] snapshots go through the same writer ([`server_record`]).
 //!
 //! # A run's tests and its output
 //!
@@ -176,6 +177,10 @@ pub enum Record {
     /// One test of an `nvs test` run, under the run's trace id
     /// (`rule:testing/a-run-records-its-tests-and-its-output`).
     Test(Test),
+    /// The `[[schedule]]` entries of a running server, a snapshot with no trace id.
+    Schedule(Schedule),
+    /// The queues' counts and dead-letter jobs, a snapshot with no trace id.
+    Queue(Queue),
 }
 
 impl Record {
@@ -271,6 +276,8 @@ impl Record {
             | Self::Trace(_)
             | Self::Run(_)
             | Self::Test(_) => {}
+            // Each is bounded by what the configuration names, and a message by its cut.
+            Self::Schedule(_) | Self::Queue(_) => {}
         }
     }
 }
@@ -546,6 +553,142 @@ impl Test {
         }
         message[..end].to_owned()
     }
+}
+
+/// `kind: "schedule"`: every `[[schedule]]` entry of a running server, whether it armed, when it
+/// runs next and how its last fire went (`rule:testing/the-schedule-and-the-queues-are-snapshots`).
+/// The server writes it at its start, at each reload that changes the roster, and after each fire,
+/// with no trace id. The index keeps the newest one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Schedule {
+    /// Every entry, in the order the configuration writes them.
+    pub entries: Vec<ScheduleEntry>,
+}
+
+/// One `[[schedule]]` entry in a [`Schedule`] snapshot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleEntry {
+    /// The entry's `name`, or `entry <n>` where it writes none, as the scheduler names it.
+    pub name: String,
+    /// The entry's `script`, as written. Empty where it writes none.
+    pub script: String,
+    /// The `cron` expression, where the entry runs on a minute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
+    /// The server event `on` names, where the entry runs on one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// The entry's `timezone`, where it writes one. A `cron` entry with none runs in UTC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    /// Whether the entry is `scope = "fleet"`.
+    #[serde(default)]
+    pub fleet: bool,
+    /// Whether this server armed the entry.
+    pub armed: bool,
+    /// Why the entry is not armed, where it is not: the scheduler's own note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// When the entry runs next, in Unix microseconds, where it is an armed `cron` entry with a
+    /// next minute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_us: Option<u64>,
+    /// The entry's last fire since this server started, where it fired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<ScheduleFire>,
+}
+
+/// How one fire of a scheduled entry went.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleFire {
+    /// When the fire ended, or when it was not started, in Unix microseconds.
+    pub at_us: u64,
+    /// How it went.
+    pub outcome: FireOutcome,
+    /// What it threw, or why it did not start, cut to [`TEST_MESSAGE_MAX`] bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// How one fire of a scheduled entry went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FireOutcome {
+    /// The script ran and returned.
+    Ran,
+    /// The script threw, or ended with no result.
+    Failed,
+    /// The script was not started: its configuration did not fold, or it did not compile.
+    NotStarted,
+}
+
+impl FireOutcome {
+    /// Every outcome, in the order the viewer lists them.
+    pub const ALL: [Self; 3] = [Self::Ran, Self::Failed, Self::NotStarted];
+
+    /// The name a line writes.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ran => "ran",
+            Self::Failed => "failed",
+            Self::NotStarted => "not_started",
+        }
+    }
+}
+
+/// The most dead-letter jobs a [`QueueState`] lists: the newest.
+pub const QUEUE_DEAD_MAX: usize = 20;
+
+/// `kind: "queue"`: each queue's counts and its newest dead-letter jobs, written by a running
+/// server's queue worker at most once a minute, and only when a count changed
+/// (`rule:testing/the-schedule-and-the-queues-are-snapshots`). It has no trace id, and the index
+/// keeps the newest one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Queue {
+    /// The `[db.<name>]` block the queue tables are in.
+    pub connection: String,
+    /// Each queue that has a job or a dead-letter job, by name.
+    pub queues: Vec<QueueState>,
+}
+
+/// One queue in a [`Queue`] snapshot.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueState {
+    /// The queue's name.
+    pub name: String,
+    /// The jobs waiting to run, due or not.
+    pub pending: u64,
+    /// The waiting jobs whose time has come.
+    pub due: u64,
+    /// The waiting jobs that failed at least once and wait for a retry.
+    pub failed: u64,
+    /// The jobs in the dead-letter table.
+    pub dead: u64,
+    /// The newest [`QUEUE_DEAD_MAX`] dead-letter jobs, newest first.
+    #[serde(default)]
+    pub dead_jobs: Vec<DeadJob>,
+}
+
+/// One dead-letter job in a [`QueueState`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeadJob {
+    /// The job's id.
+    pub id: i64,
+    /// The job's script.
+    pub job: String,
+    /// When it was moved to the dead-letter table, in Unix microseconds.
+    pub at_us: u64,
+    /// How many times it ran.
+    pub attempts: u64,
+    /// The first line of its last error, cut to [`TEST_MESSAGE_MAX`] bytes.
+    pub error: String,
+}
+
+/// The first line of `text`, cut to [`TEST_MESSAGE_MAX`] bytes at a character boundary.
+#[must_use]
+pub fn first_line(text: &str) -> String {
+    Test::message(text.lines().next().unwrap_or(""))
 }
 
 /// An exception a request did not catch.
@@ -1436,7 +1579,9 @@ impl Now {
     }
 }
 
-fn unix_micros(at: SystemTime) -> u64 {
+/// `at` in Unix microseconds, `0` before the epoch.
+#[must_use]
+pub fn unix_micros(at: SystemTime) -> u64 {
     at.duration_since(UNIX_EPOCH).map_or(0, |since| {
         u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
     })
@@ -1861,8 +2006,7 @@ pub const OUTPUT_MAX: usize = 64 << 10;
 static OUTPUT_ARMED: AtomicBool = AtomicBool::new(false);
 
 /// The newest [`OUTPUT_MAX`] bytes the process wrote to the terminal, and how many it wrote in all.
-static OUTPUT: std::sync::Mutex<(VecDeque<u8>, u64)> =
-    std::sync::Mutex::new((VecDeque::new(), 0));
+static OUTPUT: std::sync::Mutex<(VecDeque<u8>, u64)> = std::sync::Mutex::new((VecDeque::new(), 0));
 
 /// Keeps the newest [`OUTPUT_MAX`] bytes this process writes to its terminal, for `nvs run` and
 /// `nvs test`, when `ctx` runs in `development` with `[debug] store` on
@@ -2156,9 +2300,9 @@ pub const SERVER_WAITING_MAX: usize = 256;
 
 /// The server's own lines: waiting for the spool to open, written to it, or not recorded.
 enum ServerLog {
-    /// The lines written before the spool opened, each with its time, and the count dropped.
+    /// The records written before the spool opened, each with its time, and the count dropped.
     Waiting {
-        lines: VecDeque<(u64, Log)>,
+        lines: VecDeque<(u64, Record)>,
         lost: u64,
     },
     /// The writer the server's own lines go to, shared by every thread that writes one.
@@ -2200,7 +2344,14 @@ pub fn server_log(
         elided: false,
         source: Some(source),
     };
-    if let Err(err) = server_state().push(log, Now::read()) {
+    server_record(Record::Log(log));
+}
+
+/// Writes one record the server wrote about itself, with no trace id, through the writer its own
+/// log lines go to ([`server_log`]): a [`Schedule`] or a [`Queue`] snapshot. It waits, and is
+/// dropped, as a log line is. Spends what [`server_log`] spends, per call.
+pub fn server_record(record: Record) {
+    if let Err(err) = server_state().push(record, Now::read()) {
         report(&err);
     }
 }
@@ -2230,20 +2381,20 @@ pub fn open_server_log(store: Option<Store>) {
 }
 
 impl ServerLog {
-    /// Keeps `log` until the spool opens, writes and seals it once it has, and drops it where the
-    /// store is off.
-    fn push(&mut self, log: Log, now: Now) -> std::io::Result<()> {
+    /// Keeps `record` until the spool opens, writes and seals it once it has, and drops it where
+    /// the store is off.
+    fn push(&mut self, record: Record, now: Now) -> std::io::Result<()> {
         match self {
             Self::Waiting { lines, lost } => {
                 if lines.len() >= SERVER_WAITING_MAX {
                     lines.pop_front();
                     *lost += 1;
                 }
-                lines.push_back((now.unix_us, log));
+                lines.push_back((now.unix_us, record));
                 Ok(())
             }
             Self::Open(writer) => {
-                writer.append(None, Record::Log(log), now)?;
+                writer.append(None, record, now)?;
                 writer.seal()
             }
             Self::Off => Ok(()),
@@ -2257,12 +2408,12 @@ impl ServerLog {
         let mut written = Ok(());
         if let Self::Waiting { lines, lost } = waiting {
             writer.lost.records += lost;
-            written = lines.into_iter().try_for_each(|(unix_us, log)| {
+            written = lines.into_iter().try_for_each(|(unix_us, record)| {
                 let now = Now {
                     unix_us,
                     instant: Instant::now(),
                 };
-                writer.append(None, Record::Log(log), now)
+                writer.append(None, record, now)
             });
             written = written.and_then(|()| writer.seal());
         }
@@ -2384,7 +2535,7 @@ mod tests {
         };
         let more = 2;
         for n in 0..SERVER_WAITING_MAX + more {
-            state.push(line(n), at(base, 0)).unwrap();
+            state.push(Record::Log(line(n)), at(base, 0)).unwrap();
         }
         assert!(
             files(&dir).is_empty(),
@@ -2416,7 +2567,7 @@ mod tests {
         );
         assert_eq!(first.source, Some(LogSource::Reload));
 
-        state.push(line(0), at(base, 1)).unwrap();
+        state.push(Record::Log(line(0)), at(base, 1)).unwrap();
         assert_eq!(
             files(&dir).len(),
             2,
@@ -2950,9 +3101,58 @@ mod tests {
             duration_us: 1_250,
             message: Some("expected 119, got 100".to_owned()),
         });
+        let schedule = Record::Schedule(super::Schedule {
+            entries: vec![
+                super::ScheduleEntry {
+                    name: "send-receipts".to_owned(),
+                    script: "jobs/receipts.nvs".to_owned(),
+                    cron: Some("*/5 * * * *".to_owned()),
+                    on: None,
+                    timezone: Some("Europe/Vienna".to_owned()),
+                    fleet: false,
+                    armed: true,
+                    reason: None,
+                    next_us: Some(1_700_000_300_000_000),
+                    last: Some(super::ScheduleFire {
+                        at_us: 1_700_000_000_000_000,
+                        outcome: super::FireOutcome::NotStarted,
+                        message: Some("jobs/receipts.nvs does not compile".to_owned()),
+                    }),
+                },
+                super::ScheduleEntry {
+                    name: "nightly-report".to_owned(),
+                    script: "jobs/report.nvs".to_owned(),
+                    cron: Some("0 3 * * *".to_owned()),
+                    on: None,
+                    timezone: None,
+                    fleet: true,
+                    armed: false,
+                    reason: Some("its lease needs a shared store".to_owned()),
+                    next_us: None,
+                    last: None,
+                },
+            ],
+        });
+        let queues = Record::Queue(super::Queue {
+            connection: "main".to_owned(),
+            queues: vec![super::QueueState {
+                name: "mail".to_owned(),
+                pending: 4,
+                due: 3,
+                failed: 1,
+                dead: 1,
+                dead_jobs: vec![super::DeadJob {
+                    id: 17,
+                    job: "jobs/send.nvs".to_owned(),
+                    at_us: 1_700_000_100_000_000,
+                    attempts: 5,
+                    error: "Shop\\MailDown: down".to_owned(),
+                }],
+            }],
+        });
         vec![
             body, request, event, cache, dump, log, coverage, copies, mail, queue, run, captured,
-            profile, trace, test, dropped,
+            profile, trace, test, schedule, queues, dropped,
         ]
     }
 
@@ -3065,7 +3265,11 @@ mod tests {
             u64::MAX,
         );
         for (index, record) in one_of_each().into_iter().enumerate() {
-            let trace = (!matches!(record, Record::Dropped(_))).then_some(TRACE);
+            let trace = (!matches!(
+                record,
+                Record::Dropped(_) | Record::Schedule(_) | Record::Queue(_)
+            ))
+            .then_some(TRACE);
             writer
                 .append(trace, record, at(base, u64::try_from(index).unwrap()))
                 .unwrap();
@@ -3098,7 +3302,11 @@ mod tests {
         use super::OUTPUT_MAX;
         use std::sync::atomic::Ordering;
         super::kept(b"before it is armed");
-        assert_eq!(super::take_output(), None, "an unarmed keeper keeps nothing");
+        assert_eq!(
+            super::take_output(),
+            None,
+            "an unarmed keeper keeps nothing"
+        );
 
         super::OUTPUT_ARMED.store(true, Ordering::Relaxed);
         // `é` is two bytes, so a cut at an odd count of them falls inside one.

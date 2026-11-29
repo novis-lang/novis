@@ -1541,11 +1541,21 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     } else {
         None
     };
-    let arm_roster = |schedule: &[nvs_config::tree::Schedule],
-                      lease: Option<&dyn nvs_server::Leases>| {
+    // The `schedule` snapshot (`rule:testing/the-schedule-and-the-queues-are-snapshots`): each
+    // arming writes it with the entries arm did not return and arm's note for each.
+    let listed = Rc::new(std::cell::RefCell::new(
+        crate::schedule_snapshot::Listed::default(),
+    ));
+    let listing = Rc::clone(&listed);
+    let arm_roster = move |schedule: &[nvs_config::tree::Schedule],
+                           lease: Option<&dyn nvs_server::Leases>| {
+        let mut notes = Vec::new();
         let armed = nvs_server::arm(schedule, &Zoned::now(), lease, |note| {
             say(LogSource::Schedule, &format!("note: {note}"));
+            notes.push(note.to_owned());
         });
+        let names: Vec<String> = armed.iter().map(|entry| entry.name().to_owned()).collect();
+        listing.borrow_mut().arm(schedule, &names, &notes);
         if !armed.is_empty() {
             println!(
                 "arming {} scheduled entr{}",
@@ -1565,6 +1575,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         // the requests are being served by.
         let fires = Rc::new(Scheduled {
             current: Arc::clone(&current),
+            listed,
         });
         let ticking = draining.clone();
         let drain_period = waits.drain;
@@ -2233,6 +2244,27 @@ struct Scheduled {
     /// The tree a fire is run under, taken from the holder per fire and never
     /// held across one.
     current: Arc<nvs_config::Current>,
+    /// The `schedule` snapshot, which each fire's outcome writes again.
+    listed: Rc<std::cell::RefCell<crate::schedule_snapshot::Listed>>,
+}
+
+impl Scheduled {
+    /// Says on the server's log that `entry` was not run, and why, and records it as a fire that
+    /// did not start.
+    fn not_started(&self, entry: &nvs_server::Armed, why: &str) {
+        say(
+            LogSource::Schedule,
+            &format!(
+                "warning: the scheduled entry `{}` was not run: {why}",
+                entry.name()
+            ),
+        );
+        self.listed.borrow_mut().fired(
+            entry.name(),
+            nvs_runtime::spool::FireOutcome::NotStarted,
+            Some(why),
+        );
+    }
 }
 
 /// The args map every scheduled run reads from `Core\Script::arguments()`, a cron run
@@ -2305,14 +2337,7 @@ impl nvs_server::Fires for Scheduled {
         ) {
             Ok(snapshot) => snapshot,
             Err(refused) => {
-                say(
-                    LogSource::Schedule,
-                    &format!(
-                        "warning: the scheduled entry `{}` was not run: {}",
-                        entry.name(),
-                        refused.message
-                    ),
-                );
+                self.not_started(entry, &refused.message);
                 return None;
             }
         };
@@ -2332,13 +2357,7 @@ impl nvs_server::Fires for Scheduled {
         {
             Ok(program) => program,
             Err(refused) => {
-                say(
-                    LogSource::Schedule,
-                    &format!(
-                        "warning: the scheduled entry `{}` was not run: {refused}",
-                        entry.name()
-                    ),
-                );
+                self.not_started(entry, &refused.to_string());
                 return None;
             }
         };
@@ -2370,6 +2389,19 @@ impl nvs_server::Fires for Scheduled {
     }
 
     fn ran(&self, entry: &nvs_server::Armed, done: &nvs_host::Completion) {
+        let failure = done
+            .error
+            .as_ref()
+            .map(|failure| format!("{}: {}", failure.class, failure.message));
+        self.listed.borrow_mut().fired(
+            entry.name(),
+            if done.ok {
+                nvs_runtime::spool::FireOutcome::Ran
+            } else {
+                nvs_runtime::spool::FireOutcome::Failed
+            },
+            failure.as_deref(),
+        );
         if done.ok {
             // `rule:config/a-scheduled-run-is-a-root-isolate`: the result is logged and not delivered — nothing is waiting for
             // it. A returned `string` is rendered; anything else is reported as
@@ -3959,6 +3991,7 @@ mod tests {
         let reads = ReadsArgs::default();
         let fires = super::Scheduled {
             current: holding(&granted),
+            listed: Rc::default(),
         };
         let runs = [
             (armed[0].clone(), nvs_server::Fired::Cron),
@@ -3974,6 +4007,7 @@ mod tests {
         for (entry, fired) in runs {
             let fires = super::Scheduled {
                 current: Arc::clone(&fires.current),
+                listed: Rc::default(),
             };
             let reads = ReadsArgs {
                 read: Arc::clone(&reads.read),
@@ -4078,6 +4112,7 @@ mod tests {
 
         let fires = super::Scheduled {
             current: holding(&granted),
+            listed: Rc::default(),
         };
         let mut ctx = Ctx::new(OutputSink::Sink);
         // Uncapped at the start, so the ceiling read below can only be the
@@ -4107,6 +4142,7 @@ mod tests {
 
         let ungranted = super::Scheduled {
             current: holding(&firing(&script, None)),
+            listed: Rc::default(),
         };
         let mut ctx = Ctx::new(OutputSink::Sink);
         let refused = nvs_runtime::script::scoped(&Compiles, || {
@@ -4140,6 +4176,7 @@ mod tests {
         );
         let fires = super::Scheduled {
             current: holding(&booted),
+            listed: Rc::default(),
         };
 
         let mut ctx = Ctx::new(OutputSink::Sink);
@@ -4223,6 +4260,7 @@ mod tests {
             .expect("the case's one block folds");
         let fires = super::Scheduled {
             current: Arc::new(nvs_config::Current::of(published)),
+            listed: Rc::default(),
         };
 
         let mut ctx = Ctx::new(OutputSink::Sink);

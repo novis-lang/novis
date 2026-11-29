@@ -61,6 +61,12 @@
 //! [`nvs_runtime::spool::TEST_MESSAGE_MAX`] of message, and one `tests_trace` entry; per run,
 //! one integer, and at most [`nvs_runtime::spool::OUTPUT_MAX`] of output in development.
 //!
+//! A `snapshots` row is the newest `schedule` or `queue` line, one row per kind, with the line's
+//! record as JSON (`rule:testing/the-schedule-and-the-queues-are-snapshots`). A line older than
+//! the row changes nothing, so a file read again or out of order never moves it back. The
+//! deletion window leaves it, because it is the state now and not history. Spends: two rows,
+//! each the size of one snapshot.
+//!
 //! A `requests` row of a refused request names its cause in `refused`
 //! (`rule:testing/a-refused-request-names-its-cause`), and the partial `requests_refused` index
 //! has only those rows, ordered by cause and id. Spends: per refused request, one short name and
@@ -138,7 +144,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 22;
+pub(crate) const SCHEMA: i64 = 23;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -368,6 +374,13 @@ CREATE TABLE tests (
 CREATE UNIQUE INDEX tests_key ON tests (writer, seq);
 CREATE INDEX tests_trace ON tests (trace, outcome);
 CREATE INDEX tests_at ON tests (at_us);
+CREATE TABLE snapshots (
+    kind TEXT PRIMARY KEY,
+    writer TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    at_us INTEGER NOT NULL,
+    body TEXT NOT NULL
+);
 CREATE TABLE mails (
     id INTEGER PRIMARY KEY,
     writer TEXT NOT NULL,

@@ -275,6 +275,7 @@ mod reload_cmd;
 mod reload_endpoint;
 mod run;
 mod runner;
+mod schedule_snapshot;
 mod schema;
 mod script;
 mod serve;

@@ -221,9 +221,8 @@ fn tests(
     let cut = tests.len() > usize::try_from(TESTS_MAX).unwrap_or(usize::MAX);
     tests.truncate(usize::try_from(TESTS_MAX).unwrap_or(usize::MAX));
     let mut counts = Counts::default();
-    let mut counted = tx.prepare_cached(
-        "SELECT outcome, count(*) FROM tests WHERE trace = ?1 GROUP BY outcome",
-    )?;
+    let mut counted =
+        tx.prepare_cached("SELECT outcome, count(*) FROM tests WHERE trace = ?1 GROUP BY outcome")?;
     let rows = counted.query_map([trace], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
     })?;

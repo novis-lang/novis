@@ -85,6 +85,7 @@
     "testing/a-recorded-request-becomes-a-test",
     "testing/a-refused-request-names-its-cause",
     "testing/a-run-records-its-tests-and-its-output",
+    "testing/the-schedule-and-the-queues-are-snapshots",
     "testing/bench-counters",
     "testing/perf-two-mechanisms",
     "testing/a-test-holds-at-any-speed",
