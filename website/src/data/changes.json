@@ -4,6 +4,97 @@
       "kind": "changed",
       "highlight": true,
       "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The [debug viewer](/tools/debug-viewer/) has three new pages. **Outbound** lists the calls your code made to other servers, and **Code** shows which lines ran and which lines copied a value, over all requests. **Schedule** shows each `[[schedule]]` job with its next run, and each queue with its pending, failed and dead-letter jobs."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The **Debug** page of the debug viewer lists traces beside dumps and profiles. Each profile and trace shows the file and line that started it, and **By site** groups every kind by its line. The number beside **Debug** counts every record since you opened the viewer."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The debug viewer shows the server's own log lines, such as its start, a reload or a compile error, on the **Logs** page. The **Server** filter shows only these lines. You do not need `nvs debug --tail` for them."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "When a request does not pass one of the server's checks, the debug viewer shows the cause. An example is a body that is too large. The **Refused** filter of the request list and the search term `refused:<cause>` find these requests."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "A run's page in the debug viewer has a **Tests** tab with each test of `nvs test` and its result. Its **Output** tab shows what the run printed. It also lists the run's profiles, and has a **Coverage** tab."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The debug viewer's timeline shows calls to LDAP, IMAP, file transfer servers and Redis, database transactions and schema applies. Each call shows the server it reached, and a failed call shows its error's class. Search finds a call with `kind:` and `target:`."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "A request that opened a WebSocket or an event stream shows the connection in the debug viewer. You see how long it was open, the frames each way and why it closed. In development, the first 32 frames each way are shown."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The **Errors** page of the debug viewer has a **Faults** tab. It lists each request or run that a panic or a limit stopped, and each TLS connection that failed, with its cause and its message."
+    },
+    {
+      "kind": "changed",
+      "highlight": true,
+      "features": [
+        "tools:cli/nvs-debug",
+        "tools:cli/the-debug-viewer",
+        "Core\\Debug::dump",
+        "directive:debug.store"
+      ],
+      "text": "A production server records no dumped value, only its file and line and the type and size of each value. In development, a recorded JSON or form field named `password`, `secret`, `token` or `api_key` is replaced with `[redacted]`. The **Settings** page of the debug viewer lists the newest 50 sign-ins."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Debug::startProfile",
+        "Core\\Debug::startTrace"
+      ],
+      "text": "With `[debug] store = true`, each profile and trace is recorded with the file and line that started it. The **Debug** page of the [debug viewer](/tools/debug-viewer/#debug-calls) lists them."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/nvs-test"
+      ],
+      "text": "With `[debug] store = true`, `nvs test` records the result, the duration and the failure message of each test. `nvs test` and `nvs run` keep the last 64 KB they printed in development. The debug viewer shows both on the run's page."
+    },
+    {
+      "kind": "changed",
+      "highlight": true,
+      "features": [
         "Core\\Http\\Client::get",
         "Core\\Http\\Client::request",
         "Core\\Mail::send",

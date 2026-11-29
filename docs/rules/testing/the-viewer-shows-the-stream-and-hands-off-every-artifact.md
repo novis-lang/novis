@@ -25,6 +25,12 @@ two requests one trace id. The response carries both in its `traceresponse` head
 `[trace] response_header = false`, so pasting that header's value, or a bare trace id, into the
 viewer's search opens the request it names.
 
+**Two filters name what only the server knows.** The request list's *Refused* chip lists the
+refused requests, all of them or one cause, on the `refused=` link parameter
+(`rule:testing/a-refused-request-names-its-cause`), and a refused row shows its cause after its
+path. The Logs page's *Server* select lists the lines the server wrote about itself, all of them or
+one source, on the `server=` link parameter (`rule:testing/the-debug-stream-reaches-the-service-through-the-disk`).
+
 **The baseline every view has.** The live view follows new records and pauses at a keystroke or
 when the developer scrolls away from the newest row, and a paused view counts what arrived without
 moving what is on screen. Every view and every request has a link that survives a restart of the

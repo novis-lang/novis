@@ -66,7 +66,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/rules/testing/debug-mode-directive.md]
   - id: 16
     title: the help, the reference and the website say what the viewer shows
-    status: open
+    status: done
     context: [docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/tools/debug-viewer/index.mdx]
   - id: 17
     title: "the goal is verified once, and every failure is fixed"
@@ -653,17 +653,17 @@ or changed `.nvs` once they all end.
 
 ### 16. the help, the reference and the website say what the viewer shows
 
-- [ ] `website/src/content/docs/tools/debug-viewer/index.mdx:1`: a section for each page this goal
+- [x] `website/src/content/docs/tools/debug-viewer/index.mdx:1`: a section for each page this goal
   added or changed: Debug, Logs, Requests, Runs, Schedule, Outbound, Errors and the views across
   requests, and what a production record keeps. Reread and stamped (`bun nv site --stamp`).
-- [ ] `website/src/content/docs/tools/profiler/index.mdx:1` and
+- [x] `website/src/content/docs/tools/profiler/index.mdx:1` and
   `website/src/content/docs/syntax/errors/assert-and-dump.mdx:1` say the viewer lists profiles, traces
   and dumps by call site. Reread and stamped.
-- [ ] `docs/reference/tools/20-config.md`: `[debug] mode` links to its new reference page.
-- [ ] `website/src/data/changes.json`: a `changed` entry for `nvs debug` for each stage that changed a
+- [x] `docs/reference/tools/20-config.md`: `[debug] mode` links to its new reference page.
+- [x] `website/src/data/changes.json`: a `changed` entry for `nvs debug` for each stage that changed a
   page, a `changed` entry for `Core\Debug::startProfile` and `Core\Debug::startTrace`, a `changed`
   entry for `nvs test`, and a `changed` entry for what a production record keeps.
-- [ ] `bun nv site --check stale` and `changes` are green.
+- [x] `bun nv site --check stale` and `changes` are green.
 
 ### 17. the goal is verified once, and every failure is fixed
 
@@ -678,32 +678,36 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 15 are done. Stage 15 landed in one session, in two commits, with no subagent: every
-owed proof but the two directives' was a stale perf figure.
-- `docs/examples/config/debug-mode/` has its `about.md` and two examples (the probes on by default,
-  and a probe the list does not name). `debug-store/about.md` is back inside its word bound. The
-  `startProfile` and `startTrace` pages say `nvs debug`'s page lists each file under its call site.
-  All six texts passed a newcomer review and are stamped.
-- 100 members' perf figures were measured again on the release binary (`data/perf/members.ndjson`).
-  `Core\Http\TlsInfo::version` and `cipher` failed in the batch run and passed alone, each with
-  `growth: unclear`.
-- `bun nv proofs --gate --goal viewer-sees-everything` is green (266 features).
-- Run 46138941811's failures are all fixed on `main`: code move (`33731b2482`), the missing-run
-  browser test (`bc0ef4dc86`), the IMAP search attack (`3e8d16c551`) and the live-edit boot
-  (`0b84ef6303`). Its Miri job was cancelled, not failed.
+Stages 1 to 16 are done. Stage 16 landed in one session, in two commits, with three `reader`
+subagents for the newcomer review.
+- The debug viewer page (`website/src/content/docs/tools/debug-viewer/index.mdx`) has sections for
+  Outbound, Code, Schedule, Logs and the Errors page's *Faults* tab. It names the *Refused* filter
+  and a table of causes, the run page's *Tests*, *Output* and *Coverage* tabs, the outbound
+  events, faults and connections on a request's page, the body marks, traces on the Debug page,
+  the new search terms, what a production server records, and the *Sign-ins* list.
+- The CLI reference's `nvs debug` and viewer cards (`docs/reference/tools/10-cli.md`) list every
+  page and say what a record keeps. The config reference's `[debug]` row links
+  `/reference/config/debug/#debug-mode`. The profiler and dump pages name the Debug page.
+- The viewer rule names the *Refused* chip and the Logs page's *Server* select.
+- `changes.json` has 11 new entries. `debug_api.rs`'s call-site test gained `covers:` markers for
+  `startProfile` and `startTrace`, which `site --check changes` needed.
+- A search's `kind:` error message now lists every kind from `KINDS`, the outbound ones included
+  (`crates/nvs-cli/src/debug/search.rs`).
+- `site --check stale`, `changes` and `review`, `bun nv prose`, `rules --check`, the build and
+  clippy are green. No `Core` member's file changed, so no perf figure is stale.
+- Run 46138941811's failures were all fixed on `main` before stage 16 (stage 15's State).
 
 ### Next
 
-Stage 16, the help, the reference and the website. Start at
-`website/src/content/docs/tools/debug-viewer/index.mdx:1`, then the profiler page,
-`assert-and-dump.mdx`, `docs/reference/tools/20-config.md`'s `[debug] mode` row (link it to
-`docs/examples/config/debug-mode/`) and `website/src/data/changes.json`. The Backlog's viewer rule,
-request-page cause and website items belong here too.
+Stage 17, the goal's close. Its newcomer review item is done for every text stages 15 and 16
+changed: `bun nv site --check review` is green. Then `bun nv viewer --demo --no-open` (each new
+page shows rows), then the check the pack names: at a close, the build, clippy, the tests this goal
+wrote by name, and `bun nv close --goal viewer-sees-everything`. Optional Backlog items that fit:
+the request page's cause beside the status, and the browser tests of the *Server* select, the
+*Refused* chip, the *Faults* tab and `/outbound`.
 
-**Stage 16 edits no `Core` member's implementing file**, such as a help card in
-`crates/nvs-stdlib/src/debug.rs`: that makes its perf figure stale again. If it must, it runs
-`bun nv proofs --record-perf --goal viewer-sees-everything --nvs target/release/nvs.exe` after
-`bun nv relink --build`, as its last step.
+A test that pins the search's `kind:` error text now sees every kind listed. None was found in the
+tree.
 
 Tests that may go red at the full gate, from stage 14: any test that opens `index.sqlite` with
 schema 26 rebuilds it. A test that records a request body through `Recorder` with no
@@ -782,15 +786,10 @@ event per call, a refused one included.
 - The Logs page's *Server* select and the request list's *Refused* chip have no browser test.
   Stage 16 or 17 may add them to `viewer/test/`, with a server line in the stream fixture and a
   refused row in the requests fixture.
-- The viewer rule (`docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md`)
-  does not name the Logs page's *Server* filter or the *Refused* chip yet. Stage 16 writes them with
-  the help and the website.
-- The Errors page's *Faults* tab has no browser test. Stage 16 or 17 may add one that reads
+- The Errors page's *Faults* tab has no browser test. Stage 17 may add one that reads
   `viewer/test/fixtures/faults.json`.
 - The request page (`viewer/src/views/request.tsx`) does not show the cause yet, only the list
-  does. Stage 16 may add it beside the status.
-- The website's viewer pages do not name the run page's *Tests*, *Output* and *Coverage* tabs, or
-  the Schedule and Outbound pages, yet. Stage 16 writes them with the help.
+  does. Stage 17 may add it beside the status, and the website page then says so.
 - `proofs --owed` will name the HTTP client, mail, cache and queue features stage 8 touched
   (`http.rs`, `mail/mod.rs`, `cache.rs`, `queue.rs`, `site.rs`). Stage 15 pays them.
 - `crates/nvs-cli/tests/fixtures/debug/one-of-each.spool` has no event with a `peer`. Stage 15 or

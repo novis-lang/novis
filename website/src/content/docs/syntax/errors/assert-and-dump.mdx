@@ -17,6 +17,11 @@ a readable view of any value as a `Core\Cli\Text`. Its `text()` method gives the
 `Core\Debug::dump($value)` writes the same view to standard error. It never goes into the normal
 output, so a web page or a captured output does not change.
 
+With `[debug] store = true`, each dump is also recorded. The **Debug** page of the
+[debug viewer](/tools/debug-viewer/#debug-calls) lists the dumps with the file and line that called
+`dump`. Its **By site** tab groups the dumps of each line. A production server records the type and
+size of each value, and not the value.
+
 ## Do and don't
 
 - Do use `Core\Debug::dump` while you look for a bug.

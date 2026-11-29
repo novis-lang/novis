@@ -26,6 +26,9 @@
   "docs/examples/config/debug-listen/about.md": {
     "directive:debug.listen": "3b3492c07b6c9f5d"
   },
+  "docs/examples/config/debug-mode/about.md": {
+    "directive:debug.mode": "e50c4738d2cd8d20"
+  },
   "docs/examples/config/debug-spool_max/about.md": {
     "directive:debug.spool_max": "ddf2c18872ce62d6"
   },
@@ -915,7 +918,7 @@
     "Core\\Debug::coverage": "a25d82532949ebf4"
   },
   "docs/examples/core/Debug/dump/about.md": {
-    "Core\\Debug::dump": "a3ed9bd10c297797"
+    "Core\\Debug::dump": "884a2c8007c4e199"
   },
   "docs/examples/core/Debug/render/about.md": {
     "Core\\Debug::render": "3e1cc6a46a136e9f"
@@ -924,10 +927,10 @@
     "Core\\Debug::startCoverage": "032fb8ca928f5109"
   },
   "docs/examples/core/Debug/startProfile/about.md": {
-    "Core\\Debug::startProfile": "216bbca65e923614"
+    "Core\\Debug::startProfile": "0310be042f3a805a"
   },
   "docs/examples/core/Debug/startTrace/about.md": {
-    "Core\\Debug::startTrace": "cc22b759130e987e"
+    "Core\\Debug::startTrace": "4cad60ae56a6a225"
   },
   "docs/examples/core/Debug/stopCoverage/about.md": {
     "Core\\Debug::stopCoverage": "3223b00e1e2d6f00"
@@ -4803,7 +4806,7 @@
     "tools:cli/nvs-config-check-and-nvs-config-dump": "8647a3f55ddc7c19"
   },
   "docs/examples/tools/cli/nvs-debug/about.md": {
-    "tools:cli/nvs-debug": "1d7a15a2dc62de37"
+    "tools:cli/nvs-debug": "17653103fb809ea0"
   },
   "docs/examples/tools/cli/nvs-debug-link/about.md": {
     "tools:cli/nvs-debug-link": "e68a7fbcfe1059d6"
@@ -4854,7 +4857,7 @@
     "tools:cli/the-compile-cache": "8e86acee60df5e70"
   },
   "docs/examples/tools/cli/the-debug-viewer/about.md": {
-    "tools:cli/the-debug-viewer": "8c6f8ec7292e58a6"
+    "tools:cli/the-debug-viewer": "24ea94260516d3b2"
   },
   "docs/examples/tools/config/app-per-application-blocks/about.md": {
     "tools:config/app-per-application-blocks": "3b6a996a5eec7017"
@@ -4887,7 +4890,7 @@
     "tools:config/secrets-from-files": "ba07a5bdf0f7d347"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "273ae6501b47d061"
+    "tools:config/the-blocks-the-binary-accepts": "817d089c196c1067"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -6200,7 +6203,7 @@
     "Core\\Debug::coverage": "ac9a28a932133f9c"
   },
   "help:Core\\Debug::dump": {
-    "Core\\Debug::dump": "27df232e56eaf73a"
+    "Core\\Debug::dump": "470d439482f82629"
   },
   "help:Core\\Debug::render": {
     "Core\\Debug::render": "d19db7bacfce724f"
@@ -6209,10 +6212,10 @@
     "Core\\Debug::startCoverage": "9dfbc0a1e57bfac3"
   },
   "help:Core\\Debug::startProfile": {
-    "Core\\Debug::startProfile": "9cb7314bf87ac5c9"
+    "Core\\Debug::startProfile": "34aeb76324385b1f"
   },
   "help:Core\\Debug::startTrace": {
-    "Core\\Debug::startTrace": "f9e13d43750d2b31"
+    "Core\\Debug::startTrace": "74231af95dc2a8a6"
   },
   "help:Core\\Debug::stopCoverage": {
     "Core\\Debug::stopCoverage": "36082d41cb594842"
@@ -9287,13 +9290,13 @@
     "directive:debug.listen": "05390ce01f48ae83"
   },
   "help:directive:debug.mode": {
-    "directive:debug.mode": "e3da83e272a5b497"
+    "directive:debug.mode": "e11a4c26518256fa"
   },
   "help:directive:debug.spool_max": {
     "directive:debug.spool_max": "e050a1da50823430"
   },
   "help:directive:debug.store": {
-    "directive:debug.store": "d331d4e902f57dd7"
+    "directive:debug.store": "69036f16986a56a4"
   },
   "help:directive:debug.tls_cert_file": {
     "directive:debug.tls_cert_file": "5bdd929d97fe71be"
@@ -10112,7 +10115,7 @@
     "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
   },
   "help:tools:cli/nvs-debug": {
-    "tools:cli/nvs-debug": "b44bcea58143e1f9"
+    "tools:cli/nvs-debug": "9cf01bf8bc81d7a9"
   },
   "help:tools:cli/nvs-debug-link": {
     "tools:cli/nvs-debug-link": "01ce8f4795802d2b"
@@ -10163,7 +10166,7 @@
     "tools:cli/the-compile-cache": "49ac635800544c75"
   },
   "help:tools:cli/the-debug-viewer": {
-    "tools:cli/the-debug-viewer": "04bb91e92824ba1c"
+    "tools:cli/the-debug-viewer": "0415990d4dc9aa3a"
   },
   "help:tools:config/app-per-application-blocks": {
     "tools:config/app-per-application-blocks": "dfd1d768aa58cf4e"
@@ -10722,10 +10725,10 @@
     "tools:cli/the-compile-cache": "4b4eb265daabed4d"
   },
   "tools/debug-viewer/index.mdx": {
-    "tools:cli/nvs-debug": "df2a3261de9b6623",
+    "tools:cli/nvs-debug": "0b227cc4be35f5cc",
     "tools:cli/nvs-debug-link": "029beb0ef1a5782a",
     "tools:cli/nvs-debug-to-test": "580aa3b406024784",
-    "tools:cli/the-debug-viewer": "322536588d6429c2"
+    "tools:cli/the-debug-viewer": "e93c87544a6b9221"
   },
   "tools/debugger/index.mdx": {
     "tools:editor/nvs-dap": "e7529dc767e5836e"

@@ -1059,6 +1059,8 @@ fn debug_once(data: &std::path::Path) {
 /// `nvs run` writes each site to the spool, and the Debug page's API gives it back with the file
 /// each wrote. *By site* has one row of each kind.
 // covers: tools:cli/the-debug-viewer
+// covers: Core\Debug::startProfile
+// covers: Core\Debug::startTrace
 #[test]
 fn debug_calls_a_profile_and_a_trace_carry_their_call_site() {
     let dir = nvs_repo::scratch_private("debug-calls");

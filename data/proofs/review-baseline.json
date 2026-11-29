@@ -6935,7 +6935,6 @@
   "docs/examples/tools/cli/the-compile-cache/01-a-script-that-runs-every-minute.nvs": "8b81c91304ae8f73",
   "docs/examples/tools/cli/the-debug-viewer/01-a-route-that-dumps-a-value.nvs": "2560aadfee181abc",
   "docs/examples/tools/cli/the-debug-viewer/02-queries-that-repeat.nvs": "c10f52b15a48b13e",
-  "docs/examples/tools/cli/the-debug-viewer/03-a-handler-that-throws.nvs": "93cb2a50e1ea634e",
   "docs/examples/tools/config/app-per-application-blocks/01-a-smaller-limit-for-a-nightly-job.nvs": "ee14b103cfb19e30",
   "docs/examples/tools/config/app-per-application-blocks/about.md": "69de6dcc169059b3",
   "docs/examples/tools/config/auditing-a-tree/01-what-the-dump-shows-and-what-a-program-gets.nvs": "1cbe093589d5e4f0",
@@ -10222,7 +10221,6 @@
   "website/src/content/docs/syntax/control-flow/match.mdx": "b4f9dd4f403de33e",
   "website/src/content/docs/syntax/control-flow/other-statements.mdx": "8ca60568f5760ec5",
   "website/src/content/docs/syntax/control-flow/switch.mdx": "defeab8c5b1e9dce",
-  "website/src/content/docs/syntax/errors/assert-and-dump.mdx": "615ed1eb9afd30d0",
   "website/src/content/docs/syntax/errors/catch-expression.mdx": "76444ccbee1dff4d",
   "website/src/content/docs/syntax/errors/limits.mdx": "224f37170667c3b4",
   "website/src/content/docs/syntax/errors/rethrowing.mdx": "b9744fb7530bdb6f",
@@ -10251,6 +10249,5 @@
   "website/src/content/docs/tools/debugger/index.mdx": "f1145ad7556adaa7",
   "website/src/content/docs/tools/formatter/index.mdx": "4ff8a9d9f73ed61b",
   "website/src/content/docs/tools/index.mdx": "61b1adffe5764dce",
-  "website/src/content/docs/tools/profiler/index.mdx": "a007e278e8494f94",
   "website/src/content/docs/tools/test-runner/coverage.mdx": "07b19a4c4f0376d7"
 }

@@ -84,5 +84,10 @@ profile = ["."]
 A path in `[capabilities]` is relative to the `nvs.toml` file. `--profile` does not need these
 settings. Only the person who runs the command can add that option.
 
+With `[debug] store = true`, the **Debug** page of the [debug viewer](/tools/debug-viewer/#debug-calls)
+lists each profile with the file and line that called `startProfile`. Its **By site** tab counts the
+profiles of each line. The page lists traces the same way. A trace is a file that
+`Core\Debug::startTrace` writes, with one line for each call that returned.
+
 Read more in [Reference: Profiling](/reference/cli/profiling/) and
 [Reference: Core\Debug::startProfile](/reference/core/debug/startprofile/).
