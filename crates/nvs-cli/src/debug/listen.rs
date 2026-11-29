@@ -57,7 +57,8 @@
 //! a byte from it. A connection that passes writes a `remote` log record with its key's name
 //! ([`super::secure::connected`]). No `Host`, token or cookie is read on it, an `Origin` is refused
 //! because no browser is the client, and only the `GET` and `HEAD` routes under `/api/` answer,
-//! the viewer's own settings file left out. Plain HTTP gets no answer, and nothing it is sent names
+//! the viewer's own settings file left out, with the capture routes of [`super::captures`], which
+//! arm under the key's name. Plain HTTP gets no answer, and nothing it is sent names
 //! Novis. A thread checks the configuration files every [`crate::reload::CHECK`], and a reload that
 //! removes a key ends the connections open with it ([`super::secure::Gate::replace`]).
 //!
@@ -86,6 +87,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 
 use super::api::Api;
+use super::captures::Captures;
 use super::secure::Remote::{Connected, Refused};
 use super::secure::{Entered, Gate, Listed, Secure};
 use super::settings::{self, Store};
@@ -197,6 +199,7 @@ pub(crate) fn start(
         target,
         handshakes: Throttle::new(Instant::now()),
         refusals: Throttle::new(Instant::now()),
+        captures: Captures::new(folder.run()),
     });
     std::thread::Builder::new()
         .name("nvs-debug-accept".to_owned())
@@ -309,6 +312,7 @@ pub(crate) fn start_remote(
         target,
         handshakes: Throttle::new(Instant::now()),
         refusals: Throttle::new(Instant::now()),
+        captures: Captures::new(folder.run()),
     });
     std::thread::Builder::new()
         .name("nvs-debug-remote".to_owned())
@@ -415,7 +419,7 @@ fn connection(stream: TcpStream, site: &Site) {
     }
     let _ = stream.set_nodelay(true);
     let peer = stream.peer_addr().ok();
-    let (transport, _entered) = match &site.access {
+    let (transport, entered) = match &site.access {
         Access::Viewer(secure) => match secure.tls() {
             None => (Transport::Plain(stream), None),
             Some(tls) => match handshake(stream, tls, site) {
@@ -428,8 +432,11 @@ fn connection(stream: TcpStream, site: &Site) {
             None => return,
         },
     };
+    let key = entered
+        .as_ref()
+        .map_or(super::captures::LOCAL, |entered| entered.name.as_str());
     let service = service_fn(|request: Request<Incoming>| async move {
-        Ok::<_, Infallible>(site.answer(request, peer).await)
+        Ok::<_, Infallible>(site.answer(request, peer, key).await)
     });
     let _ = nvs_host::block_on(
         http1::Builder::new()
@@ -741,11 +748,20 @@ struct Site {
     /// How often a handshake that presented an unlisted key is logged, which a remote
     /// listener alone counts.
     refusals: Throttle,
+    /// The capture routes, over the data folder's `run/`.
+    captures: Captures,
 }
 
 impl Site {
-    /// The response to `request` from `peer`, with the headers every response carries.
-    async fn answer(&self, request: Request<Incoming>, peer: Option<SocketAddr>) -> Response<Body> {
+    /// The response to `request` from `peer`, with the headers every response carries. `key` is
+    /// the name of a remote connection's key, or [`super::captures::LOCAL`] on the viewer's
+    /// listener, and a capture is armed under it.
+    async fn answer(
+        &self,
+        request: Request<Incoming>,
+        peer: Option<SocketAddr>,
+        key: &str,
+    ) -> Response<Body> {
         let (parts, incoming) = request.into_parts();
         let request = Request::from_parts(parts, ());
         let mut embedded = false;
@@ -755,14 +771,14 @@ impl Site {
                 embedded = admitted.embedded;
                 if matches!(*request.method(), Method::PUT | Method::POST) {
                     match read_body(incoming, settings::BODY_MAX).await {
-                        Some(body) => self.route(&request, admitted, &body),
+                        Some(body) => self.route(&request, admitted, &body, key),
                         None => text(
                             StatusCode::PAYLOAD_TOO_LARGE,
                             "The body is too large, or it ended early.",
                         ),
                     }
                 } else {
-                    self.route(&request, admitted, &[])
+                    self.route(&request, admitted, &[], key)
                 }
             }
         };
@@ -859,8 +875,14 @@ impl Site {
         })
     }
 
-    /// The route of an admitted `request`, with its `body`.
-    fn route(&self, request: &Request<()>, admitted: Admitted<'_>, body: &[u8]) -> Response<Body> {
+    /// The route of an admitted `request`, with its `body`, from the connection of `key`.
+    fn route(
+        &self,
+        request: &Request<()>,
+        admitted: Admitted<'_>,
+        body: &[u8],
+        key: &str,
+    ) -> Response<Body> {
         let path = admitted.path;
         let query = request.uri().query();
         let reads = matches!(*request.method(), Method::GET | Method::HEAD);
@@ -910,6 +932,11 @@ impl Site {
             "/api/to-test" if reads => api(to_test::api(&self.api, query)),
             "/api/replay" if *method == Method::POST => {
                 api(replay::replay(&self.api, self.target.get().copied(), body))
+            }
+            "/api/captures" if reads => api(self.captures.list()),
+            "/api/captures" if *method == Method::POST => api(self.captures.arm(key, body)),
+            _ if *method == Method::DELETE && path.starts_with(CAPTURE_PREFIX) => {
+                api(self.captures.disarm(&path[CAPTURE_PREFIX.len()..]))
             }
             _ if path.starts_with("/api/") => json(
                 StatusCode::NOT_FOUND,
@@ -965,15 +992,28 @@ impl Site {
 /// The paths a remote connection does not reach under `/api/`: the viewer's own settings file.
 const LOCAL_ONLY: [&str; 1] = ["/api/settings"];
 
+/// The path under which `DELETE` names one capture.
+const CAPTURE_PREFIX: &str = "/api/captures/";
+
 /// [`Site::admit`] for a remote connection, whose key the handshake already checked: a `GET` or
-/// `HEAD` under `/api/` with no `Origin`, and no other request.
+/// `HEAD` under `/api/` with no `Origin`, a `POST` of a JSON body to `/api/captures` and a
+/// `DELETE` under it, and no other request.
 fn remote_admit(request: &Request<()>) -> Admission<'_> {
     if request.headers().contains_key(header::ORIGIN) {
         return Admission::Refused(text(StatusCode::FORBIDDEN, "This origin is not allowed."));
     }
     let path = request.uri().path();
-    let reads = matches!(*request.method(), Method::GET | Method::HEAD);
-    if !reads || !path.starts_with("/api/") || LOCAL_ONLY.contains(&path) {
+    let method = request.method();
+    if *method == Method::POST && path == "/api/captures" && !is_json(request.headers()) {
+        return Admission::Refused(text(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "A request that changes something needs a JSON body.",
+        ));
+    }
+    let reads = matches!(*method, Method::GET | Method::HEAD);
+    let captures = (*method == Method::POST && path == "/api/captures")
+        || (*method == Method::DELETE && path.starts_with(CAPTURE_PREFIX));
+    if !(reads || captures) || !path.starts_with("/api/") || LOCAL_ONLY.contains(&path) {
         return Admission::Refused(json(
             StatusCode::NOT_FOUND,
             "{\"error\":\"There is no such API path.\"}",

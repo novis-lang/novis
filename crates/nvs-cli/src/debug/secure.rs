@@ -951,6 +951,10 @@ pub(crate) enum Remote<'a> {
     /// A handshake presented this key, which no entry lists, and `skipped` such handshakes
     /// before it were not written.
     Refused(&'a [u8; 32], u64),
+    /// The key with this name armed the capture with this id and this scope.
+    Armed(&'a str, &'a str, &'a str),
+    /// The capture with this id, armed by the key with this name, ended for this reason.
+    CaptureEnded(&'a str, &'a str, &'a str),
 }
 
 /// Writes one `remote` log record: a `log` line from the `remote` source, with the key's name or,
@@ -970,6 +974,21 @@ pub(crate) fn remote_log(event: &Remote<'_>, peer: Option<SocketAddr>) {
             (
                 "info",
                 format!("`{name}` disconnected from the remote debug service."),
+            )
+        }
+        Remote::Armed(name, id, scope) => {
+            fields.insert("key".to_owned(), (*name).into());
+            fields.insert("capture".to_owned(), (*id).into());
+            fields.insert("scope".to_owned(), (*scope).into());
+            ("info", format!("`{name}` armed the capture `{id}`."))
+        }
+        Remote::CaptureEnded(name, id, end) => {
+            fields.insert("key".to_owned(), (*name).into());
+            fields.insert("capture".to_owned(), (*id).into());
+            fields.insert("end".to_owned(), (*end).into());
+            (
+                "info",
+                format!("The capture `{id}` of `{name}` ended: {end}."),
             )
         }
         Remote::Refused(key, skipped) => {
