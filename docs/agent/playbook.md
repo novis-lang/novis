@@ -61,8 +61,7 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `tools/nv/cmd/affected.ts`.
 - **`bun nv names --check` runs in `ci --check` and not in `close`, so a goal's new members meet
   it at the full gate.** In `mail-receive` stage 6, nine names from two goals broke the verb
-  rule, and the rename of one reached its examples, attack, skip record, questions and stamps.
-  Run `NVS_BIN=target/debug/nvs.exe bun nv names --check` when a stage adds a `Core` member. See
+  rule. Run `NVS_BIN=target/debug/nvs.exe bun nv names --check` when a stage adds a `Core` member. See
   `tools/nv/cmd/ci.ts`. A goal that designs a member checks its name against
   `tools/data/api-names.json`'s `effectVerbs` and `predicates` before the rules cite it. In
   `viewer-reaches-servers` stage 4, `captureIfArmed` was in a rule, a goal and the README as
