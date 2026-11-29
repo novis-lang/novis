@@ -3,8 +3,6 @@
 
 # Testing
 
-*3 of 96 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="testing-test-attribute"></a>
 
 ## A test is a method marked `#[Test]`, and its table is built while compiling
@@ -3198,8 +3196,7 @@ sets no probe bit: `Ctx::records_spans` is the one reader besides the spool's wr
 `store` off has the probes of a run that writes no `[debug]` block.
 
 **An armed capture is the one other way a record is written**
-([`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window), designed and owned by goal
-`viewer-reaches-servers`). On a server with `[debug.remote]`, a developer with
+([`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window)). On a server with `[debug.remote]`, a developer with
 a listed key arms one for a scope and a window, and the requests it matches are spooled where `store`
 is off. The gate's reason holds, because the arm comes from outside the request: no run mode, no log
 level, no request and no code a request runs turns it on. `Core\Debug::recordIfArmed` only returns
@@ -3483,7 +3480,7 @@ platform closes it when the server dies, however it dies. A `--parent` child tha
 exits quietly, which is how the server uses the running service. The server prints one line saying
 the service reads its records into the index.
 
-A production server starts it only with `[debug.remote]`, which goal `viewer-reaches-servers` builds,
+A production server starts it only with `[debug.remote]`,
 the same way, as `nvs debug --parent`, so
 a host that runs one process gets the remote API with no second service to install
 ([`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only)). Without that block a production server
@@ -4021,8 +4018,7 @@ keys` lists, and has no token and no cookie
 client, and serves what it reads to the page under the same API shapes, so the page's policy of no
 other origin stays and the private key never reaches the browser. The page picks a server from
 `[[debug.server]]` and the developer's own entries
-([`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers)). Both rules are designed and owned by goal
-`viewer-reaches-servers`, and until it ships the page shows the local service alone.
+([`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers)).
 
 Because it is a browser-facing local listener, `Host` and `Origin` are
 allowlisted against DNS rebinding. On loopback a `Host` names `localhost` or a loopback address with
@@ -4353,7 +4349,7 @@ address and the browser are what tell two sign-ins apart.
 
 <a id="testing-a-server-is-reached-by-listed-keys-only"></a>
 
-## A developer's viewer reaches a server's debug service over mutual TLS 1.3 with a key the server lists, and a connection without one ends in the handshake  *(designed — owned by goal viewer-reaches-servers)*
+## A developer's viewer reaches a server's debug service over mutual TLS 1.3 with a key the server lists, and a connection without one ends in the handshake
 
 `rule:testing/a-server-is-reached-by-listed-keys-only`
 
@@ -4473,7 +4469,7 @@ connections and every capture it armed ([`testing/a-capture-is-armed-for-a-windo
 
 <a id="testing-the-project-lists-its-debug-servers"></a>
 
-## The project lists its debug servers in `nvs.toml`, a developer adds their own, and a group's servers are armed together and merge  *(designed — owned by goal viewer-reaches-servers)*
+## The project lists its debug servers in `nvs.toml`, a developer adds their own, and a group's servers are armed together and merge
 
 `rule:testing/the-project-lists-its-debug-servers`
 
@@ -4528,7 +4524,7 @@ answer is shown as missing, and the rest are still shown. Arming a group arms ea
 
 <a id="testing-a-capture-is-armed-for-a-window"></a>
 
-## A developer arms a capture on a server for a scope, under the server's ceiling and for a window, and no request or its code arms one  *(designed — owned by goal viewer-reaches-servers)*
+## A developer arms a capture on a server for a scope, under the server's ceiling and for a window, and no request or its code arms one
 
 `rule:testing/a-capture-is-armed-for-a-window`
 
@@ -4573,8 +4569,8 @@ is decided from the request's own input but the match itself.
 nothing until a developer arms a capture with the scope `point` and that name, and returns whether
 this request is now recorded. Code a request runs reaches only that answer, so
 [`testing/writing-a-debug-record-to-disk-is-its-own-gate`](testing.md#testing-writing-a-debug-record-to-disk-is-its-own-gate)'s reason holds: no request, and no code
-an attacker reaches, turns recording on. The viewer lists the points the index has seen, and a name
-never seen can still be typed.
+an attacker reaches, turns recording on. The developer types the point's name in the viewer. The
+index cannot list the points, because a point writes nothing until it is armed.
 
 **The viewer offers only the ceiling.** `GET /api/captures` names the server's `ceiling`, its
 `allow` and its `max_window` in seconds, or `null` without `[debug.remote]`, so the dialog offers no

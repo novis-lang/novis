@@ -182,8 +182,7 @@ keys` lists, and has no token and no cookie
 client, and serves what it reads to the page under the same API shapes, so the page's policy of no
 other origin stays and the private key never reaches the browser. The page picks a server from
 `[[debug.server]]` and the developer's own entries
-(`rule:testing/the-project-lists-its-debug-servers`). Both rules are designed and owned by goal
-`viewer-reaches-servers`, and until it ships the page shows the local service alone.
+(`rule:testing/the-project-lists-its-debug-servers`).
 
 Because it is a browser-facing local listener, `Host` and `Origin` are
 allowlisted against DNS rebinding. On loopback a `Host` names `localhost` or a loopback address with

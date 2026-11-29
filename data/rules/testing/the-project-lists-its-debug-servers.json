@@ -1,6 +1,6 @@
 {
   "title": "The project lists its debug servers in `nvs.toml`, a developer adds their own, and a group's servers are armed together and merge",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "testing/a-server-is-reached-by-listed-keys-only",
     "testing/a-capture-is-armed-for-a-window",
@@ -8,6 +8,5 @@
   ],
   "guardedBy": [
     "crates/nvs-cli/src/debug/settings.rs"
-  ],
-  "goal": "viewer-reaches-servers"
+  ]
 }

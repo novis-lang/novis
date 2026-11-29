@@ -1,6 +1,6 @@
 {
   "title": "A developer arms a capture on a server for a scope, under the server's ceiling and for a window, and no request or its code arms one",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "testing/writing-a-debug-record-to-disk-is-its-own-gate",
     "testing/a-recorded-request-keeps-its-input-with-credentials-replaced",
@@ -10,6 +10,5 @@
   ],
   "guardedBy": [
     "crates/nvs-cli/src/reload_endpoint.rs"
-  ],
-  "goal": "viewer-reaches-servers"
+  ]
 }

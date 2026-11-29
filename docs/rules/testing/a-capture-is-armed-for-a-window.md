@@ -39,8 +39,8 @@ is decided from the request's own input but the match itself.
 nothing until a developer arms a capture with the scope `point` and that name, and returns whether
 this request is now recorded. Code a request runs reaches only that answer, so
 `rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`'s reason holds: no request, and no code
-an attacker reaches, turns recording on. The viewer lists the points the index has seen, and a name
-never seen can still be typed.
+an attacker reaches, turns recording on. The developer types the point's name in the viewer. The
+index cannot list the points, because a point writes nothing until it is armed.
 
 **The viewer offers only the ceiling.** `GET /api/captures` names the server's `ceiling`, its
 `allow` and its `max_window` in seconds, or `null` without `[debug.remote]`, so the dialog offers no

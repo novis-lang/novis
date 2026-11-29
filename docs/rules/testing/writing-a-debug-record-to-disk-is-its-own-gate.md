@@ -27,8 +27,7 @@ sets no probe bit: `Ctx::records_spans` is the one reader besides the spool's wr
 `store` off has the probes of a run that writes no `[debug]` block.
 
 **An armed capture is the one other way a record is written**
-(`rule:testing/a-capture-is-armed-for-a-window`, designed and owned by goal
-`viewer-reaches-servers`). On a server with `[debug.remote]`, a developer with
+(`rule:testing/a-capture-is-armed-for-a-window`). On a server with `[debug.remote]`, a developer with
 a listed key arms one for a scope and a window, and the requests it matches are spooled where `store`
 is off. The gate's reason holds, because the arm comes from outside the request: no run mode, no log
 level, no request and no code a request runs turns it on. `Core\Debug::recordIfArmed` only returns

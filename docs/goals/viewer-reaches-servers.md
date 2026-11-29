@@ -216,8 +216,10 @@ operator decides when. That keeps `rule:testing/writing-a-debug-record-to-disk-i
 reason intact: no request, and no code an attacker reaches, turns recording on. It was designed as
 `captureIfArmed`, and `bun nv names --check` refused that: a member that returns `bool` starts with
 a predicate or an effect verb, and `record` is one. The point is a `Qual::Sink` parameter, so a
-tainted name does not compile and a request cannot pick the point it reaches. A point the viewer arms
-is listed from the points the index has seen, and a name never seen can still be typed.
+tainted name does not compile and a request cannot pick the point it reaches. **The developer types the point's name in the viewer (stage 11).** The design listed
+the points the index has seen, but a point writes nothing until it is armed, so the index sees
+only points already armed once. A list would need a scan of the program's source, a new mechanism
+for a convenience, so simplicity wins and the rule says the name is typed.
 
 **A group is armed together and its lists merge (my call).** Servers that share a `group` sit behind
 one load balancer, so a request may reach any of them. Arming a group arms each server, and a list

@@ -19,7 +19,7 @@ platform closes it when the server dies, however it dies. A `--parent` child tha
 exits quietly, which is how the server uses the running service. The server prints one line saying
 the service reads its records into the index.
 
-A production server starts it only with `[debug.remote]`, which goal `viewer-reaches-servers` builds,
+A production server starts it only with `[debug.remote]`,
 the same way, as `nvs debug --parent`, so
 a host that runs one process gets the remote API with no second service to install
 (`rule:testing/a-server-is-reached-by-listed-keys-only`). Without that block a production server
