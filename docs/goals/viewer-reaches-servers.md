@@ -605,17 +605,16 @@ changed `.nvs` once they all end.
 
 ### State
 
+**The second refused `DONE`'s `close` red is fixed (`d7a8674659`).** `6f396d0501` left
+`crates/nvs-lsp/tests/extension_reference.rs` out of rustfmt's shape. `cargo fmt --all`
+fixed it. The fix made the VS Code extension's page, `about.md` and help card stale. Each was
+reread against the two extension commits and stamped. `bun nv close --goal
+viewer-reaches-servers` is green again (43 s). The nightly 46256794684 ran `2d3b8043d1`, which
+is covered below.
+
 **Stage 11 is done, and every goal-end check is green.** Verify 4 (`looper verify`) was green
-(718 s). After it, this session:
-- Reread and stamped the 11 stale texts. `CoreDebug::dump`'s `about.md` now says that a
-  production viewer shows only each dumped value's type and size (`58990ae856`).
-- Wrote `/reference/core/debug/recordifarmed/`'s questions, rewrote and stamped the six stale
-  pages', and added a `changed` entry for `tools:server/what-reaches-a-running-server`.
-- Moved the page's inline `recordIfArmed` fence into the checked snippet
-  `website/snippets/tools/debug-viewer/record-if-armed.nvs`, and regenerated
-  `THIRD-PARTY-LICENSES.txt` for `curve25519-dalek` 5.1.0 (`52dec37195`).
-- `bun nv ci --check`, `bun nv close --goal viewer-reaches-servers` and `bun nv verify --doc`
-  are green.
+(718 s). The texts it left stale are stamped (`58990ae856`, `52dec37195`), and
+`bun nv ci --check` and `bun nv verify --doc` were green after it.
 
 **The refused `DONE`'s `floor-debt` reds are not in the tree.** That debt run went from 17:57 to
 19:16 UTC, and `6f396d0501` and `2cfc7af440` changed `editors/vscode/package.json` and

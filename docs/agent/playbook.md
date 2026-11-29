@@ -27,6 +27,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A commit made after a green `close` runs `close` again before `DONE`.** In
+  `viewer-reaches-servers`, two VS Code fixes landed after `close` was green. One was not
+  rustfmt's shape, and `cargo fmt` then made the extension's texts stale, so `close` was red at
+  acceptance. See `tools/nv/cmd/close.ts`.
 - **A `floor-debt` red names its atoms and keeps none of their output.** Run each one alone by
   name, and compare the run's window in `.looper/jobs/<id>/job.json` (`started`, ms) with `git log
   --format="%h %cI"`. In `viewer-reaches-servers`'s refused `DONE`, two commits landed during the
