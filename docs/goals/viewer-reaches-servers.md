@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-server/src/spooled.rs, crates/nvs-runtime/src/spool.rs, crates/nvs-stdlib/src/debug.rs]
   - id: 5
     title: "the server's service arms, lists and ends captures for a remote developer, and the demo shows one"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/reload_cmd.rs, crates/nvs-cli/examples/debug_demo.rs]
   - id: 6
     title: "the local service is a client to each listed server, pins its fingerprint, and merges a group's lists"
@@ -422,9 +422,9 @@ before it lands.** No item is added to a stage after it starts.
   send the endpoint's lines and log each arm and end with the key's name.
 - [x] `Site::answer` carries a remote connection's key name, and `remote_admit` admits the capture
   routes on it.
-- [ ] `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo app calls
+- [x] `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo app calls
   `Core\Debug::recordIfArmed`.
-- [ ] Rust tests, each named with `capture_window`, through the service's routes.
+- [x] Rust tests, each named with `capture_window`, through the service's routes.
 
 ### 6. the local service is a client to each listed server, pins its fingerprint, and merges a group's lists
 
@@ -502,40 +502,47 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 5 has its routes (one session of two). `crates/nvs-cli/src/debug/captures.rs` is new:
-`POST /api/captures`, `GET /api/captures` and `DELETE /api/captures/<pid>-<n>`, each sent over the
-endpoints of the data folder's `run/`. `Site::answer` and `Site::route` take the key name
-(`listen.rs`'s `connection`), and `remote_admit` lets a remote connection reach the three routes.
-`secure::Remote` has `Armed` and `CaptureEnded` records. The standing decision *How the
-service's capture routes name a capture and a key* records the id, the `local` name and the
-poll. Nothing tests the routes yet.
+Stage 5 is done (two sessions of two). `crates/nvs-cli/tests/capture_window.rs` has
+`capture_window_is_armed_and_ended_through_the_service_routes`, which passed once: a remote `POST`
+without JSON is a `415`, one that names a `key` a `400`, an arm records under `ana` with a
+`<pid>-<n>` id, `DELETE` ends it once, and the index has the `remote` arm and end records. The
+case's `Served::remote(method, path, body)` sends any request with the listed key, and stage 6's
+tests can copy it. The demo (`crates/nvs-cli/examples/debug_demo.rs`'s `armed_capture`) arms the
+point `checkout` every third day, and `viewer/demo/app/src/Checkout.nvs`'s `place` calls
+`Core\Debug::recordIfArmed`. The demo also needs `server:remote` and `request:captured` now, and
+its default three weeks write every kind (`--weeks 1` misses `fault:tls` and `body:unchecked`,
+as before).
 
-This session also fixed the nightly's causes first (8dbdeba373): the class descriptor table is
-built inside `budget::Detached` (`crates/nvs-stdlib/src/instance.rs`'s `descriptors`), so a
-request no longer pays about 254 KiB for the first `Core` object of its process, which failed
-`file_scan.rs`'s two limit cases on every runner; the Unix-only `file_transfer_interop.rs` passes
-clippy; `FileTransfer-Entry/modifiedAt/02` lists `reports`, so it no longer races 01's
-`report.csv` on macOS; two `mail::receive` nesting tests are ignored under Miri. Still open and
-owned by no goal: an older Windows proofs run timed out on
-`tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs` (10 s)
-and the `isLink` attack. At stage 11, set the three designed rules in `data/rules/testing.json`
-to `shipped` and drop their "designed and owned by goal" phrases.
+This session fixed the nightly's remaining causes first. The nightly ran on 2d3b8043d1, before
+8dbdeba373, so `file_scan`, the `file_transfer_interop` clippy and the Miri timeouts were fixed
+already. Still open were the `isLink` attack, whose `nvs.toml` listed a Windows path that Unix
+reads as a bare program name (42d1f4ca75, now `exec = true`), and the two Miri ignores, which
+`cargo fmt --check` refused (9edf1fd2de). Still open and owned by no goal: an older Windows
+proofs run timed out on
+`tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs` (10 s).
+At stage 11, set the three designed rules in `data/rules/testing.json` to `shipped` and drop
+their "designed and owned by goal" phrases.
 
 ### Next
 
-Stage 5's second session:
-- **Tests** named `capture_window_*`, through the service's routes. `crates/nvs-cli/tests/
-  capture_window.rs`'s `Served` reads the remote API with a listed key; add a `post` and a
-  `delete` beside `recorded`. Cover: an arm through `POST` records under the key's name, a body
-  with `key` is a `400`, a remote `POST` without JSON is a `415`, `DELETE` ends it, and the log has
-  the `armed` and `ended` records with the key (`remote` records in the index).
-- **The demo.** `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo
-  app under `viewer/demo/app/` calls `Core\Debug::recordIfArmed`.
-- Then tick stage 5 and set it done in the front matter.
+Stage 6, the local service as a client. Write its checkpoints under each item first.
+- **`/api/servers`** in `crates/nvs-cli/src/debug/api.rs` (or a new `debug/remote.rs`, which
+  keeps `api.rs` the index's): the project's `[[debug.server]]` entries
+  (`nvs_config::debug_remote`) and the developer's own from `crates/nvs-cli/src/debug/settings.rs`.
+- **The client.** A `rustls::ClientConfig` with the developer's key from
+  `nvs_config::data::developer` and a certificate `rcgen` makes around it, as `capture_window.rs`'s
+  `Served::remote` builds one. The server is checked by the entry's `fingerprint` (SHA-256 of the
+  certificate's public key, `secure.rs`'s fingerprint code) or by `webpki-roots` against its host.
+  A mismatch names the entry's line. Every route with `?server=<name>` is sent there, and the
+  local token still guards the local side.
+- **A group** reads one page from each server and merges by time; a server that does not answer
+  is listed as missing.
+- **Tests** named `remote_debug_client_*`, against a service the test starts as
+  `capture_window.rs` does. The check `remote-client` runs them.
 
 No existing test is expected to go red. The checks `remote-client` and `alpn-route` stay red until
 stages 6 and 8 write their tests. `bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt`
-`reviewed`, from the example changed this session; stage 9 pays it with the rest.
+`reviewed`; stage 9 pays it with the rest.
 
 ### Backlog
 
