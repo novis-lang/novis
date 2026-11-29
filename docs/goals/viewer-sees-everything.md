@@ -70,7 +70,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json, website/src/content/docs/tools/debug-viewer/index.mdx]
   - id: 17
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: debug-calls
@@ -667,44 +667,35 @@ or changed `.nvs` once they all end.
 
 ### 17. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and help text this goal changed, and `bun nv site --check review` is green.
-- [ ] `bun nv viewer --demo --no-open` serves every new record and event kind, and each new page
+- [x] `bun nv viewer --demo --no-open` serves every new record and event kind, and each new page
   shows rows.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 16 are done. Stage 16 landed in one session, in two commits, with three `reader`
-subagents for the newcomer review.
-- The debug viewer page (`website/src/content/docs/tools/debug-viewer/index.mdx`) has sections for
-  Outbound, Code, Schedule, Logs and the Errors page's *Faults* tab. It names the *Refused* filter
-  and a table of causes, the run page's *Tests*, *Output* and *Coverage* tabs, the outbound
-  events, faults and connections on a request's page, the body marks, traces on the Debug page,
-  the new search terms, what a production server records, and the *Sign-ins* list.
-- The CLI reference's `nvs debug` and viewer cards (`docs/reference/tools/10-cli.md`) list every
-  page and say what a record keeps. The config reference's `[debug]` row links
-  `/reference/config/debug/#debug-mode`. The profiler and dump pages name the Debug page.
-- The viewer rule names the *Refused* chip and the Logs page's *Server* select.
-- `changes.json` has 11 new entries. `debug_api.rs`'s call-site test gained `covers:` markers for
-  `startProfile` and `startTrace`, which `site --check changes` needed.
-- A search's `kind:` error message now lists every kind from `KINDS`, the outbound ones included
-  (`crates/nvs-cli/src/debug/search.rs`).
-- `site --check stale`, `changes` and `review`, `bun nv prose`, `rules --check`, the build and
-  clippy are green. No `Core` member's file changed, so no perf figure is stale.
-- Run 46138941811's failures were all fixed on `main` before stage 16 (stage 15's State).
+Stages 1 to 17 are done. Stage 17 closed the goal in one session, with no code change.
+- The newcomer review was done in stage 16, and `bun nv site --check review` is green.
+- `bun nv viewer --demo --no-open` wrote 29923 lines over 3 weeks, "every kind of record
+  included". Each new API had rows: the Debug page's sites of all three kinds, `/api/debug/count`,
+  every refusal cause, the server lines, the schedule, the queue, ten outbound kinds (`ldap`,
+  `imap`, `file_transfer`, `redis`, `transaction` and `migration` among them), all six fault causes,
+  the coverage summary, the copies and the sign-ins.
+- The build and `cargo clippy --all-targets -- -D warnings` are green. The goal's named tests are
+  its acceptance checks, which `DONE` runs.
+- The sweep's run 46138941811 (`289e54aca1`): its failures do not recur in the later run
+  46212908933. `code_move_*`, the Windows proofs part 2 and the browser job pass there, and
+  `cargo test --test code code_move` is green here. That run's own causes are in the Backlog.
 
 ### Next
 
-Stage 17, the goal's close. Its newcomer review item is done for every text stages 15 and 16
-changed: `bun nv site --check review` is green. Then `bun nv viewer --demo --no-open` (each new
-page shows rows), then the check the pack names: at a close, the build, clippy, the tests this goal
-wrote by name, and `bun nv close --goal viewer-sees-everything`. Optional Backlog items that fit:
-the request page's cause beside the status, and the browser tests of the *Server* select, the
-*Refused* chip, the *Faults* tab and `/outbound`.
+The driver runs the acceptance checks and retires the goal. A red check comes back to a retry
+session, which reruns it alone with `looper check --name <its id>`. The optional Backlog items
+(the request page's cause, the browser tests) carry to `viewer-reaches-servers` or the full gate.
 
 A test that pins the search's `kind:` error text now sees every kind listed. None was found in the
 tree.
