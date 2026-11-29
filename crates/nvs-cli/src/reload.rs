@@ -621,6 +621,32 @@ impl Process {
         Some(configured)
     }
 
+    /// The `[debug.remote]` block serving now, where it sets any key.
+    pub(crate) fn debug_remote(&self) -> Option<nvs_config::tree::DebugRemote> {
+        self.current
+            .load()
+            .config
+            .debug
+            .as_ref()
+            .and_then(|debug| debug.remote.clone())
+            .filter(nvs_config::debug_remote::written)
+    }
+
+    /// Ends every capture armed with a key the `[debug.remote]` serving now does not list
+    /// (`rule:testing/a-capture-is-armed-for-a-window`).
+    fn end_removed_keys(&self) {
+        let remote = self.debug_remote();
+        let listed = |key: &str| {
+            remote.as_ref().is_some_and(|remote| {
+                remote
+                    .keys
+                    .iter()
+                    .any(|entry| entry.name.as_deref() == Some(key))
+            })
+        };
+        nvs_config::capture::end_keys_not_in(listed);
+    }
+
     /// The fleet's unit cache, which a reload checks after the configuration.
     pub(crate) fn compiler(&self) -> &Arc<Compiler> {
         &self.compiler
@@ -655,6 +681,8 @@ impl Process {
                 return false;
             }
             *last = Some(refusal.clone());
+        } else {
+            self.end_removed_keys();
         }
         self.logged(outcome, changed);
         true

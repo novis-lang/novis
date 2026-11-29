@@ -31,6 +31,20 @@
 //! can read the log already. A draining process replies [`STOPPING`], and a check that panics
 //! replies [`PANICKED`], a refusal of kind `server`, so every request read in full gets a line.
 //!
+//! **A capture is armed on the same wire** (`rule:testing/a-capture-is-armed-for-a-window`).
+//! The server's own `nvs debug` sends one of three more lines, each answered at once with one JSON
+//! line ([`capture`]):
+//!
+//! - `capture 1 <json>\n` arms a [`nvs_config::capture::Arm`] under the ceiling the running
+//!   `[debug.remote]` writes. The reply is `{"id":3}`, or `{"refused":"...","limit":"allow"}`
+//!   with `limit` the key that limits it, `max_window`, or `null`. A server with no
+//!   `[debug.remote]` refuses every arm.
+//! - `disarm 1 <id>\n` ends a capture early: `{"ended":true}`, or `false` where it was not armed.
+//! - `captures 1\n` lists the armed captures and takes the ended ones, so the service logs each
+//!   end once: `{"armed":[...],"ended":[...]}`.
+//!
+//! Only the serving account reaches the endpoint, so nothing a request sends arms a capture.
+//!
 //! **Two reloads at once share one check.** A reply only comes from a check that began after the
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
 //! A reload that arrives while a reload's check runs waits for it, then one more check runs, and
@@ -63,8 +77,18 @@ use nvs_host::endpoint::{self, Breaker, Connection, Endpoint};
 use crate::reload::{Configured, Process};
 use crate::script::Rechecked;
 
-/// The most a request to the endpoint may send: [`REQUEST`] and room to spare.
-pub(crate) const LINE: usize = 64;
+/// The most a request to the endpoint may send: a `capture 1` line with its scope, and room to
+/// spare. It is read into the answer's own stack.
+pub(crate) const LINE: usize = 4096;
+
+/// The start of a line that arms a capture, before its JSON.
+pub(crate) const CAPTURE: &[u8] = b"capture 1 ";
+
+/// The start of a line that ends a capture, before its id.
+pub(crate) const DISARM: &[u8] = b"disarm 1 ";
+
+/// The line that lists the captures.
+pub(crate) const CAPTURES: &[u8] = b"captures 1\n";
 
 /// The one request the endpoint answers.
 pub(crate) const REQUEST: &[u8] = b"reload 1\n";
@@ -204,11 +228,18 @@ fn answer(server: &Server, mut connection: Connection) {
         return;
     };
     deadline.set(Some(Instant::now() + PEER_DEADLINE));
-    if read_line(&mut connection).as_deref() != Some(REQUEST) {
+    let Some(line) = read_line(&mut connection) else {
         return;
-    }
-    deadline.set(None);
-    let reply = server.rounds.shared(|| check(&server.process));
+    };
+    let reply = if line == REQUEST {
+        deadline.set(None);
+        server.rounds.shared(|| check(&server.process))
+    } else {
+        let Some(reply) = capture(&server.process, &line, Instant::now()) else {
+            return;
+        };
+        Arc::from(reply)
+    };
     deadline.set(Some(Instant::now() + PEER_DEADLINE));
     drop(
         connection
@@ -311,6 +342,69 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
         }
     }
     None
+}
+
+/// The reply to a `capture 1`, `disarm 1` or `captures 1` line at `now`, or `None` for any other
+/// line, which is closed without a reply.
+fn capture(process: &Process, line: &[u8], now: Instant) -> Option<String> {
+    use nvs_config::capture;
+    let reply = if let Some(json) = line.strip_prefix(CAPTURE) {
+        let arm = serde_json::from_slice::<capture::Arm>(json);
+        match (arm, process.debug_remote()) {
+            (Err(err), _) => refused(None, &format!("the capture is not valid: {err}")),
+            (Ok(_), None) => refused(
+                None,
+                "this server has no `[debug.remote]` block, so a capture cannot be armed",
+            ),
+            (Ok(arm), Some(remote)) => {
+                match capture::arm(arm, capture::Ceiling::of(&remote), now) {
+                    Ok(id) => serde_json::json!({ "id": id }),
+                    Err(refusal) => refused(refusal.limit, &refusal.message),
+                }
+            }
+        }
+    } else if let Some(id) = line.strip_prefix(DISARM) {
+        let id = std::str::from_utf8(id)
+            .ok()?
+            .trim_end()
+            .parse::<u64>()
+            .ok()?;
+        serde_json::json!({ "ended": capture::disarm(id) })
+    } else if line == CAPTURES {
+        let armed: Vec<_> = capture::armed(now)
+            .iter()
+            .map(|armed| {
+                serde_json::json!({
+                    "id": armed.id,
+                    "key": armed.key,
+                    "scope": armed.scope.describe(),
+                    "records": armed.keeps.names(),
+                    "seconds_left": armed.ends.saturating_duration_since(now).as_secs(),
+                    "remaining": armed.remaining(),
+                })
+            })
+            .collect();
+        let ended: Vec<_> = capture::take_ended()
+            .into_iter()
+            .map(|ended| {
+                serde_json::json!({
+                    "id": ended.id,
+                    "key": ended.key,
+                    "scope": ended.scope,
+                    "end": ended.end.name(),
+                })
+            })
+            .collect();
+        serde_json::json!({ "armed": armed, "ended": ended })
+    } else {
+        return None;
+    };
+    Some(format!("{reply}\n"))
+}
+
+/// The reply to an arm that was refused, naming the `[debug.remote]` key that limits it.
+fn refused(limit: Option<&str>, message: &str) -> serde_json::Value {
+    serde_json::json!({ "refused": message, "limit": limit })
 }
 
 /// One reload: the configuration, then every loaded program, as the reply line. A process that

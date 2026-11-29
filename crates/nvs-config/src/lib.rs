@@ -72,6 +72,7 @@ pub mod app;
 pub mod audit;
 pub mod cache;
 pub mod capability;
+pub mod capture;
 pub mod data;
 pub mod db;
 pub mod debug;
