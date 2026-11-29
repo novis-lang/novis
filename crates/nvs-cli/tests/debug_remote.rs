@@ -34,6 +34,17 @@ fn nvs(home: &Path, data: &Path, args: &[&str]) -> Output {
         .expect("the `nvs` binary this test was built beside runs")
 }
 
+/// The file `nvs debug key` writes when [`nvs`] runs with `home`: the program's own developer
+/// folder for this platform, read from the environment [`nvs`] sets, so each platform's layout is
+/// the program's and never this test's.
+fn developer_key_file(home: &Path) -> std::path::PathBuf {
+    nvs_config::data::developer_for(std::env::consts::OS, |name| {
+        matches!(name, "APPDATA" | "HOME" | "XDG_CONFIG_HOME").then(|| home.as_os_str().to_owned())
+    })
+    .expect("the environment names a developer folder")
+    .join(nvs_config::data::DEVELOPER_KEY)
+}
+
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
@@ -74,7 +85,7 @@ fn debug_remote_config_key_prints_the_same_public_key_on_every_run() {
         "a second run creates nothing: {}",
         text(&second.stderr)
     );
-    let file = home.join("nvs").join("debug-key.pem");
+    let file = developer_key_file(&home);
     assert!(file.is_file(), "the key is in the developer's folder");
     #[cfg(unix)]
     {
@@ -176,7 +187,7 @@ impl Remote {
         let key = nvs(&home, &data, &["debug", "key"]);
         assert!(key.status.success(), "{}", text(&key.stderr));
         let public = text(&key.stdout).trim().to_owned();
-        let pem = std::fs::read_to_string(home.join("nvs").join("debug-key.pem"))
+        let pem = std::fs::read_to_string(developer_key_file(&home))
             .expect("`nvs debug key` wrote the key pair");
         let listed = rcgen::KeyPair::from_pem(&pem).expect("an Ed25519 key pair");
         // The listener has no default port and refuses port 0, so the test takes a port the OS
