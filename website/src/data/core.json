@@ -11268,6 +11268,39 @@
           "examples": "core/Debug/startTrace"
         },
         {
+          "id": "Debug.recordIfArmed",
+          "name": "recordIfArmed",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "recordIfArmed(string $point): bool",
+          "params": [
+            {
+              "kind": "param",
+              "name": "point",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether a developer started a capture for <code>$point</code>. A capture records requests for a time the developer chooses. A developer starts one in the debug viewer, the web page that <code>nvs debug</code> serves. While a capture for <code>$point</code> runs, the server records the rest of this request.",
+            "params": [
+              {
+                "name": "point",
+                "descHtml": "A name for this place in your code, such as <code>'checkout'</code>. A developer types this name in the viewer to start a capture for it."
+              }
+            ],
+            "returnHtml": "<code>true</code> when the server records this request after this call. Otherwise <code>false</code>, and the call changes nothing."
+          },
+          "slug": "recordifarmed",
+          "url": "/reference/core/debug/recordifarmed/",
+          "examples": "core/Debug/recordIfArmed"
+        },
+        {
           "id": "Debug.stopTrace",
           "name": "stopTrace",
           "static": true,
@@ -11361,7 +11394,7 @@
       "url": "/reference/core/debug/",
       "summaryBlocks": [
         {
-          "html": "<p>Shows any value in a readable form while you debug a program. It can print the value to stderr or return it as a string.</p>\n<p><code>Core\\Debug::dump</code> renders each argument as a typed record — <code>int(42)</code>, <code>string(2) &quot;42&quot;</code>, an array as <code>array(n) [ … ]</code> with its keys, an object as <code>Class#id (n) { … }</code> with its declared properties — and writes one per argument to the diagnostic channel: stderr in a CLI program, never stdout, and never into a <code>Core\\Out::capture</code>. <code>render</code> answers the same text as a <code>Core\\Cli\\Text</code> without the trailing newline, so it can be <code>echo</code>ed. A cycle is marked <code>[cycle -&gt; #1]</code>, a control byte is made visible, a <code>secret</code> property renders as <code>[redacted]</code>, and the rendering is deterministic.</p>"
+          "html": "<p>Shows any value in a readable form while you debug a program. It can print the value to stderr or return it as a string.</p>\n<p><code>Core\\Debug::dump</code> renders each argument as a typed record — <code>int(42)</code>, <code>string(2) &quot;42&quot;</code>, an array as <code>array(n) [ … ]</code> with its keys, an object as <code>Class#id (n) { … }</code> with its declared properties — and writes one per argument to the diagnostic channel: stderr in a CLI program, never stdout, and never into a <code>Core\\Out::capture</code>. <code>render</code> answers the same text as a <code>Core\\Cli\\Text</code> without the trailing newline, so it can be <code>echo</code>ed. A cycle is marked <code>[cycle -&gt; #1]</code>, a control byte is made visible, a <code>secret</code> property renders as <code>[redacted]</code>, and the rendering is deterministic.</p>\n<p><code>recordIfArmed</code> names a point in your code. It returns <code>true</code> only while a developer runs a capture for that point in the debug viewer, and the request is then recorded.</p>"
         },
         {
           "code": "<?nvs\nclass Point\n{\n    public function constructor(public int $x, public int $y)\n    {}\n}\necho Core\\Debug::render(42), \"\\n\";\necho Core\\Debug::render('42'), \"\\n\";\necho Core\\Debug::render(null), \"\\n\";\narray<int> $list = [10, 20];\necho Core\\Debug::render($list), \"\\n\";\narray<string> $map = ['a' => 'x', 'b' => 'y'];\necho Core\\Debug::render($map), \"\\n\";\necho Core\\Debug::render(new Point(1, 2)), \"\\n\";\nCore\\Debug::dump($list);\necho \"the dump went to stderr\\n\";",

@@ -436,7 +436,7 @@ Add that key to the server's block in the project's `nvs.toml`, with the develop
 [debug.remote]
 listen = "0.0.0.0:7443"
 keys = [
-  { name = "alice", key = "ed25519:..." },
+  { name = "alice", key = "ed25519:rxBjyDjrFNLoqWWf3+WZLG/QuiTSZo4kNQ6aCuM11RI=" },
 ]
 ```
 
@@ -449,7 +449,7 @@ that line:
 [[debug.server]]
 name = "production"
 address = "app.example.com:7443"
-fingerprint = "sha256:..."
+fingerprint = "sha256:VoWQXz34xsBarYqbTfmhv83LCHcj57oL+IOYFHMFZHU="
 ```
 
 An entry can also have a `group`. Servers with the same `group` are behind one load balancer.
@@ -459,9 +459,11 @@ Neither block contains a secret, so you can commit both. The server reads `[debu
 
 A connection uses TLS 1.3. Your `nvs debug` sends your key, and the server checks that its
 `keys` list contains it. A connection without a listed key ends before the server reads a
-request. Your `nvs debug` checks that the server's certificate has the entry's `fingerprint`. An
-entry without a fingerprint is checked in the way a browser checks a website. Then the server
-needs a certificate for its host name. The server's log names each connection by its key's name.
+request. The server's log names each connection by its key's name.
+
+Your `nvs debug` checks that the server's certificate has the entry's `fingerprint`. An entry
+without a fingerprint is checked in the way a browser checks a website. Then the server needs a
+certificate for its host name.
 
 ### Two ways to reach a server
 
@@ -470,7 +472,9 @@ firewall for the developers' addresses.
 
 The second way is for a host that allows only port 443. A proxy on port 443 sends the debug
 connections to `listen`, and every other connection to your application. The proxy needs a way to
-tell them apart. When a TLS connection starts, the client sends a list of the protocols it uses.
+tell them apart.
+
+When a TLS connection starts, the client sends a list of the protocols it uses.
 This list is called ALPN, and it is not encrypted. Your `nvs debug` sends the protocol name
 `nvs-debug/1`. In nginx, the `ssl_preread` module reads it:
 
@@ -495,7 +499,7 @@ Some load balancers decrypt every connection. Such a load balancer cannot send a
 on, because the key check needs one encrypted connection from your computer to the server. In that
 case, open an SSH tunnel to the server:
 
-```sh
+```sh skip="opens an SSH tunnel to a server"
 ssh -L 7443:127.0.0.1:7443 app.example.com
 ```
 
@@ -512,13 +516,16 @@ requests in one list.
 ### Record requests for a short time
 
 A production server records no headers, no body and no dumped values. You can turn on recording
-for a short time. This is a capture. Open **Captures**, and click **Record requests**. Choose which
+for a short time. This is a capture.
+
+Open **Captures**, and click **Record requests**. Choose which
 requests to record. A capture can record every request, or a share of the requests. It can also
 record the requests of a route, a session or a header value, or of a named point in your code.
 
 Choose what the capture keeps, and for how long. A capture can keep `requests`, `headers`,
 `bodies`, `dumps` and `queries`. The server's `[debug.remote] allow` lists which of these a
 capture may keep. `max_window` is the longest time. The capture ends on its own at that time.
+
 The credentials in headers and bodies are replaced with `[redacted]`. While a capture runs, every
 developer connected to that server sees a banner. It shows who started the capture, and when it ends.
 

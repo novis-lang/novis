@@ -180,6 +180,33 @@
           "how": "",
           "settable": [],
           "apply": "Boot"
+        },
+        {
+          "id": "directive:debug.remote",
+          "title": "debug.remote",
+          "examples": "config/debug-remote",
+          "key": "debug.remote",
+          "how": "",
+          "settable": [],
+          "apply": "Reload"
+        },
+        {
+          "id": "directive:debug.remote.listen",
+          "title": "debug.remote.listen",
+          "examples": "config/debug-remote-listen",
+          "key": "debug.remote.listen",
+          "how": "",
+          "settable": [],
+          "apply": "Boot"
+        },
+        {
+          "id": "directive:debug.server",
+          "title": "debug.server",
+          "examples": "config/debug-server",
+          "key": "debug.server",
+          "how": "",
+          "settable": [],
+          "apply": "Boot"
         }
       ]
     },

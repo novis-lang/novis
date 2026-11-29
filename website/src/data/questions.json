@@ -20948,14 +20948,15 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "2304da550591aa4d",
+    "hash": "e8de91429c0f255e",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
       "See the emails my program sent during development without sending them",
-      "See the test results and output of nvs test in a browser",
-      "Why did my server reject a request, for example with 403?",
-      "See the calls to databases, Redis, LDAP and other servers"
+      "See the calls to databases, Redis, LDAP and other servers",
+      "How do I debug requests on my production server from my own computer?",
+      "Record the headers and bodies of production requests for a few minutes",
+      "Which developers may connect to the debug service of a server?"
     ]
   },
   "/tools/debugger/": {
