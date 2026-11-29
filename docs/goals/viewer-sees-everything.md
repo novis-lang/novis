@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/debug.rs, crates/nvs-cli/src/debug/calls.rs, crates/nvs-cli/tests/debug_api.rs]
   - id: 2
     title: the Debug page lists traces, groups every kind by site, and its count reads the counting endpoint
-    status: open
+    status: done
     context: [viewer/src/views/debug.tsx, viewer/src/views/health.tsx, viewer/src/api.ts, viewer/test/runs.browser.test.ts]
   - id: 3
     title: the server's own log lines reach the spool and the Logs page without nvs debug --tail
@@ -326,13 +326,13 @@ decision first. No item is added to a stage after it starts.
 
 **Split:** none, one session.
 
-- [ ] `viewer/src/views/debug.tsx:1`: traces in *Newest* with their file and call site, the kind
+- [x] `viewer/src/views/debug.tsx:1`: traces in *Newest* with their file and call site, the kind
   filter's third kind, and *By site* rows for each kind.
-- [ ] `viewer/src/views/health.tsx:10`: the count reads `GET /api/debug/count`, with no `100+`.
-- [ ] `viewer/test/debug.browser.test.ts:1`: a browser test in the shape of
+- [x] `viewer/src/views/health.tsx:10`: the count reads `GET /api/debug/count`, with no `100+`.
+- [x] `viewer/test/debug.browser.test.ts:1`: a browser test in the shape of
   `viewer/test/runs.browser.test.ts`, for *Newest*, its filters and *By site*. It runs once, by name:
   `NV_BROWSER=1 bun test viewer/test/debug.browser.test.ts`.
-- [ ] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:1`: the Debug
+- [x] `docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md:1`: the Debug
   page's paragraph names traces, the sites of every kind and the count. Then `bun nv rules --render`
   and `bun nv rules --check` are green.
 
@@ -553,22 +553,26 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stage 1 is done in one session (`b03139bc28`). `startProfile` and `startTrace` are on
-`SOURCE_MEMBERS` (`crates/nvs-stdlib/src/registry.rs`), so each takes its call site as argument 0.
-The spool has `profile.file`/`line` and a `trace` kind, the index is schema 19 with a `traces`
-table, and `GET /api/debug`, `/api/debug/sites` and `/api/debug/count` cover all three kinds. The
-check `debug-calls` is green. The three rules on the spool, the index and the viewer say so.
+Stages 1 and 2 are done, each in one session (`b03139bc28`, `8eabef9266`). The spool, the index
+(schema 19) and `GET /api/debug`, `/sites` and `/count` cover dumps, profiles and traces with their
+call sites. The Debug page lists traces with their site and file, the kind filter has all three
+kinds, By site labels each kind and shows a value only for a dump site, and the rail's count reads
+`/api/debug/count` with no `100+`. `viewer/test/debug.browser.test.ts` passes (5 cases). It adds its
+own trace record and profile and trace sites, because the committed `viewer/test/fixtures/debug.json`
+has no trace and its profile has no site. The rule on the viewer says so.
 
-The session also cleared the nightly sweep. The live-edit boot, the browser `missing-run` test,
-`code move` on Unix and the Miri shard limit were fixed on `main` after that run. The IMAP folder
-search attack now runs 1000 searches (`3e8d16c551`).
+The sweep's nightly run is on `289e54aca1`, 204 commits behind this session's start. Its seven
+failures are fixed on `main` already: `code move` (`33731b2482`), the browser `missing-run`
+(`bc0ef4dc86`), the live-edit boot (`0b84ef6303`), the IMAP search attack (`3e8d16c551`) and the
+Miri shards (`ccebb85ae1`).
 
 ### Next
 
-Stage 2 from its first item: `viewer/src/views/debug.tsx` and `viewer/src/api.ts`. The API's record
-`kind` is now `dump`, `profile` or `trace`, and a profile and a trace have `file`, `line` and `path`.
-A site row's `kind` can be `profile` or `trace`, with no `value`. The rail reads
-`GET /api/debug/count?since=<us>`, which gives `{ watermark, count }`.
+Stage 3 from its first item. Its **Split** line first: an `Explore` subagent lists each `eprintln!`
+a running server prints in `crates/nvs-cli/src/serve.rs` and `reload.rs`. Then
+`crates/nvs-runtime/src/spool.rs:141` (`Log` gains `source`), the ingest's `logs` column, and
+`SCHEMA` to 20 in `crates/nvs-cli/src/debug/index.rs`. The standing decision *The server's own lines
+are `Log` records with no request* has the design, with the 256-line buffer.
 
 Tests that may go red at the full gate: `crates/nvs-cli/tests/debug_ingest.rs` and
 `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a `trace`
@@ -578,3 +582,7 @@ line. A test that counts the fixture's rows or lines needs the two new ones.
 
 - `proofs --owed` was not run. `crates/nvs-stdlib/src/debug.rs` changed `startProfile` and
   `startTrace`, so stage 15 pays what they owe.
+- `the_debug_page_lists_every_dump_and_profile_and_counts_each_site` in
+  `crates/nvs-cli/tests/debug_api.rs` writes `viewer/test/fixtures/debug.json` from a spool with no
+  trace and a profile with no site. Stage 15 or 17 may add a sited profile and a trace to that spool.
+  The new browser test then reads them from the fixture and drops its own.
