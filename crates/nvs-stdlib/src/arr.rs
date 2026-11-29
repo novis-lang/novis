@@ -5141,11 +5141,17 @@ nvs_runtime::nvs_helper! {
         // Every entry, in insertion order. Both halves are *borrowed* from the
         // subject: a `SlotKey::Str` is released by its own `NvsStr` drop, and
         // the values belong to the array, which outlives this call.
+        // The walk polls the deadline: a CPU limit that passed in the previous
+        // sort's reorder is seen here, not only once the key sort starts.
         let mut keys: Vec<SlotKey> = Vec::new();
-        let mut values: Vec<Value> = Vec::new();
+        let mut values: Vec<Value> = Vec::with_capacity(base.count());
+        let mut walk = nvs_runtime::DeadlineBatch::new(ctx);
         let mut from = 0usize;
         while let Some(slot) = base.next_slot(from) {
             from = slot + 1;
+            if walk.stopped() {
+                break;
+            }
             if needs_keys {
                 keys.push(
                     base.slot_key(slot)
@@ -5157,6 +5163,7 @@ nvs_runtime::nvs_helper! {
                     .expect("next_slot only names live entries"),
             );
         }
+        walk.finish(ctx, r"Core\Arr::sort")?;
 
         // Decorate. Dropped by the guard on every exit path below, including
         // a throw out of the extractor itself.
