@@ -80,6 +80,8 @@ password_file = "/run/secrets/partner-ftp"
 - `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
   strict, and each one needs the host in a `[capabilities.tls]` grant.
   [Sending mail](/guides/how-to-use/sending-mail/) explains each of these keys.
+- When the TLS connection fails, the error says why and who can fix it.
+  [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message.
 
 A block with `protocol = "ftp"` and no `user` signs in as `anonymous`. Use it to download public
 files. An `ftp` block with `password` or `password_file` is not valid. The configuration check

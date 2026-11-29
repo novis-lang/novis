@@ -71,9 +71,9 @@ with no setting in it gives the warning `W1024`, and Novis ignores the block.
 | `[log]` | `handler`, `handler_reserve_memory`, `handler_reserve_time`, `target`, `max_size`, `keep`, `format`, `level`, `access`, `client_ip` |
 | `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It sets what happens to a pattern with lookaround or a backreference. Under `"warn"`, such a `Core\Regex::compile` literal compiles with a warning. Under `"deny"`, such a literal does not compile. A pattern built at run time throws a `RuntimeError`. A program cannot change this setting |
 | `[http]` | `[http.errors] detail`; `[http.headers]`; `[http.cors]`; `[http.cookies]`; `[http.client]` |
-| `[tls.client]` | `roots`, `min_version`: the certificates every TLS client trusts, and the lowest TLS version |
+| `[tls.client]` | `roots`, `min_version`: the certificates every TLS client trusts, and the lowest TLS version. [TLS connection errors](/guides/how-to-use/tls-connections/) says what each failed connection means, and which setting fixes it |
 | `[server]`, `[[server.mount]]` | the web server's listen addresses, timeouts and mounts |
-| `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | their named directives |
+| `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | their named directives. `[debug] tls_cert_file` and `tls_key_file` name the certificate of the debug viewer. [TLS connection errors](/guides/how-to-use/tls-connections/) says what the viewer prints when a browser does not trust it |
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
 | `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. A key it does not list, or a block no loaded extension uses, stops the server from starting |
 

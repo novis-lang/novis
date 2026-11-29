@@ -16,9 +16,10 @@ variant name. The fixer is one of three, named in words the reader knows:
 A cause with two likely fixers names both, the likelier one first. Three messages show the tone:
 
 ```text
-Core\Http\Client::get: the TLS connection to `api.example.com` failed. Its certificate expired on
-2026-11-01 at 00:00 UTC. The server's operator must renew the certificate. If that date is still in
-the future, the clock of this host is wrong.
+Core\Http\Client::get: the TLS connection to `api.example.com` failed. The server's certificate expired
+on 2026-11-01 at 00:00 UTC, and this host's clock reads 2026-11-29 at 08:15 UTC. The server's
+operator must renew the certificate. If the clock of this host is wrong, the person who runs this host
+must correct it.
 ```
 
 ```text

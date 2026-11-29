@@ -470,6 +470,11 @@ export default defineConfig({
                   link: '/guides/how-to-use/transferring-files/',
                   attrs: { 'data-subtext': 'Upload and download over SFTP, FTPS and FTP' },
                 },
+                {
+                  label: 'TLS connection errors',
+                  link: '/guides/how-to-use/tls-connections/',
+                  attrs: { 'data-subtext': 'What each TLS error means, and who can fix it' },
+                },
               ],
             },
             {
