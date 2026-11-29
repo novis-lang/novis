@@ -36,7 +36,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: mapi-reader
@@ -446,19 +446,27 @@ changed `.nvs`, then runs each example once.
 - [x] Once nothing more edits `receive.rs`, `bun nv relink --build`, then `bun nv proofs
   --record-perf --nvs target/release/nvs.exe --only` each feature `bun nv proofs --gate --limit 0`
   names as `perf: stale`, and `bun nv proofs --owed --goal outlook-messages` names nothing.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 8 are done, and so are stage 9's newcomer review (`2ae960c9c2`) and perf figures
-(`5af19e0a4b`). `proofs --owed --goal outlook-messages` names nothing, and `site --check stale
-changes review` is green. `rule:core-classes/mail-outlook` is `shipped`. The nightly's failures
-were already fixed on `main`.
+Every stage is done. The goal is reached: `looper verify`, `bun nv verify --doc`, `bun nv ci
+--check` and `bun nv close --goal outlook-messages` are green on `24996881aa`. The sweep's
+nightly failures (run `46138941811`) were all fixed on `main` already. The Miri shard that
+was cancelled now runs as one of 14 shards (`ccebb85ae1`).
 
-Three `looper verify` runs found these reds, and each is fixed:
+The fourth verify run found two reds, and each is fixed:
+- `request_http_settings::every_settable_key_changes_what_a_request_does` got admission's fixed
+  `503` under load. `run` now sends a shed request again, as `Retry-After` asks (`c585c81ff5`).
+- The uuencode tests' `"../cat.txt"` is listed in `impact-data-literals.txt` (`31ff8ad64e`).
+
+The fifth run was green. `ci --check` then needed 71 site stamps, 8 pages' questions
+(`0747f08bb6`, `24996881aa`) and 10 perf figures (`6926b69aa0`).
+
+The first three verify runs found these reds, and each is fixed:
 - The rules render (`3eeda2c32e`), and `no-hand-build` on `viewer.ts` (`ef91bdfbd7`).
 - The registries of the earlier goals' six new classes, and the SFTP file reads moved into
   `nvs-config` (`d728f23d05`).
@@ -472,14 +480,11 @@ failed under the full run and passed alone. Their bounds are untouched.
 
 ### Next
 
-Stage 9's third item, run once more: `looper verify` in the background. Expect it to reach past
-the test step. If `live_edit` or `serve_reload` fails again under load, read their wait. Each
-derives its bound from the boot time (`live_edit.rs:39`, `serve_reload.rs:198`). Fix the cause,
-never the bound. When verify is green, run `bun nv verify --doc`, `bun nv ci --check` (it also
-runs `names --check`) and `bun nv close --goal outlook-messages`. Fix each red, then write `DONE`.
-The new link case `io-entry-a-link-is-one-entry-that-is-neither-a-file-nor-a-folder.nvst` ran on
-Windows only. It shells out to `ln -s` elsewhere, so `bun nv linux-test` is worth one run if CI
-names it.
+Nothing. The driver runs the acceptance checks, retires the goal and moves to
+`tls-failure-messages`. If the next nightly names
+`io-entry-a-link-is-one-entry-that-is-neither-a-file-nor-a-folder.nvst`, run it with `bun nv
+linux-test`. It ran on Windows only, and it shells out to `ln -s` elsewhere. If `live_edit` or
+`serve_reload` fails under load again, read its wait (`live_edit.rs:39`, `serve_reload.rs:198`).
 
 ### Backlog
 
