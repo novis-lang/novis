@@ -1017,79 +1017,79 @@
     "Core\\Fatal::onUncaughtThrow": "98b28ae610ce1288"
   },
   "docs/examples/core/FileTransfer/open/about.md": {
-    "Core\\FileTransfer::open": "f8f7b11d35c7e3e8"
+    "Core\\FileTransfer::open": "a493f02f2baf402d"
   },
   "docs/examples/core/FileTransfer-Connection/append/about.md": {
-    "Core\\FileTransfer\\Connection::append": "73b65b9cf6f7ccdb"
+    "Core\\FileTransfer\\Connection::append": "b1cc07f593bdb36f"
   },
   "docs/examples/core/FileTransfer-Connection/close/about.md": {
-    "Core\\FileTransfer\\Connection::close": "f1b9e48bef925b83"
+    "Core\\FileTransfer\\Connection::close": "f43f18a10092f5f0"
   },
   "docs/examples/core/FileTransfer-Connection/exists/about.md": {
-    "Core\\FileTransfer\\Connection::exists": "1450e386ab275f6d"
+    "Core\\FileTransfer\\Connection::exists": "285776427312fab9"
   },
   "docs/examples/core/FileTransfer-Connection/list/about.md": {
-    "Core\\FileTransfer\\Connection::list": "30f732e8ae7e0b26"
+    "Core\\FileTransfer\\Connection::list": "381eec2bf44c6dd0"
   },
   "docs/examples/core/FileTransfer-Connection/makeDirectory/about.md": {
-    "Core\\FileTransfer\\Connection::makeDirectory": "d18f20fd9dde69fd"
+    "Core\\FileTransfer\\Connection::makeDirectory": "837b9d0dfce15b87"
   },
   "docs/examples/core/FileTransfer-Connection/metadata/about.md": {
-    "Core\\FileTransfer\\Connection::metadata": "2056337caa3b6891"
+    "Core\\FileTransfer\\Connection::metadata": "1aaecf2cfc9bedd5"
   },
   "docs/examples/core/FileTransfer-Connection/move/about.md": {
-    "Core\\FileTransfer\\Connection::move": "959e63cab5126e00"
+    "Core\\FileTransfer\\Connection::move": "5cf478a5b0c908f9"
   },
   "docs/examples/core/FileTransfer-Connection/readBytes/about.md": {
-    "Core\\FileTransfer\\Connection::readBytes": "e88f53b11e1b045b"
+    "Core\\FileTransfer\\Connection::readBytes": "e7385008c134491e"
   },
   "docs/examples/core/FileTransfer-Connection/readStream/about.md": {
-    "Core\\FileTransfer\\Connection::readStream": "62de63c686922b1a"
+    "Core\\FileTransfer\\Connection::readStream": "e430f27a5ce665af"
   },
   "docs/examples/core/FileTransfer-Connection/remove/about.md": {
-    "Core\\FileTransfer\\Connection::remove": "976a64bab26e59f6"
+    "Core\\FileTransfer\\Connection::remove": "f2ca1bceec94339c"
   },
   "docs/examples/core/FileTransfer-Connection/removeDirectory/about.md": {
-    "Core\\FileTransfer\\Connection::removeDirectory": "79cfe2b95166fc05"
+    "Core\\FileTransfer\\Connection::removeDirectory": "ab708cb957389d40"
   },
   "docs/examples/core/FileTransfer-Connection/setModifiedAt/about.md": {
-    "Core\\FileTransfer\\Connection::setModifiedAt": "c88465c1f1172afa"
+    "Core\\FileTransfer\\Connection::setModifiedAt": "9a12683630d79e36"
   },
   "docs/examples/core/FileTransfer-Connection/setPermissions/about.md": {
-    "Core\\FileTransfer\\Connection::setPermissions": "9c7e98cb107003c0"
+    "Core\\FileTransfer\\Connection::setPermissions": "5704eb6ab3646f9a"
   },
   "docs/examples/core/FileTransfer-Connection/walk/about.md": {
-    "Core\\FileTransfer\\Connection::walk": "2ab694228ffd8386"
+    "Core\\FileTransfer\\Connection::walk": "ed9acc64362dd78b"
   },
   "docs/examples/core/FileTransfer-Connection/write/about.md": {
-    "Core\\FileTransfer\\Connection::write": "4e9b45bc3cf9e7fb"
+    "Core\\FileTransfer\\Connection::write": "c5acc6ef328ae36c"
   },
   "docs/examples/core/FileTransfer-Entry/isDirectory/about.md": {
-    "Core\\FileTransfer\\Entry::isDirectory": "bcae7663311a4273"
+    "Core\\FileTransfer\\Entry::isDirectory": "065f1f7a51029d1b"
   },
   "docs/examples/core/FileTransfer-Entry/isFile/about.md": {
-    "Core\\FileTransfer\\Entry::isFile": "19c32b7b620d9500"
+    "Core\\FileTransfer\\Entry::isFile": "acd7e3f3677df1bc"
   },
   "docs/examples/core/FileTransfer-Entry/isLink/about.md": {
-    "Core\\FileTransfer\\Entry::isLink": "cacbe602b4da1157"
+    "Core\\FileTransfer\\Entry::isLink": "c833c345fddfcef2"
   },
   "docs/examples/core/FileTransfer-Entry/modifiedAt/about.md": {
-    "Core\\FileTransfer\\Entry::modifiedAt": "a439272e625898b6"
+    "Core\\FileTransfer\\Entry::modifiedAt": "f080bab34cef6d3d"
   },
   "docs/examples/core/FileTransfer-Entry/name/about.md": {
-    "Core\\FileTransfer\\Entry::name": "4d2e702625234457"
+    "Core\\FileTransfer\\Entry::name": "fe33207da9d44d5c"
   },
   "docs/examples/core/FileTransfer-Entry/path/about.md": {
-    "Core\\FileTransfer\\Entry::path": "3703c0f15a46acef"
+    "Core\\FileTransfer\\Entry::path": "ab007ec0e49dc974"
   },
   "docs/examples/core/FileTransfer-Entry/permissions/about.md": {
-    "Core\\FileTransfer\\Entry::permissions": "b86f1b01fcffa5fd"
+    "Core\\FileTransfer\\Entry::permissions": "1a9da696e0a37d06"
   },
   "docs/examples/core/FileTransfer-Entry/relativePath/about.md": {
-    "Core\\FileTransfer\\Entry::relativePath": "c98fc47496c6b671"
+    "Core\\FileTransfer\\Entry::relativePath": "61fd4e761fc14db1"
   },
   "docs/examples/core/FileTransfer-Entry/size/about.md": {
-    "Core\\FileTransfer\\Entry::size": "1567bdfb9c073021"
+    "Core\\FileTransfer\\Entry::size": "82d92806af7af01e"
   },
   "docs/examples/core/Hash/equals/about.md": {
     "Core\\Hash::equals": "2fc27545b2f7290e"
@@ -1125,7 +1125,7 @@
     "Core\\Heap::push": "73c4d8a438d6ec5d"
   },
   "docs/examples/core/Html/attributes/about.md": {
-    "Core\\Html::attributes": "72668e0c8f1d7dd3"
+    "Core\\Html::attributes": "9301ce7c44bf56cf"
   },
   "docs/examples/core/Html/escape/about.md": {
     "Core\\Html::escape": "c30e96c471907626"
@@ -1137,7 +1137,7 @@
     "Core\\Html::later": "095acb9dc5cdd0da"
   },
   "docs/examples/core/Html/mergeAttributes/about.md": {
-    "Core\\Html::mergeAttributes": "83474450abbc4b0f"
+    "Core\\Html::mergeAttributes": "eb0690cfbfe7a29b"
   },
   "docs/examples/core/Html/parse/about.md": {
     "Core\\Html::parse": "70bdb4478ce56747"
@@ -1398,19 +1398,19 @@
     "Core\\IO::writeStream": "2a6a769babc6f63c"
   },
   "docs/examples/core/IO-Entry/isDirectory/about.md": {
-    "Core\\IO\\Entry::isDirectory": "96fe80d52054df3f"
+    "Core\\IO\\Entry::isDirectory": "6cf68f6b73b5ca11"
   },
   "docs/examples/core/IO-Entry/isFile/about.md": {
-    "Core\\IO\\Entry::isFile": "445542ec69de3c34"
+    "Core\\IO\\Entry::isFile": "97d3712656b21604"
   },
   "docs/examples/core/IO-Entry/isLink/about.md": {
-    "Core\\IO\\Entry::isLink": "1f040845bd33a601"
+    "Core\\IO\\Entry::isLink": "a015fd7aa0338b1d"
   },
   "docs/examples/core/IO-Entry/name/about.md": {
     "Core\\IO\\Entry::name": "5f985f1c6cdc5b73"
   },
   "docs/examples/core/IO-Entry/path/about.md": {
-    "Core\\IO\\Entry::path": "f1a677354d893084"
+    "Core\\IO\\Entry::path": "7872aa04ec726a59"
   },
   "docs/examples/core/IO-Entry/relativePath/about.md": {
     "Core\\IO\\Entry::relativePath": "7944330eaa177b50"
@@ -1833,7 +1833,7 @@
     "Core\\Mail\\Address::of": "103b90585645fd3e"
   },
   "docs/examples/core/Mail-Attachment/bytes/about.md": {
-    "Core\\Mail\\Attachment::bytes": "90ed6028637e371c"
+    "Core\\Mail\\Attachment::bytes": "1fcf1b1735d26c6b"
   },
   "docs/examples/core/Mail-Attachment/fromBytes/about.md": {
     "Core\\Mail\\Attachment::fromBytes": "288af29f81bf28bc"
@@ -1863,7 +1863,7 @@
     "Core\\Mail\\Message::answers": "20b8f4e90fc96ec9"
   },
   "docs/examples/core/Mail-Message/attachments/about.md": {
-    "Core\\Mail\\Message::attachments": "89aa559a8c937094"
+    "Core\\Mail\\Message::attachments": "6ca9f562d82bf19e"
   },
   "docs/examples/core/Mail-Message/bounceTag/about.md": {
     "Core\\Mail\\Message::bounceTag": "11a88983a2ee2bb5"
@@ -1911,7 +1911,7 @@
     "Core\\Mail\\Message::subject": "e2b4ec44ecb4e8ed"
   },
   "docs/examples/core/Mail-Message/text/about.md": {
-    "Core\\Mail\\Message::text": "f30db510046ddeac"
+    "Core\\Mail\\Message::text": "aeb55213bc461155"
   },
   "docs/examples/core/Mail-Message/to/about.md": {
     "Core\\Mail\\Message::to": "de377d256e30536b"
@@ -2286,7 +2286,7 @@
     "Core\\Path::join": "12c714ef8e591279"
   },
   "docs/examples/core/Path/matches/about.md": {
-    "Core\\Path::matches": "527e3ec99b37719b"
+    "Core\\Path::matches": "ec89f81508049f4e"
   },
   "docs/examples/core/Path/normalize/about.md": {
     "Core\\Path::normalize": "bdfbfa082f91392f"
@@ -5385,24 +5385,24 @@
     "Core\\Test::sentMail": "aa0753226043c48d"
   },
   "guides/how-to-use/transferring-files.mdx": {
-    "Core\\FileTransfer::open": "e4f2293f8c5110ee",
-    "Core\\FileTransfer\\Connection::append": "a5aaceb30661ff78",
-    "Core\\FileTransfer\\Connection::close": "36fa9960f68aa491",
-    "Core\\FileTransfer\\Connection::exists": "baf0881d609ae410",
-    "Core\\FileTransfer\\Connection::list": "f96cb68a33a87689",
-    "Core\\FileTransfer\\Connection::makeDirectory": "77ae8b5f40d83b0d",
-    "Core\\FileTransfer\\Connection::metadata": "1e14aee87f0d5bf3",
-    "Core\\FileTransfer\\Connection::move": "42e22d3afabd1388",
-    "Core\\FileTransfer\\Connection::readBytes": "e9d1461fdefede2b",
-    "Core\\FileTransfer\\Connection::readStream": "5dc46e23f71fca57",
-    "Core\\FileTransfer\\Connection::remove": "83757e96243756d6",
-    "Core\\FileTransfer\\Connection::removeDirectory": "b0a194c0cb0748f0",
-    "Core\\FileTransfer\\Connection::setModifiedAt": "e3d0fbf41b0d5565",
-    "Core\\FileTransfer\\Connection::setPermissions": "eae933fecccacc3d",
-    "Core\\FileTransfer\\Connection::walk": "ac548053b0b00612",
-    "Core\\FileTransfer\\Connection::write": "f14529994b6bf2d9",
-    "Core\\FileTransfer\\Entry::isFile": "8aef89729a40fd77",
-    "Core\\FileTransfer\\Entry::name": "2ddcebb641d3016c"
+    "Core\\FileTransfer::open": "3ab750637a86a1f6",
+    "Core\\FileTransfer\\Connection::append": "419700911ce9badf",
+    "Core\\FileTransfer\\Connection::close": "743bfc934c67e26c",
+    "Core\\FileTransfer\\Connection::exists": "382abf6f19961c42",
+    "Core\\FileTransfer\\Connection::list": "fcb1618ee6bb0649",
+    "Core\\FileTransfer\\Connection::makeDirectory": "d28f851c48c52979",
+    "Core\\FileTransfer\\Connection::metadata": "65f42a83c7527c73",
+    "Core\\FileTransfer\\Connection::move": "12e3e14e93fb5ff7",
+    "Core\\FileTransfer\\Connection::readBytes": "006d3ac29774ed51",
+    "Core\\FileTransfer\\Connection::readStream": "6a73713a5fe6f381",
+    "Core\\FileTransfer\\Connection::remove": "2a88b52b1c66f4ff",
+    "Core\\FileTransfer\\Connection::removeDirectory": "6b7b77c39b3b50a2",
+    "Core\\FileTransfer\\Connection::setModifiedAt": "cd842bb13b4b3bab",
+    "Core\\FileTransfer\\Connection::setPermissions": "3047d3f353f1c552",
+    "Core\\FileTransfer\\Connection::walk": "f10a1b0de078c8f1",
+    "Core\\FileTransfer\\Connection::write": "9fa1e870de60ca11",
+    "Core\\FileTransfer\\Entry::isFile": "e9de7cf3bd4368ae",
+    "Core\\FileTransfer\\Entry::name": "6e77a2a50325ef82"
   },
   "guides/why-novis/secret-values.mdx": {
     "lang:types/qualifiers-tainted-and-secret": "14f5cadffab584f1"
@@ -6314,79 +6314,79 @@
     "Core\\Fatal::onUncaughtThrow": "17d7f0ddb53c6746"
   },
   "help:Core\\FileTransfer::open": {
-    "Core\\FileTransfer::open": "9230bb75aef76654"
+    "Core\\FileTransfer::open": "77554c748c9f0a14"
   },
   "help:Core\\FileTransfer\\Connection::append": {
-    "Core\\FileTransfer\\Connection::append": "98eaf00e398cf812"
+    "Core\\FileTransfer\\Connection::append": "42de67f11edb3ca1"
   },
   "help:Core\\FileTransfer\\Connection::close": {
-    "Core\\FileTransfer\\Connection::close": "f2719810d1838b7e"
+    "Core\\FileTransfer\\Connection::close": "19ba8471770c979f"
   },
   "help:Core\\FileTransfer\\Connection::exists": {
-    "Core\\FileTransfer\\Connection::exists": "dd65d6b534d848de"
+    "Core\\FileTransfer\\Connection::exists": "bb3f711493221548"
   },
   "help:Core\\FileTransfer\\Connection::list": {
-    "Core\\FileTransfer\\Connection::list": "6002f9705cd07cfd"
+    "Core\\FileTransfer\\Connection::list": "72ccc3799cf10e7b"
   },
   "help:Core\\FileTransfer\\Connection::makeDirectory": {
-    "Core\\FileTransfer\\Connection::makeDirectory": "57328bae712393cf"
+    "Core\\FileTransfer\\Connection::makeDirectory": "4a8c03404a110bb4"
   },
   "help:Core\\FileTransfer\\Connection::metadata": {
-    "Core\\FileTransfer\\Connection::metadata": "5d2cd94970d69983"
+    "Core\\FileTransfer\\Connection::metadata": "af7ae75989061e15"
   },
   "help:Core\\FileTransfer\\Connection::move": {
-    "Core\\FileTransfer\\Connection::move": "c0e82a36d6c00b37"
+    "Core\\FileTransfer\\Connection::move": "bf9f25f6f145e98a"
   },
   "help:Core\\FileTransfer\\Connection::readBytes": {
-    "Core\\FileTransfer\\Connection::readBytes": "55649d4f26b6359c"
+    "Core\\FileTransfer\\Connection::readBytes": "baf8657372e80022"
   },
   "help:Core\\FileTransfer\\Connection::readStream": {
-    "Core\\FileTransfer\\Connection::readStream": "4ce151e1a446b174"
+    "Core\\FileTransfer\\Connection::readStream": "f4ffd51b7c528114"
   },
   "help:Core\\FileTransfer\\Connection::remove": {
-    "Core\\FileTransfer\\Connection::remove": "8a3fabc5b786cbee"
+    "Core\\FileTransfer\\Connection::remove": "2df19ab4d5c49ec8"
   },
   "help:Core\\FileTransfer\\Connection::removeDirectory": {
-    "Core\\FileTransfer\\Connection::removeDirectory": "9785d6f118382f9f"
+    "Core\\FileTransfer\\Connection::removeDirectory": "a3c2061acfda5dc1"
   },
   "help:Core\\FileTransfer\\Connection::setModifiedAt": {
-    "Core\\FileTransfer\\Connection::setModifiedAt": "c70d04b3d6faa717"
+    "Core\\FileTransfer\\Connection::setModifiedAt": "bbc15794925d9ade"
   },
   "help:Core\\FileTransfer\\Connection::setPermissions": {
-    "Core\\FileTransfer\\Connection::setPermissions": "6791d763cae39e8f"
+    "Core\\FileTransfer\\Connection::setPermissions": "38ca146ee4181eb8"
   },
   "help:Core\\FileTransfer\\Connection::walk": {
-    "Core\\FileTransfer\\Connection::walk": "b4b7ee686fc13150"
+    "Core\\FileTransfer\\Connection::walk": "caa8ff7a0bfbec0a"
   },
   "help:Core\\FileTransfer\\Connection::write": {
-    "Core\\FileTransfer\\Connection::write": "3183ca9747773b63"
+    "Core\\FileTransfer\\Connection::write": "11c933f1ab6c1d29"
   },
   "help:Core\\FileTransfer\\Entry::isDirectory": {
-    "Core\\FileTransfer\\Entry::isDirectory": "f60b87d203ec59f1"
+    "Core\\FileTransfer\\Entry::isDirectory": "a549f18228043607"
   },
   "help:Core\\FileTransfer\\Entry::isFile": {
-    "Core\\FileTransfer\\Entry::isFile": "f7acb0dcd9112e8d"
+    "Core\\FileTransfer\\Entry::isFile": "43c93d0480214a57"
   },
   "help:Core\\FileTransfer\\Entry::isLink": {
-    "Core\\FileTransfer\\Entry::isLink": "c0c54875a37110e1"
+    "Core\\FileTransfer\\Entry::isLink": "c3ad940c01fad1a0"
   },
   "help:Core\\FileTransfer\\Entry::modifiedAt": {
-    "Core\\FileTransfer\\Entry::modifiedAt": "cf6fe0544b098704"
+    "Core\\FileTransfer\\Entry::modifiedAt": "f880fcb55d922eed"
   },
   "help:Core\\FileTransfer\\Entry::name": {
-    "Core\\FileTransfer\\Entry::name": "f88934e13ca092c2"
+    "Core\\FileTransfer\\Entry::name": "8e59c766069df61c"
   },
   "help:Core\\FileTransfer\\Entry::path": {
-    "Core\\FileTransfer\\Entry::path": "defb95ee3034f9c8"
+    "Core\\FileTransfer\\Entry::path": "2ba0ffb057e0fa3a"
   },
   "help:Core\\FileTransfer\\Entry::permissions": {
-    "Core\\FileTransfer\\Entry::permissions": "e587084b42ea48f1"
+    "Core\\FileTransfer\\Entry::permissions": "fdbe82c3179df1b2"
   },
   "help:Core\\FileTransfer\\Entry::relativePath": {
-    "Core\\FileTransfer\\Entry::relativePath": "b475d4b47de1153e"
+    "Core\\FileTransfer\\Entry::relativePath": "467931d68d2ab687"
   },
   "help:Core\\FileTransfer\\Entry::size": {
-    "Core\\FileTransfer\\Entry::size": "6586015c66acacb7"
+    "Core\\FileTransfer\\Entry::size": "396d132c2b9f5bfc"
   },
   "help:Core\\Hash::Digest": {
     "Core\\Hash::Digest": "5d2d6f688ea0665c"
@@ -6425,7 +6425,7 @@
     "Core\\Heap::push": "846b32d5af081ece"
   },
   "help:Core\\Html::attributes": {
-    "Core\\Html::attributes": "0263135115ab0e74"
+    "Core\\Html::attributes": "5ba98261e7f1eef7"
   },
   "help:Core\\Html::escape": {
     "Core\\Html::escape": "8be53c39b36d5770"
@@ -6437,7 +6437,7 @@
     "Core\\Html::later": "dfe0c7e099d4b14e"
   },
   "help:Core\\Html::mergeAttributes": {
-    "Core\\Html::mergeAttributes": "1aa55c484a10aea3"
+    "Core\\Html::mergeAttributes": "2640b15a0cb3844b"
   },
   "help:Core\\Html::parse": {
     "Core\\Html::parse": "c2191d2f3d8a1347"
@@ -6704,19 +6704,19 @@
     "Core\\IO::writeStream": "c466a00aa297337e"
   },
   "help:Core\\IO\\Entry::isDirectory": {
-    "Core\\IO\\Entry::isDirectory": "b9032f7e53ff14d7"
+    "Core\\IO\\Entry::isDirectory": "df277b5cafe8831c"
   },
   "help:Core\\IO\\Entry::isFile": {
-    "Core\\IO\\Entry::isFile": "4c9abc3a9b52106a"
+    "Core\\IO\\Entry::isFile": "89ddf6059106a5c0"
   },
   "help:Core\\IO\\Entry::isLink": {
-    "Core\\IO\\Entry::isLink": "a2d376f227343f2f"
+    "Core\\IO\\Entry::isLink": "92f28d63e3ac4715"
   },
   "help:Core\\IO\\Entry::name": {
     "Core\\IO\\Entry::name": "3d6caf44a30264cb"
   },
   "help:Core\\IO\\Entry::path": {
-    "Core\\IO\\Entry::path": "0397487c8da2b4bf"
+    "Core\\IO\\Entry::path": "2a2ea7cf14ccca57"
   },
   "help:Core\\IO\\Entry::relativePath": {
     "Core\\IO\\Entry::relativePath": "bd5c371943905302"
@@ -7157,7 +7157,7 @@
     "Core\\Mail\\Address::of": "907a4254cc41bdae"
   },
   "help:Core\\Mail\\Attachment::bytes": {
-    "Core\\Mail\\Attachment::bytes": "c95ad31db2b29665"
+    "Core\\Mail\\Attachment::bytes": "ae2e3ca0cf68612d"
   },
   "help:Core\\Mail\\Attachment::fromBytes": {
     "Core\\Mail\\Attachment::fromBytes": "4412414f0f9cb066"
@@ -7187,7 +7187,7 @@
     "Core\\Mail\\Message::answers": "e1de27f65e916e8c"
   },
   "help:Core\\Mail\\Message::attachments": {
-    "Core\\Mail\\Message::attachments": "28d2fc3ff36b5fd9"
+    "Core\\Mail\\Message::attachments": "ee43ddb0d8536921"
   },
   "help:Core\\Mail\\Message::bounceTag": {
     "Core\\Mail\\Message::bounceTag": "6ce3f8eec5db5895"
@@ -7238,7 +7238,7 @@
     "Core\\Mail\\Message::subject": "412dbce49136f88c"
   },
   "help:Core\\Mail\\Message::text": {
-    "Core\\Mail\\Message::text": "b0ea156395be7868"
+    "Core\\Mail\\Message::text": "601a81092912e0a9"
   },
   "help:Core\\Mail\\Message::to": {
     "Core\\Mail\\Message::to": "61506f424fe31ef8"
@@ -7622,7 +7622,7 @@
     "Core\\Path::join": "43e6fac68290d6ea"
   },
   "help:Core\\Path::matches": {
-    "Core\\Path::matches": "11dd1afbcb1e321d"
+    "Core\\Path::matches": "6c150c3cda8b90f0"
   },
   "help:Core\\Path::normalize": {
     "Core\\Path::normalize": "c2e2e8a06eb6996e"

@@ -335,14 +335,15 @@
   },
   "/guides/how-to-use/receiving-mail/": {
     "feature": "guides/how-to-use/receiving-mail.mdx",
-    "hash": "779b4bfb5aa9c0fa",
+    "hash": "c8b6100d33f04833",
     "questions": [
       "Read new emails from a mailbox over IMAP in my app",
       "Find out which of my sent emails bounced and why",
       "Match a reply or a bounce to the email I sent",
       "Read an email that my mail provider posts to a webhook",
       "Test reading a mailbox with a folder of .eml files",
-      "Stop sending to an address that does not exist anymore"
+      "Stop sending to an address that does not exist anymore",
+      "Read an Outlook .msg file or a winmail.dat attachment"
     ]
   },
   "/guides/how-to-use/requests/": {
@@ -5859,13 +5860,14 @@
   },
   "/reference/core/html/attributes/": {
     "feature": "Core\\Html::attributes",
-    "hash": "70f9dfb53b74d9ef",
+    "hash": "6d5e8c6c3c7b2c0e",
     "questions": [
       "Write HTML attributes from an array",
       "Add a CSS class to a tag only when a condition is true",
       "Write a boolean attribute like disabled or required",
       "Block javascript: URLs in an href",
       "Put a URL from a user into a link safely",
+      "Write a tel: or mailto: link from a map",
       "Why does onclick throw an error?"
     ]
   },
@@ -5904,12 +5906,13 @@
   },
   "/reference/core/html/mergeattributes/": {
     "feature": "Core\\Html::mergeAttributes",
-    "hash": "60e97c6ab9b6a3df",
+    "hash": "f8e9d69361ac14ba",
     "questions": [
       "Merge two arrays of HTML attributes",
       "Combine default classes with classes passed to a component",
       "Override a default attribute in a component",
-      "Remove an attribute such as disabled from a set"
+      "Remove an attribute such as disabled from a set",
+      "Join the style lists of two attribute maps"
     ]
   },
   "/reference/core/html/parse/": {
@@ -8961,13 +8964,14 @@
   },
   "/reference/core/mail-message/attachments/": {
     "feature": "Core\\Mail\\Message::attachments",
-    "hash": "aeb3849651033060",
+    "hash": "06aa3674535e6634",
     "questions": [
       "How do I get the files attached to a received email?",
       "Save an attachment from an incoming message to disk",
       "Forward a file from a received email",
       "Is an attachment file name like ../../etc/passwd safe?",
-      "Are images inside the HTML of an email attachments too?"
+      "Are images inside the HTML of an email attachments too?",
+      "Get the files inside a winmail.dat attachment"
     ]
   },
   "/reference/core/mail-message/bouncetag/": {
@@ -9027,13 +9031,14 @@
   },
   "/reference/core/mail-message/html/": {
     "feature": "Core\\Mail\\Message::html",
-    "hash": "a2670b102ec16ce6",
+    "hash": "19a6d508c33138af",
     "questions": [
       "How do I get the HTML body of a received email?",
       "Show the HTML of an incoming message safely on a page",
       "Remove scripts from the HTML of an email",
       "Why is the HTML body of a received plain text email null?",
-      "Is a quoted-printable HTML body decoded?"
+      "Is a quoted-printable HTML body decoded?",
+      "Get the HTML body of an Outlook .msg file"
     ]
   },
   "/reference/core/mail-message/inreplyto/": {
@@ -9071,24 +9076,26 @@
   },
   "/reference/core/mail-message/parse/": {
     "feature": "Core\\Mail\\Message::parse",
-    "hash": "760d398bb6642464",
+    "hash": "e469941c8c38310b",
     "questions": [
       "How do I parse a raw email message?",
       "Read an .eml file in my program",
       "Parse the email a mail provider posts to my webhook",
       "Does parsing a broken email throw an error?",
-      "How many parts of a nested email are read?"
+      "Read an Outlook .msg file in my program",
+      "Open a signed email with a smime.p7m attachment"
     ]
   },
   "/reference/core/mail-message/raw/": {
     "feature": "Core\\Mail\\Message::raw",
-    "hash": "d04873602052a7bd",
+    "hash": "59be181cd14c7cfc",
     "questions": [
       "How do I get the raw source of an email?",
       "Save a received message as an .eml file",
       "Forward a whole email as an attached file",
       "Get the message bytes exactly as they arrived",
-      "Keep a copy of every incoming email unchanged"
+      "Keep a copy of every incoming email unchanged",
+      "Get the original bytes of a parsed .msg file"
     ]
   },
   "/reference/core/mail-message/references/": {
@@ -9137,13 +9144,14 @@
   },
   "/reference/core/mail-message/text/": {
     "feature": "Core\\Mail\\Message::text",
-    "hash": "fa84aece195ae5b3",
+    "hash": "077fe65a141ec3a5",
     "questions": [
       "How do I get the plain text body of an email?",
       "Read the text of a reply without the quoted lines",
       "What does text return for an HTML only email?",
       "Is a base64 email body decoded?",
-      "Escape the body of a received email before showing it"
+      "Escape the body of a received email before showing it",
+      "Get a uuencoded file out of the text of an email"
     ]
   },
   "/reference/core/mail-message/to/": {
