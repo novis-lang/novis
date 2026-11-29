@@ -815,6 +815,12 @@ const NOT_A_SECRET: &[(&str, &str, &str)] = &[
          configuration value",
     ),
     (
+        "DebugRemoteKey",
+        "key",
+        "the public half of a developer's Ed25519 key, which a team commits on purpose; the \
+         private half stays in the developer's own folder and is never a configuration value",
+    ),
+    (
         "MailEndpoint",
         "dkim_key_file",
         "a path to the DKIM private key, which the boot trust-checks and a send reads through \

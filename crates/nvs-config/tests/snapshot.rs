@@ -725,6 +725,18 @@ const BOOT_CHANGES: &[(&str, &str, &str)] = &[
         "[debug]\ntoken_file = \"/etc/novis/other.token\"\n",
     ),
     (
+        "debug.remote.listen",
+        "[debug.remote]\nlisten = \"127.0.0.1:8139\"\n\
+         keys = [{ name = \"ana\", key = \"ed25519:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=\" }]\n",
+        "[debug.remote]\nlisten = \"127.0.0.1:8140\"\n\
+         keys = [{ name = \"ana\", key = \"ed25519:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=\" }]\n",
+    ),
+    (
+        "debug.server",
+        "[[debug.server]]\nname = \"web\"\naddress = \"web.example.com:8139\"\n",
+        "[[debug.server]]\nname = \"web\"\naddress = \"web.example.com:8140\"\n",
+    ),
+    (
         "server.listen",
         "[server]\nlisten = [\"127.0.0.1:8080\"]\n",
         "[server]\nlisten = [\"127.0.0.1:8081\"]\n",
@@ -806,7 +818,8 @@ fn every_boot_row_a_reload_changes_is_named_and_keeps_its_running_value() {
 /// below 1024 needs a privilege the process dropped, `socket_mode` is applied when that socket is
 /// bound, `workers` sizes what each core holds, and `watchdog_margin` is read by the one watchdog
 /// the process builds when it starts. `nvs debug` binds `[debug] listen` and loads its three files
-/// once, when it starts. A row added as `Boot` beside them is a key an operator
+/// once, when it starts, and binds `[debug.remote] listen` and reads `[[debug.server]]` once too. A
+/// row added as `Boot` beside them is a key an operator
 /// restarts for, so it fails here until the rule names it.
 #[test]
 fn only_the_rules_restart_keys_are_boot() {
@@ -824,6 +837,8 @@ fn only_the_rules_restart_keys_are_boot() {
             "debug.tls_cert_file",
             "debug.tls_key_file",
             "debug.token_file",
+            "debug.remote.listen",
+            "debug.server",
             "server.listen",
             "server.socket_mode",
             "server.workers",

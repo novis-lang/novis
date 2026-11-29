@@ -624,6 +624,82 @@ fn a_reload_that_names_a_debug_probe_is_refused_and_the_running_tree_keeps_servi
     );
 }
 
+/// A `[debug.remote]` block with one key on `port`, letting a capture record `allow`.
+fn remote(port: u16, allow: &str) -> String {
+    format!(
+        "[debug]\nlisten = \"127.0.0.1:0\"\n\n[debug.remote]\nlisten = \"127.0.0.1:{port}\"\n\
+         keys = [{{ name = \"ana\", key = \"{}\" }}]\nallow = {allow}\nmax_window = \"1m\"\n",
+        nvs_config::debug_remote::spell_key(&[7; 32])
+    )
+}
+
+impl Server {
+    /// The `ceiling` the reload endpoint's `captures 1` line reports, once the endpoint is open.
+    fn capture_ceiling(&self) -> serde_json::Value {
+        // The data folder is this server's alone, so its one `serve-` endpoint is this server's.
+        let prefix = "serve-";
+        let run = self.data.join("run");
+        let deadline = Instant::now() + BOUND;
+        loop {
+            let found = std::fs::read_dir(&run).ok().and_then(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .find(|path| {
+                        path.file_name()
+                            .is_some_and(|name| name.to_string_lossy().starts_with(prefix))
+                            && path.extension().is_none_or(|ext| ext != "new")
+                    })
+            });
+            if let Some(endpoint) = found
+                && let Ok(mut connection) = nvs_host::endpoint::connect(&endpoint)
+            {
+                connection
+                    .write_all(b"captures 1\n")
+                    .expect("the line is sent");
+                let mut reply = String::new();
+                BufReader::new(connection)
+                    .read_line(&mut reply)
+                    .expect("the reply is read");
+                let reply: serde_json::Value = serde_json::from_str(&reply)
+                    .unwrap_or_else(|error| panic!("{reply:?} is not JSON: {error}"));
+                return reply["ceiling"].clone();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no reload endpoint opened: {}",
+                self.said()
+            );
+            thread::sleep(POLL);
+        }
+    }
+}
+
+/// `[debug.remote]` reloads (`rule:testing/a-capture-is-armed-for-a-window`): a reload that adds
+/// `bodies` to `allow` reaches the ceiling the next capture is armed under.
+// covers: directive:debug.remote
+#[test]
+fn a_changed_debug_remote_block_reaches_the_capture_ceiling() {
+    let port = free_port();
+    let server = Server::start(
+        "debug-remote",
+        &remote(port, "[\"requests\"]"),
+        &[("app.nvs", PLAIN)],
+    );
+    server.awaits("/", "the boot's program", |answer| answer.status == 200);
+    assert_eq!(
+        server.capture_ceiling()["allow"],
+        serde_json::json!(["requests"])
+    );
+
+    server.reload(&remote(port, "[\"requests\", \"bodies\"]"));
+    assert_eq!(
+        server.capture_ceiling()["allow"],
+        serde_json::json!(["requests", "bodies"]),
+        "the reloaded `allow` did not reach the capture ceiling"
+    );
+}
+
 /// `[http.cors]` reloads: a server that booted closed grants an origin a reload
 /// named, and takes the grant away again when a second reload removes it.
 #[test]

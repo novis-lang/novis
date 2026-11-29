@@ -323,8 +323,9 @@ fn every_restart_key_is_marked_restart_required_in_the_template_and_no_other_is(
             "`{dotted}` says `# {note}`, and its registry row is `Boot`: {boot}"
         );
         spelled.insert(dotted.clone());
-        if says {
-            marked.insert(dotted);
+        // A key of a `Boot` block row, such as `[[debug.server]] name`, marks the block's row.
+        if let Some(row) = lookup(&dotted).filter(|_| says) {
+            marked.insert(row.key.to_string());
         }
     }
     let boot: BTreeSet<String> = DIRECTIVES

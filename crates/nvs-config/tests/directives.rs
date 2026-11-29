@@ -80,6 +80,8 @@ fn reloadability_is_a_field_of_its_own_and_not_the_changeability_class() {
         "debug.tls_cert_file",
         "debug.tls_key_file",
         "debug.token_file",
+        "debug.remote.listen",
+        "debug.server",
         "server.listen",
         "server.socket_mode",
         "server.workers",
@@ -359,6 +361,21 @@ const APPLY_PROOFS: &[(&str, &str, &str)] = &[
     ),
     (
         "debug.token_file",
+        RESTART,
+        "every_boot_row_a_reload_changes_is_named_and_keeps_its_running_value",
+    ),
+    (
+        "debug.remote",
+        LIVE,
+        "a_changed_debug_remote_block_reaches_the_capture_ceiling",
+    ),
+    (
+        "debug.remote.listen",
+        RESTART,
+        "every_boot_row_a_reload_changes_is_named_and_keeps_its_running_value",
+    ),
+    (
+        "debug.server",
         RESTART,
         "every_boot_row_a_reload_changes_is_named_and_keeps_its_running_value",
     ),
@@ -964,7 +981,9 @@ fn keeping_a_temporary_directory_and_its_root_are_the_operators_and_both_reload(
             "listen",
             "tls_cert_file",
             "tls_key_file",
-            "token_file"
+            "token_file",
+            "remote",
+            "server"
         ],
         "`[debug]` accepts {keys:?}, and a key added to the block joins this census in the commit \
          that adds it — the two the registry governs are named below and the third is stated as \

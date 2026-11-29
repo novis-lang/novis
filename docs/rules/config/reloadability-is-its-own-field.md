@@ -31,6 +31,12 @@ two apply classes: `[server]` is a `Reload` block row with `Boot` rows for its r
 when it starts, and a server's reload never reaches that process. A change to any of them takes the
 next start of `nvs debug`.
 
+**Two more are `nvs debug`'s too: `[debug.remote] listen` and `[[debug.server]]`.** The service binds
+the remote address once, when it starts, and a developer's service reads the server list once, when
+it starts. The rest of `[debug.remote]` reloads: the service checks the configuration files itself,
+and a removed key ends the connections open with it
+(`rule:testing/a-server-is-reached-by-listed-keys-only`).
+
 Everything else reloads, including the `[[extension]]` array and its pins, `opcache.validate` and its
 rate cap, the per-app blocks, `[[schedule]]`, `[deferred] max_concurrent`, the whole of `[queue]`,
 both observability blocks, and every `[imap.<name>]` and `[file_transfer.<name>]` block, which
