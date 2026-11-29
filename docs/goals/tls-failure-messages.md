@@ -29,7 +29,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 7
     title: the help, the reference and a website page say what each TLS failure means
-    status: open
+    status: done
     context: [docs/agent/prose.md, website/src/data/changes.json, website/astro.config.ts]
   - id: 8
     title: "the goal is verified once, and every failure is fixed"
@@ -320,6 +320,16 @@ cached and nothing grows with traffic.
 - **Each client's sentence goes in the `about.md` of the member or block that opens its
   connection,** because no class has an `about.md` of its own.
 
+**What stage 7 changed in the calls above (my calls, stage 7).**
+
+- **The `changed` entry names the nine features `proofs --owed` lists for `reviewed`, not the 33
+  `Core\Http` perf features.** Only those nine changed what a reader sees. The other 33 were
+  measured again because a shared file's hash moved, and their behaviour did not change.
+- **The plain listener's entry is `tools:server/behind-a-proxy-trusted-proxies`,** because its fix
+  is the proxy's setting. The viewer's is `tools:cli/the-debug-viewer`.
+- **The page lists the inbound messages in one last section,** because the reader who meets them
+  runs this host. The help cards were reread and stay true, so none was rewritten.
+
 **Lanes.** Stage 1 first. Stages 2, 3 and 4 run in order: stage 3 renders stage 2's `Diagnosis`, and
 stages 3 and 4 both touch `smtp.rs`, `imap/session.rs` and `ftp.rs`. Stage 5 touches only the debug
 viewer and `nvs-server`, and can run as a side goal once stage 1 is committed. Stage 6's proof files
@@ -465,18 +475,18 @@ changed `.nvs` once they all end.
 
 ### 7. the help, the reference and a website page say what each TLS failure means
 
-- [ ] `website/src/content/docs/guides/how-to-use/tls-connections.mdx:1`: a page for a reader who has
+- [x] `website/src/content/docs/guides/how-to-use/tls-connections.mdx:1`: a page for a reader who has
   a TLS error in front of them. One section per cause, in the order a reader meets them: the message
   they see, what it means, who can fix it, and the fix. Its entry in the sidebar in
   `website/astro.config.ts`.
-- [ ] `website/src/content/docs/guides/how-to-use/sending-mail.mdx` and `transferring-files.mdx` link
+- [x] `website/src/content/docs/guides/how-to-use/sending-mail.mdx` and `transferring-files.mdx` link
   to the new page where they talk about TLS, and are reread and stamped (`bun nv site --stamp`).
-- [ ] `docs/reference/tools/20-config.md`: `[tls.client]` and `[debug] tls_cert_file` link to the page.
-- [ ] `website/src/data/changes.json`: one `changed` entry, "a failed TLS connection names its cause,
+- [x] `docs/reference/tools/20-config.md`: `[tls.client]` and `[debug] tls_cert_file` link to the page.
+- [x] `website/src/data/changes.json`: one `changed` entry, "a failed TLS connection names its cause,
   who can fix it and how", with the features `bun nv proofs --owed` named in stage 6. One `changed`
   entry for `nvs debug` (the plain-HTTP answer and the certificate warnings), and one for the plain
   listener's log line.
-- [ ] `bun nv site --check stale` and `changes` are green.
+- [x] `bun nv site --check stale` and `changes` are green.
 
 ### 8. the goal is verified once, and every failure is fixed
 
@@ -498,13 +508,15 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 6 are done, stage 6 in one session. `proofs --owed` named only `perf`, for 33
-`Core\Http` features, which were recorded with the release binary in their own commit. The attack
-`tests/hostile/core/Http-Client/get/02-…-pin.nvs` is `requires: redis` (compose port 16380); with
-no Docker here it ran green once against `openssl s_server`. Eight `about.md` link to
-`/guides/how-to-use/tls-connections/`, which stage 7 creates. The `proofs` check stays red on their
-`reviewed` proof until stage 8's review (my call), whose checkpoints hold the reader's findings.
-The nightly's seven failures were all fixed on `main` after that run.
+Stages 1 to 7 are done, stage 7 in one session. The page is
+`website/src/content/docs/guides/how-to-use/tls-connections.mdx`, in the sidebar after
+*Transferring files*. `sending-mail.mdx`, `transferring-files.mdx` and both rows of
+`docs/reference/tools/20-config.md` link to it. `changes.json` has three new `changed` entries at
+its top. `site --check stale` and `changes` are green, with 15 reread texts stamped. The rule's model
+message now reads as `tls_fix` words it. `proofs --owed` names `reviewed` alone, for ten features:
+the nine of the `changed` entry and `tools:config/the-blocks-the-binary-accepts`, which the
+reference edit reached. Stage 8's review pays them. The nightly's seven failures came from run
+`289e54aca1`, 193 commits behind; the outlook-messages full gate went green after it.
 
 Tests that may go red at the gate, because they pin text stages 3 and 4 changed and were not run:
 any other test that matches "TLS handshake", "did not complete" or "the last one said" for an LDAP
@@ -516,13 +528,12 @@ TLS failure.
 
 ### Next
 
-Stage 7 from its first item: `website/src/content/docs/guides/how-to-use/tls-connections.mdx`, at
-the path the eight `about.md` already link to, with its sidebar entry in `website/astro.config.ts`.
-The wording of each cause is `crates/nvs-stdlib/src/tls_fix.rs` `explain`. Then the links from
-`sending-mail.mdx` and `transferring-files.mdx`, `docs/reference/tools/20-config.md`, and
-`changes.json`, whose `changed` entry names the 33 `Core\Http` features and the eight features of
-the `about.md` above. Do not edit `crates/nvs-stdlib/src/http.rs` or `http/socket.rs`, or the perf
-figures go stale again. The checks `diagnosis`, `wording`, `no-tls-offered` and `inbound` are green.
+Stage 8 from its first item: the newcomer review (`docs/agent/prose.md` § *A newcomer reads it*).
+First fix the reader's findings stage 6 listed under the item, then `bun nv site --review` for the
+batch: the new page, the ten features' texts and the messages in `tls_fix.rs` `explain`. Stamp with
+`bun nv site --review --stamp`. Then `bun nv close --goal tls-failure-messages` and the goal's own
+tests by name; this goal is not the chain's full gate unless the pack says so. Do not edit
+`crates/nvs-stdlib/src/http.rs` or `http/socket.rs`, or the perf figures go stale again.
 
 ### Backlog
 
