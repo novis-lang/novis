@@ -1,0 +1,121 @@
+/* The outbound view. The list itself is `List`, styled in `ui.css`; this file has the heading, the note
+   above the list and the peer row's two-line grid. A peer row's height is `PEER_HEIGHT` in
+   `views/outbound.tsx`, set on the row by `List`. A peer with a failed call has a red wash. */
+.outbound {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.outbound-head {
+  flex: none;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.outbound-head .title {
+  margin: 0;
+  font-size: var(--fs-5);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.outbound > .ob-note {
+  flex: none;
+  margin: 0 var(--space-4) var(--space-2);
+  font-size: var(--fs-2);
+}
+
+/* ---------------------------------------------------------- peer rows */
+.cols.outbound-grid,
+.row.outbound-grid {
+  grid-template-columns: minmax(16rem, 1fr) 5rem 5rem 6rem 6rem 6rem;
+}
+
+.cols.outbound-grid .num {
+  text-align: right;
+}
+
+.row.outbound-grid {
+  grid-template-areas:
+    "peer count failed total max requests"
+    "kind count failed total max requests";
+  align-content: center;
+  row-gap: 2px;
+  font-size: var(--fs-3);
+}
+
+.outbound-grid .num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.outbound-grid .ob-peer {
+  grid-area: peer;
+  font-family: var(--mono);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outbound-grid .ob-kind {
+  grid-area: kind;
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--fs-2);
+  color: var(--text-2);
+}
+
+.outbound-grid .ob-error {
+  font-family: var(--mono);
+  color: var(--bad);
+}
+
+.outbound-grid .ob-count {
+  grid-area: count;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.outbound-grid .ob-failed {
+  grid-area: failed;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.outbound-grid .ob-total {
+  grid-area: total;
+  color: var(--text);
+}
+
+.outbound-grid .ob-max {
+  grid-area: max;
+  color: var(--text-2);
+}
+
+.outbound-grid .ob-requests {
+  grid-area: requests;
+  color: var(--text-2);
+}
+
+.outbound-grid .ob-none {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+/* An outbound call's peer and outcome on a stream row (`views/stream.tsx`). */
+.outbound-call .outcome-ok {
+  color: var(--ok);
+}
+
+.outbound-call .outcome-failed {
+  color: var(--bad);
+  font-family: var(--mono);
+}
+
+/* The wash sits under the hover and the selection, so a selected failing row still reads as selected. */
+.row.outbound-grid.failing:not(:hover, [aria-selected="true"]) {
+  background: color-mix(in oklab, var(--bad) 8%, transparent);
+}

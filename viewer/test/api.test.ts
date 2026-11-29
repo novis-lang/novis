@@ -20,6 +20,7 @@ import {
   type Routes,
   type MailDetail,
   type MailPage,
+  type Outbound,
   type RunDetail,
   type RunPage,
   type SearchResults,
@@ -39,6 +40,7 @@ import healthFixture from "./fixtures/health.json";
 import routesFixture from "./fixtures/routes.json";
 import mailFixture from "./fixtures/mail.json";
 import mailsFixture from "./fixtures/mails.json";
+import outboundFixture from "./fixtures/outbound.json";
 import runFixture from "./fixtures/run.json";
 import runsFixture from "./fixtures/runs.json";
 import statementsFixture from "./fixtures/statements.json";
@@ -112,6 +114,7 @@ const text: SourceFile = sourceFixture;
 const summed: Summary = summaryFixture;
 const routed: Routes = routesFixture;
 const sites: Statements = statementsFixture;
+const calls: Outbound = outboundFixture;
 const health: Health = healthFixture;
 
 describe("the request list's API", () => {
@@ -155,6 +158,15 @@ describe("the request list's API", () => {
     expect(totals).toEqual([...totals].sort((a, b) => b - a));
     expect(sites.statements.some((site) => site.repeated > 0)).toBe(true);
     expect(health.replay).toBe(false);
+  });
+
+  test("the outbound fixture lists each kind and peer, the most total time first", () => {
+    const totals = calls.peers.map((peer) => peer.total_us);
+    expect(totals).toEqual([...totals].sort((a, b) => b - a));
+    const failing = calls.peers.filter((peer) => peer.failed > 0);
+    expect(failing.length).toBeGreaterThan(0);
+    expect(failing.every((peer) => peer.error !== null)).toBe(true);
+    expect(calls.peers.filter((peer) => peer.failed === 0).every((peer) => peer.error === null)).toBe(true);
   });
 
   test("the stream fixture is one page, newest first, and names each record's request", () => {

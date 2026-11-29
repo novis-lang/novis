@@ -5,7 +5,8 @@
 //
 // A row shows the time, the kind with its coloured dot, the text and the request. A log line also
 // shows its level, a dump shows its value on one line after its site (`preview.ts`), and a line the
-// service could not read or a count of dropped records shows a badge and its fields.
+// service could not read or a count of dropped records shows a badge and its fields. An outbound
+// call shows its peer and its outcome: `ok`, or the class of the error it threw.
 // The settings page lists what the recording lost, and has the action that discards the index.
 //
 // What it spends: what the record feed spends (`feed.tsx`).
@@ -31,6 +32,16 @@ const cols = () => (
   </>
 );
 
+/** An outbound call's peer and error from a stream row's fields, or `null` for any other row. */
+export function outboundOf(record: StreamRecord): { peer: string; error: string | null } | null {
+  const fields = record.fields;
+  if (fields === null || typeof fields !== "object" || Array.isArray(fields)) return null;
+  const peer = (fields as Record<string, unknown>).peer;
+  if (typeof peer !== "string") return null;
+  const error = (fields as Record<string, unknown>).error;
+  return { peer, error: typeof error === "string" ? error : null };
+}
+
 /** The cells of one stream row. The second cell's text is the kind's name or the badge alone. */
 function StreamCells(props: { record: StreamRecord }) {
   const row = () => props.record;
@@ -51,6 +62,15 @@ function StreamCells(props: { record: StreamRecord }) {
         </Show>
         <Show when={flaw(row()) && fieldsLine(row().fields)}>
           <span class="note"> {fieldsLine(row().fields)}</span>
+        </Show>
+        <Show when={outboundOf(row())}>
+          {(call) => (
+            <span class="note outbound-call">
+              {" "}
+              {call().peer}{" "}
+              <span class={call().error ? "outcome-failed" : "outcome-ok"}>{call().error ?? "ok"}</span>
+            </span>
+          )}
         </Show>
       </span>
       <OwnerCell record={row()} />

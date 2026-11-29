@@ -37,6 +37,7 @@ import { RoutesView } from "./views/routes.tsx";
 import { ScheduleView } from "./views/schedule.tsx";
 import { SearchView } from "./views/search.tsx";
 import { SettingsView } from "./views/settings.tsx";
+import { OutboundView } from "./views/outbound.tsx";
 import { StatementsView } from "./views/statements.tsx";
 import { StreamView } from "./views/stream.tsx";
 
@@ -46,6 +47,7 @@ const RAIL: ReadonlyArray<{ href: string; label: string; icon: IconName; views: 
   { href: "/runs", label: "Runs", icon: "runs", views: ["runs", "run"] },
   { href: "/routes", label: "Routes", icon: "routes", views: ["routes"] },
   { href: "/queries", label: "Queries", icon: "queries", views: ["queries"] },
+  { href: "/outbound", label: "Outbound", icon: "outbound", views: ["outbound"] },
   { href: "/exceptions", label: "Errors", icon: "errors", views: ["exceptions"] },
   { href: "/log", label: "Logs", icon: "logs", views: ["log"] },
   { href: "/debug", label: "Debug", icon: "debug", views: ["debug"] },
@@ -268,6 +270,9 @@ export function App() {
                 </Match>
                 <Match when={view() === "queries"}>
                   <StatementsView />
+                </Match>
+                <Match when={view() === "outbound"}>
+                  <OutboundView />
                 </Match>
                 <Match when={view() === "schedule"}>
                   <ScheduleView />

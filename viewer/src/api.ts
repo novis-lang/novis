@@ -1148,6 +1148,39 @@ export function statements(signal?: AbortSignal): Promise<Statements> {
   return get<Statements>("/api/statements", signal);
 }
 
+/** One kind of outbound call to one peer, of `GET /api/outbound`. */
+export interface OutboundPeer {
+  /** The event kind: `http`, `mail`, `cache`, `queue`, or a kind added later. */
+  kind: string;
+  /** What the calls reached: a host and port, a mail block, a cache store or a queue. */
+  peer: string;
+  count: number;
+  /** How many of the calls threw an error. */
+  failed: number;
+  total_us: number;
+  max_us: number;
+  /** When its newest call started. */
+  last_us: number;
+  /** How many requests and runs made a call to it. */
+  requests: number;
+  /** The class of the newest error a call to it threw, or `null` when none threw. */
+  error: string | null;
+}
+
+/** `GET /api/outbound`: the peers of the newest 20,000 outbound calls, at most 200, the most total time first. */
+export interface Outbound {
+  peers: OutboundPeer[];
+  /** Those calls had more than 200 kinds and peers. */
+  cut: boolean;
+  /** The index has older outbound calls, which are not read. */
+  partial: boolean;
+}
+
+/** Each kind and peer of the outbound calls, with its count, failures and time. */
+export function outbound(signal?: AbortSignal): Promise<Outbound> {
+  return get<Outbound>("/api/outbound", signal);
+}
+
 /** How one fire of a scheduled entry went. */
 export type FireOutcome = "ran" | "failed" | "not_started";
 
