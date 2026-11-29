@@ -53,10 +53,10 @@
 //! handshake pays one parse of the leaf it already received and one formatted string. Nothing is
 //! cached and nothing grows with traffic.
 
+use std::cell::Cell;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
-use std::cell::Cell;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
