@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "the debug viewer reaches the project's servers, and a developer arms a capture on one for a moment"
-summary: "Reached when a developer's local viewer connects to every server the project lists under [[debug.server]] and to its own entries, each over TLS 1.3 with mutual authentication: the developer presents a key the server's [debug.remote] keys lists, and the viewer checks the server against the fingerprint the project pins or against the certificate of its domain; a connection without a listed key ends in the handshake, before any HTTP is read; a server is reached on its own debug port or on the application's TLS port by ALPN; a production nvs serve with [debug.remote] starts its own debug service; a developer arms a capture from the viewer for a route pattern, a session, a header match, a share of requests or everything, up to the ceiling [debug.remote] allow names and for at most its max_window, and it ends on its own; Core\\Debug::captureIfArmed records a request only while a developer armed its point; a capture on a production server keeps bodies and dumped values with every credential replaced; every connection, arm and end is logged with the key's name and the viewer shows who captures; servers of one group are armed together and their lists merge; nvs debug key and nvs debug fingerprint print the two halves a team commits; and the rules, the feature proofs, the attacks and the website say so."
+summary: "Reached when a developer's local viewer connects to every server the project lists under [[debug.server]] and to its own entries, each over TLS 1.3 with mutual authentication: the developer presents a key the server's [debug.remote] keys lists, and the viewer checks the server against the fingerprint the project pins or against the certificate of its domain; a connection without a listed key ends in the handshake, before any HTTP is read; a server is reached on its own debug port or on the application's TLS port by ALPN; a production nvs serve with [debug.remote] starts its own debug service; a developer arms a capture from the viewer for a route pattern, a session, a header match, a share of requests or everything, up to the ceiling [debug.remote] allow names and for at most its max_window, and it ends on its own; Core\\Debug::recordIfArmed records a request only while a developer armed its point; a capture on a production server keeps bodies and dumped values with every credential replaced; every connection, arm and end is logged with the key's name and the viewer shows who captures; servers of one group are armed together and their lists merge; nvs debug key and nvs debug fingerprint print the two halves a team commits; and the rules, the feature proofs, the attacks and the website say so."
 context: [crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/reload_endpoint.rs, docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md]
 stages:
   - id: 1
@@ -57,7 +57,7 @@ checks:
     timeout: 1800
   - id: capture-window
     stage: 4
-    name: "an armed capture records the requests it matches and no other, never past the ceiling, stops at its window, and Core\\Debug::captureIfArmed records only while its point is armed"
+    name: "an armed capture records the requests it matches and no other, never past the ceiling, stops at its window, and Core\\Debug::recordIfArmed records only while its point is armed"
     run: [cargo, test, capture_window]
     timeout: 1800
   - id: remote-client
@@ -206,13 +206,15 @@ records, an end time and an optional request count.
 - **Credentials are replaced in every capture**, as `viewer-sees-everything` stage 14 replaces them
   in development: the four credential headers and the credential fields of a form or JSON body.
 
-**`Core\Debug::captureIfArmed(string $point): bool` (my call, for the user's "a call at the top of a
+**`Core\Debug::recordIfArmed(string $point): bool` (my call, for the user's "a call at the top of a
 route").** It does nothing until a developer arms a capture with the scope `point` and that name, and
 returns whether this request is now recorded. Code names where to record, and only the viewer or the
 operator decides when. That keeps `rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`'s
-reason intact: no request, and no code an attacker reaches, turns recording on. The name passes
-`bun nv names --check`. A point the viewer arms is listed from the points the index has seen, and a
-name never seen can still be typed.
+reason intact: no request, and no code an attacker reaches, turns recording on. It was designed as
+`captureIfArmed`, and `bun nv names --check` refused that: a member that returns `bool` starts with
+a predicate or an effect verb, and `record` is one. The point is a `Qual::Sink` parameter, so a
+tainted name does not compile and a request cannot pick the point it reaches. A point the viewer arms
+is listed from the points the index has seen, and a name never seen can still be typed.
 
 **A group is armed together and its lists merge (my call).** Servers that share a `group` sit behind
 one load balancer, so a request may reach any of them. Arming a group arms each server, and a list
@@ -248,7 +250,7 @@ cannot carry it, and the reference page says an SSH tunnel to the service is the
 - **The shared token and cookie for a remote server.** No identity per person, and the HTTP parser is
   reached before the check.
 - **Raw public keys**, above.
-- **Code that turns recording on.** `Core\Debug::captureIfArmed` only answers an armed point.
+- **Code that turns recording on.** `Core\Debug::recordIfArmed` only answers an armed point.
 - **The viewer writing new servers into `nvs.toml`.** It would change project files on its own. It
   shows the lines to copy.
 - **A server list for a whole company, outside the project.** A developer's own entries cover it.
@@ -290,7 +292,7 @@ rows of the one defaults table, under `Scope::Written("debug.remote")`.
   state beside `limits::resolved`, not configuration.
 - Each scope is matched where the request knows what it names: `everything`, a header and a share at
   the door, a route once its pattern matched, a session and a user once the program knows them, and
-  a point at `captureIfArmed`. A request keeps the first grant it gets. A grant that comes after the
+  a point at `recordIfArmed`. A request keeps the first grant it gets. A grant that comes after the
   door records what follows it, so a session or user capture misses the queries run before the
   program read the session. The reference says so.
 - A share is a turn counter per capture, `turn % 100 < percent`, so no random number is drawn.
@@ -323,7 +325,7 @@ before it lands.** No item is added to a stage after it starts.
   decisions above on mutual TLS, the keys, the fingerprint, the audit log and the Declined list, and
   its row in the topic JSON (`bun nv rules --render`).
 - [x] `docs/rules/testing/a-capture-is-armed-for-a-window.md:1`: a new rule with the capture, its
-  scopes, its ceiling, its end, `Core\Debug::captureIfArmed`, what it costs and its Declined list.
+  scopes, its ceiling, its end, `Core\Debug::recordIfArmed`, what it costs and its Declined list.
 - [x] `docs/rules/testing/the-project-lists-its-debug-servers.md:1`: a new rule for `[[debug.server]]`,
   the developer's own entries and the group.
 - [x] `docs/rules/testing/writing-a-debug-record-to-disk-is-its-own-gate.md:1`: an armed capture is
@@ -375,19 +377,19 @@ before it lands.** No item is added to a stage after it starts.
   scope, the end time and count, and the request's record named with the capture's id.
   - [x] `crates/nvs-config/src/capture.rs`: the table, `GENERATION`, a matcher per scope, the end at
     the window, the count, a disarm and a removed key, with five `capture_window_*` unit tests.
-  - [ ] `nvs_config::Request` carries a `Grant`, and `debug_store` is on under one unless the tree
+  - [x] `nvs_config::Request` carries a `Grant`, and `debug_store` is on under one unless the tree
     writes `store = false` or the request turned it off.
   - [ ] The door calls `capture::at_door`, the route match `at_route`, and the session and the sign-in
-    `for_session` and `for_user`.
-  - [ ] `spool::Store` carries the grant's `Keeps` and id, and the `request` line names the id.
-- [ ] `crates/nvs-stdlib/src/debug.rs:1`: `Core\Debug::captureIfArmed(string $point): bool`, and its
+    `for_session` and `for_user`. The door's call is done (`spooled::door_capture`).
+  - [x] `spool::Store` carries the grant's `Keeps` and id, and the `request` line names the id.
+- [x] `crates/nvs-stdlib/src/debug.rs:1`: `Core\Debug::recordIfArmed(string $point): bool`, and its
   reference card.
-- [ ] A capture records bodies and dumped values only where `allow` names them, with every credential
+- [x] A capture records bodies and dumped values only where `allow` names them, with every credential
   replaced.
 - [ ] `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` on the service, which
   send the lines above and log each arm and end with the key's name.
 - [ ] `crates/nvs-cli/examples/debug_demo.rs`: a capture and its records, and the demo app calls
-  `Core\Debug::captureIfArmed`.
+  `Core\Debug::recordIfArmed`.
 - [ ] Rust tests, each named with `capture_window`. The check `capture-window` runs them.
 
 ### 5. the local service is a client to each listed server, pins its fingerprint, and merges a group's lists
@@ -436,7 +438,7 @@ changed `.nvs` once they all end.
 
 - [ ] `docs/examples/config/debug-remote/about.md:1` and `docs/examples/config/debug-server/about.md:1`,
   in the shape of `docs/examples/config/debug-store/`.
-- [ ] `Core\Debug::captureIfArmed`: its `about.md`, examples, tests and bench.
+- [ ] `Core\Debug::recordIfArmed`: its `about.md`, examples, tests and bench.
 - [ ] Attacks under `tests/hostile/`: a client with an unlisted key, a request that tries to arm a
   capture for itself, a capture that asks past the ceiling, and a server whose fingerprint changed.
 - [ ] `bun nv proofs --owed --goal viewer-reaches-servers` names nothing, and the check `proofs` is
@@ -450,7 +452,7 @@ changed `.nvs` once they all end.
 - [ ] The help of `nvs debug key` and `nvs debug fingerprint`.
 - [ ] `docs/reference/tools/20-config.md`: `[debug.remote]` and `[[debug.server]]` link to their pages.
 - [ ] `website/src/data/changes.json`: `new` entries for `[debug.remote]`, `[[debug.server]]`,
-  `nvs debug key`, `nvs debug fingerprint` and `Core\Debug::captureIfArmed`, and a `changed` entry
+  `nvs debug key`, `nvs debug fingerprint` and `Core\Debug::recordIfArmed`, and a `changed` entry
   for `nvs debug`.
 - [ ] `bun nv site --check stale` and `changes` are green.
 
@@ -466,61 +468,55 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 4 has had one session (2e331aec6d), so one is left before it must split. It landed the
-capture table, `crates/nvs-config/src/capture.rs` (`arm`, `disarm`, `end_keys_not_in`, `armed`,
-`take_ended`, and the matchers `at_door`, `at_route`, `for_session`, `for_user`, `at_point`), and the
-endpoint's `capture 1`, `disarm 1` and `captures 1` lines (`reload_endpoint.rs`'s `capture`, with
-`Process::debug_remote` and `Process::end_removed_keys` in `reload.rs`). The five
-`capture_window_*` unit tests pass by name. No request is matched against the table yet. The
-nightly sweep's seven failures were each fixed on `main` after that run.
+Stage 4 has had two sessions (2e331aec6d, 86d3264da7) and did not close, so the next session splits
+it before it takes an item. The request path is in: a `Request` carries a `capture::Grant` and
+`debug_store` is on under it; the door matches `at_door` (`spooled::door_capture`); `spool::Store`
+keeps headers, bodies, dumps and queries only as the grant says (`Store::keeps`, `spooled::kept`,
+`Ctx::records_spans`); the `request` line names the capture id; and `Core\Debug::recordIfArmed`
+(renamed from `captureIfArmed`, see the standing decision) has its card, capability row and three
+conformance cases. Its test, the registry tests and `names --check` passed by name.
 
-Stages 1 to 3 are done; stage 3 is 80ad8d5e4a. `crates/nvs-cli/tests/debug_remote.rs`'s `Remote`
-and `Pinned` are a client stage 5's tests can copy. A remote request's key name is held in
-`remote_handshake`'s `Ended` and does not reach `Site::answer` yet. `viewer/src/api.ts:652`'s
-`SERVER_SOURCES` lacks `remote` until stage 6. The service starts no remote listener for
-`listen = "app"` until stage 7. Stage 8 adds the `nvs debug key` and `nvs debug fingerprint` tool
-features and their `covers:` markers.
+Stages 1 to 3 are done. A remote request's key name does not reach `Site::answer` yet. Stage 6 adds
+`remote` to `viewer/src/api.ts:652`'s `SERVER_SOURCES`, stage 7 the `listen = "app"` listener, and
+stage 8 the tool features' and `recordIfArmed`'s proofs.
 
-The three rules this goal designs (`a-server-is-reached-by-listed-keys-only`,
-`a-capture-is-armed-for-a-window`, `the-project-lists-its-debug-servers`) are `designed` in
-`data/rules/testing.json`. When stage 10 ships the goal, set each `status` to `shipped`, drop its
-`goal`, and remove the "designed and owned by goal `viewer-reaches-servers`" phrases from the three
-shipped fragments that cite them.
+The nightly sweep's seven failures are fixed on `main`. Push run 46212908933 has four open causes no
+goal owns: `crates/nvs-stdlib/tests/file_scan.rs:559` (FATAL where a throw is expected),
+`crates/nvs-cli/tests/file_transfer_interop.rs:128,364,374` (clippy), the `isLink` attack under
+`tests/hostile/core/FileTransfer-Entry/` (names `cmd.exe`), and two `mail::receive` Miri timeouts.
+At stage 10, set the three designed rules in `data/rules/testing.json` to `shipped` and drop their
+"designed and owned by goal" phrases.
 
 ### Next
 
-Stage 4's rest, in the order of its open checkpoints. The anchors the split's `Explore` found:
-- The grant on the request: `nvs_config::Request` (`crates/nvs-config/src/request.rs:69`) gets a
-  `capture: Option<capture::Grant>` field, which a clone carries into an isolate, and
-  `debug_store` (`request.rs:293`) is on under a grant unless the overlay turned it off or the
-  tree writes `store = Some(false)` (`tree.rs:579`).
-- The door: `crates/nvs-server/src/serve.rs:2110-2125` reads the snapshot and `door_store`
-  (`spooled.rs:260`). Call `capture::at_door` there with the request's headers, and carry the grant
-  to the door's `Store` and to the request's `nvs_config::Request` where the isolate is configured.
-- The gate: `spool::Store` (`crates/nvs-runtime/src/spool.rs:2032`) gets the grant's `Keeps` and
-  id; `Store::of` (`spool.rs:2046`) builds it from the grant; `spooled::request`
-  (`spooled.rs:321-322`) keeps `input` and `response` by `Keeps::HEADERS` and `BODIES` where a
-  capture is on, and `spool::Request` gets an optional `capture` id. The literal `Store` at
-  `crates/nvs-cli/src/debug/secure.rs:373` gains the fields. A production dump is withheld at
-  `spool.rs:1406-1418` unless the grant keeps `dumps`. Queries are spans: `Ctx::records_spans`
-  (`crates/nvs-runtime/src/ctx/trace.rs:387`) is one gate, and a capture without `queries` keeps
-  none.
-- `Core\Debug::captureIfArmed`: register beside `startTrace` (`crates/nvs-stdlib/src/debug.rs:181`),
-  card beside `:301`; it calls `capture::at_point` and sets the grant on the request's config. Run
-  the registry tests the playbook names and `bun nv names --check` once it is registered.
-- The service: `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` in
-  `listen.rs`'s `Site::route`, sending the endpoint's lines through `nvs_host::endpoint::reach_all`
-  as `crates/nvs-cli/src/reload_cmd.rs:88` does. `remote_admit` (`listen.rs:970`) admits them on a
-  remote connection once `Site::answer` carries the key name from `remote_handshake`'s `Ended`
-  (`listen.rs:496`). The service, not the request, writes the `key` into the arm's JSON. Each arm,
-  and each end `captures 1` returns, is a `remote` log record.
-- An integration test `capture_window_*` over a real server: arm through the endpoint, a matching
-  request records and another does not, past the window none does.
+First split stage 4 into two stages in the front matter and the body, as the goal says: what is
+open of the request path, then the service routes and the demo. Then take the first:
+- **The later matchers.** `at_route` where the match is written: `crates/nvs-server/src/route.rs:110`
+  `take` calls `inbound.set_route` (`crates/nvs-runtime/src/ctx/inbound.rs:856`); its callers are
+  `crates/nvs-server/src/serve.rs:10655`, `crates/nvs-cli/src/serve.rs:1384` and
+  `crates/nvs-cli/src/runner.rs:4671`. Find the one with a `&mut Ctx` before the handler, or call it
+  from `crates/nvs-stdlib/src/router.rs:3111` `dispatch`, and call `Ctx::set_capture`.
+  `for_session` in `crates/nvs-stdlib/src/session.rs:1575` `opened_under`, which has the id and
+  `&mut Ctx`.
+- **The user scope has no place yet.** No `Core\Auth` exists, so the runtime never learns a
+  signed-in user's id. Decide it under `## Standing decisions` by the priorities. The recommendation
+  is to match `for_user` where the program names its user for the log or the trace, if such a call
+  exists; otherwise drop the `user` scope from `capture::Scope` and the rule, and keep `session` and
+  `point`, which already cover it.
+- **The integration test** `capture_window_*` over a real server: arm through the endpoint, a
+  matching request records with its capture id and another does not, past the window none does, and
+  a `recordIfArmed` point records only while armed.
 
-If stage 4 does not close in this next session, split it as the goal says: the request path
-(grant, door, `Store`, `captureIfArmed`) first, the service routes and the demo second. The checks
-`capture-window` (now partly green), `remote-client` and `alpn-route` stay red until their stages
-write the tests. No existing test is expected to go red. `LINE` grew from 64 to 4096, and the
+The second stage: `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` in
+`listen.rs`'s `Site::route`, sending the endpoint's lines through `nvs_host::endpoint::reach_all`
+as `crates/nvs-cli/src/reload_cmd.rs:88` does. `remote_admit` (`listen.rs:970`) admits them on a
+remote connection once `Site::answer` carries the key name from `remote_handshake`'s `Ended`
+(`listen.rs:496`). The service, not the request, writes the `key` into the arm's JSON. Each arm, and
+each end `captures 1` returns, is a `remote` log record. Then the demo in
+`crates/nvs-cli/examples/debug_demo.rs`.
+
+No existing test is expected to go red. The checks `capture-window` (partly green), `remote-client`
+and `alpn-route` stay red until their stages write the tests. `LINE` grew from 64 to 4096, and the
 endpoint's own `read_line` test still uses `LINE + 10`.
 
 ### Backlog
