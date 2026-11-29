@@ -11,7 +11,7 @@
 //! **What a search is.** A bare word matches a word that starts with it, a quoted phrase matches
 //! as a phrase, and the words are joined by AND. A field term narrows: `status:500` or `status:5xx`,
 //! `method:POST`, `route:/items/{id}`, `kind:query` (also `request`, `dump`, `log` and
-//! `exception`, and the outbound kinds `http`, `mail`, `cache` and `queue`), `level:error`,
+//! `exception`, and the outbound kinds of `OUTBOUND`, such as `http` and `ldap`), `level:error`,
 //! `duration:>200ms` (with `>`, `>=`, `<`, `<=` or `=`, and `us`, `ms` or `s`), `refused:csrf` (a
 //! refusal cause, or `refused:any` for every refused request), `target:api.example.test` (an
 //! outbound call's peer, with or without its port) and `trace:<id>`. A bare trace id, or a pasted
@@ -214,8 +214,8 @@ impl Query {
                 "kind" if KINDS.contains(&value) => set(&mut query.kind, "kind", value.to_owned())?,
                 "kind" => {
                     return Err(format!(
-                        "`kind:{value}` is not a kind a search finds. Use `request`, `query`, \
-                         `dump`, `log`, `exception`, `http`, `mail`, `cache` or `queue`."
+                        "`kind:{value}` is not a kind a search finds. Use one of these: {}.",
+                        KINDS.map(|kind| format!("`{kind}`")).join(", ")
                     ));
                 }
                 "target" if !value.is_empty() => {
