@@ -130,8 +130,7 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **See everything about your program in the debug viewer.** *Working on it now.* The debug viewer shows every dump, profile and trace with the line that made it. It also shows the server's own log lines, the reason a request was rejected, each test result, scheduled jobs and queues, and outbound calls. On a server, a record keeps no dumped value and no password.
-2. **Debug a server from your own computer.** The debug viewer on your computer connects to the servers of your project. Each connection uses TLS, and only a developer whose key the server lists can connect. You can record the requests of one route or one session for a few minutes. The recording stops on its own, and every password in it is replaced.
+1. **Debug a server from your own computer.** *Working on it now.* The debug viewer on your computer connects to the servers of your project. Each connection uses TLS, and only a developer whose key the server lists can connect. You can record the requests of one route or one session for a few minutes. The recording stops on its own, and every password in it is replaced.
 <!-- roadmap:end -->
 
 ## Contributing
