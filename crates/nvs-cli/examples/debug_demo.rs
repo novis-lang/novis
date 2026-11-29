@@ -1649,6 +1649,20 @@ impl Demo {
                 none(),
             );
         }
+        // The developer opens the viewer's link each morning.
+        line(
+            day_start + 8 * HOUR_US + day % 5 * 7 * MINUTE_US,
+            LogSource::Viewer,
+            "info",
+            "A browser signed in to the debug viewer with the token.",
+            fields(&[
+                ("address", serde_json::json!("127.0.0.1")),
+                (
+                    "user_agent",
+                    serde_json::json!("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Firefox/140.0"),
+                ),
+            ]),
+        );
         // The schedule snapshot after the nightly cleanup's fire. On the bad deploy's day the
         // script did not compile, and every fifth day it threw.
         let (outcome, message) = if bad_deploy {

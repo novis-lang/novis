@@ -649,7 +649,7 @@ export interface StreamRecord {
 }
 
 /** The parts of a running server that write its own log lines, in the order the Logs page lists them. */
-export const SERVER_SOURCES = ["start", "reload", "compile", "schedule", "queue", "lease"] as const;
+export const SERVER_SOURCES = ["start", "reload", "compile", "schedule", "queue", "lease", "viewer"] as const;
 export type ServerSource = (typeof SERVER_SOURCES)[number];
 
 /** One page of `GET /api/stream`, newest first. */
@@ -1209,6 +1209,20 @@ export function coverage(id: number, signal?: AbortSignal): Promise<CoverageMap>
 /** The text of `file`, which the coverage record `id` names. */
 export function source(id: number, file: string, signal?: AbortSignal): Promise<SourceFile> {
   return get<SourceFile>(`/api/source?coverage=${id}&file=${encodeURIComponent(file)}`, signal);
+}
+
+/** One sign-in to the viewer with its token: when, from which address, and with which browser. */
+export interface SignIn {
+  at_us: number;
+  /** The IP address it came from, or `null` when the service could not read it. */
+  address: string | null;
+  /** The browser's `User-Agent`, at most 256 bytes, or `null` when it sent none. */
+  user_agent: string | null;
+}
+
+/** The newest 50 sign-ins to the viewer, the newest first. */
+export function signIns(signal?: AbortSignal): Promise<SignIn[]> {
+  return get<SignIn[]>("/api/sign-ins", signal);
 }
 
 /** Where a replay is sent, or a `null` target when there is nowhere to send one. */

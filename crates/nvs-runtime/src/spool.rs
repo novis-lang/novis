@@ -1490,17 +1490,20 @@ pub enum LogSource {
     Queue,
     /// A fleet lease taken, renewed or lost.
     Lease,
+    /// A sign-in to the debug viewer with its token, which `nvs debug` writes itself.
+    Viewer,
 }
 
 impl LogSource {
     /// Every source, in the order the viewer lists them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Start,
         Self::Reload,
         Self::Compile,
         Self::Schedule,
         Self::Queue,
         Self::Lease,
+        Self::Viewer,
     ];
 
     /// The source's name, as a line writes it.
@@ -1513,6 +1516,7 @@ impl LogSource {
             Self::Schedule => "schedule",
             Self::Queue => "queue",
             Self::Lease => "lease",
+            Self::Viewer => "viewer",
         }
     }
 }
@@ -3603,7 +3607,10 @@ mod tests {
 
         let cut = recorded(Some("application/json"), br#"{"password":"hunter2"}"#, 16);
         assert_eq!(cut.text.as_deref(), Some(r#"{"password":"[redacted]""#));
-        assert!(cut.cut, "the cap cut the value, and the part kept is replaced");
+        assert!(
+            cut.cut,
+            "the cap cut the value, and the part kept is replaced"
+        );
 
         let plain = recorded(Some("text/plain"), b"password=hunter2", 1024);
         assert_eq!(plain.text.as_deref(), Some("password=hunter2"));

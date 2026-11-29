@@ -220,6 +220,59 @@ fn every_view_path_is_the_page_with_the_rules_headers() {
     assert!(script.has("content-type: text/javascript"));
 }
 
+/// `rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`: a token that sets
+/// the cookie is a sign-in, logged with its time, address and user agent, and never the token.
+/// `GET /api/sign-ins` lists it once the service has read its own line.
+#[test]
+fn production_record_keeps_no_secret_a_viewer_sign_in_is_logged() {
+    let service = Service::start("127.0.0.1:0");
+    let host = service.addr.to_string();
+    let mut stream = TcpStream::connect(service.addr).expect("the service accepts");
+    stream
+        .set_read_timeout(Some(PATIENCE))
+        .expect("a timeout is set");
+    stream
+        .write_all(get("/api/events", &host, &service.cookie()).as_bytes())
+        .expect("the request is sent");
+    let mut events = BufReader::new(stream);
+    let mut next = || {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert!(
+                events.read_line(&mut line).expect("the stream is open") > 0,
+                "the stream ended"
+            );
+            if let Some(batch) = line.trim_end().strip_prefix("data: ") {
+                return batch.parse::<i64>().expect("the event is a number");
+            }
+        }
+    };
+    assert_eq!(next(), 0, "a new index has committed nothing");
+
+    let agent = "User-Agent: SignInProbe/1.0\r\n";
+    let signed = service.plain(&get(&format!("/?token={}", service.token), &host, agent));
+    assert_eq!(
+        signed.status, 303,
+        "the token sets the cookie: {}",
+        signed.head
+    );
+    assert!(next() >= 1, "the batch that read the sign-in is pushed");
+
+    let listed = service.plain(&get("/api/sign-ins", &host, &service.cookie()));
+    assert_eq!(listed.status, 200, "{}", listed.body);
+    let rows: serde_json::Value = serde_json::from_str(&listed.body).expect("a JSON list");
+    let rows = rows.as_array().expect("a list");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["address"], "127.0.0.1");
+    assert_eq!(rows[0]["user_agent"], "SignInProbe/1.0");
+    assert!(rows[0]["at_us"].as_i64().is_some_and(|at| at > 0));
+    assert!(
+        !listed.body.contains(&service.token),
+        "the token is not in the log"
+    );
+}
+
 #[test]
 fn a_rebinding_host_is_refused() {
     let service = Service::start("127.0.0.1:0");

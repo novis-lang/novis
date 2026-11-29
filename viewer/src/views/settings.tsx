@@ -1,16 +1,16 @@
-// The settings page at `/settings`, which the rail's foot opens. It has five parts, top to bottom:
+// The settings page at `/settings`, which the rail's foot opens. It has six parts, top to bottom:
 // the theme, the editor links and path mappings (`editor.tsx`), the saved filters, what the recording
-// lost, and the button that discards the index.
+// lost, the newest sign-ins to the viewer, and the button that discards the index.
 //
 // The part about lost records has the id `lost`, so `/settings#lost` opens at it. The live pill links
 // there when records were lost (`health.tsx`). It lists what `GET /api/health` counts, links to those
 // records in the stream, and lists the record files the service stopped reading.
 //
-// What it spends: one health answer and the list of files the service stopped reading, while the page
-// is open.
+// What it spends: one health answer, the list of files the service stopped reading and at most 50
+// sign-ins, while the page is open.
 
 import { createResource, For, onMount, Show } from "solid-js";
-import { discardIndex, health, quarantine } from "../api.ts";
+import { discardIndex, health, quarantine, signIns } from "../api.ts";
 import { reloadView, viewLink } from "../router.ts";
 import { setTheme, theme, type Theme } from "../theme.ts";
 import { toast } from "../ui/toast.tsx";
@@ -117,6 +117,47 @@ function LostPart() {
   );
 }
 
+/** The newest 50 sign-ins with the viewer's token: when, from where, and which browser. */
+function SignInsPart() {
+  const [list] = createResource(() => signIns());
+  return (
+    <section class="settings-part" aria-labelledby="sign-ins-title">
+      <h3 id="sign-ins-title">Sign-ins</h3>
+      <p class="note">Each time a browser opens the link with the token, the viewer saves the time, the address and the browser.</p>
+      <Show when={list.error}>
+        <p class="note bad" role="alert">
+          The sign-ins could not load: {message(list.error)}
+        </p>
+      </Show>
+      <Show when={list() !== undefined && list()!.length === 0}>
+        <p class="note">No sign-in is recorded.</p>
+      </Show>
+      <Show when={(list() ?? []).length > 0}>
+        <table class="sign-ins">
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">Address</th>
+              <th scope="col">Browser</th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={list()}>
+              {(one) => (
+                <tr>
+                  <td>{when(one.at_us)}</td>
+                  <td class="site">{one.address ?? "Unknown"}</td>
+                  <td>{one.user_agent ?? "Not sent"}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </Show>
+    </section>
+  );
+}
+
 /** The button that discards the index, and the dialog that asks first. */
 function IndexPart() {
   let ask!: () => void;
@@ -155,6 +196,7 @@ export function SettingsView() {
       <EditorSettings />
       <SavedFilters />
       <LostPart />
+      <SignInsPart />
       <IndexPart />
     </section>
   );

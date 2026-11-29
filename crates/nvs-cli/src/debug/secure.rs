@@ -335,6 +335,85 @@ fn when(seconds: i64) -> String {
     )
 }
 
+/// The most sign-ins `GET /api/sign-ins` lists, the newest first.
+pub(crate) const SIGN_INS_MAX: i64 = 50;
+
+/// The longest user agent a sign-in keeps, in bytes. A longer one is cut at a character boundary.
+const USER_AGENT_MAX: usize = 256;
+
+/// Opens the spool for the service's own lines, the sign-ins, whether or not `[debug] store` is
+/// on, because the service reads that spool already. Spends one small sealed file per sign-in,
+/// under the default `[debug] spool_max`.
+pub(crate) fn open_sign_in_log() {
+    nvs_runtime::spool::open_server_log(Some(nvs_runtime::spool::Store {
+        spool_max: nvs_config::defaults::DEBUG_SPOOL_MAX,
+        development: false,
+        body_max: nvs_config::defaults::LIMITS_REQUEST_BODY,
+    }));
+}
+
+/// Logs one sign-in to the viewer with the token: a `log` line from the `viewer` source, with
+/// the address it came from and its user agent. The token is never in it.
+pub(crate) fn signed_in(peer: Option<SocketAddr>, user_agent: Option<&str>) {
+    let mut fields = serde_json::Map::new();
+    fields.insert(
+        "address".to_owned(),
+        peer.map_or(serde_json::Value::Null, |peer| peer.ip().to_string().into()),
+    );
+    let agent = user_agent.map(|agent| {
+        let mut end = agent.len().min(USER_AGENT_MAX);
+        while !agent.is_char_boundary(end) {
+            end -= 1;
+        }
+        agent[..end].to_owned()
+    });
+    fields.insert(
+        "user_agent".to_owned(),
+        agent.map_or(serde_json::Value::Null, serde_json::Value::String),
+    );
+    nvs_runtime::spool::server_log(
+        nvs_runtime::spool::LogSource::Viewer,
+        "info",
+        "A browser signed in to the debug viewer with the token.",
+        fields,
+    );
+}
+
+/// One sign-in as `GET /api/sign-ins` lists it.
+#[derive(serde::Serialize)]
+struct SignIn {
+    at_us: i64,
+    address: Option<String>,
+    user_agent: Option<String>,
+}
+
+/// `GET /api/sign-ins`: the newest [`SIGN_INS_MAX`] sign-ins, the newest first, read from the
+/// server log rows of the `viewer` source on the `logs_origin` index.
+pub(crate) fn sign_ins(api: &super::api::Api, query: Option<&str>) -> (hyper::StatusCode, Vec<u8>) {
+    if query.is_some_and(|query| !query.is_empty()) {
+        return super::api::error(
+            hyper::StatusCode::BAD_REQUEST,
+            "This endpoint reads no query.",
+        );
+    }
+    super::api::answer(api.read(|db| {
+        let mut statement = db.prepare_cached(
+            "SELECT at_us, json_extract(fields, '$.address'), json_extract(fields, '$.user_agent') \
+             FROM logs WHERE origin = 'viewer' \
+             ORDER BY at_us DESC, id DESC LIMIT ?1",
+        )?;
+        statement
+            .query_map([SIGN_INS_MAX], |row| {
+                Ok(SignIn {
+                    at_us: row.get(0)?,
+                    address: row.get(1)?,
+                    user_agent: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

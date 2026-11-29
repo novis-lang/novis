@@ -221,7 +221,9 @@ fn multipart(body: &[u8], boundary: &[u8]) -> Vec<(Range<usize>, String)> {
         };
         let start = headers + blank + 4;
         let next = position(&body[start..], &delimiter).map(|next| start + next);
-        if let Some(name) = part_name(&body[headers..headers + blank]).and_then(|name| credential(&name)) {
+        if let Some(name) =
+            part_name(&body[headers..headers + blank]).and_then(|name| credential(&name))
+        {
             let mut stop = next.unwrap_or(body.len());
             if next.is_some() && body[start..stop].ends_with(b"\r\n") {
                 stop -= 2;
@@ -252,7 +254,9 @@ fn part_name(headers: &[u8]) -> Option<String> {
 }
 
 fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 #[cfg(test)]
@@ -285,7 +289,10 @@ mod tests {
             [("secret".to_owned(), r#""cut her"#.to_owned())]
         );
         assert_eq!(
-            names(&Form::Urlencoded, b"user=ada&pass%77d=x%20y&API_KEY=k&token="),
+            names(
+                &Form::Urlencoded,
+                b"user=ada&pass%77d=x%20y&API_KEY=k&token="
+            ),
             [
                 ("passwd".to_owned(), "x%20y".to_owned()),
                 ("API_KEY".to_owned(), "k".to_owned()),
@@ -294,11 +301,17 @@ mod tests {
         let multipart = b"--b1\r\nContent-Disposition: form-data; name=\"user\"\r\n\r\nada\r\n\
             --b1\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nhunter2\r\n--b1--\r\n";
         assert_eq!(
-            names(&Form::of(Some("multipart/form-data; boundary=b1")), multipart),
+            names(
+                &Form::of(Some("multipart/form-data; boundary=b1")),
+                multipart
+            ),
             [("password".to_owned(), "hunter2".to_owned())]
         );
         assert_eq!(Form::of(Some("text/plain")), Form::Other);
-        assert_eq!(Form::of(Some("application/vnd.api+json; charset=utf-8")), Form::Json);
+        assert_eq!(
+            Form::of(Some("application/vnd.api+json; charset=utf-8")),
+            Form::Json
+        );
         assert!(find(&Form::Other, b"password=x").is_none());
     }
 }

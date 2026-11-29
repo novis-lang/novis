@@ -168,6 +168,7 @@ pub(crate) fn start(
     let api = Api::open(&index, signal)
         .map_err(|err| format!("the debug viewer cannot read `{}`: {err}", index.display()))?;
     let secure = Secure::load(listen, folder, addr)?;
+    super::secure::open_sign_in_log();
     let (link, _) = nvs_config::viewer::links(addr, secure.token());
     let embed_page = Bytes::from(page(&format!("{EMBED}{}", secure.token())));
     let site = Arc::new(Site {
@@ -235,6 +236,7 @@ fn connection(stream: TcpStream, site: &Site) {
         return;
     }
     let _ = stream.set_nodelay(true);
+    let peer = stream.peer_addr().ok();
     let transport = match site.secure.tls() {
         None => Transport::Plain(stream),
         Some(tls) => match handshake(stream, tls, site) {
@@ -243,7 +245,7 @@ fn connection(stream: TcpStream, site: &Site) {
         },
     };
     let service = service_fn(|request: Request<Incoming>| async move {
-        Ok::<_, Infallible>(site.answer(request).await)
+        Ok::<_, Infallible>(site.answer(request, peer).await)
     });
     let _ = nvs_host::block_on(
         http1::Builder::new()
@@ -447,12 +449,12 @@ struct Site {
 }
 
 impl Site {
-    /// The response to `request`, with the headers every response carries.
-    async fn answer(&self, request: Request<Incoming>) -> Response<Body> {
+    /// The response to `request` from `peer`, with the headers every response carries.
+    async fn answer(&self, request: Request<Incoming>, peer: Option<SocketAddr>) -> Response<Body> {
         let (parts, incoming) = request.into_parts();
         let request = Request::from_parts(parts, ());
         let mut embedded = false;
-        let mut response = match self.admit(&request) {
+        let mut response = match self.admit(&request, peer) {
             Admission::Refused(refused) => refused,
             Admission::Route(admitted) => {
                 embedded = admitted.embedded;
@@ -489,7 +491,9 @@ impl Site {
     /// The checks in the module doc's order: the path to route `request` on, or the response that
     /// turns it away. Under the embed prefix the token is the path's segment after it, and no
     /// cookie is read or set, because a framed page is cross-site and its browser sends none.
-    fn admit<'r>(&self, request: &'r Request<()>) -> Admission<'r> {
+    /// A token that sets the cookie is a sign-in, and `peer` is logged with it
+    /// ([`super::secure::signed_in`]).
+    fn admit<'r>(&self, request: &'r Request<()>, peer: Option<SocketAddr>) -> Admission<'r> {
         let headers = request.headers();
         let Some(host) = single(headers, &header::HOST) else {
             return Admission::Refused(text(
@@ -539,6 +543,7 @@ impl Site {
         }
         if let Some(token) = query_token(request.uri().query()) {
             return Admission::Refused(if secure.admits(token) {
+                super::secure::signed_in(peer, single(headers, &header::USER_AGENT));
                 admitted(path, &secure.set_cookie(token))
             } else {
                 text(StatusCode::UNAUTHORIZED, "This token is not valid.")
@@ -600,6 +605,7 @@ impl Site {
                 self.target.get().is_some(),
             )),
             "/api/settings" if reads => api(self.settings.get()),
+            "/api/sign-ins" if reads => api(super::secure::sign_ins(&self.api, query)),
             "/api/settings" if *method == Method::PUT => api(self.settings.put(body)),
             "/api/index/discard" if *method == Method::POST => api(self.api.discard()),
             "/api/replay" if reads => api(replay::target(self.target.get().copied())),
