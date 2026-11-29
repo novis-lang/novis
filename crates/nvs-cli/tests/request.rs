@@ -698,7 +698,7 @@ fn a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld() {
     let recorded = body_of("/login/form", false);
     assert_eq!(
         recorded.bytes().as_deref(),
-        Some(&b"user=ada%40example.com&password=%5Bredacted%5D"[..])
+        Some(&b"user=ada%40example.com&password=[redacted]"[..])
     );
     for path in ["/login/json", "/login/form"] {
         let withheld = body_of(path, true);

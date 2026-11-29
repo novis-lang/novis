@@ -1236,7 +1236,11 @@ mod tests {
         let mut inside = requesting(written);
         let mut outside = nvs_runtime::Ctx::buffered();
         outside.set_diagnostic_sink(nvs_runtime::OutputSink::Buffer(Vec::new()));
-        outside.set_config(crate::tests::granting(written));
+        // The request runs in `production`, whose line keeps only types. The run outside it is in
+        // `development`, so its line keeps the tree with the secret replaced.
+        outside.set_config(crate::tests::granting(&format!(
+            "[mode]\ndefault = \"development\"\n\n{written}"
+        )));
         for ctx in [&mut inside, &mut outside] {
             #[expect(
                 unsafe_code,
@@ -1283,12 +1287,27 @@ mod tests {
             .map(|line| nvs_runtime::spool::Line::parse(line).expect("a line"))
             .collect();
         assert_eq!(lines.len(), 2, "one line per dump: {lines:?}");
+        let withheld = lines
+            .iter()
+            .filter(|line| matches!(&line.record, nvs_runtime::spool::Record::Dump(dump) if dump.withheld))
+            .count();
+        assert_eq!(
+            withheld, 1,
+            "the request's line is withheld, and the other is not"
+        );
         for line in &lines {
             let nvs_runtime::spool::Record::Dump(dump) = &line.record else {
                 panic!("a dump wrote a line that is not a `dump` line: {line:?}");
             };
             let tree = dump.tree.to_string();
-            assert!(tree.contains("ada@example.com"), "{tree}");
+            if dump.withheld {
+                assert_eq!(
+                    dump.tree,
+                    serde_json::json!({"$withheld": [{"type": "Login"}]})
+                );
+            } else {
+                assert!(tree.contains("ada@example.com"), "{tree}");
+            }
         }
         assert!(
             !raw.windows(7).any(|window| window == b"hunter2"),

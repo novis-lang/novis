@@ -576,7 +576,10 @@ mod tests {
         assert_eq!(kept, ["logs"]);
         let traced = Filter::parse("trace=4bf92f3577b34da6a3ce929d0e0e4736").expect("valid");
         assert!(
-            part(&SOURCES[4], &traced).is_none(),
+            SOURCES
+                .iter()
+                .filter(|source| source.table == "dropped")
+                .all(|source| part(source, &traced).is_none()),
             "a dropped row has no trace"
         );
     }

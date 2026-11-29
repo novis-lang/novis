@@ -698,6 +698,8 @@ fn probe(key: &str) -> Option<Probe> {
                  Core\\Debug::dump('after-' . $tag);\n",
             |o| !o.spool.contains(&format!("\"{}\"", o.tag)),
         )
+        // A `production` dump's line keeps no value, so the case reads the values in development.
+        .before("    Core\\Config::set('mode.default', 'development');\n")
         .settled(Settle::Spool("after-{tag}")),
         // A proxy that opens its tunnel after two seconds is given up on.
         "http.client.connect_timeout" => Probe::new(

@@ -3675,8 +3675,11 @@ mod tests {
         short.push(&[b'a'; BODY_INLINE]);
         assert_eq!(
             short.finish(None),
-            Body::of(&[b'a'; BODY_INLINE], false),
-            "a body of `BODY_INLINE` bytes is written inline"
+            Body {
+                unchecked: true,
+                ..Body::of(&[b'a'; BODY_INLINE], false)
+            },
+            "a body of `BODY_INLINE` bytes is written inline, and a request body that is not              JSON or a form is unchecked"
         );
 
         let mut long = Recorder::new(BodyOf::Response, store, trace);

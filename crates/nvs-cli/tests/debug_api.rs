@@ -718,7 +718,7 @@ fn search_finds_words_phrases_and_field_terms_and_a_saved_filter_outlives_the_in
     let defaults = service.json("/api/settings");
     assert_eq!(
         defaults,
-        json!({ "editor": "vscode", "path_mappings": [], "theme": "system", "filters": [] })
+        json!({ "editor": "vscode", "path_mappings": [], "theme": "system", "filters": [], "servers": [] })
     );
     let saved = r#"{"editor":"custom","editor_template":"subl://open?url=file://{file}&line={line}","path_mappings":[{"from":"/app/","to":"/home/dev/shop/"}],"theme":"dark","filters":[{"name":"Slow orders","view":"search","query":"q=route%3A%2Forders+duration%3A%3E10ms"}]}"#;
     let (status, body) = service.send("PUT", "/api/settings", Some(saved));
@@ -1502,7 +1502,7 @@ fn the_request_list_pages_newest_first_and_writes_the_viewers_fixture() {
     assert_eq!(put["logs"], json!([]));
     assert_eq!(
         put["input"]["body"],
-        json!({ "text": "{\"stock\":3}", "base64": null, "read": true, "cut": false, "withheld": false }),
+        json!({ "text": "{\"stock\":3}", "base64": null, "read": true, "cut": false, "withheld": false, "replaced": [], "unchecked": false }),
         "its body is its own two parts"
     );
     assert_eq!(missing["input"], Value::Null, "it recorded no input");
