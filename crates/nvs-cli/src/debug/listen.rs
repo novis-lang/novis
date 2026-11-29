@@ -75,7 +75,8 @@ use super::secure::Secure;
 use super::settings::{self, Store};
 use super::{Signal, Target};
 use super::{
-    calls, exceptions, mails, replay, runs, search, snapshots, source, stream, summary, to_test,
+    calls, exceptions, faults, mails, replay, runs, search, snapshots, source, stream, summary,
+    to_test,
 };
 use crate::viewer;
 
@@ -583,6 +584,7 @@ impl Site {
             "/api/quarantine" if reads => api(stream::quarantine(&self.api)),
             "/api/search" if reads => api(search::search(&self.api, query)),
             "/api/exceptions" if reads => api(exceptions::exceptions(&self.api, query)),
+            "/api/faults" if reads => api(faults::faults(&self.api, query)),
             "/api/debug" if reads => api(calls::records(&self.api, query)),
             "/api/debug/sites" if reads => api(calls::sites(&self.api, query)),
             "/api/debug/count" if reads => api(calls::count(&self.api, query)),

@@ -76,6 +76,7 @@ const KIND_NAMES: Record<Kind, string> = {
   redis: "Rate limit store",
   transaction: "Transaction",
   migration: "Schema apply",
+  fault: "Fault",
   dump: "Dump",
   log: "Log line",
 };

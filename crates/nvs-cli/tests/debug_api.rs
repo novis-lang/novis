@@ -2273,6 +2273,119 @@ fn outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them() {
     );
 }
 
+/// Two requests and a scheduled run, each with one `fault` event: a request stopped at its memory
+/// limit, a request whose client call failed on TLS, and a run stopped at its CPU time. A request
+/// with no fault is left out of the page.
+fn fault_spool() -> String {
+    let writer = "6767-1700000000000-0";
+    let base: u64 = 1_700_000_000_000_000;
+    let mut lines = Vec::new();
+    let mut seq = 0_u64;
+    let mut line = |mut value: Value| {
+        value["writer"] = json!(writer);
+        value["seq"] = json!(seq);
+        seq += 1;
+        lines.push(value.to_string());
+    };
+    let fault = |trace: &str, at: u64, cause: &str, message: &str| {
+        json!({
+            "trace": trace, "at_us": at, "kind": "event", "event": "fault", "label": cause,
+            "start_us": at, "end_us": at, "cause": cause, "message": message,
+        })
+    };
+    let request = |n: u64, trace: &str, at: u64, path: &str, status: u16| {
+        json!({
+            "trace": trace, "at_us": at + 20_000, "kind": "request",
+            "span": format!("{n:016x}"), "start_us": at, "duration_us": 20_000,
+            "method": "GET", "path": path, "status": status,
+        })
+    };
+    let first = format!("{:032x}", 1);
+    line(fault(
+        &first,
+        base + 19_000,
+        "memory_limit",
+        "The request used more than 8 MB of memory.",
+    ));
+    line(request(1, &first, base, "/admin/export", 500));
+    let second = format!("{:032x}", 2);
+    line(fault(
+        &second,
+        base + 100_000 + 5_000,
+        "tls",
+        "The TLS connection to api.example.test:443 failed.",
+    ));
+    line(request(2, &second, base + 100_000, "/order/7", 200));
+    let third = format!("{:032x}", 3);
+    line(fault(
+        &third,
+        base + 200_000 + 1_000_000,
+        "cpu_time",
+        "The run used more than 1 s of CPU time.",
+    ));
+    line(json!({
+        "trace": third, "at_us": base + 1_200_000, "kind": "run", "of": "schedule",
+        "name": "recount", "start_us": base + 200_000, "duration_us": 1_000_000,
+        "outcome": "failed",
+    }));
+    line(request(
+        4,
+        &format!("{:032x}", 4),
+        base + 2_000_000,
+        "/",
+        200,
+    ));
+    lines.join("\n") + "\n"
+}
+
+/// The Errors page's *Faults* tab lists each fault newest first, with its cause, its message and
+/// the request or run it happened in. `cause=` keeps one cause, `before=` pages, and an unknown
+/// cause is a `400`.
+#[test]
+fn fault_record_lists_each_fault_with_its_cause_and_its_request_or_run() {
+    let service = Service::ingested_from(&fault_spool());
+    let answer = service.json("/api/faults");
+    let faults = answer["faults"].as_array().expect("a list");
+    let causes: Vec<&str> = faults
+        .iter()
+        .map(|fault| fault["cause"].as_str().expect("a cause"))
+        .collect();
+    assert_eq!(causes, ["cpu_time", "tls", "memory_limit"], "{answer}");
+    assert_eq!(faults[0]["request"], Value::Null);
+    assert_eq!(faults[0]["run"]["of"], "schedule");
+    assert_eq!(faults[0]["run"]["name"], "recount");
+    assert_eq!(faults[1]["run"], Value::Null);
+    assert_eq!(faults[1]["request"]["path"], "/order/7");
+    assert_eq!(
+        faults[1]["message"],
+        "The TLS connection to api.example.test:443 failed."
+    );
+    assert_eq!(faults[2]["request"]["status"], 500);
+    assert_eq!(faults[2]["request"]["span"], format!("{:016x}", 1));
+    assert_eq!(answer["older"], Value::Null);
+
+    let tls = service.json("/api/faults?cause=tls");
+    assert_eq!(tls["faults"].as_array().expect("a list").len(), 1, "{tls}");
+    assert_eq!(tls["faults"][0]["cause"], "tls");
+
+    let page = service.json("/api/faults?limit=2");
+    assert_eq!(page["faults"].as_array().expect("a list").len(), 2);
+    let older = page["older"].as_i64().expect("an older page");
+    let rest = service.json(&format!("/api/faults?limit=2&before={older}"));
+    let rest = rest["faults"].as_array().expect("a list");
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0]["cause"], "memory_limit");
+
+    let (status, body) = service.get("/api/faults?cause=oom");
+    assert_eq!(status, 400, "{body}");
+
+    let written = fixture("faults.json", &answer);
+    assert!(
+        written.is_none(),
+        "{written:?} differed from the API's answer and is written again: commit it"
+    );
+}
+
 /// The causes a refused request can name, as a line writes them.
 const CAUSES: [&str; 9] = [
     "csrf",

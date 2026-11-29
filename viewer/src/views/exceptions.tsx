@@ -1,6 +1,9 @@
-// The exceptions view: `/exceptions` lists the groups of uncaught throws, one class at one site.
+// The Errors page. It has two tabs, and the tab is part of the link.
+// Exceptions (`/exceptions`) lists the groups of uncaught throws, one class at one site.
 // `/exceptions?class=&file=&line=` shows one group, the stack of its latest throw (`ui/stack.tsx`),
 // the newest runs that threw it, and its requests, newest first.
+// Faults (`/exceptions?tab=faults&cause=<cause>`) lists the panics, limit hits and failed TLS
+// connections, newest first, each with its cause, its message and a link to its request or run.
 // Both lists are the shared `List` (`ui/list.tsx`). They do not follow or pause: each new watermark
 // loads their first page again, through `livePages` below, which the Debug page's By site tab
 // (`debug.tsx`) uses too.
@@ -15,19 +18,26 @@ import {
   exceptionQuery,
   exceptionRequests,
   exceptions,
+  FAULT_CAUSES,
+  faults,
   watermarks,
   type ExceptionGroup,
   type ExceptionKey,
   type ExceptionPage,
   type ExceptionRequests,
+  type Fault,
+  type FaultCause,
+  type FaultPage,
   type RequestRow,
 } from "../api.ts";
 import { ignored } from "../keys.ts";
 import { navigate, requestLink, runLink } from "../router.ts";
+import { Method, Status } from "../ui/badges.tsx";
 import { Empty } from "../ui/empty.tsx";
 import { List, type RowKey } from "../ui/list.tsx";
 import { Site } from "../ui/site.tsx";
 import { Stack } from "../ui/stack.tsx";
+import { Tabs } from "../ui/tabs.tsx";
 import { Spark } from "../ui/tile.tsx";
 import { isMarked, MarkState, openLink, toggleMark } from "./compare.tsx";
 import { age, createNow, duration, REQUEST_ROW, RequestCells, RequestColumns } from "./requests.tsx";
@@ -42,10 +52,163 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** A fault row's height in pixels: two lines of text. */
+const FAULT_HEIGHT = 52;
+
+/** The words for each fault cause in the filter and the rows. */
+const CAUSE_LABEL: Record<FaultCause, string> = {
+  panic: "Panic",
+  memory_limit: "Memory limit",
+  cpu_time: "CPU time limit",
+  timeout: "Time limit",
+  output_limit: "Output limit",
+  tls: "TLS connection",
+};
+
 /** The view at `/exceptions`, with `query` the part of its link after `?`. */
 export function ExceptionsView(props: { query: string }) {
   const key = exceptionKey(props.query);
-  return key ? <GroupView key={key} /> : <GroupList />;
+  const params = () => new URLSearchParams(props.query);
+  const tab = () => (params().get("tab") === "faults" ? "faults" : "exceptions");
+  const cause = () => {
+    const value = params().get("cause");
+    return FAULT_CAUSES.find((one) => one === value);
+  };
+  if (key) return <GroupView key={key} />;
+  return (
+    <section class="exceptions" aria-label="Errors">
+      <div class="toolbar">
+        <h2 class="title exc-title">Errors</h2>
+        <Tabs
+          label="Errors"
+          current={tab()}
+          tabs={[
+            { id: "exceptions", label: "Exceptions", href: "/exceptions" },
+            { id: "faults", label: "Faults", href: "/exceptions?tab=faults" },
+          ]}
+        />
+      </div>
+      <Show when={tab() === "faults"} fallback={<GroupList />}>
+        <For each={[cause()]}>{(one) => <FaultList cause={one} />}</For>
+      </Show>
+    </section>
+  );
+}
+
+/** The link to the Faults tab with `cause`, or every cause. */
+function faultsLink(cause: FaultCause | undefined): string {
+  return cause ? `/exceptions?tab=faults&cause=${cause}` : "/exceptions?tab=faults";
+}
+
+/** The request or the run a fault happened in, linked to its page. */
+function FaultOwner(props: { fault: Fault }) {
+  return (
+    <span class="owner fault-owner">
+      <Show
+        when={props.fault.request}
+        fallback={
+          <Show when={props.fault.run} fallback={<span class="note">No request</span>}>
+            {(run) => (
+              <a href={runLink(run())} tabindex="-1">
+                {OF_LABEL[run().of]} <span class="owner-path">{run().name}</span>
+              </a>
+            )}
+          </Show>
+        }
+      >
+        {(owner) => (
+          <a href={requestLink(owner())} tabindex="-1">
+            <Method value={owner().method} /> <span class="owner-path">{owner().path}</span> <Status code={owner().status} />
+          </a>
+        )}
+      </Show>
+    </span>
+  );
+}
+
+/** The link a fault row opens: its request or its run. */
+function faultLink(fault: Fault): string | null {
+  if (fault.request) return requestLink(fault.request);
+  if (fault.run) return runLink(fault.run);
+  return null;
+}
+
+/** `/exceptions?tab=faults`: every fault, newest first, of one cause when `cause` is given. */
+function FaultList(props: { cause: FaultCause | undefined }) {
+  const cause = props.cause;
+  const live = livePages<FaultPage, Fault, number>({
+    first: (signal) => faults(cause, undefined, signal),
+    older: (before, signal) => faults(cause, before, signal),
+    watermark: (page) => page.watermark,
+    rows: (page) => page.faults,
+    next: (page) => page.older,
+    id: (fault) => fault.id,
+  });
+  const [selected, setSelected] = createSelection(live.rows, (fault) => fault.id);
+  let select!: HTMLSelectElement;
+  return (
+    <>
+      <form
+        class="filters"
+        aria-label="Filter"
+        onSubmit={(e) => {
+          e.preventDefault();
+          navigate(faultsLink(FAULT_CAUSES.find((one) => one === select.value)));
+        }}
+      >
+        <label>
+          Cause{" "}
+          <select ref={select} name="cause" value={cause ?? ""}>
+            <option value="">All</option>
+            <For each={FAULT_CAUSES}>{(one) => <option value={one}>{CAUSE_LABEL[one]}</option>}</For>
+          </select>
+        </label>
+        <button type="submit" class="btn small">
+          Apply
+        </button>
+      </form>
+      <List
+        rows={live.rows()}
+        key={(fault) => fault.id}
+        idPrefix="fault"
+        label="Faults, the most recent first"
+        selected={selected()}
+        onSelect={setSelected}
+        onOpen={(fault) => {
+          const to = faultLink(fault);
+          if (to) navigate(to);
+        }}
+        openOnClick
+        grid="fault-grid"
+        rowHeight={FAULT_HEIGHT}
+        cols={
+          <>
+            <span>Cause</span>
+            <span>Request or run</span>
+            <span>Time</span>
+          </>
+        }
+        more={live.older() !== null}
+        onEnd={live.loadMore}
+        loaded={live.page() !== null}
+        error={live.error() ? message(live.error()) : null}
+        empty={
+          <Empty icon="errors" title="No faults yet">
+            They show here when a request or a run stops at a limit or a panic, or when a TLS connection fails.
+          </Empty>
+        }
+      >
+        {(fault) => (
+          <>
+            <span class="fault-cause bad">{fault.cause ? CAUSE_LABEL[fault.cause] : "Fault"}</span>
+            <FaultOwner fault={fault} />
+            <span class="at fault-at">{when(fault.at_us)}</span>
+            <span class="fault-message">{fault.message ?? "No message"}</span>
+          </>
+        )}
+      </List>
+    </>
+  );
 }
 
 /** The throws over time: one bar per equal span of time, oldest on the left. A span with a throw is
@@ -178,7 +341,7 @@ function GroupList() {
   });
   const [selected, setSelected] = createSelection(live.rows, (group) => group.id);
   return (
-    <section class="exceptions" aria-label="Exceptions">
+    <>
       <List
         rows={live.rows()}
         key={(group) => group.id}
@@ -211,7 +374,7 @@ function GroupList() {
       >
         {(group) => <GroupCells group={group} />}
       </List>
-    </section>
+    </>
   );
 }
 

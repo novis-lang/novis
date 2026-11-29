@@ -57,6 +57,13 @@ per statement (`rule:testing/the-viewer-answers-per-route-and-per-statement`), a
 editor opens it in (`rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`). How
 it looks is `rule:testing/the-viewer-wears-the-websites-palette`.
 
+**A fault is listed beside the exceptions.** The Errors page has two tabs, *Exceptions* and
+*Faults*, and the tab is part of its link (`/exceptions?tab=faults&cause=<cause>`). *Faults* reads
+`GET /api/faults`: each `fault` event, newest first, with its cause, its message, its time and a
+link to the request or run it happened in. A cause filter keeps one of `panic`, `memory_limit`,
+`cpu_time`, `timeout`, `output_limit` and `tls`. The page reads the partial `events_fault` index, so
+it reads no other event.
+
 **A dump is found without knowing its request.** A `dump` record in the stream carries its value
 tree and its `elided` flag, so a dump's row shows its value on one line after its site and its detail
 shows the whole tree, or says that the value was too large to keep. The Debug page, `/debug`, lists

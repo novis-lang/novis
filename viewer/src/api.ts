@@ -354,7 +354,7 @@ export interface EventQuery {
   site: { file: string; line: number; hash: string } | null;
 }
 
-/** The ten kinds of trace event. */
+/** The kinds of trace event. A `fault` is a panic, a limit hit or a failed TLS connection, and its label is its cause. */
 export type EventKind =
   | "call"
   | "query"
@@ -371,7 +371,8 @@ export type EventKind =
   | "file_transfer"
   | "redis"
   | "transaction"
-  | "migration";
+  | "migration"
+  | "fault";
 
 /** One trace event of a request. Its times are Unix microseconds. */
 export interface TraceEvent {
@@ -599,7 +600,7 @@ export interface Replayed {
 }
 
 /** Every kind of record the stream has. `dropped` and `unparseable` belong to no request. */
-export const RECORD_KINDS = ["request", "call", "query", "spawn", "gc", "http", "cache", "session", "file", "mail", "queue", "ldap", "imap", "file_transfer", "redis", "transaction", "migration", "connection", "dump", "log", "dropped", "unparseable"] as const;
+export const RECORD_KINDS = ["request", "call", "query", "spawn", "gc", "http", "cache", "session", "file", "mail", "queue", "ldap", "imap", "file_transfer", "redis", "transaction", "migration", "connection", "fault", "dump", "log", "dropped", "unparseable"] as const;
 
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
@@ -855,6 +856,41 @@ export function exceptions(before?: string, signal?: AbortSignal): Promise<Excep
 export function exceptionRequests(key: ExceptionKey, before?: number, signal?: AbortSignal): Promise<ExceptionRequests> {
   const tail = before === undefined ? "" : `&before=${before}`;
   return get<ExceptionRequests>(`/api/exceptions?${exceptionQuery(key)}${tail}`, signal);
+}
+
+/** What stopped a request or a run, or what failed in it. */
+export const FAULT_CAUSES = ["panic", "memory_limit", "cpu_time", "timeout", "output_limit", "tls"] as const;
+
+export type FaultCause = (typeof FAULT_CAUSES)[number];
+
+/** One fault of `GET /api/faults`: a request or a run stopped by a panic or a limit, or a TLS connection that failed. */
+export interface Fault {
+  id: number;
+  at_us: number;
+  /** The cause, or `null` for a fault an older build wrote with none. */
+  cause: FaultCause | null;
+  message: string | null;
+  /** The request the fault happened in, or `null` when it happened in a run. */
+  request: RecordOwner | null;
+  /** The run the fault happened in, or `null` when it happened in a request. */
+  run: { trace: string; of: RunOf; name: string } | null;
+}
+
+/** `GET /api/faults`: one page of faults, newest first. */
+export interface FaultPage {
+  watermark: number;
+  faults: Fault[];
+  /** The `before` of the next older page, or `null` when this page has the oldest. */
+  older: number | null;
+}
+
+/** One page of faults, newest first, of one cause when `cause` is given, older than `before` when it is given. */
+export function faults(cause?: FaultCause, before?: number, signal?: AbortSignal): Promise<FaultPage> {
+  const params = new URLSearchParams();
+  if (cause) params.set("cause", cause);
+  if (before !== undefined) params.set("before", String(before));
+  const q = params.toString();
+  return get<FaultPage>(q ? `/api/faults?${q}` : "/api/faults", signal);
 }
 
 /** The kinds of record a `Core\Debug` call leaves, which the Debug page lists. */

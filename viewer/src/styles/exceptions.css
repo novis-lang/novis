@@ -73,6 +73,53 @@
   font-size: var(--fs-2);
 }
 
+/* --------------------------------------------------- the page's tabs and fault rows */
+.exc-title {
+  margin: 0;
+  font-size: var(--fs-4);
+}
+
+.exceptions > .toolbar .tabs {
+  padding: 0;
+}
+
+.cols.fault-grid,
+.row.fault-grid {
+  grid-template-columns: minmax(8rem, 12rem) minmax(10rem, 1fr) 12rem;
+}
+
+.row.fault-grid {
+  grid-template-areas:
+    "cause owner at"
+    "message message message";
+  align-content: center;
+  row-gap: 2px;
+  font-size: var(--fs-3);
+}
+
+.fault-grid .fault-cause {
+  grid-area: cause;
+  font-weight: 600;
+}
+
+.fault-grid .fault-owner {
+  grid-area: owner;
+}
+
+.fault-grid .fault-at {
+  grid-area: at;
+  font-size: var(--fs-2);
+  color: var(--text-2);
+}
+
+.fault-grid .fault-message {
+  grid-area: message;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ------------------------------------------------------ throws chart */
 /* `Spark` in `ui/tile.tsx`. A span with a throw has the class `bad`; an empty span is a low grey bar. */
 .exc-chart {

@@ -102,6 +102,7 @@
   --k-redis: var(--ok);
   --k-transaction: var(--accent);
   --k-migration: var(--accent);
+  --k-fault: var(--bad);
   --k-gc: var(--nv-orange);
   --k-spawn: light-dark(var(--nv-crimson), color-mix(in oklab, var(--nv-crimson) 60%, white));
   --k-own: var(--faint);

@@ -247,6 +247,10 @@
   background: var(--k-migration);
 }
 
+.rk-fault {
+  background: var(--k-fault);
+}
+
 .rk-connection {
   background: var(--accent);
 }

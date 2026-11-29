@@ -59,6 +59,7 @@
 pub(crate) mod api;
 pub(crate) mod calls;
 pub(crate) mod exceptions;
+pub(crate) mod faults;
 pub(crate) mod index;
 pub(crate) mod ingest;
 pub(crate) mod link;

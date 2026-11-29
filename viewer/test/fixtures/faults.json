@@ -1,0 +1,46 @@
+{
+  "faults": [
+    {
+      "at_us": 1700000001200000,
+      "cause": "cpu_time",
+      "id": 3,
+      "message": "The run used more than 1 s of CPU time.",
+      "request": null,
+      "run": {
+        "name": "recount",
+        "of": "schedule",
+        "trace": "00000000000000000000000000000003"
+      }
+    },
+    {
+      "at_us": 1700000000105000,
+      "cause": "tls",
+      "id": 2,
+      "message": "The TLS connection to api.example.test:443 failed.",
+      "request": {
+        "method": "GET",
+        "path": "/order/7",
+        "span": "0000000000000002",
+        "status": 200,
+        "trace": "00000000000000000000000000000002"
+      },
+      "run": null
+    },
+    {
+      "at_us": 1700000000019000,
+      "cause": "memory_limit",
+      "id": 1,
+      "message": "The request used more than 8 MB of memory.",
+      "request": {
+        "method": "GET",
+        "path": "/admin/export",
+        "span": "0000000000000001",
+        "status": 500,
+        "trace": "00000000000000000000000000000001"
+      },
+      "run": null
+    }
+  ],
+  "older": null,
+  "watermark": 1
+}

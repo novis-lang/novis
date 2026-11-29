@@ -1026,6 +1026,10 @@ button.chip:hover {
   background: var(--k-migration);
 }
 
+.k-fault {
+  background: var(--k-fault);
+}
+
 .k-gc {
   background: var(--k-gc);
 }

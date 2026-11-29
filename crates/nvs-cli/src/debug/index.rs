@@ -95,6 +95,11 @@
 //! and no other event. Spends: per outbound event, two short names and one index entry, and
 //! nothing for any other event.
 //!
+//! A `fault` event keeps its cause and message in that JSON, and the partial `events_fault`
+//! index has only the `fault` events, by id, so the Errors page's *Faults* tab reads them and no
+//! other event (`super::faults`). Spends: per fault, one index entry, and nothing for any other
+//! event.
+//!
 //! An `exceptions` row keeps the uncaught exception's frames and its `previous` chain as two
 //! JSON texts, each null where the line has none, and whether either was cut. The viewer draws
 //! them and never filters on them, so they are not searched. Spends: per recorded exception, at
@@ -157,7 +162,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 25;
+pub(crate) const SCHEMA: i64 = 26;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -313,6 +318,7 @@ CREATE TABLE events (
 );
 CREATE UNIQUE INDEX events_key ON events (writer, seq);
 CREATE INDEX events_peer ON events (id) WHERE peer IS NOT NULL;
+CREATE INDEX events_fault ON events (id) WHERE kind = 'fault';
 CREATE INDEX events_trace ON events (trace);
 CREATE INDEX events_at ON events (at_us);
 CREATE INDEX events_site ON events (site_hash, site_line);
