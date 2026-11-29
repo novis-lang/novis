@@ -141,7 +141,9 @@ impl Server {
         for (path, text) in files {
             write_file(&dir.join(path), text);
         }
-        let data = nvs_repo::scratch_private("nvsdata");
+        // The server binds its reload endpoint under `run/` here, and a short name keeps that
+        // socket's path inside macOS's limit.
+        let data = nvs_repo::scratch_private_for_socket("l", "run/serve-99999-1700000000000.new");
         match layout {
             Layout::Here | Layout::Elsewhere => {
                 write_file(&dir.join("nvs.toml"), &written(config));
