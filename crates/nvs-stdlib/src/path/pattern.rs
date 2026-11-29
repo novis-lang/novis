@@ -12,11 +12,22 @@
 //!
 //! `walk`'s `skip` parses each of its patterns once with [`Pattern::parse`] and matches many paths
 //! against it. **What it spends:** the parsed parts while the pattern is in use, and two mark
-//! vectors of one entry per instruction for the length of one match.
+//! vectors of one entry per instruction for the length of one match. The path's graphemes are
+//! read as the match goes and never collected. A one-code-point literal is kept inline, so no
+//! character of the pattern costs an allocation of its own. Before it parses, [`Pattern::parse`]
+//! asks the request's memory ceiling for [`BYTES_PER_PATTERN_BYTE`] per byte of the pattern, so a
+//! pattern too long for the request stops it before anything is built.
 
 use std::fmt;
 
 use unicode_segmentation::UnicodeSegmentation;
+
+/// The most one byte of a pattern costs while it is parsed and matched, which [`Pattern::parse`]
+/// asks the request's memory ceiling for before it starts. A byte is at most one grapheme, and
+/// one grapheme is at most one instruction, so this is the parser's grapheme, an instruction
+/// twice over for the list's growth, and a run's mark and three list entries.
+const BYTES_PER_PATTERN_BYTE: usize =
+    size_of::<&str>() + 2 * size_of::<Inst>() + size_of::<u32>() + 3 * size_of::<usize>();
 
 /// One parsed pattern.
 #[derive(Debug)]
@@ -52,7 +63,7 @@ enum Inst {
     /// `*`: any number of graphemes here, then the next instruction.
     Star,
     /// The start of each alternative of a `{…}`.
-    Fork(Vec<usize>),
+    Fork(Box<[usize]>),
     /// The end of one alternative.
     Jump(usize),
     /// The whole name is matched when the run ends here.
@@ -63,18 +74,41 @@ enum Inst {
 #[derive(Debug)]
 enum Class {
     /// Exactly this grapheme.
-    Literal(Box<str>),
+    Literal(Glyph),
     /// `?`: any grapheme.
     Any,
     /// `[…]` or `[!…]`.
-    Set { negated: bool, items: Vec<Item> },
+    Set { negated: bool, items: Box<[Item]> },
+}
+
+/// One grapheme of the pattern. Most graphemes are one code point, and those are kept inline, so a
+/// long literal pattern costs no allocation per character.
+#[derive(Debug)]
+enum Glyph {
+    /// A grapheme of one code point.
+    Char(char),
+    /// A grapheme of more than one code point.
+    Cluster(Box<str>),
+}
+
+impl Glyph {
+    fn of(grapheme: &str) -> Self {
+        single(grapheme).map_or_else(|| Self::Cluster(grapheme.into()), Self::Char)
+    }
+
+    fn is(&self, grapheme: &str) -> bool {
+        match self {
+            Self::Char(c) => single(grapheme) == Some(*c),
+            Self::Cluster(text) => **text == *grapheme,
+        }
+    }
 }
 
 /// One item of a `[…]`.
 #[derive(Debug)]
 enum Item {
     /// Exactly this grapheme.
-    One(Box<str>),
+    One(Glyph),
     /// A grapheme of one code point, from the first to the last, both included.
     Range(char, char),
 }
@@ -112,11 +146,11 @@ impl Class {
     /// Whether `grapheme` is in this class.
     fn admits(&self, grapheme: &str) -> bool {
         match self {
-            Self::Literal(text) => **text == *grapheme,
+            Self::Literal(glyph) => glyph.is(grapheme),
             Self::Any => true,
             Self::Set { negated, items } => {
                 let hit = items.iter().any(|item| match item {
-                    Item::One(text) => **text == *grapheme,
+                    Item::One(glyph) => glyph.is(grapheme),
                     Item::Range(low, high) => {
                         single(grapheme).is_some_and(|c| (*low..=*high).contains(&c))
                     }
@@ -210,7 +244,7 @@ impl<'a> Parser<'a> {
                 insts.push(Inst::One(class));
             }
             _ => {
-                insts.push(Inst::One(Class::Literal(grapheme.into())));
+                insts.push(Inst::One(Class::Literal(Glyph::of(grapheme))));
                 self.at += 1;
             }
         }
@@ -235,7 +269,10 @@ impl<'a> Parser<'a> {
                     return Err(self.error_at(open, "the set in brackets is empty."));
                 }
                 self.at += 1;
-                return Ok(Class::Set { negated, items });
+                return Ok(Class::Set {
+                    negated,
+                    items: items.into_boxed_slice(),
+                });
             }
             if is_separator(grapheme) {
                 return Err(self.error_at(
@@ -246,7 +283,7 @@ impl<'a> Parser<'a> {
             let is_range = self.get(self.at + 1) == Some("-")
                 && self.get(self.at + 2).is_some_and(|end| end != "]");
             if !is_range {
-                items.push(Item::One(grapheme.into()));
+                items.push(Item::One(Glyph::of(grapheme)));
                 self.at += 1;
                 continue;
             }
@@ -273,7 +310,7 @@ impl<'a> Parser<'a> {
         let open = self.at;
         self.at += 1;
         let fork = insts.len();
-        insts.push(Inst::Fork(Vec::new()));
+        insts.push(Inst::Fork(Box::default()));
         let mut starts = vec![insts.len()];
         let mut jumps = Vec::new();
         loop {
@@ -308,7 +345,7 @@ impl<'a> Parser<'a> {
         for jump in jumps {
             insts[jump] = Inst::Jump(end);
         }
-        insts[fork] = Inst::Fork(starts);
+        insts[fork] = Inst::Fork(starts.into_boxed_slice());
         Ok(())
     }
 }
@@ -369,7 +406,12 @@ impl Program {
     }
 
     /// Whether the whole of `graphemes` is matched.
-    fn run(&self, graphemes: &[&str], scratch: &mut Scratch, steps: &mut usize) -> bool {
+    fn run<'g>(
+        &self,
+        graphemes: impl Iterator<Item = &'g str>,
+        scratch: &mut Scratch,
+        steps: &mut usize,
+    ) -> bool {
         let Scratch {
             marks,
             generation,
@@ -415,6 +457,13 @@ impl Pattern {
     /// has `**` beside other text, an unclosed or empty `[…]`, a reversed range, an unclosed or
     /// nested `{…}`, or a separator inside brackets or braces.
     pub fn parse(pattern: &str) -> Result<Self, PatternError> {
+        if !nvs_runtime::budget::affords(pattern.len().saturating_mul(BYTES_PER_PATTERN_BYTE)) {
+            // no case can reach this: the request's memory breach is already recorded, so the
+            // `FATAL` that ends it names the ceiling and not this text.
+            return Err(PatternError {
+                message: "the pattern is too long for the memory limit.".to_owned(),
+            });
+        }
         let mut parser = Parser {
             pattern,
             graphemes: pattern.graphemes(true).collect(),
@@ -461,8 +510,7 @@ impl Pattern {
             else {
                 return (false, steps);
             };
-            let graphemes: Vec<&str> = name.graphemes(true).collect();
-            let matched = program.run(&graphemes, &mut scratch, &mut steps);
+            let matched = program.run(name.graphemes(true), &mut scratch, &mut steps);
             return (matched, steps);
         }
         let count = self.parts.len();
@@ -471,7 +519,6 @@ impl Pattern {
         self.close(&mut active);
         let mut next = vec![false; count + 1];
         for component in &components {
-            let graphemes: Vec<&str> = component.graphemes(true).collect();
             next.fill(false);
             for (index, part) in self.parts.iter().enumerate() {
                 if !active[index] {
@@ -481,7 +528,7 @@ impl Pattern {
                 match part {
                     Part::Any => next[index] = true,
                     Part::Name(program) => {
-                        if program.run(&graphemes, &mut scratch, &mut steps) {
+                        if program.run(component.graphemes(true), &mut scratch, &mut steps) {
                             next[index + 1] = true;
                         }
                     }

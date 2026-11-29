@@ -2576,7 +2576,7 @@
   "tests/hostile/core/ObjectSet/difference/01-removing-very-large-sets.nvs": "0185ae18908c20db",
   "tests/hostile/core/Path/fileName/01-huge-and-strange-paths.nvs": "42128ebea543dc04",
   "tests/hostile/core/Path/fromWorkingDirectory/01-a-request-asks-for-the-working-folder.nvs": "2477ddc9ff5b49a5",
-  "tests/hostile/core/Path/matches/01-a-pattern-built-to-be-slow.nvs": "c7f145b205de1c80",
+  "tests/hostile/core/Path/matches/01-a-pattern-built-to-be-slow.nvs": "22b34b36a1ab1df0",
   "tests/hostile/core/Path/parent/01-huge-levels-and-deep-paths.nvs": "7caeb48adbacc93d",
   "tests/hostile/core/Path/thisDirectory/01-dot-dot-joins-climb-out-of-the-folder.nvs": "b2441b101b26ce71",
   "tests/hostile/core/Queue-Id/format/01-a-link-to-a-job-in-a-queue-with-unusual-characters.nvs": "3520e35571c00748",

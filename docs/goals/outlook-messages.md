@@ -458,25 +458,16 @@ Every stage is done. The goal is reached: `looper verify`, `bun nv verify --doc`
 nightly failures (run `46138941811`) were all fixed on `main` already. The Miri shard that
 was cancelled now runs as one of 14 shards (`ccebb85ae1`).
 
-The fourth verify run found two reds, and each is fixed:
-- `request_http_settings::every_settable_key_changes_what_a_request_does` got admission's fixed
-  `503` under load. `run` now sends a shed request again, as `Retry-After` asks (`c585c81ff5`).
-- The uuencode tests' `"../cat.txt"` is listed in `impact-data-literals.txt` (`31ff8ad64e`).
+The acceptance check `no-probe-overshoot` refused the first DONE. `Core\Path::matches` held
+230 MiB against the probe's 16 MiB ceiling, on a 2 MiB pattern and path. It is fixed in
+`crates/nvs-stdlib/src/path/pattern.rs`:
+- A one-code-point literal is kept inline (`Glyph`), so a literal costs no allocation.
+- The path's graphemes are iterated, never collected.
+- `Pattern::parse` asks `budget::affords` for `BYTES_PER_PATTERN_BYTE` per byte before it parses.
+- The attack `tests/hostile/core/Path/matches/01-…` gains step 8, which ends at `FATAL`.
 
-The fifth run was green. `ci --check` then needed 71 site stamps, 8 pages' questions
-(`0747f08bb6`, `24996881aa`) and 10 perf figures (`6926b69aa0`).
-
-The first three verify runs found these reds, and each is fixed:
-- The rules render (`3eeda2c32e`), and `no-hand-build` on `viewer.ts` (`ef91bdfbd7`).
-- The registries of the earlier goals' six new classes, and the SFTP file reads moved into
-  `nvs-config` (`d728f23d05`).
-- Eight conformance cases (`caa592fe20`), and the `.nvs` corpus layout (`8ae70e91f8`).
-- The `core` start bound, measured again at 6,853 and set to 7,600 (`eec653ca0e`). This is a
-  design call, because new `Core` classes add to the pre-pass on every start.
-
-Each fixed test passes by name, and clippy is clean. `live_edit::a_file_that_changes_during_a_compile_discards_that_compile`
-and `serve_reload::a_busy_keep_alive_connection_serves_the_newest_version_after_many_reloads`
-failed under the full run and passed alone. Their bounds are untouched.
+`looper check --name no-probe-overshoot`, `cargo test --test file_scan` and `close` are green.
+`live_edit` and `serve_reload` failed once under the full run and passed alone.
 
 ### Next
 

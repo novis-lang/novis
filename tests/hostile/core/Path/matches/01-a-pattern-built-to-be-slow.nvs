@@ -2,6 +2,7 @@
 // Attack: patterns with many wildcards are matched against long names that almost match.
 // Each call should return quickly, and a pattern that is not valid should throw a `RuntimeError`.
 // hostile: timeout-ms 60000
+// hostile: ends-early 8 FATAL
 
 // 1. The pattern is 500 times `*a` and then `b`. The name is 20,000 times `a`, with no `b`.
 string $pattern = Core\Str::repeat('*a', 500) . 'b';
@@ -52,3 +53,10 @@ try {
 }
 
 echo 'the runtime is still standing', "\n";
+
+// 8. The memory limit is set to 16 MiB. Then a pattern and a path of 2 MiB each are compared.
+// The match needs much more memory than the limit, so the runtime should stop the program here.
+echo "step 8\n";
+Core\Config::set('limits.memory', '16777216');
+string $huge = Core\Str::repeat('a', 2097152);
+echo Core\Path::matches($huge, $huge) ? 'yes' : 'no', "\n";
