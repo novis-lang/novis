@@ -56,6 +56,8 @@ function rewrite(text: string, from: string, to: string): string {
  * before a time and a time before a duration, so each value is masked once, whole. */
 const MASKS: [RegExp, string][] = [
   [/(?:\/tmp|\/var\/folders)\/[^\s'"]*/g, "<tmp>"],
+  // A browser's User-Agent names the system it runs on, so a shot taken on Windows reads the same on Linux.
+  [/\bMozilla\/5\.0 \([^)]*\)/g, "Mozilla/5.0 (<platform>)"],
   [/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/g, "<date>"],
   [/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, "<date>"],
   [/\b\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?: [AP]M)?\b/g, "<time>"],

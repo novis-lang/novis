@@ -61,7 +61,7 @@ Sign-ins
 Each time a browser opens the link with the token, the viewer saves the time, the address and the browser.
 
 Time	Address	Browser
-<date>	127.0.0.1	Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36
+<date>	127.0.0.1	Mozilla/5.0 (<platform>) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36
 <date>	127.0.0.1	Bun/1.4.4
 Index
 
