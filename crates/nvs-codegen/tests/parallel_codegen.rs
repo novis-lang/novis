@@ -1,5 +1,6 @@
 //! Code generation on many threads: the bytes are the ones one thread writes,
-//! the unit runs the same, and the threads run below normal priority.
+//! the unit runs the same, and the threads run below the caller where the
+//! scheduler shares a core by weight.
 //!
 //! See `tests/common/mod.rs` for the shared fixtures, and `src/pool.rs` for
 //! the pool these tests reach.
@@ -63,16 +64,26 @@ fn a_unit_compiled_on_many_threads_runs_as_one_compiled_on_one() {
     assert_eq!(text_one, text_many);
 }
 
+/// Below the caller where the scheduler shares a core by weight, and at the
+/// caller's own priority on Windows, whose scheduler starves a lower one on a
+/// busy host (`src/pool.rs`).
 #[test]
-fn compile_threads_run_below_normal_priority() {
+fn compile_threads_run_below_the_caller_where_the_scheduler_shares() {
     let caller = nvs_codegen::current_thread_priority();
     let threads = nvs_codegen::compile_thread_priorities(4);
     assert_eq!(threads.len(), 4);
     for priority in &threads {
-        assert!(
-            *priority < caller,
-            "a compile thread at {priority}, the caller at {caller}"
-        );
+        if cfg!(windows) {
+            assert_eq!(
+                *priority, caller,
+                "a compile thread at {priority}, the caller at {caller}"
+            );
+        } else {
+            assert!(
+                *priority < caller,
+                "a compile thread at {priority}, the caller at {caller}"
+            );
+        }
     }
     // The thread that started the compile keeps its own priority.
     assert_eq!(nvs_codegen::current_thread_priority(), caller);

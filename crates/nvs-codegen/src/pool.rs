@@ -8,12 +8,24 @@
 //! module in the program's function order, so the object is byte for byte the
 //! one a single thread writes.
 //!
-//! **Below the request workers.** Each thread lowers its own scheduling
-//! priority before its first job ([`lower_current_thread_priority`]): a
-//! server's request workers keep their CPU while a reload compiles, and a
-//! compile on an idle machine still gets every core. Lowering is best-effort, as
-//! pinning a worker is (`nvs_host::affinity`): a refusal makes a compile compete
-//! for CPU, never makes it wrong.
+//! **Below the request workers, where the scheduler shares.** On Linux and
+//! macOS each thread lowers its own scheduling priority before its first job
+//! ([`lower_current_thread_priority`]): a server's request workers keep most of
+//! their CPU while a reload compiles, and a compile on an idle machine still
+//! gets every core. Those schedulers share a core by weight, so a lowered
+//! thread runs slower on a busy host and is never stopped. Lowering is
+//! best-effort, as pinning a worker is (`nvs_host::affinity`): a refusal makes a
+//! compile compete for CPU, never makes it wrong.
+//!
+//! **Windows keeps the caller's priority.** Its scheduler runs a ready thread of
+//! a higher priority first, always, so a `BELOW_NORMAL` thread runs on a host
+//! with every core busy only when the system boosts a thread that waited about
+//! four seconds. Every job such a thread took, and the scope's join at the end,
+//! waited for that boost. A busy server on a loaded host then took three to four
+//! seconds to compile an edit that takes 25 ms idle, and about one second
+//! without the lowering. On Windows a compile competes with the request workers
+//! as an equal, which costs a request some CPU for the length of one compile,
+//! and a compile never waits on the boost.
 //!
 //! **Cost:** the threads are started per compile and joined before it returns,
 //! so an idle server holds none. At most two jobs per thread are in flight, each
@@ -122,7 +134,8 @@ impl<J, R> Lanes<J, R> {
 /// Starts `threads` scoped threads that each run `work` on the jobs `drive`
 /// submits, and returns what `drive` returns once every thread has ended.
 ///
-/// Each thread lowers its own priority first. A job that panics resumes the
+/// Each thread lowers its own priority first, where the platform shares a core
+/// by weight ([`lower_current_thread_priority`]). A job that panics resumes the
 /// panic on the calling thread. When `drive` returns early, the jobs still in
 /// flight finish and their results are dropped.
 pub(crate) fn run<J, R, T>(
@@ -174,7 +187,8 @@ where
 
 /// The scheduling priority of every thread a compile's pool starts, read on
 /// each of `threads` threads after it lowered its own, in this crate's scale
-/// ([`current_thread_priority`]). A test holds each below the caller's.
+/// ([`current_thread_priority`]). A test holds each below the caller's, and
+/// equal to it on Windows.
 #[doc(hidden)]
 #[must_use]
 pub fn compile_thread_priorities(threads: usize) -> Vec<i32> {
@@ -204,7 +218,8 @@ pub fn current_thread_priority() -> i32 {
 }
 
 /// Lowers the calling thread's scheduling priority below the one a request
-/// worker runs at, and returns whether the system accepted it.
+/// worker runs at, and returns whether the system accepted it. On Windows it
+/// changes nothing and returns `false`, as the module's doc says.
 fn lower_current_thread_priority() -> bool {
     if cfg!(miri) {
         return false;
@@ -214,20 +229,12 @@ fn lower_current_thread_priority() -> bool {
 
 #[cfg(windows)]
 mod platform {
-    use windows_sys::Win32::System::Threading::{
-        GetCurrentThread, GetThreadPriority, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
-    };
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
 
+    /// Keeps the caller's priority: a lower one waits for the starvation boost
+    /// on a busy host (the module's doc).
     pub(super) fn lower() -> bool {
-        #[expect(
-            unsafe_code,
-            reason = "a Win32 call on the calling thread's own pseudo-handle"
-        )]
-        // SAFETY: `GetCurrentThread` returns a pseudo-handle that is always
-        // valid for the calling thread and needs no close.
-        unsafe {
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) != 0
-        }
+        false
     }
 
     pub(super) fn priority() -> i32 {
@@ -235,7 +242,8 @@ mod platform {
             unsafe_code,
             reason = "a Win32 call on the calling thread's own pseudo-handle"
         )]
-        // SAFETY: as in `lower`.
+        // SAFETY: `GetCurrentThread` returns a pseudo-handle that is always
+        // valid for the calling thread and needs no close.
         unsafe {
             GetThreadPriority(GetCurrentThread())
         }
