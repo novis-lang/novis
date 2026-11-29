@@ -51,7 +51,7 @@
 //!
 //! # A callback that does not want a key is never handed one
 //!
-//! [`nvs_core_arr_map()`], [`nvs_core_arr_filter()`], [`nvs_core_arr_reduce`],
+//! [`nvs_core_arr_map()`], [`nvs_core_arr_filter()`], [`nvs_core_arr_reduce()`],
 //! [`nvs_core_arr_group_counts()`] and the four predicate members [`find_slot`]
 //! serves each call back into Novis code per entry, and `Core\Arr`'s rule that every
 //! callback receives `($value, $key)` and may declare fewer parameters means the key is

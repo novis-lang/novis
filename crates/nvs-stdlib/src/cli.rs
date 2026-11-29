@@ -58,7 +58,7 @@
 //! `nvs-runtime` owns the reasoning.
 //!
 //! What keeps that path from being a hole is that **no constructor accepts
-//! bytes it has not neutralized**. [`nvs_core_cli_text_plain`] substitutes over
+//! bytes it has not neutralized**. [`nvs_core_cli_text_plain()`] substitutes over
 //! its argument, and [`built`] — the transfer builder `Core\Out::capture` uses
 //! — is handed bytes that came out of a sink already. The control bytes a
 //! `Text` may legitimately carry are `styled`'s, put there from a `Cli\Style`
@@ -74,14 +74,14 @@
 //! — so the sixteen names cost one allocation each where they are written and
 //! nothing is shared between isolates.
 //!
-//! [`nvs_core_cli_text_styled`] keeps that style **as a run** beside the text
+//! [`nvs_core_cli_text_styled()`] keeps that style **as a run** beside the text
 //! it wears, and the escape sequence is rendered by whatever writes, for the
 //! stream it writes to, against the profile `rule:tooling/the-terminal-profile-resolves-once` resolves once per process. So
 //! one `Text` goes styled to a terminal standard output and plain to a
 //! redirected standard error in the same run: [`rendered_at`] is where that
 //! happens and [`depth_for`] is the per-stream half of the answer.
 //!
-//! [`nvs_core_cli_text_concat`] is `rule:tooling/text-is-the-one-raw-path`'s `Text + Text`, the third and last way
+//! [`nvs_core_cli_text_concat()`] is `rule:tooling/text-is-the-one-raw-path`'s `Text + Text`, the third and last way
 //! a `Text` is obtained. It has no member row: the operator is the spelling,
 //! and `nvs_types::expr::operators` admits the pair the way it admits
 //! `Markup + Markup` — one rule over both sink carriers rather than one each.
@@ -130,7 +130,7 @@
 //!
 //! # A served request's words are empty, and that is the contract
 //!
-//! [`nvs_core_cli_arguments`] answers whatever the launcher wrote with
+//! [`nvs_core_cli_arguments()`] answers whatever the launcher wrote with
 //! `Ctx::set_command_line`, and `nvs-cli` is the launcher that writes one — so
 //! inside an HTTP request the member answers an empty list rather than
 //! throwing. Empty is the true answer and not a stand-in for a missing one: the

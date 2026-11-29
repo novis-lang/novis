@@ -26,8 +26,8 @@
 //! `FATAL` with a message instead.
 //!
 //! Every `nvs_ir::Helper` variant has an entry point here. The entry points
-//! that back no `Helper` variant at all are [`nvs_array_required_get`] and
-//! [`nvs_array_optional_get`], the two halves of `nvs_ir::InstKind::ArrayGet`,
+//! that back no `Helper` variant at all are [`nvs_array_required_get()`] and
+//! [`nvs_array_optional_get()`], the two halves of `nvs_ir::InstKind::ArrayGet`,
 //! which names one of them directly off its own `absent` field. That
 //! instruction's doc comment says why a subscript read rather than a conversion
 //! needs this signature at all.
@@ -335,7 +335,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::BytesTruthy` — falsy iff the buffer is empty, which
-    /// is [`nvs_str_truthy`]'s row **without** its `"0"` case. That case is
+    /// is [`nvs_str_truthy()`]'s row **without** its `"0"` case. That case is
     /// PHP's numeric-string rule and
     /// `rule:types/bytes`'s binary scalar
     /// never converts to a number, so a one-octet buffer holding `0x30` is
@@ -352,7 +352,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ArrayTruthy` — falsy iff the array holds no entries,
-    /// for any element type. [`nvs_str_truthy`]'s structure with a different
+    /// for any element type. [`nvs_str_truthy()`]'s structure with a different
     /// emptiness test.
     fn nvs_array_truthy(_ctx, args: [1]) {
         let array = args[0]
@@ -378,8 +378,8 @@ crate::nvs_helper! {
     ///
     /// The row itself is [`value_truthy`], which is total — the table covers every
     /// type that can reach a condition — so this carries no error edge, the
-    /// same reason [`nvs_value_identical`] carries none on the equality side.
-    /// The operand is borrowed, the treatment [`nvs_array_truthy`] already
+    /// same reason [`nvs_value_identical()`] carries none on the equality side.
+    /// The operand is borrowed, the treatment [`nvs_array_truthy()`] already
     /// gives its own.
     fn nvs_value_truthy(_ctx, args: [1]) {
         Ok(Value::bool(value_truthy(args[0])))
@@ -504,7 +504,7 @@ crate::nvs_helper! {
     /// when a level or the string is copied.
     ///
     /// The arguments are the root array, the inner keys, the last key and the
-    /// suffix, with the inner keys in [`nvs_array_write_through`]'s forms.
+    /// suffix, with the inner keys in [`nvs_array_write_through()`]'s forms.
     /// Consumes the root's reference and returns the one reference to the
     /// root to store back. Every key and the suffix are borrowed.
     ///
@@ -647,7 +647,7 @@ crate::nvs_helper! {
     /// An absent key is told from a stored `null` by
     /// [`crate::array::entry`]'s `Option`, so an `array<?string>` holding a
     /// `null` at `"k"` reads that `null` back rather than throwing. A nested
-    /// write reads no row through here: [`nvs_array_write_through`] walks the
+    /// write reads no row through here: [`nvs_array_write_through()`] walks the
     /// chain itself, and builds a row that is absent.
     fn nvs_array_required_get(_ctx, args: [2]) {
         let array = args[0]
@@ -675,7 +675,7 @@ crate::nvs_helper! {
 crate::nvs_helper! {
     /// `nvs_ir::InstKind::ArrayGet` under an
     /// [`nvs_ir::ir::AbsentKey::Null`](../../nvs_ir/ir/enum.AbsentKey.html)
-    /// — the same **borrowed** read as [`nvs_array_required_get`], answering an
+    /// — the same **borrowed** read as [`nvs_array_required_get()`], answering an
     /// absent key with `null` instead of throwing.
     ///
     /// This is the read under a `??`, and it is the one place
@@ -687,7 +687,7 @@ crate::nvs_helper! {
     /// hands it straight to `??`'s own null test.
     ///
     /// A stored `null` and an absent key are deliberately *not* told apart
-    /// here, unlike in [`nvs_array_required_get`]: `??` yields its right
+    /// here, unlike in [`nvs_array_required_get()`]: `??` yields its right
     /// operand for both, so collapsing them is what PHP does rather than a
     /// simplification of it.
     ///
@@ -757,7 +757,7 @@ fn not_subscriptable(base: Value) -> Fault {
 /// key the array does not hold, [`not_subscriptable`] for a base that is no
 /// array.
 ///
-/// The answer is **borrowed**, exactly as [`nvs_array_required_get`]'s is:
+/// The answer is **borrowed**, exactly as [`nvs_array_required_get()`]'s is:
 /// the entry lives as long as the array holding it, which the caller owns for
 /// the duration of the call.
 fn value_index(base: Value, key: Value, absent_is_null: bool) -> Result<Value, Fault> {
@@ -852,7 +852,7 @@ crate::nvs_helper! {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::ValueIndexOptionalGet` — [`nvs_value_index_get`]
+    /// `nvs_ir::Helper::ValueIndexOptionalGet` — [`nvs_value_index_get()`]
     /// under a `??`, which answers `null` for a missing key *and* for a base
     /// that is no array. See [`value_index`].
     fn nvs_value_index_optional_get(_ctx, args: [2]) {
@@ -868,7 +868,7 @@ crate::nvs_helper! {
     /// operand and a statically typed one answer alike; a pair whose tags name
     /// different rows is `false` there, never a throw, which is why this helper
     /// is infallible and carries no error edge. `!=` is this helper under an
-    /// `nvs_ir::UnOp::Not`, the arrangement [`nvs_decimal_eq`] already uses.
+    /// `nvs_ir::UnOp::Not`, the arrangement [`nvs_decimal_eq()`] already uses.
     fn nvs_value_identical(_ctx, args: [2]) {
         Ok(Value::bool(crate::value_identical(args[0], args[1])))
     }
@@ -879,7 +879,7 @@ crate::nvs_helper! {
     /// representations differ but whose types are
     /// `rule:expressions/disjoint-comparison-refused`'s one numeric domain. The row is [`crate::numeric_identical`],
     /// which is total, so this carries no error edge; `!=` is this helper
-    /// under an `nvs_ir::UnOp::Not`, the arrangement [`nvs_decimal_eq`]
+    /// under an `nvs_ir::UnOp::Not`, the arrangement [`nvs_decimal_eq()`]
     /// already uses.
     fn nvs_numeric_eq(_ctx, args: [2]) {
         Ok(Value::bool(crate::numeric_identical(args[0], args[1])))
@@ -907,7 +907,7 @@ crate::nvs_helper! {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::NumericLtEq` — [`nvs_numeric_lt`]'s row inclusive, and
+    /// `nvs_ir::Helper::NumericLtEq` — [`nvs_numeric_lt()`]'s row inclusive, and
     /// `>=` is this helper with its operands swapped. A `NaN` operand is
     /// `false` here too, for the reason that one states.
     fn nvs_numeric_lt_eq(_ctx, args: [2]) {
@@ -920,7 +920,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::NumericCmp` — `<=>` over a mixed numeric pair, which
-    /// is [`nvs_numeric_lt`]'s row read whole rather than asked one question.
+    /// is [`nvs_numeric_lt()`]'s row read whole rather than asked one question.
     ///
     /// Total, so no error edge. See [`spaceship`] for the `NaN` row, which is
     /// the one place a `<=>` helper has a choice to make.
@@ -1027,7 +1027,7 @@ crate::nvs_helper! {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::ValueLtEq` — [`nvs_value_lt`]'s row inclusive, and
+    /// `nvs_ir::Helper::ValueLtEq` — [`nvs_value_lt()`]'s row inclusive, and
     /// `>=` is this helper with its operands swapped.
     fn nvs_value_lt_eq(_ctx, args: [2]) {
         Ok(Value::bool(matches!(
@@ -1039,7 +1039,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ValueCmp` — `<=>` over a tagged pair, which is
-    /// [`nvs_value_lt`]'s row read whole rather than asked one question. See
+    /// [`nvs_value_lt()`]'s row read whole rather than asked one question. See
     /// [`spaceship`] for the `NaN` row.
     fn nvs_value_cmp(_ctx, args: [2]) {
         Ok(Value::int(spaceship(value_ordering(args[0], args[1])?)))
@@ -1524,19 +1524,19 @@ value_arith_helper! {
     fn nvs_value_bit_and = BitAnd
 }
 value_arith_helper! {
-    /// `nvs_ir::Helper::ValueBitOr` — see [`nvs_value_bit_and`].
+    /// `nvs_ir::Helper::ValueBitOr` — see [`nvs_value_bit_and()`].
     fn nvs_value_bit_or = BitOr
 }
 value_arith_helper! {
-    /// `nvs_ir::Helper::ValueBitXor` — see [`nvs_value_bit_and`].
+    /// `nvs_ir::Helper::ValueBitXor` — see [`nvs_value_bit_and()`].
     fn nvs_value_bit_xor = BitXor
 }
 value_arith_helper! {
-    /// `nvs_ir::Helper::ValueShl` — see [`nvs_value_bit_and`].
+    /// `nvs_ir::Helper::ValueShl` — see [`nvs_value_bit_and()`].
     fn nvs_value_shl = Shl
 }
 value_arith_helper! {
-    /// `nvs_ir::Helper::ValueShr` — see [`nvs_value_bit_and`], and
+    /// `nvs_ir::Helper::ValueShr` — see [`nvs_value_bit_and()`], and
     /// [`signed_shift`] for the signedness `>>` reads off the tag.
     fn nvs_value_shr = Shr
 }
@@ -1678,7 +1678,7 @@ crate::nvs_helper! {
     /// the branch is taken before a byte of either operand is touched.
     ///
     /// The row is total, so this carries no error edge; `!=` is this helper
-    /// under an `nvs_ir::UnOp::Not`, the arrangement [`nvs_numeric_eq`] uses.
+    /// under an `nvs_ir::UnOp::Not`, the arrangement [`nvs_numeric_eq()`] uses.
     fn nvs_secret_eq(_ctx, args: [2]) {
         let (Some(lhs), Some(rhs)) = (args[0].buffer_ptr(), args[1].buffer_ptr()) else {
             return Ok(Value::bool(false));
@@ -2072,7 +2072,7 @@ crate::nvs_helper! {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::TaggedToUint` — [`nvs_tagged_to_int`]'s row set,
+    /// `nvs_ir::Helper::TaggedToUint` — [`nvs_tagged_to_int()`]'s row set,
     /// unsigned; see [`to_uint`].
     fn nvs_tagged_to_uint(_ctx, args: [1]) {
         to_uint(args[0])
@@ -2082,7 +2082,7 @@ crate::nvs_helper! {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::TaggedToFloat` — [`nvs_tagged_to_int`]'s row set,
+    /// `nvs_ir::Helper::TaggedToFloat` — [`nvs_tagged_to_int()`]'s row set,
     /// landing on `float`; see [`to_float`].
     fn nvs_tagged_to_float(_ctx, args: [1]) {
         to_float(args[0])
@@ -2094,7 +2094,7 @@ crate::nvs_helper! {
 crate::nvs_helper! {
     /// `nvs_ir::Helper::TaggedWidenToFloat` — a value stored at a union that
     /// names `float` and not the value's integer type. An `int` or `uint` is
-    /// converted as [`nvs_int_to_float`] and [`nvs_uint_to_float`] convert it,
+    /// converted as [`nvs_int_to_float()`] and [`nvs_uint_to_float()`] convert it,
     /// and throws above 2^53. Every other value is returned as it is: the
     /// result is the operand's own reference, so a refcounted payload is
     /// neither retained nor released here.
@@ -2120,7 +2120,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ToIntOrNull` — `rule:expressions/nullable-conversion`'s non-throwing form of
-    /// [`nvs_tagged_to_int`], sharing [`to_int`]'s one implementation of every
+    /// [`nvs_tagged_to_int()`], sharing [`to_int`]'s one implementation of every
     /// row.
     fn nvs_to_int_or_null(_ctx, args: [1]) {
         Ok(to_int(args[0]).map_or_else(Value::null, Value::int))
@@ -2521,7 +2521,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ToBytesOrNull` — `rule:expressions/nullable-conversion`'s non-throwing form of
-    /// [`nvs_tagged_to_bytes`], sharing [`to_bytes`]'s one implementation of
+    /// [`nvs_tagged_to_bytes()`], sharing [`to_bytes`]'s one implementation of
     /// both rows. Nothing here can fault on the way, so unlike
     /// [`stringify_or_null`] there is no exception of the program's own to keep
     /// out of the `null`.
@@ -2746,7 +2746,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ToArrayOfOrNull` — `rule:expressions/nullable-conversion`'s non-throwing form of
-    /// [`nvs_to_array_of`], over [`to_array_of`]'s one implementation of the
+    /// [`nvs_to_array_of()`], over [`to_array_of`]'s one implementation of the
     /// walk. Every error of that walk is the `null`, the `int` above 2^53
     /// included, because `$n as ?float` gives `null` for it too.
     fn nvs_to_array_of_or_null(_ctx, args: [2]) {
@@ -2845,7 +2845,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ToEnumKeyedOrNull` — `as ?array<E, T>`'s form of
-    /// [`nvs_to_enum_keyed`]. A key that is not a case, and an operand that is
+    /// [`nvs_to_enum_keyed()`]. A key that is not a case, and an operand that is
     /// not an array, such as the `null` the element walk gave, give `null`.
     fn nvs_to_enum_keyed_or_null(_ctx, args: [2]) {
         if keys_are_cases(args[0], args[1]) == Some(true) {
@@ -3046,7 +3046,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::DecimalCmp` — `<=>` with a `decimal` operand, which is
-    /// [`nvs_decimal_lt`]'s row read whole. `rule:types/arithmetic` grants it across
+    /// [`nvs_decimal_lt()`]'s row read whole. `rule:types/arithmetic` grants it across
     /// every pairing, including the `decimal`/`float` one arithmetic refuses.
     fn nvs_decimal_cmp(_ctx, args: [2]) {
         Ok(Value::int(spaceship(decimal_ordering(args[0], args[1]))))
@@ -3128,7 +3128,7 @@ crate::nvs_helper! {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::DecimalToUint` — [`nvs_decimal_to_int`]'s row,
+    /// `nvs_ir::Helper::DecimalToUint` — [`nvs_decimal_to_int()`]'s row,
     /// unsigned.
     fn nvs_decimal_to_uint(_ctx, args: [1]) {
         let value = decimal_operand("nvs_decimal_to_uint", args[0])?;
@@ -3185,7 +3185,7 @@ crate::nvs_helper! {
     /// The table is idempotent — a Control Picture is not a control byte — so
     /// output that has already passed a sink, `Core\Out::capture`'s buffer most
     /// of all, is unchanged by a second write. A **carrier** does not arrive
-    /// here at all: `echo` of one takes [`nvs_echo_value`], which is the one
+    /// here at all: `echo` of one takes [`nvs_echo_value()`], which is the one
     /// raw path either sink has and the reason this helper never has to ask
     /// what its operand used to be.
     ///
@@ -3327,7 +3327,7 @@ pub fn is_carrier_value(value: Value) -> bool {
 }
 
 crate::nvs_helper! {
-    /// `nvs_ir::Helper::EchoValue` — [`nvs_echo_str`]'s sink reached one
+    /// `nvs_ir::Helper::EchoValue` — [`nvs_echo_str()`]'s sink reached one
     /// conversion earlier, so that it can recognise its own carrier before
     /// anything has turned the operand into bytes.
     ///
@@ -3339,7 +3339,7 @@ crate::nvs_helper! {
     /// *type*, so it has to be recognised while the operand still has one.
     /// `nvs-ir` sends every `Ty::Object` and `Ty::Tagged` operand here for that
     /// reason — those are the static types a carrier can arrive under, and
-    /// a scalar or a `Ty::Str` still takes [`nvs_echo_str`] and one helper call
+    /// a scalar or a `Ty::Str` still takes [`nvs_echo_str()`] and one helper call
     /// less. [`writes_raw`] owns why the question is asked of the class rather
     /// than of a bit travelling with the bytes, and why it is asked against
     /// *this* sink's carrier rather than against the roster.
@@ -3378,7 +3378,7 @@ crate::nvs_helper! {
     /// built: one piece of an html template written at `echo`, or a run of a
     /// file's text outside `<?nvs … ?>`.
     ///
-    /// [`nvs_echo_value`] writes a `Markup` raw under the HTML sink and
+    /// [`nvs_echo_value()`] writes a `Markup` raw under the HTML sink and
     /// substitutes it under every other one, and this asks the same question of
     /// the sink alone, because the piece no longer has a class to ask. Under
     /// the HTML sink a segment or a run of page text is what the author wrote
@@ -3736,10 +3736,10 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::PropertyPathMismatch` — the throw for an operand
-    /// [`nvs_property_path_valid`] refused, naming its first bad segment.
+    /// [`nvs_property_path_valid()`] refused, naming its first bad segment.
     ///
     /// **Never returns `Ok`, and releases `args[1]`**, for
-    /// [`nvs_single_value_mismatch`]'s reason.
+    /// [`nvs_single_value_mismatch()`]'s reason.
     fn nvs_property_path_mismatch(_ctx, args: [2]) {
         let graph = args[1]
             .as_str_bytes()
@@ -3828,10 +3828,10 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// `nvs_ir::Helper::StringHolesMismatch` — the throw for an operand
-    /// [`nvs_string_holes_valid`] refused, naming its first bad brace or hole.
+    /// [`nvs_string_holes_valid()`] refused, naming its first bad brace or hole.
     ///
     /// **Never returns `Ok`, and releases `args[1]`**, for
-    /// [`nvs_single_value_mismatch`]'s reason.
+    /// [`nvs_single_value_mismatch()`]'s reason.
     fn nvs_string_holes_mismatch(_ctx, args: [2]) {
         let checks = args[1]
             .as_str_bytes()
@@ -3881,7 +3881,7 @@ crate::nvs_helper! {
 /// a [`Value`] a callable just returned, whose static type is `callable`'s
 /// opaque result and therefore nothing; and compiled code holding a
 /// `nvs_ir::ty::Ty::Tagged` operand — a `mixed`, a union, a `?T` no test
-/// narrowed — reaches it through [`nvs_value_truthy`], which is `rule:expressions/truthy-table`'s own last table row rather than a fallback below it.
+/// narrowed — reaches it through [`nvs_value_truthy()`], which is `rule:expressions/truthy-table`'s own last table row rather than a fallback below it.
 ///
 /// The match is over [`Value::exact_tag`], because an enum case carries its
 /// own tag (`rule:enums/representation`) and is always truthy, a case backed

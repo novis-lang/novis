@@ -2245,7 +2245,7 @@ fn no_request(who: &str) -> Fault {
 ///
 /// The server refuses a token outside the roster with a `501`
 /// (`nvs_server::Reply::not_implemented`), which is what makes
-/// [`nvs_core_request_method`]'s closed answer total in practice: the throw it
+/// [`nvs_core_request_method()`]'s closed answer total in practice: the throw it
 /// still carries is for the program that reached it another way. This predicate
 /// is the roster's one home answering a second question about itself, and
 /// deliberately not a copy of the list in the crate that accepts connections.

@@ -883,7 +883,7 @@ crate::nvs_helper! {
 
 crate::nvs_helper! {
     /// The floor of a compiled call of `Parses::format`, on
-    /// [`nvs_core_compare_to`]'s terms: a `Core` receiver's `format` is
+    /// [`nvs_core_compare_to()`]'s terms: a `Core` receiver's `format` is
     /// native, so the call finds no row and reaches this. It calls the
     /// native member borrowing the receiver, then releases the receiver the
     /// call transferred.
@@ -1836,7 +1836,7 @@ crate::nvs_helper! {
     /// reason.
     ///
     /// The entries are **borrowed** from an array the caller owns for the
-    /// length of this call, exactly as [`crate::callable::nvs_call_callable_array`]'s
+    /// length of this call, exactly as [`crate::callable::nvs_call_callable_array()`]'s
     /// are; [`call_at`] retains each one it actually passes.
     fn nvs_call_erased_method(ctx, args: [3]) {
         let name = args[1]

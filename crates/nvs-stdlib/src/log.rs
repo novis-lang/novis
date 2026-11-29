@@ -346,7 +346,7 @@ fn record(ctx: &Ctx, source: Option<Source>, level: Level, message: &str, fields
 /// Writes one line an extension's guest logged — through `nvs:ext/log`, or a line of its stdout
 /// or stderr — as a record of `ctx`'s request, with the extension's name as its `channel` field.
 ///
-/// It takes the path [`nvs_core_log_write`] takes, so `[log] level`, `target` and `format` and
+/// It takes the path [`nvs_core_log_write()`] takes, so `[log] level`, `target` and `format` and
 /// the repeat bound apply to a guest's line as they apply to the program's own: one record
 /// shape, whoever wrote it (`rule:errors/log-write`). The record has no `source`, because no
 /// Novis call site wrote it.

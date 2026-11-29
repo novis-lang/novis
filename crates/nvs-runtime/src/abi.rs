@@ -1386,7 +1386,7 @@ macro_rules! nvs_helper {
             }
         }
 
-        #[doc = concat!("The arity of [`", stringify!($name), "`], paired with it for [`call`](crate::call).")]
+        #[doc = concat!("The arity of [`", stringify!($name), "`](fn@", stringify!($name), "), paired with it for [`call`](crate::call).")]
         pub mod $name {
             #[allow(unused_imports, reason = "the arity may name a constant of the parent's scope")]
             use super::*;

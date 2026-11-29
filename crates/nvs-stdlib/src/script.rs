@@ -446,7 +446,7 @@ const ON_EXIT_SYMBOL: &str = "nvs_core_script_on_exit";
 /// `nvs_types` re-exports it as `CORE_SCRIPT_FINISH` and the lowering matches
 /// on it. The row and its address exist because a registered member is resolved
 /// through a symbol and `every_registered_member_has_an_implementation_address`
-/// holds every row to one — see [`nvs_core_script_finish`] for what happens if
+/// holds every row to one — see [`nvs_core_script_finish()`] for what happens if
 /// the lowering ever stops intercepting the call.
 pub const FINISH_SYMBOL: &str = "nvs_core_script_finish";
 

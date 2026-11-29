@@ -140,7 +140,7 @@
 //!
 //! # `isValid` reads and builds nothing
 //!
-//! It answers exactly what [`nvs_core_json_decode`] would accept, which is the
+//! It answers exactly what [`nvs_core_json_decode()`] would accept, which is the
 //! property that matters. [`validate`] is a loop over the same reader's events
 //! that keeps only a set of keys for each open object, to refuse a repeated
 //! key as `decode` does. On a 109 KB document it took 0.97 ms a call where

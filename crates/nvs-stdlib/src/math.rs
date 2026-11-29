@@ -7,7 +7,7 @@
 //!
 //! * **A division by zero throws `ArithmeticError`**, in `quotient` and in `remainder`
 //!   alike, and in the `/` operator over every operand type (`rule:types/arithmetic`).
-//!   [`nvs_core_math_divide`] is the single
+//!   [`nvs_core_math_divide()`] is the single
 //!   exception and is there to be one: with the operator throwing on a `float`
 //!   divisor too, it is the only way left to ask for IEEE's infinity, which is
 //!   why PHP has the same function for the same reason. So does an operation
@@ -19,12 +19,12 @@
 //!   empty range for `clamp`, a `NaN` for `sign` — stays a `RuntimeError`.
 //! * **A domain error is IEEE's answer, not a throw.** `sqrt(-1.0)`,
 //!   `log(0.0)`, `asin(2.0)` and the rest produce `NaN` or an infinity, IEEE
-//!   754's own answers, and [`nvs_core_math_is_nan`]/[`nvs_core_math_is_finite`]
+//!   754's own answers, and [`nvs_core_math_is_nan()`]/[`nvs_core_math_is_finite()`]
 //!   are the members that ask. That is the reason those two members exist at
 //!   all; a library that threw instead would leave them with nothing to answer
 //!   about.
 //!   A *division* is not a domain error, which is what keeps the two rules
-//!   from meeting — and [`nvs_core_math_divide`] does not blur them either, being
+//!   from meeting — and [`nvs_core_math_divide()`] does not blur them either, being
 //!   a member whose whole name is the IEEE answer rather than a division that
 //!   changed its mind.
 //!
@@ -74,16 +74,16 @@ const CARD: ClassDoc = ClassDoc {
 /// `pub` because a direct call never reaches it: `nvs_ir::lower` recognises
 /// the symbol and emits the division inline, as `BinOp::IntDiv`, and
 /// `nvs-codegen` throws [`INT_DIV_BY_ZERO`] and [`INT_DIV_OVERFLOW`] from
-/// there. [`nvs_core_math_quotient`] is still what a callable value made from
+/// there. [`nvs_core_math_quotient()`] is still what a callable value made from
 /// the member, `Core\Math::quotient(...)`, calls.
 pub const INT_DIV_SYMBOL: &str = "nvs_core_math_quotient";
 
 /// The `ArithmeticError` message `Core\Math::quotient` throws for a zero
-/// divisor, inline and in [`nvs_core_math_quotient`] alike.
+/// divisor, inline and in [`nvs_core_math_quotient()`] alike.
 pub const INT_DIV_BY_ZERO: &str = "Core\\Math::quotient was given a zero divisor";
 
 /// The `ArithmeticError` message `Core\Math::quotient` throws for
-/// `int::MIN / -1`, inline and in [`nvs_core_math_quotient`] alike.
+/// `int::MIN / -1`, inline and in [`nvs_core_math_quotient()`] alike.
 pub const INT_DIV_OVERFLOW: &str = "Core\\Math::quotient's answer does not fit an `int`";
 
 /// `Core\Math`'s registry rows.

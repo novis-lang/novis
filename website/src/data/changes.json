@@ -2049,73 +2049,537 @@
       "hash": "7e47e83c481ad6fe",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Arr::all": {
+      "hash": "00d27ff316e64278",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::any": {
+      "hash": "b55b196e5ba30e87",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::appendAll": {
+      "hash": "7e28e502e9edad10",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::average": {
+      "hash": "e83252429e5f0ea2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::chunk": {
+      "hash": "2d366e3852aca6b1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::contains": {
+      "hash": "00e81fbe0b175e41",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::fill": {
+      "hash": "5acd0f6f2b045ea2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::filter": {
+      "hash": "eb3ab9f3105130b5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::find": {
+      "hash": "2362baabe8eb18c8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::findKey": {
+      "hash": "208abfa60c0e982e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::first": {
+      "hash": "b8b980bcd8ff1c62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::firstKey": {
+      "hash": "b8b980bcd8ff1c62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::flatten": {
+      "hash": "e4910b64405bac3d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::flattenDeep": {
+      "hash": "28affa73f2c2683c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::from": {
+      "hash": "085ef943d86c8399",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::isEmpty": {
+      "hash": "11ffc08b094ba076",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::isList": {
+      "hash": "13bd07e5ce2969c9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::keyOf": {
+      "hash": "db137b3c62c93718",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::keys": {
+      "hash": "606c2a0f90a00df8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::last": {
+      "hash": "b8b980bcd8ff1c62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::lastKey": {
+      "hash": "b8b980bcd8ff1c62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::map": {
+      "hash": "b14be4e6c60c1634",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::max": {
+      "hash": "ebb5891e41184a33",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::min": {
+      "hash": "ebb5891e41184a33",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::overlay": {
+      "hash": "5154c4f1113b6519",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::overlayDeep": {
+      "hash": "fc42459462be4749",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::padEnd": {
+      "hash": "2cf67b3a89ebeeb2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::padStart": {
+      "hash": "507ac45fb244647e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::prepend": {
+      "hash": "b7a2f86734860414",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::product": {
+      "hash": "0bcb136de759ae8c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::range": {
+      "hash": "17b0c20db8aeab73",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::reduce": {
+      "hash": "791fff8cef98b19b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::replaceRange": {
+      "hash": "67c392a15deaa903",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::reverse": {
+      "hash": "c2c0a48486002e79",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::slice": {
+      "hash": "46ebf50254bcdd8f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::sort": {
+      "hash": "b2431137165ccfee",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::sum": {
+      "hash": "eca2d1d8dc07b9b2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::underlay": {
+      "hash": "018b55288c225370",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::unique": {
+      "hash": "cd68e412ed83d26c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::values": {
+      "hash": "1556cf74b0d45e1c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::withoutFirst": {
+      "hash": "b2f85a88bd58fd56",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::withoutLast": {
+      "hash": "8b7fd61e08786d62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Arr::withoutNull": {
+      "hash": "9567e04d751a8de5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast::parse": {
+      "hash": "5427750cbdc2222c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast\\Node::children": {
+      "hash": "926e2e62d366ad2c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast\\Node::column": {
+      "hash": "919de4824ea93ec0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast\\Node::kind": {
+      "hash": "65a44fb836369442",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast\\Node::line": {
+      "hash": "f39c11d8ddce5a39",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast\\Node::nodes": {
+      "hash": "1bea42becf84fa1c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ast\\Node::offset": {
+      "hash": "e73bb9fe2aaa8c2c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\BigInt::abs": {
-      "hash": "67d68773dfcd37a0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "5ecbb5695edc0211",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::compareTo": {
-      "hash": "1f7fde69efcb3ca4",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "11365ea2ccf48f59",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::format": {
-      "hash": "f3abd461cf06d445",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "722edc847779888c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::gcd": {
-      "hash": "14615e0d66fcce82",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "69963f0365655311",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::lcm": {
-      "hash": "56142c0f8992ab96",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "620267b8b9513d16",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\BigInt::of": {
+      "hash": "79522dd912c39e18",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\BigInt::ofUint": {
+      "hash": "1b242f749bb7618c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::parse": {
-      "hash": "0222eba7efdc3bd7",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "ebb3195799d70f38",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::sign": {
-      "hash": "5f50bd19c269f31f",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "d53b60bbcf84911b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::sqrt": {
-      "hash": "65e97dd2dce1f1b0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "0162620d4844b646",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\BigInt::toDecimal": {
+      "hash": "caea87039f363824",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::toInt": {
-      "hash": "71410c3b0cdc962d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "030cde3d105cfb78",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::toString": {
-      "hash": "9a363e51bbaba49d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "c136844138ecc130",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\BigInt::toUint": {
-      "hash": "0e6c4561f5cd22c6",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "47806eb43abf5b32",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Budget::memoryHeld": {
+      "hash": "b7e714bcf61e0bae",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Budget::memoryLimit": {
+      "hash": "8c6033c864041f0d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Budget::memoryPeak": {
+      "hash": "b7e714bcf61e0bae",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::compare": {
+      "hash": "d7873a48f4da1de3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::contains": {
+      "hash": "6d3ee52e6806c0e5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::endsWith": {
+      "hash": "5e07ce03275e6907",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::fill": {
+      "hash": "8a2db77466dabf2a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::indexOf": {
+      "hash": "680cd1536607c76c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::length": {
+      "hash": "839fa3f35cc9888c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::repeat": {
+      "hash": "679107a317d22fc5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::slice": {
+      "hash": "f77f795090008ee8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::startsWith": {
+      "hash": "2fb8a8d0031e5779",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Bytes::unpack": {
+      "hash": "a9a66caa27d319d0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cache\\SecretEntry::of": {
+      "hash": "9a17d1fc2b563687",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::arguments": {
+      "hash": "18a8b3d05b7cb725",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::colorDepth": {
+      "hash": "8d627bb187eca548",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::confirm": {
+      "hash": "2783a89c78560079",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::displayWidth": {
+      "hash": "82255cbadb5d9a0b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::height": {
+      "hash": "280327bfcc23eb32",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::isTty": {
+      "hash": "275b0409235f134c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::select": {
+      "hash": "eec266b81f1c34b4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::width": {
+      "hash": "280327bfcc23eb32",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli::write": {
+      "hash": "1f30bb4c72e8af4d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Color::index": {
+      "hash": "bce67c02f0df6f09",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Color::rgb": {
+      "hash": "46489f4208223113",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Live::set": {
+      "hash": "5b486778b7baa3bf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Cli\\NotInteractive": {
       "hash": "6a6b259c67e956a0",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Cli\\Progress::advance": {
+      "hash": "44e0ee10ac9f44f4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Style::of": {
+      "hash": "b01c372ad8ff4d19",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Text::plain": {
+      "hash": "29b58ef83393ded1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Text::styled": {
+      "hash": "203c71889c24f4e6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Cli\\Text::text": {
+      "hash": "fe80363695e88182",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Command::completions": {
+      "hash": "658db8da31ce80a3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Command::help": {
+      "hash": "81a92d9116239030",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Command::run": {
+      "hash": "58385cefd5fd5734",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress::compress": {
+      "hash": "7787b637e9bf6a1d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress::compressor": {
+      "hash": "1d0944c84e11d305",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress::decompress": {
+      "hash": "0dd33d48ab773a95",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress::decompressor": {
+      "hash": "43a0e47adf13b664",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress\\Compressor::add": {
+      "hash": "b097d8dfe6663493",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress\\Compressor::finish": {
+      "hash": "0aade45e096d569d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress\\Decompressor::add": {
+      "hash": "52af84a8e8b7db09",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Compress\\Decompressor::finish": {
+      "hash": "3d5e6e535f5a9d60",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto::generateKey": {
+      "hash": "94e7f6e8bb137401",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto::generateKeyPair": {
+      "hash": "7d6052bc7e44b969",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto::open": {
+      "hash": "3a215de80cae157f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto::seal": {
+      "hash": "45a5fd2547d10a63",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto::sign": {
+      "hash": "dd3c8ba8cfd42f46",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto::verify": {
+      "hash": "b996933617d2e10a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Crypto\\KeyKind": {
       "hash": "ad82812c6318c7a4",
       "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Crypto\\KeyKind` does is unchanged."
     },
+    "Core\\Crypto\\KeyPair::publicKey": {
+      "hash": "6402772cbccb2551",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto\\KeyPair::read": {
+      "hash": "22b819f0e2f125b1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto\\KeyPair::write": {
+      "hash": "ef46419189638200",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto\\PublicKey::kind": {
+      "hash": "9b3e8c790463d1ad",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto\\PublicKey::read": {
+      "hash": "d6bd9c0d3539ddd7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Crypto\\PublicKey::write": {
+      "hash": "4cfb8fd4689202fd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Csrf::issue": {
+      "hash": "c9aa460c71139276",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Csrf::verify": {
+      "hash": "aa90df9e15714800",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Csv::format": {
-      "hash": "18c77ce35714f5bc",
-      "why": "A test now names the pair `\"\\r\\n\"` when it shows line ends with `Core\\Str::replaceAll`, which the `replaceAll` entry covers. What `Core\\Csv::format` does is unchanged."
+      "hash": "d313713ac38079e1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Csv::parse": {
+      "hash": "499a1bbdee7d2429",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db::connect": {
+      "hash": "08a9e2c4f4968ce1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db::inList": {
+      "hash": "a09b3dc0966bb340",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db::quoteIdentifier": {
+      "hash": "0d83b8d9c53cefe9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Db\\Column::Type": {
       "hash": "09287b525b987f16",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Db\\Column::name": {
+      "hash": "b542f1b1b17d68c5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Column::type": {
+      "hash": "e542cf883bca1da4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Db\\Connection::close": {
-      "hash": "52ca0cc6b8ad6e88",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "e4576f2bd8fec22b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Db\\Connection::driver": {
       "hash": "9adb35cef363f94a",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+    },
+    "Core\\Db\\Connection::isOpen": {
+      "hash": "395e53ee09c78fc3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Db\\Connection::query": {
       "hash": "ec6adaaed1b56e0b",
@@ -2133,9 +2597,105 @@
       "hash": "d36219dc97bd41e1",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Db\\Plan::steps": {
+      "hash": "4911aed798ad8f98",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Plan\\Step::isRefused": {
+      "hash": "8dd1c1056d52632b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Plan\\Step::reason": {
+      "hash": "7450fbf698b2d20e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Db\\RolledBack": {
       "hash": "310c5b0870c7bc8a",
       "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Db\\RolledBack` does is unchanged."
+    },
+    "Core\\Db\\Row::bytes": {
+      "hash": "5977658e6f8a275d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::date": {
+      "hash": "90f634705487ab85",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::decimal": {
+      "hash": "49ae8cef3371f73e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::float": {
+      "hash": "070adb3f40a81c0b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::get": {
+      "hash": "fe93440be8309327",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::has": {
+      "hash": "39cab766d022848c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::instant": {
+      "hash": "f9f4b0793178d11e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::int": {
+      "hash": "98cd1c408a146162",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::string": {
+      "hash": "564f1e31fabb47ec",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::time": {
+      "hash": "0431a760aa5b5c15",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::toArray": {
+      "hash": "712c06c7878d7b92",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::uint": {
+      "hash": "d1e3dc2e51cf38ad",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Row::uuid": {
+      "hash": "56f1eb4fdae0fe9f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Rows::all": {
+      "hash": "834d3903b24b043f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Rows::column": {
+      "hash": "10f0c61e150e53bd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Rows::columns": {
+      "hash": "c8d7d8bb71bce4fa",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Rows::count": {
+      "hash": "cb3e6d1d87ddb3cb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Rows::first": {
+      "hash": "afe0637eb9929816",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Rows::value": {
+      "hash": "8970732203e3cf23",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Schema::fromArray": {
+      "hash": "c5a89ffed572bc16",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Db\\Schema::toArray": {
+      "hash": "26f36fc0a0941b50",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Db\\Transaction::execute": {
       "hash": "9753a2b5582dfe9c",
@@ -2157,141 +2717,465 @@
       "hash": "557f20e2ef308a61",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Debug::coverage": {
+      "hash": "033aa89c16a2d8d0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Debug::startCoverage": {
+      "hash": "b184f0a66423c896",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Debug::stopCoverage": {
+      "hash": "911f49432fcc61c3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Debug::stopProfile": {
+      "hash": "be193a0b2bb8b2e8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Debug::stopTrace": {
+      "hash": "baec7d56d74969d2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Decimal::ceil": {
-      "hash": "92df5cf619b2dfec",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "cf90bfc3acb5666b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Decimal::floor": {
-      "hash": "92df5cf619b2dfec",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "cf90bfc3acb5666b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Decimal::round": {
-      "hash": "92df5cf619b2dfec",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "cf90bfc3acb5666b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Decimal::truncate": {
-      "hash": "92df5cf619b2dfec",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "cf90bfc3acb5666b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::decodeText": {
+      "hash": "bc905ba56e74a715",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::encodeText": {
+      "hash": "910caa40b96aea54",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::fromBase32": {
+      "hash": "640a482fc21fca03",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::fromBase64": {
+      "hash": "9260f67fc4ea449e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::fromBase64Url": {
+      "hash": "ec07e879d35c38f3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::fromHex": {
+      "hash": "05da9240d00378be",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::isValidText": {
+      "hash": "f51448c2f770ccf9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::toBase32": {
+      "hash": "7983f9664af95473",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::toBase64": {
+      "hash": "0dfe76ae9d93fc64",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::toBase64Url": {
+      "hash": "7940c2f595d37048",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Encoding::toHex": {
+      "hash": "e522d0e16ede93cb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Env::context": {
+      "hash": "f080cc4554e6d99f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Env::mode": {
+      "hash": "e645fe5438acc55a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Env::secret": {
+      "hash": "9aa5a3ac225a3b9f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Fatal::onLimit": {
+      "hash": "56aad78e1a7f8233",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Fatal::onUncaughtThrow": {
+      "hash": "a26a7905ae888726",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Hash::equals": {
+      "hash": "ed6cde3159d8d987",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Hash::stream": {
+      "hash": "ab3bcf594aa4d737",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Hash\\Stream::finish": {
+      "hash": "db28fb5b2b09a55d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Hash\\Stream::update": {
+      "hash": "2f33c4384f7102ca",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Heap::count": {
+      "hash": "1c9d04859bcbd102",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Heap::isEmpty": {
+      "hash": "b4127f90355cbb2b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Heap::peek": {
+      "hash": "e476fbea4a6de58d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Heap::pop": {
+      "hash": "d816552b1e61ce97",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Heap::push": {
+      "hash": "9b78df90e3663ec3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Html::escape": {
+      "hash": "5c87308a6fb26dbf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Html::join": {
+      "hash": "5ec4c7440d979981",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Html::later": {
       "hash": "cf5e46f24d3a4201",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Html::parse": {
+      "hash": "d9e7fa130e1d010b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Html::toSource": {
+      "hash": "ada0d37c75f822be",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http::allowUrl": {
+      "hash": "ba2511d09de51625",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http::methodName": {
+      "hash": "45f9306901cb90bd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Client::openSocket": {
+      "hash": "623037e5f794e205",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Http\\Event::data": {
-      "hash": "7c95796bfe19662f",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "f60ef1556df8b2d2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Event::id": {
-      "hash": "d9df53362c287d6d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "9ac6d297e68e762d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Event::name": {
-      "hash": "b37d5266bdaab030",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "42716851112d7d93",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Identity::read": {
+      "hash": "dca2384fdbf00a12",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Method": {
       "hash": "42e90f35e27a3834",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Http\\Part::bytes": {
+      "hash": "cdbfeefa9b249be2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Part::file": {
+      "hash": "4be1bcd7c51e3c8a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Http\\Response::bytes": {
-      "hash": "8da9809393653da2",
-      "why": "the tests only gained a covers marker for the renamed member"
+      "hash": "9074e3901bfe42fe",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Response::header": {
+      "hash": "ed61ef93408e76cd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Response::headers": {
+      "hash": "54562743627b7199",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Response::jsonAs": {
+      "hash": "c7d5a10ba68ab2a4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Response::status": {
+      "hash": "26b511d00ea2005a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Response::text": {
-      "hash": "88e551942244143e",
-      "why": "the tests only gained a covers marker for the renamed member"
+      "hash": "1f2c1657e5073c1a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Response::tls": {
-      "hash": "33109f3fed7b4bc9",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "3d9f62c0cc106319",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Socket::close": {
+      "hash": "4782840753f05f1a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Socket::protocol": {
+      "hash": "571e9b2a9b2e4108",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Stream::chunks": {
+      "hash": "a5cf7f4f880523dd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Stream::events": {
+      "hash": "cf83d837a6163dfa",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Stream::header": {
-      "hash": "b5eb182171ede884",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "dcea52e41bd2f36e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Stream::headers": {
-      "hash": "bd648b53acc09669",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "d8398f3e15c899f2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Stream::lines": {
+      "hash": "07a8c39ee78a7020",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Http\\Stream::saveTo": {
+      "hash": "4234f94ac47f392a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\Stream::status": {
-      "hash": "cf29e50deac93b08",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "5cf84d3e965fa932",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\TlsInfo::cipher": {
-      "hash": "280c6f5f34d7bf47",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "f778e28a879b1384",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\TlsInfo::expiry": {
-      "hash": "2a26cf818b4ad019",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "dd35d6fcbc636582",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\TlsInfo::issuer": {
-      "hash": "3981407b9a6f509a",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "bd631a801afe4885",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\TlsInfo::peerChain": {
-      "hash": "618792dbd8406943",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d1bbbcd503b3ff4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\TlsInfo::subject": {
-      "hash": "a7237ffb45714fe1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "d298cae24ebfbd91",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Http\\TlsInfo::version": {
-      "hash": "47024fb5a79cbcd0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "20eeab843ee5397c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::append": {
+      "hash": "62b5bc397ab602a7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::canonicalize": {
+      "hash": "4ffee280e3269b7a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\IO::copy": {
-      "hash": "03a227da39c9a5e4",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "75504ef9997e5ada",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::exists": {
+      "hash": "9ee15fb2d36bc3bf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::isFile": {
+      "hash": "3c9a4eb9587e51e0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::isReadable": {
+      "hash": "2f7e2c9b155e45e1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::isWritable": {
+      "hash": "bb1e5c0746dd5293",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::modifiedAt": {
+      "hash": "f9c4da23907c127a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::move": {
+      "hash": "190d19d587182247",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::read": {
+      "hash": "9505e3b16f51fb2f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::readBytes": {
+      "hash": "02e16ee662817316",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::readText": {
+      "hash": "43537ef69ed480b6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\IO::remove": {
-      "hash": "7381d51c04a9d59c",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "def9b0ee129defaf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::size": {
+      "hash": "1fbbb2362f720924",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::within": {
+      "hash": "ae9af8d99bbf086d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO::write": {
+      "hash": "e8f5cc6894acf257",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::close": {
+      "hash": "f3159ebf25280078",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::flush": {
+      "hash": "f0fbcafc49d72b16",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::lock": {
+      "hash": "60f54e6188b7baed",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\IO\\File::read": {
-      "hash": "8896bbeb80a384c6",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "c42458d8ff5db543",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::readLine": {
+      "hash": "00b4f1c72bce17fc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::seek": {
+      "hash": "da61a9b9323b395f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::tell": {
+      "hash": "f0fb637c49668f3e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\IO\\File::truncate": {
+      "hash": "82ce8107965a7765",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\IO\\File::write": {
-      "hash": "7810ff929bc622f1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "b849d3951a74cbda",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\IO\\Metadata::isFile": {
       "hash": "f2b700fd8711452f",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\IO\\Metadata::modifiedAt": {
-      "hash": "6ff26dd4a85ab521",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "0e87d5dd24438da3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\IO\\Metadata::size": {
-      "hash": "eae1ec829fd78b7e",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "4d311a64751376d6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Json::decode": {
+      "hash": "5fcc2072d00eef6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Json::encodeEach": {
-      "hash": "01b7577e597f782b",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "3e3483e96e3ab062",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Json::isValid": {
+      "hash": "b1bdc6c56a4c36e9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwe\\Key::own": {
+      "hash": "71611168bcc01ac5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwe\\Key::password": {
+      "hash": "1e298a03392d7270",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwe\\Key::recipient": {
+      "hash": "3f551f973a848be2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwe\\Key::shared": {
+      "hash": "09b942104df1b609",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwt::sign": {
+      "hash": "3adb53238acb1342",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwt::signObject": {
+      "hash": "fd2d27df1955fc0c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwt::verifyIssued": {
+      "hash": "29b9e8a47d44ea18",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Jwt\\KeySet::read": {
+      "hash": "55fd6f77986fed74",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Ad\\AccountFlags::bits": {
-      "hash": "b8ce2cfc49596e4f",
-      "why": "a test now maps each reader to the flag it reads"
+      "hash": "86bc6898d1a3e91d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": {
-      "hash": "a9430f0e1b112f62",
-      "why": "a test now maps each reader to the flag it reads"
+      "hash": "f27a05ec7b9545ce",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Ad\\AccountFlags::with": {
-      "hash": "399c7737c76d71df",
-      "why": "a test now maps each reader to the flag it reads"
+      "hash": "c88ce52646e99384",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Ad\\GroupType::bits": {
-      "hash": "d75429a15731a39d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "ef12c2fef6856497",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Ad\\GroupType::with": {
-      "hash": "f4fff308ede5d2ff",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "9be8912d36df2ef8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Changes::cookie": {
       "hash": "67a74d7fe6137629",
@@ -2306,16 +3190,72 @@
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\Ldap\\Entry::accountFlags": {
-      "hash": "106489ee287fdde1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "501da6f000704f54",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Entry::accountType": {
-      "hash": "90df8045ea8fce3a",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "4f4c3ece75fcb77f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::bool": {
+      "hash": "b11b3c45eb3010e3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::bytes": {
+      "hash": "e6a85802dc546a5a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::dn": {
+      "hash": "b2f46601c54c76d7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::duration": {
+      "hash": "6961da4e62a9a6c0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Entry::groupType": {
-      "hash": "90df8045ea8fce3a",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "4f4c3ece75fcb77f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::has": {
+      "hash": "b2f46601c54c76d7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::instant": {
+      "hash": "dc47903b585682b4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::int": {
+      "hash": "b11b3c45eb3010e3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::isDeleted": {
+      "hash": "5d6ae50d38b80bf0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::sid": {
+      "hash": "dc47903b585682b4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::sids": {
+      "hash": "dc47903b585682b4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::string": {
+      "hash": "e6a85802dc546a5a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::strings": {
+      "hash": "e6a85802dc546a5a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::toArray": {
+      "hash": "bab786d5cc4e8d4f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Ldap\\Entry::uuid": {
+      "hash": "68be32444597c8ab",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Ldap\\Filter::atLeast": {
       "hash": "33e0ba2ab0123622",
@@ -2346,56 +3286,392 @@
       "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Ldap\\LdapError::Kind` does is unchanged."
     },
     "Core\\Log::write": {
-      "hash": "75fd269be700917a",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "f88a0a8edc2f305c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
-    "Core\\ObjectSet::has": {
-      "hash": "3da8c1c31dcc9eff",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+    "Core\\Math::abs": {
+      "hash": "5912197190fea6c5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
-    "Core\\ObjectSet::remove": {
-      "hash": "2311d35119757863",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+    "Core\\Math::acos": {
+      "hash": "78f5ac734ca7e53f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::acosh": {
+      "hash": "5549b654962045b6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::asin": {
+      "hash": "bf48f3978b23f7ea",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::asinh": {
+      "hash": "727687e8a7a91585",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::atan": {
+      "hash": "02a62375a5922fdb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::atan2": {
+      "hash": "e717bcc3f210a5bd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::atanh": {
+      "hash": "4dc45dd93c7a649b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::cbrt": {
+      "hash": "37401d6493f296eb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::ceil": {
+      "hash": "331b6e9bac981d38",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::clamp": {
+      "hash": "c29a68fd830eea06",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::cos": {
+      "hash": "6894262557ccfd65",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::cosh": {
+      "hash": "2234e63f470a8c93",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::exp": {
+      "hash": "38d5c423fa635213",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::floor": {
+      "hash": "c618894a01ae90cc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::format": {
+      "hash": "0f0880d509ab30b8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::fromBase": {
+      "hash": "d4c392fb7f471489",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::gcd": {
+      "hash": "036819c34d12d3c3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::hypot": {
+      "hash": "9b393a89b349d8dd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::isFinite": {
+      "hash": "9e0b03449da41ffd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::isNan": {
+      "hash": "9a8bb4ba4a6ccda2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::lcm": {
+      "hash": "6865606aa074afc6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::log": {
+      "hash": "2a07146c4945a8ac",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::max": {
+      "hash": "e722a4028ad45997",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::min": {
+      "hash": "ff3cd3dd1d451e7d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::round": {
+      "hash": "778f7569492c699b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::sign": {
+      "hash": "6935ea07f33c7415",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::sin": {
+      "hash": "5a407dcd8442d8af",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::sinh": {
+      "hash": "bc693c1b565ac0d3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::sqrt": {
+      "hash": "b94a0a871b97e469",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::tan": {
+      "hash": "3602811c2952bc0a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::tanh": {
+      "hash": "6cf2c9760b15c6a3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::toBase": {
+      "hash": "e1311c4fa002e2f9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::toDegrees": {
+      "hash": "30b7972ff6ed1cec",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::toRadians": {
+      "hash": "33b60a7c6241f178",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Math::truncate": {
+      "hash": "6e22e0c71252f984",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Metrics::increment": {
+      "hash": "0238c2e09c93ecb4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Metrics::observe": {
+      "hash": "b0e053510d1ae4ab",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net::bindDatagram": {
+      "hash": "63e54c026dedd3ea",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net::connect": {
+      "hash": "37330f5c356d98a9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net::connectLocal": {
+      "hash": "dedaba305acbf5d2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net::listen": {
+      "hash": "27f27b6c9bbfccd1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net::listenLocal": {
+      "hash": "dedaba305acbf5d2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram::close": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram::port": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram::receive": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram::send": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram\\Message::host": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram\\Message::payload": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Datagram\\Message::port": {
+      "hash": "0d127e5f19fb43c6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Listener::accept": {
+      "hash": "141465e33aa8d559",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Listener::close": {
+      "hash": "12908aeb5544e704",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Listener::port": {
+      "hash": "12908aeb5544e704",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Stream::close": {
+      "hash": "12908aeb5544e704",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Stream::read": {
+      "hash": "12908aeb5544e704",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Net\\Stream::write": {
+      "hash": "12908aeb5544e704",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::clear": {
+      "hash": "baeebf2d45a05301",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::count": {
+      "hash": "a1df3f173699b33e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::get": {
+      "hash": "2af820d193e48246",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::has": {
+      "hash": "b67d5a8b91ca581b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::isEmpty": {
+      "hash": "ca74d3e5f0acd8b8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::keys": {
+      "hash": "00ab8eb75309b986",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::remove": {
+      "hash": "efa6e9096df86ce6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::set": {
+      "hash": "00ab8eb75309b986",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectMap::values": {
+      "hash": "cb0f29bd5f61a07b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectSet::add": {
+      "hash": "cf845de5cb703d58",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectSet::clear": {
+      "hash": "3d7ce40ca9ee6064",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectSet::count": {
+      "hash": "cf845de5cb703d58",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\ObjectSet::isEmpty": {
+      "hash": "3d7ce40ca9ee6064",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\ObjectSet::union": {
-      "hash": "1634d171d7bcf4de",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "27fbe67d446fc45c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Os::cpuCount": {
+      "hash": "5545b8a80596ada4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Os::hostname": {
+      "hash": "a85bd666793fd58f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Os::loadAverage": {
+      "hash": "334692426157437a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Os::pid": {
+      "hash": "a85bd666793fd58f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Os::residentBytes": {
+      "hash": "a85bd666793fd58f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Out::capture": {
+      "hash": "1419c7166c6825f7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Passkey::credentialId": {
+      "hash": "068a0ffe3ca63521",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Passkey::registerOptions": {
-      "hash": "7a62ab9d5588f270",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Passkey::registerOptions` does is unchanged."
+      "hash": "fc1f430a35c37e1a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Passkey::signInOptions": {
-      "hash": "c9dd3a3cd4f653be",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Passkey::signInOptions` does is unchanged."
+      "hash": "9970d309e8446f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Passkey::verifyRegistration": {
-      "hash": "7a62ab9d5588f270",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Passkey::verifyRegistration` does is unchanged."
+      "hash": "fc1f430a35c37e1a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Passkey::verifySignIn": {
-      "hash": "c9dd3a3cd4f653be",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Passkey::verifySignIn` does is unchanged."
+      "hash": "9970d309e8446f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Passkey\\Credential::algorithm": {
+      "hash": "17faabc31dc26737",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Passkey\\Credential::id": {
+      "hash": "73d03d05dfa5a389",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Passkey\\Credential::of": {
+      "hash": "fa92a08e25d84f75",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Passkey\\Credential::publicKey": {
+      "hash": "73d03d05dfa5a389",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Passkey\\Credential::signCount": {
+      "hash": "17faabc31dc26737",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Password::hash": {
+      "hash": "ed9c5eb5988dfd54",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Password::needsRehash": {
+      "hash": "6aa132b0bc6003af",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Password::verify": {
+      "hash": "7721d10e27cb5f63",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Path::thisFile": {
-      "hash": "c5bef8e2f4a941c4",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "c58b92cd9239ce5a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Path::withExtension": {
+      "hash": "ee7fb354e57612b0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Process\\Handle::kill": {
-      "hash": "1ea546690adc096b",
-      "why": "Its tests write `tainted` on the output of a child process, which an entry covers. What `Core\\Process\\Handle::kill` does is unchanged."
+      "hash": "c3e39d29d81f6604",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Process\\Handle::wait": {
-      "hash": "51c3f1ec39befd74",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "bf79c891b79aab9a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Process\\Handle::writeStdin": {
-      "hash": "e1586fe6b7462c0a",
-      "why": "Its tests write `tainted` on the output of a child process, which an entry covers. What `Core\\Process\\Handle::writeStdin` does is unchanged."
+      "hash": "75ebe5fa3e259bce",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Process\\Result::exitCode": {
-      "hash": "fc444bc52efd41a3",
-      "why": "Its tests write `tainted` on the output of a child process, which an entry covers. What `Core\\Process\\Result::exitCode` does is unchanged."
+      "hash": "f86095f2ebd758ce",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Program::id": {
+      "hash": "2d4c31c583532871",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Program::implementing": {
       "hash": "3746b216fa75877b",
@@ -2417,9 +3693,37 @@
       "hash": "a9d84120012aa325",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Random::bytes": {
+      "hash": "1b002abc3d93a99c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Random::float": {
+      "hash": "16fa16f55ad0883c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Random::int": {
+      "hash": "8427732f81704710",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Random::pick": {
+      "hash": "967ff83e8984fc74",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Random::sample": {
+      "hash": "9f31d5b9d458a77c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Random::shuffle": {
+      "hash": "a96b7d556b66cb6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Random::token": {
+      "hash": "4227d445d0eb510a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Random\\Seeded::bytes": {
-      "hash": "2a5294f10a7473ec",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "d0a8bf3390fd43fa",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Random\\Seeded::float": {
       "hash": "0e0b577c6263cab6",
@@ -2430,80 +3734,296 @@
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\Random\\Seeded::pick": {
-      "hash": "8b77ea03becd9241",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "916dd1b86915e48a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Random\\Seeded::sample": {
-      "hash": "99b9c1bb1bba1a96",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "c186a0b05881a267",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Random\\Seeded::shuffle": {
-      "hash": "a81c01a3e2b485ad",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "ee32cb26dd925c7e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Random\\Seeded::token": {
-      "hash": "8d1f3f5d382807a9",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "aed617ec36fe2c78",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\RateLimit::consume": {
-      "hash": "b4aaef4ea8957bd2",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "5cd576561f2a14b1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\RateLimit\\Decision::limit": {
-      "hash": "3c5cd5fb5ad75f5d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "28adc3d156d2bd17",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\RateLimit\\Decision::remaining": {
-      "hash": "bc97ab81d5d95a90",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "32ed9fccdefa7577",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\RateLimit\\Decision::retryAfter": {
-      "hash": "bc97ab81d5d95a90",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "32ed9fccdefa7577",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect::typeOf": {
+      "hash": "9997be472c861e01",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ClassInfo::get": {
+      "hash": "53231542d2183ca9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ClassInfo::hasMethod": {
+      "hash": "9fc3ec55a0dfd781",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ClassInfo::hasProperty": {
+      "hash": "14893eaaaa8c6aed",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ClassInfo::readableProperties": {
+      "hash": "4073a4854823bf87",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ClassInfo::set": {
+      "hash": "c3bb12669e463017",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ConstantInfo::hasValue": {
+      "hash": "2a2b1a8606ad9f8e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\ConstantInfo::isPublic": {
+      "hash": "cf607e2567f632f7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\EnumInfo::cases": {
+      "hash": "0125c277e0c6386f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\EnumInfo::isUnsigned": {
+      "hash": "fc368fa33b30641a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\EnumInfo::name": {
+      "hash": "5e284c4264347183",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\EnumInfo::valueOf": {
+      "hash": "133c44e6ecc2378f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\MethodInfo::isPublic": {
+      "hash": "7aefcc4077a3c4f0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\MethodInfo::name": {
+      "hash": "a9b51379f8dd0ea4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\MethodInfo::parameterCount": {
+      "hash": "749a303a6790ae5b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\MethodInfo::parameters": {
+      "hash": "7bdb72436b004337",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Reflect\\PropertyInfo::name": {
+      "hash": "583ff71c6d1b337a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::compile": {
+      "hash": "5d69262061a99d6b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::match": {
+      "hash": "7ae63dcca74a8f3b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::matchAll": {
+      "hash": "e7a37471e8a82a93",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::matches": {
+      "hash": "38daf3842757f8b9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::quote": {
+      "hash": "edf0bec637a9586e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::replace": {
+      "hash": "e1be1d53d8cef6ba",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::replaceWith": {
+      "hash": "c4d8a5226856179b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex::split": {
+      "hash": "cae41493f3286809",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex\\Match::group": {
+      "hash": "56eb6320c75a3ff3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex\\Match::groups": {
+      "hash": "6706aecf01d2572d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex\\Match::offset": {
+      "hash": "2ce34e1cbfbe9a41",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Regex\\Match::text": {
+      "hash": "56eb6320c75a3ff3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::body": {
+      "hash": "02d2bc0c83f5d2b0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::bodyStream": {
+      "hash": "39a09c6e09f75c4a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::bytes": {
+      "hash": "12aef1f54969729a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Request::files": {
-      "hash": "fb60d2e83faddbcc",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "4c98b46d84379ec1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::isHead": {
+      "hash": "cc49f520b83a491d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::json": {
+      "hash": "8bf06c032e908bcf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::method": {
+      "hash": "cc49f520b83a491d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::mount": {
+      "hash": "d286c4d2449f5bdf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::path": {
+      "hash": "9ba4be657a6f40ef",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request::route": {
+      "hash": "ebc6edaad85a2ec2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\BodyStream::peek": {
+      "hash": "04d0008fa3136893",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Mount::captures": {
+      "hash": "1f2749fe46315376",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Mount::prefix": {
+      "hash": "1f2749fe46315376",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::content": {
+      "hash": "9d50ac1b3724e903",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::contentType": {
+      "hash": "b894bba1f60c3eae",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::filename": {
+      "hash": "b894bba1f60c3eae",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::name": {
+      "hash": "b894bba1f60c3eae",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::peek": {
+      "hash": "aea99996ca20b3a4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::readAll": {
+      "hash": "e866808e93bf2cfc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Request\\Part::saveTo": {
+      "hash": "b15a63afa8e3a3f4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Response::addCookie": {
+      "hash": "11155970602dd517",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Response::redirect": {
+      "hash": "b3ed5eba4a7e49a9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Response::setHeader": {
+      "hash": "fac91c6e1814e8b6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Response::setStatus": {
+      "hash": "f5e6b3b9a799826b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Response\\Stream::end": {
-      "hash": "19a8ec88be8dad2a",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "af46f959ed3d7e8a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Response\\Stream::length": {
-      "hash": "aa4fa17b8a8fef3c",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "f43be68647a119a2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Response\\Stream::offset": {
-      "hash": "5a317ef7042f90fe",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "9278af8ed7d8d3c1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Response\\Stream::write": {
-      "hash": "aa118620aa9a1fde",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "6f9cfc9e9c185a19",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Router::match": {
-      "hash": "aa585abdf4012ba8",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "d544932030b40d17",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Router::urlAbsolute": {
+      "hash": "5cdf80c537ac9402",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Router::urlSigned": {
-      "hash": "f78c86ba8be76cea",
-      "why": "Their tests gained cases for optional, bool, time and Parses route values, which the route table and Core\\Router::url entries cover. What these members do is unchanged."
+      "hash": "915124c3f5e0a0af",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Router\\Gate": {
       "hash": "952566086930087b",
       "why": "Their tests gained cases for optional, bool, time and Parses route values, which the route table and Core\\Router::url entries cover. What these members do is unchanged."
     },
     "Core\\Router\\Match::access": {
-      "hash": "1c862c3cf2a2cbd1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "ef22a4182c07bacf",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Router\\Match::attribute": {
+      "hash": "93a8d6af4529813b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Router\\Match::is": {
-      "hash": "a714d341bf70bee9",
-      "why": "Their tests gained cases for optional, bool, time and Parses route values, which the route table and Core\\Router::url entries cover. What these members do is unchanged."
+      "hash": "ffcf39414416a08f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Router\\Match::method": {
-      "hash": "ad8bf5ded0bd838e",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "7852a6048cb3c401",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Router\\Refusal": {
       "hash": "e9b46fbd8a3d6052",
@@ -2514,184 +4034,572 @@
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\Script\\ExitReport::error": {
-      "hash": "ff8edbeb22e9633a",
-      "why": "Its tests now write a `match` arm for every case of `ExitReport::Reason`. What this method does is unchanged."
+      "hash": "c7e68afdd0903e5a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Script\\ExitReport::memoryPeak": {
+      "hash": "3837c6bd0cfc18d2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Script\\ExitReport::reason": {
-      "hash": "c51055b1832a860d",
-      "why": "Its tests now write a `match` arm for every case of `ExitReport::Reason`. What this method does is unchanged."
+      "hash": "d727105b355697dc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Script\\ExitReport::status": {
-      "hash": "b068dedd94aa916f",
-      "why": "Its tests now write a `match` arm for every case of `ExitReport::Reason`. What this method does is unchanged."
+      "hash": "3d32dbc0a94455c3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Secret::reveal": {
+      "hash": "9019e0b810388a19",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Secret::revealBytes": {
+      "hash": "57c8a17743794b50",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::clearAll": {
+      "hash": "02eafc4f08462977",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::clearShortLived": {
+      "hash": "dd57bf61bc8b7950",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::get": {
+      "hash": "55b543b917f80ce4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::openWithIdentifier": {
+      "hash": "e47e27f842f0e4de",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::regenerate": {
+      "hash": "1c134291c58d9199",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::remove": {
+      "hash": "17690fad9c36940d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::setLongLived": {
+      "hash": "0d1307f27084e43a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::setLongLivedSecret": {
+      "hash": "9427314266b8c144",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Session::setShortLived": {
+      "hash": "0a13c47222cb1fbb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Signature::sign": {
+      "hash": "5ff32853cd13550d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\SignedCookie::open": {
+      "hash": "f7c69647534265fb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\SignedCookie::seal": {
+      "hash": "947938e8ae8f7f99",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket::current": {
+      "hash": "4c08a0fd2e26519d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket::receive": {
+      "hash": "0a105c0cb285bc52",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket::send": {
+      "hash": "a2d77a72c11527da",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket::sendBytes": {
+      "hash": "0be915cc183b08f4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket::upgrade": {
+      "hash": "5921a62a83ecbad2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket\\Message::bytes": {
+      "hash": "b50a7c5a96e8cc16",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket\\Message::text": {
+      "hash": "b50a7c5a96e8cc16",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket\\Message::topic": {
+      "hash": "d276312d6ee36995",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Socket\\Message::value": {
+      "hash": "b50a7c5a96e8cc16",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Sse::current": {
-      "hash": "c5e0085cda529730",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "0620d5cd24322184",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Sse::receive": {
-      "hash": "68342137e86630f4",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "21e64960c639b2e8",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Sse::send": {
-      "hash": "863cea27462332b1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "deb0718e39e7cbce",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Sse::upgrade": {
+      "hash": "84a7c4f0dc202af2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Sse\\Message::topic": {
+      "hash": "a6e5db53d848c897",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Sse\\Message::value": {
+      "hash": "a6e5db53d848c897",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Storage::delete": {
+      "hash": "2e0140dc6764b696",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Storage::get": {
+      "hash": "be71bcab34805a34",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Storage::list": {
+      "hash": "d9ce52d9c2387779",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Storage::put": {
+      "hash": "d95286d67d8106fc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::after": {
+      "hash": "7753e00a0e67f498",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::at": {
+      "hash": "c74664e25d5760ff",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::before": {
+      "hash": "2ece997c3777cccb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::chunk": {
+      "hash": "0bb704db4638ac92",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::codePoints": {
+      "hash": "297c0347a1cf4432",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::compare": {
+      "hash": "fef242d599eebbe5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Str::contains": {
-      "hash": "a14d0a50721e40d4",
-      "why": "A test now declares a returned message as `tainted string`. What `Core\\Str::contains` does is unchanged."
+      "hash": "7392535eb3fec9c4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::countOf": {
+      "hash": "8440b2cf16fbafbc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::fold": {
+      "hash": "748e4eb95c5d035b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::format": {
+      "hash": "0b74e5192e2aad6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::fromCodePoint": {
+      "hash": "ab84d9d7e60f01e9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::fromCodePoints": {
+      "hash": "83b96293bcf298d3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::graphemes": {
+      "hash": "8c8e09d8a193781a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::indexOf": {
+      "hash": "2930e1e30aa8c354",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::isEmpty": {
+      "hash": "563b61a7d319aa21",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::join": {
+      "hash": "74fcf7e12b480abc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::lastIndexOf": {
+      "hash": "5fe64e02fe2fc827",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::length": {
+      "hash": "b7b37e28e3287090",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::lines": {
+      "hash": "10a03d73897c305c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::lower": {
+      "hash": "ed855db71301508f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::lowerFirst": {
+      "hash": "ad348f5920c75077",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::normalize": {
+      "hash": "a56dfad93e57188b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::padEnd": {
+      "hash": "f7f6ac5dbd340c8a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::padStart": {
+      "hash": "f7f6ac5dbd340c8a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::parts": {
+      "hash": "a6627d23fa71b036",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::repeat": {
+      "hash": "abd6e7fde67c8b7d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::replace": {
+      "hash": "e247f72d5d0b16f7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::replaceRange": {
+      "hash": "bc801b700e65438d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::reverse": {
+      "hash": "a4975f10a18d492e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::slice": {
+      "hash": "8ee409049800c8ef",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::split": {
+      "hash": "f2c3f9f99ac893ed",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::upper": {
+      "hash": "6abebe84aa734816",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::upperFirst": {
+      "hash": "6abebe84aa734816",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Str::wrap": {
+      "hash": "bc0213d69e6025c3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Taint::assertTrusted": {
+      "hash": "88595c893ba94a62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Taint::assertTrustedBytes": {
+      "hash": "ed3f50ef3ef44d3d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Task::map": {
+      "hash": "02f0ce6ec876eff4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Task\\Channel::close": {
+      "hash": "c0a07e3ef03d639b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Task\\Channel::send": {
+      "hash": "526241613e857c15",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::advance": {
+      "hash": "8286009f44c2bc7c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertCalled": {
+      "hash": "2950bd1bd26f98fc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertCompletes": {
+      "hash": "09d4d387f993bdf7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertContains": {
+      "hash": "dcc902b06ca39516",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertCount": {
+      "hash": "dcc902b06ca39516",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertDoesNotThrow": {
+      "hash": "09d4d387f993bdf7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertEquals": {
+      "hash": "77acb57ca3c6682d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertEqualsDeep": {
+      "hash": "2df6623ede6a45e0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertMatchesInline": {
+      "hash": "6a0bd5a07839b6f9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertNeverCalled": {
+      "hash": "2950bd1bd26f98fc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertNull": {
+      "hash": "5b6fc1001ee1fe7f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertSame": {
+      "hash": "5b6fc1001ee1fe7f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test::assertThrows": {
+      "hash": "09d4d387f993bdf7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test::assertTrue": {
-      "hash": "ba34b5b818ab5218",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "74864c8359a607d4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test::expectFailure": {
-      "hash": "d64baf3e01a8b875",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "6659a324e71f4f8e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test::logs": {
       "hash": "ee4fee70d795bc6f",
       "why": "The tests were rewritten for the new body parameter of Core\\Mail::send. What each reader returns did not change."
     },
+    "Core\\Test::sentHttp": {
+      "hash": "1a125fbdb9fb0ed4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Test::sentMail": {
       "hash": "b39a3db6aad3596c",
       "why": "The tests were rewritten for the new body parameter of Core\\Mail::send. What each reader returns did not change."
+    },
+    "Core\\Test::sentSocket": {
+      "hash": "71b09dac301bbcae",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Failure": {
       "hash": "8aba6ecf77a9936a",
       "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Test\\Failure` does is unchanged."
     },
     "Core\\Test\\LogRecord::fields": {
-      "hash": "49b269bc5c4f60b4",
-      "why": "The tests were rewritten for the new body parameter of Core\\Mail::send. What each reader returns did not change."
+      "hash": "78dcb971c7c4bbb0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\LogRecord::level": {
-      "hash": "49b269bc5c4f60b4",
-      "why": "The tests were rewritten for the new body parameter of Core\\Mail::send. What each reader returns did not change."
+      "hash": "78dcb971c7c4bbb0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\LogRecord::message": {
-      "hash": "49b269bc5c4f60b4",
-      "why": "The tests were rewritten for the new body parameter of Core\\Mail::send. What each reader returns did not change."
+      "hash": "78dcb971c7c4bbb0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Outcome::attempt": {
-      "hash": "5d45698ec23cce7f",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "905737c6f0be6f76",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Outcome::class": {
-      "hash": "5d45698ec23cce7f",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "905737c6f0be6f76",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Outcome::failures": {
-      "hash": "5d45698ec23cce7f",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "905737c6f0be6f76",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Outcome::name": {
-      "hash": "5d45698ec23cce7f",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "905737c6f0be6f76",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::body": {
-      "hash": "e0bdd5724da5b844",
-      "why": "nvs test now records each run of a program's tests in the debug viewer; these members return what they did before"
+      "hash": "e3fbd9695f607c9a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::bytes": {
-      "hash": "19f9df748831eedd",
-      "why": "nvs test now records each run of a program's tests in the debug viewer; these members return what they did before"
+      "hash": "9a9632975b34a1c9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::cookies": {
-      "hash": "cc3c54f422b4475d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "3b15db9fd8b051e5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::error": {
-      "hash": "b2d6b2d63bf0172e",
-      "why": "nvs test now records each run of a program's tests in the debug viewer; these members return what they did before"
+      "hash": "99903305d9748ae2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::header": {
-      "hash": "cc3c54f422b4475d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "3b15db9fd8b051e5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::headers": {
-      "hash": "cc3c54f422b4475d",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "3b15db9fd8b051e5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::json": {
-      "hash": "6529d8b0cb74df2f",
-      "why": "nvs test now records each run of a program's tests in the debug viewer; these members return what they did before"
+      "hash": "32fe56501873cddc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::jsonAs": {
-      "hash": "76f775a8d8ec9812",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "be545ef4da150cdd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Response::status": {
-      "hash": "3ff47969e7923d6a",
-      "why": "nvs test now records each run of a program's tests in the debug viewer; these members return what they did before"
+      "hash": "8d746c6b0970a9dc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\RunResult::bytes": {
+      "hash": "a8212b1328f1a429",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\RunResult::exitCode": {
+      "hash": "cb3e36d4d01e4556",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\RunResult::stderr": {
+      "hash": "a8212b1328f1a429",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\RunResult::stdout": {
+      "hash": "cb3e36d4d01e4556",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\SentMail::bcc": {
-      "hash": "b15688f0c1a7ba50",
-      "why": "A new test reads these with the new parts, and it calls `isAutoSubmitted` by its new name. What each one returns is the same."
+      "hash": "fb364b8712444295",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\SentMail::cc": {
-      "hash": "b15688f0c1a7ba50",
-      "why": "A new test reads these with the new parts, and it calls `isAutoSubmitted` by its new name. What each one returns is the same."
+      "hash": "fb364b8712444295",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\SentMail::endpoint": {
-      "hash": "b15688f0c1a7ba50",
-      "why": "A new test reads these with the new parts, and it calls `isAutoSubmitted` by its new name. What each one returns is the same."
+      "hash": "fb364b8712444295",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\SentMail::replyTo": {
-      "hash": "b15688f0c1a7ba50",
-      "why": "A new test reads these with the new parts, and it calls `isAutoSubmitted` by its new name. What each one returns is the same."
+      "hash": "fb364b8712444295",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\SentMail::subject": {
-      "hash": "b15688f0c1a7ba50",
-      "why": "A new test reads these with the new parts, and it calls `isAutoSubmitted` by its new name. What each one returns is the same."
+      "hash": "fb364b8712444295",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\SentMail::to": {
-      "hash": "b15688f0c1a7ba50",
-      "why": "A new test reads these with the new parts, and it calls `isAutoSubmitted` by its new name. What each one returns is the same."
+      "hash": "fb364b8712444295",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\SentRequest::body": {
+      "hash": "b1cbccf0824359f7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\SentRequest::header": {
+      "hash": "104d8447ca716a00",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\SentRequest::method": {
+      "hash": "b1cbccf0824359f7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Test\\SentRequest::url": {
+      "hash": "b1cbccf0824359f7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Summary::class": {
-      "hash": "be4a1a67af502674",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d571084e8a9b502",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Summary::failed": {
-      "hash": "be4a1a67af502674",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d571084e8a9b502",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Summary::failedTests": {
-      "hash": "be4a1a67af502674",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d571084e8a9b502",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Summary::flaky": {
-      "hash": "be4a1a67af502674",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d571084e8a9b502",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Summary::passed": {
-      "hash": "be4a1a67af502674",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d571084e8a9b502",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Test\\Summary::skipped": {
-      "hash": "be4a1a67af502674",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2d571084e8a9b502",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Date::compareTo": {
+      "hash": "9c05ec27956e5652",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Date::day": {
-      "hash": "148c0d71708985e1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "e8ebfcc0bdbdc8c0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Date::dayOfYear": {
+      "hash": "70733377b04af3b6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Date::isLeapYear": {
+      "hash": "70733377b04af3b6",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Date::minus": {
+      "hash": "87d6bd66ebb56159",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Date::month": {
-      "hash": "148c0d71708985e1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "e8ebfcc0bdbdc8c0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Date::plus": {
+      "hash": "87d6bd66ebb56159",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Date::weekday": {
-      "hash": "148c0d71708985e1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "e8ebfcc0bdbdc8c0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Date::with": {
-      "hash": "7ed4f0ce4cc488f4",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Time\\Date::with` does is unchanged."
+      "hash": "34a5688bd03757a2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Date::year": {
-      "hash": "148c0d71708985e1",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "e8ebfcc0bdbdc8c0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::at": {
       "hash": "2df1b592550b0575",
@@ -2713,13 +4621,21 @@
       "hash": "64f882b5dd5564e3",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Time\\DateTime::endOf": {
+      "hash": "c6b9bc4003b4eaed",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Time\\DateTime::hour": {
       "hash": "03fbeb9f4d162708",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\Time\\DateTime::isLeapYear": {
-      "hash": "a7a500e40b0c16b4",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "61e0464892b6b32a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\DateTime::minus": {
+      "hash": "a909b0b3141a6874",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::minute": {
       "hash": "03fbeb9f4d162708",
@@ -2729,113 +4645,385 @@
       "hash": "03fbeb9f4d162708",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Time\\DateTime::next": {
+      "hash": "004d33b4a62f6da1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Time\\DateTime::parse": {
       "hash": "efdb3b6a5a1f88d4",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+    },
+    "Core\\Time\\DateTime::plus": {
+      "hash": "9aa9b8937b478030",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\DateTime::previous": {
+      "hash": "004d33b4a62f6da1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::second": {
       "hash": "03fbeb9f4d162708",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Time\\DateTime::startOf": {
+      "hash": "c6b9bc4003b4eaed",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Time\\DateTime::timeOfDay": {
-      "hash": "fb9f55c7ca299840",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "f7c3c61c291ae240",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::toInstant": {
-      "hash": "eaf7b78c3f3c9c47",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "648752b8f76e0865",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::weekday": {
-      "hash": "fce727687931e69b",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "6ebd11384f3bd248",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::with": {
       "hash": "d2c973f6c6772755",
       "why": "Only the note on where its returned text comes from changed. What `Core\\Time\\DateTime::with` does is unchanged."
+    },
+    "Core\\Time\\DateTime::withTime": {
+      "hash": "ed0264cbcaad03d0",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\DateTime::year": {
       "hash": "03fbeb9f4d162708",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\Time\\DateTime::zone": {
-      "hash": "4e1b0f0795dc4558",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "63c5f061ae322270",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::days": {
+      "hash": "7c7095007259a464",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::hours": {
+      "hash": "7c7095007259a464",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::microseconds": {
+      "hash": "6bc6a63dc8075251",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::milliseconds": {
+      "hash": "6bc6a63dc8075251",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::minus": {
+      "hash": "d7c5529ec81c2f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::minutes": {
+      "hash": "6bc6a63dc8075251",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::multipliedBy": {
+      "hash": "d7c5529ec81c2f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::nanoseconds": {
+      "hash": "d7c5529ec81c2f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::negated": {
+      "hash": "d7c5529ec81c2f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::parse": {
+      "hash": "53bafa911e83def4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::plus": {
+      "hash": "d7c5529ec81c2f6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::seconds": {
+      "hash": "3e06690184eac797",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::toMicroseconds": {
+      "hash": "9311595fa0f10702",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::toMilliseconds": {
+      "hash": "9311595fa0f10702",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::toNanoseconds": {
+      "hash": "9311595fa0f10702",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::toSeconds": {
+      "hash": "9311595fa0f10702",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::toString": {
+      "hash": "24199042291a288a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Duration::weeks": {
+      "hash": "84d36c7a71b0d4da",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Instant::compareTo": {
-      "hash": "d9f82a58f7c8d774",
-      "why": "a conformance case now expects == on two Instants to compare by value, which the == entry records"
+      "hash": "ba3debc0c3b39bbb",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Instant::fromEpoch": {
       "hash": "7aec013e09f9c69c",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "Core\\Time\\Instant::in": {
-      "hash": "5785eb45bbc0544b",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "695cf9fefd0e5c6a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Instant::minus": {
-      "hash": "e60eff9392336c31",
-      "why": "Its tests write the first instant's year as `-9999`, the form `Instant::fromIso` reads, which the `Instant::fromIso` and `Instant::toIso` entries cover. What `Core\\Time\\Instant::minus` does is unchanged."
+      "hash": "8a7d9ab4ddb7d313",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\Instant::plus": {
-      "hash": "3880aa57a108d209",
-      "why": "Its tests write the first instant's year as `-9999`, the form `Instant::fromIso` reads, which the `Instant::fromIso` and `Instant::toIso` entries cover. What `Core\\Time\\Instant::plus` does is unchanged."
+      "hash": "9b5cc912e94ed1ec",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Instant::since": {
+      "hash": "ba22f23ad1bc722a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::at": {
-      "hash": "7c05991de2225bdf",
-      "why": "Its tests now also check `toIso` and `==` on a `TimeOfDay`, which their own entries cover. What this feature does is unchanged."
+      "hash": "7328c35fa75d61fd",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::compareTo": {
-      "hash": "31428adfbd88c0f0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "231557141a343700",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\TimeOfDay::format": {
+      "hash": "832041fc7f8f5a49",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::fromIso": {
-      "hash": "5ef3100776a7c17d",
-      "why": "Its reader moved so that routes, commands and JSON read the same text. What it reads is unchanged."
+      "hash": "b12d57e77701e198",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::hour": {
-      "hash": "bcb6ad572ab084b0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2fe96f1761dd9518",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\TimeOfDay::minus": {
+      "hash": "78fa55911037b6dc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::minute": {
-      "hash": "bcb6ad572ab084b0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2fe96f1761dd9518",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\TimeOfDay::plus": {
+      "hash": "f563c88dedd79844",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::second": {
-      "hash": "bcb6ad572ab084b0",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "2fe96f1761dd9518",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Time\\TimeOfDay::with": {
-      "hash": "631950014c5f803b",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `Core\\Time\\TimeOfDay::with` does is unchanged."
+      "hash": "7285b34374cbdcc9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Zone::offsetAt": {
+      "hash": "adb2378b311d9bb5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Time\\Zone::system": {
+      "hash": "3d290320b8a89a3e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Topic::publish": {
+      "hash": "2dd9533394147809",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Topic::subscribe": {
+      "hash": "60f280e82deef274",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Topic::unsubscribe": {
+      "hash": "11877185da9772bc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::decodeComponent": {
+      "hash": "b33b1a39ed9a98e5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::decodeFormValue": {
+      "hash": "7a27942e715e0a2c",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::encodeFormValue": {
+      "hash": "336e525c78b14681",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::fragment": {
+      "hash": "4e5749f769252c45",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::host": {
+      "hash": "4e5749f769252c45",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::path": {
+      "hash": "4e5749f769252c45",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::port": {
+      "hash": "4e5749f769252c45",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::query": {
+      "hash": "f0532e21451a73e7",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::scheme": {
+      "hash": "beab5af0a3482b8d",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Uri::toString": {
       "hash": "5ed33a7214a30145",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Uri::tryParse": {
+      "hash": "aecb6845c729898f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uri::userInfo": {
+      "hash": "3a3ebc3f0fe50a69",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\Uri::verifySignature": {
       "hash": "8c5ac30d41c8b59e",
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
+    "Core\\Uri::withQueryParameter": {
+      "hash": "e85c421252688c71",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uuid::fromBytes": {
+      "hash": "f1b7d87701128cb5",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uuid::parse": {
+      "hash": "ec799edb0e39d77e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uuid::toBytes": {
+      "hash": "35a40cbf6287a814",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uuid::toString": {
+      "hash": "039c63fb142ddcbc",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uuid::v4": {
+      "hash": "82bb424fb24fd1a9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Uuid::v7": {
+      "hash": "019ae9fea48f6c62",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Validate::isAscii": {
+      "hash": "c8ca27ae8b1ce9e4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Validate::isIp": {
+      "hash": "86abac0c8176a8f2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Validate::isPrintable": {
+      "hash": "d7f93e3faaff4338",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
     "Core\\WebPush::applicationServerKey": {
-      "hash": "1d9c21414b38a173",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "80183bb1b7367765",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\WebPush::send": {
-      "hash": "349737905abe6c15",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "5e310e151b33705a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\WebPush\\Sent::status": {
-      "hash": "8736b5542096aa20",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "49b29b253e4033c1",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\WebPush\\Subscription::endpoint": {
-      "hash": "96ae92109a9b7ef3",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "87ed87680b724636",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml::parse": {
+      "hash": "f5d5c4831b2025b3",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml::reader": {
+      "hash": "1c87e6defbc1e50b",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Xml::writer": {
-      "hash": "0adae502e2093eab",
-      "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
+      "hash": "52e176c106f49921",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::attributes": {
+      "hash": "4a7342deb8da560f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::children": {
+      "hash": "90a3baac8d539c63",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::kind": {
+      "hash": "3f6a8dfbccd7a413",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::name": {
+      "hash": "eb56fb6ab5aab99e",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::namespaceUri": {
+      "hash": "0aa88d27f863d8db",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::source": {
+      "hash": "bc44297729e881c4",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Node::text": {
+      "hash": "97d2c125fc39577a",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Reader::depth": {
+      "hash": "d14f7ff69c900911",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Reader::read": {
+      "hash": "901f79acc18c6fb9",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Writer::endDocument": {
+      "hash": "149227220b31e688",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Writer::endElement": {
+      "hash": "c193d547aa69ef1f",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Writer::startDocument": {
+      "hash": "103a82f939a48135",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
+    },
+    "Core\\Xml\\Writer::startElement": {
+      "hash": "a33f4922bcf08dc2",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "Core\\Zip::extract": {
       "hash": "d54be648aa32a21c",
@@ -3238,8 +5426,8 @@
       "why": "A test now calls the renamed members of this release. What this feature does is unchanged."
     },
     "lang:types/mixed": {
-      "hash": "71e89ac64e850859",
-      "why": "Its tests write `tainted string` on an error message, which the `Throwable` entry covers. What `lang:types/mixed` does is unchanged."
+      "hash": "4d343036d671ec01",
+      "why": "Unit tests call each native function through a checked helper handle. Behaviour is unchanged."
     },
     "lang:types/nullable-union-single-value-and-enum-case-types": {
       "hash": "2ff829c24ec42cae",

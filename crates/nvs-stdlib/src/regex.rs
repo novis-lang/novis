@@ -598,7 +598,7 @@ const MATCH_NAME: &str = r"Core\Regex\Match";
 /// forbids one) together with `PREG_OFFSET_CAPTURE`.
 ///
 /// Four members over two slots, and no static member at all: a `Match` is only
-/// ever produced by [`nvs_core_regex_match`] or [`nvs_core_regex_match_all`].
+/// ever produced by [`nvs_core_regex_match()`] or [`nvs_core_regex_match_all()`].
 /// [`crate::instance`] owns what a `Core`-owned instance *is*; what belongs
 /// here is what this one holds.
 ///

@@ -67,7 +67,7 @@
 //! nanoseconds would; a `DateTime` holds three, an `Instant`'s two plus a
 //! `Zone`'s one, and [`DATETIME`] owns why that rather than seven civil
 //! fields. A duration written in the source spends an allocation too: `30s` is
-//! one [`nvs_core_time_duration_nanoseconds`] call on a folded constant, so the
+//! one [`nvs_core_time_duration_nanoseconds()`] call on a folded constant, so the
 //! whole grammar is resolved at compile time and only the instance is built at
 //! run time, one `Duration` object per evaluation, as `rule:types/duration`'s
 //! *Memory* paragraph states.
@@ -92,7 +92,7 @@
 //! `int`, every other field `uint` — so `$d->with({ month: $d->month() + 1 })` is one
 //! vocabulary. A reader allocates nothing. The way from the parts to a `DateTime` is
 //! `DateTime::at($date, $time, $zone)`, which resolves a skipped local time forward as
-//! [`nvs_core_time_datetime_at`] resolves a gap, and [`nvs_core_time_datetime_with_time`] puts a
+//! [`nvs_core_time_datetime_at()`] resolves a gap, and [`nvs_core_time_datetime_with_time()`] puts a
 //! `TimeOfDay` onto an existing `DateTime`.
 //!
 //! **Decision: the weekday enum is `Core\Time\Weekday`.** `Date` and
@@ -1167,7 +1167,7 @@ pub const ZONE_NAME: &str = r"Core\Time\Zone";
 ///
 /// One `string` slot holding the zone's **id**: an IANA identifier
 /// (`"Europe/Berlin"`) for a region, or a `±HH:MM[:SS]` offset spelling for a
-/// [`nvs_core_time_zone_fixed`] one. The two cannot collide — no IANA
+/// [`nvs_core_time_zone_fixed()`] one. The two cannot collide — no IANA
 /// identifier begins with a sign — so [`resolve_zone`] tells them apart by the
 /// first byte, and a `Zone` stays a value Novis can hold rather than a native
 /// handle ([`crate::instance`] owns why that matters).

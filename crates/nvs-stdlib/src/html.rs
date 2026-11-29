@@ -25,14 +25,14 @@
 //! idempotent, so that second application changes the output — `&` becomes
 //! `&amp;` becomes `&amp;amp;`. Answering [`MARKUP`] is what makes the eager
 //! `htmlspecialchars` habit stop compiling instead of shipping `&amp;amp;`,
-//! and [`nvs_core_html_to_source`] is the one way back to the bytes
+//! and [`nvs_core_html_to_source()`] is the one way back to the bytes
 //! (`rule:core-classes/html-to-source`). Every
 //! other launderer in the registry keeps its plain type, which is the same
 //! predicate answering no.
 //!
 //! # The WHATWG parse, and where its boundary is
 //!
-//! [`nvs_core_html_parse`] is `rule:core-classes/html-parsing`'s second door
+//! [`nvs_core_html_parse()`] is `rule:core-classes/html-parsing`'s second door
 //! onto [`crate::xml`]'s tree, and it **cannot fail**: implied tags, misnested
 //! formatting and foster parenting are the algorithm's *specified* output
 //! rather than a guess, so there is nothing for
@@ -51,7 +51,7 @@
 //!
 //! # The rebuild, and where its policy is
 //!
-//! [`nvs_core_html_sanitize`] is `rule:core-classes/html-sanitize`'s member and
+//! [`nvs_core_html_sanitize()`] is `rule:core-classes/html-sanitize`'s member and
 //! is three things in a row, each of which can be read without the others:
 //! [`parse`] reads the document, [`rebuilt`] decides what of it survives
 //! [`ELEMENTS`], and [`source`] writes what is left back out under the
@@ -62,7 +62,7 @@
 //!
 //! # Where each half of the reason rule is enforced
 //!
-//! `rule:core-classes/html-to-source` asks two things of [`nvs_core_html_to_source`]'s `$reason` and
+//! `rule:core-classes/html-to-source` asks two things of [`nvs_core_html_to_source()`]'s `$reason` and
 //! each is enforced in the one place that can answer it. **A computed reason is
 //! refused where it is written**, by `nvs_types::reasons` under `E0805` — that
 //! is a judgement about the *source*, and there is nothing the body could read
@@ -81,7 +81,7 @@
 //! `rule:core-classes/html-auto-escape` and `rule:core-classes/html-template`
 //! give a program to obtain one is here — [`MARKUP_SYMBOL`] for `as Markup` on
 //! a string literal, [`MARKUP_CONCAT_SYMBOL`] for `Markup + Markup`,
-//! [`nvs_core_html_join`] for a list of fragments and one separator, the escape
+//! [`nvs_core_html_join()`] for a list of fragments and one separator, the escape
 //! itself, which `rule:security/launderer-answers-a-carrier` turned from the
 //! first two's poor relation into the ordinary one, and the pair an html
 //! template's own lowering reaches, [`ESCAPE_TEXT_SYMBOL`] and
@@ -109,7 +109,7 @@
 //! `echo` site and no member on this class arbitrates it.
 //! `rule:tooling/echo-always-has-a-sink` is that table and those two modules'
 //! own comments are the home of which column is read where. What this module
-//! owes that path is the escape itself and only that: [`nvs_core_html_escape`]
+//! owes that path is the escape itself and only that: [`nvs_core_html_escape()`]
 //! and the sink both call `nvs_render::html::escape`, which is what makes the
 //! launderer and the sink incapable of disagreeing about what an `&` becomes.
 //!
@@ -390,7 +390,7 @@ pub const MARKUP_CONCAT_SYMBOL: &str = "nvs_core_html_markup_concat";
 pub const MARKUP_APPEND_SYMBOL: &str = "nvs_core_html_markup_append";
 
 /// The symbol an html template's hole lowers to — `rule:core-classes/html-template`'s
-/// escape, answering the escaped **bytes** where [`nvs_core_html_escape`]
+/// escape, answering the escaped **bytes** where [`nvs_core_html_escape()`]
 /// answers a carrier.
 ///
 /// One transformation, two answer shapes, and the position is what picks: a

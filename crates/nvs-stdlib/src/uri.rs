@@ -317,7 +317,7 @@
 //! # A decoder answers `bytes`
 //!
 //! Percent-decoding is defined over octets and a client may send any of them,
-//! so [`nvs_core_uri_decode_component`] and [`nvs_core_uri_decode_form_value`]
+//! so [`nvs_core_uri_decode_component()`] and [`nvs_core_uri_decode_form_value()`]
 //! answer `rule:types/bytes`'s `bytes` rather than
 //! a `string`: `decodeComponent("%FF")` has an answer, and `%ff%fe%fd` is the
 //! three octets it spells rather than a refusal. A caller who wants text
@@ -330,7 +330,7 @@
 //! are this class's two [`Qual::Launder`] rows; a decoder answering octets
 //! does not change what an encoder escapes.
 //!
-//! [`nvs_core_uri_parse_query`] answers those same octets for a **value**. A
+//! [`nvs_core_uri_parse_query()`] answers those same octets for a **value**. A
 //! **name** is the array key the pair is placed under and an array key is a
 //! `string`, so a name whose escapes decode outside UTF-8 still refuses —
 //! [`text_from`] is that refusal and names the reason at the site. The
@@ -1552,12 +1552,12 @@ fn port_out_of_range(member: &str) -> Fault {
 /// a caller that wants the refusal and not the object —
 /// `rule:expressions/intrinsic-constant-arguments`'s fold,
 /// which reads a **literal** URI while checking and reports a compile-time diagnostic
-/// instead of the throw [`nvs_core_uri_parse`] would have made.
+/// instead of the throw [`nvs_core_uri_parse()`] would have made.
 ///
 /// # Errors
 ///
 /// [`read`]'s sentence or [`port_of`]'s, without the member prefix a throw
-/// carries. **Both** steps run, for the reason [`nvs_core_uri_try_parse`]'s
+/// carries. **Both** steps run, for the reason [`nvs_core_uri_try_parse()`]'s
 /// docs give at length: folding only the grammar one would make this pass
 /// silent about one of the two texts `parse` refuses, and a validator that
 /// disagrees with its parser is precisely what that member exists to prevent.

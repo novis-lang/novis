@@ -13,14 +13,14 @@
 //! (`rule:core-classes/a-session-opens-on-its-first-use`): it takes the identifier the client
 //! presented, loads every key the store keeps under it, and opens a fresh, empty session where
 //! there is none, which reaches the store only once something is written to it.
-//! [`nvs_core_session_open_with_identifier`] does the same under an identifier the program read
+//! [`nvs_core_session_open_with_identifier()`] does the same under an identifier the program read
 //! itself. Every member then operates on the session left on the request
 //! ([`nvs_runtime::Session`]).
 //!
 //! **The write-back of `rule:http-server/a-session-is-loaded-once-and-written-back-per-key` is on disk
 //! too.** [`write`] changes one key on the request and marks it touched, [`send_at_end`] sends the
 //! touched keys when the program that opened the session ends, and
-//! [`nvs_core_session_regenerate`], the clears' moves and [`nvs_core_session_clear_all`] reach the
+//! [`nvs_core_session_regenerate()`], the clears' moves and [`nvs_core_session_clear_all()`] reach the
 //! store as they land because that rule makes them immediate. The section below is where the send is decided.
 //!
 //! **`db` is the default store.** A tree that writes no `[session] backend` gets the data folder's

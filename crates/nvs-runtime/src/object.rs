@@ -5558,7 +5558,7 @@ pub unsafe extern "C" fn nvs_object_new(class: *const ClassDesc) -> *mut ObjHead
 /// `new $c()` over a `class<T>`, and `new static()`. It returns null and
 /// allocates nothing when the class has no instances, an `abstract` class or
 /// an interface. Compiled code branches on the null to
-/// [`nvs_object_new_refused`], which throws (`rule:types/class-reference-sites`).
+/// [`nvs_object_new_refused()`], which throws (`rule:types/class-reference-sites`).
 ///
 /// A `new` of a class written by name keeps [`nvs_object_new`], because the
 /// checker already refused such a class there.
@@ -5624,7 +5624,7 @@ crate::nvs_helper! {
 /// No hook runs. `rule:classes/two-copy-depths` makes `__clone` one of the magic methods Novis does
 /// not have, so this is the entire operation — nothing here can throw, which
 /// is why it wears no checked-return shape. A generator, which does not
-/// `clone`, is refused in front of this call by [`nvs_clone_guard`].
+/// `clone`, is refused in front of this call by [`nvs_clone_guard()`].
 ///
 /// # Safety
 ///
@@ -6361,7 +6361,7 @@ pub(crate) fn abstract_method_fault() -> Fault {
 /// its floor is the one that calls the native member and releases what the
 /// call transferred: `nvs_core_compare_to` for [`COMPARE_TO`] and
 /// `nvs_core_format` for [`FORMAT`]. Every other bodiless method floors at
-/// [`nvs_abstract_method`].
+/// [`nvs_abstract_method()`].
 ///
 /// **Cost:** nothing on any call that finds a row. The floor is a constant
 /// address chosen while compiling, and the lookup is the one every late-bound
