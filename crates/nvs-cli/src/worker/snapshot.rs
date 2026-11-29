@@ -235,7 +235,9 @@ fn cells(conn: &mut Wire, statement: Statement, bound: &Bound) -> io::Result<Vec
                 for (at, column) in columns.iter().enumerate() {
                     cells.push(match column.scalar(row.column(at)?)? {
                         nvs_db::PgScalar::Int(n) => Cell::Int(n),
-                        nvs_db::PgScalar::UInt(n) => i64::try_from(n).map_or(Cell::Other, Cell::Int),
+                        nvs_db::PgScalar::UInt(n) => {
+                            i64::try_from(n).map_or(Cell::Other, Cell::Int)
+                        }
                         nvs_db::PgScalar::Text(text) => Cell::Text(text.into_owned()),
                         _ => Cell::Other,
                     });
@@ -349,11 +351,7 @@ mod tests {
             conn,
             "insert into nvs_jobs (queue, script, state, attempts, max_attempts, backoff_ms, \
              run_at, created_at) values (?, 'jobs/send.nvs', 0, ?, 3, 250, ?, 0)",
-            vec![
-                V::Text(queue.to_owned()),
-                V::Int(attempts),
-                V::Int(run_at),
-            ],
+            vec![V::Text(queue.to_owned()), V::Int(attempts), V::Int(run_at)],
         );
     }
 

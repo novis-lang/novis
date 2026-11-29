@@ -2197,7 +2197,13 @@ fn outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them() {
     let peers = answer["peers"].as_array().expect("a list");
     let names: Vec<String> = peers
         .iter()
-        .map(|peer| format!("{} {}", peer["kind"].as_str().expect("a kind"), peer["peer"]))
+        .map(|peer| {
+            format!(
+                "{} {}",
+                peer["kind"].as_str().expect("a kind"),
+                peer["peer"]
+            )
+        })
         .collect();
     assert_eq!(
         names,
@@ -2224,7 +2230,11 @@ fn outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them() {
     let stream = service.json("/api/stream?kind=http");
     let records = stream["records"].as_array().expect("a list");
     assert_eq!(records.len(), 3, "{stream}");
-    assert!(records.iter().all(|record| record["fields"]["peer"] == "api.example.test:443"));
+    assert!(
+        records
+            .iter()
+            .all(|record| record["fields"]["peer"] == "api.example.test:443")
+    );
     assert_eq!(
         records
             .iter()
@@ -2233,10 +2243,22 @@ fn outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them() {
         1
     );
 
-    assert_eq!(groups(&service.json("/api/search?q=target%3Aapi.example.test")), 2);
-    assert_eq!(groups(&service.json("/api/search?q=target%3Aapi.example.test%3A443")), 2);
-    assert_eq!(groups(&service.json("/api/search?q=kind%3Amail+target%3Ashop")), 2);
-    assert_eq!(groups(&service.json("/api/search?q=kind%3Ahttp+target%3Ashop")), 0);
+    assert_eq!(
+        groups(&service.json("/api/search?q=target%3Aapi.example.test")),
+        2
+    );
+    assert_eq!(
+        groups(&service.json("/api/search?q=target%3Aapi.example.test%3A443")),
+        2
+    );
+    assert_eq!(
+        groups(&service.json("/api/search?q=kind%3Amail+target%3Ashop")),
+        2
+    );
+    assert_eq!(
+        groups(&service.json("/api/search?q=kind%3Ahttp+target%3Ashop")),
+        0
+    );
     assert_eq!(groups(&service.json("/api/search?q=kind%3Aqueue")), 2);
     let word = service.json("/api/search?q=TimeoutError");
     assert_eq!(groups(&word), 1, "{word}");

@@ -297,13 +297,11 @@ pub(super) fn trace_peer(url: &str) -> String {
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
-    let has_port = host
-        .rsplit_once(':')
-        .is_some_and(|(before, port)| {
-            !port.is_empty()
-                && port.bytes().all(|b| b.is_ascii_digit())
-                && (!before.starts_with('[') || before.ends_with(']'))
-        });
+    let has_port = host.rsplit_once(':').is_some_and(|(before, port)| {
+        !port.is_empty()
+            && port.bytes().all(|b| b.is_ascii_digit())
+            && (!before.starts_with('[') || before.ends_with(']'))
+    });
     if has_port {
         return host.to_owned();
     }
@@ -328,7 +326,10 @@ mod tests {
             trace_peer("https://user:secret@api.example.test/v1/pay?token=x"),
             "api.example.test:443"
         );
-        assert_eq!(trace_peer("http://example.test:8080/a"), "example.test:8080");
+        assert_eq!(
+            trace_peer("http://example.test:8080/a"),
+            "example.test:8080"
+        );
         assert_eq!(trace_peer("http://[::1]/a"), "[::1]:80");
         assert_eq!(trace_peer("http://[::1]:9000"), "[::1]:9000");
     }
