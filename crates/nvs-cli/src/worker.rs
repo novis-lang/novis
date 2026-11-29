@@ -154,6 +154,8 @@ use nvs_config::tree::Database;
 use nvs_runtime::host::Woken;
 use nvs_stdlib::queue::Bell;
 
+mod snapshot;
+
 /// How long a worker's own handshake may take.
 ///
 /// Much shorter than [`crate::queue`]'s own connect deadline, and for the opposite reason: that
@@ -655,6 +657,8 @@ fn claim_until_stopped(
     let events = workers.events.as_deref();
     let mut hot = Hot::default();
     if let Err(refused) = take_turns(workers, || {
+        // The debug viewer's queue snapshot, at most once a minute, before the turn's claims.
+        snapshot::write_if_due(&mut conn, name);
         turn(ctx, &mut conn, current, visibility, events, &mut hot)
     }) {
         eprintln!("warning: the queue worker on `[db.{name}]` stopped: {refused}");

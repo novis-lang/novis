@@ -2356,6 +2356,14 @@ pub fn server_record(record: Record) {
     }
 }
 
+/// Whether the server's own records are written to an open spool now. A caller that must do work
+/// to build a record, such as a database read, asks this first, so it does no work where
+/// `[debug] store` is off or the spool is not open yet.
+#[must_use]
+pub fn server_records_open() -> bool {
+    matches!(*server_state(), ServerLog::Open(_))
+}
+
 /// Opens the server's own lines to the spool under `store`, and writes the lines that waited for
 /// it. With `None`, where `[debug] store` is off, the waiting lines are dropped and later ones are
 /// not kept. The server calls it at start and on each reload, so a reload that turns the store on

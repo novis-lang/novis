@@ -1881,6 +1881,99 @@ pub const COUNTS_SQLSERVER: &str = "select \
     cast(count(non_transactional) as bigint) \
     from nvs_jobs where queue = @p1";
 
+/// The counts a running server's debug snapshot of its queues lists, one row per queue
+/// (`rule:testing/the-schedule-and-the-queues-are-snapshots`): the queue's name, its pending jobs,
+/// the pending jobs due at `$1`, the pending jobs that failed at least once, and its dead-letter
+/// jobs.
+///
+/// **Two grouped reads in one `union all`**, so the whole roster of queues is one statement and
+/// one instant. A queue with jobs in both tables answers two rows, and the reader adds them. The
+/// `0` is `Core\Queue::State`'s `Pending` ordinal, a literal for [`PENDING`]'s reason.
+///
+/// **What it spends:** one read of both tables, at most once a minute per connection, and only
+/// where the server keeps debug records. The worker sends it, and nothing a program calls does.
+pub const SNAPSHOT_POSTGRES: &str = "select queue, \
+    (count(*) filter (where state = 0))::bigint, \
+    (count(*) filter (where state = 0 and run_at <= $1::bigint))::bigint, \
+    (count(*) filter (where state = 0 and attempts > 0))::bigint, \
+    0::bigint \
+    from nvs_jobs group by queue \
+    union all select queue, 0::bigint, 0::bigint, 0::bigint, count(*)::bigint \
+    from nvs_dead_jobs group by queue";
+
+/// [`SNAPSHOT_POSTGRES`] in MySQL's dialect, which MariaDB runs unchanged.
+pub const SNAPSHOT_MYSQL: &str = "select queue, \
+    count(case when state = 0 then 1 end), \
+    count(case when state = 0 and run_at <= ? then 1 end), \
+    count(case when state = 0 and attempts > 0 then 1 end), \
+    0 \
+    from nvs_jobs group by queue \
+    union all select queue, 0, 0, 0, count(*) \
+    from nvs_dead_jobs group by queue";
+
+/// [`SNAPSHOT_MYSQL`], which SQLite runs unchanged.
+pub const SNAPSHOT_SQLITE: &str = SNAPSHOT_MYSQL;
+
+/// [`SNAPSHOT_POSTGRES`] in T-SQL, each count widened to `bigint` for [`COUNTS_SQLSERVER`]'s
+/// reason, and the bound instant cast for [`QUEUES_SQLSERVER`]'s.
+pub const SNAPSHOT_SQLSERVER: &str = "select queue, \
+    cast(count(case when state = 0 then 1 end) as bigint), \
+    cast(count(case when state = 0 and run_at <= cast(@p1 as bigint) then 1 end) as bigint), \
+    cast(count(case when state = 0 and attempts > 0 then 1 end) as bigint), \
+    cast(0 as bigint) \
+    from nvs_jobs group by queue \
+    union all select queue, cast(0 as bigint), cast(0 as bigint), cast(0 as bigint), \
+    cast(count(*) as bigint) \
+    from nvs_dead_jobs group by queue";
+
+/// The newest 20 dead-letter jobs of the queue `$1`, newest first: the id, the script, when it
+/// failed, its attempts and its errors, for the same debug snapshot as [`SNAPSHOT_POSTGRES`].
+///
+/// The worker sends it only for a queue that has dead-letter jobs, and only when a count in the
+/// snapshot changed. The `20` is `nvs_runtime::spool::QUEUE_DEAD_MAX`, a literal for
+/// [`PENDING`]'s reason. Spends: one sort of the queue's dead-letter rows per send.
+pub const SNAPSHOT_DEAD_POSTGRES: &str = "select id, script, failed_at, attempts, errors \
+    from nvs_dead_jobs where queue = $1::text order by failed_at desc, id desc limit 20";
+
+/// [`SNAPSHOT_DEAD_POSTGRES`] in MySQL's dialect, which MariaDB runs unchanged.
+pub const SNAPSHOT_DEAD_MYSQL: &str = "select id, script, failed_at, attempts, errors \
+    from nvs_dead_jobs where queue = ? order by failed_at desc, id desc limit 20";
+
+/// [`SNAPSHOT_DEAD_MYSQL`], which SQLite runs unchanged.
+pub const SNAPSHOT_DEAD_SQLITE: &str = SNAPSHOT_DEAD_MYSQL;
+
+/// [`SNAPSHOT_DEAD_POSTGRES`] in T-SQL, which bounds with `top`.
+pub const SNAPSHOT_DEAD_SQLSERVER: &str = "select top 20 id, script, failed_at, \
+    cast(attempts as bigint), errors \
+    from nvs_dead_jobs where queue = @p1 order by failed_at desc, id desc";
+
+/// The newest error in a dead-letter row's `errors` column, as [`dead_errors`] wrote it:
+/// `Class: message`. A column that is not that shape is returned as it is.
+#[must_use]
+pub fn last_error(errors: &str) -> String {
+    let newest = serde_json::from_str::<serde_json::Value>(errors)
+        .ok()
+        .and_then(|parsed| match parsed {
+            serde_json::Value::Array(mut entries) => entries.pop(),
+            _ => None,
+        });
+    let Some(serde_json::Value::Object(entry)) = newest else {
+        return errors.to_owned();
+    };
+    let text = |key: &str| {
+        entry
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    match (text("class"), text("message")) {
+        (class, message) if class.is_empty() => message,
+        (class, message) if message.is_empty() => class,
+        (class, message) => format!("{class}: {message}"),
+    }
+}
+
 /// Every statement the queue sends on one driver, as `(member, sql)`, each [`Split`] flattened to
 /// its two halves.
 ///
@@ -1918,6 +2011,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("status", STATUS_POSTGRES),
                 ("cancel", CANCEL_POSTGRES),
                 ("stats", COUNTS_POSTGRES),
+                ("snapshot", SNAPSHOT_POSTGRES),
+                ("snapshot dead", SNAPSHOT_DEAD_POSTGRES),
                 ("roster", QUEUES_POSTGRES),
                 ("succeeded", SUCCEEDED_POSTGRES),
                 ("retry", RETRY_POSTGRES),
@@ -1936,6 +2031,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("status", STATUS_MYSQL),
                 ("cancel", CANCEL_MYSQL),
                 ("stats", COUNTS_MYSQL),
+                ("snapshot", SNAPSHOT_MYSQL),
+                ("snapshot dead", SNAPSHOT_DEAD_MYSQL),
                 ("roster", QUEUES_MYSQL),
                 ("succeeded", SUCCEEDED_MYSQL),
                 ("retry", RETRY_MYSQL),
@@ -1954,6 +2051,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("status", STATUS_SQLITE),
                 ("cancel", CANCEL_SQLITE),
                 ("stats", COUNTS_SQLITE),
+                ("snapshot", SNAPSHOT_SQLITE),
+                ("snapshot dead", SNAPSHOT_DEAD_SQLITE),
                 ("roster", QUEUES_SQLITE),
                 ("succeeded", SUCCEEDED_SQLITE),
                 ("retry", RETRY_SQLITE),
@@ -1972,6 +2071,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("status", STATUS_SQLSERVER),
                 ("cancel", CANCEL_SQLSERVER),
                 ("stats", COUNTS_SQLSERVER),
+                ("snapshot", SNAPSHOT_SQLSERVER),
+                ("snapshot dead", SNAPSHOT_DEAD_SQLSERVER),
                 ("roster", QUEUES_SQLSERVER),
                 ("succeeded", SUCCEEDED_SQLSERVER),
                 ("retry", RETRY_SQLSERVER),
