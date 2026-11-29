@@ -60,7 +60,7 @@
 //! TLS 1.3, and a client certificate whose Ed25519 key `[debug.remote] keys` lists. The key is
 //! checked inside the handshake, so a client with no listed key ends there and `hyper` never reads
 //! a byte from it. A connection that passes writes a `remote` log record with its key's name
-//! ([`super::secure::connected`]). No `Host`, token or cookie is read on it, an `Origin` is refused
+//! ([`super::secure::Remote::Connected`]). No `Host`, token or cookie is read on it, an `Origin` is refused
 //! because no browser is the client, and only the `GET` and `HEAD` routes under `/api/` answer,
 //! the viewer's own settings file left out, with the capture routes of [`super::captures`], which
 //! arm under the key's name. Plain HTTP gets no answer, and nothing it is sent names
