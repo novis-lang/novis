@@ -797,6 +797,14 @@ impl Ctx {
         self.trace.push(event);
     }
 
+    /// Writes a `fault` event of `cause` with `message` for this request, when `[debug] store` is
+    /// in force for it. A client call whose TLS connection failed is the caller
+    /// (`nvs_stdlib::site`). The trace keeps no copy, because a fault is no [`TraceKind`].
+    pub fn record_fault(&self, cause: crate::spool::FaultCause, message: &str) {
+        let at = crate::spool::unix_micros(std::time::SystemTime::now());
+        crate::spool::record(self, crate::spool::fault_line(cause, message, at));
+    }
+
     /// Opens `rule:observability/spawn-is-its-own-event`'s event where a child
     /// is started, and answers what closes it at the join — `None`, having
     /// recorded nothing and read no clock, for a run nothing records

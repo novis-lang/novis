@@ -80,11 +80,13 @@ use serde::{Deserialize, Serialize};
 use crate::Ctx;
 
 mod connection;
+mod fault;
 
 pub use connection::{
     CloseCause, Connecting, Connection, ConnectionFrame, ConnectionOf, ConnectionPhase, FRAME_MAX,
     FrameWay, SAMPLE_MAX,
 };
+pub use fault::{FAULT_MESSAGE_MAX, FaultCause, fault_line, fault_message};
 
 /// The size at which a writer seals its open file.
 pub const SEAL_BYTES: u64 = 4 << 20;
@@ -1198,6 +1200,13 @@ pub struct Outcome {
     /// returned. An `http` call that got any reply returned, whatever its status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// A `fault` event: what stopped the request, or what failed in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<FaultCause>,
+    /// A `fault` event: the message the request's error has, at most [`FAULT_MESSAGE_MAX`]
+    /// bytes. A TLS failure's is the message that says who can fix it, and how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 impl Outcome {
@@ -1273,6 +1282,9 @@ pub enum EventKind {
     Transaction,
     /// One `Core\Db\Schema` apply.
     Migration,
+    /// A panic or a limit that stopped the request, or a TLS connection that failed in it. The
+    /// spool's own kind, with no [`crate::TraceKind`] (`fault.rs`).
+    Fault,
 }
 
 impl From<crate::TraceKind> for EventKind {
@@ -1952,6 +1964,8 @@ pub struct Finished {
     pub trace: crate::TraceContext,
     /// The refusal the door left on the request's carrier, where it left one.
     pub refused: Option<Refused>,
+    /// The panic or the limit that stopped it, where one did ([`FaultCause::of`]).
+    pub fault: Option<FaultCause>,
 }
 
 impl Finished {
@@ -1972,7 +1986,18 @@ impl Finished {
                 .inbound()
                 .and_then(crate::Inbound::refusal)
                 .and_then(Refused::of),
+            fault: FaultCause::of(ctx),
         }
+    }
+}
+
+/// Writes the `fault` event of a request or run that `finished` describes and that ended with
+/// `message`, under `store`, where a panic or a limit stopped it. Written before the `request` or
+/// `run` line, so the index counts it with the request's other events.
+pub fn faulted(store: Store, finished: &Finished, message: Option<&str>) {
+    if let (Some(cause), Some(message)) = (finished.fault, message) {
+        let line = fault_line(cause, message, unix_micros(SystemTime::now()));
+        record_under(store, &finished.trace, line);
     }
 }
 
@@ -2024,6 +2049,11 @@ pub fn run_in(
         record_under(store, &finished.trace, Record::Body(part));
         total
     });
+    faulted(
+        store,
+        &finished,
+        exception.as_ref().map(|thrown| thrown.message.as_str()),
+    );
     let line = Run {
         of,
         name: name(),
@@ -2124,6 +2154,16 @@ pub fn run(
     } else {
         RunOutcome::Failed
     };
+    if !cancelled {
+        faulted(
+            store,
+            finished,
+            completion
+                .error
+                .as_ref()
+                .map(|failure| failure.message.as_str()),
+        );
+    }
     let start_us = unix_micros(started);
     let line = Run {
         of,

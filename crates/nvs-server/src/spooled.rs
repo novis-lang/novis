@@ -282,6 +282,14 @@ pub fn request(store: Option<Store>, trace: &nvs_runtime::TraceContext, answered
                 .as_ref()
                 .and_then(|thrown| spool::Refused::thrown(&thrown.class, &thrown.message))
         });
+    // A panic or a limit that stopped the program goes in before the line, as its events do.
+    if let Some(finished) = finished.as_ref() {
+        spool::faulted(
+            store,
+            finished,
+            exception.as_ref().map(|thrown| thrown.message.as_str()),
+        );
+    }
     let (memory_peak, memory_limit, handler) = finished.map_or((None, None, None), |finished| {
         (
             Some(finished.memory_peak),

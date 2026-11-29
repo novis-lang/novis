@@ -97,6 +97,32 @@ final class Admin
         }
     }
 
+    // Exports every sale as one text. The text doubles in each step, so the request
+    // uses more than its 8 MB memory limit and stops. The viewer lists it under Errors.
+    #[Route(path: '/admin/export', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function export(): void
+    {
+        Core\Config::set('limits.memory', '8M');
+        string $rows = 'sale;';
+        while (true) {
+            $rows = $rows . $rows;
+        }
+    }
+
+    // Counts the sales again and again. The loop never ends, so the request uses more
+    // than its 1 second of CPU time and stops. The viewer lists it under Errors.
+    #[Route(path: '/admin/recount', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function recount(): void
+    {
+        Core\Config::set('limits.cpu_time', '1s');
+        int $count = 0;
+        while (true) {
+            $count = $count + 1;
+        }
+    }
+
     // The health check of a load balancer.
     #[Route(path: '/health', method: Method::Get)]
     #[Access(allow: Audience::Public)]

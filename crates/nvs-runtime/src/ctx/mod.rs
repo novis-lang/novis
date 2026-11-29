@@ -635,6 +635,9 @@ pub struct Ctx {
     /// The first limit that stopped this request — [`Ctx::limit_reached`].
     /// One word per request.
     limit_reached: Option<Limit>,
+    /// Whether a member's boundary contained a panic in this request — [`Ctx::panicked`].
+    /// One byte per request, in the padding beside [`Self::limit_reached`].
+    panicked: bool,
     /// `rule:errors/on-limit`'s
     /// reserved slice, in bytes: what [`Ctx::memory_limit`] was *reduced by* so
     /// that the tier-1 handler has somewhere to run once ordinary execution has

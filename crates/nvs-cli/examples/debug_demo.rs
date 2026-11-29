@@ -33,10 +33,10 @@ use nvs_ir::copies::Reason;
 use nvs_runtime::spool::{
     Body, BodyOf, BodyPart, CacheTier, CloseCause, Connection, ConnectionFrame, ConnectionOf,
     ConnectionPhase, Copies, CopyCount, Coverage, DeadJob, Dropped, Dump, Event, EventKind,
-    Exception, FireOutcome, Frame, FrameWay, Input, Line, Link, Log, LogSource, Mail, MailPart,
-    Outcome, Profile, Query, QuerySite, Queue, QueueState, Record, Refused, Request, Response, Run,
-    RunOf, RunOutcome, Schedule, ScheduleEntry, ScheduleFire, Stack, Test, TestOutcome,
-    Trace as TraceFile,
+    Exception, FaultCause, FireOutcome, Frame, FrameWay, Input, Line, Link, Log, LogSource, Mail,
+    MailPart, Outcome, Profile, Query, QuerySite, Queue, QueueState, Record, Refused, Request,
+    Response, Run, RunOf, RunOutcome, Schedule, ScheduleEntry, ScheduleFire, Stack, Test,
+    TestOutcome, Trace as TraceFile, fault_line,
 };
 
 const SECOND_US: u64 = 1_000_000;
@@ -78,6 +78,7 @@ fn run() -> Result<(), String> {
         orders: 1000,
         jobs: Vec::new(),
         connections: 0,
+        faults: 0,
     };
     if args.follow {
         return demo.follow();
@@ -508,10 +509,11 @@ const fn event_name(kind: EventKind) -> &'static str {
         EventKind::Redis => "event:redis",
         EventKind::Transaction => "event:transaction",
         EventKind::Migration => "event:migration",
+        EventKind::Fault => "event:fault",
     }
 }
 
-const EVENTS: [EventKind; 16] = [
+const EVENTS: [EventKind; 17] = [
     EventKind::Call,
     EventKind::Gc,
     EventKind::Spawn,
@@ -528,6 +530,17 @@ const EVENTS: [EventKind; 16] = [
     EventKind::Redis,
     EventKind::Transaction,
     EventKind::Migration,
+    EventKind::Fault,
+];
+
+/// Every fault cause, in the order the demo's faults take turns.
+const FAULTS: [FaultCause; 6] = [
+    FaultCause::Panic,
+    FaultCause::MemoryLimit,
+    FaultCause::CpuTime,
+    FaultCause::Timeout,
+    FaultCause::OutputLimit,
+    FaultCause::Tls,
 ];
 
 const fn run_name(of: RunOf) -> &'static str {
@@ -623,6 +636,9 @@ impl Tally {
                 if let Some(tier) = event.outcome.tier {
                     self.note(tier_name(tier));
                 }
+                if let Some(cause) = event.outcome.cause {
+                    self.note(&format!("fault:{}", cause.as_str()));
+                }
             }
             Record::Run(run) => {
                 self.note(run_name(run.of));
@@ -697,6 +713,11 @@ impl Tally {
         ] {
             all.push(format!("close:{}", cause.as_str()));
         }
+        all.extend(
+            FAULTS
+                .iter()
+                .map(|cause| format!("fault:{}", cause.as_str())),
+        );
         all.extend(FORMS.iter().map(|&s| s.to_owned()));
         all.extend(
             LogSource::ALL
@@ -820,6 +841,9 @@ struct Demo {
     /// The connections written so far. The next one's kind and close cause follow from it, so
     /// a week of history has both kinds and every cause.
     connections: u64,
+    /// The faults written so far. The next one's cause follows from it, so a week of history has
+    /// every cause.
+    faults: u64,
 }
 
 const AGENTS: [&str; 5] = [
@@ -2063,7 +2087,10 @@ impl Demo {
         let gc_end = at + self.rng.range(1_000, 8_000);
         t.event(EventKind::Gc, "collect", at, gc_end);
         at = gc_end;
-        if self.rng.chance(100) {
+        if self.rng.chance(120) {
+            plan.status = 500;
+            plan.exception = Some(self.fault(t, at));
+        } else if self.rng.chance(100) {
             plan.status = 500;
             plan.exception = Some(self.deep_exception());
         } else {
@@ -2160,6 +2187,55 @@ impl Demo {
             ..line
         };
         t.push(at + duration, Record::Connection(Box::new(close)));
+    }
+
+    /// A panic or a limit that stopped the report, or the TLS failure its copy to the partner's
+    /// server met, with the `fault` event and the exception the request ended with. The causes
+    /// take turns, so any six faults in a row have every cause.
+    fn fault(&mut self, t: &mut Trace, at: u64) -> Exception {
+        let cause = FAULTS[usize::try_from(self.faults % 6).unwrap_or_default()];
+        self.faults += 1;
+        let (class, message) = match cause {
+            FaultCause::Panic => (
+                "Error",
+                "the request stopped because of a bug in Novis: index out of bounds",
+            ),
+            FaultCause::MemoryLimit => (
+                "Error",
+                "the request used more memory than `[limits] memory` allows (64 MiB)",
+            ),
+            FaultCause::CpuTime => (
+                "Error",
+                "the request used more CPU time than `[limits] cpu_time` allows (30 s)",
+            ),
+            FaultCause::Timeout => (
+                "Error",
+                "the request ran longer than `[limits] wall_time` allows (60 s)",
+            ),
+            FaultCause::OutputLimit => (
+                "Error",
+                "the response is larger than `[limits] max_output` allows (16 MiB)",
+            ),
+            FaultCause::Tls => (
+                "IOError",
+                "Core\\FileTransfer::connect: the TLS connection to `partner.example.com` failed. \
+                 The server's certificate is signed by a CA this host does not trust. The \
+                 operator of this host can add the CA with `tls_ca_file` under \
+                 `[file_transfer.partner]` in nvs.toml.",
+            ),
+        };
+        t.push(at, fault_line(cause, message, at));
+        let site = &self.sites.report.site;
+        Exception {
+            class: class.to_owned(),
+            message: message.to_owned(),
+            file: site.file.clone(),
+            line: site.line,
+            stack: Stack {
+                frames: vec![site.frame("Shop\\Admin::report")],
+                ..Stack::default()
+            },
+        }
     }
 
     /// An exception from a recursion deeper than a record keeps, with its causes cut too.

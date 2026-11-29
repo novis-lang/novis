@@ -954,6 +954,7 @@ const fn kind(kind: EventKind) -> &'static str {
         EventKind::Redis => "redis",
         EventKind::Transaction => "transaction",
         EventKind::Migration => "migration",
+        EventKind::Fault => "fault",
     }
 }
 

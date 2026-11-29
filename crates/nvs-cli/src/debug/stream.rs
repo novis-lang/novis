@@ -36,7 +36,7 @@ use serde_json::value::RawValue;
 use super::api::{self, PAGE_DEFAULT, PAGE_MAX};
 
 /// The kinds of trace event the `events` table holds.
-const EVENT_KINDS: [&str; 16] = [
+const EVENT_KINDS: [&str; 17] = [
     "call",
     "query",
     "spawn",
@@ -53,10 +53,11 @@ const EVENT_KINDS: [&str; 16] = [
     "redis",
     "transaction",
     "migration",
+    "fault",
 ];
 
 /// Every kind a stream filter names.
-const KINDS: [&str; 22] = [
+const KINDS: [&str; 23] = [
     "request",
     "call",
     "query",
@@ -74,6 +75,7 @@ const KINDS: [&str; 22] = [
     "redis",
     "transaction",
     "migration",
+    "fault",
     "connection",
     "dump",
     "log",

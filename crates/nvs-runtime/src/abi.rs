@@ -166,6 +166,17 @@ impl Fault {
         }
     }
 
+    /// The fault's message, and `None` for a [`Fault::Pending`], whose message is on the context.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Thrown(_, message)
+            | Self::ThrownWithSlots(_, message, _)
+            | Self::Fatal(message) => Some(message.as_str()),
+            Self::Pending(_) => None,
+        }
+    }
+
     /// A [`Fault::Thrown`] with a message, as `RuntimeError`.
     #[must_use]
     #[track_caller]
@@ -1003,6 +1014,7 @@ fn contained_panic(ctx: &mut Ctx, payload: Box<dyn std::any::Any + Send>) -> i32
         // for the same reason.
         panic::resume_unwind(payload);
     }
+    ctx.note_panic();
     ctx.set_pending(panic_message(&*payload));
     FATAL
 }

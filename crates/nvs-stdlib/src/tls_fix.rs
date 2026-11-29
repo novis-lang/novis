@@ -103,6 +103,9 @@ pub(crate) fn connection_failed(
     failure(&diagnosis, host, port, settings)
 }
 
+/// How every message [`failure`] words begins, which [`is_failure`] finds in an error's message.
+const OPENING: &str = "the TLS connection to `";
+
 /// `"the TLS connection to `<host>` failed."`, then [`explain`].
 pub(crate) fn failure(
     diagnosis: &Diagnosis,
@@ -111,9 +114,16 @@ pub(crate) fn failure(
     settings: Settings<'_>,
 ) -> String {
     format!(
-        "the TLS connection to `{host}` failed. {}",
+        "{OPENING}{host}` failed. {}",
         explain(diagnosis, host, port, settings)
     )
+}
+
+/// Whether `message`, an error a client call threw, has a message [`failure`] worded, so a
+/// recorded request files it as a `tls` fault (`crate::site`). A member's name or a block's
+/// prefix may come before it.
+pub(crate) fn is_failure(message: &str) -> bool {
+    message.contains(OPENING)
 }
 
 /// What happened, who can fix it and the fix, for a connection to `host` on `port`.

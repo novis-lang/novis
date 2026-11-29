@@ -74,6 +74,18 @@ impl Ctx {
         self.limit_reached
     }
 
+    /// Whether a member's boundary contained a panic in this request, which stopped it with a
+    /// `FATAL`. A recorded request files it as a `fault` event (`crate::spool::FaultCause::of`).
+    #[must_use]
+    pub fn panicked(&self) -> bool {
+        self.panicked
+    }
+
+    /// Notes that a member's boundary contained a panic in this request.
+    pub(crate) fn note_panic(&mut self) {
+        self.panicked = true;
+    }
+
     /// Whether this request registered a tier-1 handler at all.
     ///
     /// The question the ladder asks first, and the reason it is a method rather

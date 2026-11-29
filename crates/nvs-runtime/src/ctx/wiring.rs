@@ -322,6 +322,7 @@ impl Ctx {
             output_limit: 0,
             limit_handler: Value::null(),
             limit_reached: None,
+            panicked: false,
             fatal_reserve: 0,
             cpu_limit: 0,
             fatal_reserve_time: 0,

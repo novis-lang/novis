@@ -151,6 +151,13 @@ fn file<T>(
         outcome.error = Some(fault.class_name(ctx));
     }
     ctx.record_site_event(kind, &label, took, target.map(str::to_owned), site, outcome);
+    // A TLS connection that failed is a `fault` too, with the message that names its fix.
+    if let Err(fault) = result
+        && let Some(message) = fault.text()
+        && crate::tls_fix::is_failure(message)
+    {
+        ctx.record_fault(nvs_runtime::spool::FaultCause::Tls, message);
+    }
 }
 
 /// The length of a `string` or `bytes` value, as a `file` event's `bytes`, and `None` for any
