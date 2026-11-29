@@ -50,7 +50,7 @@ stages:
     context: [crates/nvs-host/src/isolate.rs, docs/rules/concurrency/a-connection-is-a-root-isolate.md, crates/nvs-stdlib/src/sse.rs]
   - id: 12
     title: panics, limit hits and TLS failures are recorded as events with a cause
-    status: open
+    status: done
     context: [crates/nvs-server/src/spooled.rs, crates/nvs-stdlib/src/tls_fix.rs]
   - id: 13
     title: copies and coverage have views across requests
@@ -588,11 +588,11 @@ end, a migration and a schema apply run, as `file.rs:NN` and one line each.
 - [x] Where a request's isolate panics or stops at its memory or time limit, the event is written. An
   `Explore` subagent lists those sites first.
 - [x] Each TLS failure writes the event with `tls_fix`'s message.
-- [ ] *Errors* (`viewer/src/views/exceptions.tsx:1`) lists faults beside exceptions.
-  - [ ] `GET /api/faults` in `crates/nvs-cli/src/debug/summary.rs`, newest first, with `cause=`
+- [x] *Errors* (`viewer/src/views/exceptions.tsx:1`) lists faults beside exceptions.
+  - [x] `GET /api/faults` in `crates/nvs-cli/src/debug/summary.rs`, newest first, with `cause=`
     and `before=`, each row's request or run.
-  - [ ] A *Faults* tab on the Errors page beside the groups.
-  - [ ] A Rust test in `debug_api.rs` that writes `viewer/test/fixtures/faults.json`.
+  - [x] A *Faults* tab on the Errors page beside the groups.
+  - [x] A Rust test in `debug_api.rs` that writes `viewer/test/fixtures/faults.json`.
 - [x] `debug_demo.rs` and the demo app.
 
 ### 13. copies and coverage have views across requests
@@ -662,44 +662,40 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 11 are done. Stage 12 is in its first session: `79beccbbb5` records the faults, and
-only the Errors page's list is left.
-- `crates/nvs-runtime/src/spool/fault.rs`: `FaultCause` (`panic`, `memory_limit`, `cpu_time`,
-  `timeout`, `output_limit`, `tls`), `fault_line` and `FAULT_MESSAGE_MAX`. `EventKind::Fault`, and
-  `Outcome::cause` and `Outcome::message`, ride the `events` row's outcome JSON, so the index
-  schema did not change.
-- A panic or a limit: `Ctx::panicked` (set in `abi.rs`'s `contained_panic`), `FaultCause::of`,
-  `Finished::fault`, and `spool::faulted`, which `spooled::request`, `spool::run` and
-  `spool::run_in` call before their line.
-- A TLS failure: `site::file` files the fault when `Fault::text` has `tls_fix::is_failure`'s
-  opening.
-- `stream.rs`'s `EVENT_KINDS` and `KINDS` and `ingest.rs`'s `kind` have `fault`. The viewer's
-  `RECORD_KINDS` does not yet.
-- The demo history writes a fault from about one report in 120, the causes in turn, each with
-  the 500 and the exception it ended with. The three-week run sees every cause. The demo app has
-  `/admin/export` (memory limit, 8 MB) and `/admin/recount` (CPU time, 1 s). Neither was served.
-- The spool rule's `event` row names `fault`. The build, clippy, rustfmt, `rules --check` and
-  `a_fault_line_names_its_cause_and_cuts_its_message` are green.
+Stages 1 to 12 are done. Stage 12's second session landed the Errors page's faults.
+- `crates/nvs-cli/src/debug/faults.rs`: `GET /api/faults?cause=&before=&limit=`, newest first by
+  event id, on the partial `events_fault` index (schema 26). Each row has its cause and message
+  from the outcome JSON, and the request (nearest by start in the trace) or else the run. The page
+  has a `watermark`, so the viewer reloads it as the exceptions list does.
+- `viewer/src/views/exceptions.tsx`: the Errors page has *Exceptions* and *Faults* tabs
+  (`/exceptions?tab=faults&cause=<cause>`), with a cause select. `fault` is in `RECORD_KINDS` and
+  `EventKind`, the timeline calls it *Fault*, and `--k-fault` is the error colour.
+- `fault_record_lists_each_fault_with_its_cause_and_its_request_or_run` in `debug_api.rs` writes
+  `viewer/test/fixtures/faults.json`. It, `a_fault_query_takes_a_cause_a_cursor_and_a_limit`, the
+  build, clippy, rustfmt, tsc, `rules --check` and the rebuilt `viewer/dist/` are green.
+- The viewer rule names the *Faults* tab and `GET /api/faults`.
 
 Run 46138941811's failures are fixed on `main`, but a one-off Windows load timeout and the
 Miri limit the Backlog names.
 
 ### Next
 
-Stage 12's last item, the Errors page's faults. Then stage 13.
-1. `crates/nvs-cli/src/debug/summary.rs` (beside `fn outbound`): `GET /api/faults?cause=&before=`,
-   a page of `events` rows with `kind = 'fault'`, newest first, each with its cause and message
-   from the outcome JSON and its request (trace, span, method, path, status) or run (of, name).
-   Route it in `listen.rs:592`. A partial index `events_fault` on `(id) WHERE kind = 'fault'`
-   raises the index schema by one.
-2. `viewer/src/api.ts` and `viewer/src/views/exceptions.tsx`: tabs *Exceptions* and *Faults*, as the
-   Debug page's *Newest* and *By site* (`debug.tsx`). A fault row shows its cause, message, time
-   and a link to its request or run. Add `fault` to `RECORD_KINDS`.
-3. A test in `debug_api.rs` named `fault_record_...` that writes `viewer/test/fixtures/faults.json`,
-   and the request page rule (`docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md`)
-   names the tab.
+Stage 13, copies and coverage across requests. `/api/coverage` is taken: it is one request's
+coverage (`crates/nvs-cli/src/debug/source.rs:1`), and `viewer/src/views/coverage.tsx` draws it.
+1. `crates/nvs-cli/src/debug/summary.rs` (beside `fn outbound`): `GET /api/copies`, each copy site
+   (`copies` table, `copies_site` index on `(hash, line)`, `index.rs:464`) over the newest N copy
+   rows, the most copies first, with its count, bytes and requests, bounded as `OUTBOUND_SCAN` is.
+2. The summed coverage: a new route, such as `GET /api/coverage/summary`, that sums each file's
+   per-line counts over the newest N `coverage` rows (`index.rs:449`), bounded, with `partial`.
+   `GET /api/source` reads a file only when a coverage row names it, so the summed view needs a
+   `coverage=` it can pass, or a rule for the summed case. Decide it in the stage, by security first.
+3. `viewer/src/views/coverage.tsx`: with no request named, draw the summed counts. A copies page
+   (or a tab of Queries) lists the sites. A `debug_api.rs` test writes each new fixture.
 
-Tests that may go red at the full gate: a test that counts the events of a failed request, a
+Tests that may go red at the full gate: a test that opens `index.sqlite` with schema 25 rebuilds it.
+A browser test that reads the Errors page's heading or its first list now meets the tabs and the
+`Errors` heading above the list, and the list's section label is `Errors`, not `Exceptions`. A
+stream or filter test that lists every record kind now sees `fault`. A test that counts the events of a failed request, a
 request stopped by a limit, or a client call that failed on TLS now sees one `fault` event more.
 The demo report draws one more random number, so every later draw moves again. The request fixture `viewer/test/fixtures/request.json`
 gained `"connections": []` by hand, and the `debug_api.rs` test that writes it should write the
@@ -765,6 +761,8 @@ event per call, a refused one included.
 - The viewer rule (`docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md`)
   does not name the Logs page's *Server* filter or the *Refused* chip yet. Stage 16 writes them with
   the help and the website.
+- The Errors page's *Faults* tab has no browser test. Stage 16 or 17 may add one that reads
+  `viewer/test/fixtures/faults.json`.
 - The request page (`viewer/src/views/request.tsx`) does not show the cause yet, only the list
   does. Stage 16 may add it beside the status.
 - The website's viewer pages do not name the run page's *Tests*, *Output* and *Coverage* tabs, or
