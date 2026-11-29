@@ -1,0 +1,14 @@
+<?nvs
+// `[[debug.server]]` lists the servers that `nvs debug` on a developer's machine can connect to.
+// Only `nvs debug` reads this list. A program gets `null` for each entry, so this prints `(no value)`.
+echo 'shop-1 address: ', Core\Config::get('debug.server.0.address') ?? '(no value)', "\n";
+
+// A program cannot point an entry at another server, so each line prints `no`. The names are in
+// variables, because a call with one of these names written as a string does not compile.
+array<string> $changes = [
+    'debug.server.0.address' => '198.51.100.7:7443',
+    'debug.server.0.fingerprint' => 'sha256:BxQhLjtIVWJvfImWo7C9ytfk8f4LGCUyP0xZZnOAjZo=',
+];
+foreach ($changes as string $key => string $value) {
+    echo 'change ', $key, ': ', Core\Config::set($key, $value) ? 'yes' : 'no', "\n";
+}

@@ -1,0 +1,17 @@
+--TEST--
+`[debug.remote] listen = "app"` stops the boot with E0601, and the help names the `nvs-debug/1` route through a proxy — `rule:testing/a-server-is-reached-by-listed-keys-only`
+--FILE nvs.toml--
+[debug.remote]
+listen = "app"
+
+[[debug.remote.keys]]
+name = "alice"
+key = "ed25519:BxQhLjtIVWJvfImWo7C9ytfk8f4LGCUyP0xZZnOAjZo="
+--FILE--
+<?nvs
+// covers: directive:debug.remote.listen
+// `app` is not an address with a port, so the configuration is refused before this line runs.
+echo "unreachable\n";
+--EXPECTF-ERROR--
+error[E0601]: `[debug.remote] listen` is `app`, which is not an address with a port
+%A`nvs-debug/1`%A

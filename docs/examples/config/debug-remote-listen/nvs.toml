@@ -1,0 +1,7 @@
+# Developers with a listed key connect to this server on port 7443.
+[debug.remote]
+listen = "127.0.0.1:7443"
+
+[[debug.remote.keys]]
+name = "alice"
+key = "ed25519:BxQhLjtIVWJvfImWo7C9ytfk8f4LGCUyP0xZZnOAjZo="

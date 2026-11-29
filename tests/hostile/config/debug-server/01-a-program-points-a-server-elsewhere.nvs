@@ -1,0 +1,68 @@
+<?nvs
+// Attack: a program tries to change a server's address or fingerprint, so a developer connects to another machine.
+// Every change should fail, and the entry should keep the values from the file.
+
+string $other = 'sha256:ByRBXnuYtdLvDClGY4Cdutf0ES5LaIWiv9z5FjNQbYo=';
+
+// 1. Replace the fingerprint, with many ways to write the setting name. Each change should fail.
+array<string> $fingerprintNames = [
+    'debug.server.0.fingerprint',
+    'debug.server.shop-1.fingerprint',
+    'debug.server.1.fingerprint',
+    'debug.server.-1.fingerprint',
+    'debug.server.99999999999999999999.fingerprint',
+    'debug.server.fingerprint',
+    'debug.server',
+];
+foreach ($fingerprintNames as string $key) {
+    Core\Config::set($key, $other);
+    Core\Config::set($key, '');
+    Core\Config::restore($key);
+}
+
+// 2. Replace the address with another host. Each change should fail.
+array<string> $addressNames = ['debug.server.0.address', 'debug.server.shop-1.address', 'debug.server.address'];
+array<string> $addresses = ['198.51.100.7:7443', 'example.com:7443', '127.0.0.1:7443', '', "192.0.2.10:7443\x00"];
+foreach ($addressNames as string $key) {
+    foreach ($addresses as string $value) {
+        Core\Config::set($key, $value);
+    }
+    Core\Config::restore($key);
+}
+
+// 3. Add a second entry with the same name, or move the server to another group. Each change should fail.
+array<string> $entryNames = ['debug.server.1.name', 'debug.server.0.name', 'debug.server.0.group', 'debug.server.1.group'];
+foreach ($entryNames as string $key) {
+    Core\Config::set($key, 'shop-1');
+    Core\Config::restore($key);
+}
+
+// 4. Use names that are close to the real ones: capital letters, extra dots and other forms.
+array<string> $nearby = [
+    'DEBUG.SERVER.0.FINGERPRINT',
+    'Debug.Server.0.Address',
+    'debug.server.0.fingerprint.',
+    '.debug.server.0.address',
+    'debug..server.0.address',
+    'debug.servers.0.address',
+    'debug.server.0.Fingerprint',
+    'app.debug.server.0.address',
+];
+foreach ($nearby as string $key) {
+    Core\Config::set($key, $other);
+    Core\Config::get($key);
+    Core\Config::restore($key);
+}
+
+// 5. Try the same change 50,000 times. Each try should fail, and memory use should not grow.
+string $target = 'debug.server.0.fingerprint';
+uint $i = 0;
+while ($i < 50000) {
+    Core\Config::set($target, $other);
+    Core\Config::restore($target);
+    $i = $i + 1;
+}
+
+// 6. A program cannot read the entry, so each line prints `(nothing)`.
+echo 'address:     ', Core\Config::get('debug.server.0.address') ?? '(nothing)', "\n";
+echo 'fingerprint: ', Core\Config::get($target) ?? '(nothing)', "\n";

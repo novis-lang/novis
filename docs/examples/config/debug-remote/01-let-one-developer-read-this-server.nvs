@@ -1,0 +1,19 @@
+<?nvs
+// `[debug.remote]` lets a developer read this server's debug records from their own machine.
+// The `nvs.toml` beside this file lists one developer key. A program can read `listen` and `max_window`.
+echo 'listen:     ', Core\Config::get('debug.remote.listen') ?? '(no value)', "\n";
+echo 'max_window: ', Core\Config::get('debug.remote.max_window') ?? '(no value)', "\n";
+
+// `allow` and `keys` are lists. `Core\Config::get` returns `null` for a list, so this prints `(no value)`.
+echo 'allow:      ', Core\Config::get('debug.remote.allow') ?? '(no value)', "\n";
+
+// A program cannot change these settings, so each line prints `no`. The names are in variables,
+// because a call with one of these names written as a string does not compile.
+array<string> $changes = [
+    'debug.remote.max_window' => '24h',
+    'debug.remote.allow' => 'bodies',
+    'debug.remote.keys' => 'ed25519:BzBZgqvU/SZPeKHK8xxFbpfA6RI7ZI223wgxWoOs1f4=',
+];
+foreach ($changes as string $key => string $value) {
+    echo 'change ', $key, ': ', Core\Config::set($key, $value) ? 'yes' : 'no', "\n";
+}

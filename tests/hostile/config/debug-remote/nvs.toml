@@ -1,0 +1,8 @@
+[debug.remote]
+listen = "127.0.0.1:7443"
+allow = ["requests", "queries"]
+max_window = "10m"
+
+[[debug.remote.keys]]
+name = "alice"
+key = "ed25519:BxQhLjtIVWJvfImWo7C9ytfk8f4LGCUyP0xZZnOAjZo="

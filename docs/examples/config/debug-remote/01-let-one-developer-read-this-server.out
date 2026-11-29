@@ -1,0 +1,6 @@
+listen:     127.0.0.1:7443
+max_window: 10m
+allow:      (no value)
+change debug.remote.max_window: no
+change debug.remote.allow: no
+change debug.remote.keys: no

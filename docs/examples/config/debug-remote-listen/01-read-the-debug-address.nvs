@@ -1,0 +1,9 @@
+<?nvs
+// `[debug.remote] listen` is the address where developers connect to read this server's debug records.
+// The `nvs.toml` beside this file sets it, so this prints `127.0.0.1:7443`.
+echo 'listen: ', Core\Config::get('debug.remote.listen') ?? '(no value)', "\n";
+
+// A program cannot move the address, so this prints `no`. The name is in a variable,
+// because a call with this name written as a string does not compile.
+string $key = 'debug.remote.listen';
+echo 'move it: ', Core\Config::set($key, '0.0.0.0:7443') ? 'yes' : 'no', "\n";

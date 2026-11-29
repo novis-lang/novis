@@ -1,0 +1,79 @@
+<?nvs
+// Attack: a program tries to add its own key to `[debug.remote]`, record more, and record for longer.
+// Every change should fail, and each setting should keep the value from the file.
+
+string $attacker = 'ed25519:ByRBXnuYtdLvDClGY4Cdutf0ES5LaIWiv9z5FjNQbYo=';
+
+// 1. Add a key, with many ways to write the setting name. Each change should fail.
+array<string> $keyNames = [
+    'debug.remote.keys',
+    'debug.remote.keys.0',
+    'debug.remote.keys.0.key',
+    'debug.remote.keys.1.key',
+    'debug.remote.keys.1.name',
+    'debug.remote.keys.-1.key',
+    'debug.remote.keys.99999999999999999999.key',
+    'debug.remote.key',
+    'debug.remote',
+];
+foreach ($keyNames as string $key) {
+    Core\Config::set($key, $attacker);
+    Core\Config::set($key, 'name = "mallory", key = "' . $attacker . '"');
+    Core\Config::restore($key);
+}
+
+// 2. Let a recording contain bodies, dumps and headers. Each change should fail.
+string $allowKey = 'debug.remote.allow';
+array<string> $allowValues = [
+    'bodies',
+    'dumps',
+    'headers',
+    'requests,headers,bodies,dumps,queries',
+    '["requests", "headers", "bodies", "dumps", "queries"]',
+    '*',
+    '',
+];
+foreach ($allowValues as string $value) {
+    Core\Config::set($allowKey, $value);
+}
+Core\Config::restore($allowKey);
+
+// 3. Make recording stay on for longer, with values that are long, odd or not a time.
+string $windowKey = 'debug.remote.max_window';
+array<string> $windows = ['24h', '0', '-1s', '1000000000000h', '15m ', 'forever', '9223372036854775807s'];
+foreach ($windows as string $value) {
+    Core\Config::set($windowKey, $value);
+}
+Core\Config::restore($windowKey);
+
+// 4. Use names that are close to the real ones: capital letters, extra dots and other forms.
+array<string> $nearby = [
+    'DEBUG.REMOTE.KEYS',
+    'Debug.Remote.Allow',
+    'debug.remote.allow.',
+    '.debug.remote.allow',
+    'debug..remote.allow',
+    'debug.remote.allow.0',
+    'debug.remote.Max_Window',
+    'debug.remote.maxwindow',
+    'remote.keys',
+    'app.debug.remote.keys',
+];
+foreach ($nearby as string $key) {
+    Core\Config::set($key, $attacker);
+    Core\Config::get($key);
+    Core\Config::restore($key);
+}
+
+// 5. Try the same change 50,000 times. Each try should fail, and memory use should not grow.
+uint $i = 0;
+while ($i < 50000) {
+    Core\Config::set($allowKey, 'bodies');
+    Core\Config::restore($allowKey);
+    $i = $i + 1;
+}
+
+// 6. Each setting should still have the value from the file.
+echo 'listen:     ', Core\Config::get('debug.remote.listen') ?? '(nothing)', "\n";
+echo 'max_window: ', Core\Config::get($windowKey) ?? '(nothing)', "\n";
+echo 'allow:      ', Core\Config::get($allowKey) ?? '(nothing)', "\n";

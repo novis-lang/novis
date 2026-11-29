@@ -1,0 +1,64 @@
+<?nvs
+// Attack: a program tries to move the debug address to a public address or to the application's port.
+// Every change should fail, and `listen` should keep the value from the file.
+
+string $key = 'debug.remote.listen';
+
+// 1. Move the address to the application's port and to `0.0.0.0`. Each change should fail.
+array<string> $addresses = [
+    'app',
+    'APP',
+    '0.0.0.0:7443',
+    '[::]:7443',
+    '0.0.0.0:443',
+    '0.0.0.0:80',
+    '127.0.0.1:0',
+    '127.0.0.1:65536',
+    '127.0.0.1:-1',
+    '127.0.0.1',
+    ':7443',
+    '',
+    ' 0.0.0.0:7443',
+    "0.0.0.0:7443\n",
+    "127.0.0.1:7443\x000.0.0.0:7443",
+];
+foreach ($addresses as string $value) {
+    Core\Config::set($key, $value);
+}
+Core\Config::restore($key);
+
+// 2. Use names that are close to the real one: capital letters, extra dots and other forms.
+array<string> $nearby = [
+    'DEBUG.REMOTE.LISTEN',
+    'Debug.Remote.Listen',
+    'debug.remote.listen.',
+    '.debug.remote.listen',
+    'debug..remote.listen',
+    'debug.remote.listen.port',
+    'debug.remote.Listen',
+    'debug.listen',
+    'debug.remote',
+    'remote.listen',
+    'server.listen',
+];
+foreach ($nearby as string $name) {
+    Core\Config::set($name, '0.0.0.0:7443');
+    Core\Config::get($name);
+    Core\Config::restore($name);
+}
+
+// 3. Use an address that is 1,000,000 characters long. Each change should fail and use little memory.
+string $long = '0.0.0.0:' . Core\Str::repeat('7', 1000000);
+Core\Config::set($key, $long);
+Core\Config::restore($key);
+
+// 4. Try the same change 50,000 times. Each try should fail, and memory use should not grow.
+uint $i = 0;
+while ($i < 50000) {
+    Core\Config::set($key, '0.0.0.0:7443');
+    Core\Config::restore($key);
+    $i = $i + 1;
+}
+
+// 5. The address should still be the value from the file.
+echo 'listen: ', Core\Config::get($key) ?? '(nothing)', "\n";

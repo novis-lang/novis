@@ -1,0 +1,23 @@
+--TEST--
+`[debug.remote] listen` reads the file's address, and every program write to it is refused — `rule:testing/a-server-is-reached-by-listed-keys-only`
+--FILE--
+<?nvs
+// covers: directive:debug.remote.listen
+// The key is `System`: a write is refused whether it names `app`, another address, port 0 or nothing.
+string $key = 'debug.remote.listen';
+echo $key, '=', Core\Config::get($key) ?? 'null';
+array<string> $values = ['app', '0.0.0.0:7443', '127.0.0.1:0', '127.0.0.1:7443', ''];
+foreach ($values as string $value) {
+    echo ' ', Core\Config::set($key, $value) ? 'set' : 'refused';
+}
+Core\Config::restore($key);
+echo ' ', Core\Config::get($key) ?? 'null', "\n";
+--FILE nvs.toml--
+[debug.remote]
+listen = "192.0.2.10:7443"
+
+[[debug.remote.keys]]
+name = "alice"
+key = "ed25519:BxQhLjtIVWJvfImWo7C9ytfk8f4LGCUyP0xZZnOAjZo="
+--EXPECT--
+debug.remote.listen=192.0.2.10:7443 refused refused refused refused refused 192.0.2.10:7443

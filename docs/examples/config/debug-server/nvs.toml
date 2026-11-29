@@ -1,0 +1,12 @@
+# Two servers behind one load balancer. The debug viewer on a developer's machine shows their records together.
+[[debug.server]]
+name = "shop-1"
+address = "192.0.2.10:7443"
+group = "shop"
+fingerprint = "sha256:BzBZgqvU/SZPeKHK8xxFbpfA6RI7ZI223wgxWoOs1f4="
+
+[[debug.server]]
+name = "shop-2"
+address = "192.0.2.11:7443"
+group = "shop"
+fingerprint = "sha256:ByRBXnuYtdLvDClGY4Cdutf0ES5LaIWiv9z5FjNQbYo="

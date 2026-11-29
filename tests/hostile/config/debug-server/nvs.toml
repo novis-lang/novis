@@ -1,0 +1,5 @@
+[[debug.server]]
+name = "shop-1"
+address = "192.0.2.10:7443"
+group = "shop"
+fingerprint = "sha256:BzBZgqvU/SZPeKHK8xxFbpfA6RI7ZI223wgxWoOs1f4="

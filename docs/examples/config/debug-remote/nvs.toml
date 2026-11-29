@@ -1,0 +1,9 @@
+# The developer `alice` may connect on port 7443. She may record requests and queries for up to 10 minutes.
+[debug.remote]
+listen = "127.0.0.1:7443"
+allow = ["requests", "queries"]
+max_window = "10m"
+
+[[debug.remote.keys]]
+name = "alice"
+key = "ed25519:BxQhLjtIVWJvfImWo7C9ytfk8f4LGCUyP0xZZnOAjZo="
