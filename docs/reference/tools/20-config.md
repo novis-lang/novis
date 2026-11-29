@@ -109,18 +109,20 @@ A `[file_transfer.<name>]` block has these keys:
 
 Every `[db.<name>]`, `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` block,
 and a `[file_transfer.<name>]` block with `protocol = "ftps"`,
-also takes these TLS keys. Each one changes how the server's certificate is checked:
+also takes these TLS keys. `[cache.shared]` takes all of them except `tls_ca_file`. The table
+above lists only some of them in each block's row. Each key changes how the server's certificate is
+checked:
 
 | Key | Does | Needs this grant for the host |
 |---|---|---|
-| `tls_ca_file` | trusts the certificates in this PEM file, in place of `[tls.client] roots`. `[cache.shared]` does not have it | none |
+| `tls_ca_file` | trusts the certificates in this PEM file, in place of `[tls.client] roots` | none |
 | `tls_pin` | accepts a server whose public key has this `sha256//` hash. It is a string or a list | `tls.pin` |
 | `tls_verify_host = false` | checks the certificate chain, but not the host name | `tls.any_name` |
 | `tls_verify = false` | checks neither the chain nor the host name. The connection is still encrypted | `tls.insecure` |
 | `tls_min_version` | the lowest TLS version, `"1.2"` or `"1.3"`. It cannot be lower than `[tls.client] min_version` | none |
 
 If the grant does not list the block's host, the server does not start. The error `E0601` names
-the key and the grant. With `tls_verify = false`, another machine on the network can pretend to be
+the key and the grant. With `tls_verify = false`, another machine on the network can answer in place of
 the server. It can then read the queries and the results. SQL Server sends the password in a form
 that is easy to decode, so that machine can also read the password.
 

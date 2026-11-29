@@ -42,16 +42,16 @@ The `[capabilities.mail]` block allows the program to use the block. Without it,
   this `sha256//` hash. `tls_verify_host = false` checks the certificate, but not the host name in
   it. `tls_verify = false` checks nothing. Use them only for a test server, and prefer
   `tls_ca_file`.
-- Each of these three keys also needs a grant: the host must be in a list under
+- Each of these three keys also needs a grant: the operator must list the host under
   `[capabilities.tls]`. `tls_pin` needs `pin`, `tls_verify_host` needs `any_name`, and `tls_verify`
-  needs `insecure`. Without the grant, the server does not start.
+  needs `insecure`. Without that entry, the server does not start.
 - When the TLS connection fails, the error says why and who can fix it.
   [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message.
 - `auth` is `plain`, `login` or `xoauth2`. The default is `plain` when the server offers it.
   Otherwise the default is `login`.
 
-Novis checks the certificate of the mail server. Only the three keys above and their grants change
-that. Read every key in
+Novis checks the certificate of the mail server against the trusted certificate authorities. Only
+`tls_ca_file` and the three keys above change how it checks. Read every key in
 [Reference: configuration](/reference/config/the-blocks-the-binary-accepts/).
 
 ## Sending a message

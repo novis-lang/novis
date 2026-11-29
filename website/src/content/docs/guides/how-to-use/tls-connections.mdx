@@ -5,8 +5,9 @@ description: What each TLS error message means, who can fix it, and how. For HTT
 ---
 
 TLS encrypts a connection and checks that the server is the one you wanted. Novis uses TLS for
-outbound HTTP calls, mail, IMAP, FTPS, LDAP, databases and the shared cache. When a TLS connection
-fails, the error message has three parts:
+outbound HTTP calls, mail, IMAP, FTPS, LDAP, databases and the shared cache. In the messages,
+*this host* is the computer that runs your Novis program. When a TLS connection fails, the error
+message has three parts:
 
 1. what happened, with the values you can check: the host, the port, the dates or the names;
 2. who can fix it;
@@ -24,7 +25,7 @@ Every message starts with the name of the method and the host, for example:
 Core\Http\Client::get: the TLS connection to `api.example.com` failed.
 ```
 
-Find the next sentence of your message in the sections below. The examples use a mail block named
+The second sentence says what happened. Each section below starts with one such sentence. The examples use a mail block named
 `[mail.office]`. Your message names your own block, or the option of the call.
 
 ## A CA this host does not trust
@@ -52,12 +53,13 @@ A call to `Core\Http\Client`, `Core\Db::open` or `Core\Ldap::open` can name its 
 ## A self-signed certificate
 
 ```text
-The server sent a self-signed certificate for `mail.example.com`. No CA vouches for it, so this host
-does not trust it.
+The server sent a self-signed certificate for `mail.example.com`. No CA signed it, so this host does
+not trust it.
 ```
 
 A self-signed certificate is signed by its own key, not by a CA. Test servers and some devices use
-one.
+one. A pin is the `sha256//` hash of the server's public key. With a pin, Novis accepts only a
+server that has that key.
 
 **Who can fix it:** this host's `nvs.toml`, after you check that you trust the server.
 
@@ -138,13 +140,14 @@ certificate that is valid now.
 The server's public key is `sha256//AbC…=`, and `[mail.office] tls_pin` names a different key.
 ```
 
-A pin accepts only one public key. The server sent another key.
+The pin names one public key, and the server sent another key.
 
-**Who can fix it:** this host's `nvs.toml`, or the program, after you ask the server's operator.
+**Who can fix it:** this host's `nvs.toml`, or the program. First ask the server's operator.
 
 **The fix:** ask the server's operator if they changed the key. If they did, confirm the new value with
 them. Then set `tls_pin`, or the call's `tlsPin`, to the hash in the message. If they did not change
-the key, another server answers at this address. Do not change the pin.
+the key, a different server may be answering in place of the real one. This can be an attack, so do
+not change the pin.
 
 ## A port that does not speak TLS
 
@@ -177,7 +180,7 @@ ciphers. The server's operator can find the reason in the server's log.
 The server on port 587 of `mail.example.com` does not offer `STARTTLS`, the command that starts TLS.
 ```
 
-Some protocols start without encryption and then ask the server to start TLS. The server answered
+Some protocols start the connection as plain text, and then ask the server to start TLS. The server answered
 that it cannot. Novis does not continue without TLS.
 
 **Who can fix it:** the server's operator. For mail, IMAP, FTPS and LDAP, this host's `nvs.toml` can
@@ -242,8 +245,8 @@ The CA that issued the server's certificate has revoked it.
 The signature on the server's certificate is not valid.
 ```
 
-The certificate is revoked, damaged, signed with an algorithm Novis does not accept, or not allowed
-for a server.
+The certificate is revoked, damaged, signed with an algorithm Novis does not accept, or made for a
+use other than a TLS server.
 
 **Who can fix it:** the server's operator.
 
@@ -255,7 +258,7 @@ for a server.
 This host did not expect this error: received corrupt message of type Handshake.
 ```
 
-Novis did not recognize this error. The message shows the text of the TLS library.
+Novis has no explanation for this error. The message shows the text of the TLS library.
 
 **Who can fix it:** usually the server's operator.
 
@@ -265,18 +268,18 @@ Novis did not recognize this error. The message shows the text of the TLS librar
 
 Novis also says what went wrong when a client connects to it the wrong way.
 
-The debug viewer (`nvs debug`) uses TLS. A browser that opens its `http://` address gets this answer:
-open the `https://` address. When a browser does not trust the viewer's certificate, the viewer writes
+The debug viewer (`nvs debug`) uses TLS. A browser that opens its `http://` address gets a short
+text that says to open the `https://` address. When a browser does not trust the viewer's certificate, the viewer writes
 one line to its error output. The line names `[debug] tls_cert_file`. At start, the viewer also warns
 about a certificate that has expired, expires within 14 days or is not for its address.
 
-The Novis server does not accept TLS itself. A proxy in front of it handles TLS. When a client starts
-a TLS connection on a plain HTTP port, the server answers `400` and logs a warning. The warning names
-the listener. The fix is to set the proxy to connect to Novis with `http://`. The server writes at
-most one such warning a minute for each listener.
+The Novis web server does not accept incoming TLS connections. A proxy, such as nginx, receives them
+and passes each request to Novis over plain HTTP. When a client starts a TLS connection on a plain
+HTTP port, the server answers `400` and logs a warning. The warning names the address and port. The fix is to set the proxy to connect to Novis with `http://`. The server writes at
+most one such warning a minute for each address and port.
 
 ## Settings
 
 Read every TLS key in [Reference: configuration](/reference/config/the-blocks-the-binary-accepts/).
-`[tls.client]` has the settings of every outbound connection, and each block may set its own
+`[tls.client]` has the settings of every outbound connection. Most blocks can also set their own
 `tls_ca_file` and `tls_pin`.

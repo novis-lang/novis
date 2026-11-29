@@ -78,8 +78,8 @@ password_file = "/run/secrets/partner-ftp"
 - `tls_ca_file` is a PEM file with the certificate of your own certificate authority (the service
   that signs your server certificates).
 - `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
-  strict, and each one needs the host in a `[capabilities.tls]` grant.
-  [Sending mail](/guides/how-to-use/sending-mail/) explains each of these keys.
+  strict. Each one needs the host in a list under `[capabilities.tls]`. The keys work as in a mail
+  block, which [Sending mail](/guides/how-to-use/sending-mail/) explains.
 - When the TLS connection fails, the error says why and who can fix it.
   [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message.
 

@@ -4887,7 +4887,7 @@
     "tools:config/secrets-from-files": "ba07a5bdf0f7d347"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "8055c94ff2b15992"
+    "tools:config/the-blocks-the-binary-accepts": "273ae6501b47d061"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -5346,7 +5346,7 @@
     "Core\\Xml\\Node::Kind": "787325a225bf3321"
   },
   "guides/how-to-use/receiving-mail.mdx": {
-    "Core\\Imap::open": "bffae87f85719f10",
+    "Core\\Imap::open": "4b0772bcd0e545a9",
     "Core\\Imap\\Folder::delete": "9936d33eac887cba",
     "Core\\Imap\\Folder::fetch": "7fe48a23d642d2d7",
     "Core\\Imap\\Folder::flag": "6d7e95f87cd220ba",
@@ -5373,7 +5373,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "95aa8cf9c941c9e2",
-    "Core\\Mail::send": "6355e7237871af41",
+    "Core\\Mail::send": "255f89a23096aec1",
     "Core\\Mail\\Address::of": "81ba636cbe9ada69",
     "Core\\Mail\\Attachment::fromBytes": "2dd19be1a24d3613",
     "Core\\Mail\\Attachment::fromFile": "c39ff3973c744fb3",
@@ -5385,7 +5385,7 @@
     "Core\\Test::sentMail": "aa0753226043c48d"
   },
   "guides/how-to-use/transferring-files.mdx": {
-    "Core\\FileTransfer::open": "ccc29168e66def5b",
+    "Core\\FileTransfer::open": "3baf04ea038b7067",
     "Core\\FileTransfer\\Connection::append": "419700911ce9badf",
     "Core\\FileTransfer\\Connection::close": "743bfc934c67e26c",
     "Core\\FileTransfer\\Connection::exists": "382abf6f19961c42",
@@ -6002,7 +6002,7 @@
     "Core\\Db::inList": "fc77a113b06aa80e"
   },
   "help:Core\\Db::open": {
-    "Core\\Db::open": "a57822539b923717"
+    "Core\\Db::open": "744e42a1fd86bf30"
   },
   "help:Core\\Db::quoteIdentifier": {
     "Core\\Db::quoteIdentifier": "f490588873a9bbb4"
@@ -6314,7 +6314,7 @@
     "Core\\Fatal::onUncaughtThrow": "17d7f0ddb53c6746"
   },
   "help:Core\\FileTransfer::open": {
-    "Core\\FileTransfer::open": "a00336dc038feac2"
+    "Core\\FileTransfer::open": "4499fff23059f965"
   },
   "help:Core\\FileTransfer\\Connection::append": {
     "Core\\FileTransfer\\Connection::append": "42de67f11edb3ca1"
@@ -6479,7 +6479,7 @@
     "Core\\Http\\Client::put": "05855c2558292a63"
   },
   "help:Core\\Http\\Client::request": {
-    "Core\\Http\\Client::request": "56fc463d594baf62"
+    "Core\\Http\\Client::request": "8955df0bfb923ed0"
   },
   "help:Core\\Http\\Event::data": {
     "Core\\Http\\Event::data": "3e3fb517fc426cb9"
@@ -6581,7 +6581,7 @@
     "Core\\Http\\TlsInfo::version": "980c43bb47c671f9"
   },
   "help:Core\\Imap::open": {
-    "Core\\Imap::open": "efe980571b607483"
+    "Core\\Imap::open": "a9d7d61d49673a6f"
   },
   "help:Core\\Imap\\Folder::delete": {
     "Core\\Imap\\Folder::delete": "c75af193c07fc166"
@@ -6818,7 +6818,7 @@
     "Core\\Ldap::connect": "ea6a935c758c8155"
   },
   "help:Core\\Ldap::open": {
-    "Core\\Ldap::open": "7be51a4d5a486ec4"
+    "Core\\Ldap::open": "55cb5146aa46decc"
   },
   "help:Core\\Ldap::Tls": {
     "Core\\Ldap::Tls": "40946eac81b07075"
@@ -7145,7 +7145,7 @@
     "Core\\Mail::preview": "e73ada0d956f5d7e"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "9c28d7d046af1a1b"
+    "Core\\Mail::send": "6a4bbdf57e9f30cc"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
@@ -9266,7 +9266,7 @@
     "directive:cache.memory": "48580e22a72af834"
   },
   "help:directive:cache.shared": {
-    "directive:cache.shared": "c28dccf3d6fd3776"
+    "directive:cache.shared": "6829d2ecfdb1c762"
   },
   "help:directive:capabilities": {
     "directive:capabilities": "04a6af8ba6bc08f3"
@@ -9458,7 +9458,7 @@
     "directive:session": "a93870ba58b10a83"
   },
   "help:directive:tls.client": {
-    "directive:tls.client": "ae2e6026951a4781"
+    "directive:tls.client": "c0e25d00c5c31f4b"
   },
   "help:directive:trace": {
     "directive:trace": "1bd50c8fe75f7424"

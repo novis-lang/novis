@@ -1,4 +1,4 @@
-Sends one email and returns its Message-ID.
+Sends one email and returns its Message-ID, a random ID in the header of the mail.
 
 The first argument is the name of a `[mail.<name>]` block in `nvs.toml`. The block has the
 server, the password and the sender.
@@ -10,12 +10,11 @@ request) is always sent as plain text.
 Options add `cc`, `bcc`, `replyTo`, `attachments`, `inReplyTo`, `references`, an `unsubscribe`
 link and more.
 
-Every address is checked before anything is sent. An address with a line break, a space or a
-second `@` throws a `RuntimeError`. A line break in the subject or a name cannot add a header line.
+An address with a line break, a space or a second `@` throws a `RuntimeError`. A line break in the subject or a name cannot add a header, such as `Bcc:`.
 An unreachable server throws an `IOError`. If a TLS connection fails, the error names the cause and
 the fix ([TLS connections](/guides/how-to-use/tls-connections/)).
 
-The Message-ID is random. Save it to match a reply or a bounce.
+Save the Message-ID to find the replies, and the error mails about a failed delivery.
 
 ## Styling a mail
 

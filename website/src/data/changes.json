@@ -14,21 +14,21 @@
         "directive:tls.client",
         "directive:cache.shared"
       ],
-      "text": "A failed TLS connection names its cause, who can fix it and how. An expired certificate names its date and the clock of this host, and a wrong pin prints the server's `sha256//` hash. [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message."
+      "text": "A failed TLS connection names its cause, who can fix it and how, as [TLS connection errors](/guides/how-to-use/tls-connections/) explains. For an expired certificate, the message gives the date it expired and the time on this host's clock. For a wrong pin, it gives the `sha256//` hash of the server's public key."
     },
     {
       "kind": "changed",
       "features": [
         "tools:cli/the-debug-viewer"
       ],
-      "text": "The debug viewer answers a browser that opens its `http://` address with its `https://` address. When a browser does not trust its certificate, the viewer writes a line that names `[debug] tls_cert_file`. At start, it warns about a certificate that has expired, expires within 14 days or is not for its address."
+      "text": "When a browser opens the `http://` address of the debug viewer (`nvs debug`), the viewer returns a short text that says to open the `https://` address. When a browser does not trust its certificate, the viewer writes a line that names `[debug] tls_cert_file`. At start, it warns about a certificate that has expired, expires within 14 days or is not for its address."
     },
     {
       "kind": "changed",
       "features": [
         "tools:server/behind-a-proxy-trusted-proxies"
       ],
-      "text": "When a client starts a TLS connection on a plain HTTP port, the server answers `400` and logs a warning. The warning names the listener and says to set the proxy in front of Novis to connect with `http://`. The server logs at most one such warning a minute for each listener."
+      "text": "When a client starts a TLS connection on a plain HTTP port, the server answers `400` and logs a warning. The warning names the address and port, and says to set the proxy, such as nginx, to connect to Novis with `http://`. The server logs at most one such warning a minute for each address and port."
     },
     {
       "kind": "changed",

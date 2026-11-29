@@ -135,7 +135,7 @@ pub(crate) fn explain(
             format!("{what} {}", trust_ca(settings, "that CA"))
         }
         Diagnosis::SelfSigned { subject } => format!(
-            "The server sent a self-signed certificate for `{subject}`. No CA vouches for it, so \
+            "The server sent a self-signed certificate for `{subject}`. No CA signed it, so \
              this host does not trust it. {}",
             trust_self_signed(settings)
         ),
@@ -604,9 +604,9 @@ mod tests {
         "The server's certificate is signed by a CA this host does not trust. If the server uses a private or company CA, set `[mail.relay] tls_ca_file` to a PEM file of that CA in this host's `nvs.toml`. You can also add the file to `[tls.client] roots`.",
         "The server's certificate is signed by a CA this host does not trust. If the server uses a private or company CA, add a PEM file of that CA to `[tls.client] roots` in this host's `nvs.toml`.",
         "The server's certificate is signed by a CA this host does not trust. If the server uses a private or company CA, add a PEM file of that CA to `[tls.client] roots` in this host's `nvs.toml`.",
-        "The server sent a self-signed certificate for `CN=relay.example.com`. No CA vouches for it, so this host does not trust it. If you trust this server, set `[mail.relay] tls_pin` in this host's `nvs.toml` to the `sha256//` hash of its public key. The host must also be listed in `[capabilities.tls] pin`. Setting `[mail.relay] tls_ca_file` to the certificate's file also works.",
-        "The server sent a self-signed certificate for `CN=relay.example.com`. No CA vouches for it, so this host does not trust it. If you trust this server, set `[cache.shared] tls_pin` in this host's `nvs.toml` to the `sha256//` hash of its public key. The host must also be listed in `[capabilities.tls] pin`. Adding the certificate's file to `[tls.client] roots` also works.",
-        "The server sent a self-signed certificate for `CN=relay.example.com`. No CA vouches for it, so this host does not trust it. If you trust this server, the program can pass the `sha256//` hash of its public key in `tlsPin`. This host's `nvs.toml` must list the host in `[capabilities.tls] pin`. Adding the certificate's file to `[tls.client] roots` also works.",
+        "The server sent a self-signed certificate for `CN=relay.example.com`. No CA signed it, so this host does not trust it. If you trust this server, set `[mail.relay] tls_pin` in this host's `nvs.toml` to the `sha256//` hash of its public key. The host must also be listed in `[capabilities.tls] pin`. Setting `[mail.relay] tls_ca_file` to the certificate's file also works.",
+        "The server sent a self-signed certificate for `CN=relay.example.com`. No CA signed it, so this host does not trust it. If you trust this server, set `[cache.shared] tls_pin` in this host's `nvs.toml` to the `sha256//` hash of its public key. The host must also be listed in `[capabilities.tls] pin`. Adding the certificate's file to `[tls.client] roots` also works.",
+        "The server sent a self-signed certificate for `CN=relay.example.com`. No CA signed it, so this host does not trust it. If you trust this server, the program can pass the `sha256//` hash of its public key in `tlsPin`. This host's `nvs.toml` must list the host in `[capabilities.tls] pin`. Adding the certificate's file to `[tls.client] roots` also works.",
         "The server sent only its own certificate, and this host does not trust its issuer `CN=Example Issuing CA`. A server usually also sends the intermediate CA certificate that links it to a trusted CA. The server's operator must configure the full certificate chain. A browser may still open the site, because browsers download the missing certificate themselves. If `CN=Example Issuing CA` is a private CA that signs server certificates directly, set `[mail.relay] tls_ca_file` to a PEM file of it in this host's `nvs.toml`. You can also add the file to `[tls.client] roots`.",
         "The server sent only its own certificate, and this host does not trust its issuer `CN=Example Issuing CA`. A server usually also sends the intermediate CA certificate that links it to a trusted CA. The server's operator must configure the full certificate chain. A browser may still open the site, because browsers download the missing certificate themselves. If `CN=Example Issuing CA` is a private CA that signs server certificates directly, add a PEM file of it to `[tls.client] roots` in this host's `nvs.toml`.",
         "The server sent only its own certificate, and this host does not trust its issuer `CN=Example Issuing CA`. A server usually also sends the intermediate CA certificate that links it to a trusted CA. The server's operator must configure the full certificate chain. A browser may still open the site, because browsers download the missing certificate themselves. If `CN=Example Issuing CA` is a private CA that signs server certificates directly, add a PEM file of it to `[tls.client] roots` in this host's `nvs.toml`.",
@@ -905,7 +905,7 @@ mod tests {
                 443,
                 Settings::Command
             ),
-            "The server sent a self-signed certificate for `CN=git.example.com`. No CA vouches for \
+            "The server sent a self-signed certificate for `CN=git.example.com`. No CA signed \
              it, so this host does not trust it. If you trust this server, add the certificate's \
              file to `[tls.client] roots` in this host's `nvs.toml`."
         );
