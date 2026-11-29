@@ -16,9 +16,11 @@
 //!   `BadSignature`, and is [`Diagnosis::SelfSigned`] too.
 //! - **The pin.** `PresentedKey` returns [`Diagnosis::PinMismatch`] with the presented
 //!   `sha256//` hash. That hash is of a public key the server sends to everyone.
-//! - **The client certificate.** `rustls` gives a client-certificate resolver no connection, so
-//!   [`Recording`] is installed per connection by `upgraded`. It sends no certificate and records
-//!   that the server asked. An alert or a close after that ask is
+//! - **The client certificate.** Every configuration with no identity shares one [`Recording`]
+//!   resolver, because `rustls` resumes a session only under the resolver that stored it. It
+//!   sends no certificate and sets a thread-local flag, and `upgraded` drives the handshake over a
+//!   [`Watching`] stream that collects the flag for its own connection. An alert or a close after
+//!   that ask is
 //!   [`Diagnosis::ClientCertificateRequired`]. In TLS 1.3 the server's alert arrives on the first
 //!   read after the handshake, so `NvsTls`'s first failed read is diagnosed too.
 //! - **A server that did not start TLS.** A protocol that starts in plain text asks the server to
@@ -46,16 +48,15 @@
 //!
 //! # What it costs
 //!
-//! A successful handshake pays one call through [`Diagnosing`], and one copy of the client
-//! configuration with its own [`Recording`] when the connection presents no identity: a few
-//! hundred bytes and four allocations, held as long as the connection and freed with it. A failed
+//! A successful handshake pays one call through [`Diagnosing`], and two thread-local writes per
+//! stream call while it runs. It allocates nothing for the client certificate. A failed
 //! handshake pays one parse of the leaf it already received and one formatted string. Nothing is
 //! cached and nothing grows with traffic.
 
 use std::fmt;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -568,17 +569,85 @@ impl ServerCertVerifier for Diagnosing {
     }
 }
 
-/// The client-certificate resolver of one connection that presents no identity: it sends no
-/// certificate, and records that the server asked for one.
-#[derive(Debug, Default)]
-pub(super) struct Recording {
-    asked: AtomicBool,
+thread_local! {
+    /// Whether [`Recording::resolve`] ran since the last [`Watching`] call on this thread.
+    static ASKED: Cell<bool> = const { Cell::new(false) };
 }
 
-impl Recording {
-    /// Whether the server asked for a client certificate.
-    pub(super) fn asked(&self) -> bool {
-        self.asked.load(Ordering::Relaxed)
+/// The process's one client-certificate resolver for a configuration that presents no identity:
+/// it sends no certificate, and sets [`ASKED`].
+///
+/// **It is one value for the process, because `rustls` resumes a session only under the
+/// resolver that stored it** (it compares the two `Arc`s). A resolver per connection made every
+/// outbound connection a full handshake, and an FTPS data connection was refused by a server
+/// that requires the control connection's session.
+#[derive(Debug)]
+pub(super) struct Recording;
+
+/// The [`Recording`] every configuration with no identity shares.
+pub(super) fn recording() -> Arc<dyn ResolvesClientCert> {
+    static ONE: std::sync::LazyLock<Arc<Recording>> =
+        std::sync::LazyLock::new(|| Arc::new(Recording));
+    Arc::clone(&*ONE) as _
+}
+
+/// Whether `resolver` is the shared [`Recording`].
+pub(super) fn is_recording(resolver: &Arc<dyn ResolvesClientCert>) -> bool {
+    Arc::ptr_eq(resolver, &recording())
+}
+
+/// The stream of one handshake, which collects whether this handshake's server asked for a
+/// client certificate.
+///
+/// `rustls` calls the resolver inside `process_new_packets`, which does no I/O. Every call into
+/// this stream first collects [`ASKED`] and clears it after the inner call returns, because the
+/// inner call may switch to another coroutine on this thread. So [`ASKED`] is only set between
+/// two calls by this handshake's own packets.
+pub(super) struct Watching<'a, T> {
+    inner: &'a mut T,
+    asked: bool,
+}
+
+impl<'a, T> Watching<'a, T> {
+    pub(super) fn new(inner: &'a mut T) -> Self {
+        ASKED.set(false);
+        Self {
+            inner,
+            asked: false,
+        }
+    }
+
+    fn collect(&mut self) {
+        self.asked |= ASKED.replace(false);
+    }
+
+    /// Whether the server asked for a client certificate. Read once `complete_io` returned.
+    pub(super) fn asked(&mut self) -> bool {
+        self.collect();
+        self.asked
+    }
+
+    fn around<R>(&mut self, call: impl FnOnce(&mut T) -> R) -> R {
+        self.collect();
+        let result = call(self.inner);
+        ASKED.set(false);
+        result
+    }
+}
+
+impl<T: io::Read> io::Read for Watching<'_, T> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.around(|inner| inner.read(buf))
+    }
+}
+
+impl<T: io::Write> io::Write for Watching<'_, T> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.around(|inner| inner.write(buf))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.around(io::Write::flush)
     }
 }
 
@@ -588,7 +657,7 @@ impl ResolvesClientCert for Recording {
         _root_hint_subjects: &[&[u8]],
         _sigschemes: &[SignatureScheme],
     ) -> Option<Arc<rustls::sign::CertifiedKey>> {
-        self.asked.store(true, Ordering::Relaxed);
+        ASKED.set(true);
         None
     }
 

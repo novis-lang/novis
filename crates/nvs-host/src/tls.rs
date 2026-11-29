@@ -182,9 +182,8 @@ pub use diagnosis::{Diagnosis, Flaw, Upgrade, diagnosis, not_offered};
 /// was granted — never the address it was pinned to.
 pub struct NvsTls<T: Read + Write = NvsTcp> {
     inner: StreamOwned<ClientConnection, T>,
-    /// The resolver that records whether the server asked for a client certificate, where this
-    /// session presents no identity.
-    asked: Option<Arc<diagnosis::Recording>>,
+    /// Whether the server asked for a client certificate where this session presents no identity.
+    asked: bool,
     /// Whether a read has returned plaintext. The first failed read before that is diagnosed,
     /// because a TLS 1.3 server's alert about a missing client certificate arrives there.
     read_once: bool,
@@ -989,12 +988,7 @@ impl<T: Read + Write> Read for NvsTls<T> {
                 self.read_once |= read > 0;
                 Ok(read)
             }
-            Err(why) if !self.read_once => Err(diagnosis::first_read_failed(
-                why,
-                self.asked
-                    .as_deref()
-                    .is_some_and(diagnosis::Recording::asked),
-            )),
+            Err(why) if !self.read_once => Err(diagnosis::first_read_failed(why, self.asked)),
             Err(why) => Err(why),
         }
     }
@@ -1026,10 +1020,11 @@ impl<T: Read + Write> Write for NvsTls<T> {
 /// version mismatch. Every error the handshake returns carries its [`Diagnosis`], with its kind
 /// and its text unchanged.
 ///
-/// A configuration with no identity is copied, and the copy gets a [`diagnosis::Recording`]
-/// resolver of its own. `rustls` gives a resolver no connection, so a record that belongs to this
-/// handshake needs a configuration that belongs to it. What that costs is in
-/// [`diagnosis`]'s module doc.
+/// Every configuration this module builds with no identity carries the shared
+/// [`diagnosis::Recording`], so a session one connection stored is resumed by the next. The
+/// handshake runs over a [`diagnosis::Watching`] stream, which collects whether this server
+/// asked for a client certificate. A configuration with no identity and another resolver, which
+/// only a test builds, is copied once with the shared one.
 fn upgraded<T: Read + Write>(
     stream: T,
     name: &str,
@@ -1039,35 +1034,37 @@ fn upgraded<T: Read + Write>(
     let name = ServerName::try_from(name)
         .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?
         .to_owned();
-    let (config, asked) = if config.client_auth_cert_resolver.has_certs() {
-        (config, None)
+    let resolver = &config.client_auth_cert_resolver;
+    let config = if resolver.has_certs() || diagnosis::is_recording(resolver) {
+        config
     } else {
-        let recording = Arc::new(diagnosis::Recording::default());
         let mut own = ClientConfig::clone(&config);
-        own.client_auth_cert_resolver = Arc::clone(&recording) as _;
-        (Arc::new(own), Some(recording))
+        own.client_auth_cert_resolver = diagnosis::recording();
+        Arc::new(own)
     };
     let mut conn = ClientConnection::new(config, name).map_err(io::Error::other)?;
     let mut stream = stream;
-    let failed = |why: io::Error| {
-        let context = diagnosis::Context {
-            asked: asked.as_deref().is_some_and(diagnosis::Recording::asked),
-            floor,
-        };
-        diagnosis::diagnosed(why, context)
-    };
+    let mut watching = diagnosis::Watching::new(&mut stream);
     while conn.is_handshaking() {
         // `complete_io` drives both directions until neither wants anything;
         // still handshaking with nothing moved means the peer closed, which it
         // reports as `Ok((0, 0))` rather than as an error.
-        let (read, written) = conn.complete_io(&mut stream).map_err(failed)?;
-        if read == 0 && written == 0 {
-            return Err(failed(io::Error::new(
+        let moved = conn.complete_io(&mut watching);
+        let why = match moved {
+            Ok((0, 0)) => io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "the peer closed the connection during the TLS handshake",
-            )));
-        }
+            ),
+            Ok(_) => continue,
+            Err(why) => why,
+        };
+        let context = diagnosis::Context {
+            asked: watching.asked(),
+            floor,
+        };
+        return Err(diagnosis::diagnosed(why, context));
     }
+    let asked = watching.asked();
     Ok(NvsTls {
         inner: StreamOwned::new(conn, stream),
         asked,
@@ -1461,7 +1458,8 @@ pub fn install(client: Client) -> bool {
 /// takes the store rather than reading `roots` itself so that a build parses
 /// the anchor set once and [`Client`] keeps that same `Arc`.
 fn built_over(policy: &ClientPolicy, roots: Arc<RootCertStore>) -> io::Result<ClientConfig> {
-    let mut config = floored(policy.min_version.as_deref(), roots).with_no_client_auth();
+    let mut config = floored(policy.min_version.as_deref(), roots)
+        .with_client_cert_resolver(diagnosis::recording());
     if let Some(path) = policy.keylog.as_deref() {
         config.key_log = Arc::new(KeyLogTo::at(path).map_err(|err| at_path(path, &err))?);
     }
@@ -1690,7 +1688,7 @@ impl std::fmt::Debug for Bundle {
 /// session gets — a test on a configuration of its own would be asserting
 /// against something Novis does not run.
 fn config_over(roots: impl Into<Arc<RootCertStore>>) -> ClientConfig {
-    verifying(roots).with_no_client_auth()
+    verifying(roots).with_client_cert_resolver(diagnosis::recording())
 }
 
 /// The configuration one call runs under: the process's own where the call
@@ -1744,7 +1742,7 @@ fn config_for(
         Some(held) => session
             .with_client_auth_cert(held.chain.clone(), held.key())
             .map_err(io::Error::other)?,
-        None => session.with_no_client_auth(),
+        None => session.with_client_cert_resolver(diagnosis::recording()),
     });
     Ok((config, floor_of(min_version)))
 }
@@ -2313,6 +2311,60 @@ mod tests {
         assert!(
             report.resumes > 1,
             "the session never parked, so nothing was driven across a park"
+        );
+    }
+
+    /// A second connection under one configuration with no identity resumes the first one's
+    /// session. `rustls` resumes only under the resolver that stored the session, so the shared
+    /// `Recording` keeps resumption, and a resolver per connection loses it.
+    #[cfg_attr(miri, ignore = "Miri cannot open a socket")]
+    #[test]
+    fn a_second_connection_under_one_configuration_resumes_the_first_session() {
+        let (cert, key, config) = issued();
+        let server = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(rustls::ALL_VERSIONS)
+        .expect("the provider refused the versions")
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], key)
+        .expect("the certificate and the key did not pair");
+        let server = Arc::new(server);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let peer = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut sock, _) = listener.accept().expect("the accept failed");
+                let mut conn = rustls::ServerConnection::new(Arc::clone(&server))
+                    .expect("the server config was rejected");
+                let mut tls = rustls::Stream::new(&mut conn, &mut sock);
+                let mut heard = [0_u8; 5];
+                tls.read_exact(&mut heard).expect("the server read failed");
+                tls.write_all(b"pong\n").expect("the server write failed");
+                tls.flush().expect("the server flush failed");
+            }
+        });
+        let mut kinds = Vec::new();
+        for _ in 0..2 {
+            let sock = std::net::TcpStream::connect(addr).expect("the connect failed");
+            let mut tls =
+                upgraded(sock, "localhost", Arc::clone(&config), "1.2").expect("the handshake");
+            tls.write_all(b"ping\n").expect("the write failed");
+            tls.flush().expect("the flush failed");
+            let mut heard = [0_u8; 5];
+            // Reading the reply reads the session tickets sent before it.
+            tls.read_exact(&mut heard).expect("the read failed");
+            kinds.push(tls.inner.conn.handshake_kind());
+        }
+        peer.join().expect("the peer thread panicked");
+        assert_eq!(
+            kinds,
+            [
+                Some(rustls::HandshakeKind::Full),
+                Some(rustls::HandshakeKind::Resumed)
+            ]
         );
     }
 
