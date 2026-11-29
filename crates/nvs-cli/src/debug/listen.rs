@@ -579,6 +579,7 @@ impl Site {
                 Err(failed) => api(failed),
             },
             "/api/coverage" if reads => api(source::coverage(&self.api, query)),
+            "/api/coverage/summary" if reads => api(summary::coverage(&self.api, query)),
             "/api/source" if reads => api(source::source(&self.api, query)),
             "/api/stream" if reads => api(stream::stream(&self.api, query)),
             "/api/quarantine" if reads => api(stream::quarantine(&self.api)),
@@ -592,6 +593,7 @@ impl Site {
             "/api/routes" if reads => api(summary::routes(&self.api, query)),
             "/api/statements" if reads => api(summary::statements(&self.api, query)),
             "/api/outbound" if reads => api(summary::outbound(&self.api, query)),
+            "/api/copies" if reads => api(summary::copies(&self.api, query)),
             "/api/health" if reads => api(summary::health(
                 &self.api,
                 query,

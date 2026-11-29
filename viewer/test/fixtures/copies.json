@@ -1,0 +1,28 @@
+{
+  "cut": false,
+  "partial": false,
+  "sites": [
+    {
+      "copies": 6,
+      "file": "shop/cart.nvs",
+      "hash": "cd34",
+      "help": "The variable is used again after this call, so the call changes a copy.",
+      "last_us": 1700000000201000,
+      "line": 2,
+      "reason": "still_used",
+      "requests": 3,
+      "units": 30
+    },
+    {
+      "copies": 1,
+      "file": "shop/cart.nvs",
+      "hash": "cd34",
+      "help": "The property is copied here. It has a hook or a guard, or other code here can read or change it.",
+      "last_us": 1700000000201000,
+      "line": 1,
+      "reason": "slot_kept",
+      "requests": 1,
+      "units": 400
+    }
+  ]
+}

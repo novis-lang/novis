@@ -1,0 +1,19 @@
+{
+  "cut": false,
+  "elided": 1,
+  "files": {
+    "shop/cart.nvs": {
+      "1": 1,
+      "2": 7
+    },
+    "shop/other.nvs": {
+      "5": 1
+    }
+  },
+  "partial": false,
+  "records": 3,
+  "sources": {
+    "shop/cart.nvs": 3,
+    "shop/other.nvs": 3
+  }
+}

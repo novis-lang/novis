@@ -26,6 +26,17 @@
 //!   and runs called it, and the class of the newest error it threw, at most [`OUTBOUND_MAX`]
 //!   peers by total time. It reads the partial `events_peer` index, so it reads no other event,
 //!   and `partial` says when older outbound events were not read.
+//! - `GET /api/copies` gives each copy site and reason of the newest [`COPY_SCAN`] copy rows its
+//!   file, line and file hash, the reason's help, how many times it copied, the entries or bytes
+//!   those copies copied, how many requests and runs reached it, and when it last copied, at most
+//!   [`COPY_SITES_MAX`] sites with the most copies first. `partial` says when older copy rows
+//!   were not read.
+//! - `GET /api/coverage/summary` sums each file's per-line counts over the newest
+//!   [`COVERAGE_SCAN`] coverage records, at most [`COVERAGE_FILES`] files, the files of the
+//!   newest records first. For each file it names `sources`, the newest record that names it, so
+//!   the viewer reads the file's text with `GET /api/source?coverage=<id>`, whose check is
+//!   unchanged: the page never names a path of its own choosing. `elided` counts the records too
+//!   long to keep, and `partial` says when older records were not read.
 //! - `GET /api/health` counts the `dropped`, `unparseable` and `quarantine` rows, the records the
 //!   dropped rows lost, and says whether a replay target is known.
 //!
@@ -34,11 +45,14 @@
 //!
 //! **What it spends:** each answer reads a fixed number of rows at most, whatever the size of the
 //! index, on the one read connection: [`SUMMARY_ROWS`] requests, [`ROUTE_ROWS`] requests and
-//! [`ROUTE_DURATIONS`] per listed route, [`STATEMENT_SCAN`] event ids, or [`OUTBOUND_SCAN`]
-//! outbound events. One answer holds at most
+//! [`ROUTE_DURATIONS`] per listed route, [`STATEMENT_SCAN`] event ids, [`OUTBOUND_SCAN`]
+//! outbound events, [`COPY_SCAN`] copy rows, or [`COVERAGE_SCAN`] coverage records. The summed
+//! coverage parses one record's text at a time and holds one count per line of at most
+//! [`COVERAGE_FILES`] files. One answer holds at most
 //! [`SUMMARY_ROWS`] durations, or [`ROUTE_DURATIONS`] for one route at a time, while it is computed,
 //! and SQLite's group table for at most the routes or sites those rows name.
 
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hyper::StatusCode;
@@ -76,6 +90,18 @@ const OUTBOUND_MAX: i64 = 200;
 
 /// How many of the newest outbound events `GET /api/outbound` reads.
 const OUTBOUND_SCAN: i64 = 20_000;
+
+/// The most copy sites `GET /api/copies` lists.
+const COPY_SITES_MAX: i64 = 200;
+
+/// The newest copy rows `GET /api/copies` reads.
+const COPY_SCAN: i64 = 20_000;
+
+/// The newest coverage records `GET /api/coverage/summary` sums.
+const COVERAGE_SCAN: i64 = 200;
+
+/// The most files `GET /api/coverage/summary` sums.
+const COVERAGE_FILES: usize = 500;
 
 /// `GET /api/summary`.
 #[derive(Debug, Serialize)]
@@ -188,6 +214,96 @@ struct Peer {
     requests: i64,
     /// The class of the newest error a call to it threw, or `None` where none threw.
     error: Option<String>,
+}
+
+/// `GET /api/copies`.
+#[derive(Serialize)]
+struct Copies {
+    sites: Vec<CopySite>,
+    /// Whether the rows read had more sites than [`COPY_SITES_MAX`].
+    cut: bool,
+    /// Whether the index has copy rows older than the newest [`COPY_SCAN`], which are not counted.
+    partial: bool,
+}
+
+/// One copy site and reason over many requests.
+#[derive(Serialize)]
+struct CopySite {
+    file: String,
+    line: i64,
+    /// The BLAKE3 of the file's text when the program was compiled.
+    hash: String,
+    /// The reason's snake-case name.
+    reason: String,
+    /// The reason's help, or `None` for a reason this build does not know.
+    help: Option<&'static str>,
+    /// How many times the site copied.
+    copies: i64,
+    /// The entries or bytes those copies copied.
+    units: i64,
+    /// How many requests and runs copied there.
+    requests: i64,
+    /// When its newest copy row was written.
+    last_us: i64,
+}
+
+/// `GET /api/coverage/summary`.
+#[derive(Serialize)]
+struct CoverageSummary {
+    /// File path to line number to the times it ran, summed. A line that did not run is absent.
+    files: BTreeMap<String, BTreeMap<u32, i64>>,
+    /// File path to the id of the newest coverage record that names it.
+    sources: BTreeMap<String, i64>,
+    /// How many coverage records were read.
+    records: i64,
+    /// How many of them were too long to keep, so they list no line.
+    elided: i64,
+    /// Whether the records named more files than [`COVERAGE_FILES`].
+    cut: bool,
+    /// Whether the index has coverage records older than the newest [`COVERAGE_SCAN`].
+    partial: bool,
+}
+
+impl CoverageSummary {
+    /// A sum of no record.
+    fn new() -> Self {
+        Self {
+            files: BTreeMap::new(),
+            sources: BTreeMap::new(),
+            records: 0,
+            elided: 0,
+            cut: false,
+            partial: false,
+        }
+    }
+
+    /// Adds the per-line counts of the coverage record `id`, whose files are the JSON text
+    /// `files`. A record added later is older, so a file's source is the first record that names
+    /// it. A file past [`COVERAGE_FILES`] is not added, and sets `cut`. A text that is not a map
+    /// of files to maps of lines to counts adds nothing.
+    fn add(&mut self, id: i64, files: &str) {
+        let Ok(files) =
+            serde_json::from_str::<BTreeMap<String, BTreeMap<String, serde_json::Value>>>(files)
+        else {
+            return;
+        };
+        for (file, lines) in files {
+            if !self.files.contains_key(&file) {
+                if self.files.len() >= COVERAGE_FILES {
+                    self.cut = true;
+                    continue;
+                }
+                self.sources.insert(file.clone(), id);
+            }
+            let counts = self.files.entry(file).or_default();
+            for (line, count) in lines {
+                if let (Ok(line), Some(count)) = (line.parse::<u32>(), count.as_i64()) {
+                    let total = counts.entry(line).or_insert(0);
+                    *total = total.saturating_add(count);
+                }
+            }
+        }
+    }
 }
 
 /// `GET /api/health`.
@@ -481,6 +597,98 @@ pub(crate) fn outbound(api: &Api, query: Option<&str>) -> (StatusCode, Vec<u8>) 
     }))
 }
 
+/// `GET /api/copies`, which takes no key.
+pub(crate) fn copies(api: &Api, query: Option<&str>) -> (StatusCode, Vec<u8>) {
+    if let Some(message) = no_keys(query, "the copies") {
+        return message;
+    }
+    answer(api.read(|db| {
+        let tx = db.transaction()?;
+        let groups = {
+            let mut statement = tx.prepare_cached(
+                "SELECT hash, line, reason, sum(copies), sum(units), count(DISTINCT trace), \
+                 max(at_us), max(id) \
+                 FROM (SELECT id, hash, line, reason, copies, units, trace, at_us FROM copies \
+                       ORDER BY id DESC LIMIT ?1) \
+                 GROUP BY hash, line, reason \
+                 ORDER BY sum(copies) DESC, sum(units) DESC, hash, line, reason LIMIT ?2",
+            )?;
+            statement
+                .query_map([COPY_SCAN, COPY_SITES_MAX + 1], |row| {
+                    let reason: String = row.get(2)?;
+                    Ok((
+                        CopySite {
+                            file: String::new(),
+                            line: row.get(1)?,
+                            hash: row.get(0)?,
+                            help: nvs_ir::copies::Reason::from_name(&reason)
+                                .map(nvs_ir::copies::Reason::help),
+                            reason,
+                            copies: row.get(3)?,
+                            units: row.get(4)?,
+                            requests: row.get(5)?,
+                            last_us: row.get(6)?,
+                        },
+                        row.get::<_, i64>(7)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let cut = groups.len() > usize::try_from(COPY_SITES_MAX).unwrap_or(usize::MAX);
+        let mut sites = Vec::with_capacity(groups.len());
+        {
+            let mut file = tx.prepare_cached("SELECT file FROM copies WHERE id = ?1")?;
+            for (mut site, id) in groups
+                .into_iter()
+                .take(usize::try_from(COPY_SITES_MAX).unwrap_or(usize::MAX))
+            {
+                site.file = file
+                    .query_row([id], |row| row.get(0))
+                    .optional()?
+                    .unwrap_or_default();
+                sites.push(site);
+            }
+        }
+        let read: i64 = tx.query_row(
+            "SELECT count(*) FROM (SELECT 1 FROM copies ORDER BY id DESC LIMIT ?1)",
+            [COPY_SCAN + 1],
+            |row| row.get(0),
+        )?;
+        tx.commit()?;
+        Ok(Copies {
+            sites,
+            cut,
+            partial: read > COPY_SCAN,
+        })
+    }))
+}
+
+/// `GET /api/coverage/summary`, which takes no key.
+pub(crate) fn coverage(api: &Api, query: Option<&str>) -> (StatusCode, Vec<u8>) {
+    if let Some(message) = no_keys(query, "the summed coverage") {
+        return message;
+    }
+    answer(api.read(|db| {
+        let mut summed = CoverageSummary::new();
+        let mut statement =
+            db.prepare_cached("SELECT id, files, elided FROM coverage ORDER BY id DESC LIMIT ?1")?;
+        let mut rows = statement.query([COVERAGE_SCAN + 1])?;
+        while let Some(row) = rows.next()? {
+            if summed.records == COVERAGE_SCAN {
+                summed.partial = true;
+                break;
+            }
+            summed.records += 1;
+            if row.get::<_, bool>(2)? {
+                summed.elided += 1;
+                continue;
+            }
+            summed.add(row.get(0)?, &row.get::<_, String>(1)?);
+        }
+        Ok(summed)
+    }))
+}
+
 /// `GET /api/health`, which takes no key. `replay` says whether the service has a target.
 pub(crate) fn health(api: &Api, query: Option<&str>, replay: bool) -> (StatusCode, Vec<u8>) {
     if let Some(message) = no_keys(query, "the health") {
@@ -538,7 +746,20 @@ fn now_us() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUCKETS, WINDOW_US, percentile, summarise};
+    use super::{BTreeMap, BUCKETS, CoverageSummary, WINDOW_US, percentile, summarise};
+
+    #[test]
+    fn summed_coverage_adds_each_line_and_names_the_newest_record_of_each_file() {
+        let mut summed = CoverageSummary::new();
+        summed.add(9, r#"{"app/a.nvs":{"3":2,"4":1}}"#);
+        summed.add(5, r#"{"app/a.nvs":{"3":5},"app/b.nvs":{"1":1}}"#);
+        summed.add(4, "not json");
+        assert_eq!(summed.files["app/a.nvs"], BTreeMap::from([(3, 7), (4, 1)]));
+        assert_eq!(summed.files["app/b.nvs"], BTreeMap::from([(1, 1)]));
+        assert_eq!(summed.sources["app/a.nvs"], 9);
+        assert_eq!(summed.sources["app/b.nvs"], 5);
+        assert!(!summed.cut);
+    }
 
     #[test]
     fn a_percentile_is_the_nearest_rank() {

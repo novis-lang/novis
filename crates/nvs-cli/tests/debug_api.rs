@@ -2273,6 +2273,109 @@ fn outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them() {
     );
 }
 
+/// The copies page sums each copy site over every recorded request, the most copies first, and the
+/// summed coverage adds each file's line counts. A record too long to keep is counted and adds no
+/// line, and each file names the newest record that has it, which `GET /api/source` reads it with.
+#[test]
+fn copies_and_coverage_are_summed_over_every_recorded_request() {
+    let service = Service::ingested_with(|data| {
+        std::fs::create_dir_all(data.join("shop")).expect("the folder is made");
+        std::fs::write(
+            data.join("shop").join("cart.nvs"),
+            "function total(array $lines): int {\n    return count($lines);\n}\n",
+        )
+        .expect("the source is written");
+        let writer = "7878-1700000000000-0";
+        let base: u64 = 1_700_000_000_000_000;
+        let mut lines = Vec::new();
+        let mut seq = 0_u64;
+        let mut line = |mut value: Value| {
+            value["writer"] = json!(writer);
+            value["seq"] = json!(seq);
+            seq += 1;
+            lines.push(value.to_string());
+        };
+        for n in 0..3_u64 {
+            let trace = format!("{:032x}", n + 1);
+            let span = format!("{:016x}", n + 1);
+            let at = base + n * 100_000;
+            line(json!({
+                "trace": trace, "at_us": at + 1_000, "kind": "request", "span": span,
+                "start_us": at, "duration_us": 1_000, "method": "GET",
+                "path": format!("/cart/{n}"), "status": 200,
+            }));
+            let mut sites = vec![json!({ "file": "shop/cart.nvs", "line": 2, "hash": "cd34",
+                                         "reason": "still_used", "copies": 2, "units": 10 })];
+            if n == 2 {
+                sites.push(json!({ "file": "shop/cart.nvs", "line": 1, "hash": "cd34",
+                                   "reason": "slot_kept", "copies": 1, "units": 400 }));
+            }
+            line(
+                json!({ "trace": trace, "at_us": at + 1_000, "kind": "copies", "span": span,
+                         "sites": sites }),
+            );
+            let coverage = match n {
+                0 => json!({ "files": { "shop/cart.nvs": { "1": 1, "2": 3 } } }),
+                1 => json!({ "files": {}, "elided": true }),
+                _ => {
+                    json!({ "files": { "shop/cart.nvs": { "2": 4 }, "shop/other.nvs": { "5": 1 } } })
+                }
+            };
+            let mut coverage = coverage;
+            coverage["trace"] = json!(trace);
+            coverage["at_us"] = json!(at + 1_000);
+            coverage["kind"] = json!("coverage");
+            coverage["span"] = json!(span);
+            line(coverage);
+        }
+        lines.join("\n") + "\n"
+    });
+
+    let copies = service.json("/api/copies");
+    let sites = copies["sites"].as_array().expect("a list");
+    assert_eq!(sites.len(), 2, "{copies}");
+    assert_eq!(sites[0]["line"], 2);
+    assert_eq!(sites[0]["copies"], 6);
+    assert_eq!(sites[0]["units"], 30);
+    assert_eq!(sites[0]["requests"], 3);
+    assert_eq!(sites[0]["file"], "shop/cart.nvs");
+    assert!(sites[0]["help"].is_string(), "{copies}");
+    assert_eq!(sites[1]["reason"], "slot_kept");
+    assert_eq!(copies["partial"], false);
+    let (status, body) = service.get("/api/copies?x=1");
+    assert_eq!(status, 400, "{body}");
+
+    let summed = service.json("/api/coverage/summary");
+    assert_eq!(summed["records"], 3, "{summed}");
+    assert_eq!(summed["elided"], 1);
+    assert_eq!(summed["files"]["shop/cart.nvs"], json!({ "1": 1, "2": 7 }));
+    assert_eq!(summed["files"]["shop/other.nvs"], json!({ "5": 1 }));
+    let newest = summed["sources"]["shop/cart.nvs"]
+        .as_i64()
+        .expect("each file names a record");
+    assert_eq!(summed["sources"]["shop/other.nvs"], newest);
+    let source = service.json(&format!(
+        "/api/source?coverage={newest}&file=shop%2Fcart.nvs"
+    ));
+    assert!(
+        source["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("count($lines)")),
+        "{source}"
+    );
+    let (status, body) = service.get("/api/coverage/summary?id=1");
+    assert_eq!(status, 400, "{body}");
+
+    let written: Vec<String> = [("copies.json", &copies), ("coverage-summary.json", &summed)]
+        .into_iter()
+        .filter_map(|(name, value)| fixture(name, value))
+        .collect();
+    assert!(
+        written.is_empty(),
+        "{written:?} differed from the API's answers and are written again: commit them"
+    );
+}
+
 /// Two requests and a scheduled run, each with one `fault` event: a request stopped at its memory
 /// limit, a request whose client call failed on TLS, and a run stopped at its CPU time. A request
 /// with no fault is left out of the page.
