@@ -3528,10 +3528,22 @@ driver that keeps a failure beside its own error, as `nvs-ldap`'s does, keeps th
 | `ClientCertificateRequired` | the server asked for a certificate this host had none to send, then any alert or close | the program for HTTP (`identity`); no setting on this host for the other clients |
 | `Other(text)` | every case the rows above do not name | the `rustls` text, worded as a failure this host did not expect |
 
-A server that offers no TLS when the connection needs it (no `STARTTLS` capability, no `AUTH TLS`, an
-`SSLRequest` answered `N`, a MySQL server without `CLIENT_SSL`, a SQL Server `PRELOGIN` without
-encryption, an LDAP server that rejects StartTLS) is not a handshake failure, and its message names
-the setting that holds the `tls` mode and the server's operator, who can turn TLS on.
+A server that offers no TLS when the connection needs it is not a handshake failure, and no handshake
+runs. It is `NotOffered(Upgrade)`, one `Upgrade` per protocol with what the server answered: no
+`STARTTLS` capability (SMTP, IMAP), `AUTH TLS` answered with an error (FTP), StartTLS answered with an
+LDAP result, an `SSLRequest` answered `N`, `E` or another byte (PostgreSQL), a greeting without
+`CLIENT_SSL` with every missing capability in words (MySQL, MariaDB), and a `PRELOGIN` encryption byte
+that is not "on" or "required" (SQL Server). A driver outside `nvs-stdlib` returns it through
+`nvs_host::tls::not_offered`, so `diagnosis()` reads it like any other cause.
+
+Its message names the server's operator, and the setting the server's own manual gives where the
+protocol has one: `ssl = on` with `ssl_cert_file` and `ssl_key_file` for PostgreSQL, `ssl_cert` and
+`ssl_key` for MySQL and MariaDB, and `Force Encryption` with a certificate for SQL Server. Where this
+host can reach the same server over implicit TLS, the message names that too: the block's
+`tls = "implicit"` with the usual port (465 for SMTP, 993 for IMAP, 990 for FTP), or an `ldaps://`
+URL on 636. An `SSLRequest` answered with an error or an unknown byte names the address setting,
+because the port may belong to another kind of server. An LDAP block whose URL did not start TLS moves
+on to its next URL, like one that did not answer.
 
 **How the chain-aware cases are found.** `crates/nvs-host/src/tls/diagnosis.rs` holds the classifier.
 The verifier `floored` builds, the pin verifier `PresentedKey` and `AnyName` are each wrapped in one
@@ -3581,9 +3593,12 @@ session that makes it reads the new variants into the table and updates the vers
 - **The plain HTTP listener** answers the bare `400` it gives any head it cannot read. When that head
   starts with `0x16 0x03`, it also logs a warning: a client started a TLS handshake on a plain HTTP
   port, Novis does not accept TLS itself, and the proxy in front must connect to `http://`. The check
-  runs only on the path that already rejected the head.
+  runs only on the path that already rejected the head: `hyper` answers the `400` itself, and the
+  connection's read buffer still starts with the two bytes. The accept loop writes the line, because
+  a connection is a child task and cannot reach the loop's log.
 - **Each of those log lines is limited to one a minute per listener**, and the next line says how
-  many were not written: two atomics per listener, nothing that grows with traffic.
+  many were not written: two atomics per listener, nothing that grows with traffic. The server keeps
+  them per listener on each core, as every accept loop's state is.
 
 **What it costs** ([`programs/memory-priority`](programs.md#programs-memory-priority)). A successful handshake pays one call through the
 wrapping verifier. One that presents no identity also pays one copy of the client configuration with

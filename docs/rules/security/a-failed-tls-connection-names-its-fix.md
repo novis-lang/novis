@@ -123,9 +123,12 @@ session that makes it reads the new variants into the table and updates the vers
 - **The plain HTTP listener** answers the bare `400` it gives any head it cannot read. When that head
   starts with `0x16 0x03`, it also logs a warning: a client started a TLS handshake on a plain HTTP
   port, Novis does not accept TLS itself, and the proxy in front must connect to `http://`. The check
-  runs only on the path that already rejected the head.
+  runs only on the path that already rejected the head: `hyper` answers the `400` itself, and the
+  connection's read buffer still starts with the two bytes. The accept loop writes the line, because
+  a connection is a child task and cannot reach the loop's log.
 - **Each of those log lines is limited to one a minute per listener**, and the next line says how
-  many were not written: two atomics per listener, nothing that grows with traffic.
+  many were not written: two atomics per listener, nothing that grows with traffic. The server keeps
+  them per listener on each core, as every accept loop's state is.
 
 **What it costs** (`rule:programs/memory-priority`). A successful handshake pays one call through the
 wrapping verifier. One that presents no identity also pays one copy of the client configuration with

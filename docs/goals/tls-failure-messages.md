@@ -21,7 +21,7 @@ stages:
     context: [crates/nvs-db/src/pg.rs, crates/nvs-db/src/mysql.rs, crates/nvs-db/src/tds/prelogin.rs, crates/nvs-ldap/src/conn.rs]
   - id: 5
     title: the debug viewer and the plain HTTP listener say what a wrong TLS connection is
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-server/src/serve.rs]
   - id: 6
     title: the feature proofs of every feature the messages reached
@@ -292,6 +292,23 @@ cached and nothing grows with traffic.
   `no_tls_offered` test checks its answer carries that `Upgrade`. No test server for those protocols
   exists in `nvs-stdlib`. SMTP, IMAP and FTP are pinned end to end against their fake servers.
 
+**What stage 5 changed in the calls above (my calls, stage 5).**
+
+- **The plain listener's check sits after `hyper`'s own parse error, not in `malformed_head`.** A
+  ClientHello fails `hyper`'s parse, `hyper` writes the bare `400` itself, and `serve_connection`
+  reads `into_parts().read_buf` only on that error. A good request pays nothing.
+- **The accept loop writes the server's line, and the limit is per listener per core.** A connection
+  is a `'static` child and cannot reach the loop's `report`, so it only counts. The loop writes at its
+  next pass, which every connection end wakes. `Listening` gains `address()`, with a default of `None`.
+- **The viewer completes its handshake before `hyper`,** so a failure is seen whole. An alert
+  `bad_certificate`, `unknown_ca` or `certificate_unknown` from the browser, or a close during the
+  handshake, says the browser does not trust the certificate and names `[debug] tls_cert_file`.
+- **After the `400`, the viewer reads what the client still sends, up to 2 seconds or 64 KiB,** so
+  the close does not reset the connection before the browser reads the answer. It costs the thread
+  that connection already has.
+- **The certificate warnings parse the leaf with `x509-parser`,** which `nvs-host` already uses, so
+  nothing new enters the lock file. A generated certificate's fix is to delete it and its key.
+
 **Lanes.** Stage 1 first. Stages 2, 3 and 4 run in order: stage 3 renders stage 2's `Diagnosis`, and
 stages 3 and 4 both touch `smtp.rs`, `imap/session.rs` and `ftp.rs`. Stage 5 touches only the debug
 viewer and `nvs-server`, and can run as a side goal once stage 1 is committed. Stage 6's proof files
@@ -398,16 +415,16 @@ No item is added to a stage after it starts.
 (`crates/nvs-server/src/serve.rs` and its tests). Each gets this stage and the inbound standing
 decision. The session builds once both end.
 
-- [ ] `crates/nvs-cli/src/debug/listen.rs:217`: the first-byte check and the plain-text `400` on the
+- [x] `crates/nvs-cli/src/debug/listen.rs:217`: the first-byte check and the plain-text `400` on the
   TLS port, and the logged handshake failure with the client's address and its `Diagnosis`, at most
   one line a minute.
-- [ ] `crates/nvs-cli/src/debug/secure.rs:100`: the missing-file warning names the fix, and `config()`
+- [x] `crates/nvs-cli/src/debug/secure.rs:100`: the missing-file warning names the fix, and `config()`
   (`secure.rs:135`) words each load failure with the file and its fix: not PEM, an encrypted key, a key
   that does not match the certificate. The start-up warnings for an expired certificate, one that
   expires within 14 days and one not for the bind address.
-- [ ] `crates/nvs-server/src/serve.rs:3407`: a rejected head that starts with `0x16 0x03` logs the
+- [x] `crates/nvs-server/src/serve.rs:3407`: a rejected head that starts with `0x16 0x03` logs the
   proxy warning, at most one line a minute, with the count of lines not written.
-- [ ] Rust tests, each named with `tls_on_the_wrong_port`: plain HTTP to the viewer's TLS port gets the
+- [x] Rust tests, each named with `tls_on_the_wrong_port`: plain HTTP to the viewer's TLS port gets the
   `400` text, a TLS handshake to the plain listener gets the `400` and one log line, and a second one
   within the minute adds no line. Rust tests for the certificate warnings in `secure.rs`. The check
   `inbound` runs the first group.
@@ -454,16 +471,20 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1, 2, 3 and 4 are done, each in one session. Stage 4 added `Diagnosis::NotOffered(Upgrade)` in
-`crates/nvs-host/src/tls/diagnosis.rs` and its wording in `tls_fix::not_offered`, and every server
-without TLS in the stage's list returns it; standing decisions say how. `cargo test no_tls_offered`
-(the check `no-tls-offered`, 8 tests) is green. Run once by name and green: the changed
-`imap_starttls_is_required_and_verified`. Both rule fragments describe the code as it is.
+Stages 1 to 5 are done, each in one session. Stage 5 was built by two writing subagents. The debug
+viewer (`crates/nvs-cli/src/debug/listen.rs` `handshake`, `wrong_port`, `failed_handshake`,
+`Throttle`; `secure.rs` `warnings`, `chain`, `private_key`, `build`, `missing`) and the plain
+listener (`crates/nvs-server/src/serve.rs` `TlsOnPlainPort`, `starts_a_tls_handshake`,
+`report_tls_on_plain_port`, `Listening::address`) are committed, and the standing decisions say
+what stage 5 changed. `cargo test tls_on_the_wrong_port` (the check `inbound`, 8 tests) is green.
+`debug::secure`'s 6 tests and the changed `off_loopback_it_serves_tls_and_admits_only_the_token`,
+which now expects `400` for plain HTTP, are green. Build and clippy are clean. `cargo fmt --all` is
+clean, after a commit that formatted stage 4's `mysql.rs` and `tls_fix.rs`. The security rule
+fragment says where the server's line is written and that its limit is per core.
 
-The sweep's seven nightly failures (run `46138941811`, commit `289e54a`) were all fixed after that
-commit, by the commits stage 1's handoff named, so nothing changed for them.
-
-The viewer paragraph of the testing rule describes stage 5's behaviour ahead of the code.
+No test reads the viewer's stderr line from a real failed handshake. `link_of` in
+`crates/nvs-cli/tests/debug_viewer.rs` reads all of stderr, so the wording and the limit are unit
+tests in `listen.rs`.
 
 Tests that may go red at the gate, because they pin text stages 3 and 4 changed and were not run:
 any other test that matches "TLS handshake", "did not complete" or "the last one said" for an LDAP
@@ -475,12 +496,13 @@ TLS failure.
 
 ### Next
 
-Stage 5 from its first item: `crates/nvs-cli/src/debug/listen.rs:217`, the first-byte check and the
-plain-text `400`, then `crates/nvs-cli/src/debug/secure.rs:100` and
-`crates/nvs-server/src/serve.rs:3407`, with the rate limit of one line a minute per listener from the
-standing decisions. Its tests are each named with `tls_on_the_wrong_port`, which the check `inbound`
-runs. That check stays red until stage 5 writes them; `diagnosis`, `wording` and `no-tls-offered`
-are green.
+Stage 6 from its first item. Run `bun nv proofs --owed --goal tls-failure-messages` first, and
+split by class as the stage's `**Split:**` line says. The attack goes under
+`tests/hostile/core/Http/Client/`, a server whose key is not the pinned one. Each client's `about.md`
+gains one sentence that links to stage 7's page,
+`website/src/content/docs/guides/how-to-use/tls-connections.mdx`. Expect `nvs debug` and the plain
+listener to appear among the owed features. The checks `diagnosis`, `wording`, `no-tls-offered` and
+`inbound` are green.
 
 ### Backlog
 
