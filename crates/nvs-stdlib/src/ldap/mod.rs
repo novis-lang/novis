@@ -322,14 +322,16 @@ fn dial_fault(
     host: &str,
     fix: crate::tls_fix::Settings<'_>,
 ) -> Fault {
-    let Some(refusal) = error.refusal() else {
+    let Some(advice) = error
+        .diagnosis()
+        .and_then(|diagnosis| crate::tls_fix::fix_for(diagnosis, host, fix))
+    else {
         return fault_of(member, error);
     };
     let message = format!(
-        "{member}: {}: {}. {}",
+        "{member}: {}: {}. {advice}",
         error.kind().name(),
         error.message(),
-        crate::tls_fix::fix_for(refusal, host, fix)
     );
     ldap_error(message, error)
 }
@@ -572,16 +574,15 @@ fn walk(
         "{member}: no URL in `[ldap.{name}]` answered, and the last one said: {}",
         error.message()
     );
-    if let Some(refusal) = error.refusal() {
+    if let Some(diagnosis) = error.diagnosis() {
         let block = format!("ldap.{name}");
         let fix = crate::tls_fix::Settings::Block {
             block: &block,
             address: "url",
         };
-        message = format!(
-            "{message}. {}",
-            crate::tls_fix::fix_for(refusal, &last_host, fix)
-        );
+        if let Some(advice) = crate::tls_fix::fix_for(diagnosis, &last_host, fix) {
+            message = format!("{message}. {advice}");
+        }
     }
     Err(ldap_error(message, &error))
 }

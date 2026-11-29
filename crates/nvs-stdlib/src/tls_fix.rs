@@ -3,19 +3,19 @@
 //! `rule:security/a-failed-tls-connection-names-its-fix` says what every such message holds: what
 //! happened with its values, who can fix it, and the fix.
 //!
-//! [`advice`] words the causes `nvs_host::tls` classifies against the connection's [`Settings`].
-//! A certificate from a CA this host does not trust ([`nvs_host::tls::unknown_issuer`]) names the
-//! block's `tls_ca_file` and `[tls.client] roots`, or `roots` alone for an address the program
-//! wrote. A certificate for another name ([`nvs_host::tls::names_presented`]) lists the names it is
-//! for and names the setting that holds the address, never a CA setting. For a failure it does not
-//! classify, [`advice`] returns `None` and the caller keeps the error `rustls` gave.
+//! [`advice`] words the [`Diagnosis`] `nvs_host::tls` decides against the connection's
+//! [`Settings`]. A certificate from a CA this host does not trust, a self-signed one and one sent
+//! without its intermediate name the block's `tls_ca_file` and `[tls.client] roots`, or `roots`
+//! alone for an address the program wrote. A certificate for another name lists the names it is
+//! for and names the setting that holds the address, never a CA setting. For every other cause,
+//! [`advice`] returns `None` and the caller keeps the error `rustls` gave.
 //!
 //! The wording lives here and not in `nvs-ldap` or `nvs-db`, because only this layer knows the
 //! block's name. It costs one check of the error, on a handshake that already failed.
 
 use std::io;
 
-use nvs_host::tls::Refusal;
+use nvs_host::tls::Diagnosis;
 
 /// Where the address and the trusted CAs of a failed connection were set.
 #[derive(Debug, Clone, Copy)]
@@ -33,16 +33,19 @@ pub(crate) enum Settings<'a> {
 /// The sentences that say why the handshake with `host` failed and which setting fixes it, or
 /// `None` for a failure no setting fixes.
 pub(crate) fn advice(why: &io::Error, host: &str, settings: Settings<'_>) -> Option<String> {
-    Some(fix_for(&nvs_host::tls::refusal(why)?, host, settings))
+    fix_for(&nvs_host::tls::diagnosis(why)?, host, settings)
 }
 
-/// [`advice`] for a refusal a driver kept beside its own error.
-pub(crate) fn fix_for(refusal: &Refusal, host: &str, settings: Settings<'_>) -> String {
-    let names = match refusal {
-        Refusal::OtherName(names) => names,
-        Refusal::UnknownIssuer => {
-            return unknown_issuer(settings);
+/// [`advice`] for a diagnosis a driver kept beside its own error.
+pub(crate) fn fix_for(diagnosis: &Diagnosis, host: &str, settings: Settings<'_>) -> Option<String> {
+    let names = match diagnosis {
+        Diagnosis::OtherName(names) => names,
+        Diagnosis::UntrustedCa { .. }
+        | Diagnosis::SelfSigned { .. }
+        | Diagnosis::MissingIntermediate { .. } => {
+            return Some(unknown_issuer(settings));
         }
+        _ => return None,
     };
     let fix = match settings {
         Settings::Block { block, address } | Settings::BlockWithoutCaFile { block, address } => {
@@ -50,7 +53,7 @@ pub(crate) fn fix_for(refusal: &Refusal, host: &str, settings: Settings<'_>) -> 
         }
         Settings::Program => "Connect to".to_owned(),
     };
-    if names.is_empty() {
+    Some(if names.is_empty() {
         format!("Its certificate is not for `{host}`. {fix} a name the certificate is for.")
     } else {
         let listed: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
@@ -58,7 +61,7 @@ pub(crate) fn fix_for(refusal: &Refusal, host: &str, settings: Settings<'_>) -> 
             "Its certificate is for {}, and not for `{host}`. {fix} one of those names.",
             listed.join(", ")
         )
-    }
+    })
 }
 
 /// The sentences for a certificate from a CA nobody here trusts.

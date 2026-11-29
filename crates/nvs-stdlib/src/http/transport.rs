@@ -1917,17 +1917,17 @@ fn dialled(
             // with `tlsCa` is not fixed by `[tls.client] roots`, so an unknown issuer there
             // keeps the error alone.
             Err(err) if matches!(err.kind(), ErrorKind::InvalidData | ErrorKind::InvalidInput) => {
-                let fix = match nvs_host::tls::refusal(&err) {
-                    Some(nvs_host::tls::Refusal::UnknownIssuer)
-                        if call.policy.anchors.is_some() =>
-                    {
-                        None
-                    }
-                    Some(refusal) => Some(crate::tls_fix::fix_for(
-                        &refusal,
+                let fix = match nvs_host::tls::diagnosis(&err) {
+                    Some(
+                        nvs_host::tls::Diagnosis::UntrustedCa { .. }
+                        | nvs_host::tls::Diagnosis::SelfSigned { .. }
+                        | nvs_host::tls::Diagnosis::MissingIntermediate { .. },
+                    ) if call.policy.anchors.is_some() => None,
+                    Some(diagnosis) => crate::tls_fix::fix_for(
+                        &diagnosis,
                         &parts.host,
                         crate::tls_fix::Settings::Program,
-                    )),
+                    ),
                     None => None,
                 };
                 return Err(Fault::thrown(match fix {

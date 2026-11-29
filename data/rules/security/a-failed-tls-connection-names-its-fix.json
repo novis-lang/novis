@@ -10,6 +10,7 @@
   ],
   "guardedBy": [
     "crates/nvs-host/src/tls.rs",
+    "crates/nvs-host/src/tls/diagnosis.rs",
     "crates/nvs-stdlib/src/tls_fix.rs"
   ],
   "goal": "tls-failure-messages"

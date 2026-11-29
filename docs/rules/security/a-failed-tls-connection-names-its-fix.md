@@ -48,10 +48,10 @@ driver that keeps a failure beside its own error, as `nvs-ldap`'s does, keeps th
 | `Expired { not_after, now }` | `Expired`, `ExpiredContext` | the server's operator renews; then this host's clock |
 | `NotYetValid { not_before, now }` | `NotValidYet`, `NotValidYetContext` | this host's clock; then the server's operator |
 | `Revoked` | `Revoked` | the server's operator |
-| `BadCertificate(what)` | `BadSignature`, `UnsupportedSignatureAlgorithm`, `BadEncoding` and the other certificate variants | the server's operator |
+| `BadCertificate(Flaw)` | `BadSignature`, `UnsupportedSignatureAlgorithm`, `BadEncoding`, `InvalidPurpose` and `UnhandledCriticalExtension`, each its own `Flaw` | the server's operator |
 | `PinMismatch { presented }` | the pin verifier; the presented `sha256//` hash | this host or the program, after confirming the key with the server's operator |
-| `NotTls { host, port }` | `InvalidMessage`, a corrupt message, or a record that is not TLS | this host or the program: the port, the scheme or the `tls` mode |
-| `ClosedDuringHandshake` | `UnexpectedEof` from the handshake | both: a wrong port first, then a version or cipher the server does not accept |
+| `NotTls` | `InvalidMessage`, a corrupt message, or a record that is not TLS; the caller adds the host and port | this host or the program: the port, the scheme or the `tls` mode |
+| `ClosedDuringHandshake` | the peer's end of stream, a reset or a `close_notify` during the handshake | both: a wrong port first, then a version or cipher the server does not accept |
 | `TimedOut` | the handshake's `TimedOut` | both: the network, or a server that does not answer on this port |
 | `VersionNotAccepted { floor }` | alert `ProtocolVersion`, `ServerDoesNotSupportTls12Or13`, the version variants of `PeerIncompatible` | the server's operator; this host when `[tls.client] min_version` is above `1.2` |
 | `NoCommonCipher` | `NoCipherSuitesInCommon`, alert `HandshakeFailure` or `InsufficientSecurity` | the server's operator |
@@ -63,18 +63,27 @@ A server that offers no TLS when the connection needs it (no `STARTTLS` capabili
 encryption, an LDAP server that rejects StartTLS) is not a handshake failure, and its message names
 the setting that holds the `tls` mode and the server's operator, who can turn TLS on.
 
-**How the chain-aware cases are found.** The verifier `verifying` builds, the pin verifier
-`PresentedKey` and `AnyName` are each wrapped in one verifier that delegates every call unchanged.
-Only when the inner verifier returns an error does the wrapper read the `end_entity` and
-`intermediates` it was given, with `leaf()`, and return `CertificateError::Other` carrying a
-`Diagnosis`, which `diagnosis()` reads back. The pin verifier returns `PinMismatch` with the presented
-hash in place of `ApplicationVerificationFailure`. A test checks that the wrapper accepts and rejects
-exactly the certificates the inner verifier does.
+**How the chain-aware cases are found.** `crates/nvs-host/src/tls/diagnosis.rs` holds the classifier.
+The verifier `floored` builds, the pin verifier `PresentedKey` and `AnyName` are each wrapped in one
+verifier that delegates every call unchanged. Only when the inner verifier returns `UnknownIssuer` does
+the wrapper read the `end_entity` and `intermediates` it was given, and return
+`CertificateError::Other` carrying a `Diagnosis`, which `diagnosis()` reads back. The pin verifier
+returns `PinMismatch` with the presented hash in place of `ApplicationVerificationFailure`. Every other
+case is read off the `rustls` error or the socket's error kind. Every error a handshake returns carries
+its `Diagnosis`, with its `io::ErrorKind` and its text unchanged. A test checks that the wrapper
+accepts and rejects exactly the certificates the inner verifier does, and that a caller reads the same
+text.
 
-**How a demanded client certificate is found.** Every client configuration without an identity gets
-a client-certificate resolver that sends no certificate and records that the server asked. `NvsTls`
-reads the record when a handshake fails, or when the first read after it fails, because in TLS 1.3 the
-server's alert arrives on that first read.
+The one change on the wire: for an unknown issuer and a failed pin, the alert this client sends the
+server is `certificate_unknown`, where `rustls` sent `unknown_ca` and `access_denied`. `rustls` derives
+the alert from the error, and the error is what carries the cause.
+
+**How a demanded client certificate is found.** `rustls` gives a client-certificate resolver no
+connection, so each handshake that presents no identity copies its configuration and installs a
+resolver of its own, which sends no certificate and records that the server asked. An alert or a
+close after that ask is `ClientCertificateRequired`, and so is a `certificate_required` alert without
+it. `NvsTls` reads the record when a handshake fails, or when the first read after it fails, because in
+TLS 1.3 the server's alert arrives on that first read.
 
 **Printing the presented pin hash is safe.** It is the hash of a public key the server sends to
 everyone. The message says to confirm the new value with the server's operator, because a server that
@@ -104,9 +113,10 @@ session that makes it reads the new variants into the table and updates the vers
   many were not written: two atomics per listener, nothing that grows with traffic.
 
 **What it costs** (`rule:programs/memory-priority`). A successful handshake pays one call through the
-wrapping verifier and one resolver that is never asked. A failed one pays one parse of the leaf it
-already received and one message. The inbound checks run on paths that already failed. Nothing is
-cached and nothing grows with traffic.
+wrapping verifier. One that presents no identity also pays one copy of the client configuration with
+its own resolver: a few hundred bytes and four allocations per connection, freed with it. A failed
+handshake pays one parse of the leaf it already received and one message. The inbound checks run on
+paths that already failed. Nothing is cached and nothing grows with traffic.
 
 **Declined:**
 - **Downloading a missing intermediate (AIA), as browsers do.** It adds an outbound request to a
@@ -120,3 +130,6 @@ cached and nothing grows with traffic.
 - **A message that prints the `rustls` variant name** where the table names the cause.
 - **A cause worded inside a driver crate.** Only `tls_fix` knows the block's name and the setting
   that holds the address, and a second wording drifts from the first.
+- **One shared resolver with a thread-local record.** It saves the copy of the configuration, but a
+  handshake parks inside `rustls`, and another task on the same core can overwrite the record. A
+  copy per connection is correct by construction.

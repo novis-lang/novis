@@ -168,6 +168,10 @@ use x509_parser::prelude::{FromDer, X509Certificate};
 
 use crate::net::NvsTcp;
 
+mod diagnosis;
+
+pub use diagnosis::{Diagnosis, Flaw, diagnosis};
+
 /// A TLS client session over the parking stream: plaintext in, plaintext out,
 /// and every wait underneath it hands the core back.
 ///
@@ -178,6 +182,12 @@ use crate::net::NvsTcp;
 /// was granted — never the address it was pinned to.
 pub struct NvsTls<T: Read + Write = NvsTcp> {
     inner: StreamOwned<ClientConnection, T>,
+    /// The resolver that records whether the server asked for a client certificate, where this
+    /// session presents no identity.
+    asked: Option<Arc<diagnosis::Recording>>,
+    /// Whether a read has returned plaintext. The first failed read before that is diagnosed,
+    /// because a TLS 1.3 server's alert about a missing client certificate arrives there.
+    read_once: bool,
 }
 
 impl<T: Read + Write + std::fmt::Debug> std::fmt::Debug for NvsTls<T> {
@@ -251,7 +261,8 @@ impl<T: Read + Write> NvsTls<T> {
         policy: &CallPolicy,
         identity: Option<&NvsIdentity>,
     ) -> io::Result<Self> {
-        upgraded(stream, name, config_for(policy, identity)?)
+        let (config, floor) = config_for(policy, identity)?;
+        upgraded(stream, name, config, floor)
     }
 
     /// [`NvsTls::over_policy`] under a [`Resuming`] configuration: the session
@@ -263,7 +274,7 @@ impl<T: Read + Write> NvsTls<T> {
     /// [`NvsTls::over_policy`]'s, after the policy was already read by
     /// [`Resuming::for_policy`].
     pub fn over_resuming(stream: T, name: &str, resuming: &Resuming) -> io::Result<Self> {
-        upgraded(stream, name, Arc::clone(&resuming.config))
+        upgraded(stream, name, Arc::clone(&resuming.config), resuming.floor)
     }
 
     /// Whether the handshake resumed an earlier session.
@@ -309,6 +320,8 @@ impl<T: Read + Write> NvsTls<T> {
 #[derive(Clone, Debug)]
 pub struct Resuming {
     config: Arc<ClientConfig>,
+    /// The version floor `config` was built with, for a failed handshake's diagnosis.
+    floor: &'static str,
 }
 
 /// How many server names one [`Resuming`] keeps sessions for. A connection
@@ -323,10 +336,12 @@ impl Resuming {
     /// [`NvsTls::over_policy`]'s errors for a policy that does not build: a
     /// bundle that cannot be read or a pin that is not `sha256//` and a hash.
     pub fn for_policy(policy: &CallPolicy) -> io::Result<Self> {
-        let mut config = ClientConfig::clone(config_for(policy, None)?.as_ref());
+        let (built, floor) = config_for(policy, None)?;
+        let mut config = ClientConfig::clone(built.as_ref());
         config.resumption = rustls::client::Resumption::in_memory_sessions(RESUMING_SESSIONS);
         Ok(Self {
             config: Arc::new(config),
+            floor,
         })
     }
 }
@@ -499,78 +514,6 @@ impl Leaf {
     pub fn expiry(&self) -> SystemTime {
         self.expiry
     }
-}
-
-/// Whether a handshake failed because no trust anchor knows the issuer of the server's
-/// certificate — the one failure a caller's own CA bundle fixes, so a caller can name the setting
-/// that takes one. Asked of the error the handshake returned, without the caller naming `rustls`.
-#[must_use]
-pub fn unknown_issuer(why: &io::Error) -> bool {
-    matches!(
-        why.get_ref()
-            .and_then(|inner| inner.downcast_ref::<rustls::Error>()),
-        Some(rustls::Error::InvalidCertificate(
-            CertificateError::UnknownIssuer
-        ))
-    )
-}
-
-/// The names the server's certificate is for, where a handshake failed because none of them is
-/// the name the caller connected to. `None` is any other failure. The fix for this one is the
-/// address the caller connects to, never a CA setting, so a caller names the setting that holds
-/// the address.
-///
-/// Each name is a DNS name or an IP address as text. The list is empty where `rustls` reported
-/// the failure without the certificate's names.
-#[must_use]
-pub fn names_presented(why: &io::Error) -> Option<Vec<String>> {
-    match why
-        .get_ref()
-        .and_then(|inner| inner.downcast_ref::<rustls::Error>())?
-    {
-        rustls::Error::InvalidCertificate(CertificateError::NotValidForNameContext {
-            presented,
-            ..
-        }) => Some(
-            presented
-                .iter()
-                .filter_map(|name| unwrapped(name))
-                .collect(),
-        ),
-        rustls::Error::InvalidCertificate(CertificateError::NotValidForName) => Some(Vec::new()),
-        _ => None,
-    }
-}
-
-/// Why a server's certificate was refused, for the two refusals a setting fixes. A driver whose
-/// error type is a plain value keeps this beside its message, so the layer that knows the
-/// block's name can say which setting fixes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refusal {
-    /// [`unknown_issuer`]: no trust anchor knows the certificate's issuer.
-    UnknownIssuer,
-    /// [`names_presented`]: the certificate is for these names, and not for the one connected to.
-    OtherName(Vec<String>),
-}
-
-/// The [`Refusal`] a failed handshake's error is, or `None` for every other failure.
-#[must_use]
-pub fn refusal(why: &io::Error) -> Option<Refusal> {
-    if unknown_issuer(why) {
-        return Some(Refusal::UnknownIssuer);
-    }
-    names_presented(why).map(Refusal::OtherName)
-}
-
-/// The name inside one entry of `rustls`'s presented list, which writes a DNS name as
-/// `DnsName("a.example")` and an address as `IpAddress(192.0.2.1)`. `None` for every other kind
-/// of name, because a caller cannot connect to it.
-fn unwrapped(presented: &str) -> Option<String> {
-    let inner = presented
-        .strip_prefix("DnsName(")
-        .or_else(|| presented.strip_prefix("IpAddress("))?
-        .strip_suffix(')')?;
-    Some(inner.trim_matches('"').to_owned())
 }
 
 /// What `der` says, or `None` where it is not a certificate this can read.
@@ -1036,8 +979,24 @@ impl<T: Read + Write + crate::net::Deadline> crate::net::Deadline for NvsTls<T> 
 impl<T: Read + Write> Read for NvsTls<T> {
     /// Plaintext out of the session, decrypting whole records and parking for
     /// the rest of a record that has not arrived.
+    ///
+    /// The first failure before any plaintext arrived carries
+    /// [`Diagnosis::ClientCertificateRequired`] where it is one: a TLS 1.3 server sends that
+    /// alert after the client's side of the handshake is complete.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.inner.read(buf)
+        match self.inner.read(buf) {
+            Ok(read) => {
+                self.read_once |= read > 0;
+                Ok(read)
+            }
+            Err(why) if !self.read_once => Err(diagnosis::first_read_failed(
+                why,
+                self.asked
+                    .as_deref()
+                    .is_some_and(diagnosis::Recording::asked),
+            )),
+            Err(why) => Err(why),
+        }
     }
 }
 
@@ -1062,30 +1021,57 @@ impl<T: Read + Write> Write for NvsTls<T> {
 /// `nvs_config` resolved. A caller handing in its own `ClientConfig` is a
 /// program choosing anchors, which this module's docs § *The trust anchors are
 /// compiled in* closes permanently.
+///
+/// `floor` is the lowest version `config` offers, `"1.2"` or `"1.3"`, for the diagnosis of a
+/// version mismatch. Every error the handshake returns carries its [`Diagnosis`], with its kind
+/// and its text unchanged.
+///
+/// A configuration with no identity is copied, and the copy gets a [`diagnosis::Recording`]
+/// resolver of its own. `rustls` gives a resolver no connection, so a record that belongs to this
+/// handshake needs a configuration that belongs to it. What that costs is in
+/// [`diagnosis`]'s module doc.
 fn upgraded<T: Read + Write>(
     stream: T,
     name: &str,
     config: Arc<ClientConfig>,
+    floor: &'static str,
 ) -> io::Result<NvsTls<T>> {
     let name = ServerName::try_from(name)
         .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?
         .to_owned();
+    let (config, asked) = if config.client_auth_cert_resolver.has_certs() {
+        (config, None)
+    } else {
+        let recording = Arc::new(diagnosis::Recording::default());
+        let mut own = ClientConfig::clone(&config);
+        own.client_auth_cert_resolver = Arc::clone(&recording) as _;
+        (Arc::new(own), Some(recording))
+    };
     let mut conn = ClientConnection::new(config, name).map_err(io::Error::other)?;
     let mut stream = stream;
+    let failed = |why: io::Error| {
+        let context = diagnosis::Context {
+            asked: asked.as_deref().is_some_and(diagnosis::Recording::asked),
+            floor,
+        };
+        diagnosis::diagnosed(why, context)
+    };
     while conn.is_handshaking() {
         // `complete_io` drives both directions until neither wants anything;
         // still handshaking with nothing moved means the peer closed, which it
         // reports as `Ok((0, 0))` rather than as an error.
-        let (read, written) = conn.complete_io(&mut stream)?;
+        let (read, written) = conn.complete_io(&mut stream).map_err(failed)?;
         if read == 0 && written == 0 {
-            return Err(io::Error::new(
+            return Err(failed(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
                 "the peer closed the connection during the TLS handshake",
-            ));
+            )));
         }
     }
     Ok(NvsTls {
         inner: StreamOwned::new(conn, stream),
+        asked,
+        read_once: false,
     })
 }
 
@@ -1125,11 +1111,28 @@ fn installed() -> std::sync::RwLockReadGuard<'static, Option<Installed>> {
 /// anchor set per outbound call would spend latency on a constant.
 /// `ClientConfig` is `Send + Sync` and is only ever read once built, so sharing
 /// it across cores costs an `Arc` clone and one uncontended read lock.
-fn anchors() -> Arc<ClientConfig> {
+///
+/// The version floor comes with it, read under the same lock, so a reload cannot pair one
+/// client's configuration with another's floor.
+fn anchors() -> (Arc<ClientConfig>, &'static str) {
     let held = installed();
     match held.as_ref() {
-        Some(installed) => Arc::clone(&installed.client.config),
-        None => Arc::clone(FALLBACK.get_or_init(|| Arc::new(config_over(root_store())))),
+        Some(installed) => (
+            Arc::clone(&installed.client.config),
+            floor_of(installed.client.min_version.as_deref()),
+        ),
+        None => (
+            Arc::clone(FALLBACK.get_or_init(|| Arc::new(config_over(root_store())))),
+            floor_of(None),
+        ),
+    }
+}
+
+/// The lowest version a configuration built with `min_version` offers, as [`floored`] reads it.
+fn floor_of(min_version: Option<&str>) -> &'static str {
+    match min_version {
+        Some("1.3") => "1.3",
+        _ => "1.2",
     }
 }
 
@@ -1711,15 +1714,18 @@ fn config_over(roots: impl Into<Arc<RootCertStore>>) -> ClientConfig {
 ///
 /// `InvalidData` when `anchors` holds no certificate, and `InvalidInput` for a
 /// pin that is not `sha256//` and the base64 of a 32-byte hash.
+///
+/// The version floor the configuration was built with comes back beside it, for a failed
+/// handshake's [`Diagnosis::VersionNotAccepted`].
 fn config_for(
     policy: &CallPolicy,
     identity: Option<&NvsIdentity>,
-) -> io::Result<Arc<ClientConfig>> {
+) -> io::Result<(Arc<ClientConfig>, &'static str)> {
     if policy.names_only_the_bundle() {
         match (policy.bundle.as_deref(), identity) {
             (None, None) => return Ok(anchors()),
-            (None, Some(held)) => return Ok(Arc::clone(&held.config)),
-            (Some(path), None) => return Ok(anchors_from(path)?.config),
+            (None, Some(held)) => return Ok((Arc::clone(&held.config), floor_of(None))),
+            (Some(path), None) => return Ok((anchors_from(path)?.config, floor_of(None))),
             // A bundle and an identity together build their own session below.
             (Some(_), Some(_)) => {}
         }
@@ -1728,10 +1734,10 @@ fn config_for(
     let session = match relaxing(policy)? {
         Some(verifier) => versioned(min_version)
             .dangerous()
-            .with_custom_certificate_verifier(verifier),
+            .with_custom_certificate_verifier(diagnosis::diagnosing(verifier)),
         None => floored(min_version, asked_anchors(policy)?),
     };
-    Ok(Arc::new(match identity {
+    let config = Arc::new(match identity {
         // The chain and the key were matched when the identity was read, so
         // what this can still refuse is a provider that cannot sign with the
         // key — and that one was refused there too.
@@ -1739,7 +1745,8 @@ fn config_for(
             .with_client_auth_cert(held.chain.clone(), held.key())
             .map_err(io::Error::other)?,
         None => session.with_no_client_auth(),
-    }))
+    });
+    Ok((config, floor_of(min_version)))
 }
 
 /// The verifier `policy` asks for, and `None` where it asks for the shipped one
@@ -1898,12 +1905,11 @@ impl ServerCertVerifier for PresentedKey {
         let Some(pinned) = self.pinned.as_deref() else {
             return Ok(ServerCertVerified::assertion());
         };
-        if pinned.contains(&spki_sha256(end_entity)?) {
+        let presented = spki_sha256(end_entity)?;
+        if pinned.contains(&presented) {
             return Ok(ServerCertVerified::assertion());
         }
-        Err(rustls::Error::InvalidCertificate(
-            CertificateError::ApplicationVerificationFailure,
-        ))
+        Err(diagnosis::pin_mismatch(&presented))
     }
 
     fn verify_tls12_signature(
@@ -2027,11 +2033,22 @@ fn verifying(roots: impl Into<Arc<RootCertStore>>) -> ConfigBuilder<ClientConfig
 /// reachable from here, so this treats an unknown value as the shipped floor
 /// rather than growing a second, worse diagnostic for a case that is closed
 /// upstream.
+///
+/// The verifier is `rustls`'s own over `roots`, wrapped by [`diagnosis::diagnosing`] so a chain no
+/// anchor vouches for comes back with its cause. A store with no anchors, which verifies nothing
+/// and which no caller builds, keeps `rustls`'s verifier unwrapped.
 fn floored(
     min_version: Option<&str>,
     roots: impl Into<Arc<RootCertStore>>,
 ) -> ConfigBuilder<ClientConfig, WantsClientCert> {
-    versioned(min_version).with_root_certificates(roots)
+    let roots = roots.into();
+    let builder = versioned(min_version);
+    match WebPkiServerVerifier::builder_with_provider(Arc::clone(&roots), provider()).build() {
+        Ok(chain) => builder
+            .dangerous()
+            .with_custom_certificate_verifier(diagnosis::diagnosing(chain)),
+        Err(_) => builder.with_root_certificates(roots),
+    }
 }
 
 /// [`floored`], stopped one step earlier — before the anchors, which is where
@@ -2277,7 +2294,7 @@ mod tests {
                     .expect("the peer thread ended before its handshake");
             })
             .expect("a running task spawns a child");
-            let mut tls = upgraded(sock, "localhost", config).expect("the handshake failed");
+            let mut tls = upgraded(sock, "localhost", config, "1.2").expect("the handshake failed");
             tls.write_all(b"ping\n").expect("the write failed");
             tls.flush().expect("the flush failed");
             let mut heard = [0_u8; 5];
@@ -2410,7 +2427,7 @@ mod tests {
     /// and [`NvsTcp`]'s blocking path is the same `Read` and `Write` underneath.
     fn exchange(addr: SocketAddr, config: Arc<ClientConfig>) -> io::Result<String> {
         let sock = NvsTcp::connect(addr).expect("the connect failed");
-        let mut tls = upgraded(sock, "localhost", config)?;
+        let mut tls = upgraded(sock, "localhost", config, "1.2")?;
         tls.write_all(b"ping\n")?;
         tls.flush()?;
         let mut heard = [0_u8; 5];
@@ -2688,35 +2705,6 @@ mod tests {
         );
     }
 
-    /// A trusted certificate for `localhost`, reached as `other.example`, fails with the names it
-    /// is for, and `names_presented` returns them as plain text. A certificate from an unknown CA
-    /// is another failure, so it returns `None` there.
-    #[test]
-    fn names_presented_lists_the_names_of_a_certificate_for_another_name() {
-        let (cert, key, pem, _) = named();
-        let policy = CallPolicy {
-            anchors: Some(pem),
-            ..CallPolicy::default()
-        };
-        let (addr, joined) = peer(cert, key);
-        let refused = relaxed(addr, "other.example", &policy)
-            .expect_err("a certificate for another name was accepted");
-        drop(joined.join());
-        assert_eq!(
-            names_presented(&refused),
-            Some(vec!["localhost".to_owned()]),
-            "the refusal was {refused}"
-        );
-        assert!(!unknown_issuer(&refused), "the refusal was {refused}");
-
-        let (other, other_key, _, _) = named();
-        let (elsewhere, hung_up) = peer(other, other_key);
-        let unknown = relaxed(elsewhere, "localhost", &policy)
-            .expect_err("a CA the call did not name was trusted");
-        drop(hung_up.join());
-        assert_eq!(names_presented(&unknown), None, "the refusal was {unknown}");
-    }
-
     /// `tlsPin` is `--pinnedpubkey`: a peer no chain vouches for is accepted on
     /// the strength of its key alone.
     ///
@@ -2881,7 +2869,7 @@ mod tests {
         )
         .expect("the chain and its own key were refused");
 
-        let relaxing = config_for(
+        let (relaxing, _) = config_for(
             &CallPolicy {
                 insecure: true,
                 ..CallPolicy::default()
@@ -2894,7 +2882,7 @@ mod tests {
             "a relaxed session dropped the certificate the call presents"
         );
 
-        let plain = config_for(&CallPolicy::default(), Some(&identity))
+        let (plain, _) = config_for(&CallPolicy::default(), Some(&identity))
             .expect("the identity's own session was refused");
         assert!(
             Arc::ptr_eq(&plain, &identity.config),

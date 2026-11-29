@@ -159,7 +159,7 @@ pub struct Error {
     kind: Kind,
     code: Option<u32>,
     message: String,
-    refusal: Option<nvs_host::tls::Refusal>,
+    diagnosis: Option<nvs_host::tls::Diagnosis>,
 }
 
 impl Error {
@@ -170,7 +170,7 @@ impl Error {
             kind,
             code: None,
             message: message.into(),
-            refusal: None,
+            diagnosis: None,
         }
     }
 
@@ -188,12 +188,12 @@ impl Error {
             kind,
             code: Some(code),
             message,
-            refusal: None,
+            diagnosis: None,
         }
     }
 
-    /// An error the socket or the TLS session reported during `operation`. A certificate the
-    /// handshake refused keeps its [`nvs_host::tls::Refusal`], for [`Error::refusal`].
+    /// An error the socket or the TLS session reported during `operation`. A failed TLS handshake
+    /// keeps its [`nvs_host::tls::Diagnosis`], for [`Error::diagnosis`].
     #[must_use]
     pub fn from_io(operation: &str, error: &io::Error) -> Self {
         let kind = match error.kind() {
@@ -201,7 +201,7 @@ impl Error {
             _ => Kind::Unavailable,
         };
         Self {
-            refusal: nvs_host::tls::refusal(error),
+            diagnosis: nvs_host::tls::diagnosis(error),
             ..Self::new(kind, format!("{operation}: {error}"))
         }
     }
@@ -224,11 +224,11 @@ impl Error {
         &self.message
     }
 
-    /// Why the server's certificate was refused, where a setting fixes it, so the caller that
-    /// knows the block's name can name that setting.
+    /// Why the TLS handshake failed, where it did, so the caller that knows the block's name can
+    /// name the setting that fixes it.
     #[must_use]
-    pub fn refusal(&self) -> Option<&nvs_host::tls::Refusal> {
-        self.refusal.as_ref()
+    pub fn diagnosis(&self) -> Option<&nvs_host::tls::Diagnosis> {
+        self.diagnosis.as_ref()
     }
 }
 
