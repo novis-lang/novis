@@ -1372,6 +1372,13 @@ impl Demo {
         event.site = Some(site.query());
         event.outcome.hit = hit;
         event.outcome.tier = Some(tier);
+        event.outcome.peer = Some(
+            match tier {
+                CacheTier::Memory => "memory",
+                CacheTier::Redis => "shared",
+            }
+            .to_owned(),
+        );
         end + 10
     }
 
@@ -1660,9 +1667,16 @@ impl Demo {
     fn mail_event(&mut self, t: &mut Trace, at: u64, order: u64) -> u64 {
         let end = at + self.rng.range(300, 2500);
         let ok = !self.rng.chance(30);
-        let event = t.event(EventKind::Mail, "Core\\Mail::send", at, end);
+        let label = if ok {
+            "Core\\Mail::send"
+        } else {
+            "Core\\Mail::send failed"
+        };
+        let event = t.event(EventKind::Mail, label, at, end);
         event.outcome.recipients = Some(1);
         event.outcome.ok = Some(ok);
+        event.outcome.peer = Some("shop".to_owned());
+        event.outcome.error = (!ok).then(|| "IOError".to_owned());
 
         let elided = self.rng.chance(40);
         if elided {
@@ -1708,6 +1722,7 @@ impl Demo {
     fn queue_event(&mut self, t: &mut Trace, at: u64) -> u64 {
         let end = at + self.rng.range(40, 200);
         let event = t.event(EventKind::Queue, "Core\\Queue::push", at, end);
+        event.outcome.peer = Some("receipts".to_owned());
         event.outcome.queue = Some("receipts".to_owned());
         event.outcome.job = Some(self.sites.receipt_job.file.clone());
         event.outcome.delay_ms = Some(0);
@@ -1897,9 +1912,11 @@ impl Demo {
         });
         let site = self.sites.dump_report.clone();
         at = self.dump_value(t, at, &site, numbers);
-        // The exchange rates come from another server.
+        // The exchange rates come from another server. Most calls return, some with a 503, and a
+        // few time out and throw.
         let end = at + self.rng.range(20_000, 120_000);
         let failed = self.rng.chance(80);
+        let timed_out = self.rng.chance(30);
         let event = t.event(
             EventKind::Http,
             "GET https://rates.example.com/v1/eur",
@@ -1907,9 +1924,14 @@ impl Demo {
             end,
         );
         event.target = Some("rates.example.com/v1/eur".to_owned());
-        event.outcome.http_status = Some(if failed { 503 } else { 200 });
-        event.outcome.bytes_out = Some(0);
-        event.outcome.bytes_in = Some(if failed { 0 } else { 1840 });
+        event.outcome.peer = Some("rates.example.com:443".to_owned());
+        if timed_out {
+            event.outcome.error = Some("TimeoutError".to_owned());
+        } else {
+            event.outcome.http_status = Some(if failed { 503 } else { 200 });
+            event.outcome.bytes_out = Some(0);
+            event.outcome.bytes_in = Some(if failed { 0 } else { 1840 });
+        }
         at = end;
         if failed {
             at = self.log(

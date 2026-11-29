@@ -288,11 +288,50 @@ pub(super) fn trace_target(url: &str) -> String {
     format!("{host}{path}")
 }
 
+/// A trace event's peer: the URL's host and port, with the scheme's own port where the URL names
+/// none, and never its userinfo, path or query. The Outbound page groups calls by it.
+pub(super) fn trace_peer(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let has_port = host
+        .rsplit_once(':')
+        .is_some_and(|(before, port)| {
+            !port.is_empty()
+                && port.bytes().all(|b| b.is_ascii_digit())
+                && (!before.starts_with('[') || before.ends_with(']'))
+        });
+    if has_port {
+        return host.to_owned();
+    }
+    match scheme.to_ascii_lowercase().as_str() {
+        "https" | "wss" => format!("{host}:443"),
+        "http" | "ws" => format!("{host}:80"),
+        _ => host.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{HttpSpan, trace_target};
+    use super::{HttpSpan, trace_peer, trace_target};
+
+    /// A trace event's peer is the host and port: the scheme's port is filled in, and the
+    /// userinfo, the path and the query are left out.
+    #[test]
+    fn an_http_peer_is_the_host_and_port() {
+        assert_eq!(
+            trace_peer("https://user:secret@api.example.test/v1/pay?token=x"),
+            "api.example.test:443"
+        );
+        assert_eq!(trace_peer("http://example.test:8080/a"), "example.test:8080");
+        assert_eq!(trace_peer("http://[::1]/a"), "[::1]:80");
+        assert_eq!(trace_peer("http://[::1]:9000"), "[::1]:9000");
+    }
 
     /// A trace event's target is the URL's host and path: the scheme, the userinfo,
     /// the query string and the fragment are left out.

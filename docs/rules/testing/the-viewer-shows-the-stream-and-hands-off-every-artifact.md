@@ -35,7 +35,7 @@ follow the WAI-ARIA listbox and tree patterns. A dark and a light theme follow t
 keeps only the rows on screen in the DOM, so the browser's cost does not grow with the index.
 
 **Every view sits in one frame.** A left rail lists the views, Requests, Runs, Routes, Queries,
-Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
+Outbound, Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
 groups seen since the tab opened and on Debug the count of debug records recorded since then. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
 live state and the theme button. The live state is one pill: *Live* with the replay target's port
 when a server started the service, *Recording stopped* when the service runs alone, and the warning

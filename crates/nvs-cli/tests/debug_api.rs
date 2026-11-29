@@ -2106,6 +2106,151 @@ fn the_mail_list_pages_newest_first_and_a_message_opens_to_its_whole_line() {
     );
 }
 
+/// Two requests whose outbound calls reach an HTTP host, a mail block, a cache store and a queue.
+/// One HTTP call throws a `TimeoutError`, and a query has no peer.
+fn outbound_spool() -> String {
+    let writer = "5656-1700000000000-0";
+    let base: u64 = 1_700_000_000_000_000;
+    let mut lines = Vec::new();
+    let mut seq = 0_u64;
+    let mut line = |mut value: Value| {
+        value["writer"] = json!(writer);
+        value["seq"] = json!(seq);
+        seq += 1;
+        lines.push(value.to_string());
+    };
+    for n in 0..2_u64 {
+        let trace = format!("{:032x}", n + 1);
+        let at = base + n * 100_000;
+        let event = |offset: u64, took: u64, kind: &str, label: &str, extra: Value| {
+            let mut event = json!({
+                "trace": trace, "at_us": at + offset + took, "kind": "event", "event": kind,
+                "label": label, "start_us": at + offset, "end_us": at + offset + took,
+            });
+            for (key, value) in extra.as_object().expect("an object") {
+                event[key] = value.clone();
+            }
+            event
+        };
+        line(event(
+            100,
+            5_000,
+            "http",
+            "GET https://api.example.test/v1/rates",
+            json!({ "target": "api.example.test/v1/rates", "http_status": 200,
+                    "peer": "api.example.test:443" }),
+        ));
+        if n == 1 {
+            line(event(
+                6_000,
+                9_000,
+                "http",
+                "GET https://api.example.test/v1/rates",
+                json!({ "target": "api.example.test/v1/rates", "peer": "api.example.test:443",
+                        "error": "TimeoutError" }),
+            ));
+        }
+        line(event(
+            16_000,
+            300,
+            "mail",
+            "Core\\Mail::send",
+            json!({ "recipients": 1, "ok": true, "peer": "shop" }),
+        ));
+        line(event(
+            17_000,
+            20,
+            "cache",
+            "Core\\Cache\\Store::get",
+            json!({ "target": "products", "tier": "memory", "hit": true, "peer": "memory" }),
+        ));
+        line(event(
+            18_000,
+            40,
+            "queue",
+            "Core\\Queue::push",
+            json!({ "queue": "low", "job": "jobs/Receipt.nvs", "peer": "low" }),
+        ));
+        line(event(
+            19_000,
+            200,
+            "query",
+            "SELECT 1",
+            json!({ "query": { "driver": "sqlite", "sql": "SELECT 1" } }),
+        ));
+        line(json!({
+            "trace": trace, "at_us": at + 20_000, "kind": "request",
+            "span": format!("{:016x}", n + 1), "start_us": at, "duration_us": 20_000,
+            "method": "GET", "path": format!("/order/{n}"), "status": 200,
+        }));
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The Outbound page's answer groups the calls by kind and peer, with the count, the failures and
+/// the newest error, the most total time first, and leaves out an event with no peer. The stream
+/// shows each call's peer and error, and search finds the calls by `kind:`, `target:` and a word.
+#[test]
+fn outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them() {
+    let service = Service::ingested_from(&outbound_spool());
+    let answer = service.json("/api/outbound");
+    let peers = answer["peers"].as_array().expect("a list");
+    let names: Vec<String> = peers
+        .iter()
+        .map(|peer| format!("{} {}", peer["kind"].as_str().expect("a kind"), peer["peer"]))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "http \"api.example.test:443\"",
+            "mail \"shop\"",
+            "queue \"low\"",
+            "cache \"memory\"",
+        ],
+        "{answer}"
+    );
+    let http = &peers[0];
+    assert_eq!(http["count"], 3);
+    assert_eq!(http["failed"], 1);
+    assert_eq!(http["error"], "TimeoutError");
+    assert_eq!(http["requests"], 2);
+    assert_eq!(http["total_us"], 19_000);
+    assert_eq!(http["max_us"], 9_000);
+    assert_eq!(peers[1]["failed"], 0);
+    assert_eq!(peers[1]["error"], Value::Null);
+    assert_eq!(answer["cut"], false);
+    assert_eq!(answer["partial"], false);
+
+    let stream = service.json("/api/stream?kind=http");
+    let records = stream["records"].as_array().expect("a list");
+    assert_eq!(records.len(), 3, "{stream}");
+    assert!(records.iter().all(|record| record["fields"]["peer"] == "api.example.test:443"));
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["fields"]["error"] == "TimeoutError")
+            .count(),
+        1
+    );
+
+    assert_eq!(groups(&service.json("/api/search?q=target%3Aapi.example.test")), 2);
+    assert_eq!(groups(&service.json("/api/search?q=target%3Aapi.example.test%3A443")), 2);
+    assert_eq!(groups(&service.json("/api/search?q=kind%3Amail+target%3Ashop")), 2);
+    assert_eq!(groups(&service.json("/api/search?q=kind%3Ahttp+target%3Ashop")), 0);
+    assert_eq!(groups(&service.json("/api/search?q=kind%3Aqueue")), 2);
+    let word = service.json("/api/search?q=TimeoutError");
+    assert_eq!(groups(&word), 1, "{word}");
+    assert_eq!(hit_kinds(&word), ["http"]);
+    let (status, body) = service.get("/api/outbound?x=1");
+    assert_eq!(status, 400, "{body}");
+
+    let written = fixture("outbound.json", &answer);
+    assert!(
+        written.is_none(),
+        "{written:?} differed from the API's answer and is written again: commit it"
+    );
+}
+
 /// The causes a refused request can name, as a line writes them.
 const CAUSES: [&str; 9] = [
     "csrf",

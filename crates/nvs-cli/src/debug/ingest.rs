@@ -503,12 +503,16 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
             let site = query
                 .and_then(|query| query.site.as_ref())
                 .or(event.site.as_ref());
+            // The peer and the error are columns of their own, so the JSON keeps the rest.
+            let mut outcome = event.outcome.clone();
+            let peer = outcome.peer.take();
+            let error = outcome.error.take();
             tx.execute(
                 "INSERT OR IGNORE INTO events (writer, seq, batch, trace, at_us, kind, label, \
                  start_us, end_us, status, driver, sql, rows, target, site_file, site_line, \
-                 site_hash, outcome) \
+                 site_hash, outcome, peer, error) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
-                 ?17, ?18)",
+                 ?17, ?18, ?19, ?20)",
                 params![
                     key.0,
                     key.1,
@@ -527,7 +531,9 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                     site.map(|site| site.file.as_str()),
                     site.map(|site| site.line),
                     site.map(|site| site.hash.as_str()),
-                    (!event.outcome.is_empty()).then(|| json(&event.outcome)),
+                    (!outcome.is_empty()).then(|| json(&outcome)),
+                    peer,
+                    error,
                 ],
             )?;
         }

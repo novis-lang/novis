@@ -152,6 +152,20 @@ pub enum Fault {
 }
 
 impl Fault {
+    /// The name of the class this fault is caught as, such as `IOError`, which a trace event's
+    /// [`crate::spool::Outcome::error`] records. A [`Fault::Pending`] is read off `ctx`, where the
+    /// callee recorded it, and a [`Fault::Fatal`] is `fatal`.
+    #[must_use]
+    pub fn class_name(&self, ctx: &Ctx) -> String {
+        match self {
+            Self::Thrown(class, _) | Self::ThrownWithSlots(class, _, _) => class.name().to_owned(),
+            Self::Fatal(_) => "fatal".to_owned(),
+            Self::Pending(_) => ctx
+                .pending_class()
+                .unwrap_or_else(|| crate::ThrownClass::Runtime.name().to_owned()),
+        }
+    }
+
     /// A [`Fault::Thrown`] with a message, as `RuntimeError`.
     #[must_use]
     #[track_caller]

@@ -4074,6 +4074,7 @@ fn push(
         .to_owned();
     if ctx.records_spans() {
         pushed.set(Outcome {
+            peer: Some(queue.clone()),
             queue: Some(queue.clone()),
             job: Some(script.clone()),
             ..Outcome::default()

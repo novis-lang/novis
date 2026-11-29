@@ -1177,6 +1177,15 @@ pub struct Outcome {
     /// A `queue` event: how long after the push the job is due, where the push named a `runAt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay_ms: Option<u64>,
+    /// An outbound event (`http`, `mail`, `cache` and `queue`): what the call reached, which the
+    /// viewer's Outbound page groups by. An `http` call's host and port, a mail block's name, a
+    /// cache store (`memory` or `shared`), or a queue's name. Never a path, a key or a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer: Option<String>,
+    /// The class of the error the call threw, such as `IOError`, and `None` for a call that
+    /// returned. An `http` call that got any reply returned, whatever its status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 impl Outcome {

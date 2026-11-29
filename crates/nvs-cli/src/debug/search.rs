@@ -11,10 +11,15 @@
 //! **What a search is.** A bare word matches a word that starts with it, a quoted phrase matches
 //! as a phrase, and the words are joined by AND. A field term narrows: `status:500` or `status:5xx`,
 //! `method:POST`, `route:/items/{id}`, `kind:query` (also `request`, `dump`, `log` and
-//! `exception`), `level:error`, `duration:>200ms` (with `>`, `>=`, `<`, `<=` or `=`, and `us`, `ms`
-//! or `s`), `refused:csrf` (a refusal cause, or `refused:any` for every refused request) and
-//! `trace:<id>`. A bare trace id, or a pasted `traceresponse` value, is a `trace:` term,
-//! and the value also names the span. A term with a name that is not a field is a phrase.
+//! `exception`, and the outbound kinds `http`, `mail`, `cache` and `queue`), `level:error`,
+//! `duration:>200ms` (with `>`, `>=`, `<`, `<=` or `=`, and `us`, `ms` or `s`), `refused:csrf` (a
+//! refusal cause, or `refused:any` for every refused request), `target:api.example.test` (an
+//! outbound call's peer, with or without its port) and `trace:<id>`. A bare trace id, or a pasted
+//! `traceresponse` value, is a `trace:` term, and the value also names the span. A term with a
+//! name that is not a field is a phrase.
+//!
+//! An outbound event is searchable by its label, its peer and its error's class, so a word such
+//! as a host finds the calls that reached it.
 //!
 //! **Grouped by request, newest first.** A match belongs to the request of its trace id, split by
 //! writer as [`super::api`]'s *One request* says; a tailed log line of a shared trace id goes to the
@@ -43,7 +48,20 @@ const HITS_MAX: usize = 20;
 const QUERY_MAX: usize = 2_000;
 
 /// The kinds of record the `search` table holds.
-const KINDS: [&str; 5] = ["request", "query", "dump", "log", "exception"];
+const KINDS: [&str; 9] = [
+    "request",
+    "query",
+    "dump",
+    "log",
+    "exception",
+    "http",
+    "mail",
+    "cache",
+    "queue",
+];
+
+/// The kinds of [`KINDS`] that are outbound events, each found by its peer.
+const OUTBOUND: [&str; 4] = ["http", "mail", "cache", "queue"];
 
 /// One page of `GET /api/search`.
 #[derive(Serialize)]
@@ -103,6 +121,8 @@ struct Query {
     level: Option<String>,
     /// The refusal cause's name, or `any`.
     refused: Option<String>,
+    /// An outbound call's peer, with or without its port.
+    target: Option<String>,
     /// The comparison and the microseconds.
     duration: Option<(&'static str, i64)>,
     trace: Option<String>,
@@ -178,8 +198,17 @@ impl Query {
                 "kind" => {
                     return Err(format!(
                         "`kind:{value}` is not a kind a search finds. Use `request`, `query`, \
-                         `dump`, `log` or `exception`."
+                         `dump`, `log`, `exception`, `http`, `mail`, `cache` or `queue`."
                     ));
+                }
+                "target" if !value.is_empty() => {
+                    set(&mut query.target, "target", value.to_owned())?;
+                }
+                "target" => {
+                    return Err(
+                        "`target:` needs a host or a name, such as `target:api.example.com`."
+                            .into(),
+                    );
                 }
                 "level" if !value.is_empty() && value.bytes().all(|b| b.is_ascii_alphabetic()) => {
                     set(&mut query.level, "level", value.to_ascii_lowercase())?;
@@ -228,8 +257,24 @@ impl Query {
             && self.kind.is_none()
             && self.level.is_none()
             && self.refused.is_none()
+            && self.target.is_none()
             && self.duration.is_none()
     }
+}
+
+/// The condition that an events row `t` reached `target`: its peer is `target`, or `target`'s
+/// host with any port. It adds its two values to `values`.
+fn peer_is(table: &str, target: &str, values: &mut Vec<Box<dyn ToSql>>) -> String {
+    let escaped: String = target
+        .chars()
+        .map(|c| match c {
+            '*' | '?' | '[' => format!("[{c}]"),
+            c => c.to_string(),
+        })
+        .collect();
+    values.push(Box::new(target.to_owned()));
+    values.push(Box::new(format!("{escaped}:*")));
+    format!("({table}.peer = ? OR {table}.peer GLOB ?)")
 }
 
 /// The `MATCH` expression of `words`, each a bare word that matches the start of a word or a quoted
@@ -482,6 +527,9 @@ fn matched(
             values.push(Box::new(value.clone()));
         }
     }
+    if let Some(target) = &query.target {
+        wheres.push(peer_is("x", target, &mut values));
+    }
     let at = "coalesce(r.start_us, x.at_us)";
     let key = "coalesce(r.id * 8 + 1, x.rowid)";
     if let Some((time, last)) = query.before {
@@ -498,16 +546,18 @@ fn matched(
             FROM search WHERE search MATCH ?), \
          x AS ( \
             SELECT m.rowid, 'request' AS kind, t.id, t.start_us AS at_us, t.trace, \
-                NULL AS level, t.id AS request, m.snip \
+                NULL AS level, t.id AS request, m.snip, NULL AS peer \
                 FROM m JOIN requests t ON t.id = m.rowid / 8 WHERE m.rowid % 8 = 1 \
-            UNION ALL SELECT m.rowid, t.kind, t.id, t.start_us, t.trace, NULL, {OWNER}, m.snip \
+            UNION ALL SELECT m.rowid, t.kind, t.id, t.start_us, t.trace, NULL, {OWNER}, m.snip, \
+                t.peer \
                 FROM m JOIN events t ON t.id = m.rowid / 8 WHERE m.rowid % 8 = 2 \
-            UNION ALL SELECT m.rowid, 'dump', t.id, t.at_us, t.trace, NULL, {OWNER}, m.snip \
+            UNION ALL SELECT m.rowid, 'dump', t.id, t.at_us, t.trace, NULL, {OWNER}, m.snip, NULL \
                 FROM m JOIN dumps t ON t.id = m.rowid / 8 WHERE m.rowid % 8 = 3 \
-            UNION ALL SELECT m.rowid, 'log', t.id, t.at_us, t.trace, t.level, {OWNER}, m.snip \
+            UNION ALL SELECT m.rowid, 'log', t.id, t.at_us, t.trace, t.level, {OWNER}, m.snip, \
+                NULL \
                 FROM m JOIN logs t ON t.id = m.rowid / 8 WHERE m.rowid % 8 = 4 \
             UNION ALL SELECT m.rowid, 'exception', t.id, o.start_us + o.duration_us, t.trace, NULL, \
-                t.request, m.snip \
+                t.request, m.snip, NULL \
                 FROM m JOIN exceptions t ON t.id = m.rowid / 8 JOIN requests o ON o.id = t.request \
                 WHERE m.rowid % 8 = 5) \
          SELECT {ROW}, x.kind, x.id, x.at_us, x.snip, {at}, {key} \
@@ -583,7 +633,20 @@ fn requests(
         Some("dump") => wheres.push(owned("dumps", "")),
         Some("log") => wheres.push(owned("logs", "")),
         Some("exception") => wheres.push("r.exception_group IS NOT NULL".into()),
+        Some(kind) if OUTBOUND.contains(&kind) && query.target.is_none() => {
+            wheres.push(owned("events", " AND t.kind = ?"));
+            values.push(Box::new(kind.to_owned()));
+        }
         _ => {}
+    }
+    if let Some(target) = &query.target {
+        let mut kind = String::new();
+        if let Some(outbound) = query.kind.as_deref().filter(|kind| OUTBOUND.contains(kind)) {
+            kind = " AND t.kind = ?".into();
+            values.push(Box::new(outbound.to_owned()));
+        }
+        let peer = peer_is("t", target, &mut values);
+        wheres.push(owned("events", &format!("{kind} AND {peer}")));
     }
     if let Some(level) = &query.level {
         wheres.push(owned("logs", " AND t.level = ?"));
@@ -656,6 +719,9 @@ mod tests {
         assert_eq!(query.level.as_deref(), Some("error"));
         assert_eq!(query.duration, Some((">=", 200_000)));
         assert_eq!(query.fts().as_deref(), Some("\"lamp\"* \"out of stock\""));
+        let outbound = Query::parse("kind:http target:api.example.com").expect("valid");
+        assert_eq!(outbound.kind.as_deref(), Some("http"));
+        assert_eq!(outbound.target.as_deref(), Some("api.example.com"));
         assert_eq!(
             Query::parse("route:\"/a b\"")
                 .expect("valid")

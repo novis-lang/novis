@@ -1,0 +1,50 @@
+{
+  "cut": false,
+  "partial": false,
+  "peers": [
+    {
+      "count": 3,
+      "error": "TimeoutError",
+      "failed": 1,
+      "kind": "http",
+      "last_us": 1700000000106000,
+      "max_us": 9000,
+      "peer": "api.example.test:443",
+      "requests": 2,
+      "total_us": 19000
+    },
+    {
+      "count": 2,
+      "error": null,
+      "failed": 0,
+      "kind": "mail",
+      "last_us": 1700000000116000,
+      "max_us": 300,
+      "peer": "shop",
+      "requests": 2,
+      "total_us": 600
+    },
+    {
+      "count": 2,
+      "error": null,
+      "failed": 0,
+      "kind": "queue",
+      "last_us": 1700000000118000,
+      "max_us": 40,
+      "peer": "low",
+      "requests": 2,
+      "total_us": 80
+    },
+    {
+      "count": 2,
+      "error": null,
+      "failed": 0,
+      "kind": "cache",
+      "last_us": 1700000000117000,
+      "max_us": 20,
+      "peer": "memory",
+      "requests": 2,
+      "total_us": 40
+    }
+  ]
+}

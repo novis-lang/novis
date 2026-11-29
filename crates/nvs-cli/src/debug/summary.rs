@@ -20,6 +20,12 @@
 //!   older events were not read. A repeat is the one
 //!   `rule:ide/a-query-lens-shows-what-one-recorded-request-ran-at-a-site` defines, so the editor's
 //!   lens and the viewer agree. An edit of the file gives it a new hash, and so a new site.
+//! - `GET /api/outbound` gives each kind and peer of the newest [`OUTBOUND_SCAN`] outbound events
+//!   (`http`, `mail`, `cache` and `queue`, and any kind whose event names a peer) its count, how
+//!   many of those threw, its total and longest time, when it was last called, how many requests
+//!   and runs called it, and the class of the newest error it threw, at most [`OUTBOUND_MAX`]
+//!   peers by total time. It reads the partial `events_peer` index, so it reads no other event,
+//!   and `partial` says when older outbound events were not read.
 //! - `GET /api/health` counts the `dropped`, `unparseable` and `quarantine` rows, the records the
 //!   dropped rows lost, and says whether a replay target is known.
 //!
@@ -28,7 +34,8 @@
 //!
 //! **What it spends:** each answer reads a fixed number of rows at most, whatever the size of the
 //! index, on the one read connection: [`SUMMARY_ROWS`] requests, [`ROUTE_ROWS`] requests and
-//! [`ROUTE_DURATIONS`] per listed route, or [`STATEMENT_SCAN`] event ids. One answer holds at most
+//! [`ROUTE_DURATIONS`] per listed route, [`STATEMENT_SCAN`] event ids, or [`OUTBOUND_SCAN`]
+//! outbound events. One answer holds at most
 //! [`SUMMARY_ROWS`] durations, or [`ROUTE_DURATIONS`] for one route at a time, while it is computed,
 //! and SQLite's group table for at most the routes or sites those rows name.
 
@@ -63,6 +70,12 @@ const STATEMENTS_MAX: i64 = 200;
 
 /// How many of the newest event ids `GET /api/statements` reads.
 const STATEMENT_SCAN: i64 = 100_000;
+
+/// The most kinds and peers `GET /api/outbound` lists.
+const OUTBOUND_MAX: i64 = 200;
+
+/// How many of the newest outbound events `GET /api/outbound` reads.
+const OUTBOUND_SCAN: i64 = 20_000;
 
 /// `GET /api/summary`.
 #[derive(Debug, Serialize)]
@@ -144,6 +157,37 @@ struct Statement {
     requests: i64,
     /// In how many of them one statement text ran there more than once.
     repeated: i64,
+}
+
+/// `GET /api/outbound`.
+#[derive(Serialize)]
+struct Outbound {
+    peers: Vec<Peer>,
+    /// Whether the events read had more kinds and peers than [`OUTBOUND_MAX`].
+    cut: bool,
+    /// Whether the index has outbound events older than the newest [`OUTBOUND_SCAN`], which are
+    /// not counted.
+    partial: bool,
+}
+
+/// One kind of outbound call to one peer.
+#[derive(Serialize)]
+struct Peer {
+    /// The event kind, such as `http`.
+    kind: String,
+    /// What the calls reached: a host and port, a mail block, a cache store or a queue.
+    peer: String,
+    count: i64,
+    /// How many of the calls threw.
+    failed: i64,
+    total_us: i64,
+    max_us: i64,
+    /// When its newest call started.
+    last_us: i64,
+    /// How many requests and runs made a call to it.
+    requests: i64,
+    /// The class of the newest error a call to it threw, or `None` where none threw.
+    error: Option<String>,
 }
 
 /// `GET /api/health`.
@@ -365,6 +409,74 @@ pub(crate) fn statements(api: &Api, query: Option<&str>) -> (StatusCode, Vec<u8>
             statements,
             cut,
             partial: oldest.is_some_and(|oldest| oldest <= floor),
+        })
+    }))
+}
+
+/// `GET /api/outbound`, which takes no key.
+pub(crate) fn outbound(api: &Api, query: Option<&str>) -> (StatusCode, Vec<u8>) {
+    if let Some(message) = no_keys(query, "the outbound calls") {
+        return message;
+    }
+    answer(api.read(|db| {
+        let tx = db.transaction()?;
+        let groups = {
+            let mut statement = tx.prepare_cached(
+                "SELECT kind, peer, count(*), count(error), sum(max(end_us - start_us, 0)), \
+                 max(max(end_us - start_us, 0)), max(start_us), count(DISTINCT trace), \
+                 max(CASE WHEN error IS NOT NULL THEN id END) \
+                 FROM (SELECT id, kind, peer, error, start_us, end_us, trace FROM events \
+                       WHERE peer IS NOT NULL ORDER BY id DESC LIMIT ?1) \
+                 GROUP BY kind, peer \
+                 ORDER BY sum(max(end_us - start_us, 0)) DESC, kind, peer LIMIT ?2",
+            )?;
+            statement
+                .query_map([OUTBOUND_SCAN, OUTBOUND_MAX + 1], |row| {
+                    Ok((
+                        Peer {
+                            kind: row.get(0)?,
+                            peer: row.get(1)?,
+                            count: row.get(2)?,
+                            failed: row.get(3)?,
+                            total_us: row.get(4)?,
+                            max_us: row.get(5)?,
+                            last_us: row.get(6)?,
+                            requests: row.get(7)?,
+                            error: None,
+                        },
+                        row.get::<_, Option<i64>>(8)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let cut = groups.len() > usize::try_from(OUTBOUND_MAX).unwrap_or(usize::MAX);
+        let mut peers = Vec::with_capacity(groups.len());
+        {
+            let mut newest = tx.prepare_cached("SELECT error FROM events WHERE id = ?1")?;
+            for (mut peer, failed) in groups
+                .into_iter()
+                .take(usize::try_from(OUTBOUND_MAX).unwrap_or(usize::MAX))
+            {
+                if let Some(id) = failed {
+                    peer.error = newest
+                        .query_row([id], |row| row.get(0))
+                        .optional()?
+                        .flatten();
+                }
+                peers.push(peer);
+            }
+        }
+        let read: i64 = tx.query_row(
+            "SELECT count(*) FROM (SELECT 1 FROM events WHERE peer IS NOT NULL \
+             ORDER BY id DESC LIMIT ?1)",
+            [OUTBOUND_SCAN + 1],
+            |row| row.get(0),
+        )?;
+        tx.commit()?;
+        Ok(Outbound {
+            peers,
+            cut,
+            partial: read > OUTBOUND_SCAN,
         })
     }))
 }

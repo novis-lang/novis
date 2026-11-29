@@ -9,6 +9,8 @@
 //! call's outcome, such as a cache read's hit or a file read's length, read off its result only
 //! when the event is filed. `Core\Mail::send` and `Core\Queue::push` file their `mail` and
 //! `queue` events through [`watched_with`] too, with a null site word, so the event names no site.
+//! A call that threw records the error's class as the event's [`Outcome::error`], and an outbound
+//! member names what it reached as [`Outcome::peer`] in its outcome.
 //!
 //! **What it spends:** with recording off, one flag test per call. With it on, two clock reads,
 //! one label and one target string per call, freed with the spool line.
@@ -53,7 +55,8 @@ pub(crate) fn watched<T>(
 /// [`watched`], and the event carries the outcome `describe` reads off the call's result.
 ///
 /// `describe` runs only when the event is filed, so a request nobody records never calls it.
-/// It is given `None` for a call that failed.
+/// It is given `None` for a call that failed, and the event's [`Outcome::error`] is then the
+/// class of the error the call threw.
 ///
 /// # Errors
 ///
@@ -79,7 +82,10 @@ pub(crate) fn watched_with<T>(
         } else {
             format!("{member} failed")
         };
-        let outcome = describe(result.as_ref().ok());
+        let mut outcome = describe(result.as_ref().ok());
+        if let Err(fault) = &result {
+            outcome.error = Some(fault.class_name(ctx));
+        }
         ctx.record_site_event(
             kind,
             &label,

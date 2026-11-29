@@ -82,6 +82,13 @@
 //! and never filters or sums on it, so it is one column and not one per field. Spends: per
 //! recorded event, at most a few short fields.
 //!
+//! An outbound event's `peer` and `error` are columns of their own, out of that JSON, because
+//! the Outbound page groups and counts by them (`super::summary`). `peer` is what the call
+//! reached, such as a host and port, and `error` the class of the error it threw. The partial
+//! `events_peer` index has only the rows with a peer, by id, so the page reads outbound calls
+//! and no other event. Spends: per outbound event, two short names and one index entry, and
+//! nothing for any other event.
+//!
 //! An `exceptions` row keeps the uncaught exception's frames and its `previous` chain as two
 //! JSON texts, each null where the line has none, and whether either was cut. The viewer draws
 //! them and never filters on them, so they are not searched. Spends: per recorded exception, at
@@ -144,7 +151,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 23;
+pub(crate) const SCHEMA: i64 = 24;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -294,9 +301,12 @@ CREATE TABLE events (
     site_file TEXT,
     site_line INTEGER,
     site_hash TEXT,
-    outcome TEXT
+    outcome TEXT,
+    peer TEXT,
+    error TEXT
 );
 CREATE UNIQUE INDEX events_key ON events (writer, seq);
+CREATE INDEX events_peer ON events (id) WHERE peer IS NOT NULL;
 CREATE INDEX events_trace ON events (trace);
 CREATE INDEX events_at ON events (at_us);
 CREATE INDEX events_site ON events (site_hash, site_line);
@@ -576,8 +586,10 @@ CREATE TRIGGER requests_search_out AFTER DELETE ON requests BEGIN
     DELETE FROM search WHERE rowid = OLD.id * 8 + 1;
 END;
 
-CREATE TRIGGER events_search_in AFTER INSERT ON events WHEN NEW.sql IS NOT NULL BEGIN
-    INSERT INTO search (rowid, text) VALUES (NEW.id * 8 + 2, NEW.sql);
+CREATE TRIGGER events_search_in AFTER INSERT ON events
+    WHEN NEW.sql IS NOT NULL OR NEW.peer IS NOT NULL BEGIN
+    INSERT INTO search (rowid, text) VALUES (NEW.id * 8 + 2,
+        coalesce(NEW.sql, NEW.label || ' ' || NEW.peer || coalesce(' ' || NEW.error, '')));
 END;
 CREATE TRIGGER events_count AFTER INSERT ON events WHEN NEW.kind <> 'call' BEGIN
     UPDATE requests SET
@@ -611,7 +623,8 @@ CREATE TRIGGER events_count AFTER INSERT ON events WHEN NEW.kind <> 'call' BEGIN
         )) ELSE repeats END
     WHERE trace = NEW.trace;
 END;
-CREATE TRIGGER events_search_out AFTER DELETE ON events WHEN OLD.sql IS NOT NULL BEGIN
+CREATE TRIGGER events_search_out AFTER DELETE ON events
+    WHEN OLD.sql IS NOT NULL OR OLD.peer IS NOT NULL BEGIN
     DELETE FROM search WHERE rowid = OLD.id * 8 + 2;
 END;
 

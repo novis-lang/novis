@@ -1168,6 +1168,7 @@ nvs_runtime::nvs_helper! {
             |sent| Outcome {
                 recipients: recipients.get(),
                 ok: Some(sent.is_some()),
+                peer: args[ENDPOINT].as_text().map(str::to_owned),
                 ..Outcome::default()
             },
         )

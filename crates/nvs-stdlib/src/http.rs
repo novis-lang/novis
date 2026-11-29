@@ -4218,7 +4218,8 @@ fn exchanged(
     if streamed {
         let answer = transport::send_streamed(&call, &mut |hop, downgrade| {
             repinned(ctx, args, hop, downgrade, &named)
-        })?;
+        })
+        .inspect_err(|fault| traced_failure(ctx, &call, site, fault))?;
         let headers = header_map(&answer.headers);
         let body = filed(ctx, answer.body);
         traced(ctx, &call, site, None);
@@ -4226,7 +4227,8 @@ fn exchanged(
     }
     let reply = transport::send(&call, &mut |hop, downgrade| {
         repinned(ctx, args, hop, downgrade, &named)
-    })?;
+    })
+    .inspect_err(|fault| traced_failure(ctx, &call, site, fault))?;
     let headers = header_map(&reply.headers);
     traced(ctx, &call, site, Some(reply.body.len()));
     Ok((
@@ -4764,8 +4766,29 @@ fn call_of<'a>(
 /// The event names `site`, the call site's id (0 names none), and
 /// [`span::trace_target`]'s host and path of the call's URL. Its outcome is the reply's status,
 /// the request body's length and `read`, the reply body's length where the call read the whole
-/// body: a streamed reply passes `None`.
+/// body: a streamed reply passes `None`. Its peer is [`span::trace_peer`]'s host and port.
 fn traced(ctx: &mut Ctx, call: &transport::Call<'_>, site: u32, read: Option<usize>) {
+    traced_with(ctx, call, site, read, None);
+}
+
+/// [`traced`] for a call that threw `fault` before a reply came: the event's error is the
+/// fault's class, so the Outbound page counts the call as failed.
+fn traced_failure(ctx: &mut Ctx, call: &transport::Call<'_>, site: u32, fault: &Fault) {
+    if !ctx.records_spans() {
+        return;
+    }
+    let error = fault.class_name(ctx);
+    traced_with(ctx, call, site, None, Some(error));
+}
+
+/// The one body of [`traced`] and [`traced_failure`].
+fn traced_with(
+    ctx: &mut Ctx,
+    call: &transport::Call<'_>,
+    site: u32,
+    read: Option<usize>,
+    error: Option<String>,
+) {
     if !ctx.records_spans() {
         return;
     }
@@ -4779,6 +4802,8 @@ fn traced(ctx: &mut Ctx, call: &transport::Call<'_>, site: u32, read: Option<usi
         http_status: status,
         bytes_in: read.and_then(|read| u64::try_from(read).ok()),
         bytes_out: call.body.as_ref().map(|body| body.length),
+        peer: Some(span::trace_peer(&call.url)),
+        error,
         ..nvs_runtime::spool::Outcome::default()
     };
     ctx.record_site_event(

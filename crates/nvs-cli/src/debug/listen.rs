@@ -589,6 +589,7 @@ impl Site {
             "/api/summary" if reads => api(summary::summary(&self.api, query)),
             "/api/routes" if reads => api(summary::routes(&self.api, query)),
             "/api/statements" if reads => api(summary::statements(&self.api, query)),
+            "/api/outbound" if reads => api(summary::outbound(&self.api, query)),
             "/api/health" if reads => api(summary::health(
                 &self.api,
                 query,

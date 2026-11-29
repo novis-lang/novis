@@ -317,6 +317,13 @@ pub(super) struct Event {
     /// The event's outcome fields, as the spool line carried them: `hit` and `tier`,
     /// `http_status`, `bytes_in` and `bytes_out`, `bytes`, or `command` and `exit`.
     outcome: Option<Box<RawValue>>,
+    /// What an outbound call reached: a host and port, a mail block, a cache store or a queue.
+    /// Left out where the event has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    peer: Option<String>,
+    /// The class of the error an outbound call threw. Left out where the call returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 /// A `query` event's driver, SQL, rows and call site.
@@ -961,7 +968,7 @@ pub(super) fn events(
 ) -> rusqlite::Result<(Vec<Event>, bool)> {
     let mut statement = tx.prepare_cached(
         "SELECT id, kind, label, start_us, end_us, status, driver, sql, rows, site_file, \
-         site_line, site_hash, target, outcome FROM events \
+         site_line, site_hash, target, outcome, peer, error FROM events \
          WHERE trace = ?1 AND (?2 IS NULL OR (writer = ?2 AND seq > ?3 AND seq < ?4)) \
          ORDER BY start_us, id LIMIT ?5",
     )?;
@@ -998,6 +1005,8 @@ pub(super) fn events(
                     outcome: row
                         .get::<_, Option<String>>(13)?
                         .and_then(|text| RawValue::from_string(text).ok()),
+                    peer: row.get(14)?,
+                    error: row.get(15)?,
                 })
             },
         )?

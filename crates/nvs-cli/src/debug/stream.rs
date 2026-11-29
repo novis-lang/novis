@@ -90,7 +90,8 @@ struct Record {
     /// A dump's line.
     line: Option<i64>,
     /// A log line's fields. A `dropped` row's `records` and `files`. An unparseable line's
-    /// `reason`, `offset`, `length` and `lossy`.
+    /// `reason`, `offset`, `length` and `lossy`. An outbound event's `peer` and `error`, the
+    /// error `null` where the call returned.
     fields: Option<Box<RawValue>>,
     /// A dump's value tree, as the index keeps it. `None` for every other kind.
     value: Option<Box<RawValue>>,
@@ -276,7 +277,9 @@ const SOURCES: [Source; 6] = [
         code: 2,
         time: "at_us",
         traced: true,
-        columns: "kind, at_us, batch, trace, label, NULL, status, NULL, NULL, NULL, NULL, NULL, \
+        columns: "kind, at_us, batch, trace, label, NULL, status, NULL, NULL, \
+                  CASE WHEN peer IS NULL THEN NULL \
+                  ELSE json_object('peer', peer, 'error', error) END, NULL, NULL, \
                   writer, seq, NULL",
     },
     Source {

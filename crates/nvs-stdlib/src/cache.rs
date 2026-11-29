@@ -2123,11 +2123,19 @@ enum Tier {
 /// entry (`rule:testing/the-debug-stream-reaches-the-service-through-the-disk`). Built only when
 /// the event is filed.
 fn outcome_of(args: &[Value], hit: Option<bool>) -> nvs_runtime::spool::Outcome {
+    let tier = tier_of(args, "get").ok();
     nvs_runtime::spool::Outcome {
         hit,
-        tier: tier_of(args, "get").ok().map(|tier| match tier {
+        tier: tier.map(|tier| match tier {
             Tier::Memory => nvs_runtime::spool::CacheTier::Memory,
             Tier::Shared => nvs_runtime::spool::CacheTier::Redis,
+        }),
+        peer: tier.map(|tier| {
+            match tier {
+                Tier::Memory => MEMORY_TIER,
+                Tier::Shared => SHARED_TIER,
+            }
+            .to_owned()
         }),
         ..nvs_runtime::spool::Outcome::default()
     }
