@@ -10,7 +10,9 @@
 //! when the event is filed. `Core\Mail::send` and `Core\Queue::push` file their `mail` and
 //! `queue` events through [`watched_with`] too, with a null site word, so the event names no site.
 //! A call that threw records the error's class as the event's [`Outcome::error`], and an outbound
-//! member names what it reached as [`Outcome::peer`] in its outcome.
+//! member names what it reached as [`Outcome::peer`] in its outcome. [`outbound`] files the
+//! `ldap`, `imap` and `file_transfer` events, whose peer is read from the request's connection
+//! after the call, with no site.
 //!
 //! **What it spends:** with recording off, one flag test per call. With it on, two clock reads,
 //! one label and one target string per call, freed with the spool line.
@@ -77,25 +79,78 @@ pub(crate) fn watched_with<T>(
     let result = body(ctx);
     let took = began.elapsed();
     if ctx.records_spans() {
-        let label = if result.is_ok() {
-            member.to_owned()
-        } else {
-            format!("{member} failed")
-        };
-        let mut outcome = describe(result.as_ref().ok());
-        if let Err(fault) = &result {
-            outcome.error = Some(fault.class_name(ctx));
-        }
-        ctx.record_site_event(
+        let outcome = describe(result.as_ref().ok());
+        file(
+            ctx,
             kind,
-            &label,
-            took,
-            target.map(str::to_owned),
+            member,
+            target,
             site_id(site),
+            took,
+            &result,
             outcome,
         );
     }
     result
+}
+
+/// Runs `body`, and files one `kind` event for it with no site when the request is recorded.
+///
+/// `peer` names what the call reached, such as a block's name or a host and port. It runs only
+/// when the event is filed, after `body`, with the call's result or `None` for a call that
+/// threw, so it can read the connection the call opened or used.
+///
+/// # Errors
+///
+/// What `body` returns.
+pub(crate) fn outbound<T>(
+    ctx: &mut Ctx,
+    kind: TraceKind,
+    member: &str,
+    body: impl FnOnce(&mut Ctx) -> Result<T, Fault>,
+    peer: impl FnOnce(&mut Ctx, Option<&T>) -> Option<String>,
+) -> Result<T, Fault> {
+    if !ctx.records_spans() {
+        return body(ctx);
+    }
+    let began = Instant::now();
+    let result = body(ctx);
+    let took = began.elapsed();
+    if ctx.records_spans() {
+        let outcome = Outcome {
+            peer: peer(ctx, result.as_ref().ok()),
+            ..Outcome::default()
+        };
+        file(ctx, kind, member, None, 0, took, &result, outcome);
+    }
+    result
+}
+
+/// Files the event of one call that took `took` and ended with `result`. A failed call's label
+/// ends in ` failed`, and its outcome's [`Outcome::error`] is the class of the error it threw.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is one field of the event, and a struct for one caller adds nothing"
+)]
+fn file<T>(
+    ctx: &mut Ctx,
+    kind: TraceKind,
+    member: &str,
+    target: Option<&str>,
+    site: u32,
+    took: std::time::Duration,
+    result: &Result<T, Fault>,
+    mut outcome: Outcome,
+) {
+    let label = if result.is_ok() {
+        member.to_owned()
+    } else {
+        format!("{member} failed")
+    };
+    if let Err(fault) = result {
+        outcome.error = Some(fault.class_name(ctx));
+    }
+    ctx.record_site_event(kind, &label, took, target.map(str::to_owned), site, outcome);
 }
 
 /// The length of a `string` or `bytes` value, as a `file` event's `bytes`, and `None` for any
@@ -120,5 +175,111 @@ mod tests {
             7
         );
         assert_eq!(site_id(Value::null()), 0);
+    }
+
+    /// A context that records every event and grants nothing.
+    fn recording() -> Ctx {
+        let mut ctx = Ctx::buffered();
+        ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
+        ctx
+    }
+
+    /// The `kind` events `ctx` filed, by label.
+    fn filed(ctx: &Ctx, kind: TraceKind) -> Vec<String> {
+        ctx.trace()
+            .iter()
+            .filter(|event| event.kind == kind)
+            .map(|event| event.callee.clone())
+            .collect()
+    }
+
+    /// `outbound` files one event per call and reads the peer after the call, with the result.
+    /// A failed call's label ends in ` failed`, and a request nobody records files nothing and
+    /// never reads the peer.
+    #[test]
+    fn an_outbound_call_files_one_client_trace_event_and_reads_its_peer_after() {
+        let mut ctx = recording();
+        let seen = std::cell::Cell::new(None);
+        let ok = outbound(
+            &mut ctx,
+            TraceKind::Ldap,
+            r"Core\Ldap\Connection::search",
+            |_| Ok::<_, Fault>(7),
+            |_, result| {
+                seen.set(result.copied());
+                Some("staff".to_owned())
+            },
+        );
+        assert_eq!(ok.ok(), Some(7));
+        assert_eq!(seen.get(), Some(7), "the peer reads the call's result");
+        let failed = outbound(
+            &mut ctx,
+            TraceKind::Ldap,
+            r"Core\Ldap\Connection::search",
+            |_| Err::<i32, _>(Fault::thrown("the directory is down")),
+            |_, result| {
+                seen.set(result.copied());
+                None
+            },
+        );
+        assert!(failed.is_err());
+        assert_eq!(seen.get(), None, "a failed call gives the peer no result");
+        assert_eq!(
+            filed(&ctx, TraceKind::Ldap),
+            [
+                r"Core\Ldap\Connection::search",
+                r"Core\Ldap\Connection::search failed"
+            ]
+        );
+
+        let mut quiet = Ctx::buffered();
+        let read = std::cell::Cell::new(false);
+        let _ = outbound(
+            &mut quiet,
+            TraceKind::Imap,
+            r"Core\Imap::open",
+            |_| Ok::<_, Fault>(()),
+            |_, _| {
+                read.set(true);
+                None
+            },
+        );
+        assert!(!read.get(), "a request nobody records never reads the peer");
+        assert!(quiet.trace().is_empty());
+    }
+
+    /// `Core\Ldap::connect`, `Core\Imap::open` and `Core\FileTransfer::open` each file one event
+    /// of their own kind, and a block the program was not granted is a failed call.
+    #[test]
+    fn an_open_that_is_not_granted_files_one_failed_client_trace_event() {
+        let block = Value::text("partner");
+        for (open, kind, label) in [
+            (
+                crate::ldap::nvs_core_ldap_connect as nvs_runtime::NvsFn,
+                TraceKind::Ldap,
+                r"Core\Ldap::connect failed",
+            ),
+            (
+                crate::imap::nvs_core_imap_open,
+                TraceKind::Imap,
+                r"Core\Imap::open failed",
+            ),
+            (
+                crate::file_transfer::nvs_core_file_transfer_open,
+                TraceKind::FileTransfer,
+                r"Core\FileTransfer::open failed",
+            ),
+        ] {
+            let mut ctx = recording();
+            assert!(
+                nvs_runtime::call(open, &mut ctx, &[block]).is_err(),
+                "{label}: no grant names the block"
+            );
+            assert_eq!(filed(&ctx, kind), [label]);
+        }
+        #[expect(unsafe_code, reason = "the case owns the value it built")]
+        unsafe {
+            block.release();
+        }
     }
 }

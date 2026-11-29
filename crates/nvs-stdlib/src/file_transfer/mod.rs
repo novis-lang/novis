@@ -91,6 +91,8 @@ pub(crate) const MAX_DEPTH: usize = 64;
 
 /// The slot of [`CONNECTION`] that holds the connection's key.
 const HANDLE: usize = 0;
+/// The slot of [`CONNECTION`] that holds the block's name.
+const BLOCK: usize = 1;
 
 /// The slot of [`LISTING`], [`WALK_CLASS`] and [`CHUNKS`] that holds the key of their state,
 /// `0` once it has ended.
@@ -1277,6 +1279,38 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
 }
 
 /// The key of the connection `value`, a [`CONNECTION`], names.
+/// Runs `body`, one call on the `connection` a program passed that reaches the remote folder,
+/// and files one `file_transfer` event for it when the request is recorded
+/// (`rule:observability/trace-events-carry-a-kind`). The event names the member and the block,
+/// and never a path or a file's bytes. A `list` or `walk` files its event for its first listing,
+/// and the folders it enters later are part of no event.
+///
+/// # Errors
+///
+/// What `body` returns.
+fn traced<T>(
+    ctx: &mut Ctx,
+    connection: Value,
+    member: &str,
+    body: impl FnOnce(&mut Ctx) -> Result<T, Fault>,
+) -> Result<T, Fault> {
+    crate::site::outbound(
+        ctx,
+        nvs_runtime::TraceKind::FileTransfer,
+        member,
+        body,
+        |_, _| {
+            crate::instance::receiver(connection, &CONNECTION, member)
+                .ok()
+                .and_then(|object| {
+                    crate::instance::slot(object, BLOCK)
+                        .as_text()
+                        .map(str::to_owned)
+                })
+        },
+    )
+}
+
 fn connection_key(value: Value, member: &str) -> Result<u64, Fault> {
     let object = crate::instance::receiver(value, &CONNECTION, member)?;
     crate::instance::slot(object, HANDLE)
@@ -1639,7 +1673,13 @@ nvs_runtime::nvs_helper! {
     /// `Core\FileTransfer::open(string $endpoint): Core\FileTransfer\Connection`.
     fn nvs_core_file_transfer_open(ctx, args: [1]) {
         let endpoint = text_arg(args, 0, "endpoint", OPEN)?.to_owned();
-        let key = open(ctx, &endpoint)?;
+        let key = crate::site::outbound(
+            ctx,
+            nvs_runtime::TraceKind::FileTransfer,
+            OPEN,
+            |ctx| open(ctx, &endpoint),
+            |_, _| Some(endpoint.clone()),
+        )?;
         Ok(crate::instance::build(&CONNECTION, [Value::uint(key), Value::text(&endpoint)]))
     }
 }
@@ -1647,14 +1687,14 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `$connection->list(string $folder = ''): Core\FileTransfer\Listing`.
     fn nvs_core_file_transfer_connection_list(ctx, args: [2]) {
-        begin_walk(ctx, args, false, LIST)
+        traced(ctx, args[0], LIST, |ctx| begin_walk(ctx, args, false, LIST))
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `$connection->walk(string $folder = ''): Core\FileTransfer\Walk`.
     fn nvs_core_file_transfer_connection_walk(ctx, args: [2]) {
-        begin_walk(ctx, args, true, WALK)
+        traced(ctx, args[0], WALK, |ctx| begin_walk(ctx, args, true, WALK))
     }
 }
 
@@ -1663,8 +1703,10 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_file_transfer_connection_exists(ctx, args: [2]) {
         let key = connection_key(args[0], EXISTS)?;
         let path = path_arg(args, 1, "path", false, EXISTS)?;
-        let found = with_transport(ctx, key, EXISTS, |transport, ctx| {
-            transport.stat(ctx, &path, EXISTS)
+        let found = traced(ctx, args[0], EXISTS, |ctx| {
+            with_transport(ctx, key, EXISTS, |transport, ctx| {
+                transport.stat(ctx, &path, EXISTS)
+            })
         })?;
         Ok(Value::bool(found.is_some()))
     }
@@ -1675,7 +1717,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_file_transfer_connection_metadata(ctx, args: [2]) {
         let key = connection_key(args[0], METADATA)?;
         let path = path_arg(args, 1, "path", false, METADATA)?;
-        let item = existing(ctx, key, &path, METADATA)?;
+        let item = traced(ctx, args[0], METADATA, |ctx| existing(ctx, key, &path, METADATA))?;
         Ok(entry_value(&item, &path, &path))
     }
 }
@@ -1686,32 +1728,37 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_file_transfer_connection_read_bytes(ctx, args: [2]) {
         let key = connection_key(args[0], READ_BYTES)?;
         let path = path_arg(args, 1, "path", false, READ_BYTES)?;
-        let item = existing(ctx, key, &path, READ_BYTES)?;
-        let room = headroom();
-        if item.size.is_some_and(|size| size > room) {
+        traced(ctx, args[0], READ_BYTES, |ctx| read_bytes(ctx, key, &path))
+    }
+}
+
+/// `readBytes`' body, once its arguments are read: the file at `path` whole.
+fn read_bytes(ctx: &mut Ctx, key: u64, path: &str) -> Result<Value, Fault> {
+    let item = existing(ctx, key, path, READ_BYTES)?;
+    let room = headroom();
+    if item.size.is_some_and(|size| size > room) {
+        return Err(io(format!(
+            "{READ_BYTES}: the file {} is {} bytes, and the request has {room} bytes of \
+             memory left. Read it with `readStream`.",
+            shown(path),
+            item.size.unwrap_or_default()
+        )));
+    }
+    let mut download = with_transport(ctx, key, READ_BYTES, |transport, ctx| {
+        transport.read_from(ctx, path, 0, READ_BYTES)
+    })?;
+    let mut whole = Vec::with_capacity(usize::try_from(item.size.unwrap_or(0)).unwrap_or(0));
+    while let Some(chunk) = download.next(ctx, READ_BYTES)? {
+        whole.extend_from_slice(&chunk);
+        if u64::try_from(whole.len()).unwrap_or(u64::MAX) > room {
             return Err(io(format!(
-                "{READ_BYTES}: the file {} is {} bytes, and the request has {room} bytes of \
-                 memory left. Read it with `readStream`.",
-                shown(&path),
-                item.size.unwrap_or_default()
+                "{READ_BYTES}: the file {} grew past the {room} bytes of memory the \
+                 request has left. Read it with `readStream`.",
+                shown(path)
             )));
         }
-        let mut download = with_transport(ctx, key, READ_BYTES, |transport, ctx| {
-            transport.read_from(ctx, &path, 0, READ_BYTES)
-        })?;
-        let mut whole = Vec::with_capacity(usize::try_from(item.size.unwrap_or(0)).unwrap_or(0));
-        while let Some(chunk) = download.next(ctx, READ_BYTES)? {
-            whole.extend_from_slice(&chunk);
-            if u64::try_from(whole.len()).unwrap_or(u64::MAX) > room {
-                return Err(io(format!(
-                    "{READ_BYTES}: the file {} grew past the {room} bytes of memory the \
-                     request has left. Read it with `readStream`.",
-                    shown(&path)
-                )));
-            }
-        }
-        Ok(Value::bytes(nvs_runtime::NvsStr::new(&whole)))
     }
+    Ok(Value::bytes(nvs_runtime::NvsStr::new(&whole)))
 }
 
 nvs_runtime::nvs_helper! {
@@ -1721,8 +1768,10 @@ nvs_runtime::nvs_helper! {
         let key = connection_key(args[0], READ_STREAM)?;
         let path = path_arg(args, 1, "path", false, READ_STREAM)?;
         let offset = uint_arg(args, 2, "offset", READ_STREAM)?;
-        let download = with_transport(ctx, key, READ_STREAM, |transport, ctx| {
-            transport.read_from(ctx, &path, offset, READ_STREAM)
+        let download = traced(ctx, args[0], READ_STREAM, |ctx| {
+            with_transport(ctx, key, READ_STREAM, |transport, ctx| {
+                transport.read_from(ctx, &path, offset, READ_STREAM)
+            })
         })?;
         let reading = ctx.hold_open_reader(Box::new(Reading { download }));
         Ok(crate::instance::build(&CHUNKS, [Value::uint(reading), Value::null()]))
@@ -1738,7 +1787,9 @@ nvs_runtime::nvs_helper! {
         let atomic = args[3].as_bool().ok_or_else(|| {
             Fault::fatal(format!("{WRITE} expected a `bool` for `$atomic`, got tag {}", args[3].tag_byte()))
         })?;
-        let written = send(ctx, key, &path, args[2], WriteMode::Replace, atomic, WRITE)?;
+        let written = traced(ctx, args[0], WRITE, |ctx| {
+            send(ctx, key, &path, args[2], WriteMode::Replace, atomic, WRITE)
+        })?;
         Ok(Value::uint(written))
     }
 }
@@ -1748,7 +1799,9 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_file_transfer_connection_append(ctx, args: [3]) {
         let key = connection_key(args[0], APPEND)?;
         let path = path_arg(args, 1, "path", false, APPEND)?;
-        let written = send(ctx, key, &path, args[2], WriteMode::Append, false, APPEND)?;
+        let written = traced(ctx, args[0], APPEND, |ctx| {
+            send(ctx, key, &path, args[2], WriteMode::Append, false, APPEND)
+        })?;
         Ok(Value::uint(written))
     }
 }
@@ -1759,7 +1812,9 @@ nvs_runtime::nvs_helper! {
         let key = connection_key(args[0], MOVE)?;
         let from = path_arg(args, 1, "from", false, MOVE)?;
         let to = path_arg(args, 2, "to", false, MOVE)?;
-        with_transport(ctx, key, MOVE, |transport, ctx| transport.rename(ctx, &from, &to, MOVE))?;
+        traced(ctx, args[0], MOVE, |ctx| {
+            with_transport(ctx, key, MOVE, |transport, ctx| transport.rename(ctx, &from, &to, MOVE))
+        })?;
         Ok(Value::null())
     }
 }
@@ -1773,8 +1828,10 @@ fn change(
 ) -> Result<Value, Fault> {
     let key = connection_key(args[0], member)?;
     let path = path_arg(args, 1, "path", false, member)?;
-    with_transport(ctx, key, member, |transport, ctx| {
-        run(transport, ctx, &path)
+    traced(ctx, args[0], member, |ctx| {
+        with_transport(ctx, key, member, |transport, ctx| {
+            run(transport, ctx, &path)
+        })
     })?;
     Ok(Value::null())
 }

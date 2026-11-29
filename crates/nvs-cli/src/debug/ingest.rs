@@ -916,6 +916,9 @@ const fn kind(kind: EventKind) -> &'static str {
         EventKind::File => "file",
         EventKind::Mail => "mail",
         EventKind::Queue => "queue",
+        EventKind::Ldap => "ldap",
+        EventKind::Imap => "imap",
+        EventKind::FileTransfer => "file_transfer",
     }
 }
 

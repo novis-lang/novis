@@ -423,8 +423,9 @@ path for the same reason ([`observability/gc-pause-is-its-own-event`](observabil
 
 `rule:observability/trace-events-carry-a-kind`
 
-Every trace event carries a `kind` tag, and the tag is one of exactly ten: `call`, `gc`, `spawn`,
-`query`, `http`, `cache`, `session`, `file`, `mail` and `queue`. A `call` event is [`testing/debug-probes`](testing.md#testing-debug-probes)'s
+Every trace event carries a `kind` tag, and the tag is one of exactly thirteen: `call`, `gc`, `spawn`,
+`query`, `http`, `cache`, `session`, `file`, `mail`, `queue`, `ldap`, `imap` and `file_transfer`. A
+`call` event is [`testing/debug-probes`](testing.md#testing-debug-probes)'s
 probe pair unchanged — callee, arguments, entry and exit timestamp, checked-return status, result.
 The other kinds are emitted from routines of their own, not from the per-statement or per-call probe: a `gc` from the collector's run
 routine ([`observability/gc-pause-is-its-own-event`](observability.md#observability-gc-pause-is-its-own-event)), a `spawn` from each routine that starts a
@@ -437,7 +438,11 @@ a file, each on `nvs_stdlib::registry::RECORDED_SITE_MEMBERS`, filed once per ca
 the member's name and its target, and with ` failed` after the name when the call threw. A `mail`
 event comes from `Core\Mail::send` and a `queue` event from `Core\Queue::push`, each filed once per
 call where the call returns or throws. Neither names a call site: a site would add an argument to
-both members, and the editor's lens counts only the kinds it reads by line.
+both members, and the editor's lens counts only the kinds it reads by line. An `ldap`, `imap` and
+`file_transfer` event is filed the same way, once per call of a `Core\Ldap`, `Core\Imap` or
+`Core\FileTransfer` member that reaches the server or the block's directory, with no call site. A
+`list` or `walk` files its event for its first listing, an `Ldap\Entries` loop for the search's
+first page, and a message `fetch` reads is part of its call's event.
 
 A `query` carries the duration, the driver, the connection name, the truncated SQL text, the rows
 returned and the rows affected — and **never a bound parameter value**, because a trace is a
@@ -449,7 +454,10 @@ target is the key or the file path, and never the value read or written; a `getS
 `putSecret` or `setSecret` call has no target. A `mail` event carries the number of recipients and
 whether the send succeeded, and never an address, a subject or a body, because each is a person's
 data. A `queue` event carries the queue's name, the job's script and its delay, and never the job's
-arguments, which are the program's data. Each event's outcome fields are named in
+arguments, which are the program's data. An `ldap`, `imap` or `file_transfer` event carries the
+member and the block, or the address a `Core\Ldap::open` connection dialled, and never a DN, a
+filter, a folder, a path or a value, which are the program's or a person's data. Each event's
+outcome fields are named in
 [`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk). Every one of those kinds sits in a routine
 that is already rare and already slow, so tracing costs nothing on the hot path the probes measure,
 and nothing at all when the flag is off.
@@ -464,13 +472,20 @@ They become no span of their own ([`observability/four-kinds-become-a-span`](obs
 cheap beside a span's export, and a request that reads a key in a loop would fill its span ceiling.
 The `mail` and `queue` kinds are added because a request page cannot otherwise show that a request
 sent mail or pushed a job, which are the two effects it leaves outside its own response. They become
-no span either: each is one call, and its time is already inside the request's span.
+no span either: each is one call, and its time is already inside the request's span. The `ldap`,
+`imap` and `file_transfer` kinds are added for the outbound page, which groups every client's calls
+by what they reached, and become no span for the same reason.
 
 **Declined:**
 - **A `mail` event with its address, its subject or its body.** Each is a person's data, and the
   index keeps a record for days, readable by anyone on the viewer.
 - **A `queue` event with the job's arguments.** They are the program's data, and they may carry a
   credential the job needs.
+- **A call site on an `ldap`, `imap` or `file_transfer` event.** It would add an argument to some
+  thirty members, and the editor's lens does not read these kinds by line. The peer names the
+  block, which is what the outbound page groups by.
+- **One event per page of an LDAP search or per folder of a walk.** A loop over a large directory
+  would fill the request's event ceiling, and the first call's event already shows the server.
 - **A session id on an event or a request, hashed or not.** It links one person's requests, so the
   index would become a record of who did what.
 - **A kind for a coroutine's suspend and resume.** It would sit in the same cheap, already-slow place

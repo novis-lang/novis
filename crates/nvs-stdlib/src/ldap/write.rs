@@ -442,7 +442,7 @@ nvs_runtime::nvs_helper! {
                 format!("{MODIFY}: the list of changes is empty"),
             ));
         }
-        modify(ctx, key, &dn, &changes)?;
+        super::traced(ctx, key, MODIFY, |ctx| modify(ctx, key, &dn, &changes))?;
         Ok(Value::null())
     }
 }
@@ -473,7 +473,7 @@ nvs_runtime::nvs_helper! {
             }
             attributes.push(nvs_ldap::Attribute { name, values });
         }
-        add(ctx, key, &dn, &attributes)?;
+        super::traced(ctx, key, ADD, |ctx| add(ctx, key, &dn, &attributes))?;
         Ok(Value::null())
     }
 }
@@ -483,7 +483,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_ldap_connection_delete(ctx, args: [2]) {
         let key = connection_key(args, "delete")?;
         let dn = dn_at(args, 1, DELETE)?;
-        delete(ctx, key, &dn)?;
+        super::traced(ctx, key, DELETE, |ctx| delete(ctx, key, &dn))?;
         Ok(Value::null())
     }
 }
@@ -494,7 +494,7 @@ nvs_runtime::nvs_helper! {
         let key = connection_key(args, "rename")?;
         let from = dn_at(args, 1, RENAME)?;
         let to = dn_at(args, 2, RENAME)?;
-        rename(ctx, key, &from, &to)?;
+        super::traced(ctx, key, RENAME, |ctx| rename(ctx, key, &from, &to))?;
         Ok(Value::null())
     }
 }
@@ -506,7 +506,7 @@ nvs_runtime::nvs_helper! {
         let key = connection_key(args, "setPassword")?;
         let dn = dn_at(args, 1, SET_PASSWORD)?;
         let password = password_at(args, 2, SET_PASSWORD)?;
-        set_password(ctx, key, &dn, &password)?;
+        super::traced(ctx, key, SET_PASSWORD, |ctx| set_password(ctx, key, &dn, &password))?;
         Ok(Value::null())
     }
 }
@@ -519,7 +519,9 @@ nvs_runtime::nvs_helper! {
         let dn = dn_at(args, 1, CHANGE_PASSWORD)?;
         let old = password_at(args, 2, CHANGE_PASSWORD)?;
         let new = password_at(args, 3, CHANGE_PASSWORD)?;
-        change_password(ctx, key, &dn, &old, &new)?;
+        super::traced(ctx, key, CHANGE_PASSWORD, |ctx| {
+            change_password(ctx, key, &dn, &old, &new)
+        })?;
         Ok(Value::null())
     }
 }
@@ -534,7 +536,9 @@ nvs_runtime::nvs_helper! {
             Fault::fatal(format!("{AUTHENTICATE} expected a `string` login"))
         })?;
         let password = password_at(args, 2, AUTHENTICATE)?;
-        super::authenticate(ctx, key, &login, &password)?;
+        super::traced(ctx, key, AUTHENTICATE, |ctx| {
+            super::authenticate(ctx, key, &login, &password)
+        })?;
         Ok(Value::null())
     }
 }
@@ -562,7 +566,8 @@ nvs_runtime::nvs_helper! {
             ));
         }
         let value = one_encoded(ctx, key, &attribute, args[3], COMPARE)?;
-        Ok(Value::bool(compare(ctx, key, &dn, &attribute, &value)?))
+        let equal = super::traced(ctx, key, COMPARE, |ctx| compare(ctx, key, &dn, &attribute, &value))?;
+        Ok(Value::bool(equal))
     }
 }
 

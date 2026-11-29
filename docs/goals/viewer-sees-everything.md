@@ -38,7 +38,7 @@ stages:
     context: [crates/nvs-cli/src/debug/summary.rs, crates/nvs-cli/src/debug/search.rs, viewer/src/views/statements.tsx, docs/rules/observability/trace-events-carry-a-kind.md]
   - id: 9
     title: "LDAP, IMAP and file transfer calls emit trace events"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/ctx/trace.rs, crates/nvs-stdlib/src/ldap/mod.rs, crates/nvs-stdlib/src/imap/mod.rs, crates/nvs-stdlib/src/file_transfer/mod.rs]
   - id: 10
     title: "Redis, database transactions, migrations and schema applies emit trace events"
@@ -313,6 +313,22 @@ from `Scheduled::not_started`. Stage 7 runs over two sessions: the first landed 
 scheduler, the index, the API and the demo, and the second writes the queue snapshot and the page.
 The rule is `designed` until the page lands.
 
+**A client call is filed with no call site, and its peer is read after the call (my call, stage
+9).** `crate::site::outbound` (`crates/nvs-stdlib/src/site.rs`) runs the call and, only when the
+request is recorded, reads the peer from the call's result or the request's connection. An
+`ldap`, `imap` or `file_transfer` event names the member and the block, or the address a
+`Core\Ldap::open` connection dialled, as a `mail` event does. A site would add an argument to
+about thirty members on `RECORDED_SITE_MEMBERS`, and the editor's lens reads none of these kinds by
+line. A `list` or `walk` files its event for its first listing, and an `Ldap\Entries` loop for its
+first page, so a large directory cannot fill the request's event ceiling. A failed argument check
+in a file transfer member is a failed event too, because the event wraps the member's whole body.
+Spends: one event per call, where the request is recorded.
+
+**The demo app makes no LDAP, IMAP or file transfer call (my call, stage 9).** It has no
+directory server, mailbox or partner server, and a call to a block it cannot reach would fail every
+request of that route. The demo's history writes the events at the app's login and report, as it
+already writes the rates call the report never makes.
+
 **Declined, for the rules' Declined lists:**
 - **The viewer reading a queue's table directly.** The debug service would need every `[db.<name>]`
   credential. The server writes snapshots instead.
@@ -485,13 +501,23 @@ the other two go ahead.
 `crates/nvs-stdlib/src/imap/` and `crates/nvs-stdlib/src/file_transfer/`, as `file.rs:NN` and one
 line each.
 
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:112` and `spool.rs:876`: the kinds `ldap`, `imap` and
+- [x] `crates/nvs-runtime/src/ctx/trace.rs:112` and `spool.rs:876`: the kinds `ldap`, `imap` and
   `file_transfer`, with `target` and `outcome`.
-- [ ] `crates/nvs-stdlib/src/ldap/mod.rs:1` and `crates/nvs-stdlib/src/imap/mod.rs:1`: one event per
-  call, with the call site (`Ctx::record_site_event`).
-- [ ] `crates/nvs-stdlib/src/file_transfer/mod.rs:1`: one event per call, after the gate holds.
-- [ ] `debug_demo.rs`'s `EVENTS` (`debug_demo.rs:482`) and the demo app.
-- [ ] Rust tests, each named with `client_trace_event`.
+  - [x] `TraceKind`, `EventKind`, the ingester's `kind`, the stream's and search's lists
+  - [x] `nvs-server`'s span match: no span, as `mail`
+  - [x] the viewer's `EventKind`, `RECORD_KINDS`, the timeline's names and the colours
+- [x] `crates/nvs-stdlib/src/ldap/mod.rs:1` and `crates/nvs-stdlib/src/imap/mod.rs:1`: one event per
+  call, with the call site (`Ctx::record_site_event`). No site: the standing decision says why.
+  - [x] `site::outbound`, the peer read after the call
+  - [x] `ldap::traced` around every member that reaches the server, and `connect` and `open`
+  - [x] `imap::traced` around every member that reaches the mailbox, and `open`
+- [x] `crates/nvs-stdlib/src/file_transfer/mod.rs:1`: one event per call, after the gate holds.
+- [x] `debug_demo.rs`'s `EVENTS` (`debug_demo.rs:482`) and the demo app. The app makes no such
+  call: the standing decision says why.
+- [x] Rust tests, each named with `client_trace_event`.
+  - [x] `an_outbound_call_files_one_client_trace_event_and_reads_its_peer_after` (`site.rs`)
+  - [x] `an_open_that_is_not_granted_files_one_failed_client_trace_event` (`site.rs`)
+- [x] The rules: the kind rule's thirteen kinds, the spool's event row, the search terms
 
 ### 10. Redis, database transactions, migrations and schema applies emit trace events
 
@@ -597,21 +623,19 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 8 took one session. An outbound event's outcome now has `peer` and
-`error` (`crates/nvs-runtime/src/spool.rs`'s `Outcome`), the standing decision says why those
-names. HTTP (`crates/nvs-stdlib/src/http.rs`'s `traced` and `traced_failure`, the peer from
-`http/span.rs`'s `trace_peer`), mail, cache and queue fill `peer`, and `site::watched_with` sets
-`error` from `Fault::class_name` (`crates/nvs-runtime/src/abi.rs`) on any call that threw. The
-index is schema 24, with `events.peer`, `events.error` and the partial `events_peer` index, and an
-outbound event is searchable by its label, peer and error. `GET /api/outbound`
-(`crates/nvs-cli/src/debug/summary.rs`) groups the newest 20,000 calls by kind and peer. The viewer
-has `/outbound` (`viewer/src/views/outbound.tsx`) on the rail after Queries, and the stream's event
-rows show the peer and `ok` or the error. Search has `kind:http`, `mail`, `cache`, `queue` and
-`target:`. The demo's events have peers, a mail failure and an HTTP timeout. The rules were
-updated: the event row, the route table, the rail and the search terms.
-`outbound_calls_are_grouped_by_kind_and_peer_and_search_finds_them` in `debug_api.rs` passes and
-writes `viewer/test/fixtures/outbound.json`, which `viewer/test/api.test.ts` checks. The two unit
-tests, clippy, `bun nv viewer --check` and `tsc` are green.
+Stages 1 to 9 are done. Stage 9 took one session. The trace kinds `ldap`, `imap` and
+`file_transfer` exist in `TraceKind` (`crates/nvs-runtime/src/ctx/trace.rs`), `spool::EventKind`,
+the ingester, the stream's and search's kind lists and the viewer. They need no index change: the
+`events` table takes any kind, and a request row does not sum their time. `site::outbound`
+(`crates/nvs-stdlib/src/site.rs`) files one event per call with no site and reads the peer after
+the call; `watched_with` and it share `site::file`. `ldap::traced` (`ldap/mod.rs`), `imap::traced`
+(`imap/mod.rs`) and `file_transfer::traced` (`file_transfer/mod.rs`) wrap every member that reaches
+the server or the block's directory, and `open` and `connect`. The peer is the block's name, or the
+address a `Core\Ldap::open` connection dialled. `readBytes`' body moved into `read_bytes`. The
+demo's history writes an LDAP `authenticate` at login, and an IMAP search and a file transfer
+write in the report, each failing now and then. The rules name thirteen kinds. Both
+`client_trace_event` tests, clippy, rustfmt, `bun nv rules --check`, `bun nv viewer --check` and
+`tsc` are green. `cargo fmt` also reformatted three files of earlier stages, committed apart.
 
 Run 46138941811's failures, which the sweep named again, were fixed on `main` 213 commits after that
 run, Miri by `ccebb85ae1`. A newer push run, 46212908933 at `2d3b8043d1`, failed too and was not
@@ -622,21 +646,22 @@ Each earlier stage's checks passed when it landed: `debug-calls`, `server-log`, 
 
 ### Next
 
-Stage 9: LDAP, IMAP and file transfer calls emit trace events. The gate holds:
-`docs/goals/file-transfer.md` no longer exists, so all three items go ahead.
-1. An `Explore` subagent lists each network call site in `crates/nvs-stdlib/src/ldap/`,
-   `crates/nvs-stdlib/src/imap/` and `crates/nvs-stdlib/src/file_transfer/`.
-2. `crates/nvs-runtime/src/ctx/trace.rs:112` (`TraceKind` and its `spelling`, line 152) and
-   `spool.rs`'s `EventKind` and its `From`: the kinds `ldap`, `imap` and `file_transfer`.
-   Add them to `crates/nvs-cli/src/debug/stream.rs`'s `EVENT_KINDS` and `KINDS`, to
-   `crates/nvs-cli/src/debug/search.rs`'s `KINDS` and `OUTBOUND`, and to the index's
-   `events_count` trigger only if a request row should sum their time.
-3. Each call files its event through `crate::site::watched_with` with `peer` set to the host and
-   port or the block name, so `error` and the Outbound page come for free.
-4. `debug_demo.rs`'s `EVENTS` and `event_name` (`debug_demo.rs:489`), and the demo app.
+Stage 10: Redis, database transactions, migrations and schema applies emit trace events.
+1. An `Explore` subagent lists where a program's Redis command, a transaction's begin and end, a
+   migration and a schema apply run (`crates/nvs-stdlib/src/cache/redis.rs`,
+   `crates/nvs-stdlib/src/db/transaction.rs`, the migration and schema modules).
+2. Stage 9's pattern, every place it touched: `TraceKind` and `spelling`
+   (`crates/nvs-runtime/src/ctx/trace.rs:112`), `spool::EventKind` and its `From`, `ingest.rs`'s
+   `kind`, `stream.rs`'s `EVENT_KINDS` and `KINDS`, `search.rs`'s `KINDS` and `OUTBOUND`,
+   `nvs-server/src/trace.rs:276`'s span match, `debug_demo.rs`'s `event_name` and `EVENTS`, and the
+   viewer's `api.ts` `EventKind` and `RECORD_KINDS`, `timeline.tsx`'s `KIND_NAMES`, and the
+   `--k-*`, `.k-*` and `.rk-*` colours.
+3. Each call files through `crate::site::outbound` with the peer (a Redis block, the database's
+   name). The cache store's Redis reads keep `cache`.
+4. The rule's count (thirteen, in the fragment and in the heading in
+   `docs/rules/observability.md`, then `bun nv rules --render`), the spool rule's peer list, the
+   search rule's `kind:` list and the index rule's count of kinds.
 5. Rust tests named with `client_trace_event`, run with `--lib`.
-6. `rule:observability/trace-events-carry-a-kind` names exactly ten kinds, so it and the spool
-   rule's event row gain the three.
 
 Tests that may go red at the full gate: the `texts()` property tests in
 `crates/nvs-stdlib/src/queue.rs` (`the_mysql_statements_spell_nothing_only_postgresql_has`,
@@ -657,9 +682,17 @@ counts the events a demo request writes, may meet the new `peer` and `error`: th
 draws one more random number, so every later draw in the demo's history moves. A test of a failed
 `Core\Http\Client` call that counted no `http` event now sees one. The `/api/outbound` route has no
 browser test yet.
+Stage 9's demo draws more random numbers at login and in the report, so every later draw in the
+demo's history moves again. A test that counts the `ldap`, `imap` or `file_transfer` member events
+of a recorded request now sees one per call, and a failed argument check in a file transfer member
+files a failed event.
 
 ### Backlog
 
+- `proofs --owed` will name the `Core\Ldap`, `Core\Imap` and `Core\FileTransfer` members stage 9
+  wrapped, and `site.rs`. Stage 15 pays them.
+- The Outbound page has no row of an `ldap`, `imap` or `file_transfer` event in a fixture. Stage 15
+  or 17 may add one to `one-of-each.spool` with the `http` line's `peer`.
 - `proofs --owed` was not run. `crates/nvs-stdlib/src/debug.rs` changed `startProfile` and
   `startTrace`, and `crates/nvs-stdlib/src/queue.rs` gained the snapshot statements and
   `last_error`, so stage 15 pays what they owe.

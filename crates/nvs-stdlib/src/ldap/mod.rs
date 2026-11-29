@@ -747,6 +747,41 @@ pub fn authenticate(ctx: &mut Ctx, key: u64, login: &str, password: &str) -> Res
     Ok(())
 }
 
+/// What an `ldap` event names as its peer for the connection under `key`: the block's name, or
+/// the address `open` dialled, and `None` for a key that names no open LDAP connection.
+fn peer_of(ctx: &mut Ctx, key: u64) -> Option<String> {
+    let held = ctx
+        .open_connection_mut(key)?
+        .as_any_mut()
+        .downcast_mut::<Held>()?;
+    held.pool
+        .as_ref()
+        .map(|(name, _)| name.clone())
+        .or_else(|| {
+            held.redial
+                .as_ref()
+                .map(|redial| redial.address.to_string())
+        })
+}
+
+/// Runs `body`, one call on the connection under `key` that reaches the server, and files one
+/// `ldap` event for it when the request is recorded (`rule:observability/trace-events-carry-a-kind`).
+/// The event names the member and the connection's peer, and never a DN, a filter or a value.
+///
+/// # Errors
+///
+/// What `body` returns.
+pub(crate) fn traced<T>(
+    ctx: &mut Ctx,
+    key: u64,
+    member: &str,
+    body: impl FnOnce(&mut Ctx) -> Result<T, Fault>,
+) -> Result<T, Fault> {
+    crate::site::outbound(ctx, nvs_runtime::TraceKind::Ldap, member, body, |ctx, _| {
+        peer_of(ctx, key)
+    })
+}
+
 /// The connection a request holds under `key`.
 ///
 /// # Errors
@@ -1076,7 +1111,13 @@ nvs_runtime::nvs_helper! {
                 ))
             })?
             .to_owned();
-        let key = connect(ctx, &name)?;
+        let key = crate::site::outbound(
+            ctx,
+            nvs_runtime::TraceKind::Ldap,
+            CONNECT,
+            |ctx| connect(ctx, &name),
+            |_, _| Some(name.clone()),
+        )?;
         Ok(connection(key))
     }
 }
@@ -1098,7 +1139,13 @@ nvs_runtime::nvs_helper! {
             timeout: settings_timeout(args)?,
             base: base.as_deref(),
         };
-        let key = open(ctx, &settings, Some(args))?;
+        let key = crate::site::outbound(
+            ctx,
+            nvs_runtime::TraceKind::Ldap,
+            OPEN,
+            |ctx| open(ctx, &settings, Some(args)),
+            |ctx, key| key.and_then(|key| peer_of(ctx, *key)),
+        )?;
         Ok(connection(key))
     }
 }

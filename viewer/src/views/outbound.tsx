@@ -153,7 +153,8 @@ export function OutboundView() {
         error={live.error() ? message(live.error()) : null}
         empty={
           <Empty icon="outbound" title="No outbound calls recorded yet">
-            An HTTP call, a mail, a cache call or a queue push shows here once your program makes one.
+            An HTTP call, a mail, a cache call, a queue push, or an LDAP, IMAP or file transfer call shows
+            here once your program makes one.
           </Empty>
         }
       >

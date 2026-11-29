@@ -1000,6 +1000,28 @@ struct Receiver {
     folder: Option<(String, u32)>,
 }
 
+/// Runs `body`, one call that reaches the mailbox, and files one `imap` event for it when the
+/// request is recorded (`rule:observability/trace-events-carry-a-kind`). The event names the
+/// member and the block, read from `receiver` only when the event is filed, and never a folder,
+/// an address or a message. A message `fetch` reads is part of its call's event.
+///
+/// # Errors
+///
+/// What `body` returns.
+fn traced<T>(
+    ctx: &mut Ctx,
+    receiver: Value,
+    class: &'static CoreClass,
+    member: &str,
+    body: impl FnOnce(&mut Ctx) -> Result<T, Fault>,
+) -> Result<T, Fault> {
+    crate::site::outbound(ctx, nvs_runtime::TraceKind::Imap, member, body, |_, _| {
+        receiver_of(receiver, class, member)
+            .ok()
+            .map(|receiver| receiver.block)
+    })
+}
+
 /// What `value`, a [`MAILBOX`] or a [`FOLDER_CLASS`], holds.
 fn receiver_of(value: Value, class: &'static CoreClass, member: &str) -> Result<Receiver, Fault> {
     let object = crate::instance::receiver(value, class, member)?;
@@ -1175,7 +1197,13 @@ nvs_runtime::nvs_helper! {
         let endpoint = args[0].as_text().ok_or_else(|| {
             Fault::fatal(format!("{OPEN} expected a `string` for `$endpoint`, got tag {}", args[0].tag_byte()))
         })?.to_owned();
-        let key = open(ctx, &endpoint)?;
+        let key = crate::site::outbound(
+            ctx,
+            nvs_runtime::TraceKind::Imap,
+            OPEN,
+            |ctx| open(ctx, &endpoint),
+            |_, _| Some(endpoint.clone()),
+        )?;
         Ok(crate::instance::build(&MAILBOX, [Value::uint(key), Value::text(&endpoint)]))
     }
 }
@@ -1185,9 +1213,12 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_imap_mailbox_folders(ctx, args: [1]) {
         let member = format!("{MAILBOX_NAME}::folders");
         let Receiver { key, .. } = receiver_of(args[0], &MAILBOX, &member)?;
-        held(ctx, key, &member)?.start();
+        let names = traced(ctx, args[0], &MAILBOX, &member, |ctx| {
+            held(ctx, key, &member)?.start();
+            folders(ctx, key, &member)
+        })?;
         let mut out = NvsArray::new();
-        for name in folders(ctx, key, &member)? {
+        for name in names {
             out.append(Value::text(&name));
         }
         Ok(Value::array(out))
@@ -1202,8 +1233,10 @@ nvs_runtime::nvs_helper! {
         let name = args[1].as_text().ok_or_else(|| {
             Fault::fatal(format!("{member} expected a `string` for `$name`, got tag {}", args[1].tag_byte()))
         })?.to_owned();
-        held(ctx, key, &member)?.start();
-        let validity = select(ctx, key, &name, &member)?;
+        let validity = traced(ctx, args[0], &MAILBOX, &member, |ctx| {
+            held(ctx, key, &member)?.start();
+            select(ctx, key, &name, &member)
+        })?;
         Ok(crate::instance::build(
             &FOLDER_CLASS,
             [
@@ -1228,9 +1261,12 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_imap_folder_search(ctx, args: [7]) {
         let member = format!("{FOLDER_NAME}::search");
         let filter = filter_of(args, &member)?;
-        let key = folder_session(ctx, args[0], &member)?;
+        let uids = traced(ctx, args[0], &FOLDER_CLASS, &member, |ctx| {
+            let key = folder_session(ctx, args[0], &member)?;
+            search(ctx, key, &filter, headroom(), &member)
+        })?;
         let mut out = NvsArray::new();
-        for uid in search(ctx, key, &filter, headroom(), &member)? {
+        for uid in uids {
             out.append(Value::int(i64::from(uid)));
         }
         Ok(Value::array(out))
@@ -1253,8 +1289,10 @@ fn change_flag(
 ) -> Result<Value, Fault> {
     let uid = uid_of(args[1], member)?;
     let flag = flag_of(flag, member)?;
-    let key = writing_folder(ctx, args[0], member)?;
-    store(ctx, key, uid, &flag, add, member)?;
+    traced(ctx, args[0], &FOLDER_CLASS, member, |ctx| {
+        let key = writing_folder(ctx, args[0], member)?;
+        store(ctx, key, uid, &flag, add, member)
+    })?;
     Ok(Value::null())
 }
 
@@ -1276,8 +1314,10 @@ nvs_runtime::nvs_helper! {
         let target = args[2].as_text().ok_or_else(|| {
             Fault::fatal(format!("{member} expected a `string` for `$folder`, got tag {}", args[2].tag_byte()))
         })?.to_owned();
-        let key = writing_folder(ctx, args[0], &member)?;
-        move_to(ctx, key, uid, &target, &member)?;
+        traced(ctx, args[0], &FOLDER_CLASS, &member, |ctx| {
+            let key = writing_folder(ctx, args[0], &member)?;
+            move_to(ctx, key, uid, &target, &member)
+        })?;
         Ok(Value::null())
     }
 }
@@ -1319,8 +1359,10 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_imap_folder_delete(ctx, args: [2]) {
         let member = format!("{FOLDER_NAME}::delete");
         let uid = uid_of(args[1], &member)?;
-        let key = writing_folder(ctx, args[0], &member)?;
-        delete(ctx, key, uid, &member)?;
+        traced(ctx, args[0], &FOLDER_CLASS, &member, |ctx| {
+            let key = writing_folder(ctx, args[0], &member)?;
+            delete(ctx, key, uid, &member)
+        })?;
         Ok(Value::null())
     }
 }
@@ -1330,10 +1372,12 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_imap_folder_fetch(ctx, args: [2]) {
         let member = format!("{FOLDER_NAME}::fetch");
         let uid = uid_of(args[1], &member)?;
-        let key = folder_session(ctx, args[0], &member)?;
         // The raw message and its parsed copy are both held, so the ceiling is the memory the
         // request has left.
-        fetch(ctx, key, uid, headroom(), &member)
+        traced(ctx, args[0], &FOLDER_CLASS, &member, |ctx| {
+            let key = folder_session(ctx, args[0], &member)?;
+            fetch(ctx, key, uid, headroom(), &member)
+        })
     }
 }
 

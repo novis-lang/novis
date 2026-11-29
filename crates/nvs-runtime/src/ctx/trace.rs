@@ -143,6 +143,15 @@ pub enum TraceKind {
     Mail,
     /// One `Core\Queue::push` call, filed as a [`TraceKind::Mail`] is.
     Queue,
+    /// One `Core\Ldap` call that reaches the directory, filed as a [`TraceKind::Mail`] is, with
+    /// the block or the host as its peer.
+    Ldap,
+    /// One `Core\Imap` call that reaches the mailbox, filed as a [`TraceKind::Mail`] is, with the
+    /// block as its peer.
+    Imap,
+    /// One `Core\FileTransfer` call that reaches the remote folder, filed as a
+    /// [`TraceKind::Mail`] is, with the block as its peer.
+    FileTransfer,
 }
 
 impl TraceKind {
@@ -161,6 +170,9 @@ impl TraceKind {
             Self::File => "file",
             Self::Mail => "mail",
             Self::Queue => "queue",
+            Self::Ldap => "ldap",
+            Self::Imap => "imap",
+            Self::FileTransfer => "file_transfer",
         }
     }
 }

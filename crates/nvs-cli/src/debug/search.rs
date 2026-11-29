@@ -48,7 +48,7 @@ const HITS_MAX: usize = 20;
 const QUERY_MAX: usize = 2_000;
 
 /// The kinds of record the `search` table holds.
-const KINDS: [&str; 9] = [
+const KINDS: [&str; 12] = [
     "request",
     "query",
     "dump",
@@ -58,10 +58,21 @@ const KINDS: [&str; 9] = [
     "mail",
     "cache",
     "queue",
+    "ldap",
+    "imap",
+    "file_transfer",
 ];
 
 /// The kinds of [`KINDS`] that are outbound events, each found by its peer.
-const OUTBOUND: [&str; 4] = ["http", "mail", "cache", "queue"];
+const OUTBOUND: [&str; 7] = [
+    "http",
+    "mail",
+    "cache",
+    "queue",
+    "ldap",
+    "imap",
+    "file_transfer",
+];
 
 /// One page of `GET /api/search`.
 #[derive(Serialize)]

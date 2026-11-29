@@ -355,7 +355,20 @@ export interface EventQuery {
 }
 
 /** The ten kinds of trace event. */
-export type EventKind = "call" | "query" | "spawn" | "gc" | "http" | "cache" | "session" | "file" | "mail" | "queue";
+export type EventKind =
+  | "call"
+  | "query"
+  | "spawn"
+  | "gc"
+  | "http"
+  | "cache"
+  | "session"
+  | "file"
+  | "mail"
+  | "queue"
+  | "ldap"
+  | "imap"
+  | "file_transfer";
 
 /** One trace event of a request. Its times are Unix microseconds. */
 export interface TraceEvent {
@@ -548,7 +561,7 @@ export interface Replayed {
 }
 
 /** Every kind of record the stream has. `dropped` and `unparseable` belong to no request. */
-export const RECORD_KINDS = ["request", "call", "query", "spawn", "gc", "http", "cache", "session", "file", "mail", "queue", "dump", "log", "dropped", "unparseable"] as const;
+export const RECORD_KINDS = ["request", "call", "query", "spawn", "gc", "http", "cache", "session", "file", "mail", "queue", "ldap", "imap", "file_transfer", "dump", "log", "dropped", "unparseable"] as const;
 
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
@@ -1150,9 +1163,9 @@ export function statements(signal?: AbortSignal): Promise<Statements> {
 
 /** One kind of outbound call to one peer, of `GET /api/outbound`. */
 export interface OutboundPeer {
-  /** The event kind: `http`, `mail`, `cache`, `queue`, or a kind added later. */
+  /** The event kind: `http`, `mail`, `cache`, `queue`, `ldap`, `imap`, `file_transfer`, or a kind added later. */
   kind: string;
-  /** What the calls reached: a host and port, a mail block, a cache store or a queue. */
+  /** What the calls reached: a host and port, a mail, LDAP, IMAP or file transfer block, a cache store or a queue. */
   peer: string;
   count: number;
   /** How many of the calls threw an error. */

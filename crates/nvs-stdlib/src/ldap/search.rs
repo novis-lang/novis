@@ -391,7 +391,7 @@ nvs_runtime::nvs_helper! {
     /// `$connection->whoami(): string` — [`super::who_am_i`] for a Novis program.
     fn nvs_core_ldap_connection_whoami(ctx, args: [1]) {
         let key = key_in(args[0], &CONNECTION, CONNECTION_HANDLE_AT, "whoami")?;
-        let who = super::who_am_i(ctx, key)?;
+        let who = super::traced(ctx, key, super::WHOAMI, |ctx| super::who_am_i(ctx, key))?;
         Ok(Value::text(&who))
     }
 }
@@ -496,7 +496,7 @@ nvs_runtime::nvs_helper! {
             window,
             show_deleted,
         };
-        let entries = super::search(ctx, key, &request)?;
+        let entries = super::traced(ctx, key, SEARCH, |ctx| super::search(ctx, key, &request))?;
         let total = entries
             .total()
             .map_or_else(Value::null, |total| Value::int(i64::from(total)));
@@ -531,7 +531,9 @@ nvs_runtime::nvs_helper! {
             window: None,
             show_deleted: false,
         };
-        let changes = super::changes(ctx, key, &request, cookie)?;
+        let changes = super::traced(ctx, key, CHANGES, |ctx| {
+            super::changes(ctx, key, &request, cookie)
+        })?;
         let cookie = Value::bytes(NvsStr::new(changes.cookie()));
         let id = changes.park(ctx)?;
         Ok(crate::instance::build(
@@ -552,7 +554,8 @@ nvs_runtime::nvs_helper! {
         })?;
         let select = selected(&args[2], READ)?;
         let attributes: Vec<&str> = select.iter().map(String::as_str).collect();
-        Ok(super::read(ctx, key, &dn, &attributes)?.map_or_else(Value::null, entry_value))
+        let entry = super::traced(ctx, key, READ, |ctx| super::read(ctx, key, &dn, &attributes))?;
+        Ok(entry.map_or_else(Value::null, entry_value))
     }
 }
 

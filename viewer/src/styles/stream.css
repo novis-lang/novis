@@ -223,6 +223,18 @@
   background: var(--k-queue);
 }
 
+.rk-ldap {
+  background: var(--k-ldap);
+}
+
+.rk-imap {
+  background: var(--k-imap);
+}
+
+.rk-file_transfer {
+  background: var(--k-file_transfer);
+}
+
 .rk-dump {
   background: var(--highlight);
 }

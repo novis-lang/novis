@@ -1002,6 +1002,18 @@ button.chip:hover {
   background: var(--k-queue);
 }
 
+.k-ldap {
+  background: var(--k-ldap);
+}
+
+.k-imap {
+  background: var(--k-imap);
+}
+
+.k-file_transfer {
+  background: var(--k-file_transfer);
+}
+
 .k-gc {
   background: var(--k-gc);
 }

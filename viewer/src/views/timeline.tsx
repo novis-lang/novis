@@ -70,6 +70,9 @@ const KIND_NAMES: Record<Kind, string> = {
   file: "File",
   mail: "Mail",
   queue: "Queue job",
+  ldap: "Directory",
+  imap: "Mailbox",
+  file_transfer: "File transfer",
   dump: "Dump",
   log: "Log line",
 };

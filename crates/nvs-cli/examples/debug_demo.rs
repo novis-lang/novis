@@ -498,10 +498,13 @@ const fn event_name(kind: EventKind) -> &'static str {
         EventKind::File => "event:file",
         EventKind::Mail => "event:mail",
         EventKind::Queue => "event:queue",
+        EventKind::Ldap => "event:ldap",
+        EventKind::Imap => "event:imap",
+        EventKind::FileTransfer => "event:file_transfer",
     }
 }
 
-const EVENTS: [EventKind; 10] = [
+const EVENTS: [EventKind; 13] = [
     EventKind::Call,
     EventKind::Gc,
     EventKind::Spawn,
@@ -512,6 +515,9 @@ const EVENTS: [EventKind; 10] = [
     EventKind::File,
     EventKind::Mail,
     EventKind::Queue,
+    EventKind::Ldap,
+    EventKind::Imap,
+    EventKind::FileTransfer,
 ];
 
 const fn run_name(of: RunOf) -> &'static str {
@@ -1156,6 +1162,15 @@ impl Demo {
                 }
                 let sql = self.sites.find_user.clone();
                 at = self.query(&mut t, at, &sql, 1, 100, 400);
+                // Staff sign in with their directory account.
+                at = self.client_event(
+                    &mut t,
+                    at,
+                    EventKind::Ldap,
+                    "Core\\Ldap\\Connection::authenticate",
+                    "staff",
+                    50,
+                );
                 if self.rng.chance(200) {
                     plan.status = 401;
                     at = self.log(
@@ -1719,6 +1734,30 @@ impl Demo {
         end + 20
     }
 
+    /// One outbound call of `kind` to `peer` that takes a few milliseconds. One call in
+    /// `fails_in` throws an `IOError`, and its label then ends in ` failed`.
+    fn client_event(
+        &mut self,
+        t: &mut Trace,
+        at: u64,
+        kind: EventKind,
+        member: &str,
+        peer: &str,
+        fails_in: u64,
+    ) -> u64 {
+        let end = at + self.rng.range(1_500, 25_000);
+        let failed = self.rng.chance(fails_in);
+        let label = if failed {
+            format!("{member} failed")
+        } else {
+            member.to_owned()
+        };
+        let event = t.event(kind, &label, at, end);
+        event.outcome.peer = Some(peer.to_owned());
+        event.outcome.error = failed.then(|| "IOError".to_owned());
+        end
+    }
+
     fn queue_event(&mut self, t: &mut Trace, at: u64) -> u64 {
         let end = at + self.rng.range(40, 200);
         let event = t.event(EventKind::Queue, "Core\\Queue::push", at, end);
@@ -1942,12 +1981,30 @@ impl Demo {
                 &[("status", 503.into())],
             );
         }
+        // The suppliers' price lists arrive by mail, and the report counts the new ones.
+        at = self.client_event(
+            t,
+            at,
+            EventKind::Imap,
+            "Core\\Imap\\Folder::search",
+            "suppliers",
+            60,
+        );
         // The CSV export is written to a file and compressed by a process.
         let end = at + self.rng.range(800, 6000);
         let event = t.event(EventKind::File, "Core\\File::write", at, end);
         event.target = Some("storage/report.csv".to_owned());
         event.outcome.bytes = Some(self.rng.range(4_000, 90_000));
         at = end;
+        // A copy goes to the accounting partner's server.
+        at = self.client_event(
+            t,
+            at,
+            EventKind::FileTransfer,
+            "Core\\FileTransfer\\Connection::write",
+            "partner",
+            40,
+        );
         let end = at + self.rng.range(5_000, 30_000);
         let event = t.event(EventKind::Spawn, "Core\\Process::run", at, end);
         event.outcome.command = Some("gzip -k storage/report.csv".to_owned());

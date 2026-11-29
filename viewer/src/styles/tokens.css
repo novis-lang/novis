@@ -96,6 +96,9 @@
   --k-file: var(--highlight);
   --k-mail: var(--violet);
   --k-queue: var(--warn);
+  --k-ldap: var(--violet);
+  --k-imap: var(--violet);
+  --k-file_transfer: var(--highlight);
   --k-gc: var(--nv-orange);
   --k-spawn: light-dark(var(--nv-crimson), color-mix(in oklab, var(--nv-crimson) 60%, white));
   --k-own: var(--faint);

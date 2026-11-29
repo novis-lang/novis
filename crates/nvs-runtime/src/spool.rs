@@ -1249,6 +1249,12 @@ pub enum EventKind {
     Mail,
     /// One `Core\Queue::push` call.
     Queue,
+    /// One `Core\Ldap` call.
+    Ldap,
+    /// One `Core\Imap` call.
+    Imap,
+    /// One `Core\FileTransfer` call.
+    FileTransfer,
 }
 
 impl From<crate::TraceKind> for EventKind {
@@ -1264,6 +1270,9 @@ impl From<crate::TraceKind> for EventKind {
             crate::TraceKind::File => Self::File,
             crate::TraceKind::Mail => Self::Mail,
             crate::TraceKind::Queue => Self::Queue,
+            crate::TraceKind::Ldap => Self::Ldap,
+            crate::TraceKind::Imap => Self::Imap,
+            crate::TraceKind::FileTransfer => Self::FileTransfer,
         }
     }
 }
