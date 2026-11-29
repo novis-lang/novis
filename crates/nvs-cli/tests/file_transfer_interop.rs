@@ -109,6 +109,10 @@ fn found(names: &[&str]) -> Option<PathBuf> {
 
 /// The three programs, or `None` after saying why the case does not run. With `NVS_INTEROP` set,
 /// a missing one fails the case.
+#[allow(
+    clippy::print_stderr,
+    reason = "a green line for a case that found no server has to say so"
+)]
 fn tools() -> Option<Tools> {
     let tools = if cfg!(target_os = "linux") {
         match (found(&["sshd"]), found(&["vsftpd"]), found(&["ssh-keygen"])) {
@@ -361,8 +365,8 @@ mod inetd {
     use std::thread::JoinHandle;
 
     /// The listener, its accepting thread and every server it started.
-    pub struct Inetd {
-        pub port: u16,
+    pub(crate) struct Inetd {
+        pub(crate) port: u16,
         stop: Arc<AtomicBool>,
         thread: Option<JoinHandle<()>>,
         children: Arc<Mutex<Vec<Child>>>,
@@ -371,7 +375,7 @@ mod inetd {
     impl Inetd {
         /// Listens on a free loopback port and runs `server()` for each connection, with its
         /// standard error appended to `log`.
-        pub fn start(
+        pub(crate) fn start(
             server: impl Fn() -> Command + Send + 'static,
             log: std::path::PathBuf,
         ) -> Self {

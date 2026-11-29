@@ -162,6 +162,7 @@ fn an_encrypted_message_stays_an_attachment() {
 }
 
 // covers: Core\Mail\Message::parse, Core\Mail\Message::attachments
+#[cfg_attr(miri, ignore = "parses two messages of nested signed layers, which Miri runs for minutes")]
 #[test]
 fn a_signed_message_inside_a_signed_message_counts_toward_the_depth() {
     // `layers` signed layers around a text body. The message is depth 1, and each layer opened

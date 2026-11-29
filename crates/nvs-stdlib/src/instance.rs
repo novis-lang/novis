@@ -1311,6 +1311,9 @@ fn descriptors() -> &'static Descriptors {
         // Built from the whole registry for every program alike, so the lookups below are no
         // program's use of a class.
         let _quiet = nvs_footprint::Quiet::new();
+        // The table lives as long as the process, so building it is no request's
+        // allocation: the first request to build a class must not pay for every class.
+        let _process = nvs_runtime::budget::Detached::begin();
         shapes();
         let mut table = ClassTable::new();
         let mut by_name = Vec::new();

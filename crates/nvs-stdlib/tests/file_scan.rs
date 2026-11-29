@@ -556,7 +556,12 @@ fn trio(
         walk.retain();
     }
     nvs_runtime::call(member, ctx, &[walk]).map_err(|status| {
-        assert_eq!(status, nvs_runtime::THROWN, "a failure here is catchable");
+        assert_eq!(
+            status,
+            nvs_runtime::THROWN,
+            "a failure here is catchable: {:?}",
+            ctx.pending()
+        );
         ctx.take_pending()
             .expect("a throw leaves its message on the context")
             .into_owned()

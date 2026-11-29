@@ -4,8 +4,8 @@
 var $partner = Core\FileTransfer::open('partner');
 
 // When a server sends no time, `modifiedAt()` returns `null` and this prints "no time".
-// Each entry in this folder has a time, so this prints "has a time" twice.
-foreach ($partner->list() as Core\FileTransfer\Entry $entry) {
+// Each entry in the folder `reports` has a time, so this prints "has a time" three times.
+foreach ($partner->list('reports') as Core\FileTransfer\Entry $entry) {
     Core\Time\Instant|null $changed = $entry->modifiedAt();
     echo $entry->name(), ': ', $changed == null ? 'no time' : 'has a time', "\n";
 }
