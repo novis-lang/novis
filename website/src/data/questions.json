@@ -342,7 +342,6 @@
       "Match a reply or a bounce to the email I sent",
       "Read an email that my mail provider posts to a webhook",
       "Test reading a mailbox with a folder of .eml files",
-      "Stop sending to an address that does not exist anymore",
       "Read an Outlook .msg file or a winmail.dat attachment"
     ]
   },
@@ -5866,7 +5865,6 @@
       "Add a CSS class to a tag only when a condition is true",
       "Write a boolean attribute like disabled or required",
       "Block javascript: URLs in an href",
-      "Put a URL from a user into a link safely",
       "Write a tel: or mailto: link from a map",
       "Why does onclick throw an error?"
     ]
