@@ -21,7 +21,7 @@
     "directive:debug.inline": "02433dc5e658a22c"
   },
   "docs/examples/config/debug-keep_temporary/about.md": {
-    "directive:debug.keep_temporary": "030009004f2a08b9"
+    "directive:debug.keep_temporary": "e82d443c4f03876e"
   },
   "docs/examples/config/debug-listen/about.md": {
     "directive:debug.listen": "3b3492c07b6c9f5d"
@@ -30,7 +30,7 @@
     "directive:debug.mode": "e50c4738d2cd8d20"
   },
   "docs/examples/config/debug-remote/about.md": {
-    "directive:debug.remote": "f478ae31798c3e11"
+    "directive:debug.remote": "49f548af497e8993"
   },
   "docs/examples/config/debug-remote-listen/about.md": {
     "directive:debug.remote.listen": "9ce40fbedaabf8ad"
@@ -927,7 +927,7 @@
     "Core\\Debug::coverage": "a25d82532949ebf4"
   },
   "docs/examples/core/Debug/dump/about.md": {
-    "Core\\Debug::dump": "884a2c8007c4e199"
+    "Core\\Debug::dump": "1e14ba4a2f9e0bed"
   },
   "docs/examples/core/Debug/recordIfArmed/about.md": {
     "Core\\Debug::recordIfArmed": "1b9e47d7ad179bf6"
@@ -4869,7 +4869,7 @@
     "tools:cli/the-compile-cache": "8e86acee60df5e70"
   },
   "docs/examples/tools/cli/the-debug-viewer/about.md": {
-    "tools:cli/the-debug-viewer": "24ea94260516d3b2"
+    "tools:cli/the-debug-viewer": "24b92ec40b499c38"
   },
   "docs/examples/tools/config/app-per-application-blocks/about.md": {
     "tools:config/app-per-application-blocks": "3b6a996a5eec7017"
@@ -5031,7 +5031,7 @@
     "tools:server/what-a-program-reads-about-its-door": "99cf760c505b7da3"
   },
   "docs/examples/tools/server/what-reaches-a-running-server/about.md": {
-    "tools:server/what-reaches-a-running-server": "0726b16597070496"
+    "tools:server/what-reaches-a-running-server": "80002b8980ba567c"
   },
   "docs/examples/tools/server/when-the-client-goes-away/about.md": {
     "tools:server/when-the-client-goes-away": "ed57ac7201346c6e"
@@ -6215,7 +6215,7 @@
     "Core\\Debug::coverage": "ac9a28a932133f9c"
   },
   "help:Core\\Debug::dump": {
-    "Core\\Debug::dump": "470d439482f82629"
+    "Core\\Debug::dump": "5a1aa326f29c604f"
   },
   "help:Core\\Debug::recordIfArmed": {
     "Core\\Debug::recordIfArmed": "8d6892a0f8a98c2d"
@@ -9299,7 +9299,7 @@
     "directive:debug.inline": "7476c32a408c2acd"
   },
   "help:directive:debug.keep_temporary": {
-    "directive:debug.keep_temporary": "c6c7ceb9bea449c4"
+    "directive:debug.keep_temporary": "0965ff49b326e74a"
   },
   "help:directive:debug.listen": {
     "directive:debug.listen": "05390ce01f48ae83"
@@ -9308,7 +9308,7 @@
     "directive:debug.mode": "e11a4c26518256fa"
   },
   "help:directive:debug.remote": {
-    "directive:debug.remote": "e3cabc1c16f4812b"
+    "directive:debug.remote": "3140f5495864f6f9"
   },
   "help:directive:debug.remote.listen": {
     "directive:debug.remote.listen": "c7f21ff8a3519be5"
@@ -10190,7 +10190,7 @@
     "tools:cli/the-compile-cache": "49ac635800544c75"
   },
   "help:tools:cli/the-debug-viewer": {
-    "tools:cli/the-debug-viewer": "0415990d4dc9aa3a"
+    "tools:cli/the-debug-viewer": "8f2b6f205ba6770b"
   },
   "help:tools:config/app-per-application-blocks": {
     "tools:config/app-per-application-blocks": "dfd1d768aa58cf4e"
@@ -10352,7 +10352,7 @@
     "tools:server/what-a-program-reads-about-its-door": "d5a3beab0e36a12d"
   },
   "help:tools:server/what-reaches-a-running-server": {
-    "tools:server/what-reaches-a-running-server": "8c8d0ba850a3e4fb"
+    "tools:server/what-reaches-a-running-server": "14ff1acb6568cd93"
   },
   "help:tools:server/when-the-client-goes-away": {
     "tools:server/when-the-client-goes-away": "0f7101d1cea59208"
@@ -10752,7 +10752,7 @@
     "tools:cli/nvs-debug": "0b227cc4be35f5cc",
     "tools:cli/nvs-debug-link": "029beb0ef1a5782a",
     "tools:cli/nvs-debug-to-test": "580aa3b406024784",
-    "tools:cli/the-debug-viewer": "e93c87544a6b9221"
+    "tools:cli/the-debug-viewer": "c0f5a67c06d56faa"
   },
   "tools/debugger/index.mdx": {
     "tools:editor/nvs-dap": "e7529dc767e5836e"

@@ -16,5 +16,4 @@ keeps the configuration it has.
 restart.
 
 **Good to know:** when the new code does not compile, the requests that reach it fail with the
-compile error. The requests work again after you fix the
-file.
+compile error. The requests work again after you fix the file.

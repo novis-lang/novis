@@ -10,7 +10,8 @@ change this the same way they change `Core\Cli::colorDepth()`.
 
 A dump never goes to standard output, and `Core\Out::capture` never captures one. So a dump you
 forget to remove cannot change a response. Inside a web request, a dump is a log line at the
-`debug` level instead.
+`debug` level instead. On a server in `production`, the debug viewer shows only the type and
+size of each dumped value.
 
 **The examples below** show a dump of the settings a program reads, a dump inside a loop, and a dump
 beside output that another program reads.

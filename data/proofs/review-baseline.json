@@ -2654,7 +2654,6 @@
   "docs/examples/core/Debug/dump/01-see-what-a-value-is.nvs": "ba8f4f4bcd706a93",
   "docs/examples/core/Debug/dump/02-only-the-rows-that-fail.nvs": "23e56072d6848c77",
   "docs/examples/core/Debug/dump/03-a-dump-that-cannot-spoil-your-output.nvs": "ad1c12e9617bdb96",
-  "docs/examples/core/Debug/dump/about.md": "569a4b75bed50cc0",
   "docs/examples/core/Debug/render/01-print-what-a-value-is.nvs": "8c68cfdbe02b4dfa",
   "docs/examples/core/Debug/render/02-keep-a-rendering-for-a-summary.nvs": "0f053a677ecef57b",
   "docs/examples/core/Debug/render/03-see-what-changed-between-two-values.nvs": "01fa5045dc2432fe",

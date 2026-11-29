@@ -31,6 +31,13 @@
     },
     {
       "kind": "changed",
+      "features": [
+        "tools:server/what-reaches-a-running-server"
+      ],
+      "text": "A running server reads a changed `[debug.remote]` block without a restart. When you remove a key, the open connections with that key end. `[debug.remote] listen` and `[[debug.server]]` need a restart of `nvs debug`."
+    },
+    {
+      "kind": "changed",
       "highlight": true,
       "features": [
         "tools:cli/nvs-debug",

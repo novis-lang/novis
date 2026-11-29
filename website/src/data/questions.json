@@ -1699,12 +1699,12 @@
   },
   "/reference/config/debug/": {
     "feature": "directive:debug.keep_temporary",
-    "hash": "4a29735178b2d7bf",
+    "hash": "e0e62a39649af5c3",
     "questions": [
       "Keep temporary files after a script fails so I can inspect them",
       "Show my debug dumps at the bottom of the HTML page",
       "How long are saved records of requests and jobs kept before they are deleted?",
-      "Set the largest size of the database of recorded requests",
+      "Let a developer read the debug records of a production server",
       "Use my own certificate and token for the debug viewer",
       "Does a production server save the values of my debug dumps?"
     ]
@@ -1963,7 +1963,7 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "d0b754ffe6b99ee7",
+    "hash": "a8f5ed9a11ca0ee4",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
@@ -4975,12 +4975,12 @@
   },
   "/reference/core/debug/": {
     "feature": "Core\\Debug",
-    "hash": "8415b22322e76f18",
+    "hash": "68c83fae54fe8518",
     "questions": [
       "How do I look at a value while debugging?",
       "Show the contents of a variable in a readable form",
       "Debug a program by printing values",
-      "Inspect arrays and objects while a program runs",
+      "Let a developer record requests at one place in my code",
       "Count which lines of my program ran",
       "Profile or trace one part of a program from its code"
     ]
@@ -4997,7 +4997,7 @@
   },
   "/reference/core/debug/dump/": {
     "feature": "Core\\Debug::dump",
-    "hash": "33602869ed77fc48",
+    "hash": "46064b01df412240",
     "questions": [
       "How do I print a variable for debugging?",
       "Show the type and contents of a value on stderr",
@@ -5005,6 +5005,17 @@
       "Dump an object with its class and string lengths",
       "Are secret values hidden when I print debug output?",
       "Where does debug output go during a web request?"
+    ]
+  },
+  "/reference/core/debug/recordifarmed/": {
+    "feature": "Core\\Debug::recordIfArmed",
+    "hash": "08f43c1de57fe513",
+    "questions": [
+      "Start recording the checkout route from the debug viewer",
+      "Why does recordIfArmed return false?",
+      "Can my code turn on request recording by itself?",
+      "Can a value from the request choose the point that is recorded?",
+      "Record a production request only after a developer starts a capture"
     ]
   },
   "/reference/core/debug/render/": {
@@ -5634,7 +5645,7 @@
   },
   "/reference/core/filetransfer-entry/modifiedat/": {
     "feature": "Core\\FileTransfer\\Entry::modifiedAt",
-    "hash": "838f79b26281d79c",
+    "hash": "23fd660a01b67bda",
     "questions": [
       "Find the files on a server that changed since the last run",
       "Get the last modified time of a remote file",
@@ -20948,15 +20959,14 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "e8de91429c0f255e",
+    "hash": "cc1ae367a484b7f9",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
       "See the emails my program sent during development without sending them",
       "See the calls to databases, Redis, LDAP and other servers",
       "How do I debug requests on my production server from my own computer?",
-      "Record the headers and bodies of production requests for a few minutes",
-      "Which developers may connect to the debug service of a server?"
+      "Record the headers and bodies of production requests for a few minutes"
     ]
   },
   "/tools/debugger/": {

@@ -408,6 +408,7 @@
   "docs/examples/core/Db/connect/about.md": "52e46510b7891fa1",
   "docs/examples/core/Db/open/about.md": "90ae7af9ccfcd9cb",
   "docs/examples/core/Db/open/details.md": "4638b2acfa595496",
+  "docs/examples/core/Debug/dump/about.md": "cdbc61bc309aedcd",
   "docs/examples/core/Debug/recordIfArmed/01-a-point-at-the-top-of-a-checkout.nvs": "8b85e02a814a7078",
   "docs/examples/core/Debug/recordIfArmed/02-a-log-line-only-when-recorded.nvs": "41a7e1c94420b731",
   "docs/examples/core/Debug/recordIfArmed/03-a-point-name-from-a-constant.nvs": "df3dd81247258d1c",
@@ -1754,7 +1755,7 @@
   "docs/examples/tools/server/nvs-service/01-the-settings-a-service-reads.nvs": "d75d3b0cb95fc8ff",
   "docs/examples/tools/server/the-server-block/01-the-settings-of-this-server.nvs": "1f81d64e4fd6a0ac",
   "docs/examples/tools/server/what-reaches-a-running-server/01-the-settings-a-change-waits-for.nvs": "c6fc7e1071998d25",
-  "docs/examples/tools/server/what-reaches-a-running-server/about.md": "4c25ac95ed103a66",
+  "docs/examples/tools/server/what-reaches-a-running-server/about.md": "a77faa3f81518d7f",
   "docs/examples/tools/server/when-the-client-goes-away/about.md": "ec72c86fc057e3d1",
   "docs/examples/types/Arr-SetOn/02-what-only-one-list-has.nvs": "dea484195a21a2a1",
   "docs/examples/types/Arr-SetOn/about.md": "cbdb723111cf1dcd",
@@ -2840,9 +2841,9 @@
   "website/src/content/docs/syntax/values/enums.mdx": "3d618e4e3ac145ae",
   "website/src/content/docs/tools/api-document/index.mdx": "3f87a1064fddeacd",
   "website/src/content/docs/tools/cli/index.mdx": "b70d89d5165f58ac",
-  "website/src/content/docs/tools/debug-viewer/index.mdx": "075ed81df4f54df3",
+  "website/src/content/docs/tools/debug-viewer/index.mdx": "b7883ee087b6bc3e",
   "website/src/content/docs/tools/editor/index.mdx": "05b19bbe836ad017",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "45d778040ee466bb",
-  "website/src/data/changes.json": "21aaf3b30a0e10a7"
+  "website/src/data/changes.json": "b519032c92f9c18a"
 }
