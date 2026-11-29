@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Clear messages when a TLS connection fails",
-      "text": "When a secure connection fails, the error message says what went wrong and who can fix it. It names the setting or the certificate to change. An expired certificate shows its dates, and a wrong pin shows the hash the server sent.",
-      "goals": [
-        "tls-failure-messages"
-      ]
-    },
-    {
       "title": "See everything about your program in the debug viewer",
       "text": "The debug viewer shows every dump, profile and trace with the line that made it. It also shows the server's own log lines, the reason a request was rejected, each test result, scheduled jobs and queues, and outbound calls. On a server, a record keeps no dumped value and no password.",
       "goals": [
