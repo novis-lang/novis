@@ -5,9 +5,12 @@
 // `test/api.test.ts` makes `tsc` check those fixtures against the types here.
 //
 // Every path is put under the page's base path (`base.ts`), so a page an editor frames reaches the
-// API under the same prefix.
+// API under the same prefix. Every path names the server the viewer shows (`target.ts`), and the
+// local service sends it there.
 
+import { createSignal } from "solid-js";
 import { under } from "./base.ts";
+import { aimed, server } from "./target.ts";
 
 /** The exception a request did not catch: its class and the site of its `throw`. */
 export interface Threw {
@@ -649,7 +652,7 @@ export interface StreamRecord {
 }
 
 /** The parts of a running server that write its own log lines, in the order the Logs page lists them. */
-export const SERVER_SOURCES = ["start", "reload", "compile", "schedule", "queue", "lease", "viewer"] as const;
+export const SERVER_SOURCES = ["start", "reload", "compile", "schedule", "queue", "lease", "viewer", "remote"] as const;
 export type ServerSource = (typeof SERVER_SOURCES)[number];
 
 /** One page of `GET /api/stream`, newest first. */
@@ -1058,6 +1061,177 @@ export interface Settings {
   path_mappings: PathMapping[];
   theme: "system" | "dark" | "light";
   filters: SavedFilter[];
+  /** The developer's own servers, beside the project's `[[debug.server]]` entries. */
+  servers?: OwnServer[];
+}
+
+/** A server the developer added to their own list, with the keys of a `[[debug.server]]` entry. */
+export interface OwnServer {
+  name: string;
+  /** `host:port`. */
+  address: string;
+  group?: string;
+  /** `sha256:<base64>`, the server's certificate key. Without it the web's certificate authorities check the server. */
+  fingerprint?: string;
+}
+
+/** One server in `GET /api/servers`. */
+export interface ServerEntry {
+  name: string;
+  address: string;
+  group: string | null;
+  fingerprint: string | null;
+  /** `project` for a `[[debug.server]]` entry, `own` for the developer's own. */
+  from: "project" | "own";
+  /** The file and line of a project entry. */
+  file: string | null;
+  line: number | null;
+}
+
+/** `GET /api/servers`: every server this machine reaches, and the developer's public key. */
+export interface ServerList {
+  servers: ServerEntry[];
+  /** The developer's own entries whose name a project entry also has. */
+  hidden: string[];
+  /** `ed25519:<base64>`, or `null` before `nvs debug key` ran. */
+  key: string | null;
+  /** Why the developer's own list cannot be read. */
+  problem: string | null;
+}
+
+/** The servers this machine reaches. Always asked of this machine. */
+export function servers(signal?: AbortSignal): Promise<ServerList> {
+  return get<ServerList>("/api/servers", signal);
+}
+
+/** The names `[debug.remote] allow` lets a capture record. */
+export const RECORDS = ["requests", "headers", "bodies", "dumps", "queries"] as const;
+export type Record_ = (typeof RECORDS)[number];
+
+/** What a server lets a capture record, and for how long at most. */
+export interface Ceiling {
+  allow: Record_[];
+  max_window_seconds: number;
+}
+
+/** One armed capture. `id` is `<pid>-<n>`. */
+export interface ArmedCapture {
+  id: string;
+  /** The name of the key that armed it. `local` on this machine. */
+  key: string;
+  /** Its scope as the log writes it, such as `route /users/{id}`. */
+  scope: string;
+  records: Record_[];
+  seconds_left: number;
+  /** The requests it may still record, or `null` without a count. */
+  remaining: number | null;
+  /** The server it is armed on, on a group's page. */
+  server?: string;
+}
+
+/** One capture that ended since the last list. */
+export interface EndedCapture {
+  id: string;
+  key: string;
+  scope: string;
+  end: "window" | "count" | "disarm" | "key_removed";
+  server?: string;
+}
+
+/** `GET /api/captures`. `ceiling` is `null` where the server has no `[debug.remote]` block. */
+export interface Captures {
+  armed: ArmedCapture[];
+  ended: EndedCapture[];
+  ceiling: Ceiling | null;
+}
+
+/** Which requests a capture records. */
+export type CaptureScope =
+  | { kind: "everything" }
+  | { kind: "route"; pattern: string }
+  | { kind: "session"; id: string }
+  | { kind: "header"; name: string; value: string }
+  | { kind: "share"; percent: number }
+  | { kind: "point"; name: string };
+
+/** The body of `POST /api/captures`. */
+export interface CaptureArm {
+  scope: CaptureScope;
+  records: Record_[];
+  seconds: number;
+  count?: number;
+}
+
+/** What each server of the data folder said to an arm: its capture's id, or why it refused. */
+export interface ArmReply {
+  servers: Array<{ pid: number; id?: string; refused?: string; limit?: string | null }>;
+}
+
+/** The armed captures of the server the viewer shows, and its ceiling. */
+export function captures(signal?: AbortSignal): Promise<Captures> {
+  return get<Captures>("/api/captures", signal);
+}
+
+/** Arms a capture on the server the viewer shows. */
+export function arm(body: CaptureArm): Promise<ArmReply> {
+  return send<ArmReply>("POST", "/api/captures", body);
+}
+
+/** Ends the capture `id` early. */
+export function disarm(id: string): Promise<{ ended: boolean }> {
+  return send<{ ended: boolean }>("DELETE", `/api/captures/${encodeURIComponent(id)}`, undefined);
+}
+
+/** What one server of a group answered: its own keys, or why it is missing. */
+export type GroupMember = { missing: string } | { [key: string]: unknown; missing?: undefined };
+
+/** `GET /api/requests?group=<name>`: each server's newest page, merged newest first. */
+export interface GroupRequests {
+  requests: Array<RequestRow & { server: string }>;
+  servers: Record<string, GroupMember>;
+}
+
+/** `GET /api/captures?group=<name>`: each server's captures, merged. */
+export interface GroupCaptures {
+  armed: ArmedCapture[];
+  ended: EndedCapture[];
+  servers: Record<string, GroupMember & { ceiling?: Ceiling | null }>;
+}
+
+/** The newest requests of every server of `group`. */
+export function groupRequests(group: string, signal?: AbortSignal): Promise<GroupRequests> {
+  return get<GroupRequests>(`/api/requests?group=${encodeURIComponent(group)}`, signal);
+}
+
+/** Why no server armed a capture, read from an arm's reply, or `null` when one armed it or the
+ *  value is not such a reply. */
+export function refusals(reply: unknown): string | null {
+  if (typeof reply !== "object" || !reply || !("servers" in reply) || !Array.isArray(reply.servers)) return null;
+  const all = reply.servers as ArmReply["servers"];
+  const refused = all.filter((one) => one.refused);
+  if (refused.length === 0 || refused.length < all.length) return null;
+  return refused.map((one) => (one.limit ? `${one.refused} The setting \`${one.limit}\` limits this.` : one.refused)).join(" ");
+}
+
+/** The narrowest ceiling of `ceilings`: what every server allows, for the shortest window. A group
+ *  arms one capture on each server, so the dialog offers only this. */
+export function narrowest(ceilings: Array<Ceiling | null | undefined>): Ceiling | null {
+  const known = ceilings.filter((one): one is Ceiling => !!one);
+  if (known.length === 0) return null;
+  return {
+    allow: RECORDS.filter((name) => known.every((one) => one.allow.includes(name))),
+    max_window_seconds: Math.min(...known.map((one) => one.max_window_seconds)),
+  };
+}
+
+/** The captures of every server of `group`. */
+export function groupCaptures(group: string, signal?: AbortSignal): Promise<GroupCaptures> {
+  return get<GroupCaptures>(`/api/captures?group=${encodeURIComponent(group)}`, signal);
+}
+
+/** Arms the same capture on every server of `group`. */
+export function armGroup(group: string, body: CaptureArm): Promise<{ servers: Record<string, GroupMember> }> {
+  return send("POST", `/api/captures?group=${encodeURIComponent(group)}`, body);
 }
 
 /** `GET /api/settings`. */
@@ -1198,7 +1372,7 @@ export function request(key: TraceKey, signal?: AbortSignal): Promise<RequestDet
 
 /** Where the browser downloads the profile `id` names. */
 export function profileDownload(id: number): string {
-  return under(`/api/profile?id=${id}`);
+  return under(aimed(`/api/profile?id=${id}`));
 }
 
 /** The lines the coverage record `id` names. */
@@ -1418,27 +1592,72 @@ export function health(signal?: AbortSignal): Promise<Health> {
 
 /** `GET path` as JSON, or an `ApiError` with the service's message. */
 function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return answer<T>(fetch(under(path), signal ? { signal } : {}));
+  return answer<T>(path, fetch(under(aimed(path)), signal ? { signal } : {}));
 }
 
 /** `method path` with `body` as JSON, or an `ApiError` with the service's message. */
-function send<T>(method: "PUT" | "POST", path: string, body: unknown): Promise<T> {
-  return answer<T>(fetch(under(path), { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+function send<T>(method: "PUT" | "POST" | "DELETE", path: string, body: unknown): Promise<T> {
+  const init: RequestInit =
+    body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  return answer<T>(path, fetch(under(aimed(path)), init));
 }
 
-/** The JSON body of `response`, or an `ApiError` when it is not `200`. */
-async function answer<T>(response: Promise<Response>): Promise<T> {
+/** Why the chosen server could not be reached, and its name. */
+export interface ServerProblem {
+  server: string;
+  message: string;
+}
+
+const [problem, setProblem] = createSignal<ServerProblem | null>(null);
+
+/** The last time the chosen server could not be reached, or `null` once it answers again. */
+export const serverProblem = problem;
+
+/** The JSON body of `response`, or an `ApiError` when it is not `200`. A `502` from a remote server
+ *  is kept in `serverProblem`, so the frame shows its fix once for every view. */
+async function answer<T>(path: string, response: Promise<Response>): Promise<T> {
   const res = await response;
   const body: unknown = await res.json().catch(() => null);
+  const remote = aimed(path) !== path || /[?&](remote|group)=/.test(path);
   if (!res.ok) {
-    const message = typeof body === "object" && body && "error" in body ? String(body.error) : res.statusText;
+    const message = typeof body === "object" && body && "error" in body ? String(body.error) : (refusals(body) ?? res.statusText);
+    const name = typeof body === "object" && body && "server" in body ? String(body.server) : server();
+    if (res.status === 502 && name) setProblem({ server: name, message });
     throw new ApiError(res.status, message);
   }
+  if (remote && problem()) setProblem(null);
   return body as T;
 }
 
-/** Calls `onBatch` with each watermark `/api/events` pushes, until `signal` aborts. */
+/** How often a remote server's view reads its newest watermark, in milliseconds. */
+const POLL_MS = 2000;
+
+/**
+ * Calls `onBatch` with each watermark `/api/events` pushes, until `signal` aborts. A remote server's
+ * events are not passed on, so for one the newest request page is read every `POLL_MS`, and its
+ * watermark is passed on when it rose.
+ */
 export function watermarks(onBatch: (batch: number) => void, signal: AbortSignal): void {
+  if (server() !== null) {
+    let last = 0;
+    const poll = () => {
+      if (signal.aborted) return;
+      get<{ watermark: number }>("/api/requests?limit=1", signal)
+        .then((page) => {
+          if (page.watermark > last) {
+            last = page.watermark;
+            onBatch(last);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!signal.aborted) timer = setTimeout(poll, POLL_MS);
+        });
+    };
+    let timer: ReturnType<typeof setTimeout> = setTimeout(poll, 0);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    return;
+  }
   const source = new EventSource(under("/api/events"));
   source.onmessage = (event) => {
     const batch = Number(event.data);

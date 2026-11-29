@@ -1,0 +1,34 @@
+{
+  "hidden": [],
+  "key": "ed25519:11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+  "problem": null,
+  "servers": [
+    {
+      "address": "debug-one.example.com:9443",
+      "file": "nvs.toml",
+      "fingerprint": "sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "from": "project",
+      "group": "shop",
+      "line": 8,
+      "name": "one"
+    },
+    {
+      "address": "debug-two.example.com:9443",
+      "file": "nvs.toml",
+      "fingerprint": "sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "from": "project",
+      "group": "shop",
+      "line": 14,
+      "name": "two"
+    },
+    {
+      "address": "debug-gone.example.com:9443",
+      "file": "nvs.toml",
+      "fingerprint": "sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "from": "project",
+      "group": "shop",
+      "line": 20,
+      "name": "gone"
+    }
+  ]
+}

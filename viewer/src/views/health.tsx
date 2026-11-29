@@ -9,13 +9,15 @@
 // page of `GET /api/exceptions`. The Debug count is the number of dumps, profiles and traces recorded
 // since the tab opened. It reads `GET /api/debug/count`, which counts every record with no cap.
 //
-// All of them read again after a new watermark, at most once a second.
+// All of them read again after a new watermark, at most once a second. They follow the server the
+// viewer shows (`target.ts`). For a remote server the pill shows its name.
 //
 // What it spends: one health answer, one page of exception groups and one count, while the tab is
 // open.
 
-import { createResource, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createResource, createRoot, createSignal, on, onCleanup, Show } from "solid-js";
 import { debugCount, exceptions, health, replayTarget, watermarks } from "../api.ts";
+import { server } from "../target.ts";
 
 /** The least time between two reads, in milliseconds. */
 const EVERY_MS = 1000;
@@ -26,21 +28,34 @@ const OPENED_US = Date.now() * 1000;
 const [tick, setTick] = createSignal(0);
 let started = false;
 
-/** Starts listening for watermarks, once for the tab, and raises `tick` at most once a second. */
+/** Starts listening for watermarks, once for the tab and again for each server the viewer shows,
+ *  and raises `tick` at most once a second. */
 function listen(): void {
   if (started) return;
   started = true;
-  let last = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  watermarks(() => {
-    if (timer !== undefined) return;
-    const wait = Math.max(0, last + EVERY_MS - Date.now());
-    timer = setTimeout(() => {
-      timer = undefined;
-      last = Date.now();
-      setTick(tick() + 1);
-    }, wait);
-  }, new AbortController().signal);
+  createRoot(() =>
+    createEffect(
+      on(server, () => {
+        const controller = new AbortController();
+        let last = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        onCleanup(() => {
+          controller.abort();
+          clearTimeout(timer);
+        });
+        setTick((n) => n + 1);
+        watermarks(() => {
+          if (timer !== undefined) return;
+          const wait = Math.max(0, last + EVERY_MS - Date.now());
+          timer = setTimeout(() => {
+            timer = undefined;
+            last = Date.now();
+            setTick((n) => n + 1);
+          }, wait);
+        }, controller.signal);
+      }),
+    ),
+  );
 }
 
 /** The port of a socket address such as `127.0.0.1:8080` or `[::1]:8080`. */
@@ -65,6 +80,15 @@ export function LivePill() {
   const address = () => target.latest?.target ?? null;
   return (
     <Show
+      when={server() === null}
+      fallback={
+        <span class="live remote" role="status" title={`The viewer shows the server ${server()}`}>
+          <span class="dot" aria-hidden="true" />
+          {server()}
+        </span>
+      }
+    >
+    <Show
       when={lost() === 0}
       fallback={
         <a href="/settings#lost" class="live warn" role="status" title={lostTitle()}>
@@ -88,6 +112,7 @@ export function LivePill() {
           <Show when={address()}>{(at) => <span class="live-port">:{port(at())}</span>}</Show>
         </span>
       </Show>
+    </Show>
     </Show>
   );
 }

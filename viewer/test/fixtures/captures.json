@@ -1,0 +1,22 @@
+{
+  "armed": [
+    {
+      "id": "4242-1",
+      "key": "ana",
+      "records": [
+        "requests"
+      ],
+      "remaining": null,
+      "scope": "everything",
+      "seconds_left": 59
+    }
+  ],
+  "ceiling": {
+    "allow": [
+      "requests",
+      "queries"
+    ],
+    "max_window_seconds": 900
+  },
+  "ended": []
+}

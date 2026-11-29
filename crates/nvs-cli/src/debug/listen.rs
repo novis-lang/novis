@@ -44,7 +44,7 @@
 //!
 //! **A request may name a server** (`rule:testing/the-project-lists-its-debug-servers`). On the
 //! viewer's listener, `GET /api/servers` lists the servers the developer reaches, and an `/api/`
-//! route whose query has `server=` or `group=` is sent there by [`super::remote`] once every
+//! route whose query has `remote=` or `group=` is sent there by [`super::remote`] once every
 //! check above passed. A remote listener has no server list and sends nothing on.
 //!
 //! **A wrong connection on the TLS port is named**

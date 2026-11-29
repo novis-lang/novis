@@ -9,6 +9,10 @@ import {
   streamFilter,
   streamQuery,
   traceKey,
+  narrowest,
+  refusals,
+  type Captures,
+  type ServerList,
   type CopiesSummary,
   type CoverageMap,
   type CoverageSummary,
@@ -33,6 +37,8 @@ import {
   type Summary,
 } from "../src/api.ts";
 import { heat } from "../src/heat.ts";
+import capturesFixture from "./fixtures/captures.json";
+import serversFixture from "./fixtures/servers.json";
 import copiesFixture from "./fixtures/copies.json";
 import coverageSummaryFixture from "./fixtures/coverage-summary.json";
 import coverageFixture from "./fixtures/coverage.json";
@@ -122,6 +128,44 @@ const calls: Outbound = outboundFixture;
 const copied: CopiesSummary = copiesFixture;
 const covered: CoverageSummary = coverageSummaryFixture;
 const health: Health = healthFixture;
+/** A JSON import types `from` and each record name as `string`. */
+const serverList: ServerList = serversFixture as ServerList;
+const captured: Captures = capturesFixture as Captures;
+
+describe("the remote servers' API", () => {
+  test("the server list names where each entry is written", () => {
+    expect(serverList.servers.map((one) => [one.name, one.from, one.group])).toEqual([
+      ["one", "project", "shop"],
+      ["two", "project", "shop"],
+      ["gone", "project", "shop"],
+    ]);
+    expect(serverList.key?.startsWith("ed25519:")).toBe(true);
+  });
+
+  test("a capture list names who armed each capture and the server's ceiling", () => {
+    expect(captured.armed[0]?.key).toBe("ana");
+    expect(captured.ceiling).toEqual({ allow: ["requests", "queries"], max_window_seconds: 900 });
+  });
+
+  test("a group's ceiling is what every server allows, for the shortest window", () => {
+    expect(
+      narrowest([
+        { allow: ["requests", "queries", "dumps"], max_window_seconds: 900 },
+        null,
+        { allow: ["queries", "requests"], max_window_seconds: 300 },
+      ]),
+    ).toEqual({ allow: ["requests", "queries"], max_window_seconds: 300 });
+    expect(narrowest([null, undefined])).toBeNull();
+  });
+
+  test("an arm that every server refused gives each reason, and one that armed gives none", () => {
+    expect(refusals({ servers: [{ pid: 1, refused: "The window is too long.", limit: "max_window" }] })).toBe(
+      "The window is too long. The setting `max_window` limits this.",
+    );
+    expect(refusals({ servers: [{ pid: 1, id: "1-1" }, { pid: 2, refused: "No." }] })).toBeNull();
+    expect(refusals({ error: "x" })).toBeNull();
+  });
+});
 
 describe("the request list's API", () => {
   test("the fixture is one page, newest first", () => {

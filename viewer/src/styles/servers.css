@@ -1,0 +1,147 @@
+/* The servers on the rail, the box that says why a server cannot be reached, the capture banner,
+   the captures page and a group's page. */
+.rail-servers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.rail-heading {
+  margin: var(--space-1) var(--space-2);
+  color: var(--faint);
+  font-size: var(--fs-1);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.server-item[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--link);
+}
+
+.server-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--violet);
+}
+
+.server-dot.local {
+  background: var(--ok);
+}
+
+.server-dot.group {
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.server-add {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.live.remote {
+  background: color-mix(in oklab, var(--violet) 14%, transparent);
+  color: var(--violet);
+}
+
+.capture-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--bad) 14%, transparent);
+  color: var(--bad);
+  font-size: var(--fs-2);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.server-problem {
+  margin: var(--space-3) var(--space-5) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--bad) 40%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--bad) 8%, var(--surface));
+  color: var(--text);
+  font-size: var(--fs-3);
+}
+
+.server-problem p {
+  margin: 0 0 var(--space-2);
+}
+
+.server-problem .btn {
+  margin-right: var(--space-2);
+}
+
+.copy-line {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: var(--fs-2);
+  user-select: all;
+}
+
+.arm-form,
+.add-server-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--fs-3);
+}
+
+.arm-form label,
+.add-server-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.arm-form fieldset label {
+  flex-direction: row;
+  align-items: center;
+}
+
+.arm-form fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.captures,
+.group-requests {
+  width: 100%;
+  margin-top: var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--fs-3);
+}
+
+.captures th,
+.captures td,
+.group-requests th,
+.group-requests td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.group-requests .num {
+  text-align: right;
+}

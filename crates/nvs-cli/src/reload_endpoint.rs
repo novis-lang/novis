@@ -41,7 +41,8 @@
 //!   `[debug.remote]` refuses every arm.
 //! - `disarm 1 <id>\n` ends a capture early: `{"ended":true}`, or `false` where it was not armed.
 //! - `captures 1\n` lists the armed captures and takes the ended ones, so the service logs each
-//!   end once: `{"armed":[...],"ended":[...]}`.
+//!   end once: `{"armed":[...],"ended":[...],"ceiling":{...}}`. `ceiling` is what the running
+//!   `[debug.remote]` lets a capture record, `allow` and `max_window_seconds`, or `null`.
 //!
 //! Only the serving account reaches the endpoint, so nothing a request sends arms a capture.
 //!
@@ -395,7 +396,14 @@ fn capture(process: &Process, line: &[u8], now: Instant) -> Option<String> {
                 })
             })
             .collect();
-        serde_json::json!({ "armed": armed, "ended": ended })
+        let ceiling = process.debug_remote().map(|remote| {
+            let ceiling = capture::Ceiling::of(&remote);
+            serde_json::json!({
+                "allow": ceiling.allow.names(),
+                "max_window_seconds": ceiling.max_window.as_secs(),
+            })
+        });
+        serde_json::json!({ "armed": armed, "ended": ended, "ceiling": ceiling })
     } else {
         return None;
     };

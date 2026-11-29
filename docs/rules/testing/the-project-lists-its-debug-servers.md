@@ -16,9 +16,12 @@ cannot change them. Adding a server in the viewer writes the developer's own ent
 developer's entry with a name the project lists is hidden by the project's: `GET /api/servers`
 names it under `hidden`, and the developer renames it to reach it.
 
-**A developer picks one server, or one group.** The viewer's server selector lists the local service
-first, then each entry. Every view reads the selected server through the local service, under the
-same API shapes: `server=<name>` in a route's query sends it to that server. The local token is
+**A developer picks one server, or one group.** The viewer's rail lists *This machine* first, then
+the project's entries, each group once, and the developer's own. A pick is kept for the tab, and every
+view loads again from that server. A group opens its own page: the merged newest requests and its
+captures. A click on one of its requests picks that request's server. Every view reads the selected server through the local service, under the
+same API shapes: `remote=<name>` in a route's query sends it to that server. The key is not
+`server`, because the stream's `server=` already filters the server's own log lines. The local token is
 checked first, as for every route, and the server is checked before a byte of the request is sent.
 A server's event stream is not passed on, and a view of a server reads its list again with
 `since=`.

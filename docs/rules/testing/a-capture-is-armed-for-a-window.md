@@ -42,9 +42,16 @@ this request is now recorded. Code a request runs reaches only that answer, so
 an attacker reaches, turns recording on. The viewer lists the points the index has seen, and a name
 never seen can still be typed.
 
+**The viewer offers only the ceiling.** `GET /api/captures` names the server's `ceiling`, its
+`allow` and its `max_window` in seconds, or `null` without `[debug.remote]`, so the dialog offers no
+record and no window the server would refuse. *Record everything* arms the scope `everything` with all
+of `allow` for all of `max_window`. The server still checks every arm, so the viewer's offer is a
+convenience and never the limit.
+
 **A group is armed together.** Arming a group arms each server in it
 (`rule:testing/the-project-lists-its-debug-servers`), each under its own ceiling, and a server that
-refuses or does not answer is shown as such beside the ones that armed.
+refuses or does not answer is shown as such beside the ones that armed. The group's dialog offers
+what every server allows, for the shortest window among them.
 
 **Every arm and every end is logged** as a `Log` record with source `remote`, the key's name, the
 capture's id, its scope and what ended it. Every connected viewer shows a banner while any capture on

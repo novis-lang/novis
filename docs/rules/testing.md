@@ -4481,21 +4481,30 @@ both.
 **A developer's own entries live in the viewer's settings file**, beside the index, with the same
 fields, shown as their own. The project's entries are shown as *from the project*, and the viewer
 cannot change them. Adding a server in the viewer writes the developer's own entry and shows the
-`[[debug.server]]` lines to copy into `nvs.toml`. A developer's entry and a project's with one `name`
-are two rows: the project's keeps its name, and the developer's is shown with its source.
+`[[debug.server]]` lines to copy into `nvs.toml`. A request names a server by its `name`, so a
+developer's entry with a name the project lists is hidden by the project's: `GET /api/servers`
+names it under `hidden`, and the developer renames it to reach it.
 
-**A developer picks one server, or one group.** The viewer's server selector lists the local service
-first, then each entry. Every view reads the selected server through the local service, under the
-same API shapes.
+**A developer picks one server, or one group.** The viewer's rail lists *This machine* first, then
+the project's entries, each group once, and the developer's own. A pick is kept for the tab, and every
+view loads again from that server. A group opens its own page: the merged newest requests and its
+captures. A click on one of its requests picks that request's server. Every view reads the selected server through the local service, under the
+same API shapes: `remote=<name>` in a route's query sends it to that server. The key is not
+`server`, because the stream's `server=` already filters the server's own log lines. The local token is
+checked first, as for every route, and the server is checked before a byte of the request is sent.
+A server's event stream is not passed on, and a view of a server reads its list again with
+`since=`.
 
 **A group merges.** Servers that share a `group` sit behind one load balancer, so a request may reach
-any of them. A list on a group reads one page from each server and merges the pages by time. The
-next page continues from each server's own cursor. A server that does not answer is shown as
-missing, and the rest are still shown. Arming a group arms each of its servers
+any of them. A list on a group (`group=<name>`, the requests and the captures) reads one page from
+each server at once and merges the pages by time, each row naming its server. No row is dropped, so
+the next page continues from each server's own cursor, `before.<name>=<id>`. A server that does not
+answer is shown as missing, and the rest are still shown. Arming a group arms each of its servers
 ([`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window)).
 
-- **Memory:** the local service holds the parsed list for its life, one TLS connection per open
-  server, and one page of rows per server of a group while a list merges.
+- **Memory:** the local service holds the parsed list for its life and the developer's client
+  certificate once it is first used. Each request sent holds one TLS connection and its answer
+  while it is passed on, and a group's list one page of rows per server and the merged page.
 
 **Declined:**
 - **The viewer writing new servers into `nvs.toml`.** It would change project files on its own, and a
@@ -4525,8 +4534,11 @@ sends `capture 1 <json>\n` on the endpoint in the data folder's `run/`
 capture has an id, the name of the key that armed it, a scope, what it records, an end time and an
 optional count of requests.
 
-**Scopes:** `everything`; a route pattern; a session id; a signed-in user's id; a header's name and
-value; a share of requests in percent; and a named point, below.
+**Scopes:** `everything`; a route pattern; a session id; a header's name and value; a share of
+requests in percent; and a named point, below. Each is matched where the request first knows what
+it names: `everything`, a header and a share at the door, a route once its pattern matched, a
+session once the program reads it, and a point at `recordIfArmed`. A request keeps the first
+capture that matches it, and one matched after the door records what follows the match.
 
 **The ceiling.** What a capture records is a subset of `allow`: `requests`, `headers`, `bodies`,
 `dumps` and `queries`, with `["requests", "queries"]` the default. Its window is at most
@@ -4554,9 +4566,16 @@ this request is now recorded. Code a request runs reaches only that answer, so
 an attacker reaches, turns recording on. The viewer lists the points the index has seen, and a name
 never seen can still be typed.
 
+**The viewer offers only the ceiling.** `GET /api/captures` names the server's `ceiling`, its
+`allow` and its `max_window` in seconds, or `null` without `[debug.remote]`, so the dialog offers no
+record and no window the server would refuse. *Record everything* arms the scope `everything` with all
+of `allow` for all of `max_window`. The server still checks every arm, so the viewer's offer is a
+convenience and never the limit.
+
 **A group is armed together.** Arming a group arms each server in it
 ([`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers)), each under its own ceiling, and a server that
-refuses or does not answer is shown as such beside the ones that armed.
+refuses or does not answer is shown as such beside the ones that armed. The group's dialog offers
+what every server allows, for the shortest window among them.
 
 **Every arm and every end is logged** as a `Log` record with source `remote`, the key's name, the
 capture's id, its scope and what ended it. Every connected viewer shows a banner while any capture on
@@ -4576,6 +4595,9 @@ that server is armed, with who armed it and when it ends.
   reaches, for the same reason as above.
 - **A window past `max_window` for one trusted key.** One ceiling per server is one thing to read in
   review, and a longer need is a second arm, logged again.
+- **A scope for a signed-in user's id.** The runtime never learns who is signed in, because no
+  `Core` class signs a user in, and a call that told it would be code naming the user to record.
+  A session id, or a point the program reaches only for that user, records the same requests.
 
 <sub>See also [`testing/writing-a-debug-record-to-disk-is-its-own-gate`](testing.md#testing-writing-a-debug-record-to-disk-is-its-own-gate), [`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced), [`testing/a-server-is-reached-by-listed-keys-only`](testing.md#testing-a-server-is-reached-by-listed-keys-only), [`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers), [`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits).</sub>
 

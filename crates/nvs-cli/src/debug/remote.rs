@@ -4,8 +4,8 @@
 //!
 //! **Each server keeps its records, and this service reads them.** `GET /api/servers` lists the
 //! project's `[[debug.server]]` entries and the developer's own ([`super::settings::Own`]). Any
-//! other `/api/` route with `server=<name>` in its query is sent to that server, without the
-//! `server` key, and its answer is passed back as it came. The local side is checked first, as
+//! other `/api/` route with `remote=<name>` in its query is sent to that server, without the
+//! `remote` key, and its answer is passed back as it came. The local side is checked first, as
 //! for every route: the token, the `Host` and the `Origin`. `/api/events` is not sent, because a
 //! remote server's watermark is read again with `since=`, and the routes that only the local
 //! service answers stay local: `/api/servers` and `/api/settings`.
@@ -173,12 +173,12 @@ impl Aim {
         let mut aim = Self::Local;
         for (key, value) in pairs(query) {
             let next = match key {
-                "server" => Self::Server(decoded(value)),
+                "remote" => Self::Server(decoded(value)),
                 "group" => Self::Group(decoded(value)),
                 _ => continue,
             };
             if aim != Self::Local {
-                return Err("Name one `server` or one `group`, not both.".to_owned());
+                return Err("Name one `remote` server or one `group`, not both.".to_owned());
             }
             aim = next;
         }
@@ -311,7 +311,7 @@ impl Servers {
         if matches!(path, "/api/servers" | "/api/settings") {
             return Answer::error(
                 StatusCode::BAD_REQUEST,
-                "This route is answered by your own `nvs debug` only. Remove `server` and \
+                "This route is answered by your own `nvs debug` only. Remove `remote` and \
                  `group` from the query.",
             );
         }
@@ -366,7 +366,7 @@ impl Servers {
                 return Answer::error(
                     StatusCode::BAD_REQUEST,
                     "A group answers `GET /api/requests`, `GET /api/captures` and \
-                     `POST /api/captures`. Name one server with `server=` for this route.",
+                     `POST /api/captures`. Name one server with `remote=` for this route.",
                 );
             }
         };
@@ -812,7 +812,7 @@ fn time_of(row: &Value) -> i64 {
 fn query_for(query: Option<&str>, name: Option<&str>) -> Option<String> {
     let kept: Vec<String> = pairs(query)
         .filter_map(|(key, value)| {
-            if matches!(key, "server" | "group") {
+            if matches!(key, "remote" | "group") {
                 return None;
             }
             for cursor in CURSORS {
@@ -903,19 +903,19 @@ mod tests {
     fn remote_debug_client_names_a_server_or_a_group_and_sends_each_server_its_own_cursor() {
         assert_eq!(Aim::of(Some("limit=5")), Ok(Aim::Local));
         assert_eq!(
-            Aim::of(Some("server=eu%201&limit=5")),
+            Aim::of(Some("remote=eu%201&limit=5")),
             Ok(Aim::Server("eu 1".to_owned()))
         );
         assert_eq!(
             Aim::of(Some("group=shop")),
             Ok(Aim::Group("shop".to_owned()))
         );
-        assert!(Aim::of(Some("server=a&group=b")).is_err());
+        assert!(Aim::of(Some("remote=a&group=b")).is_err());
         assert_eq!(
-            query_for(Some("server=a&limit=5&status=5xx"), None).as_deref(),
+            query_for(Some("remote=a&limit=5&status=5xx"), None).as_deref(),
             Some("limit=5&status=5xx")
         );
-        assert_eq!(query_for(Some("server=a"), None), None);
+        assert_eq!(query_for(Some("remote=a"), None), None);
         assert_eq!(
             query_for(
                 Some("group=g&before.one=40&before.two=7&limit=5"),

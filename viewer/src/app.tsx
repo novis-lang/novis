@@ -1,8 +1,9 @@
-// The viewer's frame: a top bar with the logo, the search
-// box, the live state (`views/health.tsx`), the theme button and the key list; a rail on the left
-// with the views, the count of new error groups, the count of new debug records, the saved filters and
-// the settings; and the region
-// the view the path names renders into (`router.ts`).
+// The viewer's frame: a top bar with the logo, the search box, the live state
+// (`views/health.tsx`), the banner of an armed capture (`views/captures.tsx`), the theme button and
+// the key list; a rail on the left with the servers (`views/servers.tsx`), the views, the count of
+// new error groups, the count of new debug records, the saved filters and the settings; and the
+// region the view the path names renders into (`router.ts`). Above the view, a box says why the
+// chosen server cannot be reached.
 //
 // The frame binds the keys every view shares in the key map (`keys.ts`): `/` focuses the search box,
 // `?` lists the keys, and `Ctrl+K` (`Cmd+K` on macOS) opens the command palette (`ui/palette.tsx`).
@@ -11,17 +12,20 @@
 // The search box opens a pasted `traceresponse` value or trace id at once, and searches for anything
 // else at `/search?q=`.
 
-import { createEffect, createMemo, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createMemo, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { traceKey } from "./api.ts";
 import { embedded, under } from "./base.ts";
 import { listenToEditor } from "./embed.ts";
 import { bind, bindings, dispatch, label } from "./keys.ts";
-import { navigate, path, query, route, version } from "./router.ts";
+import { navigate, path, query, reloadView, route, version } from "./router.ts";
+import { server } from "./target.ts";
 import { nextTheme, setTheme, theme, type Theme } from "./theme.ts";
 import { Dialog } from "./ui/dialog.tsx";
 import { Icon, type IconName } from "./ui/icon.tsx";
 import { type Command, Palette } from "./ui/palette.tsx";
 import { Toasts } from "./ui/toast.tsx";
+import { CapturesView, CaptureBanner, GroupView } from "./views/captures.tsx";
+import { ServerProblemBox, ServerRail } from "./views/servers.tsx";
 import { CompareView } from "./views/compare.tsx";
 import { ExceptionsView } from "./views/exceptions.tsx";
 import { DebugView } from "./views/debug.tsx";
@@ -56,6 +60,7 @@ const RAIL: ReadonlyArray<{ href: string; label: string; icon: IconName; views: 
   { href: "/mail", label: "Mail", icon: "mail", views: ["mail", "message"] },
   { href: "/schedule", label: "Schedule", icon: "schedule", views: ["schedule"] },
   { href: "/stream", label: "Stream", icon: "stream", views: ["stream"] },
+  { href: "/captures", label: "Captures", icon: "debug", views: ["captures"] },
 ];
 
 /** The views the command palette lists: the rail's, the search, which the top bar's box opens, and
@@ -94,9 +99,16 @@ export function App() {
     const now = at();
     return now.view === "saved" ? now : null;
   });
+  const groupView = createMemo(() => {
+    const now = at();
+    return now.view === "group" ? now : null;
+  });
   const view = createMemo(() => at().view);
   const errors = createErrorCount();
   const debugs = createDebugCount();
+
+  // Another server loads the view on screen again, from that server.
+  createEffect(on(server, () => reloadView(), { defer: true }));
 
   // On the search's page the box shows the search.
   createEffect(() => {
@@ -196,6 +208,7 @@ export function App() {
           </button>
         </form>
         <LivePill />
+        <CaptureBanner />
         <button
           type="button"
           class="icon-btn theme"
@@ -211,6 +224,7 @@ export function App() {
       </header>
       <div class="frame">
         <nav class="rail" aria-label="Views">
+          <ServerRail />
           <For each={RAIL}>
             {(one) => (
               <a href={one.href} class="rail-item" aria-current={one.views.includes(view()) ? "page" : undefined}>
@@ -238,7 +252,8 @@ export function App() {
           </div>
         </nav>
         <main id="view">
-          {/* Discarding the index raises `version`, which loads the view on screen again. */}
+          <ServerProblemBox />
+          {/* Discarding the index or choosing a server raises `version`, which loads the view on screen again. */}
           <For each={[version()]}>
             {() => (
               <Switch fallback={<For each={[query()]}>{(q) => <RequestList query={q} />}</For>}>
@@ -285,6 +300,10 @@ export function App() {
                 <Match when={view() === "settings"}>
                   <SettingsView />
                 </Match>
+                <Match when={view() === "captures"}>
+                  <CapturesView />
+                </Match>
+                <Match when={groupView()}>{(g) => <GroupView group={g().name} />}</Match>
                 <Match when={savedView()}>{(s) => <SavedOpen name={s().name} />}</Match>
               </Switch>
             )}

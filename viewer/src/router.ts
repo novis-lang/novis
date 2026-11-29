@@ -96,6 +96,8 @@ export type Route =
   | { view: "code" }
   | { view: "schedule" }
   | { view: "settings" }
+  | { view: "captures" }
+  | { view: "group"; name: string }
   | { view: "saved"; name: string };
 
 /** The views whose path is their name alone. */
@@ -113,6 +115,7 @@ const NAMED = [
   "code",
   "schedule",
   "settings",
+  "captures",
 ] as const;
 
 /** Reads a path into the view it names. A path the viewer does not have is the request list. */
@@ -128,10 +131,11 @@ export function route(to: string): Route {
   if (mail) return { view: "message", id: Number(mail[1]) };
   const view = NAMED.find((name) => at === `/${name}` || at === `/${name}/`);
   if (view) return { view };
-  const saved = /^\/saved\/([^/]+)\/?$/.exec(at);
-  if (saved) {
+  const named = /^\/(saved|groups)\/([^/]+)\/?$/.exec(at);
+  if (named) {
     try {
-      return { view: "saved", name: decodeURIComponent(saved[1]!) };
+      const name = decodeURIComponent(named[2]!);
+      return named[1] === "saved" ? { view: "saved", name } : { view: "group", name };
     } catch {
       return { view: "list" };
     }

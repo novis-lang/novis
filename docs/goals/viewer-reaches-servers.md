@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-cli/src/debug/api.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/settings.rs]
   - id: 7
     title: the viewer switches between servers, arms a capture, and shows who captures
-    status: open
+    status: done
     context: [viewer/src/api.ts, viewer/src/views/settings.tsx, viewer/src/views/health.tsx]
   - id: 8
     title: a server is reached on the application's TLS port by ALPN
@@ -344,6 +344,30 @@ rows of the one defaults table, under `Scope::Written("debug.remote")`.
 - The client never creates the developer's key. Without one, `GET /api/servers` gives `key: null`
   and a request to a server is a `502` that names `nvs debug key`.
 
+**How the viewer shows a server (my call, stage 7).**
+- **The query key is `remote=<name>`, not `server=`.** The stream's `server=all` and
+  `server=<source>` already filter the server's own log lines, so stage 6's `server=` sent the
+  Logs page to a server named `all`. `group=` was free and stays.
+- The chosen server is a signal in `viewer/src/target.ts`, kept in `sessionStorage` per tab, and
+  `api.ts`'s `get` and `send` add `remote=` to every path but `/api/servers` and
+  `/api/settings`. A change raises the router's `version`, so the view loads again.
+- A remote view polls `GET /api/requests?limit=1` every 2 s and passes its `watermark` on when it
+  rose, in place of `/api/events`. The live pill shows the server's name.
+- **A group is a page of its own (`/groups/<name>`), never the chosen target.** Only the request
+  list and the captures merge on a group, so every other view would be a `400` there. The page
+  shows the merged newest page, the missing servers and the armed captures, and arms with the
+  narrowest ceiling of its servers. A click on a request chooses its server. It reads no older
+  page: a server's own view pages its history.
+- **`GET /api/captures` names the `ceiling`** (`allow`, `max_window_seconds`, or `null`), read by
+  the `captures 1` line from the running `[debug.remote]`, so the dialog offers only what the
+  server allows. The server still checks every arm.
+- The banner polls `GET /api/captures` every 2 s while a tab is open, one endpoint connection per
+  `nvs serve` of the folder. The `remote` log is the Logs page with `server=remote`, which the
+  filter now offers.
+- The fixtures `servers.json` and `captures.json` are written by
+  `crates/nvs-cli/tests/remote_debug_client.rs`'s group case, not `debug_api.rs`, because a
+  capture list needs running servers with `[debug.remote]`, and that case has them.
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3 to 6 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/` or what it sends to.
 Stage 7 touches only `viewer/` and runs as a side goal once stage 6 is committed. Stage 8 needs
@@ -474,14 +498,22 @@ before it lands.** No item is added to a stage after it starts.
 **Split:** none, one session. Every string a user reads follows § *Text an end user reads* in
 AGENTS.md.
 
-- [ ] `viewer/src/api.ts:1`: the server selector on every call.
-- [ ] The rail lists *This machine*, the project's servers and groups, and the developer's own.
-- [ ] A capture dialog: scope, what to record within `allow`, the window within `max_window`, and a
+- [x] `viewer/src/api.ts:1`: the server selector on every call.
+  - [x] `target.ts` keeps the choice, and `get`, `send` and `profileDownload` add `remote=`.
+  - [x] A remote view polls its watermark, and the pill follows the chosen server.
+- [x] The rail lists *This machine*, the project's servers and groups, and the developer's own.
+  - [x] `views/servers.tsx`'s `ServerRail`, and *Add a server* saves to `PUT /api/settings`.
+  - [x] A group opens `/groups/<name>` (`views/captures.tsx`'s `GroupView`).
+- [x] A capture dialog: scope, what to record within `allow`, the window within `max_window`, and a
   *Record everything* button that arms the whole ceiling for the whole window.
-- [ ] The banner with who captures and when it ends, and a page with the server's `remote` log.
-- [ ] The errors for a key the server does not list and a fingerprint that changed, each naming the
+  - [x] `GET /api/captures` names the server's `ceiling`.
+  - [x] `ArmDialog` on `/captures` and on a group's page.
+- [x] The banner with who captures and when it ends, and a page with the server's `remote` log.
+- [x] The errors for a key the server does not list and a fingerprint that changed, each naming the
   fix: the line to add to the server's `keys`, or the line to change in `[[debug.server]]`.
-- [ ] Browser tests under `viewer/test/` against fixtures `crates/nvs-cli/tests/debug_api.rs` writes.
+- [x] Browser tests under `viewer/test/` against fixtures `crates/nvs-cli/tests/debug_api.rs` writes.
+  - [x] `remote_debug_client.rs` writes `servers.json` and `captures.json` (decision above).
+  - [x] `viewer/test/servers.browser.test.ts`, four cases, and `api.test.ts` checks the fixtures.
 
 ### 8. a server is reached on the application's TLS port by ALPN
 
@@ -532,45 +564,39 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 6 is done (one session). `crates/nvs-cli/src/debug/remote.rs` is the client: `Servers`
-lists the project's `[[debug.server]]` entries and the developer's own (`settings.rs`'s `Own`,
-the `servers` key of the viewer's settings file), and `Site::route` in `listen.rs` sends any
-`/api/` route with `server=` or `group=` through `Servers::send`. A pinned server is checked by
-`Pinned`, and a changed fingerprint is a `502` whose `error` names both values and the entry's
-`fingerprint` line. A group merges `GET /api/requests` and `GET /api/captures`, and arms with
-`POST /api/captures`. Its answer has `servers.<name>` with each server's other keys, or
-`missing`. The standing decision *How the local service reaches a server* has the shapes. The
-rule `the-project-lists-its-debug-servers` now says that the project's entry hides a developer's
-entry with the same name.
-`cargo test remote_debug_client` passed once: four unit tests and two integration tests in
-`crates/nvs-cli/tests/remote_debug_client.rs`. Its fixture makes a key with `nvs debug key`
-under `APPDATA`, `HOME` and `XDG_CONFIG_HOME`, and starts servers and a local `nvs debug`. It
-reads the local API under `/embed/<token>/`, so it needs no cookie.
+Stage 7 is done (one session). The viewer chooses a server on the rail (`viewer/src/target.ts`,
+`views/servers.tsx`), and every call carries `remote=<name>`. Stage 6's selector key was
+`server=`, which collided with the stream's `server=all` filter, so it is now `remote=` in
+`remote.rs`, its tests and the rule. `/captures` (`views/captures.tsx`) lists and arms captures
+with a dialog bound by the ceiling `GET /api/captures` now names (`reload_endpoint.rs`'s
+`captures 1` reply, `captures.rs`'s `listed`). The top bar has the capture banner, and a box
+above the view names the fix for an unlisted key or a changed fingerprint. `/groups/<name>` merges
+a group. The standing decision *How the viewer shows a server* has the shapes.
+`cargo test --test remote_debug_client remote_debug_client_merges_a_groups_lists_in_time_order`
+ran once: it wrote the two new fixtures and failed, as a fixture case does on a change. Its
+ceiling assertion passed. `bun test viewer/test/servers.browser.test.ts` passed once (4 cases),
+and `viewer/test/api.test.ts` passed (27). Build, clippy and `bun nv viewer --check` are green.
 
-The sweep's nightly failures (run 46256794684 on 2d3b8043d1) were all fixed on `main` before
-this session (8dbdeba373, 42d1f4ca75, 9edf1fd2de), so nothing was changed for them. Still open
-and owned by no goal: an older Windows proofs run timed out on
+Not done, and owned by stage 9 or 10: the rule `a-capture-is-armed-for-a-window` says the viewer
+lists the points the index has seen. No route gives them yet, so the dialog's point name is typed.
+A route over the index's `recordIfArmed` records and a `<datalist>` pay it.
+
+Nightly run 46256794684's failures were fixed on `main` before stage 6. Still open, owned by no
+goal: an older Windows proofs run timed out on
 `tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs` (10 s).
 At stage 11, set the three designed rules in `data/rules/testing.json` to `shipped` and drop
 their "designed and owned by goal" phrases.
 
 ### Next
 
-Stage 7, the viewer, or stage 8, ALPN, which can run beside it. Write the checkpoints under each
-item first.
-- **Stage 7.** `viewer/src/api.ts:1420` (`get`) and `:1426` (the `POST`/`PUT` helper) are the
-  two places every call passes. Add the selected server or group to the query there. The rail
-  reads `GET /api/servers` (`servers`, each with `name`, `address`, `group`, `fingerprint`,
-  `from` `project`/`own`, `file`, `line`; plus `hidden`, `key`, `problem`). A group page has
-  `server` on each row and `servers.<name>.missing`. A remote view refreshes with `since=`
-  because `/api/events` is not sent. The error texts come from `remote.rs`'s
-  `handshake_failed` (unlisted key, changed fingerprint, invalid certificate). The viewer
-  shows them as they are and adds the lines to copy. A developer's own server is saved with
-  `PUT /api/settings` and its `servers` list. Every string follows *Text an end user reads*.
-- **Stage 8.** `crates/nvs-host/src/tls.rs`'s accept and `listen::remote`, which returns `None`
-  for `listen = "app"` today.
+Stage 8, ALPN. Write the checkpoints under each item first. `crates/nvs-host/src/tls.rs`'s
+accept and `listen::remote` (`crates/nvs-cli/src/debug/listen.rs`), which returns `None` for
+`listen = "app"` today.
 
-No existing test is expected to go red. `alpn-route` stays red until stage 8 writes its tests.
+Tests that may go red at the gate: a viewer browser test that counts the rail's links or every
+API call, because the rail now has a server list and a *Captures* item, and the frame reads
+`GET /api/servers` and polls `GET /api/captures`. `frame.browser.test.ts` checks only
+`aria-current`, so none is expected. `alpn-route` stays red until stage 8 writes its tests.
 `bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt` `reviewed`. Stage 9 pays it
 with the rest, and `[[debug.server]]`'s proofs now cover the client too.
 

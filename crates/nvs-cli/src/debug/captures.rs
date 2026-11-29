@@ -1,6 +1,8 @@
 //! The service's capture routes (`rule:testing/a-capture-is-armed-for-a-window`):
 //! `POST /api/captures` arms one, `GET /api/captures` lists them, and `DELETE /api/captures/<id>`
-//! ends one early.
+//! ends one early. The list has the server's `ceiling` too, so the viewer offers only what
+//! `[debug.remote]` allows: `{"armed":[...],"ended":[...],"ceiling":{"allow":[...],
+//! "max_window_seconds":900}}`, or `"ceiling":null` where no server has the block.
 //!
 //! **The service arms nothing itself.** Each route sends one line to every `nvs serve` of the
 //! data folder over the endpoint in its `run/` ([`crate::reload_endpoint`]), as `nvs reload`
@@ -135,9 +137,9 @@ impl Captures {
     /// last list, each end logged once.
     pub(crate) fn list(&self) -> (StatusCode, Vec<u8>) {
         match listed(&self.run) {
-            Ok((armed, ended)) => (
+            Ok((armed, ended, ceiling)) => (
                 StatusCode::OK,
-                serde_json::json!({ "armed": armed, "ended": ended })
+                serde_json::json!({ "armed": armed, "ended": ended, "ceiling": ceiling })
                     .to_string()
                     .into_bytes(),
             ),
@@ -187,7 +189,7 @@ impl Captures {
                 loop {
                     std::thread::park_timeout(crate::reload::CHECK);
                     match listed(&run) {
-                        Ok((armed, _)) if armed.is_empty() => break,
+                        Ok((armed, _, _)) if armed.is_empty() => break,
                         Ok(_) => {}
                         Err(_) => break,
                     }
@@ -200,13 +202,21 @@ impl Captures {
     }
 }
 
-/// Every server's armed captures and the ones that ended, each id `<pid>-<n>`. Each end is
-/// logged here, because a server hands it out once.
-fn listed(run: &Path) -> Result<(Rows, Rows), Reply> {
+/// Every server's armed captures and the ones that ended, each id `<pid>-<n>`, and the first
+/// ceiling a server names. Each end is logged here, because a server hands it out once. The
+/// servers of one data folder read one `nvs.toml`, so their ceilings differ only during a
+/// reload.
+fn listed(run: &Path) -> Result<(Rows, Rows, serde_json::Value), Reply> {
     let mut armed = Vec::new();
     let mut ended = Vec::new();
+    let mut ceiling = serde_json::Value::Null;
     for (pid, reply) in send(run, CAPTURES)? {
         let Some(mut reply) = reply else { continue };
+        if ceiling.is_null()
+            && let Some(named) = reply.get_mut("ceiling")
+        {
+            ceiling = named.take();
+        }
         for (list, into) in [("armed", &mut armed), ("ended", &mut ended)] {
             let Some(rows) = reply
                 .get_mut(list)
@@ -233,7 +243,7 @@ fn listed(run: &Path) -> Result<(Rows, Rows), Reply> {
             None,
         );
     }
-    Ok((armed, ended))
+    Ok((armed, ended, ceiling))
 }
 
 /// Sends `line` to every live server in `run`, then reads each reply: the server's process id

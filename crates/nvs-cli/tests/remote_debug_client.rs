@@ -400,21 +400,21 @@ fn remote_debug_client_reads_a_pinned_server_and_refuses_one_whose_fingerprint_c
     assert_eq!(listed["key"], developer.public.as_str());
 
     let body = r#"{"scope":{"kind":"everything"},"records":["requests"],"seconds":60}"#;
-    let (status, armed) = local.call("POST", "/api/captures?server=one", Some(body));
+    let (status, armed) = local.call("POST", "/api/captures?remote=one", Some(body));
     assert_eq!(status, 200, "{armed}\n{}", server.running.said());
     server.get("/first");
     wait(
         "the request in the server's index",
         || {
             local
-                .rows("server=one")
+                .rows("remote=one")
                 .iter()
                 .any(|(_, path)| path == "/first")
         },
         || server.running.said(),
     );
 
-    let (status, refused) = local.call("GET", "/api/requests?server=moved", None);
+    let (status, refused) = local.call("GET", "/api/requests?remote=moved", None);
     assert_eq!(status, 502, "{refused}");
     let message = refused["error"].as_str().expect("an error");
     assert!(message.contains(&server.fingerprint), "{message}");
@@ -473,7 +473,7 @@ fn remote_debug_client_merges_a_groups_lists_in_time_order() {
         "the first request",
         || {
             local
-                .rows("server=one")
+                .rows("remote=one")
                 .iter()
                 .any(|(_, path)| path == "/older")
         },
@@ -499,4 +499,66 @@ fn remote_debug_client_merges_a_groups_lists_in_time_order() {
     let (_, page) = local.call("GET", "/api/requests?group=shop", None);
     assert!(page["servers"]["gone"]["missing"].is_string(), "{page}");
     assert!(page["servers"]["one"]["watermark"].is_i64(), "{page}");
+
+    // The capture list names the ceiling the server's `[debug.remote]` writes, at its defaults.
+    let (status, mut captures) = local.call("GET", "/api/captures?remote=one", None);
+    assert_eq!(status, 200, "{captures}");
+    assert_eq!(
+        captures["ceiling"],
+        serde_json::json!({ "allow": ["requests", "queries"], "max_window_seconds": 900 }),
+        "{captures}"
+    );
+    let (_, mut servers) = local.call("GET", "/api/servers", None);
+    let written: Vec<String> = [
+        ("servers.json", viewer_servers(&mut servers)),
+        ("captures.json", viewer_captures(&mut captures)),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| fixture(name, value))
+    .collect();
+    assert!(
+        written.is_empty(),
+        "the viewer's fixtures changed; commit them with the API change: {written:?}"
+    );
+}
+
+/// `servers` with what differs on each run replaced: each address, fingerprint and file, and
+/// the developer's key.
+fn viewer_servers(servers: &mut serde_json::Value) -> &serde_json::Value {
+    for server in servers["servers"].as_array_mut().expect("a list") {
+        let name = server["name"].as_str().expect("a name").to_owned();
+        server["address"] = format!("debug-{name}.example.com:9443").into();
+        server["fingerprint"] = "sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".into();
+        server["file"] = "nvs.toml".into();
+    }
+    servers["key"] = "ed25519:11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=".into();
+    servers
+}
+
+/// `captures` with what differs on each run replaced: each id and the seconds left.
+fn viewer_captures(captures: &mut serde_json::Value) -> &serde_json::Value {
+    for (n, row) in captures["armed"]
+        .as_array_mut()
+        .expect("a list")
+        .iter_mut()
+        .enumerate()
+    {
+        row["id"] = format!("4242-{}", n + 1).into();
+        row["seconds_left"] = 59.into();
+    }
+    captures["ended"] = serde_json::json!([]);
+    captures
+}
+
+/// Writes `value` to `viewer/test/fixtures/<name>` when the committed file differs, and gives the
+/// path it wrote. `viewer/test/api.test.ts` checks the file against the viewer's types.
+fn fixture(name: &str, value: &serde_json::Value) -> Option<String> {
+    let fixture = nvs_repo::path(&format!("viewer/test/fixtures/{name}"));
+    let written = serde_json::to_string_pretty(value).expect("JSON") + "\n";
+    let committed = std::fs::read_to_string(&fixture).unwrap_or_default();
+    if committed.replace("\r\n", "\n") == written {
+        return None;
+    }
+    std::fs::write(&fixture, &written).expect("the fixture is writable");
+    Some(fixture.display().to_string())
 }
