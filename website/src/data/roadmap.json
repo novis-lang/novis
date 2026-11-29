@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Read Outlook messages",
-      "text": "`Core\\Mail\\Message::parse` reads an Outlook `.msg` file, a `winmail.dat` attachment, signed S/MIME mail and uuencoded files. The result is the same `Core\\Mail\\Message` that an ordinary email gives.",
-      "goals": [
-        "outlook-messages"
-      ]
-    },
-    {
       "title": "Clear messages when a TLS connection fails",
       "text": "When a secure connection fails, the error message says what went wrong and who can fix it. It names the setting or the certificate to change. An expired certificate shows its dates, and a wrong pin shows the hash the server sent.",
       "goals": [
