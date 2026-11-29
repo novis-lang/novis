@@ -14,7 +14,7 @@ stages:
     context: [viewer/src/views/debug.tsx, viewer/src/views/health.tsx, viewer/src/api.ts, viewer/test/runs.browser.test.ts]
   - id: 3
     title: the server's own log lines reach the spool and the Logs page without nvs debug --tail
-    status: open
+    status: done
     context: [crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/reload.rs, crates/nvs-cli/src/debug/tail.rs, viewer/src/views/log.tsx]
   - id: 4
     title: every refused request names its cause, and the request list and search filter by it
@@ -341,18 +341,18 @@ decision first. No item is added to a stage after it starts.
 **Split:** an `Explore` subagent lists every `eprintln!` in `crates/nvs-cli/src/serve.rs` and
 `crates/nvs-cli/src/reload.rs` that a running server prints, as `file.rs:NN` and one line each.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:141`: `Log` gains `source`. The ingest writes it to the `logs`
+- [x] `crates/nvs-runtime/src/spool.rs:141`: `Log` gains `source`. The ingest writes it to the `logs`
   table, and `SCHEMA` rises by one.
-- [ ] One function in `nvs-cli` writes a server line to stderr and to the spool, with the 256-line
+- [x] One function in `nvs-cli` writes a server line to stderr and to the spool, with the 256-line
   buffer for the lines before the spool opens. Every site the subagent listed calls it, among them
   `serve.rs:274`, `:475`, `:575`, `:607`, `:621`, `:1599`, `:1733`, `:1934`, `:2074` and `:2330`.
-- [ ] `crates/nvs-cli/src/reload.rs:711`, `:347` and `:366`, and `reload.rs:1047`: each reload
+- [x] `crates/nvs-cli/src/reload.rs:711`, `:347` and `:366`, and `reload.rs:1047`: each reload
   record and each key not applied also goes to the spool, with source `reload`. A compile error or
   warning on a reload or an incremental recompile has source `compile`.
-- [ ] `viewer/src/views/log.tsx:1`: the *Server* filter, and a server line shows its source where a
+- [x] `viewer/src/views/log.tsx:1`: the *Server* filter, and a server line shows its source where a
   request line shows its request.
-- [ ] `debug_demo.rs`: server lines of each source.
-- [ ] Rust tests, each named with `server_log_reaches_the_spool`: a reload's outcome, a key not
+- [x] `debug_demo.rs`: server lines of each source.
+- [x] Rust tests, each named with `server_log_reaches_the_spool`: a reload's outcome, a key not
   applied and a start-up warning each reach the index with no request. The check `server-log` runs
   them.
 
@@ -553,30 +553,40 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 and 2 are done, each in one session (`b03139bc28`, `8eabef9266`). The spool, the index
-(schema 19) and `GET /api/debug`, `/sites` and `/count` cover dumps, profiles and traces with their
-call sites. The Debug page lists traces with their site and file, the kind filter has all three
-kinds, By site labels each kind and shows a value only for a dump site, and the rail's count reads
-`/api/debug/count` with no `100+`. `viewer/test/debug.browser.test.ts` passes (5 cases). It adds its
-own trace record and profile and trace sites, because the committed `viewer/test/fixtures/debug.json`
-has no trace and its profile has no site. The rule on the viewer says so.
+Stages 1, 2 and 3 are done, each in one session (`b03139bc28`, `8eabef9266`, and this session's
+`feat(debug)` commit). Stage 3: `spool::Log` has an optional `source` (`LogSource`: `start`,
+`reload`, `compile`, `schedule`, `queue`, `lease`), and a server's own line has no trace id.
+`spool::server_log` keeps the lines printed before the spool opens in a buffer of 256 and writes a
+`dropped` count for the rest. `spool::open_server_log` opens it after `set_writers` at boot and on
+each reload. One shared writer behind a lock seals after each call, so no thread needs a timer.
+`crates/nvs-cli/src/server_log.rs` has `say` (stderr and spool, level from the `error:`, `warning:`
+or `note:` prefix), `recorded` (a log-file record, with its fields) and `opened`. All 45 server
+`eprintln!` sites in `serve.rs` and the two in `reload.rs` call `say`. The start's configuration
+warnings, each reload record, each key not applied and the TLS and cache refusals go through
+`recorded`. A program reload record has source `compile`. The index (schema 20) has `logs.origin`
+and a partial `logs_origin` index. `GET /api/stream` takes `server=all|<source>` and returns
+`origin`. The Logs page has a *Server* select, and a server line shows `Server: <source>` in the
+request column. The demo writes lines of every source, and `Tally::required` lists `server:<source>`.
 
-The sweep's nightly run is on `289e54aca1`, 204 commits behind this session's start. Its seven
-failures are fixed on `main` already: `code move` (`33731b2482`), the browser `missing-run`
-(`bc0ef4dc86`), the live-edit boot (`0b84ef6303`), the IMAP search attack (`3e8d16c551`) and the
-Miri shards (`ccebb85ae1`).
+The new tests pass: `server_log_reaches_the_spool_from_the_start_and_a_reload`
+(`crates/nvs-cli/tests/debug_service.rs`), the spool unit test
+`server_log_reaches_the_spool_after_waiting_and_counts_what_it_dropped`, the stream filter test and
+the `leveled` test. The sweep's nightly failures are on `289e54aca1` and were fixed on `main`
+already, as the last handoff said.
 
 ### Next
 
-Stage 3 from its first item. Its **Split** line first: an `Explore` subagent lists each `eprintln!`
-a running server prints in `crates/nvs-cli/src/serve.rs` and `reload.rs`. Then
-`crates/nvs-runtime/src/spool.rs:141` (`Log` gains `source`), the ingest's `logs` column, and
-`SCHEMA` to 20 in `crates/nvs-cli/src/debug/index.rs`. The standing decision *The server's own lines
-are `Log` records with no request* has the design, with the 256-line buffer.
+Stage 4 from its first item. Its **Split** line first: an `Explore` subagent lists where the door
+answers without running the program in `crates/nvs-server/src/`. Then `Request` in
+`crates/nvs-runtime/src/spool.rs:266` gains `refused`, `crates/nvs-server/src/spooled.rs` writes
+it, and `SCHEMA` rises to 21 in `crates/nvs-cli/src/debug/index.rs`. The standing decision *A refusal
+cause is one field on the `Request` record* has the design.
 
 Tests that may go red at the full gate: `crates/nvs-cli/tests/debug_ingest.rs` and
 `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a `trace`
 line. A test that counts the fixture's rows or lines needs the two new ones.
+`viewer/test/fixtures/stream.json` gained `"origin": null` on each record by hand. The
+`debug_api.rs` test that writes it should write the same bytes.
 
 ### Backlog
 
@@ -586,3 +596,7 @@ line. A test that counts the fixture's rows or lines needs the two new ones.
   `crates/nvs-cli/tests/debug_api.rs` writes `viewer/test/fixtures/debug.json` from a spool with no
   trace and a profile with no site. Stage 15 or 17 may add a sited profile and a trace to that spool.
   The new browser test then reads them from the fixture and drops its own.
+- The Logs page's *Server* select has no browser test. Stage 16 or 17 may add one to
+  `viewer/test/`, with a server line in the stream fixture.
+- The viewer rule (`docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md`)
+  does not name the Logs page's *Server* filter yet. Stage 16 writes it with the help and the website.
