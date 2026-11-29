@@ -1238,6 +1238,77 @@ mod tests {
         );
     }
 
+    /// `rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`: in
+    /// `production` a dump's line keeps its site and each value's type and size, and no byte of
+    /// any value, secret or not.
+    // covers: Core\Debug::dump
+    #[test]
+    fn production_record_keeps_no_secret_a_dump_keeps_its_type_and_size() {
+        let mut table = nvs_runtime::ClassTable::new();
+        let login = table.define("Login", &["user", "password"], &[]);
+        let dir = nvs_repo::scratch("debug-dump-production");
+        nvs_runtime::spool::install(nvs_runtime::spool::Writer::new(
+            dir.to_path_buf(),
+            "1-2-0".to_owned(),
+            u64::MAX,
+        ));
+        let mut ctx = requesting("[mode]\ndefault = \"production\"\n\n[debug]\nstore = true\n");
+        #[expect(
+            unsafe_code,
+            reason = "the table outlives every value built from it, and the one \
+                      reference the object is built with moves into the tail array"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(login)) };
+        object.set_field(0, Value::text("ada@example.com"));
+        object.set_field(1, Value::text("hunter2-plain-field"));
+        let mut tail = nvs_runtime::NvsArray::new();
+        tail.append(Value::object(object));
+        tail.append(Value::text("a token of 21 bytes.."));
+        let tail = Value::array(tail);
+        nvs_runtime::call(
+            nvs_core_debug_dump,
+            &mut ctx,
+            &[Value::source_const(std::ptr::null()), tail],
+        )
+        .expect("a dump cannot fail");
+        #[expect(
+            unsafe_code,
+            reason = "this frame built the array and still owns the only \
+                      reference to it; the helper borrowed it"
+        )]
+        unsafe {
+            tail.release();
+        }
+        nvs_runtime::spool::seal_now();
+
+        let mut raw = Vec::new();
+        for entry in std::fs::read_dir(&dir).expect("the spool directory") {
+            raw.extend(std::fs::read(entry.expect("an entry").path()).expect("a file"));
+        }
+        let lines: Vec<nvs_runtime::spool::Line> = std::str::from_utf8(&raw)
+            .expect("a spool file is UTF-8")
+            .lines()
+            .map(|line| nvs_runtime::spool::Line::parse(line).expect("a line"))
+            .collect();
+        let [line] = lines.as_slice() else {
+            panic!("one dump writes one line: {lines:?}");
+        };
+        let nvs_runtime::spool::Record::Dump(dump) = &line.record else {
+            panic!("a dump wrote a line that is not a `dump` line: {line:?}");
+        };
+        assert!(dump.withheld, "a production dump says it kept no value");
+        assert_eq!(
+            dump.tree,
+            serde_json::json!({"$withheld": [{"type": "Login"}, {"type": "string", "size": 21}]})
+        );
+        for value in [&b"ada@example"[..], b"hunter2", b"token"] {
+            assert!(
+                !raw.windows(value.len()).any(|window| window == value),
+                "a byte of a dumped value reached a production spool file"
+            );
+        }
+    }
+
     /// A command-line context under `written`, whose `[debug] mode` is the ceiling.
     fn probing(written: &str) -> nvs_runtime::Ctx {
         let mut ctx = nvs_runtime::Ctx::buffered();

@@ -1346,11 +1346,57 @@ pub struct Dump {
     pub file: String,
     /// The line that called it.
     pub line: u32,
-    /// The bounded tree, as the dump's JSON rendering. `null` when [`Dump::elided`].
+    /// The bounded tree, as the dump's JSON rendering. `null` when [`Dump::elided`]. In
+    /// `production` it is [`withheld_tree`]'s `$withheld` node: each value's type and size, and
+    /// no byte of the value.
     pub tree: serde_json::Value,
     /// Whether the tree was removed to keep the line under [`LINE_MAX`].
     #[serde(default)]
     pub elided: bool,
+    /// Whether the value was left out because the request ran in `production`
+    /// (`rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withheld: bool,
+}
+
+/// The tree a `production` dump records in place of its values: one `{type, size}` object per
+/// dumped value, under a `$withheld` key the viewer's value tree draws. `size` is a string's or
+/// a `bytes` value's length in bytes and an array's entry count, and is absent for every other
+/// type. No byte of a value is in it, so a dump on a server keeps no secret by accident.
+#[must_use]
+pub fn withheld_tree(nodes: &[nvs_render::Node]) -> serde_json::Value {
+    use nvs_render::{Node, Scalar};
+    let shapes = nodes
+        .iter()
+        .map(|node| {
+            let (kind, size): (String, Option<usize>) = match node {
+                Node::Scalar(Scalar::Null) => ("null".into(), None),
+                Node::Scalar(Scalar::Bool(_)) => ("bool".into(), None),
+                Node::Scalar(Scalar::Int(_)) => ("int".into(), None),
+                Node::Scalar(Scalar::Uint(_)) => ("uint".into(), None),
+                Node::Scalar(Scalar::Float(_)) => ("float".into(), None),
+                Node::Scalar(Scalar::Decimal(_)) => ("decimal".into(), None),
+                Node::Scalar(Scalar::Str { bytes, .. }) => ("string".into(), Some(*bytes)),
+                Node::Scalar(Scalar::Bytes(bytes)) => ("bytes".into(), Some(bytes.len())),
+                Node::Sequence(items) => ("array".into(), Some(items.len())),
+                Node::Map(entries) => ("array".into(), Some(entries.len())),
+                Node::Object { class, .. } => (class.clone(), None),
+                Node::EnumCase { enum_name, .. } => (enum_name.clone(), None),
+                Node::Callable { .. } => ("callable".into(), None),
+                Node::Redacted => ("secret".into(), None),
+                Node::Elided(_) | Node::Cycle { .. } | Node::Span { .. } | Node::Frame { .. } => {
+                    ("value".into(), None)
+                }
+            };
+            let mut shape = serde_json::Map::new();
+            shape.insert("type".into(), serde_json::Value::String(kind));
+            if let Some(size) = size {
+                shape.insert("size".into(), serde_json::Value::from(size));
+            }
+            serde_json::Value::Object(shape)
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({ "$withheld": shapes })
 }
 
 /// `kind: "log"`: one log record the request wrote.
@@ -2831,6 +2877,7 @@ mod tests {
                     line: 3,
                     tree,
                     elided: false,
+                    withheld: false,
                 }),
                 Now::read(),
             )
@@ -3048,6 +3095,7 @@ mod tests {
             line: 40,
             tree: serde_json::json!({"class": "Shop\\Item", "fields": {"id": 7, "stock": 0}}),
             elided: false,
+            withheld: false,
         });
         let mut fields = serde_json::Map::new();
         fields.insert("item".to_owned(), serde_json::json!(7));
@@ -3332,6 +3380,7 @@ mod tests {
             line: 3,
             tree: serde_json::Value::Null,
             elided: false,
+            withheld: false,
         });
         dump.anchor_files();
         let Record::Dump(dump) = dump else {

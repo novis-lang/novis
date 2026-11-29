@@ -1748,6 +1748,7 @@ impl Demo {
                 line: site.line,
                 tree,
                 elided,
+                withheld: false,
             }),
         );
         at + 30

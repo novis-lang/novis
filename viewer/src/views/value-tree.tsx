@@ -16,6 +16,7 @@
 import { createSignal, For, Show, type Accessor, type Setter } from "solid-js";
 import type { Json } from "../api.ts";
 import { ignored } from "../keys.ts";
+import { withheld } from "../preview.ts";
 
 /** One node of the tree, built once from the JSON. */
 interface TreeNode {
@@ -42,7 +43,7 @@ interface TreeNode {
 
 type JsonObject = { [key: string]: Json };
 
-const TAGS = new Set(["$bytes", "$decimal", "$float", "$enum", "$callable", "$redacted", "$elided", "$cycle", "$span"]);
+const TAGS = new Set(["$bytes", "$decimal", "$float", "$enum", "$callable", "$redacted", "$elided", "$cycle", "$span", "$withheld"]);
 
 function isObject(value: Json): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -122,6 +123,10 @@ function build(value: Json, prefix: string, instances: Map<number, TreeNode>): T
         case "$redacted":
           node.text = "Secret. The value is hidden.";
           node.tone = "secret";
+          break;
+        case "$withheld":
+          node.text = withheld(inner);
+          node.tone = "cut";
           break;
         case "$cycle":
           node.repeat = typeof inner === "number" ? inner : -1;

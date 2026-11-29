@@ -5,7 +5,8 @@
 // as*): a string is quoted with its escapes, so a value with a line break stays on one line; a list
 // is `[…]`, a map `{key: …}` and an instance its class and its properties. Two levels are spelled
 // out, and a deeper container is `[…]` or `{…}`. A secret is `secret`, a repeat `#<id>`, and what the
-// record cut is `…`.
+// record cut is `…`. A dump a production server recorded is `$withheld`: it has each value's type
+// and size and no value, and is spelled as `withheld`'s text.
 //
 // What it spends: one string of at most `max` characters per row on screen.
 
@@ -14,13 +15,26 @@ import type { Json } from "./api.ts";
 type JsonObject = { [key: string]: Json };
 
 /** The tags the JSON rendering wraps a scalar or a marker in, as an object with one key. */
-const TAGS = new Set(["$bytes", "$decimal", "$float", "$enum", "$callable", "$redacted", "$elided", "$cycle", "$span"]);
+const TAGS = new Set(["$bytes", "$decimal", "$float", "$enum", "$callable", "$redacted", "$elided", "$cycle", "$span", "$withheld"]);
 
 /** How many levels of containers `preview` spells out. */
 const DEPTH = 2;
 
 function isObject(value: Json): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** What a `$withheld` dump says about its values: each one's type, and its size where it has one. */
+export function withheld(inner: Json): string {
+  const shapes = Array.isArray(inner) ? inner : [];
+  const parts = shapes.map((shape) => {
+    const s = isObject(shape) ? shape : {};
+    const type = typeof s.type === "string" ? s.type : "value";
+    if (typeof s.size !== "number") return type;
+    const unit = type === "array" ? (s.size === 1 ? "entry" : "entries") : s.size === 1 ? "byte" : "bytes";
+    return `${type}, ${s.size} ${unit}`;
+  });
+  return `Not recorded in production mode. ${parts.length > 0 ? parts.join("; ") : "No value"}.`;
 }
 
 /** A tagged node's text, or `null` when `value` is not one. */
@@ -37,6 +51,8 @@ function tagged(value: JsonObject): string | null {
       return `#${String(inner)}`;
     case "$callable":
       return "function";
+    case "$withheld":
+      return withheld(inner);
     case "$span": {
       const span = isObject(inner) ? inner : {};
       return `${String(span.file ?? "")}:${String(span.line ?? "")}`;

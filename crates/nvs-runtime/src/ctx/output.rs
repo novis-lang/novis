@@ -566,6 +566,8 @@ impl Ctx {
     /// when `[debug] store` is in force: where it was called, and its nodes as
     /// the JSON rendering spells them. The record walk already replaced each
     /// `secret` value with a redacted node, so no byte of one is in the line.
+    /// In `production` the line keeps each value's type and size and no value
+    /// (`crate::spool::withheld_tree`), so the tree is never rendered there.
     pub fn spool_dump(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;
@@ -573,6 +575,7 @@ impl Ctx {
         if !config.debug_store() {
             return;
         }
+        let withheld = config.mode() != nvs_config::mode::DEVELOPMENT;
         let (file, line) = record
             .envelope
             .source
@@ -585,8 +588,13 @@ impl Ctx {
             crate::spool::Record::Dump(crate::spool::Dump {
                 file,
                 line,
-                tree: nvs_render::json::nodes(&record.nodes),
+                tree: if withheld {
+                    crate::spool::withheld_tree(&record.nodes)
+                } else {
+                    nvs_render::json::nodes(&record.nodes)
+                },
                 elided: false,
+                withheld,
             }),
         );
     }
