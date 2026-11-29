@@ -25,7 +25,7 @@ stages:
     context: [crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-server/src/serve.rs]
   - id: 6
     title: the feature proofs of every feature the messages reached
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 7
     title: the help, the reference and a website page say what each TLS failure means
@@ -309,6 +309,17 @@ cached and nothing grows with traffic.
 - **The certificate warnings parse the leaf with `x509-parser`,** which `nvs-host` already uses, so
   nothing new enters the lock file. A generated certificate's fix is to delete it and its key.
 
+**What stage 6 changed in the calls above (my calls, stage 6).**
+
+- **The `reviewed` proofs of the changed `about.md` are paid in stage 8's newcomer review,** not in
+  stage 6. Stage 8 already owns that review, and stage 7's page joins the same batch, so the
+  `proofs` check stays red on `reviewed` alone until then.
+- **The pin attack uses the compose Redis's TLS port,** because the test compose has no HTTPS
+  service and a Novis program cannot serve TLS. A wrong pin fails before any HTTP is sent, so the
+  protocol behind the port does not matter.
+- **Each client's sentence goes in the `about.md` of the member or block that opens its
+  connection,** because no class has an `about.md` of its own.
+
 **Lanes.** Stage 1 first. Stages 2, 3 and 4 run in order: stage 3 renders stage 2's `Diagnosis`, and
 stages 3 and 4 both touch `smtp.rs`, `imap/session.rs` and `ftp.rs`. Stage 5 touches only the debug
 viewer and `nvs-server`, and can run as a side goal once stage 1 is committed. Stage 6's proof files
@@ -436,13 +447,21 @@ side by side, and none of them builds. Each gets § *Text an end user reads* in 
 member's current proofs. The session builds and runs `bun nv proofs --comments` over every new or
 changed `.nvs` once they all end.
 
-- [ ] `tests/hostile/core/Http/Client/` gains an attack: a server that answers with another key than
+- [x] `tests/hostile/core/Http/Client/` gains an attack: a server that answers with another key than
   the pinned one. The call fails, and the message gives the presented hash and says to confirm it
   with the server's operator.
-- [ ] Each `about.md` of a client whose failure messages changed says in one sentence that a failed
+  - [x] `tests/hostile/core/Http-Client/get/02-a-server-with-another-key-than-the-pin.nvs` and its
+    `nvs.toml` (`[capabilities.tls] pin`), `requires: redis`, against port 16380.
+  - [x] it compiles, passes `proofs --comments`, and ran green once against `openssl s_server`.
+- [x] Each `about.md` of a client whose failure messages changed says in one sentence that a failed
   TLS connection names its fix, and links to the website page from stage 7.
-- [ ] `bun nv proofs --owed --goal tls-failure-messages` names nothing, and the check `proofs` is
+  - [x] `Http-Client/request`, `Mail/send`, `Imap/open`, `FileTransfer/open`, `Ldap/open`,
+    `Db/open`, `config/cache-shared` and `config/tls-client`, each under 200 words.
+- [x] `bun nv proofs --owed --goal tls-failure-messages` names nothing, and the check `proofs` is
   green. Each feature it names is paid here, new or changed, listed above or not.
+  - [x] `--owed` named only `perf`, for 33 `Core\Http` features; all recorded (`1377d7852f`).
+  - [x] the `reviewed` proofs of the eight changed `about.md` move to stage 8's review, which
+    already owns them (standing decision, stage 6).
 
 ### 7. the help, the reference and a website page say what each TLS failure means
 
@@ -464,6 +483,14 @@ changed `.nvs` once they all end.
 - [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over the new page,
   every `about.md` this goal changed and every message in stage 3's and stage 4's tests, and
   `bun nv site --check review` is green.
+  - [x] stage 6's reader read the eight `about.md`; its summaries matched each feature.
+  - [ ] fix its findings, all in older sentences, trimming as you add (each file is at 180 to 197
+    of 200 words): `request`'s "sent again" and `retryIdempotencyKey`; `Mail/send`'s "header
+    line", "bounce", "Message-ID"; IMAP undefined in `Imap/open`; `FileTransfer/open`'s
+    three-condition `RuntimeError` sentence, and sftp/ftps/ftp; LDAP undefined and the two-idea
+    `Tls::None` sentence in `Ldap/open`; `Db/open`'s "turns that off" and `:memory:`;
+    `cache-shared`'s which-option-needs-which-grant; `tls-client`'s `keylog` "session keys".
+  - [ ] review the new page and the messages, then stamp every text.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
@@ -471,20 +498,13 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 5 are done, each in one session. Stage 5 was built by two writing subagents. The debug
-viewer (`crates/nvs-cli/src/debug/listen.rs` `handshake`, `wrong_port`, `failed_handshake`,
-`Throttle`; `secure.rs` `warnings`, `chain`, `private_key`, `build`, `missing`) and the plain
-listener (`crates/nvs-server/src/serve.rs` `TlsOnPlainPort`, `starts_a_tls_handshake`,
-`report_tls_on_plain_port`, `Listening::address`) are committed, and the standing decisions say
-what stage 5 changed. `cargo test tls_on_the_wrong_port` (the check `inbound`, 8 tests) is green.
-`debug::secure`'s 6 tests and the changed `off_loopback_it_serves_tls_and_admits_only_the_token`,
-which now expects `400` for plain HTTP, are green. Build and clippy are clean. `cargo fmt --all` is
-clean, after a commit that formatted stage 4's `mysql.rs` and `tls_fix.rs`. The security rule
-fragment says where the server's line is written and that its limit is per core.
-
-No test reads the viewer's stderr line from a real failed handshake. `link_of` in
-`crates/nvs-cli/tests/debug_viewer.rs` reads all of stderr, so the wording and the limit are unit
-tests in `listen.rs`.
+Stages 1 to 6 are done, stage 6 in one session. `proofs --owed` named only `perf`, for 33
+`Core\Http` features, which were recorded with the release binary in their own commit. The attack
+`tests/hostile/core/Http-Client/get/02-…-pin.nvs` is `requires: redis` (compose port 16380); with
+no Docker here it ran green once against `openssl s_server`. Eight `about.md` link to
+`/guides/how-to-use/tls-connections/`, which stage 7 creates. The `proofs` check stays red on their
+`reviewed` proof until stage 8's review (my call), whose checkpoints hold the reader's findings.
+The nightly's seven failures were all fixed on `main` after that run.
 
 Tests that may go red at the gate, because they pin text stages 3 and 4 changed and were not run:
 any other test that matches "TLS handshake", "did not complete" or "the last one said" for an LDAP
@@ -496,13 +516,13 @@ TLS failure.
 
 ### Next
 
-Stage 6 from its first item. Run `bun nv proofs --owed --goal tls-failure-messages` first, and
-split by class as the stage's `**Split:**` line says. The attack goes under
-`tests/hostile/core/Http/Client/`, a server whose key is not the pinned one. Each client's `about.md`
-gains one sentence that links to stage 7's page,
-`website/src/content/docs/guides/how-to-use/tls-connections.mdx`. Expect `nvs debug` and the plain
-listener to appear among the owed features. The checks `diagnosis`, `wording`, `no-tls-offered` and
-`inbound` are green.
+Stage 7 from its first item: `website/src/content/docs/guides/how-to-use/tls-connections.mdx`, at
+the path the eight `about.md` already link to, with its sidebar entry in `website/astro.config.ts`.
+The wording of each cause is `crates/nvs-stdlib/src/tls_fix.rs` `explain`. Then the links from
+`sending-mail.mdx` and `transferring-files.mdx`, `docs/reference/tools/20-config.md`, and
+`changes.json`, whose `changed` entry names the 33 `Core\Http` features and the eight features of
+the `about.md` above. Do not edit `crates/nvs-stdlib/src/http.rs` or `http/socket.rs`, or the perf
+figures go stale again. The checks `diagnosis`, `wording`, `no-tls-offered` and `inbound` are green.
 
 ### Backlog
 
