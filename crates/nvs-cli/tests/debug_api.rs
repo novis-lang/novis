@@ -2617,3 +2617,92 @@ fn schedule_state_reaches_the_api_and_the_newest_snapshot_is_kept() {
         "{written:?} differed from the API's answers and are written again: commit them"
     );
 }
+
+/// A request that upgraded to a WebSocket, then the connection's open and close lines, which
+/// the connection writes after the request's own line.
+fn connection_spool() -> String {
+    let writer = "4646-1700000000000-0";
+    let base: u64 = 1_700_000_000_000_000;
+    let trace = format!("{:032x}", 0x77);
+    let span = format!("{:016x}", 0x77);
+    let common = json!({
+        "writer": writer, "trace": trace, "kind": "connection", "span": span,
+        "of": "websocket", "route": "/live", "start_us": base + 600,
+    });
+    let mut open = common.clone();
+    open["seq"] = json!(1);
+    open["at_us"] = json!(base + 600);
+    open["phase"] = json!("open");
+    let mut close = common;
+    close["seq"] = json!(2);
+    close["at_us"] = json!(base + 9_600);
+    close["phase"] = json!("close");
+    close["duration_us"] = json!(9_000);
+    close["frames_in"] = json!(1);
+    close["frames_out"] = json!(2);
+    close["cause"] = json!("error");
+    close["message"] = json!("Shop\\LiveDown: gone");
+    close["frames"] = json!([
+        {"way": "in", "at_us": base + 700, "size": 5, "text": "hello"},
+        {"way": "out", "at_us": base + 800, "size": 2048, "text": "x", "cut": true},
+    ]);
+    let request = json!({
+        "writer": writer, "seq": 0, "trace": trace, "at_us": base + 500, "kind": "request",
+        "span": span, "start_us": base, "duration_us": 500, "method": "GET", "path": "/live",
+        "route": "/live", "status": 101,
+    });
+    [request, open, close]
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+/// The request page lists a connection's open and close lines with the cause and the sample,
+/// and the stream lists them as `connection` rows under their request.
+#[test]
+fn connection_record_reaches_the_request_page_and_the_stream() {
+    let service = Service::ingested_from(&connection_spool());
+    let trace = format!("{:032x}", 0x77);
+    let span = format!("{:016x}", 0x77);
+    let detail = service.json(&format!("/api/request?trace={trace}&span={span}"));
+    let lines = detail["connections"]
+        .as_array()
+        .expect("a connections list");
+    assert_eq!(lines.len(), 2, "{detail}");
+    assert_eq!(
+        (&lines[0]["phase"], &lines[0]["cause"]),
+        (&json!("open"), &Value::Null)
+    );
+    let close = &lines[1];
+    assert_eq!(
+        (
+            &close["phase"],
+            &close["of"],
+            &close["cause"],
+            &close["frames_in"],
+            &close["frames_out"]
+        ),
+        (
+            &json!("close"),
+            &json!("websocket"),
+            &json!("error"),
+            &json!(1),
+            &json!(2)
+        )
+    );
+    assert_eq!(close["message"], "Shop\\LiveDown: gone");
+    assert_eq!(close["frames"][0]["text"], "hello");
+    assert_eq!(close["frames"][1]["cut"], true);
+
+    let stream = service.json("/api/stream?kind=connection");
+    let records = stream["records"].as_array().expect("records");
+    assert_eq!(records.len(), 2, "{stream}");
+    assert_eq!(records[0]["text"], "websocket /live");
+    assert_eq!(records[0]["fields"]["phase"], "close");
+    assert_eq!(records[0]["fields"]["cause"], "error");
+    assert_eq!(records[0]["request"]["trace"], trace.as_str());
+    let all = service.json("/api/stream");
+    assert_eq!(all["records"].as_array().map(Vec::len), Some(3), "{all}");
+}

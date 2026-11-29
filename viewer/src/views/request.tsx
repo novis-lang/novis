@@ -8,7 +8,8 @@
 //
 // Below it are tabs, and the tab is part of the link (`?tab=queries`): Timeline, Request, Response,
 // Queries, Cache, Dumps, Logs, Coverage, and Exception when the request threw. The Timeline tab also lists the
-// request's profiles and the lines that copied a value. A link that ends in `#exception`, as the
+// request's profiles, the lines that copied a value, and the WebSocket or event stream connection
+// the request opened. A link that ends in `#exception`, as the
 // exceptions view opens a request, opens the Exception tab and focuses it. Enter on a dump or a log line
 // in the timeline opens its tab at that record. Escape goes back to the list.
 //
@@ -28,6 +29,7 @@
 
 import { createEffect, createResource, For, type JSX, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import {
+  type ConnectionLine,
   ownerOf,
   profileDownload,
   request,
@@ -373,6 +375,7 @@ function TabbedRecords(props: { row: RequestRow; detail: { (): RequestDetail | u
                   <Timeline detail={d()} reveal={reveal} />
                   <Profiles detail={d()} />
                   <Copies detail={d()} />
+                  <Connections detail={d()} />
                 </Match>
                 <Match when={tab() === "request"}>
                   <RequestInput detail={d()} />
@@ -546,6 +549,69 @@ export function Profiles(props: { detail: OwnedRecords }) {
           </For>
         </ul>
       </section>
+    </Show>
+  );
+}
+
+/** What each close cause means, in the words the page shows. */
+const CLOSE_CAUSES: Record<NonNullable<ConnectionLine["cause"]>, string> = {
+  peer: "The client closed it.",
+  returned: "The handler returned.",
+  error: "The handler threw an error.",
+  limit: "A limit stopped it.",
+  cancelled: "The server stopped it.",
+};
+
+/** The connection the request opened: its kind, its route, its frame counts, why it closed and,
+ *  in development, the first frames each way. */
+function Connections(props: { detail: RequestDetail }) {
+  const d = () => props.detail;
+  const opened = () => d().connections.find((line) => line.phase === "open");
+  const closed = () => d().connections.find((line) => line.phase === "close");
+  const shown = () => closed() ?? opened();
+  return (
+    <Show when={shown()}>
+      {(line) => (
+        <section class="connections" aria-labelledby="connections-title">
+          <h3 id="connections-title">{line().of === "websocket" ? "WebSocket" : "Event stream"}</h3>
+          <p class="site">
+            <span class="site-text">{line().route}</span>{" "}
+            <span class="note">
+              opened at {at(d(), line().start_us)}
+              <Show when={closed()} fallback={", still open when this was recorded"}>
+                , open for {duration(line().duration_us)}, {line().frames_in} frames in, {line().frames_out} frames out
+              </Show>
+            </span>
+          </p>
+          <Show when={line().cause}>
+            {(cause) => (
+              <p class="conn-cause" classList={{ bad: cause() === "error" || cause() === "limit" }}>
+                {CLOSE_CAUSES[cause()]}
+                <Show when={line().message}>{(message) => <> {message()}</>}</Show>
+              </p>
+            )}
+          </Show>
+          <Show when={line().frames}>
+            {(frames) => (
+              <ul class="frame-list" aria-label="The first frames each way">
+                <For each={frames()}>
+                  {(frame) => (
+                    <li class="frame">
+                      <span class="note">
+                        {frame.way === "in" ? "In" : "Out"} at {at(d(), frame.at_us)}, {frame.size} bytes
+                      </span>{" "}
+                      <code class="frame-text">{frame.text ?? frame.base64 ?? ""}</code>
+                      <Show when={frame.cut}>
+                        <span class="note"> (cut)</span>
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            )}
+          </Show>
+        </section>
+      )}
     </Show>
   );
 }

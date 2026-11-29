@@ -18,6 +18,9 @@ answer.
 
 - **Timeline** draws every event of the request on one time axis: `query`, `http`, `cache`,
   `session`, `file`, `gc`, `spawn` and the program's own `call` spans, each kind in its tone.
+  Below the axis it lists the request's profiles, the lines that copied a value, and the WebSocket
+  or event stream connection the request upgraded to: its route, how long it was open, its frame
+  counts each way, why it closed, and the sampled frames as text, never run.
 - **Request** and **Response** show the headers as a table and the body as text. A body whose type
   is JSON is parsed in the page and drawn with the value tree; a body that does not parse is drawn as
   text. An HTML body is drawn as text. A body the record cut short says how many bytes it had.

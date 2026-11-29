@@ -110,6 +110,10 @@ const LOGS_MAX: i64 = 1_000;
 /// The most copy sites in one request's answer.
 const COPIES_MAX: i64 = 200;
 
+/// The most connection lines in one request's answer. A request upgrades at most once, which is
+/// two lines, so this bound is never reached by a request a server recorded.
+const CONNECTIONS_MAX: i64 = 16;
+
 /// The index, opened for reading, and the way to the ingest loop.
 pub(crate) struct Api {
     path: PathBuf,
@@ -201,6 +205,9 @@ struct Detail {
     /// The sites where it copied a value the compiler could not change in place, the most entries
     /// or bytes first.
     copies: Vec<CopySite>,
+    /// The `open` and `close` lines of the WebSocket or event stream connection it upgraded to,
+    /// in time order.
+    connections: Vec<ConnectionLine>,
     /// The lines it ran, when its server counted them: `GET /api/coverage?id=` reads them.
     coverage: Option<Covered>,
     /// What it was sent and what it answered, when a development server recorded them.
@@ -240,6 +247,28 @@ pub(super) struct ProfileFile {
     id: i64,
     at_us: i64,
     path: String,
+}
+
+/// One line of a connection a request upgraded to: its `open`, or its `close` with the counts,
+/// the cause and, in development, the sample of frames.
+#[derive(Serialize)]
+pub(super) struct ConnectionLine {
+    id: i64,
+    at_us: i64,
+    /// `websocket` or `event_stream`.
+    of: String,
+    route: String,
+    /// `open` or `close`.
+    phase: String,
+    start_us: i64,
+    duration_us: i64,
+    frames_in: i64,
+    frames_out: i64,
+    /// Why it closed: `peer`, `returned`, `error`, `limit` or `cancelled`.
+    cause: Option<String>,
+    message: Option<String>,
+    /// The kept frames, `[{way, at_us, size, text | base64, cut}]`, or `None` where none was kept.
+    frames: Option<Box<RawValue>>,
 }
 
 /// A site where a request copied a value, with what it copied and why the compiler kept the copy.
@@ -1162,6 +1191,7 @@ fn detail(db: &mut Connection, key: &Key) -> rusqlite::Result<Result<Detail, Mis
     let (profiles, profiles_cut) = profiles(&tx, of)?;
     let (copies, copies_cut) = copies(&tx, &key.trace, request.span.as_deref())?;
     (cut.profiles, cut.copies) = (profiles_cut, copies_cut);
+    let connections = connections(&tx, &key.trace, request.span.as_deref())?;
     let coverage = coverage(&tx, &key.trace, request.span.as_deref())?;
     tx.commit()?;
     Ok(Ok(Detail {
@@ -1173,6 +1203,7 @@ fn detail(db: &mut Connection, key: &Key) -> rusqlite::Result<Result<Detail, Mis
         logs,
         profiles,
         copies,
+        connections,
         coverage,
         input,
         cut,
@@ -1330,6 +1361,39 @@ pub(super) fn copies(
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let cut = keep(&mut copies, COPIES_MAX);
     Ok((copies, cut))
+}
+
+/// The connection lines of `trace`, of its span `span` when there is one, at most
+/// [`CONNECTIONS_MAX`] in time order. The connection writes them after the request's own line, so
+/// they are found by span, as copies are.
+fn connections(
+    tx: &rusqlite::Transaction<'_>,
+    trace: &str,
+    span: Option<&str>,
+) -> rusqlite::Result<Vec<ConnectionLine>> {
+    let mut statement = tx.prepare_cached(
+        "SELECT id, at_us, of, route, phase, start_us, duration_us, frames_in, frames_out, \
+         cause, message, frames FROM connections \
+         WHERE trace = ?1 AND (?2 IS NULL OR span = ?2) ORDER BY at_us, id LIMIT ?3",
+    )?;
+    statement
+        .query_map(params![trace, span, CONNECTIONS_MAX], |row| {
+            Ok(ConnectionLine {
+                id: row.get(0)?,
+                at_us: row.get(1)?,
+                of: row.get(2)?,
+                route: row.get(3)?,
+                phase: row.get(4)?,
+                start_us: row.get(5)?,
+                duration_us: row.get(6)?,
+                frames_in: row.get(7)?,
+                frames_out: row.get(8)?,
+                cause: row.get(9)?,
+                message: row.get(10)?,
+                frames: row.get::<_, Option<String>>(11)?.as_deref().map(tree),
+            })
+        })?
+        .collect()
 }
 
 /// The first coverage row of `trace`, of its span `span` when there is one. A streamed answer

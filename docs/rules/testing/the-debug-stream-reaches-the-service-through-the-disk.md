@@ -45,7 +45,9 @@ long to be written inside its `request` line), `profile` (the file a request's
 queue job or a command run, `rule:testing/a-run-is-recorded-like-a-request`), `test` (one test of an
 `nvs test` run, `rule:testing/a-run-records-its-tests-and-its-output`), `schedule` and `queue` (a
 running server's snapshot of its `[[schedule]]` entries and of its queues,
-`rule:testing/the-schedule-and-the-queues-are-snapshots`) and `dropped` (how many
+`rule:testing/the-schedule-and-the-queues-are-snapshots`), `connection` (the open and the close
+of a WebSocket or event stream connection a request upgraded to,
+`rule:concurrency/a-connection-is-a-root-isolate`) and `dropped` (how many
 records the cap evicted). Every line but `dropped`, a snapshot and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
 4 MiB; a record that would be longer is written with its tree, its fields or its bodies elided to fit,
 and the elision says so. One that is still too long is counted in the next `dropped` line.
@@ -70,6 +72,7 @@ missing optional field as absent, so a field added later still reads an older sp
 | `test` | `class`, `name` (the method), `file`, `line`, `outcome` (`passed`, `failed`, `skipped` or `flaky`), `duration_us`; optional `message` (the first failure or the skip's reason, at most 4 KiB) (`rule:testing/a-run-records-its-tests-and-its-output`) |
 | `schedule` | `entries`, each with `name`, `script`, `armed`; optional `cron`, `on`, `timezone`, `fleet`, `reason` (why it is not armed), `next_us` and `last` (`at_us`, `outcome` of `ran`, `failed` or `not_started`, optional `message`) (`rule:testing/the-schedule-and-the-queues-are-snapshots`) |
 | `queue` | `connection`, `queues`, each with `name`, `pending`, `due`, `failed`, `dead` and `dead_jobs` (the newest 20, each with `id`, `job`, `at_us`, `attempts` and `error`) (`rule:testing/the-schedule-and-the-queues-are-snapshots`) |
+| `connection` | `of` (`websocket` or `event_stream`), `route`, `phase` (`open` or `close`), `start_us`, `duration_us`, `frames_in`, `frames_out`; optional `span` (the upgrading request's), and on a `close` line `cause` (`peer`, `returned`, `error`, `limit` or `cancelled`), `message` (an `error`'s or a `limit`'s) and, in development, `frames` (the first 32 frames each way, each with `way`, `at_us`, `size`, optional `text` or `base64` of its first 1 KiB, and `cut`) |
 | `mail` | a message a `capture = true` block kept (`rule:core-classes/mail-transport`): `endpoint`, `message_id`, `from`, `to`, `subject`, `text`, `auto_submitted`; optional `from_name`, `cc`, `bcc`, `reply_to`, `html_written` (the HTML as the program wrote it), `html` (as sent, its CSS inlined), `kept_css`, `unused_css`, `in_reply_to`, `references`, `unsubscribe`, `bounce_tag`, `attachments` (each with `name`, `type`, `size`, optional `content_id` for an inline one and `base64`) and `elided` (the bodies and the attachment bytes were removed to fit the line). A block that sends writes only its `mail` event, never a `mail` line |
 | `dropped` | `records` (lost since the last `dropped` line), `files` (deleted by the cap) |
 

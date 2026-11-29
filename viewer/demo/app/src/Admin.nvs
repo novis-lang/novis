@@ -5,12 +5,16 @@ use Core\Access;
 use Core\Audience;
 use Core\Debug;
 use Core\Http\Method;
+use Core\Json;
 use Core\Request;
 use Core\Response;
 use Core\Route;
 use Core\Session;
+use Core\Socket;
+use Core\Sse;
+use Core\Topic;
 
-// Sign-in, the sales report and the health check.
+// Sign-in, the sales report, its live connections and the health check.
 final class Admin
 {
     // Signs a user in with the `email` and `password` fields of the form.
@@ -52,6 +56,45 @@ final class Admin
         Debug::stopTrace();
         Debug::stopProfile();
         Response::sendHtml(Pages::report($numbers));
+    }
+
+    // Opens a WebSocket connection. The connection runs `live` after this request ends.
+    #[Route(path: '/admin/live', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function openLive(): void
+    {
+        Socket::upgrade(Admin::live);
+    }
+
+    // The WebSocket connection. It sends the sales total each time the client sends a message.
+    public static function live(): void
+    {
+        Socket $conn = Socket::current();
+        ?Core\Socket\Message $message = $conn->receive();
+        while ($message != null) {
+            $conn->send(Json::encode(['sales' => Store::open()->report()[0] ?? 0]));
+            $message = $conn->receive();
+        }
+    }
+
+    // Opens an event stream. The stream runs `sales` after this request ends.
+    #[Route(path: '/admin/sales', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function openSales(): void
+    {
+        Sse::upgrade(Admin::sales);
+    }
+
+    // The event stream. It sends each update published on the `sales` topic.
+    public static function sales(): void
+    {
+        Sse $sse = Sse::current();
+        Topic::subscribe('sales');
+        ?Core\Sse\Message $message = $sse->receive();
+        while ($message != null) {
+            $sse->send($message->value() as string, event: 'sales');
+            $message = $sse->receive();
+        }
     }
 
     // The health check of a load balancer.

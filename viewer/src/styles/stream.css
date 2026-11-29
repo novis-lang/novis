@@ -247,6 +247,10 @@
   background: var(--k-migration);
 }
 
+.rk-connection {
+  background: var(--accent);
+}
+
 .rk-dump {
   background: var(--highlight);
 }

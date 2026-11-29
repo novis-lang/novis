@@ -4,11 +4,12 @@
 //!
 //! **One page is the newest rows of each table, merged.** Each table the filter keeps gives its
 //! newest rows past the cursor through its time index, at most a page of them, and the page is
-//! the newest of those. A page reads at most six pages of rows whatever the size of the index.
+//! the newest of those. A page reads at most seven pages of rows whatever the size of the index.
 //! The log view is this stream with `kind=log`.
 //!
-//! **The filters.** `kind` is a comma list of `request`, `call`, `query`, `spawn`, `gc`, `http`,
-//! `dump`, `log`, `dropped` and `unparseable`. `level` keeps the log lines at that level, and
+//! **The filters.** `kind` is a comma list of `request`, each event kind such as `query` or
+//! `http`, `connection`, `dump`, `log`, `dropped` and `unparseable`. A `connection` row is one
+//! `open` or `close` line of a WebSocket or event stream, its text the kind and the route. `level` keeps the log lines at that level, and
 //! `server` the server's own log lines, `all` of them or one source's, such as `reload`. `trace`
 //! keeps the records of one trace id, and `route` those of the requests with that route; neither
 //! keeps a `dropped` or `unparseable` row, which belong to no trace. `since=<batch>` is what
@@ -55,7 +56,7 @@ const EVENT_KINDS: [&str; 16] = [
 ];
 
 /// Every kind a stream filter names.
-const KINDS: [&str; 21] = [
+const KINDS: [&str; 22] = [
     "request",
     "call",
     "query",
@@ -73,6 +74,7 @@ const KINDS: [&str; 21] = [
     "redis",
     "transaction",
     "migration",
+    "connection",
     "dump",
     "log",
     "dropped",
@@ -283,8 +285,9 @@ struct Source {
     columns: &'static str,
 }
 
-/// Every table the stream reads, in the [`Record`] column order.
-const SOURCES: [Source; 6] = [
+/// Every table the stream reads, in the [`Record`] column order. A code is unique below eight, and
+/// `1` to `5` are the search table's codes for the same tables.
+const SOURCES: [Source; 7] = [
     Source {
         table: "requests",
         code: 1,
@@ -318,6 +321,16 @@ const SOURCES: [Source; 6] = [
         traced: true,
         columns: "'log', at_us, batch, trace, message, level, NULL, NULL, NULL, fields, NULL, NULL, \
                   writer, seq, origin",
+    },
+    Source {
+        table: "connections",
+        code: 0,
+        time: "at_us",
+        traced: true,
+        columns: "'connection', at_us, batch, trace, of || ' ' || route, NULL, NULL, NULL, NULL, \
+                  json_object('phase', phase, 'cause', cause, 'frames_in', frames_in, \
+                  'frames_out', frames_out, 'duration_us', duration_us), NULL, NULL, \
+                  writer, seq, NULL",
     },
     Source {
         table: "dropped",
@@ -427,6 +440,7 @@ fn part(source: &Source, filter: &Filter) -> Option<String> {
         "requests" if !filter.keeps("request") => return None,
         "dumps" if !filter.keeps("dump") => return None,
         "logs" if !filter.keeps("log") => return None,
+        "connections" if !filter.keeps("connection") => return None,
         "dropped" if !filter.keeps("dropped") => return None,
         "unparseable" if !filter.keeps("unparseable") => return None,
         _ => {}

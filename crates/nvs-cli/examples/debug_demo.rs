@@ -77,6 +77,7 @@ fn run() -> Result<(), String> {
         tally: Tally::default(),
         orders: 1000,
         jobs: Vec::new(),
+        connections: 0,
     };
     if args.follow {
         return demo.follow();
@@ -816,6 +817,9 @@ struct Demo {
     orders: u64,
     /// The queue runs the requests pushed, written after the request that pushed them.
     jobs: Vec<Trace>,
+    /// The connections written so far. The next one's kind and close cause follow from it, so
+    /// a week of history has both kinds and every cause.
+    connections: u64,
 }
 
 const AGENTS: [&str; 5] = [
@@ -2075,16 +2079,19 @@ impl Demo {
         if self.rng.chance(150) {
             self.profile(t, at);
         }
-        if self.rng.chance(40) {
+        if self.rng.chance(150) {
             self.connection(t, at);
         }
         at
     }
 
     /// A WebSocket or an event stream the report page opened, with its open and close lines and
-    /// a few frames each way.
+    /// a few frames each way. The kinds alternate and the causes take turns, so any ten
+    /// connections in a row have every pair.
     fn connection(&mut self, t: &mut Trace, at: u64) {
-        let of = if self.rng.chance(500) {
+        let n = self.connections;
+        self.connections += 1;
+        let of = if n.is_multiple_of(2) {
             ConnectionOf::Websocket
         } else {
             ConnectionOf::EventStream
@@ -2096,8 +2103,7 @@ impl Demo {
             CloseCause::Limit,
             CloseCause::Cancelled,
         ];
-        let pick = self.rng.range(0, causes.len() as u64 - 1);
-        let cause = causes[usize::try_from(pick).unwrap_or_default()];
+        let cause = causes[usize::try_from(n % 5).unwrap_or_default()];
         let duration = self.rng.range(2_000_000, 600_000_000);
         let mut frames = Vec::new();
         for n in 0..self.rng.range(1, 6) {

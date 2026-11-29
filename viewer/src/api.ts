@@ -518,10 +518,45 @@ export function ownerOf(detail: OwnedRecords): { start_us: number; duration_us: 
   return "request" in detail ? detail.request : detail.run;
 }
 
+/** One frame of a connection's sample. */
+export interface ConnectionFrame {
+  /** `in` came from the client, `out` went to it. */
+  way: "in" | "out";
+  at_us: number;
+  /** The whole frame's size in bytes. */
+  size: number;
+  /** Its first bytes as text, when they are text. */
+  text?: string;
+  /** Its first bytes as base64, when they are not text. */
+  base64?: string;
+  /** The frame was longer than what was kept. */
+  cut?: boolean;
+}
+
+/** The `open` or the `close` line of a WebSocket or event stream connection a request upgraded to. */
+export interface ConnectionLine {
+  id: number;
+  at_us: number;
+  of: "websocket" | "event_stream";
+  route: string;
+  phase: "open" | "close";
+  start_us: number;
+  duration_us: number;
+  frames_in: number;
+  frames_out: number;
+  /** Why it closed, on a `close` line. */
+  cause: "peer" | "returned" | "error" | "limit" | "cancelled" | null;
+  message: string | null;
+  /** The kept frames, in development only. */
+  frames: ConnectionFrame[] | null;
+}
+
 /** `GET /api/request`: one request and everything it recorded, each list in time order. */
 export interface RequestDetail extends Records {
   watermark: number;
   request: RequestRow;
+  /** The lines of the connection it upgraded to, in time order. */
+  connections: ConnectionLine[];
   /** What it was sent and what it answered, when a development server recorded them. */
   input: RecordedInput | null;
 }
@@ -564,7 +599,7 @@ export interface Replayed {
 }
 
 /** Every kind of record the stream has. `dropped` and `unparseable` belong to no request. */
-export const RECORD_KINDS = ["request", "call", "query", "spawn", "gc", "http", "cache", "session", "file", "mail", "queue", "ldap", "imap", "file_transfer", "redis", "transaction", "migration", "dump", "log", "dropped", "unparseable"] as const;
+export const RECORD_KINDS = ["request", "call", "query", "spawn", "gc", "http", "cache", "session", "file", "mail", "queue", "ldap", "imap", "file_transfer", "redis", "transaction", "migration", "connection", "dump", "log", "dropped", "unparseable"] as const;
 
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
