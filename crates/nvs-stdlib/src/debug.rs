@@ -1395,11 +1395,12 @@ mod tests {
 
     /// `startTrace($path)` in `ctx`: the message it threw, or `None` when it started.
     fn start_trace_at(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> Option<String> {
-        let args = [Value::text(&path.to_string_lossy())];
+        // Slot 0 is the call site, which no compiled unit made here.
+        let args = [Value::null(), Value::text(&path.to_string_lossy())];
         let answered = nvs_runtime::call(nvs_core_debug_start_trace, ctx, &args);
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
-            args[0].release();
+            args[1].release();
         }
         answered
             .err()
@@ -1506,7 +1507,11 @@ mod tests {
         );
 
         let path = Value::text("/profile.json");
-        let profile = nvs_runtime::call(nvs_core_debug_start_profile, &mut ctx, &[path]);
+        let profile = nvs_runtime::call(
+            nvs_core_debug_start_profile,
+            &mut ctx,
+            &[Value::null(), path],
+        );
         #[expect(
             unsafe_code,
             reason = "the call borrowed the one reference this frame built"
@@ -1541,11 +1546,11 @@ mod tests {
         assert!(!ctx.debug_flags().contains(DebugFlags::PROFILE));
         let path = dir.join("profile.speedscope.json");
         let start = |ctx: &mut nvs_runtime::Ctx| {
-            let args = [Value::text(&path.to_string_lossy())];
+            let args = [Value::null(), Value::text(&path.to_string_lossy())];
             let answered = nvs_runtime::call(nvs_core_debug_start_profile, ctx, &args);
             #[expect(unsafe_code, reason = "the list holds the one reference it built")]
             unsafe {
-                args[0].release();
+                args[1].release();
             }
             answered
                 .err()
@@ -1592,11 +1597,11 @@ mod tests {
         );
         assert!(!ctx.debug_flags().contains(DebugFlags::TRACE));
 
-        let args = [Value::text("/dev/full")];
+        let args = [Value::null(), Value::text("/dev/full")];
         let started = nvs_runtime::call(nvs_core_debug_start_profile, &mut ctx, &args);
         #[expect(unsafe_code, reason = "the list holds the one reference it built")]
         unsafe {
-            args[0].release();
+            args[1].release();
         }
         assert!(started.is_ok(), "the create succeeds");
         let stopped = nvs_runtime::call(nvs_core_debug_stop_profile, &mut ctx, &[]);
