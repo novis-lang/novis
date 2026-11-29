@@ -402,9 +402,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_debug_coverage" => (nvs_core_debug_coverage as *const ()).cast(),
         "nvs_core_debug_start_trace" => (nvs_core_debug_start_trace as *const ()).cast(),
         "nvs_core_debug_stop_trace" => (nvs_core_debug_stop_trace as *const ()).cast(),
-        "nvs_core_debug_record_if_armed" => {
-            (nvs_core_debug_record_if_armed as *const ()).cast()
-        }
+        "nvs_core_debug_record_if_armed" => (nvs_core_debug_record_if_armed as *const ()).cast(),
         "nvs_core_debug_start_profile" => (nvs_core_debug_start_profile as *const ()).cast(),
         "nvs_core_debug_stop_profile" => (nvs_core_debug_stop_profile as *const ()).cast(),
         _ => return None,

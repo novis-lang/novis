@@ -10,8 +10,11 @@ sends `capture 1 <json>\n` on the endpoint in the data folder's `run/`
 capture has an id, the name of the key that armed it, a scope, what it records, an end time and an
 optional count of requests.
 
-**Scopes:** `everything`; a route pattern; a session id; a signed-in user's id; a header's name and
-value; a share of requests in percent; and a named point, below.
+**Scopes:** `everything`; a route pattern; a session id; a header's name and value; a share of
+requests in percent; and a named point, below. Each is matched where the request first knows what
+it names: `everything`, a header and a share at the door, a route once its pattern matched, a
+session once the program reads it, and a point at `recordIfArmed`. A request keeps the first
+capture that matches it, and one matched after the door records what follows the match.
 
 **The ceiling.** What a capture records is a subset of `allow`: `requests`, `headers`, `bodies`,
 `dumps` and `queries`, with `["requests", "queries"]` the default. Its window is at most
@@ -61,3 +64,6 @@ that server is armed, with who armed it and when it ends.
   reaches, for the same reason as above.
 - **A window past `max_window` for one trusted key.** One ceiling per server is one thing to read in
   review, and a longer need is a second arm, logged again.
+- **A scope for a signed-in user's id.** The runtime never learns who is signed in, because no
+  `Core` class signs a user in, and a call that told it would be code naming the user to record.
+  A session id, or a point the program reaches only for that user, records the same requests.

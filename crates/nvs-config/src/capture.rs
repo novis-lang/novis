@@ -13,9 +13,10 @@
 //!
 //! **What matches where.** A capture's [`Scope`] is checked where a request knows what it names:
 //! `everything`, a header and a share of requests at the door ([`at_door`]), a route once its
-//! pattern matched ([`at_route`]), a session or a user once the program knows it ([`for_session`],
-//! [`for_user`]), and a named point when the program reaches it ([`at_point`]). The first capture
-//! that matches gives the request its [`Grant`], and a request keeps the first grant it gets.
+//! pattern matched ([`at_route`]), a session once the program reads it ([`for_session`]), and a
+//! named point when the program reaches it ([`at_point`]). The first capture that matches gives the
+//! request its [`Grant`], and a request keeps the first grant it gets. There is no user scope,
+//! because the runtime never learns who is signed in: a session or a point covers one user.
 //!
 //! **It ends on its own:** at its end time, at its count, at a disarm, and at a reload that removes
 //! its key. A restart ends every capture, because none is persisted. Each end is kept in a short
@@ -156,11 +157,7 @@ pub enum Scope {
         /// The session's id.
         id: String,
     },
-    /// The requests of one signed-in user.
-    User {
-        /// The user's id.
-        id: String,
-    },
+
     /// The requests that send this header with this value. The name is compared without case.
     Header {
         /// The header's name.
@@ -188,7 +185,7 @@ impl Scope {
             Self::Everything => "everything".to_owned(),
             Self::Route { pattern } => format!("route {pattern}"),
             Self::Session { id } => format!("session {id}"),
-            Self::User { id } => format!("user {id}"),
+
             Self::Header { name, value } => format!("header {name}: {value}"),
             Self::Share { percent } => format!("{percent}% of requests"),
             Self::Point { name } => format!("point {name}"),
@@ -539,15 +536,6 @@ pub fn for_session(now: Instant, id: &str) -> Option<Grant> {
     first(
         now,
         |scope| matches!(scope, Scope::Session { id: armed } if armed == id),
-    )
-}
-
-/// The grant of a request of the signed-in user `id`.
-#[must_use]
-pub fn for_user(now: Instant, id: &str) -> Option<Grant> {
-    first(
-        now,
-        |scope| matches!(scope, Scope::User { id: armed } if armed == id),
     )
 }
 

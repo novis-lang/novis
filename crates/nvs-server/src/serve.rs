@@ -1971,8 +1971,9 @@ where
         // one allocation of the path's length.
         let target: Box<str> = request.uri().path().into();
         // `rule:testing/a-capture-is-armed-for-a-window`'s door: the capture this request's
-        // headers or its turn match. One atomic read while nothing is armed.
-        let granted = crate::spooled::door_capture(request.headers());
+        // headers or its turn match. One atomic read while nothing is armed. A cell, because a
+        // route's capture is matched later, once the handler matched the route.
+        let granted = std::cell::Cell::new(crate::spooled::door_capture(request.headers()));
         // The trace the door decided, read off the carrier beside the label
         // below, and the snapshot the program ran under: the access line names
         // the one and reads `[log] access` off the other. Both stay empty for
@@ -2063,7 +2064,7 @@ where
             let later = matches!(ending, crate::spooled::Ending::Later);
             let refused = refused_for(response);
             let (store, outcome) =
-                ending.settled(|| crate::spooled::door_store(under, granted), &trace);
+                ending.settled(|| crate::spooled::door_store(under, granted.get()), &trace);
             // In `development`, or under a capture that keeps them, the response
             // as it goes out: its headers and the bytes of a whole body. A
             // streamed body is recorded as it is sent, and its line waits for it.
@@ -2122,7 +2123,7 @@ where
         // Under an armed capture the head is copied for every request, because a capture
         // matched after the door (a route, a session, a point) still records it. The line
         // keeps it only where the request's gate does.
-        let mut input = crate::spooled::door_store(snapshot, granted)
+        let mut input = crate::spooled::door_store(snapshot, granted.get())
             .filter(nvs_runtime::spool::Store::keeps_input)
             .map(|_| ())
             .or_else(|| nvs_config::capture::any_armed().then_some(()))
@@ -2397,6 +2398,15 @@ where
                         traced = isolate
                             .answering_request()
                             .and_then(nvs_runtime::Inbound::trace_context);
+                        // A capture of the route this request matched, where the door
+                        // gave it none. One atomic read while nothing is armed.
+                        if granted.get().is_none() {
+                            granted.set(
+                                isolate
+                                    .answering_request()
+                                    .and_then(crate::spooled::route_capture),
+                            );
+                        }
                         // The body the program pulls, recorded under the gate
                         // of the snapshot it runs under, whose `[app.limits]`
                         // may set its own `request_body`.
@@ -2404,7 +2414,7 @@ where
                             && input.is_some()
                             && let Some(store) = crate::spooled::door_store(
                                 ran_under.as_ref().unwrap_or(snapshot),
-                                granted,
+                                granted.get(),
                             )
                             && store.keeps(nvs_config::capture::Keeps::BODIES)
                         {
@@ -2498,7 +2508,7 @@ where
                     let under = ran_under.as_ref().unwrap_or(snapshot);
                     ctx.borrow_mut().set_config(Arc::clone(under));
                     // The door's capture, which `Ctx::isolate` carries to the program.
-                    if let Some(grant) = granted {
+                    if let Some(grant) = granted.get() {
                         ctx.borrow_mut().set_capture(grant);
                     }
                     // A statement of its own, because the borrow a `match`

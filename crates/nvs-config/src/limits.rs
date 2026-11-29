@@ -200,11 +200,7 @@ impl Resolved {
                 .get("trace.response_header")
                 .is_none_or(|written| written != "false"),
             debug_store: cli.get(STORE).is_some_and(|written| written == "true"),
-            store_written_off: base
-                .config
-                .debug
-                .as_ref()
-                .and_then(|debug| debug.store)
+            store_written_off: base.config.debug.as_ref().and_then(|debug| debug.store)
                 == Some(false),
             spool_max: match Reading::of(SPOOL_MAX, Unit::Bytes, cli.get(SPOOL_MAX)) {
                 Reading::Read(Quantity::Bytes(bytes)) => bytes,

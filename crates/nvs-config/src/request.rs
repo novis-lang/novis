@@ -827,22 +827,40 @@ mod tests {
         assert!(!unwritten.debug_store(), "nothing records without a grant");
         unwritten.set_capture(grant);
         assert!(unwritten.debug_store(), "a grant records the request");
-        assert_eq!(unwritten.captured_only(), Some(grant), "the grant alone records it");
+        assert_eq!(
+            unwritten.captured_only(),
+            Some(grant),
+            "the grant alone records it"
+        );
         unwritten.set_capture(crate::capture::Grant { id: 8, ..grant });
-        assert_eq!(unwritten.capture().map(|kept| kept.id), Some(7), "the first grant is kept");
+        assert_eq!(
+            unwritten.capture().map(|kept| kept.id),
+            Some(7),
+            "the first grant is kept"
+        );
 
         let mut written_off = request("[debug]\nstore = false\n");
         written_off.set_capture(grant);
-        assert!(!written_off.debug_store(), "a tree's `store = false` is not reached");
+        assert!(
+            !written_off.debug_store(),
+            "a tree's `store = false` is not reached"
+        );
 
         let mut turned_off = request("[debug]\nstore = true\n");
         assert!(turned_off.set("debug.store", "false"));
         turned_off.set_capture(grant);
-        assert!(!turned_off.debug_store(), "the request's own `false` is not reached");
+        assert!(
+            !turned_off.debug_store(),
+            "the request's own `false` is not reached"
+        );
 
         let mut recorded = request("[debug]\nstore = true\n");
         recorded.set_capture(grant);
-        assert_eq!(recorded.captured_only(), None, "the tree records it already");
+        assert_eq!(
+            recorded.captured_only(),
+            None,
+            "the tree records it already"
+        );
     }
 
     /// A request over the snapshot `written` configures, with the table and the typed tree built

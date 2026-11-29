@@ -287,6 +287,17 @@ pub fn door_capture(headers: &HeaderMap) -> Option<nvs_config::capture::Grant> {
     })
 }
 
+/// The capture a request is matched to once its route is known: one armed for the pattern the
+/// request matched. With nothing armed it reads one atomic number, and a request that matched no
+/// route reads nothing more.
+#[must_use]
+pub fn route_capture(inbound: &nvs_runtime::Inbound) -> Option<nvs_config::capture::Grant> {
+    if !nvs_config::capture::any_armed() {
+        return None;
+    }
+    nvs_config::capture::at_route(Instant::now(), inbound.route()?.pattern())
+}
+
 /// `recorded` as `store` keeps it: its headers where it keeps `headers`, and its body where it
 /// keeps `bodies`. A `development` record keeps both.
 fn kept<T>(
@@ -363,7 +374,9 @@ pub fn request(store: Option<Store>, trace: &nvs_runtime::TraceContext, answered
         bytes_in,
         bytes_out: answered.bytes_out,
         exception,
-        input: kept(answered.input, store, |input| (&mut input.headers, &mut input.body)),
+        input: kept(answered.input, store, |input| {
+            (&mut input.headers, &mut input.body)
+        }),
         response: kept(answered.response, store, |response| {
             (&mut response.headers, &mut response.body)
         }),

@@ -1620,6 +1620,19 @@ fn opened_under(ctx: &mut Ctx, who: &'static str, given: Option<String>) -> Resu
         ..fresh_session()
     });
     session.opened_by = who;
+    // A capture a developer armed for this session (`rule:testing/a-capture-is-armed-for-a-window`).
+    // Only an identifier the store issued matches. With nothing armed it reads one atomic number,
+    // and a request that already has a grant takes no count of another capture.
+    if !session.id.is_empty()
+        && nvs_config::capture::any_armed()
+        && ctx
+            .config()
+            .is_some_and(|config| config.capture().is_none())
+        && let Some(grant) =
+            nvs_config::capture::for_session(std::time::Instant::now(), &session.id)
+    {
+        ctx.set_capture(grant);
+    }
     ctx.open_session(session);
     refreshed_long_clock(ctx, who)
 }
