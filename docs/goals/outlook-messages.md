@@ -469,6 +469,16 @@ The acceptance check `no-probe-overshoot` refused the first DONE. `Core\Path::ma
 `looper check --name no-probe-overshoot`, `cargo test --test file_scan` and `close` are green.
 `live_edit` and `serve_reload` failed once under the full run and passed alone.
 
+The floor check `no-overshoot` then refused the second DONE. Step 8 reported 70 MiB held
+against 16 MiB, but it held 2 MiB. A memory `FATAL` reports the higher of the live balance and
+the peak (`Ctx::memory_held`), and step 7's 1 MiB pattern had peaked at 73 MiB under the
+default ceiling before step 8 lowered it. Now `refresh_limits` and `set_memory_limit` restart
+the mark at the live balance when the new ceiling is below it
+(`restart_memory_mark_past_the_ceiling`, `crates/nvs-runtime/src/ctx/limits.rs`).
+`Ctx::memory_peak` and the enclosing context's mark keep the old peak
+(`memory_peak_before_lowering`). The test is `refusal.rs`'s
+`a_lowered_ceiling_reports_what_was_held_under_it_and_keeps_the_peak`.
+
 ### Next
 
 Nothing. The driver runs the acceptance checks, retires the goal and moves to

@@ -488,6 +488,15 @@ pub struct Ctx {
     /// spawned it. Cold, and beside [`Self::memory_base`] for that field's own
     /// reason.
     memory_peak_saved: isize,
+    /// The mark [`crate::budget::peak_bytes`] stood at when a lowered ceiling
+    /// found the request already past it, or `isize::MIN` when no ceiling did.
+    ///
+    /// A breach reports the mark since the ceiling it crossed was set
+    /// ([`Self::memory_held`]), so that lowering restarts the mark at the live
+    /// balance. [`Self::memory_peak`] still reports the whole request's peak,
+    /// and this field is where it keeps the part before the restart. Cold, and
+    /// beside its twin for [`Self::memory_base`]'s reason.
+    memory_peak_before_lowering: isize,
     /// The allocator threshold this context displaced when it armed its own,
     /// armed again as it drops.
     ///

@@ -298,6 +298,7 @@ impl Ctx {
             exit_code: 0,
             memory_base: crate::budget::live_bytes(),
             memory_peak_saved: crate::budget::rebase_peak(),
+            memory_peak_before_lowering: isize::MIN,
             // A context with no ceiling arms none, and takes the thread's
             // arming with it either way: what it displaced comes back as it
             // drops, so the enclosing request is measured against its own

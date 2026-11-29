@@ -149,7 +149,35 @@ impl Ctx {
     /// by the time anything asks, and the spike is the thing worth knowing.
     #[must_use]
     pub fn memory_peak(&self) -> usize {
-        usize::try_from(crate::budget::peak_bytes().saturating_sub(self.memory_base)).unwrap_or(0)
+        let mark = crate::budget::peak_bytes().max(self.memory_peak_before_lowering);
+        usize::try_from(mark.saturating_sub(self.memory_base)).unwrap_or(0)
+    }
+
+    /// Restarts the breach mark at the live balance when the ceiling just set
+    /// is below the mark already reached.
+    ///
+    /// [`Self::memory_held`] reads the mark as the most the request held while
+    /// under the ceiling it crossed. A `Core\Config::set` that lowers the
+    /// ceiling after a larger peak breaks that: the old peak was within the old
+    /// ceiling, and a breach of the new one would report it. The mark before
+    /// the restart is kept for [`Self::memory_peak`] and for the enclosing
+    /// context's mark, so neither loses it. Off its stack the mark is another
+    /// context's, so nothing restarts there.
+    ///
+    /// **What it costs:** one thread-local read when a ceiling is set, and
+    /// nothing per allocation.
+    fn restart_memory_mark_past_the_ceiling(&mut self) {
+        if self.memory_limit == 0 || self.memory_off_stack {
+            return;
+        }
+        let before = crate::budget::peak_bytes();
+        let ceiling = self.memory_limit.saturating_add(self.fatal_reserve);
+        if self.memory_share(before) <= ceiling {
+            return;
+        }
+        crate::budget::restart_peak();
+        self.memory_peak_before_lowering = self.memory_peak_before_lowering.max(before);
+        self.memory_peak_saved = self.memory_peak_saved.max(before);
     }
 
     /// Reports a served request's memory peak at its end: one observation of
@@ -246,6 +274,7 @@ impl Ctx {
     /// arrives.
     pub fn set_memory_limit(&mut self, bytes: usize) {
         self.memory_limit = bytes;
+        self.restart_memory_mark_past_the_ceiling();
         self.arm_memory_ceiling();
     }
 
@@ -712,7 +741,9 @@ impl Ctx {
     /// The mark is the one [`crate::budget`] already keeps, and below the
     /// ceiling the peak is never read, so this costs nothing until a breach.
     /// Before the breach the request was under its ceiling, so the mark since
-    /// the context began is the mark since the breach.
+    /// the context began is the mark since the breach. A ceiling lowered below
+    /// the mark restarts it ([`Self::restart_memory_mark_past_the_ceiling`]),
+    /// so that holds for a lowered ceiling too.
     pub(crate) fn memory_held(&self, live: isize) -> usize {
         self.memory_share(live.max(crate::budget::peak_bytes()))
     }
@@ -985,6 +1016,9 @@ impl Ctx {
         // so a `Core\Config::set` of `[errors] deprecated` reaches the word
         // compiled code loads.
         self.deprecated = self.configured_on_deprecated() as u64;
+        // A ceiling lowered below the mark already reached restarts the mark,
+        // so a breach of it reports what was held under it.
+        self.restart_memory_mark_past_the_ceiling();
         // Last, because it mirrors what the lines above just decided: the
         // allocator is held to the ceiling ordinary execution is held to, and
         // arming it from the same pass is what stops the two from being left

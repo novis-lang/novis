@@ -617,6 +617,40 @@ fn a_refused_write_leaves_a_live_foreach_cursor_on_its_own_snapshot() {
     );
 }
 
+/// A ceiling lowered below a peak the request already reached and gave back is
+/// breached with the reading under the new ceiling, and the request's peak
+/// still names the old one.
+#[test]
+fn a_lowered_ceiling_reports_what_was_held_under_it_and_keeps_the_peak() {
+    let mut ctx = ctx_under(256 << 20);
+    let spike = std::hint::black_box(vec![0u8; 64 << 20]);
+    drop(spike);
+    ctx.set_memory_limit(16 << 20);
+    assert!(
+        ctx.memory_peak() >= 64 << 20,
+        "lowering the ceiling erased the request's peak: {}",
+        ctx.memory_peak(),
+    );
+
+    assert!(
+        !budget::affords(64 << 20),
+        "an ask past the lowered ceiling was afforded"
+    );
+    let Some(Fault::Fatal(message)) = ctx.memory_breach() else {
+        panic!("a refused request reported no breach");
+    };
+    let held: usize = message
+        .split("— ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|figure| figure.parse().ok())
+        .unwrap_or(usize::MAX);
+    assert!(
+        held < 16 << 20,
+        "the breach names the peak reached under the old ceiling: {message}",
+    );
+}
+
 /// The breach a refusal is reported as names what the request held when it was
 /// refused, and what it asked for — not the reading at the poll.
 ///
