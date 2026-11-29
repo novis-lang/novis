@@ -279,8 +279,8 @@ pub fn spans(
             // nobody decided to create.
             // A cache, session or file event names a call site for the editor's lens and is
             // no span of its own: `rule:observability/four-kinds-become-a-span` names the four.
-            // A mail, queue, LDAP, IMAP or file transfer event is one call whose time is already
-            // inside the root's.
+            // A mail, queue, LDAP, IMAP, file transfer, Redis, transaction or migration event is
+            // one call whose time is already inside the root's.
             TraceKind::Call
             | TraceKind::Gc
             | TraceKind::Cache
@@ -290,7 +290,10 @@ pub fn spans(
             | TraceKind::Queue
             | TraceKind::Ldap
             | TraceKind::Imap
-            | TraceKind::FileTransfer => continue,
+            | TraceKind::FileTransfer
+            | TraceKind::Redis
+            | TraceKind::Transaction
+            | TraceKind::Migration => continue,
             TraceKind::Query => SpanKind::Query,
             TraceKind::Http => SpanKind::Http,
             TraceKind::Spawn => SpanKind::Spawn,

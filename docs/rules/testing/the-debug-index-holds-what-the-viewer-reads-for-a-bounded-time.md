@@ -80,7 +80,7 @@ before the cut, whether or not it had rows that old. A rebuilt file has no cut u
 batch. It costs one `meta` write per batch.
 
 An event's outcome is one JSON column and not
-a column per field, because the viewer draws it and never filters or sums on it, and thirteen kinds of
+a column per field, because the viewer draws it and never filters or sums on it, and sixteen kinds of
 named columns would be mostly empty on every row. Each change that adds a column raises the schema
 version once, so the index is rebuilt from the spool.
 

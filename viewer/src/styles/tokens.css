@@ -99,6 +99,9 @@
   --k-ldap: var(--violet);
   --k-imap: var(--violet);
   --k-file_transfer: var(--highlight);
+  --k-redis: var(--ok);
+  --k-transaction: var(--accent);
+  --k-migration: var(--accent);
   --k-gc: var(--nv-orange);
   --k-spawn: light-dark(var(--nv-crimson), color-mix(in oklab, var(--nv-crimson) 60%, white));
   --k-own: var(--faint);

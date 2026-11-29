@@ -788,31 +788,43 @@ nvs_runtime::nvs_helper! {
         admissible(cost, burst, "consume")?;
 
         let member = format!("{NAME}::consume");
-        crate::cache::open_configured(
+        // One `redis` event per call, with the shared store as its peer
+        // (`rule:observability/trace-events-carry-a-kind`). A refusal at the door is a failed
+        // event too, because the event wraps the whole call.
+        crate::site::outbound(
             ctx,
+            nvs_runtime::TraceKind::Redis,
             &member,
-            "; a limit enforced across every machine has no in-process store to fall back to",
-        )?;
+            |ctx| {
+                crate::cache::open_configured(
+                    ctx,
+                    &member,
+                    "; a limit enforced across every machine has no in-process store to fall back to",
+                )?;
 
-        let namespaced = format!("{PREFIX}{key}");
-        let arguments = [
-            window.interval.to_string(),
-            window.tau.to_string(),
-            cost.to_string(),
-        ];
-        let reply = crate::cache::on_shared(NAME, "consume", |open| {
-            let argv: Vec<&[u8]> = arguments.iter().map(|text| text.as_bytes()).collect();
-            open.eval(
-                SCRIPT,
-                namespaced.as_bytes(),
-                &argv,
-                crate::cache::redis::Replay::OnlyIfUnsent,
-            )
-        })?;
+                let namespaced = format!("{PREFIX}{key}");
+                let arguments = [
+                    window.interval.to_string(),
+                    window.tau.to_string(),
+                    cost.to_string(),
+                ];
+                let reply = crate::cache::on_shared(NAME, "consume", |open| {
+                    let argv: Vec<&[u8]> =
+                        arguments.iter().map(|text| text.as_bytes()).collect();
+                    open.eval(
+                        SCRIPT,
+                        namespaced.as_bytes(),
+                        &argv,
+                        crate::cache::redis::Replay::OnlyIfUnsent,
+                    )
+                })?;
 
-        decoded(&reply, limit).map_err(|why| {
-            Fault::thrown_as(ThrownClass::Io, format!("{member}(): {why}"))
-        })
+                decoded(&reply, limit).map_err(|why| {
+                    Fault::thrown_as(ThrownClass::Io, format!("{member}(): {why}"))
+                })
+            },
+            |_, _| Some("shared".to_owned()),
+        )
     }
 }
 
@@ -1102,6 +1114,33 @@ mod tests {
         assert_eq!(reply, vec![1, 0, 4]);
         let decision = decoded(&reply, 5).expect("three integers are a decision");
         assert!(decision.obj_ptr().is_some(), "a decision is an instance");
+    }
+
+    /// One `consume` call files one `redis` event with the shared store as its peer, and a call
+    /// with no store configured is a failed one. A limit refused before the door files none
+    /// (`rule:observability/trace-events-carry-a-kind`).
+    #[test]
+    fn consume_files_one_redis_client_trace_event() {
+        let mut ctx = Ctx::buffered();
+        ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
+        let arguments = |limit: u64| {
+            [
+                Value::text("account:1"),
+                Value::uint(limit),
+                crate::time::duration_of(1_000_000_000),
+                Value::null(),
+                Value::null(),
+            ]
+        };
+        assert!(nvs_runtime::call(nvs_core_ratelimit_consume, &mut ctx, &arguments(0)).is_err());
+        assert!(nvs_runtime::call(nvs_core_ratelimit_consume, &mut ctx, &arguments(5)).is_err());
+        let filed: Vec<_> = ctx
+            .trace()
+            .iter()
+            .filter(|event| event.kind == nvs_runtime::TraceKind::Redis)
+            .map(|event| event.callee.clone())
+            .collect();
+        assert_eq!(filed, [r"Core\RateLimit::consume failed"]);
     }
 
     /// `rule:core-classes/ratelimit-gcra` and `rule:core-classes/ratelimit-two-members`: the whole

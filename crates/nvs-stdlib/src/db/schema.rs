@@ -714,7 +714,7 @@ nvs_runtime::nvs_helper! {
     /// a partial convergence is a database in a shape nobody declared, and the
     /// caller who wanted the prefix can plan, read the grades and write it.
     fn nvs_core_db_schema_apply_safe(ctx, args: [2]) {
-        applied(ctx, args, APPLY_SAFE, unsafe_step)
+        migrated(ctx, APPLY_SAFE, args[1], |ctx| applied(ctx, args, APPLY_SAFE, unsafe_step))
     }
 }
 
@@ -730,8 +730,27 @@ nvs_runtime::nvs_helper! {
     /// It still runs no report — `rule:core-classes/schema-absence-never-destroys`'s absence-never-destroys is not what
     /// "risky" opts into, and [`applied`] says so at the loop.
     fn nvs_core_db_schema_apply_including_risky(ctx, args: [2]) {
-        applied(ctx, args, APPLY_RISKY, |_| None)
+        migrated(ctx, APPLY_RISKY, args[1], |ctx| applied(ctx, args, APPLY_RISKY, |_| None))
     }
+}
+
+/// Runs one schema apply on `connection` and files one `migration` event for it, with the
+/// connection's block as its peer (`rule:observability/trace-events-carry-a-kind`). A refused
+/// plan or a missing grant is a failed event, because the event wraps the whole member.
+fn migrated(
+    ctx: &mut nvs_runtime::Ctx,
+    member: &str,
+    connection: Value,
+    body: impl FnOnce(&mut nvs_runtime::Ctx) -> Result<Value, Fault>,
+) -> Result<Value, Fault> {
+    let peer = peer_of(connection);
+    crate::site::outbound(
+        ctx,
+        nvs_runtime::TraceKind::Migration,
+        member,
+        body,
+        |_, _| peer,
+    )
 }
 
 #[cfg(test)]
@@ -842,6 +861,34 @@ mod tests {
                 message.contains("reports"),
                 "{named} refused without naming the block the grant is for: {message}"
             );
+        }
+    }
+
+    /// Each schema apply files one `migration` event, and an apply the program was not granted
+    /// is a failed one (`rule:observability/trace-events-carry-a-kind`).
+    #[test]
+    fn a_schema_apply_files_one_migration_client_trace_event() {
+        let args = [empty_schema(), connection("reports")];
+        for (apply, label) in [
+            (
+                nvs_core_db_schema_apply_safe as nvs_runtime::NvsFn,
+                r"Core\Db\Schema::applySafe failed",
+            ),
+            (
+                nvs_core_db_schema_apply_including_risky,
+                r"Core\Db\Schema::applyIncludingRisky failed",
+            ),
+        ] {
+            let mut ctx = Ctx::buffered();
+            ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
+            assert!(nvs_runtime::call(apply, &mut ctx, &args).is_err());
+            let filed: Vec<_> = ctx
+                .trace()
+                .iter()
+                .filter(|event| event.kind == nvs_runtime::TraceKind::Migration)
+                .map(|event| event.callee.clone())
+                .collect();
+            assert_eq!(filed, [label]);
         }
     }
 

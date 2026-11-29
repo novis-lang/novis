@@ -1255,6 +1255,12 @@ pub enum EventKind {
     Imap,
     /// One `Core\FileTransfer` call.
     FileTransfer,
+    /// One `Core\RateLimit::consume` call that reached the shared store.
+    Redis,
+    /// One `Core\Db\Connection::runTransaction` call.
+    Transaction,
+    /// One `Core\Db\Schema` apply.
+    Migration,
 }
 
 impl From<crate::TraceKind> for EventKind {
@@ -1273,6 +1279,9 @@ impl From<crate::TraceKind> for EventKind {
             crate::TraceKind::Ldap => Self::Ldap,
             crate::TraceKind::Imap => Self::Imap,
             crate::TraceKind::FileTransfer => Self::FileTransfer,
+            crate::TraceKind::Redis => Self::Redis,
+            crate::TraceKind::Transaction => Self::Transaction,
+            crate::TraceKind::Migration => Self::Migration,
         }
     }
 }

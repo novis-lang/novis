@@ -501,10 +501,13 @@ const fn event_name(kind: EventKind) -> &'static str {
         EventKind::Ldap => "event:ldap",
         EventKind::Imap => "event:imap",
         EventKind::FileTransfer => "event:file_transfer",
+        EventKind::Redis => "event:redis",
+        EventKind::Transaction => "event:transaction",
+        EventKind::Migration => "event:migration",
     }
 }
 
-const EVENTS: [EventKind; 13] = [
+const EVENTS: [EventKind; 16] = [
     EventKind::Call,
     EventKind::Gc,
     EventKind::Spawn,
@@ -518,6 +521,9 @@ const EVENTS: [EventKind; 13] = [
     EventKind::Ldap,
     EventKind::Imap,
     EventKind::FileTransfer,
+    EventKind::Redis,
+    EventKind::Transaction,
+    EventKind::Migration,
 ];
 
 const fn run_name(of: RunOf) -> &'static str {
@@ -1104,10 +1110,20 @@ impl Demo {
                 } else {
                     self.orders += 1;
                     let order = self.orders;
+                    // `Store::placeOrder` writes the order and the stock in one transaction.
+                    let began = at;
                     let sql = self.sites.insert_order.clone();
                     at = self.query(&mut t, at, &sql, 1, 200, 900);
                     let sql = self.sites.update_stock.clone();
                     at = self.query(&mut t, at, &sql, 1, 150, 700);
+                    at += 120;
+                    let event = t.event(
+                        EventKind::Transaction,
+                        "Core\\Db\\Connection::runTransaction",
+                        began,
+                        at,
+                    );
+                    event.outcome.peer = Some("shop".to_owned());
                     at = self.dump(&mut t, at, order, product);
                     if self.rng.chance(250) {
                         let left = self.rng.range(1, 3);
@@ -1160,6 +1176,15 @@ impl Demo {
                         ..Body::of(text.as_bytes(), false)
                     };
                 }
+                // A login is limited per address, and the count is kept in the shared store.
+                at = self.client_event(
+                    &mut t,
+                    at,
+                    EventKind::Redis,
+                    "Core\\RateLimit::consume",
+                    "shared",
+                    400,
+                );
                 let sql = self.sites.find_user.clone();
                 at = self.query(&mut t, at, &sql, 1, 100, 400);
                 // Staff sign in with their directory account.
@@ -2187,7 +2212,16 @@ impl Demo {
         let site = self.sites.cleanup_job.clone();
         let sql = self.sites.clean_up.clone();
         let rows = self.rng.range(0, 40);
-        let mut at = self.query(&mut t, start + 300, &sql, rows, 2_000, 30_000);
+        // The job first brings the tables to the declared schema, which most nights changes nothing.
+        let mut at = self.client_event(
+            &mut t,
+            start + 300,
+            EventKind::Migration,
+            "Core\\Db\\Schema::applySafe",
+            "shop",
+            40,
+        );
+        at = self.query(&mut t, at, &sql, rows, 2_000, 30_000);
         at = self.log(
             &mut t,
             at,

@@ -10,7 +10,7 @@ searchable, and a value the record elided is not either.
 Words match as words, a quoted phrase matches as a phrase, and a field term narrows the search:
 `status:500`, `method:POST`, `route:`, `kind:query`, `level:error`, `duration:>200ms`,
 `target:<peer>` and `trace:<id>`. `kind:` also takes the outbound kinds `http`, `mail`, `cache`,
-`queue`, `ldap`, `imap` and `file_transfer`, and `target:` names an outbound call's peer, a host with or without its port. An outbound
+`queue`, `ldap`, `imap`, `file_transfer`, `redis`, `transaction` and `migration`, and `target:` names an outbound call's peer, a host with or without its port. An outbound
 call is found by its label, its peer and its error's class. A pasted `traceresponse` value is a
 `trace:` term. Results come newest first, are
 grouped by the request they belong to, and open that request's timeline at the matching record. The

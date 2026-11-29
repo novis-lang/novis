@@ -152,6 +152,15 @@ pub enum TraceKind {
     /// One `Core\FileTransfer` call that reaches the remote folder, filed as a
     /// [`TraceKind::Mail`] is, with the block as its peer.
     FileTransfer,
+    /// One `Core\RateLimit::consume` call that sends its step to the shared store, filed as a
+    /// [`TraceKind::Mail`] is, with the store as its peer.
+    Redis,
+    /// One `Core\Db\Connection::runTransaction` call, from its begin to its commit or its
+    /// rollback, filed as a [`TraceKind::Mail`] is, with the database as its peer.
+    Transaction,
+    /// One `Core\Db\Schema` apply, filed as a [`TraceKind::Mail`] is, with the database as its
+    /// peer.
+    Migration,
 }
 
 impl TraceKind {
@@ -173,6 +182,9 @@ impl TraceKind {
             Self::Ldap => "ldap",
             Self::Imap => "imap",
             Self::FileTransfer => "file_transfer",
+            Self::Redis => "redis",
+            Self::Transaction => "transaction",
+            Self::Migration => "migration",
         }
     }
 }

@@ -85,6 +85,13 @@ pub(super) fn handle_of(value: Value, member: &str) -> Result<(u64, Value), Faul
     connection_of(value, member)
 }
 
+/// The `[db.<name>]` block a connection or a transaction was opened from, as the peer of its
+/// `transaction` or `migration` event, and `None` for a connection with no block.
+pub(super) fn peer_of(value: Value) -> Option<String> {
+    let (_, block) = handle_of(value, "").ok()?;
+    block.as_text().map(str::to_owned)
+}
+
 /// One element of `$params`, as both halves of the statement path need it: what
 /// it does to the SQL text, and the values the bind reads out of it.
 ///

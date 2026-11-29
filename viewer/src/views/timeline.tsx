@@ -73,6 +73,9 @@ const KIND_NAMES: Record<Kind, string> = {
   ldap: "Directory",
   imap: "Mailbox",
   file_transfer: "File transfer",
+  redis: "Rate limit store",
+  transaction: "Transaction",
+  migration: "Schema apply",
   dump: "Dump",
   log: "Log line",
 };

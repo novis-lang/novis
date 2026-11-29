@@ -1014,6 +1014,18 @@ button.chip:hover {
   background: var(--k-file_transfer);
 }
 
+.k-redis {
+  background: var(--k-redis);
+}
+
+.k-transaction {
+  background: var(--k-transaction);
+}
+
+.k-migration {
+  background: var(--k-migration);
+}
+
 .k-gc {
   background: var(--k-gc);
 }

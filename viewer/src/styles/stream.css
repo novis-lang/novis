@@ -235,6 +235,18 @@
   background: var(--k-file_transfer);
 }
 
+.rk-redis {
+  background: var(--k-redis);
+}
+
+.rk-transaction {
+  background: var(--k-transaction);
+}
+
+.rk-migration {
+  background: var(--k-migration);
+}
+
 .rk-dump {
   background: var(--highlight);
 }

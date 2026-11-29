@@ -1,5 +1,6 @@
-Every trace event carries a `kind` tag, and the tag is one of exactly thirteen: `call`, `gc`, `spawn`,
-`query`, `http`, `cache`, `session`, `file`, `mail`, `queue`, `ldap`, `imap` and `file_transfer`. A
+Every trace event carries a `kind` tag, and the tag is one of exactly sixteen: `call`, `gc`, `spawn`,
+`query`, `http`, `cache`, `session`, `file`, `mail`, `queue`, `ldap`, `imap`, `file_transfer`,
+`redis`, `transaction` and `migration`. A
 `call` event is `rule:testing/debug-probes`'s
 probe pair unchanged — callee, arguments, entry and exit timestamp, checked-return status, result.
 The other kinds are emitted from routines of their own, not from the per-statement or per-call probe: a `gc` from the collector's run
@@ -17,7 +18,12 @@ both members, and the editor's lens counts only the kinds it reads by line. An `
 `file_transfer` event is filed the same way, once per call of a `Core\Ldap`, `Core\Imap` or
 `Core\FileTransfer` member that reaches the server or the block's directory, with no call site. A
 `list` or `walk` files its event for its first listing, an `Ldap\Entries` loop for the search's
-first page, and a message `fetch` reads is part of its call's event.
+first page, and a message `fetch` reads is part of its call's event. A `redis` event comes from
+`Core\RateLimit::consume`, the one member that sends a program's own step to the shared store, a
+`transaction` event from `Core\Db\Connection::runTransaction`, once per call from its first
+`BEGIN` to its last commit or rollback with every retry inside it, and a `migration` event from
+`Core\Db\Schema::applySafe` and `applyIncludingRisky`. Each is filed once per call with no call
+site, as a `mail` event is, and a call refused at its grant is a failed event.
 
 A `query` carries the duration, the driver, the connection name, the truncated SQL text, the rows
 returned and the rows affected — and **never a bound parameter value**, because a trace is a
@@ -31,7 +37,9 @@ whether the send succeeded, and never an address, a subject or a body, because e
 data. A `queue` event carries the queue's name, the job's script and its delay, and never the job's
 arguments, which are the program's data. An `ldap`, `imap` or `file_transfer` event carries the
 member and the block, or the address a `Core\Ldap::open` connection dialled, and never a DN, a
-filter, a folder, a path or a value, which are the program's or a person's data. Each event's
+filter, a folder, a path or a value, which are the program's or a person's data. A `redis` event's
+peer is the store, `shared`, and never the key; a `transaction` or `migration` event's peer is the
+`[db.<name>]` block, and never a statement or a table. Each event's
 outcome fields are named in
 `rule:testing/the-debug-stream-reaches-the-service-through-the-disk`. Every one of those kinds sits in a routine
 that is already rare and already slow, so tracing costs nothing on the hot path the probes measure,
@@ -49,7 +57,9 @@ The `mail` and `queue` kinds are added because a request page cannot otherwise s
 sent mail or pushed a job, which are the two effects it leaves outside its own response. They become
 no span either: each is one call, and its time is already inside the request's span. The `ldap`,
 `imap` and `file_transfer` kinds are added for the outbound page, which groups every client's calls
-by what they reached, and become no span for the same reason.
+by what they reached, and become no span for the same reason. The `redis`, `transaction` and
+`migration` kinds are added for the same page, and a `transaction` event also shows on the
+timeline which queries ran inside one transaction.
 
 **Declined:**
 - **A `mail` event with its address, its subject or its body.** Each is a person's data, and the
@@ -59,6 +69,13 @@ by what they reached, and become no span for the same reason.
 - **A call site on an `ldap`, `imap` or `file_transfer` event.** It would add an argument to some
   thirty members, and the editor's lens does not read these kinds by line. The peer names the
   block, which is what the outbound page groups by.
+- **A `redis` event for a `Core\Cache\Store` call on the shared store, or a session read.** The
+  `cache` and `session` events already record those calls, with the tier, so a second event for one
+  call would count it twice.
+- **An event per `BEGIN`, `COMMIT` or `ROLLBACK`.** The one event spans them, and its queries sit
+  inside it on the timeline.
+- **A `migration` event from `nvs queue migrate` or `nvs schema apply`.** Neither runs in a
+  recorded request, and each command prints what it did.
 - **One event per page of an LDAP search or per folder of a walk.** A loop over a large directory
   would fill the request's event ceiling, and the first call's event already shows the server.
 - **A session id on an event or a request, hashed or not.** It links one person's requests, so the

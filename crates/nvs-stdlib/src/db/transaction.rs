@@ -127,17 +127,29 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
 
-        transacted(
+        // One `transaction` event per call, from the first `BEGIN` to the last commit or
+        // rollback, every retry included, with the block as its peer
+        // (`rule:observability/trace-events-carry-a-kind`).
+        let peer = peer_of(args[0]);
+        crate::site::outbound(
             ctx,
-            &mut Filed { key },
-            &Attempted {
-                key,
-                block,
-                callable: args[1],
-                isolation,
-                read_only,
-                retries,
+            nvs_runtime::TraceKind::Transaction,
+            TRANSACTION_MEMBER,
+            |ctx| {
+                transacted(
+                    ctx,
+                    &mut Filed { key },
+                    &Attempted {
+                        key,
+                        block,
+                        callable: args[1],
+                        isolation,
+                        read_only,
+                        retries,
+                    },
+                )
             },
+            |_, _| peer,
         )
     }
 }
@@ -730,6 +742,34 @@ pub fn roll_back_test_transaction(ctx: &mut nvs_runtime::Ctx, key: u64) -> Resul
 mod tests {
     use super::*;
     use nvs_runtime::{Ctx, OutputSink, call};
+
+    /// One `runTransaction` call files one `transaction` event, and a call on a connection that
+    /// is not open is a failed one (`rule:observability/trace-events-carry-a-kind`).
+    #[test]
+    fn a_transaction_files_one_client_trace_event() {
+        let connection = crate::instance::build(&CONNECTION, [Value::uint(0), Value::text("shop")]);
+        let mut ctx = Ctx::buffered();
+        ctx.set_debug_flags(nvs_runtime::DebugFlags::TRACE);
+        let args = [
+            connection,
+            Value::null(),
+            Value::null(),
+            Value::bool(false),
+            Value::uint(0),
+        ];
+        assert!(
+            call(nvs_core_db_connection_run_transaction, &mut ctx, &args).is_err(),
+            "no connection is filed under this key"
+        );
+        let filed: Vec<_> = ctx
+            .trace()
+            .iter()
+            .filter(|event| event.kind == nvs_runtime::TraceKind::Transaction)
+            .map(|event| event.callee.clone())
+            .collect();
+        assert_eq!(filed, [r"Core\Db\Connection::runTransaction failed"]);
+        assert_eq!(peer_of(connection).as_deref(), Some("shop"));
+    }
 
     /// `rule:core-classes/db-transactions`'s two halves, and the second is the one a forwarding body
     /// would pass while still drifting.
