@@ -47,7 +47,24 @@ export interface RequestRow {
   bytes_in: number | null;
   /** The response body bytes, when the length was known before it was sent. A streamed response has none. */
   bytes_out: number | null;
+  /** Why the server refused the request, such as `csrf`. `null` when it was not refused. */
+  refused: Refused | null;
 }
+
+/** Why the server refused a request. */
+export type Refused =
+  | "csrf"
+  | "origin"
+  | "body_limit"
+  | "not_found"
+  | "host"
+  | "capacity"
+  | "method"
+  | "malformed"
+  | "capability";
+
+/** Every refusal cause, in the order the request list offers them. */
+export const REFUSED: Refused[] = ["csrf", "origin", "body_limit", "not_found", "host", "capacity", "method", "malformed", "capability"];
 
 /** A request's summed event durations by kind, in microseconds. The time in its own code is the rest. */
 export interface TimeByKind {
@@ -93,10 +110,12 @@ export interface RequestFilter {
   min_memory?: number;
   /**
    * Only requests that threw, or only those that did not. A page filtered by `method`, `status`,
-   * `route`, `min_us`, `min_memory` or `threw` reads at most 20,000 request ids below its cursor, so it can hold
-   * fewer rows than `limit` and still have an `older` page.
+   * `route`, `min_us`, `min_memory`, `threw` or `refused` reads at most 20,000 request ids below its cursor, so it
+   * can hold fewer rows than `limit` and still have an `older` page.
    */
   threw?: boolean;
+  /** Only requests the server refused for this cause, or for any cause with `any`. */
+  refused?: Refused | "any";
 }
 
 /** What started a run: a schedule, a queue job, or a command such as `nvs run` or `nvs test`. */

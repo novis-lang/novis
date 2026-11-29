@@ -418,6 +418,10 @@ pub fn reading_the_form(
         });
         if verdict == Csrf::Refused {
             if !refusal_mode {
+                // On the carrier for the debug spool's `request` line alone: no program runs.
+                if let Some(inbound) = ctx.inbound_mut() {
+                    inbound.set_refusal(nvs_runtime::routes::Refusal::Csrf);
+                }
                 ctx.declare_status(403);
                 return nvs_runtime::Value::null();
             }

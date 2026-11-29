@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/reload.rs, crates/nvs-cli/src/debug/tail.rs, viewer/src/views/log.tsx]
   - id: 4
     title: every refused request names its cause, and the request list and search filter by it
-    status: open
+    status: done
     context: [crates/nvs-server/src/spooled.rs, crates/nvs-server/src/serve.rs, viewer/src/views/requests.tsx, crates/nvs-cli/src/debug/search.rs]
   - id: 5
     title: nvs test records each test's result, and nvs test and nvs run record their output
@@ -219,10 +219,16 @@ optional `source`: `start`, `reload`, `compile`, `schedule`, `queue` or `lease`.
 the buffer is written when the spool opens or dropped with a count when `[debug] store` is off.
 
 **A refusal cause is one field on the `Request` record (my call).** `refused` is one of `csrf`,
-`origin`, `access`, `rate_limit`, `body_limit`, `not_found`, `host`, `capability` and `taint`. The
-door writes the causes it decides. A program's uncaught capability or taint error sets the last two
-from its exception class. The `requests` table gains an indexed `refused` column, and search gains
-`refused:<cause>`.
+`origin`, `body_limit`, `not_found`, `host`, `capacity`, `method`, `malformed` and `capability`.
+The door puts the cause it decides on the answer it writes, as a response extension, and the one
+place that writes the `request` line reads it. A refusal left on the carrier for a dispatching
+program comes back with the program's ending. An uncaught `RuntimeError` whose message
+`nvs_runtime::capability::is_denial` knows sets `capability`: a denial has no class of its own. The
+`requests` table gains a `refused` column with a partial index, and search gains `refused:<cause>`.
+Stage 4 changed the list: `access`, `rate_limit` and `taint` are declined, because no door check
+refuses by an access table, `Core\RateLimit`'s `429` is the program's own answer, and taint is a
+compile error. `capacity`, `method` and `malformed` are added, because the door does refuse for
+them. `rule:testing/a-refused-request-names-its-cause` has it all.
 
 **Test results are a record kind of their own (my call).** `Test` has the run's trace id, the test's
 name, class, file, line, outcome (`passed`, `failed` or `skipped`), duration and failure message, at
@@ -362,16 +368,16 @@ decision first. No item is added to a stage after it starts.
 a request without running its program (CSRF, origin, access, rate limit, body limit, 404, a host it
 does not know), as `file.rs:NN` and one line each.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:242`: `Request` gains `refused`.
+- [x] `crates/nvs-runtime/src/spool.rs:242`: `Request` gains `refused`.
   `crates/nvs-server/src/spooled.rs:273` writes it, from a cause each door site the subagent listed
   passes.
-- [ ] A program's uncaught capability or taint error sets `capability` or `taint` from its exception
-  class.
-- [ ] The `requests` table's `refused` column and its index, and `SCHEMA` rises by one.
-- [ ] `viewer/src/views/requests.tsx:1`: a filter by cause, and a refused row shows its cause.
+- [x] A program's uncaught capability or taint error sets `capability` or `taint` from its exception
+  class. (`capability` from the message; `taint` is declined, see the standing decision.)
+- [x] The `requests` table's `refused` column and its index, and `SCHEMA` rises by one.
+- [x] `viewer/src/views/requests.tsx:1`: a filter by cause, and a refused row shows its cause.
   `crates/nvs-cli/src/debug/search.rs:13`: the `refused:` field term, with the module doc rewritten.
-- [ ] `debug_demo.rs`: refused requests of every cause.
-- [ ] Rust tests, each named with `refusal_cause`, one per cause. The check `refusal-cause` runs them.
+- [x] `debug_demo.rs`: refused requests of every cause.
+- [x] Rust tests, each named with `refusal_cause`, one per cause. The check `refusal-cause` runs them.
 
 ### 5. nvs test records each test's result, and nvs test and nvs run record their output
 
@@ -553,40 +559,40 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1, 2 and 3 are done, each in one session (`b03139bc28`, `8eabef9266`, and this session's
-`feat(debug)` commit). Stage 3: `spool::Log` has an optional `source` (`LogSource`: `start`,
-`reload`, `compile`, `schedule`, `queue`, `lease`), and a server's own line has no trace id.
-`spool::server_log` keeps the lines printed before the spool opens in a buffer of 256 and writes a
-`dropped` count for the rest. `spool::open_server_log` opens it after `set_writers` at boot and on
-each reload. One shared writer behind a lock seals after each call, so no thread needs a timer.
-`crates/nvs-cli/src/server_log.rs` has `say` (stderr and spool, level from the `error:`, `warning:`
-or `note:` prefix), `recorded` (a log-file record, with its fields) and `opened`. All 45 server
-`eprintln!` sites in `serve.rs` and the two in `reload.rs` call `say`. The start's configuration
-warnings, each reload record, each key not applied and the TLS and cache refusals go through
-`recorded`. A program reload record has source `compile`. The index (schema 20) has `logs.origin`
-and a partial `logs_origin` index. `GET /api/stream` takes `server=all|<source>` and returns
-`origin`. The Logs page has a *Server* select, and a server line shows `Server: <source>` in the
-request column. The demo writes lines of every source, and `Tally::required` lists `server:<source>`.
+Stages 1 to 4 are done, each in one session. Stage 4 (`feat(debug)`, this session):
+`spool::Refused` has nine causes and `Request.refused` carries one. The door's refusals carry the
+cause as a response extension: `Reply::refused` (used by `forbidden`, `too_large`, `bad_host`,
+`not_found`, `not_implemented` and `misdirected`), `admit::over_capacity`, `preflighted` for a
+refused CORS preflight, `malformed_head`, and the static file that is not there. `counted` in
+`crates/nvs-server/src/serve.rs` reads it with `refused_for`. `spool::Finished` carries the
+refusal the door left on the carrier, and `spooled::request` takes the door's cause first, then the
+carrier's, then `Refused::thrown` for an uncaught capability denial
+(`nvs_runtime::capability::is_denial`). `route::reading_the_form` now sets the CSRF refusal on the
+carrier before its own `403`. The index (schema 21) has `requests.refused` and a partial
+`requests_refused` index. `GET /api/requests` takes `refused=<cause>|any`, every row has
+`refused`, and search takes `refused:<cause>|any`. The request list has a *Refused* chip, and a
+refused row shows its cause after the path. The demo writes a refused request of every cause, with
+a `capability` one at the app's `Mail::send('shop'` line, and `Tally::required` lists
+`refused:<cause>`. The new rule is `rule:testing/a-refused-request-names-its-cause`.
 
-The new tests pass: `server_log_reaches_the_spool_from_the_start_and_a_reload`
-(`crates/nvs-cli/tests/debug_service.rs`), the spool unit test
-`server_log_reaches_the_spool_after_waiting_and_counts_what_it_dropped`, the stream filter test and
-the `leveled` test. The sweep's nightly failures are on `289e54aca1` and were fixed on `main`
-already, as the last handoff said.
+The 12 `refusal_cause` tests pass (`cargo test refusal_cause`): eight in `serve.rs`, two in
+`spool.rs`, `a_refusal_cause_is_read_off_every_denial` in `capability.rs`, and
+`refusal_cause_filters_the_request_list_and_search` in `crates/nvs-cli/tests/debug_api.rs`. The
+sweep's nightly failures are on `289e54aca1` and were fixed on `main` already.
 
 ### Next
 
-Stage 4 from its first item. Its **Split** line first: an `Explore` subagent lists where the door
-answers without running the program in `crates/nvs-server/src/`. Then `Request` in
-`crates/nvs-runtime/src/spool.rs:266` gains `refused`, `crates/nvs-server/src/spooled.rs` writes
-it, and `SCHEMA` rises to 21 in `crates/nvs-cli/src/debug/index.rs`. The standing decision *A refusal
-cause is one field on the `Request` record* has the design.
+Stage 5 from its first item: `nvs test` records each test's result. The standing decision *Test
+results are a record kind of their own* has the design. `crates/nvs-runtime/src/spool.rs` gains a
+`Test` record, `crates/nvs-cli/src/runner.rs` writes it, and `SCHEMA` rises to 22 in
+`crates/nvs-cli/src/debug/index.rs`. The demo gains the kind in the same slice.
 
-Tests that may go red at the full gate: `crates/nvs-cli/tests/debug_ingest.rs` and
-`debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a `trace`
-line. A test that counts the fixture's rows or lines needs the two new ones.
-`viewer/test/fixtures/stream.json` gained `"origin": null` on each record by hand. The
-`debug_api.rs` test that writes it should write the same bytes.
+Tests that may go red at the full gate: `viewer/test/fixtures/requests.json`, `request.json`,
+`exception.json` and `search.json` gained `"refused": null` on each request row by hand. The
+`debug_api.rs` tests that write them should write the same bytes. `crates/nvs-cli/tests/debug_ingest.rs`
+and `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a
+`trace` line in stage 1. A test that counts the fixture's rows or lines needs the two new ones.
+`viewer/test/fixtures/stream.json` gained `"origin": null` on each record by hand.
 
 ### Backlog
 
@@ -596,7 +602,11 @@ line. A test that counts the fixture's rows or lines needs the two new ones.
   `crates/nvs-cli/tests/debug_api.rs` writes `viewer/test/fixtures/debug.json` from a spool with no
   trace and a profile with no site. Stage 15 or 17 may add a sited profile and a trace to that spool.
   The new browser test then reads them from the fixture and drops its own.
-- The Logs page's *Server* select has no browser test. Stage 16 or 17 may add one to
-  `viewer/test/`, with a server line in the stream fixture.
+- The Logs page's *Server* select and the request list's *Refused* chip have no browser test.
+  Stage 16 or 17 may add them to `viewer/test/`, with a server line in the stream fixture and a
+  refused row in the requests fixture.
 - The viewer rule (`docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md`)
-  does not name the Logs page's *Server* filter yet. Stage 16 writes it with the help and the website.
+  does not name the Logs page's *Server* filter or the *Refused* chip yet. Stage 16 writes them with
+  the help and the website.
+- The request page (`viewer/src/views/request.tsx`) does not show the cause yet, only the list
+  does. Stage 16 may add it beside the status.

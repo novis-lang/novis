@@ -307,6 +307,85 @@ pub struct Request {
     /// The response's headers and body, recorded in `development` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response: Option<Response>,
+    /// Why the request was refused, where it was: the door's own check, or a capability the
+    /// program was not granted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Refused>,
+}
+
+/// Why a request was refused (`rule:testing/a-refused-request-names-its-cause`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Refused {
+    /// The CSRF check refused an unsafe verb: `403`.
+    Csrf,
+    /// The CORS policy refused a preflight: `403`.
+    Origin,
+    /// The body was over `[limits] upload_total` or the request body cap: `413`.
+    BodyLimit,
+    /// No mount covers the request, or the static file it names is not there: `404`.
+    NotFound,
+    /// The `Host` is not one the server answers for: `400` or a development server's `421`.
+    Host,
+    /// The server was at `max_in_flight` or `max_open`: `503`.
+    Capacity,
+    /// The verb is not one of the eight HTTP methods Novis knows: `501`.
+    Method,
+    /// The request head could not be read, or its path has a dot segment: `400`.
+    Malformed,
+    /// The program threw a capability it was not granted, and did not catch it.
+    Capability,
+}
+
+impl Refused {
+    /// Every cause, in the order the viewer lists them.
+    pub const ALL: [Self; 9] = [
+        Self::Csrf,
+        Self::Origin,
+        Self::BodyLimit,
+        Self::NotFound,
+        Self::Host,
+        Self::Capacity,
+        Self::Method,
+        Self::Malformed,
+        Self::Capability,
+    ];
+
+    /// The cause's name, as a line writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Csrf => "csrf",
+            Self::Origin => "origin",
+            Self::BodyLimit => "body_limit",
+            Self::NotFound => "not_found",
+            Self::Host => "host",
+            Self::Capacity => "capacity",
+            Self::Method => "method",
+            Self::Malformed => "malformed",
+            Self::Capability => "capability",
+        }
+    }
+
+    /// The cause a refusal the door left on a request's carrier names, or `None` for a request
+    /// that runs a second time after a limit stopped it, which is a failure and not a refusal.
+    #[must_use]
+    pub const fn of(refusal: crate::routes::Refusal) -> Option<Self> {
+        match refusal {
+            crate::routes::Refusal::UnknownMethod => Some(Self::Method),
+            crate::routes::Refusal::Csrf => Some(Self::Csrf),
+            crate::routes::Refusal::BodyTooLarge => Some(Self::BodyLimit),
+            crate::routes::Refusal::Limit => None,
+        }
+    }
+
+    /// The cause an uncaught `class` with `message` names: a capability denial is a
+    /// `RuntimeError` whose message [`crate::capability::is_denial`] knows.
+    #[must_use]
+    pub fn thrown(class: &str, message: &str) -> Option<Self> {
+        (class == "RuntimeError" && crate::capability::is_denial(message))
+            .then_some(Self::Capability)
+    }
 }
 
 /// Which kind of work a [`Run`] was.
@@ -1587,6 +1666,8 @@ pub struct Finished {
     /// The trace the child ran in, which every line it wrote carries: a `run` line joins its
     /// events with it ([`run`]).
     pub trace: crate::TraceContext,
+    /// The refusal the door left on the request's carrier, where it left one.
+    pub refused: Option<Refused>,
 }
 
 impl Finished {
@@ -1603,6 +1684,10 @@ impl Finished {
                 .and_then(crate::Inbound::route)
                 .map(|matched| matched.route().handler().to_owned()),
             trace: *ctx.trace_context(),
+            refused: ctx
+                .inbound()
+                .and_then(crate::Inbound::refusal)
+                .and_then(Refused::of),
         }
     }
 }
@@ -2020,6 +2105,43 @@ mod tests {
 
     const TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
 
+    /// An uncaught capability denial names the cause `capability`, and no other throw does.
+    #[test]
+    fn refusal_cause_capability() {
+        let denied = "Core\\Mail::send needs the capability `mail.send` for shop, which is not \
+                      granted\nhelp: add `send = [\"shop\"]` under `[capabilities.mail]` in nvs.toml";
+        assert_eq!(
+            super::Refused::thrown("RuntimeError", denied),
+            Some(super::Refused::Capability)
+        );
+        assert_eq!(super::Refused::thrown("Shop\\OutOfStock", denied), None);
+        assert_eq!(
+            super::Refused::thrown("RuntimeError", "item 7 is out of stock"),
+            None
+        );
+    }
+
+    /// A refusal the door left on the carrier for a program names its cause, and the second run
+    /// after a limit names none.
+    #[test]
+    fn refusal_cause_left_on_the_carrier() {
+        use crate::routes::Refusal;
+        for (refusal, cause) in [
+            (Refusal::Csrf, Some(super::Refused::Csrf)),
+            (Refusal::BodyTooLarge, Some(super::Refused::BodyLimit)),
+            (Refusal::UnknownMethod, Some(super::Refused::Method)),
+            (Refusal::Limit, None),
+        ] {
+            assert_eq!(super::Refused::of(refusal), cause, "{refusal:?}");
+        }
+        let names: Vec<&str> = super::Refused::ALL.iter().map(|c| c.name()).collect();
+        for cause in super::Refused::ALL {
+            let line = serde_json::to_string(&cause).expect("a cause serializes");
+            assert_eq!(line, format!("\"{}\"", cause.name()));
+        }
+        assert_eq!(names.len(), 9);
+    }
+
     /// A clock reading `ms` milliseconds after `base`, on both clocks.
     fn at(base: Instant, ms: u64) -> Now {
         Now {
@@ -2401,6 +2523,7 @@ mod tests {
             handler: Some("Shop\\Orders::create".to_owned()),
             bytes_in: Some(34),
             bytes_out: Some(3),
+            refused: None,
             exception: Some(Exception {
                 class: "Shop\\OutOfStock".to_owned(),
                 message: "item 7 is out of stock".to_owned(),

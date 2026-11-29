@@ -83,6 +83,7 @@
     "testing/two-requests-compare-and-a-replay-asks-first",
     "testing/a-site-in-the-viewer-opens-in-the-editor",
     "testing/a-recorded-request-becomes-a-test",
+    "testing/a-refused-request-names-its-cause",
     "testing/bench-counters",
     "testing/perf-two-mechanisms",
     "testing/a-test-holds-at-any-speed",

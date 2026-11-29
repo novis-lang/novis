@@ -15,7 +15,7 @@
 //!
 //! **A filter is a bound parameter, and a filtered page reads a bounded range.** `method`,
 //! `status` (a code, or a class such as `5xx`), `route`, `min_us`, `min_memory` (a memory peak in
-//! bytes) and `threw` each add one predicate. A page with any of them reads at most [`FILTER_SCAN`] ids below its cursor, so a
+//! bytes), `threw` and `refused` (a cause such as `csrf`, or `any`) each add one predicate. A page with any of them reads at most [`FILTER_SCAN`] ids below its cursor, so a
 //! filter that matches few requests never walks the whole index in one API request: the page
 //! can hold fewer rows than its limit, and `older` then names the floor it stopped at. A row
 //! carries its time by event kind and its repeat count, which the index keeps at ingest, and the
@@ -75,6 +75,7 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use hyper::StatusCode;
+use nvs_runtime::spool;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, ToSql, params};
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -159,6 +160,8 @@ pub(super) struct Row {
     /// The request body bytes the server read, and the response body bytes, where recorded.
     bytes_in: Option<i64>,
     bytes_out: Option<i64>,
+    /// Why the request was refused, such as `csrf`, where it was.
+    refused: Option<String>,
 }
 
 /// A request's summed event durations by kind, in microseconds, which the index keeps at ingest
@@ -394,6 +397,32 @@ struct Filter {
     min_us: Option<i64>,
     min_memory: Option<i64>,
     threw: Option<bool>,
+    refused: Option<RefusedFilter>,
+}
+
+/// The `refused` filter: one cause, or `any` for every refused request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RefusedFilter {
+    Any,
+    Cause(spool::Refused),
+}
+
+/// `value` as a `refused` filter: a cause's name, or `any`.
+pub(super) fn refused(value: &str) -> Result<Option<spool::Refused>, String> {
+    if value == "any" {
+        return Ok(None);
+    }
+    spool::Refused::ALL
+        .into_iter()
+        .find(|cause| cause.name() == value)
+        .map(Some)
+        .ok_or_else(|| {
+            let names: Vec<&str> = spool::Refused::ALL
+                .iter()
+                .map(|cause| cause.name())
+                .collect();
+            format!("`refused` must be `any` or one of {}.", names.join(", "))
+        })
 }
 
 /// The `status` filter: one code, or a class such as `5xx`, which is the codes from 500 to 599.
@@ -609,10 +638,12 @@ impl Filter {
             || self.min_us.is_some()
             || self.min_memory.is_some()
             || self.threw.is_some()
+            || self.refused.is_some()
     }
 
     /// Reads `before`, `since`, `trace`, `span`, `limit`, `method`, `status`, `route`, `min_us`,
-    /// `min_memory` and `threw`. Any other key is an error, so a viewer that sends one finds out.
+    /// `min_memory`, `threw` and `refused`. Any other key is an error, so a viewer that sends one
+    /// finds out.
     fn parse(query: &str) -> Result<Self, String> {
         let mut filter = Self::default();
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
@@ -647,6 +678,10 @@ impl Filter {
                         "false" => false,
                         _ => return Err("`threw` must be `true` or `false`.".to_owned()),
                     });
+                }
+                "refused" => {
+                    filter.refused =
+                        Some(refused(value)?.map_or(RefusedFilter::Any, RefusedFilter::Cause));
                 }
                 _ => return Err(format!("`{key}` is not a filter of this list.")),
             }
@@ -737,6 +772,16 @@ fn page(db: &mut Connection, filter: &Filter) -> rusqlite::Result<Page> {
         Some(false) => wheres.push("r.exception_group IS NULL"),
         None => {}
     }
+    let cause = match filter.refused {
+        Some(RefusedFilter::Cause(cause)) => Some(cause.name()),
+        Some(RefusedFilter::Any) | None => None,
+    };
+    if let Some(cause) = &cause {
+        wheres.push("r.refused = ?");
+        values.push(cause);
+    } else if filter.refused == Some(RefusedFilter::Any) {
+        wheres.push("r.refused IS NOT NULL");
+    }
     let tx = db.transaction()?;
     // A filtered page reads at most `FILTER_SCAN` ids below its cursor, and the oldest id says
     // whether any request lies below that floor. On a `since` page the oldest id is the oldest
@@ -802,10 +847,11 @@ fn page(db: &mut Connection, filter: &Filter) -> rusqlite::Result<Page> {
 pub(super) const ROW: &str = "r.id, r.batch, r.trace, r.span, r.start_us, r.duration_us, r.method, r.route, \
                    r.path, r.status, r.queries, r.dumps, r.logs, g.class, g.file, g.line, \
                    r.db_us, r.http_us, r.cache_us, r.session_us, r.file_us, r.gc_us, r.spawn_us, \
-                   r.repeats, r.memory_peak, r.memory_limit, r.handler, r.bytes_in, r.bytes_out";
+                   r.repeats, r.memory_peak, r.memory_limit, r.handler, r.bytes_in, r.bytes_out, \
+                   r.refused";
 
 /// How many columns [`ROW`] names, so a query that selects more after it knows their positions.
-pub(super) const ROW_LEN: usize = 29;
+pub(super) const ROW_LEN: usize = 30;
 
 /// One [`Row`] from the columns [`ROW`] names, in its order.
 pub(super) fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
@@ -831,6 +877,7 @@ pub(super) fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         handler: row.get(26)?,
         bytes_in: row.get(27)?,
         bytes_out: row.get(28)?,
+        refused: row.get(29)?,
     })
 }
 

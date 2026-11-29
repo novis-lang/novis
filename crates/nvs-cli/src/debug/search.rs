@@ -12,7 +12,8 @@
 //! as a phrase, and the words are joined by AND. A field term narrows: `status:500` or `status:5xx`,
 //! `method:POST`, `route:/items/{id}`, `kind:query` (also `request`, `dump`, `log` and
 //! `exception`), `level:error`, `duration:>200ms` (with `>`, `>=`, `<`, `<=` or `=`, and `us`, `ms`
-//! or `s`) and `trace:<id>`. A bare trace id, or a pasted `traceresponse` value, is a `trace:` term,
+//! or `s`), `refused:csrf` (a refusal cause, or `refused:any` for every refused request) and
+//! `trace:<id>`. A bare trace id, or a pasted `traceresponse` value, is a `trace:` term,
 //! and the value also names the span. A term with a name that is not a field is a phrase.
 //!
 //! **Grouped by request, newest first.** A match belongs to the request of its trace id, split by
@@ -100,6 +101,8 @@ struct Query {
     route: Option<String>,
     kind: Option<String>,
     level: Option<String>,
+    /// The refusal cause's name, or `any`.
+    refused: Option<String>,
     /// The comparison and the microseconds.
     duration: Option<(&'static str, i64)>,
     trace: Option<String>,
@@ -183,6 +186,10 @@ impl Query {
                 }
                 "level" => return Err("`level:` needs a level, such as `level:error`.".into()),
                 "duration" => set(&mut query.duration, "duration", duration(value)?)?,
+                "refused" => {
+                    let cause = api::refused(value)?.map_or("any", |cause| cause.name());
+                    set(&mut query.refused, "refused", cause.to_owned())?;
+                }
                 "trace" => match trace_value(value) {
                     Some((trace, span)) => query.set_trace(trace, span)?,
                     None => {
@@ -220,6 +227,7 @@ impl Query {
             && self.route.is_none()
             && self.kind.is_none()
             && self.level.is_none()
+            && self.refused.is_none()
             && self.duration.is_none()
     }
 }
@@ -443,6 +451,14 @@ fn request_terms(query: &Query, wheres: &mut Vec<String>, values: &mut Vec<Box<d
     if let Some((op, us)) = query.duration {
         wheres.push(format!("r.duration_us {op} ?"));
         values.push(Box::new(us));
+    }
+    match query.refused.as_deref() {
+        Some("any") => wheres.push("r.refused IS NOT NULL".into()),
+        Some(cause) => {
+            wheres.push("r.refused = ?".into());
+            values.push(Box::new(cause.to_owned()));
+        }
+        None => {}
     }
 }
 

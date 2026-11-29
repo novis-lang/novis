@@ -402,6 +402,18 @@ const SCOPE_BYTES: usize = 32 << 10;
 /// No grant could name such a scope, so the help line is dropped and the subject quotes it through
 /// [`crate::quoted`]. A scope within the bound is written whole, because it is the text the
 /// operator pastes. **What it spends:** one length comparison per denial.
+/// Whether `message` is a denial this module wrote: [`denial`]'s capability that is not granted, or
+/// the address table's `net.internal` refusal. A recorded request names its cause with it
+/// ([`crate::spool::Refused::thrown`]). Both sentences are written in this module alone, so the two
+/// cannot drift apart unnoticed: `a_refusal_cause_is_read_off_every_denial` writes each.
+#[must_use]
+pub fn is_denial(message: &str) -> bool {
+    let first = message.lines().next().unwrap_or_default();
+    (first.contains(" needs the capability `") && first.ends_with("which is not granted"))
+        || (first.contains(" cannot connect to ")
+            && first.contains("`net.internal` does not except"))
+}
+
 fn denial(cap: Cap, scope: Scope<'_>, member: &str) -> String {
     let name = cap.name();
     let text = match scope {
@@ -2425,6 +2437,30 @@ mod tests {
             .expect("no request is being answered");
         assert!(found.is_absolute(), "{}", found.display());
         assert!(found.is_dir(), "{}", found.display());
+    }
+
+    /// `is_denial` knows each sentence this module writes for a denial, and no other message: a
+    /// recorded request names its cause `capability` from it.
+    #[test]
+    fn a_refusal_cause_is_read_off_every_denial() {
+        for scope in [
+            Scope::Unscoped,
+            Scope::Path(Path::new("/srv/app/x.txt")),
+            Scope::Host("example.com"),
+        ] {
+            let sentence = denial(Cap::FsRead, scope, "Core\\IO::read");
+            assert!(super::is_denial(&sentence), "{sentence}");
+        }
+        let Err(Fault::Thrown(_, message)) =
+            pin_host(&reaching("127.0.0.1"), "127.0.0.1", "Core\\Http::allowUrl")
+        else {
+            panic!("a loopback address is refused by the address table");
+        };
+        assert!(super::is_denial(message.as_str()), "{}", message.as_str());
+        assert!(!super::is_denial("the file was not found"));
+        assert!(!super::is_denial(
+            "x needs the capability `fs.read`, but more"
+        ));
     }
 
     /// A path past the scope bound is cut in the subject and has no help line, and a long path

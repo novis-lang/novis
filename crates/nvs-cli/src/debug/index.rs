@@ -53,6 +53,11 @@
 //! call site that started it. A trace row is written once, when its file is created. Spends: per
 //! started profile or trace, one path, one file name and one line.
 //!
+//! A `requests` row of a refused request names its cause in `refused`
+//! (`rule:testing/a-refused-request-names-its-cause`), and the partial `requests_refused` index
+//! has only those rows, ordered by cause and id. Spends: per refused request, one short name and
+//! one index entry, and nothing for any other request.
+//!
 //! A `logs` row the server wrote about itself has no trace id and an `origin`, the part of the
 //! server that wrote it, such as `reload`. The Logs page's *Server* filter reads it on the
 //! partial `logs_origin` index, which has only those rows. Spends: per log row, one short name
@@ -125,7 +130,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 20;
+pub(crate) const SCHEMA: i64 = 21;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -178,9 +183,11 @@ CREATE TABLE requests (
     memory_limit INTEGER,
     handler TEXT,
     bytes_in INTEGER,
-    bytes_out INTEGER
+    bytes_out INTEGER,
+    refused TEXT
 );
 CREATE UNIQUE INDEX requests_key ON requests (writer, seq);
+CREATE INDEX requests_refused ON requests (refused, id) WHERE refused IS NOT NULL;
 CREATE INDEX requests_trace ON requests (trace);
 CREATE INDEX requests_start ON requests (start_us);
 CREATE INDEX requests_batch ON requests (batch);

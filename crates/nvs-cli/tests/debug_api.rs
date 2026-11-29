@@ -2105,3 +2105,70 @@ fn the_mail_list_pages_newest_first_and_a_message_opens_to_its_whole_line() {
         "{written:?} differed from the API's answers and are written again: commit them"
     );
 }
+
+/// The causes a refused request can name, as a line writes them.
+const CAUSES: [&str; 9] = [
+    "csrf",
+    "origin",
+    "body_limit",
+    "not_found",
+    "host",
+    "capacity",
+    "method",
+    "malformed",
+    "capability",
+];
+
+/// One request line per refusal cause, its path `/<cause>`, and one request that was not refused.
+fn refused_spool() -> String {
+    let writer = "4545-1700000000000-0";
+    let base: u64 = 1_700_000_000_000_000;
+    let mut lines = Vec::new();
+    for (n, cause) in (0_u64..).zip(std::iter::once(None).chain(CAUSES.iter().map(Some))) {
+        let mut line = json!({
+            "writer": writer, "seq": n, "trace": format!("{:032x}", n + 1),
+            "at_us": base + n * 1_000 + 500, "kind": "request",
+            "span": format!("{:016x}", n + 1), "start_us": base + n * 1_000,
+            "duration_us": 400, "method": "GET",
+            "path": cause.map_or("/".to_owned(), |cause| format!("/{cause}")),
+            "status": if cause.is_some() { 403 } else { 200 },
+        });
+        if let Some(cause) = cause {
+            line["refused"] = json!(cause);
+        }
+        lines.push(line.to_string());
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Each refusal cause reaches the index, the list's `refused` filter and the `refused:` search
+/// term, and `any` finds every refused request.
+#[test]
+fn refusal_cause_filters_the_request_list_and_search() {
+    let service = Service::ingested_from(&refused_spool());
+    for cause in CAUSES {
+        let path = format!("/{cause}");
+        assert_eq!(
+            paths_of(&service, &format!("refused={cause}")),
+            std::slice::from_ref(&path)
+        );
+        let found = service.json(&format!("/api/search?q=refused%3A{cause}"));
+        assert_eq!(groups(&found), 1, "{cause}: {found}");
+        assert_eq!(found["groups"][0]["request"]["path"], path.as_str());
+        assert_eq!(found["groups"][0]["request"]["refused"], cause);
+    }
+    assert_eq!(paths_of(&service, "refused=any").len(), CAUSES.len());
+    assert_eq!(
+        groups(&service.json("/api/search?q=refused%3Aany")),
+        CAUSES.len()
+    );
+    let plain = service.json("/api/requests?trace=00000000000000000000000000000001");
+    assert_eq!(plain["requests"][0]["refused"], Value::Null);
+    for wrong in [
+        "/api/requests?refused=teapot",
+        "/api/search?q=refused%3Ateapot",
+    ] {
+        let (status, body) = service.get(wrong);
+        assert_eq!(status, 400, "{wrong}: {body}");
+    }
+}

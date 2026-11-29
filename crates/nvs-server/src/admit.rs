@@ -351,6 +351,9 @@ pub fn over_capacity() -> Response<Answer> {
         hyper::header::HeaderValue::from_static("1"),
     );
     response
+        .extensions_mut()
+        .insert(nvs_runtime::spool::Refused::Capacity);
+    response
 }
 
 #[cfg(test)]

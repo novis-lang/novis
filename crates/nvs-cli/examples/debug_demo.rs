@@ -33,7 +33,7 @@ use nvs_ir::copies::Reason;
 use nvs_runtime::spool::{
     Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, Dropped, Dump, Event,
     EventKind, Exception, Frame, Input, Line, Link, Log, LogSource, Mail, MailPart, Outcome,
-    Profile, Query, QuerySite, Record, Request, Response, Run, RunOf, RunOutcome, Stack,
+    Profile, Query, QuerySite, Record, Refused, Request, Response, Run, RunOf, RunOutcome, Stack,
     Trace as TraceFile,
 };
 
@@ -253,6 +253,7 @@ struct Sites {
     throw_stock: Site,
     throw_stock_error: Site,
     place_order: Site,
+    mail_send: Site,
     receipt_job: Site,
     cleanup_job: Site,
     import_command: Site,
@@ -428,6 +429,7 @@ impl Sites {
             throw_stock: src.find(checkout, "throw new OutOfStock(")?,
             throw_stock_error: src.find(store, "throw new StockError(")?,
             place_order: src.find(store, "function placeOrder(")?,
+            mail_send: src.find(checkout, "Mail::send('shop'")?,
             receipt_job: src.find("jobs/receipt.nvs", "markReceiptSent(")?,
             cleanup_job: src.find("jobs/cleanup.nvs", "cleanUp(")?,
             import_command: src.find("bin/import.nvs", "addProduct(")?,
@@ -588,6 +590,11 @@ impl Tally {
                 self.note(outcome_name(run.outcome));
             }
             Record::Body(part) => self.note(body_of_name(part.of)),
+            Record::Request(request) => {
+                if let Some(cause) = request.refused {
+                    self.note(&format!("refused:{}", cause.name()));
+                }
+            }
             Record::Log(Log {
                 source: Some(source),
                 ..
@@ -622,6 +629,11 @@ impl Tally {
             LogSource::ALL
                 .iter()
                 .map(|source| format!("server:{}", source.name())),
+        );
+        all.extend(
+            Refused::ALL
+                .iter()
+                .map(|cause| format!("refused:{}", cause.name())),
         );
         all
     }
@@ -720,6 +732,7 @@ struct Plan {
     response_body: Body,
     response_parts: Vec<BodyPart>,
     location: Option<String>,
+    refused: Option<Refused>,
 }
 
 struct Demo {
@@ -895,6 +908,7 @@ impl Demo {
             response_body: Body::default(),
             response_parts: Vec::new(),
             location: None,
+            refused: None,
         };
         match roll {
             // The home page reads the session.
@@ -1122,6 +1136,8 @@ impl Demo {
                 plan.response_type = "text/plain; charset=utf-8";
                 plan.response_body = Body::of(b"ok", false);
             }
+            // A request the server refused before or while the program ran.
+            985..=991 => self.refused(&mut plan),
             // A path no route has, and a binary file the server sends as it is.
             _ => {
                 plan.path = (*self.rng.pick(&MISSING_PATHS)).to_owned();
@@ -1206,6 +1222,7 @@ impl Demo {
             handler: route.map(|r| r.handler.to_owned()),
             bytes_in: Some(bytes_in),
             bytes_out: Some(bytes_out),
+            refused: plan.refused,
             exception: plan.exception,
             input: Some(Input {
                 query: plan.query,
@@ -1642,6 +1659,85 @@ impl Demo {
                 elided,
             }),
         );
+    }
+
+    /// A request refused for one of the causes other than a missing path, with the status and
+    /// the request the server answers that cause for.
+    fn refused(&mut self, plan: &mut Plan) {
+        let cause = *self.rng.pick(&Refused::ALL);
+        plan.refused = Some(cause);
+        plan.path = "/products".to_owned();
+        match cause {
+            Refused::Csrf => {
+                plan.route = Some(self.sites.cart.clone());
+                plan.method = "POST";
+                plan.path = "/cart".to_owned();
+                plan.status = 403;
+            }
+            Refused::Origin => {
+                plan.method = "OPTIONS";
+                plan.path = "/api/products".to_owned();
+                plan.status = 403;
+            }
+            Refused::BodyLimit => {
+                plan.method = "POST";
+                plan.path = "/orders".to_owned();
+                plan.status = 413;
+                plan.request_body = Body {
+                    declared: Some(self.rng.range(20, 60) << 20),
+                    ..Body::default()
+                };
+            }
+            Refused::NotFound => {
+                plan.path = (*self.rng.pick(&MISSING_PATHS)).to_owned();
+                plan.status = 404;
+            }
+            Refused::Host => {
+                plan.path = "/".to_owned();
+                plan.status = 421;
+                plan.response_type = "text/plain; charset=utf-8";
+                plan.response_body = Body::of(
+                    b"421 Misdirected Request: this development server does not answer for the host \"shop.test\".\n",
+                    false,
+                );
+            }
+            Refused::Capacity => plan.status = 503,
+            Refused::Method => {
+                plan.method = "PURGE";
+                plan.status = 501;
+            }
+            Refused::Malformed => {
+                plan.path = "/static/../nvs.toml".to_owned();
+                plan.status = 400;
+            }
+            Refused::Capability => {
+                plan.route = Some(self.sites.order.clone());
+                plan.method = "POST";
+                plan.path = "/orders".to_owned();
+                plan.status = 500;
+                plan.exception = Some(self.not_granted());
+            }
+        }
+    }
+
+    /// The error a receipt throws where the server's `nvs.toml` does not grant its mail block.
+    fn not_granted(&self) -> Exception {
+        let s = &self.sites;
+        Exception {
+            class: "RuntimeError".to_owned(),
+            message: "Core\\Mail::send needs the capability `mail.send` for shop, which is not \
+                      granted\nhelp: add `send = [\"shop\"]` under `[capabilities.mail]` in nvs.toml"
+                .to_owned(),
+            file: s.mail_send.file.clone(),
+            line: s.mail_send.line,
+            stack: Stack {
+                frames: vec![
+                    s.mail_send.frame("Shop\\Checkout::receipt"),
+                    s.order.site.frame("Shop\\Checkout::place"),
+                ],
+                ..Stack::default()
+            },
+        }
     }
 
     fn out_of_stock(&mut self, product: u64) -> Exception {

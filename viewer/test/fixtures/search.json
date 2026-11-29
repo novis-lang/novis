@@ -41,6 +41,7 @@
         "method": "POST",
         "path": "/orders",
         "queries": 1,
+        "refused": null,
         "repeats": 1,
         "route": "/orders",
         "span": "e457b5a2e4d86bd1",

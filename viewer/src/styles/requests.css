@@ -92,6 +92,13 @@
   font-size: var(--fs-2);
 }
 
+/* A refused request's cause, in the warning colour of a 4xx status. */
+.path .refused {
+  color: var(--warn);
+  font-size: var(--fs-1);
+  white-space: nowrap;
+}
+
 /* The name keeps its room, and a long exception site is cut first. */
 .path .exc-at {
   font-size: var(--fs-1);

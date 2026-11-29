@@ -118,6 +118,7 @@ use nvs_host::{
     block_on, spawn_child, suspend_current,
 };
 use nvs_runtime::host::Woken;
+use nvs_runtime::spool::Refused;
 use nvs_runtime::stream;
 use nvs_runtime::{Ctx, Drain, OutputSink, TaskRoot};
 
@@ -795,6 +796,16 @@ impl Reply {
         Self::Done(response)
     }
 
+    /// An empty answer with `status`, for a request the door refused for `cause`. The cause is
+    /// carried on the response to the debug spool's `request` line ([`refused_for`]).
+    #[must_use]
+    pub fn refused(status: StatusCode, cause: Refused) -> Self {
+        let mut response = Response::new(Answer::empty());
+        *response.status_mut() = status;
+        response.extensions_mut().insert(cause);
+        Self::Done(response)
+    }
+
     /// Run this isolate for a request that carries no body — [`Self::Run`] with
     /// nothing to supply, spelled so that a caller which never reads one does
     /// not have to name the half it has not got.
@@ -814,7 +825,7 @@ impl Reply {
     /// supplier that is the only thing counting bytes.
     #[must_use]
     pub fn too_large() -> Self {
-        Self::status(StatusCode::PAYLOAD_TOO_LARGE)
+        Self::refused(StatusCode::PAYLOAD_TOO_LARGE, Refused::BodyLimit)
     }
 
     /// A checked unsafe verb the door could not tie to this deployment: `403`,
@@ -827,7 +838,7 @@ impl Reply {
     /// declining it — a distinction a browser's own reporting reads.
     #[must_use]
     pub fn forbidden() -> Self {
-        Self::status(StatusCode::FORBIDDEN)
+        Self::refused(StatusCode::FORBIDDEN, Refused::Csrf)
     }
 
     /// A request whose `Host` no mount may be matched against: `400`, before a
@@ -838,7 +849,7 @@ impl Reply {
     /// asks it and answers with this. Bodiless like every other refusal here.
     #[must_use]
     pub fn bad_host() -> Self {
-        Self::status(StatusCode::BAD_REQUEST)
+        Self::refused(StatusCode::BAD_REQUEST, Refused::Host)
     }
 
     /// `rule:http-server/a-request-resolves-in-five-steps` step 1's third arrow — no mount covers the request, so
@@ -848,7 +859,7 @@ impl Reply {
     /// to depend on `hyper` to say the one thing every mount table says.
     #[must_use]
     pub fn not_found() -> Self {
-        Self::status(StatusCode::NOT_FOUND)
+        Self::refused(StatusCode::NOT_FOUND, Refused::NotFound)
     }
 
     /// A request a development server's host guard turned away
@@ -879,6 +890,7 @@ impl Reply {
             HeaderValue::from_static("text/plain; charset=utf-8"),
         );
         response.extensions_mut().insert(MisdirectedHost(host));
+        response.extensions_mut().insert(Refused::Host);
         Self::Done(response)
     }
 
@@ -899,7 +911,7 @@ impl Reply {
     /// today.
     #[must_use]
     pub fn not_implemented() -> Self {
-        Self::status(StatusCode::NOT_IMPLEMENTED)
+        Self::refused(StatusCode::NOT_IMPLEMENTED, Refused::Method)
     }
 
     /// `rule:http-server/the-server-block-is-boot-class`'s probe, answered by a server that is accepting: `200`
@@ -972,6 +984,11 @@ pub(crate) fn misdirected_host(response: &Response<Answer>) -> Option<&str> {
         .extensions()
         .get::<MisdirectedHost>()
         .map(|MisdirectedHost(host)| &**host)
+}
+
+/// Why the door refused `response`, where it left a cause on it ([`Reply::refused`]).
+pub(crate) fn refused_for(response: &Response<Answer>) -> Option<Refused> {
+    response.extensions().get::<Refused>().copied()
 }
 
 /// Whether this server has stopped accepting — `rule:http-server/the-server-block-is-boot-class`'s drain, as the one
@@ -2041,6 +2058,7 @@ where
                 return;
             }
             let later = matches!(ending, crate::spooled::Ending::Later);
+            let refused = refused_for(response);
             let (store, outcome) = ending.settled(|| crate::spooled::door_store(under), &trace);
             // In `development`, the response as it goes out: its headers and
             // the bytes of a whole body. A streamed body is recorded as it is
@@ -2063,6 +2081,7 @@ where
                 route,
                 status,
                 took,
+                refused,
                 outcome,
                 bytes_out: bytes,
                 input: input.map(|input| *input),
@@ -2211,8 +2230,7 @@ where
         // status the policy gives and what it grants with it.
         if let Some(preflight) = policy.cors.preflight(request.method(), request.headers()) {
             phase.set(Phase::Write);
-            let mut permitted = Response::new(Answer::empty());
-            *permitted.status_mut() = preflight.status();
+            let mut permitted = preflighted(preflight.status());
             policy.secure.fill(permitted.headers_mut(), scheme);
             preflight.fill(permitted.headers_mut());
             counted(
@@ -3427,8 +3445,20 @@ fn unusable_forward() -> Response<Answer> {
 /// `400` with `Connection: close`, carrying nothing, for a head
 /// [`crate::heads`] refused. Closing, because the bytes after that head were
 /// framed by it.
+/// The empty answer to a CORS preflight with `status`. A `4xx` is the policy refusing the
+/// origin, and carries that cause to the debug spool's `request` line.
+fn preflighted(status: StatusCode) -> Response<Answer> {
+    let mut response = Response::new(Answer::empty());
+    *response.status_mut() = status;
+    if status.is_client_error() {
+        response.extensions_mut().insert(Refused::Origin);
+    }
+    response
+}
+
 fn malformed_head() -> Response<Answer> {
     let mut response = empty(StatusCode::BAD_REQUEST);
+    response.extensions_mut().insert(Refused::Malformed);
     response
         .headers_mut()
         .insert(header::CONNECTION, HeaderValue::from_static("close"));
@@ -4129,6 +4159,66 @@ pub(crate) mod tests {
     use std::io::Write as _;
     use std::net::TcpStream;
     use std::time::Duration;
+
+    /// The cause `reply` carries to the debug spool's `request` line.
+    fn cause(reply: Reply) -> Option<Refused> {
+        match reply {
+            Reply::Done(response) => refused_for(&response),
+            _ => panic!("a refusal is an answer the door wrote"),
+        }
+    }
+
+    #[test]
+    fn refusal_cause_csrf() {
+        assert_eq!(cause(Reply::forbidden()), Some(Refused::Csrf));
+    }
+
+    #[test]
+    fn refusal_cause_origin() {
+        assert_eq!(
+            refused_for(&preflighted(StatusCode::FORBIDDEN)),
+            Some(Refused::Origin)
+        );
+        assert_eq!(refused_for(&preflighted(StatusCode::NO_CONTENT)), None);
+    }
+
+    #[test]
+    fn refusal_cause_body_limit() {
+        assert_eq!(cause(Reply::too_large()), Some(Refused::BodyLimit));
+    }
+
+    #[test]
+    fn refusal_cause_not_found() {
+        assert_eq!(cause(Reply::not_found()), Some(Refused::NotFound));
+    }
+
+    #[test]
+    fn refusal_cause_host() {
+        assert_eq!(cause(Reply::bad_host()), Some(Refused::Host));
+        assert_eq!(
+            cause(Reply::misdirected("shop.test".into())),
+            Some(Refused::Host)
+        );
+    }
+
+    #[test]
+    fn refusal_cause_capacity() {
+        assert_eq!(
+            refused_for(&crate::admit::over_capacity()),
+            Some(Refused::Capacity)
+        );
+    }
+
+    #[test]
+    fn refusal_cause_method() {
+        assert_eq!(cause(Reply::not_implemented()), Some(Refused::Method));
+    }
+
+    #[test]
+    fn refusal_cause_malformed() {
+        assert_eq!(refused_for(&malformed_head()), Some(Refused::Malformed));
+        assert_eq!(cause(Reply::status(StatusCode::NOT_FOUND)), None);
+    }
 
     /// How long a test waits on a core before it gives up: the read deadline
     /// every client here sets, and the bound [`run_the_core`] drives under.

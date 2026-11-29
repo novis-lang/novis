@@ -4,14 +4,14 @@
 //
 // Above the list, three tiles show the last five minutes from `/api/summary`: the requests, the
 // duration and the errors. They load again when the watermark moves, at most once a second, and not
-// while the list is paused. The follow bar has the filter chips: method, status, route, duration
-// and whether the request threw. The filter is the view's query, such as `/?status=5xx`, so a
-// filtered list has a link and can be saved.
+// while the list is paused. The follow bar has the filter chips: method, status, route, duration,
+// whether the request threw, and why the server refused it. The filter is the view's query, such
+// as `/?status=5xx`, so a filtered list has a link and can be saved.
 //
 // A row shows the method, the path with its route beside it, the status, the duration with one bar
 // split by the kind of work, the queries with a gold count when one statement repeated, the dumps
 // and the age. The bars are scaled to the slowest row on screen. A request that threw shows its
-// exception's class and site after the path.
+// exception's class and site after the path, and a refused request shows its cause there.
 //
 // At 1280 pixels and wider, a pane beside the list shows the selected request: its figures and a
 // small timeline of its events. `Enter` opens its page.
@@ -24,10 +24,12 @@
 
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import {
+  REFUSED,
   request,
   requests,
   routes,
   summary,
+  type Refused,
   type RequestDetail,
   type RequestFilter,
   type RequestRow,
@@ -89,6 +91,7 @@ export interface ListFilter {
   min_us?: number;
   min_memory?: number;
   threw?: boolean;
+  refused?: Refused | "any";
 }
 
 /** Reads the request list's query into its filter. A key with a value the list does not offer is
@@ -108,6 +111,8 @@ export function listFilter(query: string): ListFilter {
   if (memory && /^\d{1,15}$/.test(memory)) filter.min_memory = Number(memory);
   const threw = params.get("threw");
   if (threw === "true" || threw === "false") filter.threw = threw === "true";
+  const refused = params.get("refused");
+  if (refused === "any" || REFUSED.includes(refused as Refused)) filter.refused = refused as Refused | "any";
   return filter;
 }
 
@@ -120,6 +125,7 @@ export function listQuery(filter: ListFilter): string {
   if (filter.min_us !== undefined) params.set("min_us", String(filter.min_us));
   if (filter.min_memory !== undefined) params.set("min_memory", String(filter.min_memory));
   if (filter.threw !== undefined) params.set("threw", String(filter.threw));
+  if (filter.refused) params.set("refused", filter.refused);
   return params.toString();
 }
 
@@ -132,6 +138,7 @@ function apiFilter(filter: ListFilter): RequestFilter {
   if (filter.min_us !== undefined) out.min_us = filter.min_us;
   if (filter.min_memory !== undefined) out.min_memory = filter.min_memory;
   if (filter.threw !== undefined) out.threw = filter.threw;
+  if (filter.refused) out.refused = filter.refused;
   return out;
 }
 
@@ -210,6 +217,13 @@ export function RequestCells(props: { row: RequestRow; now?: number; scale?: num
                 <Site site={threw()} tabindex={-1} />
               </span>
             </>
+          )}
+        </Show>
+        <Show when={row().refused}>
+          {(cause) => (
+            <span class="refused" title="Why the server refused the request">
+              {REFUSED_LABEL[cause()]}
+            </span>
           )}
         </Show>
       </span>
@@ -322,6 +336,22 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 const STATUSES: Choice[] = ["2xx", "3xx", "4xx", "5xx"].map((value) => ({ label: value, value }));
 const HEAVIER: Choice[] = [1, 8, 32, 128].map((mib) => ({ label: size(mib * 1024 * 1024), value: String(mib * 1024 * 1024) }));
 const SLOWER: Choice[] = [10, 50, 100, 500, 1000].map((ms) => ({ label: duration(ms * 1000), value: String(ms * 1000) }));
+/** What the list shows for each refusal cause. */
+export const REFUSED_LABEL: Record<Refused, string> = {
+  csrf: "Refused: CSRF check",
+  origin: "Refused: CORS origin",
+  body_limit: "Refused: body too large",
+  not_found: "Refused: no mount",
+  host: "Refused: unknown host",
+  capacity: "Refused: server busy",
+  method: "Refused: unknown method",
+  malformed: "Refused: malformed request",
+  capability: "Refused: capability not granted",
+};
+const REFUSALS: Choice[] = [
+  { label: "Any cause", value: "any" },
+  ...REFUSED.map((value) => ({ label: REFUSED_LABEL[value].replace("Refused: ", ""), value })),
+];
 const THREW: Choice[] = [
   { label: "Threw", value: "true" },
   { label: "Did not throw", value: "false" },
@@ -388,6 +418,13 @@ function Filters(props: { filter: ListFilter }) {
         shown={props.filter.threw === undefined ? undefined : props.filter.threw ? "Threw" : "Did not throw"}
         choices={THREW}
         onPick={(value) => set("threw", value === null ? undefined : value === "true")}
+      />
+      <ChipMenu
+        label="Refused"
+        value={props.filter.refused ?? null}
+        shown={props.filter.refused === undefined ? undefined : REFUSALS.find((c) => c.value === props.filter.refused)?.label}
+        choices={REFUSALS}
+        onPick={(value) => set("refused", (value ?? undefined) as Refused | "any" | undefined)}
       />
       <Show when={any()}>
         <Chip add onClick={() => go({})}>

@@ -1,0 +1,15 @@
+{
+  "title": "A refused request is recorded with its cause, and the request list and search filter by it",
+  "status": "shipped",
+  "seeAlso": [
+    "testing/the-debug-stream-reaches-the-service-through-the-disk",
+    "testing/the-viewer-shows-the-stream-and-hands-off-every-artifact",
+    "security/denial-is-a-runtime-error",
+    "routing/a-gate-answers-around-every-handler"
+  ],
+  "guardedBy": [
+    "crates/nvs-server/src/serve.rs",
+    "crates/nvs-runtime/src/spool.rs",
+    "crates/nvs-cli/tests/debug_api.rs"
+  ]
+}

@@ -3251,27 +3251,27 @@ in `development`, its input and its response,
 `event` (a trace event, [`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind), with a `query` event's call
 site where the compiler numbered one, [`observability/a-query-span-names-its-call-site`](observability.md#observability-a-query-span-names-its-call-site)), `dump` (a `Core\Debug::dump` record's bounded tree,
 [`errors/record-transformations`](errors.md#errors-record-transformations)), `log` (a log record of the request, because a development
-server logs to its terminal and the viewer has no file to read), `body` (a part of a recorded body too
+server logs to its terminal and the viewer has no file to read, or one of the server's own lines), `body` (a part of a recorded body too
 long to be written inside its `request` line), `profile` (the file a request's
 `Core\Debug::startProfile` writes), `trace` (the file a request's `Core\Debug::startTrace` writes),
 `coverage` (the lines a request ran, where `[debug] mode` names
 `coverage`), `copies` (the copies a recorded request made, by copy site), `run` (a scheduled job, a
 queue job or a command run, [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) and `dropped` (how many
-records the cap evicted). Every line but `dropped` carries the trace id, so the viewer joins them. A line is at most
+records the cap evicted). Every line but `dropped` and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
 4 MiB; a record that would be longer is written with its tree, its fields or its bodies elided to fit,
 and the elision says so. One that is still too long is counted in the next `dropped` line.
 
 Every line has `writer`, `seq` (its number among the writer's lines, from 0), `at_us` (when it was
-written, in Unix microseconds), `kind`, and `trace` (32 hex digits) on every kind but `dropped`. The
+written, in Unix microseconds), `kind`, and `trace` (32 hex digits) on every kind but `dropped` and a server's own `log` line. The
 rest is the kind's. A field marked optional is left out when it has no value, and a reader takes a
 missing optional field as absent, so a field added later still reads an older spool.
 
 | `kind` | Fields |
 |---|---|
-| `request` | `start_us`, `duration_us`, `method`, `path` without the query, `status`; optional `span` (the server's span id, the third part of its `traceresponse`), `route`, `exception` (an *exception*, below), `input` (`query`, `headers` as name and value pairs, `body`) and `response` (`headers`, `body`), and, where a program ran, `memory_peak` and `memory_limit` (bytes, read as its context ends), `handler` (the name `Route::handler()` gives, where a route matched) and `bytes_in` (the request body bytes the server read); optional `bytes_out` (the response body bytes, where the head knew the length, as the access line counts them: every answer but a streamed one) |
+| `request` | `start_us`, `duration_us`, `method`, `path` without the query, `status`; optional `span` (the server's span id, the third part of its `traceresponse`), `route`, `exception` (an *exception*, below), `input` (`query`, `headers` as name and value pairs, `body`) and `response` (`headers`, `body`), and, where a program ran, `memory_peak` and `memory_limit` (bytes, read as its context ends), `handler` (the name `Route::handler()` gives, where a route matched) and `bytes_in` (the request body bytes the server read); optional `bytes_out` (the response body bytes, where the head knew the length, as the access line counts them: every answer but a streamed one) and `refused` (the cause of a refused request, [`testing/a-refused-request-names-its-cause`](testing.md#testing-a-refused-request-names-its-cause)) |
 | `event` | `event` (one of [`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind)'s kinds), `label`, `start_us`, `end_us`; optional `status` (a `call` exit's checked-return status), `query` (`driver`, `sql`, optional `rows` and `site`), `target` (an `http` event's host and path, a `cache` or `session` event's key, a `file` event's path) and `site` (an `http`, `cache`, `session` or `file` call's site); a `site` has `file`, `line` and `hash`. Optional, the event's outcome: `tier` (`memory` or `redis`) on a `cache` event and `hit` on a `get`, `http_status`, `bytes_out` (the request body's length) and `bytes_in` (the reply body's length, where the call read the whole body) on an `http` event, `bytes` on a `file` event that read or wrote a whole file, and `command` (the program's file name, never its directory or an argument) and `exit` (where the program's `wait()` saw it end) on a `spawn` of a process; `recipients` (the number of `to`, `cc` and `bcc` addresses, once all of them parsed) and `ok` on a `mail` event, and `queue`, `job` (the job's script, as `Core\Queue::push` named it) and `delay_ms` (where the push named a `runAt`) on a `queue` event |
 | `dump` | `file`, `line`, `tree` (the dump's JSON, `null` when elided), `elided` |
-| `log` | `level`, `message`, `fields` (an object, empty when elided), `elided` |
+| `log` | `level`, `message`, `fields` (an object, empty when elided), `elided`; on a line a running server wrote about itself, `source` (`start`, `reload`, `compile`, `schedule`, `queue` or `lease`) and no `trace`. Such a line printed before the server read `[debug] store` waits in a buffer of at most 256 lines, and the count the buffer dropped is a `dropped` line |
 | `body` | `of` (`request` or `response`), `offset` (where its bytes start in the body); optional `text` and `base64`, as in a `body` |
 | `profile` | `path` (the profile file's absolute path), `file` and `line` (the `startProfile` call's site, empty and `0` in a line an older build wrote), written when the profile starts |
 | `trace` | `path` (the trace file's absolute path), `file` and `line` (the `startTrace` call's site), written once, when the file is created |
@@ -3537,7 +3537,7 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | `traces` | `trace` line: trace id, the trace file's path, the call site's file and line; indexed on `traces_site` (`file`, `line`, `at_us`) | the Debug page's traces |
 | `coverage` | `coverage` line: trace id, span, each file's lines and counts as JSON | the lines a request ran |
 | `copies` | one copy site of a `copies` line: trace id, span, file, line, file hash, reason, copies, units; indexed on `copies_site` (file hash, line) | a request's copies, and the copies at one site |
-| `logs` | log record: trace id where it has one, level, message, fields, source file and offset for a tailed line | the log view |
+| `logs` | log record: trace id where it has one, level, message, fields, source file and offset for a tailed line, and `origin` for a server's own line | the log view and its *Server* filter |
 | `exceptions` | uncaught exception: trace id, class, message, file, line, group, nullable `frames` and `previous` as JSON with `frames_cut` and `previous_cut`; a nullable `request` and a nullable `run`, so one names its request or its run | a request's or a run's error and its stack ([`testing/a-recorded-exception-keeps-its-frames-and-never-a-value`](testing.md#testing-a-recorded-exception-keeps-its-frames-and-never-a-value)) |
 | `exception_groups` | class and throw site: count, first seen, last seen | grouped exceptions |
 | `search` | searchable text of one row above, with its table and row id | full-text search |
@@ -4440,6 +4440,49 @@ another status, another key header or another body.
   or a new assertion, and a handler's key order does not change unless its code does.
 
 <sub>See also [`testing/in-process-request`](testing.md#testing-in-process-request), [`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced), [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact).</sub>
+
+<a id="testing-a-refused-request-names-its-cause"></a>
+
+## A refused request is recorded with its cause, and the request list and search filter by it
+
+`rule:testing/a-refused-request-names-its-cause`
+
+A request the server refused is recorded with its cause, one of nine names on its `request` line's
+`refused` field: `csrf`, `origin`, `body_limit`, `not_found`, `host`, `capacity`, `method`,
+`malformed` and `capability`. The request list filters by it (`refused=<cause>` or `refused=any`),
+search finds it with the `refused:` term, and a refused row shows its cause beside its path.
+
+**The door names the causes it decides, on the answer it writes.** Each refusal the door writes
+without running a program carries its cause as a response extension
+(`nvs_server::Reply::refused`), and the one place that writes the `request` line
+([`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk)) reads it there: the CSRF
+check's `403`, a CORS preflight the policy refused, a body over its cap, no mount, a `Host` the
+server does not answer for (`400`, or a development server's `421`), `max_in_flight` and
+`max_open` (`503`), a verb outside the eight methods (`501`), and a head it could not read or a
+path with a dot segment (`400`). A refusal the door leaves on the request's carrier for a
+dispatching program ([`routing/a-gate-answers-around-every-handler`](routing.md#routing-a-gate-answers-around-every-handler)) is read off the
+carrier as the program ends, so the program's own answer to it is still recorded as refused.
+
+**A capability is the one cause a program reaches.** An uncaught `RuntimeError` whose message is
+a denial `nvs_runtime::capability` wrote ([`security/denial-is-a-runtime-error`](security.md#security-denial-is-a-runtime-error)) names
+`capability`. The class is not enough, because a denial has no class of its own, so the module
+that writes the sentence is the one that recognises it. A caught denial is not a refusal: the
+program degraded, and its answer is its own.
+
+**What it spends:** one short name per refused request on the line and in the index, and one
+entry per refused request in the partial `requests_refused` index. Nothing for a request that was
+not refused.
+
+**Declined:**
+- **`access` and `rate_limit` causes.** No door check refuses by an access table, and
+  `Core\RateLimit` returns a decision the program answers itself, so the `429` is the program's
+  own response. A cause the door never decides would be a filter that always lists nothing.
+- **`taint`.** A tainted value reaching a sink is a compile error, so no served request is
+  refused for it.
+- **Reading the cause off the status.** A program answers `403`, `404` and `413` itself too, so a
+  status names no cause.
+
+<sub>See also [`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk), [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact), [`security/denial-is-a-runtime-error`](security.md#security-denial-is-a-runtime-error), [`routing/a-gate-answers-around-every-handler`](routing.md#routing-a-gate-answers-around-every-handler).</sub>
 
 <a id="testing-bench-counters"></a>
 

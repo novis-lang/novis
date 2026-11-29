@@ -24,6 +24,13 @@
 //! before `hyper` has taken the last one, so the line is written by whichever of the join and the
 //! body's end comes second.
 //!
+//! # Why a request was refused
+//!
+//! `rule:testing/a-refused-request-names-its-cause`. The door's own refusal carries its cause on
+//! the answer ([`crate::Reply::refused`]), a refusal it left on the carrier for a program comes
+//! back with the program's ending, and an uncaught capability denial is read off the exception.
+//! The line names the first of the three it finds.
+//!
 //! **What it spends:** with `[debug] store` off, one read of the resolved configuration per request
 //! where the door copies the head, and one more per answer the door wrote alone. With it on, one `request` line built
 //! and written per answer, one boxed [`Ran`] per answer a program ran (its memory peak and limit,
@@ -171,6 +178,8 @@ pub struct Answered<'a> {
     pub status: u16,
     /// How long the request ran.
     pub took: Duration,
+    /// Why the door refused the request, where it left a cause on the answer it wrote.
+    pub refused: Option<spool::Refused>,
     /// What the line records of the program that ran.
     pub outcome: Outcome,
     /// The response body bytes, where their length is known as the head goes out.
@@ -263,6 +272,16 @@ pub fn request(store: Option<Store>, trace: &nvs_runtime::TraceContext, answered
         finished,
         bytes_in,
     } = answered.outcome;
+    // The door's own answer first, then a refusal it left on the carrier for the program, then a
+    // capability the program threw and did not catch.
+    let refused = answered
+        .refused
+        .or_else(|| finished.as_ref().and_then(|finished| finished.refused))
+        .or_else(|| {
+            exception
+                .as_ref()
+                .and_then(|thrown| spool::Refused::thrown(&thrown.class, &thrown.message))
+        });
     let (memory_peak, memory_limit, handler) = finished.map_or((None, None, None), |finished| {
         (
             Some(finished.memory_peak),
@@ -286,6 +305,7 @@ pub fn request(store: Option<Store>, trace: &nvs_runtime::TraceContext, answered
         exception,
         input: answered.input.filter(|_| store.development),
         response: answered.response.filter(|_| store.development),
+        refused,
     };
     spool::record_under(store, trace, spool::Record::Request(Box::new(line)));
 }
@@ -298,6 +318,7 @@ pub struct Pending {
     path: Box<str>,
     route: Option<Box<str>>,
     status: u16,
+    refused: Option<spool::Refused>,
     bytes_out: Option<u64>,
     began: Instant,
     trace: nvs_runtime::TraceContext,
@@ -323,6 +344,7 @@ impl Pending {
             path: answered.path.into(),
             route: answered.route.map(Box::from),
             status: answered.status,
+            refused: answered.refused,
             bytes_out: answered.bytes_out,
             began,
             trace,
@@ -381,6 +403,7 @@ impl Pending {
                 route: self.route.as_deref(),
                 status: self.status,
                 took: self.began.elapsed(),
+                refused: self.refused,
                 outcome,
                 bytes_out: self.bytes_out,
                 input: self.input,

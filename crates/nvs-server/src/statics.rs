@@ -437,7 +437,9 @@ pub fn send(file: &Path, headers: &HeaderMap, source: &dyn Source) -> Reply {
     }
     let opened = match source.open(file) {
         Ok(opened) => opened,
-        Err(Unopened::Missing) => return Reply::status(StatusCode::NOT_FOUND),
+        Err(Unopened::Missing) => {
+            return Reply::refused(StatusCode::NOT_FOUND, nvs_runtime::spool::Refused::NotFound);
+        }
         Err(Unopened::Unreadable) => return Reply::status(StatusCode::INTERNAL_SERVER_ERROR),
     };
     let stat = opened.stat;
