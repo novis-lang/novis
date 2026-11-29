@@ -605,14 +605,48 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 11, session 2 of 2: the next session splits what is left. Items 1 and 2 are ticked.
-Verify 3 (`.agent-tmp/verify-test.log`) is red only in two binaries that failed beside the others
-and passed alone. Verify's steps after `test` have not run in this gate.
-- **`registry_build`:** all five cases that boot a registry `nvs serve` went past `BOOT`, 120 s
-  (`registry_build.rs:1221`). Each server printed its configuration and the `trusted_proxies`
-  warning, and never `listening on`, so the stall is before the bind.
-- **`serve_reload`'s `a_busy_keep_alive_connection_serves_the_newest_version_after_many_reloads`**
-  (`serve_reload.rs:198`): edit 60 did not reach the kept connection within `BOUND`, 30 s.
+Stage 11, split session 1 (the registry boot) is done, and session 2 (`serve_reload`) has its
+cause found and not fixed. Items 1 and 2 are ticked. Verify 3 (`.agent-tmp/verify-test.log`) was
+red only in these two binaries, each failing beside the others and passing alone. Verify's steps
+after `test` have not run in this gate.
+- **`registry_build` is fixed (`814d1bacc7`).** Each case boots a copy of `apps/registry`, and a
+  boot compiles the whole application: 4.5 s cold on the coverage build, about 2 s from a warm
+  artifact cache at another path. The five cases booted at once, all cold, and under verify's
+  load each went past `BOOT`. A static `BOOTING` lock now holds from the spawn to `listening on`,
+  so the first boot fills the binary's cache. No lock or shared file was involved: the cache has
+  no lock file, and the debug child starts after the stall's point.
+- **`serve_reload`'s busy keep-alive case: the compile is slowed by the busy connection, under
+  CPU load only.** With 48 busy processes on 16 cores and probes in `Compiler::take`: idle, a
+  compile takes 25 ms and an edit 140 ms; under load with the client pausing 20 ms per request,
+  125 ms per edit; under load as written, **the compile alone takes 3.0 to 4.1 s** while about
+  15,000 requests are answered, and the case takes 90 to 140 s. `claim`, `record` and
+  `settle_pointer` stay under 1 ms, and the watch thread wakes on time. So the compile waits on
+  something a request takes many times. Not named yet.
+
+### Next
+
+- **Name what the compile waits on, then fix it** (`serve_reload.rs:143-220`, `script.rs`
+  `Compiler::compile`). Reproduce: start `bun` busy loops at three per core, check with
+  `tasklist` that they run, and run `cargo test --test serve_reload -- --nocapture` with a
+  temporary `eprintln!` of each edit's time. Time the front end and the code generator apart
+  inside `Compiler::compile`. Candidates: a lock in the code generator or the JIT's code memory
+  that a running request also takes, the Windows heap's lock for large blocks, and a worker pool
+  the compile shares with the core that serves the connection. Check the release build too,
+  which uses `alloc::Pooled`. Fix the cause and do not raise `BOUND`. This is a real cost: a busy
+  server on a loaded host takes seconds to pick up an edit.
+- Then `looper verify` once more, each red fixed in one pass. Then `bun nv verify --doc`,
+  `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`, each red fixed, and tick
+  items 3 and 4.
+- **The nightly 46256794684 is covered.** Its proofs, file_scan, clippy and Miri causes were fixed
+  in `8dbdeba373` and `42d1f4ca75`, 111 commits after the run's `2d3b8043d1`.
+
+Tests that may go red at the next verify: `serve_reload`'s busy keep-alive case until it is fixed.
+A CI macOS run of `a_served_compare_case_allocates_its_recorded_count` if macOS also lost three
+allocations differently. A test after `test` that snapshots the shipped `default.toml` or
+`nvs config` output.
+
+### Earlier state
+
 - **FTPS is fixed (`e994137ff8`).** `fb0fa4f056` gave each TLS connection its own resolver, and
   `rustls` resumes only under the resolver that stored a session, so no outbound connection
   resumed. One shared `Recording` and `diagnosis::Watching` fix it, pinned by
@@ -620,26 +654,6 @@ and passed alone. Verify's steps after `test` have not run in this gate.
 - **The nightly 46256794684 is covered:** `8dbdeba373` and `42d1f4ca75` fixed four of its five
   causes. `65489fe38d` changed the path of the fifth, `Arr/sort/03`'s CPU time on Linux.
 - The `json-api` allocation count is 160, and 161 on macOS, the old difference and not measured.
-
-### Next
-
-Split stage 11, because it did not close in two sessions:
-- **A session for the registry boot.** Time where a registry `nvs serve` spends its start
-  (`crates/nvs-cli/tests/registry_build.rs`, the `Served` boot near line 1190). Run
-  `cargo test --test registry_build` beside a loaded tree, and find what the five servers wait on
-  or each build alone. Fix that cause, and do not raise `BOOT`.
-- **A session for `serve_reload`'s busy keep-alive case** (`serve_reload.rs:150-200`). Find
-  whether a reload under load waits on a compile, a lock or the timed check, and fix that cause,
-  and do not raise `BOUND`.
-- Then `looper verify` once more, each red fixed in one pass. Then `bun nv verify --doc`,
-  `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`, each red fixed, and tick
-  items 3 and 4.
-- Then `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`,
-  each red fixed, and tick items 3 and 4.
-
-Tests that may go red at the next verify: a CI macOS run of `a_served_compare_case_allocates_its_recorded_count`
-if macOS also lost three allocations differently. A test after `test` that snapshots the shipped
-`default.toml` or `nvs config` output.
 
 ### Backlog
 

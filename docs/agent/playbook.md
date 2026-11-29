@@ -65,6 +65,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   nightly's three causes were fixed already. `git log <run-sha>..HEAD -- <the failing files>`
   finds that in one call, and `gh run view <id> --json headSha` gives the commit. See
   `tools/nv/cmd/affected.ts`.
+- **A test that failed beside the others and passed alone is reproduced under a load you have
+  checked is running.** Start the busy processes in the same shell call as the test, and count
+  them with `tasklist` before it starts. In `viewer-reaches-servers` stage 11, a load started as a
+  separate background call had not started in two of four runs, and those runs passed and
+  looked like a fix. A load that runs reproduced both of the gate's two failures. See
+  `tools/nv/cmd/verify.ts`, which names such a binary.
 - **`bun nv names --check` runs in `ci --check` and not in `close`, so a goal's new members meet
   it at the full gate.** In `mail-receive` stage 6, nine names from two goals broke the verb
   rule. Run `NVS_BIN=target/debug/nvs.exe bun nv names --check` when a stage adds a `Core` member. See
