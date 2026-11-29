@@ -50,6 +50,26 @@ const FILE_BYTES: usize = 2 << 20;
 /// The memory limit every request and run reports: 128 MiB.
 const MEMORY_LIMIT: u64 = 128 << 20;
 
+/// When a capture is armed on a day that has one: at 14:00, for 15 minutes.
+const CAPTURE_AT: u64 = 14 * HOUR_US;
+const CAPTURE_WINDOW: u64 = 15 * MINUTE_US;
+
+/// The key a developer connects to the remote debug service with.
+const CAPTURE_KEY: &str = "ana";
+
+/// A roll of [`Demo::request`] that places an order.
+const ORDER_ROLL: u64 = 800;
+
+/// The capture armed at `at`: every third day, the developer `ana` arms the point `checkout`,
+/// which `Shop\Checkout::place` names with `Core\Debug::recordIfArmed`, from [`CAPTURE_AT`] for
+/// [`CAPTURE_WINDOW`]. Its id is the day's number, and `None` outside a window.
+fn armed_capture(at: u64) -> Option<u64> {
+    let day = at / DAY_US;
+    let since = at % DAY_US;
+    (day.is_multiple_of(3) && (CAPTURE_AT..CAPTURE_AT + CAPTURE_WINDOW).contains(&since))
+        .then_some(day % 1000 + 1)
+}
+
 fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -592,7 +612,7 @@ const REASONS: [Reason; 5] = [
 ];
 
 /// The forms a body, an exception and an elided record take, which no enum names.
-const FORMS: [&str; 15] = [
+const FORMS: [&str; 16] = [
     "body:text",
     "body:binary",
     "body:chunked",
@@ -608,6 +628,7 @@ const FORMS: [&str; 15] = [
     "elided:coverage",
     "elided:copies",
     "elided:mail",
+    "request:captured",
 ];
 
 impl Tally {
@@ -666,6 +687,9 @@ impl Tally {
             Record::Request(request) => {
                 if let Some(cause) = request.refused {
                     self.note(&format!("refused:{}", cause.name()));
+                }
+                if request.capture.is_some() {
+                    self.note("request:captured");
                 }
             }
             Record::Log(Log {
@@ -895,8 +919,18 @@ impl Demo {
                     if start + 5 * MINUTE_US > now {
                         continue;
                     }
-                    traces.push(self.request(start, bad_deploy, slow_week));
+                    traces.push(self.request(start, None, bad_deploy, slow_week));
                     traces.append(&mut self.jobs);
+                }
+            }
+            // On a day with a capture, the developer who armed it places three test orders.
+            if armed_capture(day_start + CAPTURE_AT).is_some() {
+                for n in 1..=3 {
+                    let start = day_start + CAPTURE_AT + n * 3 * MINUTE_US;
+                    if start + 5 * MINUTE_US <= now {
+                        traces.push(self.request(start, Some(ORDER_ROLL), bad_deploy, slow_week));
+                        traces.append(&mut self.jobs);
+                    }
                 }
             }
             // The nightly cleanup at 03:00, and the import a few times a week.
@@ -950,7 +984,7 @@ impl Demo {
         println!("debug_demo: writing a request every few seconds; stop with Ctrl+C");
         loop {
             std::thread::sleep(Duration::from_millis(self.rng.range(1500, 6000)));
-            let mut traces = vec![self.request(now_us(), false, false)];
+            let mut traces = vec![self.request(now_us(), None, false, false)];
             traces.append(&mut self.jobs);
             for trace in &mut traces {
                 self.write(&mut writer, trace)?;
@@ -996,15 +1030,22 @@ impl Demo {
         Ok(count)
     }
 
-    /// One request at `start`. `bad_deploy` makes orders fail far more often, and `slow_week`
-    /// makes the report's queries slow.
+    /// One request at `start`. `roll` picks its route where it is given, and the generator
+    /// otherwise. `bad_deploy` makes orders fail far more often, and `slow_week` makes the
+    /// report's queries slow.
     #[allow(
         clippy::too_many_lines,
         reason = "one arm per route reads as the app does"
     )]
-    fn request(&mut self, start: u64, bad_deploy: bool, slow_week: bool) -> Trace {
+    fn request(
+        &mut self,
+        start: u64,
+        roll: Option<u64>,
+        bad_deploy: bool,
+        slow_week: bool,
+    ) -> Trace {
         let mut t = Trace::new(&mut self.rng);
-        let roll = self.rng.range(0, 999);
+        let roll = roll.unwrap_or_else(|| self.rng.range(0, 999));
         let mut at = start + self.rng.range(80, 400);
         let route_of = |r: &Route| Some(r.clone());
         let mut plan = Plan {
@@ -1372,7 +1413,9 @@ impl Demo {
             bytes_in: Some(bytes_in),
             bytes_out: Some(bytes_out),
             refused: plan.refused,
-            capture: None,
+            capture: route
+                .filter(|r| r.handler == "Shop\\Checkout::place")
+                .and_then(|_| armed_capture(start)),
             exception: plan.exception,
             input: Some(Input {
                 query: plan.query,
@@ -1664,6 +1707,72 @@ impl Demo {
                 ),
             ]),
         );
+        // On a day with a capture, `ana` connects to the remote debug service, arms the point
+        // `checkout` and disconnects once it ended. On other days a scanner presents a key
+        // nobody listed now and then.
+        let capture_at = day_start + CAPTURE_AT;
+        let address = || ("address", serde_json::json!("203.0.113.24"));
+        if let Some(n) = armed_capture(capture_at) {
+            let id = format!("{}-{n}", 4000 + day);
+            let key = || ("key", serde_json::json!(CAPTURE_KEY));
+            line(
+                capture_at - MINUTE_US,
+                LogSource::Remote,
+                "info",
+                &format!("`{CAPTURE_KEY}` connected to the remote debug service."),
+                fields(&[key(), address()]),
+            );
+            line(
+                capture_at,
+                LogSource::Remote,
+                "info",
+                &format!("`{CAPTURE_KEY}` armed the capture `{id}`."),
+                fields(&[
+                    key(),
+                    ("capture", serde_json::json!(id)),
+                    (
+                        "scope",
+                        serde_json::json!(r#"{"kind":"point","name":"checkout"}"#),
+                    ),
+                    ("address", serde_json::Value::Null),
+                ]),
+            );
+            line(
+                capture_at + CAPTURE_WINDOW,
+                LogSource::Remote,
+                "info",
+                &format!("The capture `{id}` of `{CAPTURE_KEY}` ended: window."),
+                fields(&[
+                    key(),
+                    ("capture", serde_json::json!(id)),
+                    ("end", serde_json::json!("window")),
+                    ("address", serde_json::Value::Null),
+                ]),
+            );
+            line(
+                capture_at + CAPTURE_WINDOW + 2 * MINUTE_US,
+                LogSource::Remote,
+                "info",
+                &format!("`{CAPTURE_KEY}` disconnected from the remote debug service."),
+                fields(&[key(), address()]),
+            );
+        } else if day % 4 == 1 {
+            line(
+                day_start + 2 * HOUR_US + day % 6 * 13 * MINUTE_US,
+                LogSource::Remote,
+                "warning",
+                "A key that `[debug.remote] keys` does not list tried to connect to the remote \
+                 debug service.",
+                fields(&[
+                    (
+                        "presented",
+                        serde_json::json!("ed25519:Zm9yZ2VkLWtleS1mcm9tLWEtc2Nhbm5lci1ib3QhISE="),
+                    ),
+                    ("skipped", serde_json::json!(0)),
+                    ("address", serde_json::json!("198.51.100.7")),
+                ]),
+            );
+        }
         // The schedule snapshot after the nightly cleanup's fire. On the bad deploy's day the
         // script did not compile, and every fifth day it threw.
         let (outcome, message) = if bad_deploy {

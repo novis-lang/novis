@@ -49,7 +49,12 @@ report's queries. Across it, it holds:
   with passed, failed, skipped and flaky tests and the output each command printed;
 - **every body form**: text, binary, chunked, cut, withheld and unread;
 - **every copy reason**, each cache tier, an exception with a cause chain and one whose stack was
-  cut, and each record kind that can be elided, elided.
+  cut, and each record kind that can be elided, elided;
+- **a capture every third day**: the developer `ana` connects to the remote debug service at
+  14:00, arms the point `checkout` that `Shop\Checkout::place` names with
+  `Core\Debug::recordIfArmed`, places three orders, and disconnects once the 15 minutes end. Each
+  order in the window names the capture, and the server's `remote` log lines name `ana`. On some
+  other days a scanner presents a key that nobody listed.
 
 `debug_demo` fails when its history misses a kind, and its matches name every variant of the
 spool's enums, so a kind added to the spool does not build until the demo writes it.

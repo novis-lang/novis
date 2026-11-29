@@ -42,6 +42,9 @@ final class Checkout
     #[Access(allow: Audience::Public)]
     public static function place(): void
     {
+        // `Debug::recordIfArmed` records this request when a developer armed the point `checkout`
+        // in the viewer. On any other request it does nothing.
+        Debug::recordIfArmed('checkout');
         ?uint $id = Request::formField('product') as ?uint;
         uint $quantity = Request::formField('quantity') as ?uint ?? 1;
         tainted string $given = Request::formField('email') ?? 'customer@example.com';
