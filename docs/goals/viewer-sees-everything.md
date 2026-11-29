@@ -42,7 +42,7 @@ stages:
     context: [crates/nvs-runtime/src/ctx/trace.rs, crates/nvs-stdlib/src/ldap/mod.rs, crates/nvs-stdlib/src/imap/mod.rs, crates/nvs-stdlib/src/file_transfer/mod.rs]
   - id: 10
     title: "Redis, database transactions, migrations and schema applies emit trace events"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/ctx/trace.rs, crates/nvs-stdlib/src/cache/redis.rs]
   - id: 11
     title: WebSocket and server-sent event connections record their lifecycle and a bounded sample of frames
@@ -268,6 +268,15 @@ kind appears on the page when its outcome sets `peer`.
 is part of the IMAP call's event. Parsing a `Core\Mail\Message` (`crates/nvs-stdlib/src/mail/receive.rs:1`)
 reads bytes already in memory, so it emits no event. Redis events come from the commands a program
 sends. The cache store's reads and writes keep the `cache` kind.
+Stage 10 found that no `Core` class sends a program's own Redis command but
+`Core\RateLimit::consume`, whose step is an `EVAL` on the shared store. So a `redis` event is one
+`consume` call, with the peer `shared`. A shared `Core\Cache\Store` call keeps its `cache` event
+and a session its `session` event, so no call is counted twice. A `transaction` event is one
+`runTransaction` call, every retry inside it, and a `migration` event one `applySafe` or
+`applyIncludingRisky` call. Both name the `[db.<name>]` block as the peer
+(`db::bind::peer_of`), and a connection with no block has none. `nvs queue migrate` and
+`nvs schema apply` run in no recorded request and emit nothing. Spends: one event per call, where
+the request is recorded.
 
 **A connection records a bounded sample (my call).** A `Connection` record is written at open and at
 close, with the kind (`websocket` or `event_stream`), the route, the duration, the frame counts each
@@ -524,12 +533,19 @@ line each.
 **Split:** an `Explore` subagent lists where a program's Redis command, a transaction's begin and
 end, a migration and a schema apply run, as `file.rs:NN` and one line each.
 
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:112` and `spool.rs:876`: the kinds `redis`,
+- [x] `crates/nvs-runtime/src/ctx/trace.rs:112` and `spool.rs:876`: the kinds `redis`,
   `transaction` and `migration`.
-- [ ] Each site the subagent listed emits one event per call. `crates/nvs-stdlib/src/cache/redis.rs`'s
+  - [x] `TraceKind`, `EventKind`, the ingester's `kind`, the stream's and search's lists
+  - [x] `nvs-server`'s span match: no span, as `mail`
+  - [x] the viewer's kinds, names and colours, and `viewer/dist/` rebuilt
+- [x] Each site the subagent listed emits one event per call. `crates/nvs-stdlib/src/cache/redis.rs`'s
   store reads and writes keep `cache`.
-- [ ] `debug_demo.rs` and the demo app.
-- [ ] Rust tests, each named with `client_trace_event`. The check `client-events` runs every test of
+  - [x] `Core\RateLimit::consume` files `redis`
+  - [x] `runTransaction` files `transaction`, and the two schema applies `migration`
+- [x] `debug_demo.rs` and the demo app.
+  - [x] a rate limit at login, a transaction around an order, and a schema apply in the cleanup run
+  - [x] the demo app's `Store::placeOrder` already runs `runTransaction`
+- [x] Rust tests, each named with `client_trace_event`. The check `client-events` runs every test of
   stages 9 and 10.
 
 ### 11. WebSocket and server-sent event connections record their lifecycle and a bounded sample of frames
@@ -623,45 +639,36 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 9 are done. Stage 9 took one session. The trace kinds `ldap`, `imap` and
-`file_transfer` exist in `TraceKind` (`crates/nvs-runtime/src/ctx/trace.rs`), `spool::EventKind`,
-the ingester, the stream's and search's kind lists and the viewer. They need no index change: the
-`events` table takes any kind, and a request row does not sum their time. `site::outbound`
-(`crates/nvs-stdlib/src/site.rs`) files one event per call with no site and reads the peer after
-the call; `watched_with` and it share `site::file`. `ldap::traced` (`ldap/mod.rs`), `imap::traced`
-(`imap/mod.rs`) and `file_transfer::traced` (`file_transfer/mod.rs`) wrap every member that reaches
-the server or the block's directory, and `open` and `connect`. The peer is the block's name, or the
-address a `Core\Ldap::open` connection dialled. `readBytes`' body moved into `read_bytes`. The
-demo's history writes an LDAP `authenticate` at login, and an IMAP search and a file transfer
-write in the report, each failing now and then. The rules name thirteen kinds. Both
-`client_trace_event` tests, clippy, rustfmt, `bun nv rules --check`, `bun nv viewer --check` and
-`tsc` are green. `cargo fmt` also reformatted three files of earlier stages, committed apart.
+Stages 1 to 10 are done. Stage 10 took one session. The kinds `redis`, `transaction` and
+`migration` exist everywhere stage 9's kinds do: `TraceKind`, `spool::EventKind`, the ingester,
+the stream's and search's lists, the span match and the viewer. `Core\RateLimit::consume`
+(`crates/nvs-stdlib/src/ratelimit.rs`) files `redis` with the peer `shared`,
+`runTransaction` (`db/transaction.rs`) files `transaction`, and `applySafe` and
+`applyIncludingRisky` (`db/schema.rs`, `migrated`) file `migration`, each through
+`site::outbound`. `db::bind::peer_of` reads the block. The standing decision on the new kinds says
+why `redis` is the rate limiter. The demo writes all three. The rules name sixteen kinds. The five
+`client_trace_event` tests, clippy, rustfmt, `bun nv rules --check`, `bun nv viewer --check`,
+`tsc` and a one-week demo run are green.
 
-Run 46138941811's failures, which the sweep named again, were fixed on `main` 213 commits after that
-run, Miri by `ccebb85ae1`. A newer push run, 46212908933 at `2d3b8043d1`, failed too and was not
-read. The chain's full gate reads it.
+Run 46138941811's failures, which the sweep named again, were fixed on `main` after that run, Miri
+by `ccebb85ae1`. A newer push run, 46212908933 at `2d3b8043d1`, failed too and was not read. The
+chain's full gate reads it.
 
 Each earlier stage's checks passed when it landed: `debug-calls`, `server-log`, `refusal-cause`,
-`test-results` and `schedule-state`.
+`test-results`, `schedule-state` and `client-events`.
 
 ### Next
 
-Stage 10: Redis, database transactions, migrations and schema applies emit trace events.
-1. An `Explore` subagent lists where a program's Redis command, a transaction's begin and end, a
-   migration and a schema apply run (`crates/nvs-stdlib/src/cache/redis.rs`,
-   `crates/nvs-stdlib/src/db/transaction.rs`, the migration and schema modules).
-2. Stage 9's pattern, every place it touched: `TraceKind` and `spelling`
-   (`crates/nvs-runtime/src/ctx/trace.rs:112`), `spool::EventKind` and its `From`, `ingest.rs`'s
-   `kind`, `stream.rs`'s `EVENT_KINDS` and `KINDS`, `search.rs`'s `KINDS` and `OUTBOUND`,
-   `nvs-server/src/trace.rs:276`'s span match, `debug_demo.rs`'s `event_name` and `EVENTS`, and the
-   viewer's `api.ts` `EventKind` and `RECORD_KINDS`, `timeline.tsx`'s `KIND_NAMES`, and the
-   `--k-*`, `.k-*` and `.rk-*` colours.
-3. Each call files through `crate::site::outbound` with the peer (a Redis block, the database's
-   name). The cache store's Redis reads keep `cache`.
-4. The rule's count (thirteen, in the fragment and in the heading in
-   `docs/rules/observability.md`, then `bun nv rules --render`), the spool rule's peer list, the
-   search rule's `kind:` list and the index rule's count of kinds.
-5. Rust tests named with `client_trace_event`, run with `--lib`.
+Stage 11: WebSocket and server-sent event connections record their lifecycle and a bounded sample
+of frames. Its items name the anchors.
+1. `crates/nvs-runtime/src/spool.rs:131`: a `Connection` record kind, with the kind
+   (`websocket` or `event_stream`), the route, the duration, the frame counts each way, the close
+   cause and at most 32 frames each way, each cut to 1 KiB, in development only.
+2. `crates/nvs-host/src/isolate.rs:627` and the WebSocket handover beside it, and
+   `crates/nvs-stdlib/src/sse.rs`: write the record at open and at close.
+3. `ingest.rs`, `index.rs` (`SCHEMA` rises by one), the stream, and the request page.
+4. `debug_demo.rs`'s `Tally` and generator, and the demo app.
+5. Rust tests named with `connection_record`.
 
 Tests that may go red at the full gate: the `texts()` property tests in
 `crates/nvs-stdlib/src/queue.rs` (`the_mysql_statements_spell_nothing_only_postgresql_has`,
@@ -682,13 +689,17 @@ counts the events a demo request writes, may meet the new `peer` and `error`: th
 draws one more random number, so every later draw in the demo's history moves. A test of a failed
 `Core\Http\Client` call that counted no `http` event now sees one. The `/api/outbound` route has no
 browser test yet.
-Stage 9's demo draws more random numbers at login and in the report, so every later draw in the
-demo's history moves again. A test that counts the `ldap`, `imap` or `file_transfer` member events
-of a recorded request now sees one per call, and a failed argument check in a file transfer member
-files a failed event.
+Stage 9's and stage 10's demo draws more random numbers at login, in the report, and in the
+cleanup run, so every later draw in the demo's history moves again. A test that counts the
+`ldap`, `imap` or `file_transfer` member events of a recorded request now sees one per call, and a
+failed argument check in a file transfer member files a failed event. A test of
+`Core\RateLimit::consume`, `runTransaction` or a schema apply on a recorded request now sees one
+event per call, a refused one included.
 
 ### Backlog
 
+- `proofs --owed` will name `Core\RateLimit::consume`, `runTransaction`, `applySafe` and
+  `applyIncludingRisky`, which stage 10 wrapped. Stage 15 pays them.
 - `proofs --owed` will name the `Core\Ldap`, `Core\Imap` and `Core\FileTransfer` members stage 9
   wrapped, and `site.rs`. Stage 15 pays them.
 - The Outbound page has no row of an `ldap`, `imap` or `file_transfer` event in a fixture. Stage 15
