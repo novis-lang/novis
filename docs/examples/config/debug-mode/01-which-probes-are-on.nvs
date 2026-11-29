@@ -1,0 +1,14 @@
+<?nvs
+// `[debug] mode` lists the debug probes that this program may turn on.
+// A probe records what the program does, such as each call it makes.
+// This file does not set `mode`, so no probe is on. This prints `(no value)`.
+// To allow a trace, write:
+//
+//     [debug]
+//     mode = ["trace"]
+echo 'mode:      ', Core\Config::get('debug.mode') ?? '(no value)', "\n";
+
+// This line tries to turn the trace probe on. A program cannot change this setting.
+// So `Core\Config::set` returns `false`, and this prints `no`.
+string $name = 'debug.mode';
+echo 'change it: ', Core\Config::set($name, '["trace"]') ? 'yes' : 'no', "\n";

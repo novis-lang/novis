@@ -1,0 +1,12 @@
+<?nvs
+// A program can start only the probes that `[debug] mode` lists.
+// This file lists none, so `Core\Debug::startTrace` throws a `RuntimeError`.
+try {
+    Core\Debug::startTrace('trace.jsonl');
+    echo "the trace started\n";
+} catch (RuntimeError $error) {
+    echo "the trace did not start\n";
+}
+
+// The `catch` block caught the error, so the program goes on with no trace.
+echo "done\n";
