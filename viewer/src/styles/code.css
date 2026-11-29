@@ -1,0 +1,93 @@
+/* The Code page (`views/code.tsx`): the heading and tabs, the summed coverage, and the copy rows'
+   two-line grid. A copy row's height is `COPY_HEIGHT` in `views/code.tsx`, set on the row by `List`. */
+.code {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.code-title {
+  margin: 0;
+  font-size: var(--fs-4);
+}
+
+.code > .toolbar .tabs {
+  padding: 0;
+}
+
+.code-coverage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.code > .code-note {
+  flex: none;
+  margin: 0 var(--space-4) var(--space-2);
+  font-size: var(--fs-2);
+}
+
+.cols.copies-grid,
+.row.copies-grid {
+  grid-template-columns: minmax(16rem, 1fr) 6rem 9rem 6rem;
+}
+
+.cols.copies-grid .num {
+  text-align: right;
+}
+
+.row.copies-grid {
+  grid-template-areas:
+    "site copies units requests"
+    "help copies units requests";
+  align-content: center;
+  row-gap: 2px;
+  font-size: var(--fs-3);
+}
+
+.copies-grid .num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.copies-grid .cp-site {
+  grid-area: site;
+  display: flex;
+  gap: var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.copies-grid .cp-reason {
+  font-family: var(--mono);
+  font-size: var(--fs-2);
+  color: var(--text-2);
+}
+
+.copies-grid .cp-help {
+  grid-area: help;
+  font-size: var(--fs-2);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copies-grid .cp-copies {
+  grid-area: copies;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.copies-grid .cp-units {
+  grid-area: units;
+  color: var(--text);
+}
+
+.copies-grid .cp-requests {
+  grid-area: requests;
+  color: var(--text-2);
+}

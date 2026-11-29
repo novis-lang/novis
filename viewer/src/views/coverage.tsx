@@ -1,11 +1,13 @@
-// This view shows which lines of a file one request or one run ran. A line that ran more often has a
+// This view shows which lines of a file one request or one run ran. With no request or run named, it
+// shows the counts of every recorded request and run added together. A line that ran more often has a
 // darker green background, in four steps a legend above the source shows. Each line number opens that
 // line in your editor. Only the lines on screen are in the page, so a long file stays fast. The view
 // notes when the file changed after the request or the run.
-// What it spends: one record's counts, and the text of the one file on screen.
+// What it spends: one record's counts, or the summed counts of at most 500 files, and the text of the
+// one file on screen.
 
 import { createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js";
-import { coverage, source, type CoverageRef } from "../api.ts";
+import { coverage, coverageSummary, source, type CoverageRef } from "../api.ts";
 import { embedded } from "../base.ts";
 import { editorLink } from "../editor-link.ts";
 import { heat } from "../heat.ts";
@@ -20,17 +22,47 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The coverage of one request, or of one run when `noun` is `run`. */
-export function Coverage(props: { coverage: CoverageRef; noun?: string }) {
-  const noun = () => props.noun ?? "request";
-  const [counts] = createResource(() => props.coverage.id, (id) => coverage(id));
+/** The counts the view draws: one record's, or the sum of many with the record each file is read through. */
+interface Counts {
+  files: Record<string, Record<string, number>>;
+  /** File path to the coverage record `GET /api/source` reads it with. Absent for one record. */
+  sources?: Record<string, number>;
+  /** The note above the file for summed counts, or an empty string. */
+  note: string;
+}
+
+/** The note above summed counts: how many records they add up, and what was left out. */
+function summedNote(records: number, elided: number, partial: boolean, cut: boolean): string {
+  const parts = [`Added up over the newest ${records} ${records === 1 ? "record" : "records"} with coverage.`];
+  if (elided > 0) parts.push(`${elided} of them ${elided === 1 ? "was" : "were"} too long to record.`);
+  if (partial) parts.push("Older records are not counted.");
+  if (cut) parts.push("Only the first 500 files are shown.");
+  return parts.join(" ");
+}
+
+/**
+ * The coverage of one request, or of one run when `noun` is `run`. With no `coverage`, the counts
+ * of every recorded request and run are added together.
+ */
+export function Coverage(props: { coverage?: CoverageRef; noun?: string }) {
+  const summed = () => props.coverage === undefined;
+  const noun = () => (summed() ? "request" : (props.noun ?? "request"));
+  const [counts] = createResource<Counts, number>(
+    () => props.coverage?.id ?? 0,
+    async (id) => {
+      if (id !== 0) return { files: (await coverage(id)).files, note: "" };
+      const sum = await coverageSummary();
+      return { files: sum.files, sources: sum.sources, note: summedNote(sum.records, sum.elided, sum.partial, sum.cut) };
+    },
+  );
   const files = createMemo(() => (counts.error ? [] : Object.keys(counts()?.files ?? {}).sort()));
   const [picked, setPicked] = createSignal<string | null>(null);
   const file = () => picked() ?? files()[0] ?? null;
   const [text] = createResource(
     () => {
       const f = file();
-      return f === null ? false : { id: props.coverage.id, file: f };
+      const id = props.coverage?.id ?? counts()?.sources?.[f ?? ""];
+      return f === null || id === undefined ? false : { id, file: f };
     },
     ({ id, file }) => source(id, file),
   );
@@ -46,7 +78,7 @@ export function Coverage(props: { coverage: CoverageRef; noun?: string }) {
     <section class="coverage" aria-labelledby="coverage-title">
       <h3 id="coverage-title">Coverage</h3>
       <Switch>
-        <Match when={props.coverage.elided}>
+        <Match when={props.coverage?.elided}>
           <p class="note cut-note">The coverage of this {noun()} was too long to record.</p>
         </Match>
         <Match when={counts.error}>
@@ -58,11 +90,17 @@ export function Coverage(props: { coverage: CoverageRef; noun?: string }) {
           <p class="note">Loading the coverage.</p>
         </Match>
         <Match when={files().length === 0}>
-          <p class="note">This {noun()} ran no lines that were counted.</p>
+          <p class="note">
+            <Show when={summed()} fallback={`This ${noun()} ran no lines that were counted.`}>
+              No recorded request or run has counted lines yet. A development server counts them when <code>[debug] mode</code>{" "}
+              includes <code>coverage</code>.
+            </Show>
+          </p>
         </Match>
         <Match when={file()}>
           {(f) => (
             <>
+              <Show when={counts()?.note}>{(note) => <p class="note coverage-summed">{note()}</p>}</Show>
               <div class="coverage-head">
                 <label class="coverage-pick">
                   <span class="coverage-label">File</span>
@@ -92,7 +130,9 @@ export function Coverage(props: { coverage: CoverageRef; noun?: string }) {
                   {(loaded) => (
                     <>
                       <Show when={loaded().changed}>
-                        <p class="note coverage-changed">This file changed after the {noun()} ran. The counts may not match the lines.</p>
+                        <p class="note coverage-changed">
+                          {summed() ? "This file changed after the newest request that ran it." : `This file changed after the ${noun()} ran.`} The counts may not match the lines.
+                        </p>
                       </Show>
                       <Source file={f()} lines={lines()} hits={hits()} most={most()} />
                     </>

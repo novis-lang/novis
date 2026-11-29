@@ -18,6 +18,7 @@ import "./styles/compare.css";
 import "./styles/replay.css";
 import "./styles/exceptions.css";
 import "./styles/editor.css";
+import "./styles/code.css";
 import "./styles/coverage.css";
 import "./styles/routes.css";
 import "./styles/schedule.css";

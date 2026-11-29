@@ -1268,6 +1268,61 @@ export function outbound(signal?: AbortSignal): Promise<Outbound> {
   return get<Outbound>("/api/outbound", signal);
 }
 
+/** One copy site and reason over many requests, of `GET /api/copies`. */
+export interface CopySiteSum {
+  file: string;
+  line: number;
+  /** The BLAKE3 of the file's text when the program was compiled. */
+  hash: string;
+  /** Why the compiler kept the copy, as a snake-case name. */
+  reason: string;
+  /** What the reason means and how to remove the copy, or `null` for a reason this build does not know. */
+  help: string | null;
+  /** How many times the site copied. */
+  copies: number;
+  /** The entries or bytes those copies copied. */
+  units: number;
+  /** How many requests and runs copied there. */
+  requests: number;
+  /** When its newest copy was recorded. */
+  last_us: number;
+}
+
+/** `GET /api/copies`: the copy sites of the newest 20,000 copy records, at most 200, the most copies first. */
+export interface CopiesSummary {
+  sites: CopySiteSum[];
+  /** Those records had more than 200 sites. */
+  cut: boolean;
+  /** The index has older copy records, which are not read. */
+  partial: boolean;
+}
+
+/** Each copy site over the recorded requests, with its copies and its requests. */
+export function copiesSummary(signal?: AbortSignal): Promise<CopiesSummary> {
+  return get<CopiesSummary>("/api/copies", signal);
+}
+
+/** `GET /api/coverage/summary`: each file's line counts, summed over the newest 200 coverage records. */
+export interface CoverageSummary {
+  /** File path to line number to the times it ran. A line that did not run is absent. */
+  files: Record<string, Record<string, number>>;
+  /** File path to the id of the newest coverage record that names it. `GET /api/source` reads the file with it. */
+  sources: Record<string, number>;
+  /** How many coverage records were read. */
+  records: number;
+  /** How many of them were too long to keep, so they list no line. */
+  elided: number;
+  /** The records named more than 500 files. */
+  cut: boolean;
+  /** The index has older coverage records, which are not read. */
+  partial: boolean;
+}
+
+/** The line counts of every file, summed over the recorded requests and runs. */
+export function coverageSummary(signal?: AbortSignal): Promise<CoverageSummary> {
+  return get<CoverageSummary>("/api/coverage/summary", signal);
+}
+
 /** How one fire of a scheduled entry went. */
 export type FireOutcome = "ran" | "failed" | "not_started";
 

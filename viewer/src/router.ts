@@ -93,6 +93,7 @@ export type Route =
   | { view: "routes" }
   | { view: "queries" }
   | { view: "outbound" }
+  | { view: "code" }
   | { view: "schedule" }
   | { view: "settings" }
   | { view: "saved"; name: string };
@@ -109,6 +110,7 @@ const NAMED = [
   "routes",
   "queries",
   "outbound",
+  "code",
   "schedule",
   "settings",
 ] as const;

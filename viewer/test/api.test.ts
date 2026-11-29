@@ -9,7 +9,9 @@ import {
   streamFilter,
   streamQuery,
   traceKey,
+  type CopiesSummary,
   type CoverageMap,
+  type CoverageSummary,
   type DebugPage,
   type DebugSites,
   type ExceptionPage,
@@ -31,6 +33,8 @@ import {
   type Summary,
 } from "../src/api.ts";
 import { heat } from "../src/heat.ts";
+import copiesFixture from "./fixtures/copies.json";
+import coverageSummaryFixture from "./fixtures/coverage-summary.json";
 import coverageFixture from "./fixtures/coverage.json";
 import debugFixture from "./fixtures/debug.json";
 import debugSitesFixture from "./fixtures/debug-sites.json";
@@ -115,6 +119,8 @@ const summed: Summary = summaryFixture;
 const routed: Routes = routesFixture;
 const sites: Statements = statementsFixture;
 const calls: Outbound = outboundFixture;
+const copied: CopiesSummary = copiesFixture;
+const covered: CoverageSummary = coverageSummaryFixture;
 const health: Health = healthFixture;
 
 describe("the request list's API", () => {
@@ -167,6 +173,17 @@ describe("the request list's API", () => {
     expect(failing.length).toBeGreaterThan(0);
     expect(failing.every((peer) => peer.error !== null)).toBe(true);
     expect(calls.peers.filter((peer) => peer.failed === 0).every((peer) => peer.error === null)).toBe(true);
+  });
+
+  test("the copies fixture lists each site, the most copies first", () => {
+    const counts = copied.sites.map((site) => site.copies);
+    expect(counts).toEqual([...counts].sort((a, b) => b - a));
+    expect(copied.sites.every((site) => site.help !== null)).toBe(true);
+  });
+
+  test("the summed coverage fixture names a record for each file it sums", () => {
+    expect(Object.keys(covered.sources).sort()).toEqual(Object.keys(covered.files).sort());
+    expect(covered.elided).toBeLessThan(covered.records);
   });
 
   test("the stream fixture is one page, newest first, and names each record's request", () => {

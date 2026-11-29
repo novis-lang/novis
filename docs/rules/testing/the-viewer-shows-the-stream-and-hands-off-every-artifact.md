@@ -35,7 +35,7 @@ follow the WAI-ARIA listbox and tree patterns. A dark and a light theme follow t
 keeps only the rows on screen in the DOM, so the browser's cost does not grow with the index.
 
 **Every view sits in one frame.** A left rail lists the views, Requests, Runs, Routes, Queries,
-Outbound, Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
+Outbound, Code, Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
 groups seen since the tab opened and on Debug the count of debug records recorded since then. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
 live state and the theme button. The live state is one pill: *Live* with the replay target's port
 when a server started the service, *Recording stopped* when the service runs alone, and the warning
@@ -63,6 +63,15 @@ it looks is `rule:testing/the-viewer-wears-the-websites-palette`.
 link to the request or run it happened in. A cause filter keeps one of `panic`, `memory_limit`,
 `cpu_time`, `timeout`, `output_limit` and `tls`. The page reads the partial `events_fault` index, so
 it reads no other event.
+
+**Copies and coverage have a view across requests.** The Code page has two tabs, *Coverage* and
+*Copies*, and the tab is part of its link (`/code?tab=copies`). *Coverage* draws the heatmap a
+request's page draws, over each file's line counts summed by `GET /api/coverage/summary` from the
+newest 200 coverage records, at most 500 files. Each file names the newest record that has it, and
+the page reads the file's text with `GET /api/source?coverage=<id>`, so the summed view reads no
+path the request's view could not. *Copies* lists `GET /api/copies`: each copy site and reason of
+the newest 20,000 copy rows, at most 200, the most copies first, with its copies, its entries or
+bytes, its requests and its reason's help. Each answer says when it read only the newest rows.
 
 **A dump is found without knowing its request.** A `dump` record in the stream carries its value
 tree and its `elided` flag, so a dump's row shows its value on one line after its site and its detail

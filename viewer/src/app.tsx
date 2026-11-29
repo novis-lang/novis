@@ -38,6 +38,7 @@ import { ScheduleView } from "./views/schedule.tsx";
 import { SearchView } from "./views/search.tsx";
 import { SettingsView } from "./views/settings.tsx";
 import { OutboundView } from "./views/outbound.tsx";
+import { CodeView } from "./views/code.tsx";
 import { StatementsView } from "./views/statements.tsx";
 import { StreamView } from "./views/stream.tsx";
 
@@ -48,6 +49,7 @@ const RAIL: ReadonlyArray<{ href: string; label: string; icon: IconName; views: 
   { href: "/routes", label: "Routes", icon: "routes", views: ["routes"] },
   { href: "/queries", label: "Queries", icon: "queries", views: ["queries"] },
   { href: "/outbound", label: "Outbound", icon: "outbound", views: ["outbound"] },
+  { href: "/code", label: "Code", icon: "code", views: ["code"] },
   { href: "/exceptions", label: "Errors", icon: "errors", views: ["exceptions"] },
   { href: "/log", label: "Logs", icon: "logs", views: ["log"] },
   { href: "/debug", label: "Debug", icon: "debug", views: ["debug"] },
@@ -273,6 +275,9 @@ export function App() {
                 </Match>
                 <Match when={view() === "outbound"}>
                   <OutboundView />
+                </Match>
+                <Match when={view() === "code"}>
+                  <For each={[query()]}>{(q) => <CodeView query={q} />}</For>
                 </Match>
                 <Match when={view() === "schedule"}>
                   <ScheduleView />
