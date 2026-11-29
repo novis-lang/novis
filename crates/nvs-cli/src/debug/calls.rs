@@ -1,30 +1,41 @@
-//! `GET /api/debug` and `GET /api/debug/sites`: the records `Core\Debug` calls left, across every
-//! request and run, which the viewer's Debug page lists
-//! (`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
+//! `GET /api/debug`, `GET /api/debug/sites` and `GET /api/debug/count`: the records `Core\Debug`
+//! calls left, across every request and run, which the viewer's Debug page lists and its rail
+//! counts (`rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`).
 //!
-//! **One page is the newest rows of each kind, merged.** `GET /api/debug` reads the `dumps` and
-//! `profiles` tables the way [`super::stream`] reads its tables: each gives its newest rows past
-//! the cursor through its time index, at most a page of them, and the page is the newest of those.
+//! **Three kinds, each with its call site.** A dump is a `dump` call, a profile a `startProfile`
+//! call and a trace a `startTrace` call, in the `dumps`, `profiles` and `traces` tables. Each row
+//! names the file and line of the call that made it ([`SOURCES`]). A profile or a trace an older
+//! build wrote has no call site, and its `file` and `line` are `null`.
+//!
+//! **One page is the newest rows of each kind, merged.** `GET /api/debug` reads the three tables
+//! the way [`super::stream`] reads its tables: each gives its newest rows past the cursor through
+//! its time index, at most a page of them, and the page is the newest of those.
 //! `before=<time>.<key>` is the page older than a record the viewer has, and `since=<batch>` is
-//! what arrived after a watermark. A record's key is its id times eight plus 3 for a dump, as in
-//! the stream, and plus 0 for a profile, so it is unique on the page.
+//! what arrived after a watermark. A record's key is its id times eight plus its kind's code: 3
+//! for a dump, as in the stream, 0 for a profile and 6 for a trace, so it is unique on the page.
 //!
-//! **The filters.** `kind` is a comma list of `dump` and `profile`. `file` and `line` name one call
-//! site together, read on the `dumps_site` index. `route` keeps the records of the requests with
-//! that route. `q` is words and phrases, read the way the search box reads them, and matched on the
-//! `search` table's text of each dump, so its cost grows with the dumps that match. A profile has
-//! no call site yet and no text, so `file`, `line` and `q` keep dumps alone.
+//! **The filters.** `kind` is a comma list of `dump`, `profile` and `trace`. `file` and `line`
+//! name one call site together, read on each table's `_site` index. `route` keeps the records of
+//! the requests with that route. `q` is words and phrases, read the way the search box reads them,
+//! and matched on the `search` table's text of each dump, so its cost grows with the dumps that
+//! match. A profile and a trace have no text, so `q` keeps dumps alone.
 //!
 //! **Every record names its owner.** A record's request is found as the stream finds it. A record
 //! that no request has is a run's when a run has its trace id, and names the run's kind and name.
 //!
 //! **By site is one indexed page.** `GET /api/debug/sites` reads the `debug_sites` rows that the
-//! index's triggers keep (the index module's doc), the site used last first, and
-//! `before=<last>.<id>` is the page after a row the viewer has. `kind` keeps one kind. Each row
-//! carries the newest value its site dumped, one read on the `dumps_site` index.
+//! index's triggers keep for all three kinds (the index module's doc), the site used last first,
+//! and `before=<last>.<id>` is the page after a row the viewer has. `kind` keeps one kind. A dump
+//! site's row carries the newest value it dumped, one read on the `dumps_site` index.
+//!
+//! **The count is exact and has no cap.** `GET /api/debug/count?since=<us>` gives the number of
+//! records of the three kinds written after a time, counted on each table's time index. The site
+//! rows' counts cover a site's whole history, so they cannot count from a time. The rail polls it,
+//! and no page of records is read.
 //!
 //! **What it spends:** one page of at most [`PAGE_MAX`] records while it is written out, each dump
-//! with its bounded tree, and per site row one indexed read of its newest dump.
+//! with its bounded tree, and per dump site row one indexed read of its newest dump. A count reads
+//! one range of each time index, which grows with the records written since the time it names.
 
 use rusqlite::{Connection, OptionalExtension as _, ToSql, params};
 use serde::Serialize;
@@ -34,7 +45,7 @@ use super::api::{self, PAGE_DEFAULT, PAGE_MAX};
 use super::search::{decode, text_match};
 
 /// Every kind of record the page lists.
-const KINDS: [&str; 2] = ["dump", "profile"];
+const KINDS: [&str; 3] = ["dump", "profile", "trace"];
 
 /// One page of `GET /api/debug`.
 #[derive(Serialize)]
@@ -52,7 +63,7 @@ struct Page {
 struct Record {
     /// The record's id times eight plus its kind's code: unique on the page.
     key: i64,
-    /// `dump` or `profile`.
+    /// `dump`, `profile` or `trace`.
     kind: String,
     /// The row's id in its own table.
     id: i64,
@@ -66,7 +77,7 @@ struct Record {
     value: Option<Box<RawValue>>,
     /// Whether a dump's value was too large to record.
     elided: bool,
-    /// A profile's file.
+    /// The file a profile or a trace wrote.
     path: Option<String>,
     /// The request the record belongs to.
     request: Option<Request>,
@@ -149,6 +160,54 @@ pub(crate) fn records(api: &api::Api, query: Option<&str>) -> (hyper::StatusCode
         Ok(filter) => api::answer(api.read(|db| page(db, &filter))),
         Err(message) => api::error(hyper::StatusCode::BAD_REQUEST, &message),
     }
+}
+
+/// The answer of `GET /api/debug/count`.
+#[derive(Serialize)]
+struct Count {
+    /// The last batch the count is complete up to.
+    watermark: i64,
+    /// The records of every kind written after `since`.
+    count: i64,
+}
+
+/// `GET /api/debug/count` with `query`: the status and the JSON body. `since`, in Unix
+/// microseconds, is the one key, and it is required.
+pub(crate) fn count(api: &api::Api, query: Option<&str>) -> (hyper::StatusCode, Vec<u8>) {
+    match since(query.unwrap_or_default()) {
+        Ok(since) => api::answer(api.read(|db| count_since(db, since))),
+        Err(message) => api::error(hyper::StatusCode::BAD_REQUEST, &message),
+    }
+}
+
+/// Reads `since=<us>`, the one key of the count. Any other key is an error.
+fn since(text: &str) -> Result<i64, String> {
+    let mut since = None;
+    for pair in text.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match key {
+            "since" => since = Some(api::number(key, value)?),
+            _ => return Err(format!("`{key}` is not a filter of the debug count.")),
+        }
+    }
+    since.ok_or_else(|| "`since` is required: a time in Unix microseconds.".to_owned())
+}
+
+/// The records of every kind in [`SOURCES`] written after `since`, with the watermark, in one
+/// transaction. Each table is counted on its time index.
+fn count_since(db: &mut Connection, since: i64) -> rusqlite::Result<Count> {
+    let tx = db.transaction()?;
+    let watermark = api::watermark(&tx)?;
+    let mut count = 0;
+    for source in &SOURCES {
+        let sql = format!("SELECT count(*) FROM {} WHERE at_us > ?1", source.table);
+        let n: i64 = tx
+            .prepare_cached(&sql)?
+            .query_row([since], |row| row.get(0))?;
+        count += n;
+    }
+    tx.commit()?;
+    Ok(Count { watermark, count })
 }
 
 /// `GET /api/debug/sites` with `query`: the status and the JSON body.
@@ -250,7 +309,7 @@ struct Source {
 }
 
 /// Every table the page reads, in the [`Record`] column order.
-const SOURCES: [Source; 2] = [
+const SOURCES: [Source; 3] = [
     Source {
         kind: "dump",
         table: "dumps",
@@ -263,8 +322,18 @@ const SOURCES: [Source; 2] = [
         kind: "profile",
         table: "profiles",
         code: 0,
-        columns: "'profile', id, at_us, batch, trace, NULL, NULL, NULL, 0, path, writer, seq",
-        sited: false,
+        columns: "'profile', id, at_us, batch, trace, nullif(file, ''), 
+                  CASE WHEN file = '' THEN NULL ELSE line END, NULL, 0, path, writer, seq",
+        sited: true,
+        searched: None,
+    },
+    Source {
+        kind: "trace",
+        table: "traces",
+        code: 6,
+        columns: "'trace', id, at_us, batch, trace, nullif(file, ''), 
+                  CASE WHEN file = '' THEN NULL ELSE line END, NULL, 0, path, writer, seq",
+        sited: true,
         searched: None,
     },
 ];
@@ -509,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn a_site_or_a_text_keeps_the_dumps_alone() {
+    fn a_text_keeps_the_dumps_alone_and_a_site_keeps_every_kind() {
         let kept = |query: &str| -> Vec<&str> {
             let filter = Filter::parse(query).expect("a valid filter");
             SOURCES
@@ -518,10 +587,19 @@ mod tests {
                 .map(|source| source.kind)
                 .collect()
         };
-        assert_eq!(kept(""), ["dump", "profile"]);
+        assert_eq!(kept(""), ["dump", "profile", "trace"]);
         assert_eq!(kept("kind=profile"), ["profile"]);
-        assert_eq!(kept("file=a.nvs&line=3"), ["dump"]);
+        assert_eq!(kept("kind=trace,dump"), ["dump", "trace"]);
+        assert_eq!(kept("file=a.nvs&line=3"), ["dump", "profile", "trace"]);
         assert_eq!(kept("q=Lamp"), ["dump"]);
-        assert_eq!(kept("route=%2Forders"), ["dump", "profile"]);
+        assert_eq!(kept("route=%2Forders"), ["dump", "profile", "trace"]);
+    }
+
+    #[test]
+    fn the_count_needs_since_and_reads_no_other_key() {
+        assert_eq!(since("since=1700"), Ok(1700));
+        assert!(since("").is_err());
+        assert!(since("since=-1").is_err());
+        assert!(since("since=1700&kind=dump").is_err());
     }
 }

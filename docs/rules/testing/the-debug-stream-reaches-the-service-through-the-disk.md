@@ -39,7 +39,8 @@ site where the compiler numbered one, `rule:observability/a-query-span-names-its
 `rule:errors/record-transformations`), `log` (a log record of the request, because a development
 server logs to its terminal and the viewer has no file to read), `body` (a part of a recorded body too
 long to be written inside its `request` line), `profile` (the file a request's
-`Core\Debug::startProfile` writes), `coverage` (the lines a request ran, where `[debug] mode` names
+`Core\Debug::startProfile` writes), `trace` (the file a request's `Core\Debug::startTrace` writes),
+`coverage` (the lines a request ran, where `[debug] mode` names
 `coverage`), `copies` (the copies a recorded request made, by copy site), `run` (a scheduled job, a
 queue job or a command run, `rule:testing/a-run-is-recorded-like-a-request`) and `dropped` (how many
 records the cap evicted). Every line but `dropped` carries the trace id, so the viewer joins them. A line is at most
@@ -58,7 +59,8 @@ missing optional field as absent, so a field added later still reads an older sp
 | `dump` | `file`, `line`, `tree` (the dump's JSON, `null` when elided), `elided` |
 | `log` | `level`, `message`, `fields` (an object, empty when elided), `elided` |
 | `body` | `of` (`request` or `response`), `offset` (where its bytes start in the body); optional `text` and `base64`, as in a `body` |
-| `profile` | `path` (the profile file's absolute path), written when the profile starts |
+| `profile` | `path` (the profile file's absolute path), `file` and `line` (the `startProfile` call's site, empty and `0` in a line an older build wrote), written when the profile starts |
+| `trace` | `path` (the trace file's absolute path), `file` and `line` (the `startTrace` call's site), written once, when the file is created |
 | `coverage` | `files` (each file path to each line that ran and its count, empty when elided), `elided`; optional `span` |
 | `copies` | `sites` (each with `file`, `line`, `hash`, `reason`, `copies` and `units`, the most units first, empty when elided), `elided`; optional `span` |
 | `run` | `of` (`schedule`, `queue` or `command`), `name`, `start_us`, `duration_us`, `outcome` (`ok`, `failed` or `cancelled`); optional `memory_peak`, `memory_limit` and `exception` (`rule:testing/a-run-is-recorded-like-a-request`) |

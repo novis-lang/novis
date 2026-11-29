@@ -33,7 +33,7 @@ use nvs_ir::copies::Reason;
 use nvs_runtime::spool::{
     Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, Dropped, Dump, Event,
     EventKind, Exception, Frame, Input, Line, Link, Log, Mail, MailPart, Outcome, Profile, Query,
-    QuerySite, Record, Request, Response, Run, RunOf, RunOutcome, Stack,
+    QuerySite, Record, Request, Response, Run, RunOf, RunOutcome, Stack, Trace as TraceFile,
 };
 
 const SECOND_US: u64 = 1_000_000;
@@ -247,6 +247,8 @@ struct Sites {
     dump_product: Site,
     dump_report: Site,
     dump_job: Site,
+    start_profile: Site,
+    start_trace: Site,
     throw_stock: Site,
     throw_stock_error: Site,
     place_order: Site,
@@ -420,6 +422,8 @@ impl Sites {
             dump_product: src.find(catalog, "Debug::dump($product)")?,
             dump_report: src.find(admin, "Debug::dump($numbers)")?,
             dump_job: src.find("jobs/receipt.nvs", "Debug::dump($given)")?,
+            start_profile: src.find(admin, "Debug::startProfile(")?,
+            start_trace: src.find(admin, "Debug::startTrace(")?,
             throw_stock: src.find(checkout, "throw new OutOfStock(")?,
             throw_stock_error: src.find(store, "throw new StockError(")?,
             place_order: src.find(store, "function placeOrder(")?,
@@ -443,6 +447,7 @@ const fn record_name(record: &Record) -> &'static str {
         Record::Body(_) => "record:body",
         Record::Dropped(_) => "record:dropped",
         Record::Profile(_) => "record:profile",
+        Record::Trace(_) => "record:trace",
         Record::Coverage(_) => "record:coverage",
         Record::Copies(_) => "record:copies",
         Record::Run(_) => "record:run",
@@ -450,7 +455,7 @@ const fn record_name(record: &Record) -> &'static str {
     }
 }
 
-const RECORDS: [&str; 11] = [
+const RECORDS: [&str; 12] = [
     "record:request",
     "record:event",
     "record:dump",
@@ -458,6 +463,7 @@ const RECORDS: [&str; 11] = [
     "record:body",
     "record:dropped",
     "record:profile",
+    "record:trace",
     "record:coverage",
     "record:copies",
     "record:run",
@@ -1640,8 +1646,25 @@ impl Demo {
         }
     }
 
-    /// A speedscope profile of one report request, written beside the spool.
+    /// A speedscope profile and a call trace of one report request, written beside the spool,
+    /// each with the call that started it.
     fn profile(&mut self, t: &mut Trace, at: u64) {
+        let trace_path = self.profiles.join(format!("{}.trace.jsonl", t.id));
+        let lines = [
+            r#"{"kind":"call","callee":"Shop\\Store::count","status":"ok","start":100000,"end":4100000}"#,
+            r#"{"kind":"call","callee":"Core\\Http::get","status":"ok","start":4200000,"end":8800000}"#,
+        ];
+        if std::fs::write(&trace_path, lines.join("\n") + "\n").is_ok() {
+            let site = &self.sites.start_trace;
+            t.push(
+                at,
+                Record::Trace(TraceFile {
+                    path: trace_path.to_string_lossy().into_owned(),
+                    file: site.file.clone(),
+                    line: site.line,
+                }),
+            );
+        }
         let path = self.profiles.join(format!("{}.speedscope.json", t.id));
         let report = &self.sites.report.site;
         let sales = &self.sites.report_queries[0].site;
@@ -1667,10 +1690,13 @@ impl Demo {
             }],
         });
         if std::fs::write(&path, doc.to_string()).is_ok() {
+            let site = &self.sites.start_profile;
             t.push(
                 at,
                 Record::Profile(Profile {
                     path: path.to_string_lossy().into_owned(),
+                    file: site.file.clone(),
+                    line: site.line,
                 }),
             );
         }

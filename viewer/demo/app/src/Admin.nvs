@@ -41,6 +41,19 @@ final class Admin
         Response::sendHtml(Pages::report($numbers));
     }
 
+    // The sales report, with a profile and a trace of its queries.
+    #[Route(path: '/admin/report/profile', method: Method::Get)]
+    #[Access(allow: Audience::Public)]
+    public static function profileReport(): void
+    {
+        Debug::startProfile('report.speedscope.json');
+        Debug::startTrace('report.trace.jsonl');
+        array<int> $numbers = Store::open()->report();
+        Debug::stopTrace();
+        Debug::stopProfile();
+        Response::sendHtml(Pages::report($numbers));
+    }
+
     // The health check of a load balancer.
     #[Route(path: '/health', method: Method::Get)]
     #[Access(allow: Audience::Public)]

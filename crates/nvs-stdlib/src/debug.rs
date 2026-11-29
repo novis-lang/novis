@@ -528,6 +528,17 @@ const PATH_BYTES: usize = 32 << 10;
 /// that passes is short enough that a message quotes it whole.
 ///
 /// **What it spends:** one path per running sink, until its stop.
+/// The file and line a start's argument 0 names, or an empty file and `0` for a call with no site,
+/// such as one through a callable reference.
+fn call_site(operand: Value) -> (String, u32) {
+    #[expect(
+        unsafe_code,
+        reason = "the carrier came out of a `SourceConst` the compiled unit baked into its own data section, which outlives every request served from it"
+    )]
+    let source = unsafe { nvs_runtime::source::of_operand(operand) };
+    source.map_or((String::new(), 0), |source| (source.file, source.line))
+}
+
 fn start_sink(
     ctx: &mut Ctx,
     path: &Value,
@@ -629,11 +640,25 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Core\Debug::startTrace(string $path): void` — the call probe on, and the file its calls
     /// stream to created. A file that cannot be created turns the probe back off and throws.
-    fn nvs_core_debug_start_trace(ctx, args: [1]) {
-        let path = start_sink(ctx, &args[0], (DebugFlags::TRACE, Cap::DebugTrace), "startTrace")?;
+    ///
+    /// Argument 0 is the call site (`crate::registry::SOURCE_MEMBERS`), which the spool's
+    /// `trace` line names.
+    fn nvs_core_debug_start_trace(ctx, args: [2]) {
+        let (file, line) = call_site(args[0]);
+        let path = start_sink(ctx, &args[1], (DebugFlags::TRACE, Cap::DebugTrace), "startTrace")?;
         match nvs_runtime::TraceSink::create(&path) {
             Ok(sink) => {
                 ctx.set_trace_sink(Some(sink));
+                // One spool line per created trace file, and nothing where `[debug] store` is off.
+                let path = std::path::absolute(&path).unwrap_or(path);
+                nvs_runtime::spool::record(
+                    ctx,
+                    nvs_runtime::spool::Record::Trace(nvs_runtime::spool::Trace {
+                        path: path.display().to_string(),
+                        file,
+                        line,
+                    }),
+                );
                 Ok(Value::null())
             }
             Err(err) => {
@@ -671,8 +696,12 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `Core\Debug::startProfile(string $path): void` — the timing probe on, its sink named.
-    fn nvs_core_debug_start_profile(ctx, args: [1]) {
-        let path = start_sink(ctx, &args[0], (DebugFlags::PROFILE, Cap::DebugProfile), "startProfile")?;
+    ///
+    /// Argument 0 is the call site (`crate::registry::SOURCE_MEMBERS`), which the spool's
+    /// `profile` line names.
+    fn nvs_core_debug_start_profile(ctx, args: [2]) {
+        let (file, line) = call_site(args[0]);
+        let path = start_sink(ctx, &args[1], (DebugFlags::PROFILE, Cap::DebugProfile), "startProfile")?;
         let label = path.display().to_string();
         match nvs_runtime::Profiler::create(&path, nvs_runtime::ProfileFormat::Speedscope, &label) {
             Ok(profiler) => {
@@ -684,6 +713,8 @@ nvs_runtime::nvs_helper! {
                     ctx,
                     nvs_runtime::spool::Record::Profile(nvs_runtime::spool::Profile {
                         path: path.display().to_string(),
+                        file,
+                        line,
                     }),
                 );
                 Ok(Value::null())

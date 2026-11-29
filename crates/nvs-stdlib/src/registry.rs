@@ -4121,10 +4121,13 @@ pub fn takes_route_attributes(class: &str, method: &str) -> bool {
 /// them back through `nvs_runtime::source::of_operand`. A member on this roster
 /// therefore has `args: [N]` **one more** than [`CoreMethod::params`] counts.
 ///
-/// **Two rules put a member here**, and each wants the datum to send a reader
+/// **Three rules put a member here**, and each wants the datum to send a reader
 /// to a line of their own program.
 /// `rule:errors/a-record-names-where-it-was-produced` makes a record name where
 /// it was produced, which is `Core\Debug::dump` and `Core\Log::write`.
+/// `rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`
+/// groups every `Core\Debug` record by its call site, so `startProfile` and
+/// `startTrace` name theirs in the spool line they write.
 /// `rule:observability/metrics-three-members` fixes a metric name to one kind
 /// on first use, so the call that disagrees with it throws naming **both**
 /// sites — the one that fixed the kind and the one that did not match it —
@@ -4149,6 +4152,8 @@ pub fn takes_route_attributes(class: &str, method: &str) -> bool {
 /// wrong quietly.
 pub const SOURCE_MEMBERS: &[(&str, &str)] = &[
     (crate::debug::NAME, "dump"),
+    (crate::debug::NAME, "startProfile"),
+    (crate::debug::NAME, "startTrace"),
     (crate::log::NAME, "write"),
     (crate::metrics::NAME, "increment"),
     (crate::metrics::NAME, "observe"),

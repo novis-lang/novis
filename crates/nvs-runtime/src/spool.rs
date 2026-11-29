@@ -145,6 +145,8 @@ pub enum Record {
     Dropped(Dropped),
     /// A profile the request started with `Core\Debug::startProfile`.
     Profile(Profile),
+    /// A trace file the request started with `Core\Debug::startTrace`.
+    Trace(Trace),
     /// The lines a request ran, on a development server whose `[debug] mode` names `coverage`.
     Coverage(Coverage),
     /// The copies a recorded request made, by copy site.
@@ -159,7 +161,8 @@ pub enum Record {
 
 impl Record {
     /// Writes each file the record names under the process's working directory relative to it:
-    /// an exception's site, its frames and its chain's, and a dump's site. A request's program is
+    /// an exception's site, its frames and its chain's, and the call site of a dump, a profile and
+    /// a trace. A request's program is
     /// compiled from a path relative to that directory, and a scheduled or queued script from an
     /// absolute one, so this is what makes a run's sites read as a request's do. A file outside
     /// the directory, and one already relative, is left as it is. Costs one root test per file,
@@ -170,6 +173,14 @@ impl Record {
             Self::Run(run) => run.exception.as_mut(),
             Self::Dump(dump) => {
                 anchor(&mut dump.file);
+                None
+            }
+            Self::Profile(profile) => {
+                anchor(&mut profile.file);
+                None
+            }
+            Self::Trace(trace) => {
+                anchor(&mut trace.file);
                 None
             }
             _ => None,
@@ -230,8 +241,12 @@ impl Record {
                 mail.elided = true;
             }
             // A `body` line is at most [`BODY_CHUNK`] of bytes, so it is never too long.
-            Self::Event(_) | Self::Body(_) | Self::Dropped(_) | Self::Profile(_) | Self::Run(_) => {
-            }
+            Self::Event(_)
+            | Self::Body(_)
+            | Self::Dropped(_)
+            | Self::Profile(_)
+            | Self::Trace(_)
+            | Self::Run(_) => {}
         }
     }
 }
@@ -977,6 +992,24 @@ pub struct Log {
 pub struct Profile {
     /// The file's absolute path, as the program's working directory resolved it.
     pub path: String,
+    /// The file that called `startProfile`. Empty in a line an older build wrote.
+    #[serde(default)]
+    pub file: String,
+    /// The line that called it. `0` in a line an older build wrote.
+    #[serde(default)]
+    pub line: u32,
+}
+
+/// `kind: "trace"`: the trace file a request's `Core\Debug::startTrace` writes, with the call site
+/// that started it. The line is written once, when the file is created.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trace {
+    /// The file's absolute path, as the program's working directory resolved it.
+    pub path: String,
+    /// The file that called `startTrace`.
+    pub file: String,
+    /// The line that called it.
+    pub line: u32,
 }
 
 /// `kind: "coverage"`: each line one request ran, by file, with its count — what
@@ -2353,9 +2386,19 @@ mod tests {
             records: 3,
             files: 1,
         });
+        let profile = Record::Profile(super::Profile {
+            path: "/srv/shop/orders.speedscope.json".to_owned(),
+            file: "src/Shop/Orders.nvs".to_owned(),
+            line: 12,
+        });
+        let trace = Record::Trace(super::Trace {
+            path: "/srv/shop/orders.trace.jsonl".to_owned(),
+            file: "src/Shop/Orders.nvs".to_owned(),
+            line: 13,
+        });
         vec![
             body, request, event, cache, dump, log, coverage, copies, mail, queue, run, captured,
-            dropped,
+            profile, trace, dropped,
         ]
     }
 

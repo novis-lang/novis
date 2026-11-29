@@ -1038,6 +1038,231 @@ fn a_debug_site_counts_only_the_dumps_the_index_keeps() {
     assert_eq!(page["records"][0]["request"], Value::Null);
 }
 
+/// Runs `nvs debug --once` on `data`, which ingests its spool and applies the deletion window.
+fn debug_once(data: &std::path::Path) {
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(data)
+        .arg("--data")
+        .arg(data)
+        .arg("--no-init")
+        .args(["debug", "--once"])
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert!(
+        out.status.success(),
+        "`nvs debug --once` succeeds: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A program's `startProfile` and `startTrace` calls name their call sites, as its `dump` does:
+/// `nvs run` writes each site to the spool, and the Debug page's API gives it back with the file
+/// each wrote. *By site* has one row of each kind.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn debug_calls_a_profile_and_a_trace_carry_their_call_site() {
+    let dir = nvs_repo::scratch_private("debug-calls");
+    std::fs::write(
+        dir.join("job.nvs"),
+        "<?nvs\n\
+         Core\\Debug::startProfile('job.speedscope.json');\n\
+         Core\\Debug::startTrace('job.trace.jsonl');\n\
+         Core\\Debug::dump(['order' => 1042]);\n\
+         Core\\Debug::stopTrace();\n\
+         Core\\Debug::stopProfile();\n",
+    )
+    .expect("the program is written");
+    std::fs::write(
+        dir.join("nvs.toml"),
+        "[debug]\nstore = true\nmode = [\"profile\", \"trace\"]\n\n[capabilities.debug]\n\
+         profile = [\"job.speedscope.json\"]\ntrace = [\"job.trace.jsonl\"]\n",
+    )
+    .expect("the config is written");
+    let data = nvs_repo::scratch_private("nvsdata");
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&*dir)
+        .arg("--data")
+        .arg(&*data)
+        .arg("--no-init")
+        .args(["run", "job.nvs"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    debug_once(&data);
+    let service = Service::start_on(data);
+
+    let page = service.json("/api/debug");
+    let sites: Vec<(&str, &str, i64)> = page["records"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|record| {
+            (
+                record["kind"].as_str().expect("a kind"),
+                record["file"].as_str().expect("a call site's file"),
+                record["line"].as_i64().expect("a call site's line"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sites,
+        [
+            ("dump", "job.nvs", 4),
+            ("trace", "job.nvs", 3),
+            ("profile", "job.nvs", 2)
+        ],
+        "{page}"
+    );
+    for (index, file) in [(1, "job.trace.jsonl"), (2, "job.speedscope.json")] {
+        let record = &page["records"][index];
+        let path = record["path"].as_str().expect("the file it wrote");
+        assert!(
+            std::path::Path::new(path).is_absolute() && path.ends_with(file),
+            "{record}"
+        );
+        assert_eq!(record["run"]["of"], "command", "{record}");
+    }
+    let traces = service.json("/api/debug?kind=trace&file=job.nvs&line=3");
+    assert_eq!(lines_of(&traces), [json!(3)], "{traces}");
+
+    let by_site = service.json("/api/debug/sites");
+    let mut rows: Vec<(&str, i64, i64)> = by_site["sites"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|site| {
+            (
+                site["kind"].as_str().expect("a kind"),
+                site["line"].as_i64().expect("a line"),
+                site["count"].as_i64().expect("a count"),
+            )
+        })
+        .collect();
+    rows.sort_unstable();
+    assert_eq!(
+        rows,
+        [("dump", 4, 1), ("profile", 2, 1), ("trace", 3, 1)],
+        "{by_site}"
+    );
+}
+
+/// The microseconds since 1970, now.
+fn now_us() -> u64 {
+    u64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("the clock is past 1970")
+            .as_micros(),
+    )
+    .expect("the time fits")
+}
+
+/// A service whose index has a profile and a trace older than `[debug] index_age`, which the
+/// window deleted, and a profile, a trace and a dump inside it, at three call sites of
+/// `scripts/import.nvs`. A last profile has no call site, as one an older build wrote. Gives the
+/// service and the time the lines are written back from.
+fn aged_debug_calls() -> (Service, u64) {
+    const HOUR_US: u64 = 3_600_000_000;
+    let now = now_us();
+    let trace = format!("{:032x}", 0x5500);
+    let writer = "4747-1700000000000-0";
+    let started = |seq: u64, kind: &str, at_us: u64, line: u32| {
+        let file = if line == 0 { "" } else { "scripts/import.nvs" };
+        json!({ "writer": writer, "seq": seq, "trace": trace, "at_us": at_us, "kind": kind,
+                "path": format!("/srv/import/{seq}.out"), "file": file, "line": line })
+        .to_string()
+    };
+    let lines = [
+        started(0, "profile", now - 216 * HOUR_US, 2),
+        started(1, "profile", now - 2 * HOUR_US, 2),
+        started(2, "trace", now - 216 * HOUR_US, 3),
+        started(3, "trace", now - HOUR_US, 3),
+        json!({ "writer": writer, "seq": 4, "trace": trace, "at_us": now - HOUR_US / 2,
+                "kind": "dump", "file": "scripts/import.nvs", "line": 4,
+                "tree": { "total": 3 }, "elided": false })
+        .to_string(),
+        started(5, "profile", now - HOUR_US / 3, 0),
+    ];
+    let data = nvs_repo::scratch_private("nvsdata");
+    std::fs::write(data.join("nvs.toml"), "[debug]\nindex_age = \"7d\"\n")
+        .expect("the configuration is written");
+    debug_once(&data);
+    std::fs::write(
+        data.join("debug").join("spool").join("1-1-0.0.spool"),
+        lines.join("\n") + "\n",
+    )
+    .expect("the spool is writable");
+    debug_once(&data);
+    (Service::start_on(data), now)
+}
+
+/// *By site* groups dumps, profiles and traces, one row per kind and site, and each row counts
+/// the records the index still has: the window deleted the oldest profile and trace, and their
+/// rows' counts and first times leave them out. A profile with no call site makes no row.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn debug_calls_by_site_groups_every_kind_and_counts_what_the_index_keeps() {
+    const HOUR_US: u64 = 3_600_000_000;
+    let (service, now) = aged_debug_calls();
+    let sites = service.json("/api/debug/sites");
+    let rows: Vec<(&str, i64, i64, u64)> = sites["sites"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|site| {
+            (
+                site["kind"].as_str().expect("a kind"),
+                site["line"].as_i64().expect("a line"),
+                site["count"].as_i64().expect("a count"),
+                site["first_us"].as_u64().expect("a first time"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("dump", 4, 1, now - HOUR_US / 2),
+            ("trace", 3, 1, now - HOUR_US),
+            ("profile", 2, 1, now - 2 * HOUR_US),
+        ],
+        "{sites}"
+    );
+    let profiles = service.json("/api/debug/sites?kind=profile");
+    assert_eq!(
+        profiles["sites"].as_array().map(Vec::len),
+        Some(1),
+        "{profiles}"
+    );
+    let unsited = service.json("/api/debug?kind=profile&limit=1");
+    assert_eq!(lines_of(&unsited), [Value::Null], "{unsited}");
+}
+
+/// `GET /api/debug/count` counts the dumps, profiles and traces written after a time, a profile
+/// with no call site too, and needs `since`.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn debug_calls_the_count_reads_every_kind_since_a_time() {
+    const HOUR_US: u64 = 3_600_000_000;
+    let (service, now) = aged_debug_calls();
+    let count = |since: u64| {
+        let answer = service.json(&format!("/api/debug/count?since={since}"));
+        assert!(answer["watermark"].is_i64(), "{answer}");
+        answer["count"].as_i64().expect("a count")
+    };
+    assert_eq!(count(0), 4);
+    assert_eq!(count(now - 90 * HOUR_US / 60), 3);
+    assert_eq!(count(now), 0);
+    let (status, body) = service.get("/api/debug/count");
+    assert_eq!(status, 400, "{body}");
+    let (status, body) = service.get("/api/debug/count?since=0&kind=dump");
+    assert_eq!(status, 400, "{body}");
+}
+
 #[test]
 fn coverage_reads_only_the_files_it_names_under_the_project_root() {
     let outside = nvs_repo::scratch_private("outside");

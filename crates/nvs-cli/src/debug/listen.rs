@@ -581,6 +581,7 @@ impl Site {
             "/api/exceptions" if reads => api(exceptions::exceptions(&self.api, query)),
             "/api/debug" if reads => api(calls::records(&self.api, query)),
             "/api/debug/sites" if reads => api(calls::sites(&self.api, query)),
+            "/api/debug/count" if reads => api(calls::count(&self.api, query)),
             "/api/summary" if reads => api(summary::summary(&self.api, query)),
             "/api/routes" if reads => api(summary::routes(&self.api, query)),
             "/api/statements" if reads => api(summary::statements(&self.api, query)),

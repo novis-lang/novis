@@ -64,14 +64,16 @@ every record a `Core\Debug` call leaves, across every request and run: today a d
 Its Newest tab is every such record newest first, live, filtered by kind, call site, route and words
 in a dumped value, each row naming its request or its run and a profile opening the way the request
 page opens one. Its By site tab is one row per kind and call site with its count, its first and last
-time and its newest value, and a row opens Newest at that site. By site groups dumps by their call
-site; a profile records no call site yet, so it is in Newest alone. The per-site counts are an
+time and its newest value, and a row opens Newest at that site. By site groups dumps, profiles and
+traces by the call that made them: `dump`, `startProfile` or `startTrace`. The per-site counts are an
 index table its triggers keep at ingest and at every deletion
 (`rule:testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`), so neither tab ever
-reads the whole `dumps` table. `GET /api/debug` and `GET /api/debug/sites` are
-`crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per call site that
-dumped and one `dumps_site` index entry per dump; in the browser, the rows loaded so far, and for the
-rail's count one page of 100 debug records read again at most once a second while records arrive.
+reads a whole table. `GET /api/debug/count?since=<us>` gives the exact number of debug records
+written after a time, counted on each table's time index. `GET /api/debug`, `GET /api/debug/sites`
+and the count are `crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per
+kind and call site and one `_site` index entry per dump, profile and trace; in the browser, the rows
+loaded so far, and for the rail's count one page of 100 debug records read again at most once a
+second while records arrive.
 
 The value tree the browser receives is already finite — `rule:errors/record-transformations` bounded
 it with elision and resolved every repeat to an identity before it was written — so a repeat renders

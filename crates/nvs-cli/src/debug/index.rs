@@ -41,12 +41,17 @@
 //!
 //! A `debug_sites` row is one kind of `Core\Debug` record at one call site, with its count and its
 //! first and last time, which the Debug page's *By site* tab reads as one indexed page
-//! ([`super::calls`]). The `dumps` triggers keep it: an insert adds one, and a delete, by the
-//! deletion window or a request's, takes one away, reads the site's new first or last time on the
-//! `dumps_site` index when the deleted row was either, and deletes the row at zero. So a row counts
-//! the records still in the index, whatever deleted the others. A profile has no call site yet, so
-//! only dumps have rows. Spends: per site that dumped, one row; per dump, one `dumps_site` entry,
-//! and at most two indexed reads when it is deleted.
+//! ([`super::calls`]). The `dumps`, `profiles` and `traces` triggers keep it, each for its own
+//! kind: an insert adds one, and a delete, by the deletion window or a request's, takes one away,
+//! reads the site's new first or last time on the table's `_site` index when the deleted row was
+//! either, and deletes the row at zero. So a row counts the records still in the index, whatever
+//! deleted the others. A profile or a trace with no call site, such as one an older build wrote,
+//! makes no row. Spends: per kind and site that recorded, one row; per dump, profile and
+//! trace, one `_site` entry, and at most two indexed reads when it is deleted.
+//!
+//! A `profiles` row and a `traces` row name the file `startProfile` or `startTrace` wrote and the
+//! call site that started it. A trace row is written once, when its file is created. Spends: per
+//! started profile or trace, one path, one file name and one line.
 //!
 //! An `events` row keeps the event's outcome, such as a cache read's hit and tier or an outbound
 //! call's status and sizes, as one JSON text, null where the line has none. The viewer draws it
@@ -115,7 +120,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The schema this build writes. A file with any other is a cache miss.
-pub(crate) const SCHEMA: i64 = 18;
+pub(crate) const SCHEMA: i64 = 19;
 
 /// How many requests one deletion transaction removes.
 const FORGET_BATCH: i64 = 1000;
@@ -305,8 +310,25 @@ CREATE TABLE profiles (
     batch INTEGER NOT NULL,
     trace TEXT NOT NULL,
     at_us INTEGER NOT NULL,
-    path TEXT NOT NULL
+    path TEXT NOT NULL,
+    file TEXT NOT NULL,
+    line INTEGER NOT NULL
 );
+CREATE TABLE traces (
+    id INTEGER PRIMARY KEY,
+    writer TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    batch INTEGER NOT NULL,
+    trace TEXT NOT NULL,
+    at_us INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    file TEXT NOT NULL,
+    line INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX traces_key ON traces (writer, seq);
+CREATE INDEX traces_trace ON traces (trace);
+CREATE INDEX traces_at ON traces (at_us);
+CREATE INDEX traces_site ON traces (file, line, at_us);
 CREATE TABLE mails (
     id INTEGER PRIMARY KEY,
     writer TEXT NOT NULL,
@@ -326,6 +348,7 @@ CREATE INDEX mails_at ON mails (at_us);
 CREATE UNIQUE INDEX profiles_key ON profiles (writer, seq);
 CREATE INDEX profiles_trace ON profiles (trace);
 CREATE INDEX profiles_at ON profiles (at_us);
+CREATE INDEX profiles_site ON profiles (file, line, at_us);
 
 CREATE TABLE coverage (
     id INTEGER PRIMARY KEY,
@@ -564,6 +587,50 @@ CREATE TRIGGER dumps_search_out AFTER DELETE ON dumps BEGIN
         WHERE kind = 'dump' AND file = OLD.file AND line = OLD.line AND count <= 0;
 END;
 
+CREATE TRIGGER profiles_site_in AFTER INSERT ON profiles WHEN NEW.file <> '' BEGIN
+    INSERT INTO debug_sites (kind, file, line, count, first_us, last_us)
+        VALUES ('profile', NEW.file, NEW.line, 1, NEW.at_us, NEW.at_us)
+        ON CONFLICT (kind, file, line) DO UPDATE SET
+            count = count + 1,
+            first_us = min(first_us, excluded.first_us),
+            last_us = max(last_us, excluded.last_us);
+END;
+CREATE TRIGGER profiles_site_out AFTER DELETE ON profiles WHEN OLD.file <> '' BEGIN
+    UPDATE debug_sites SET
+        count = count - 1,
+        first_us = CASE WHEN OLD.at_us <= first_us THEN coalesce(
+            (SELECT min(at_us) FROM profiles WHERE file = OLD.file AND line = OLD.line), first_us)
+            ELSE first_us END,
+        last_us = CASE WHEN OLD.at_us >= last_us THEN coalesce(
+            (SELECT max(at_us) FROM profiles WHERE file = OLD.file AND line = OLD.line), last_us)
+            ELSE last_us END
+    WHERE kind = 'profile' AND file = OLD.file AND line = OLD.line;
+    DELETE FROM debug_sites
+        WHERE kind = 'profile' AND file = OLD.file AND line = OLD.line AND count <= 0;
+END;
+
+CREATE TRIGGER traces_site_in AFTER INSERT ON traces WHEN NEW.file <> '' BEGIN
+    INSERT INTO debug_sites (kind, file, line, count, first_us, last_us)
+        VALUES ('trace', NEW.file, NEW.line, 1, NEW.at_us, NEW.at_us)
+        ON CONFLICT (kind, file, line) DO UPDATE SET
+            count = count + 1,
+            first_us = min(first_us, excluded.first_us),
+            last_us = max(last_us, excluded.last_us);
+END;
+CREATE TRIGGER traces_site_out AFTER DELETE ON traces WHEN OLD.file <> '' BEGIN
+    UPDATE debug_sites SET
+        count = count - 1,
+        first_us = CASE WHEN OLD.at_us <= first_us THEN coalesce(
+            (SELECT min(at_us) FROM traces WHERE file = OLD.file AND line = OLD.line), first_us)
+            ELSE first_us END,
+        last_us = CASE WHEN OLD.at_us >= last_us THEN coalesce(
+            (SELECT max(at_us) FROM traces WHERE file = OLD.file AND line = OLD.line), last_us)
+            ELSE last_us END
+    WHERE kind = 'trace' AND file = OLD.file AND line = OLD.line;
+    DELETE FROM debug_sites
+        WHERE kind = 'trace' AND file = OLD.file AND line = OLD.line AND count <= 0;
+END;
+
 CREATE TRIGGER logs_search_in AFTER INSERT ON logs BEGIN
     INSERT INTO search (rowid, text) VALUES (NEW.id * 8 + 4, NEW.message);
     UPDATE requests SET logs = logs + 1 WHERE NEW.trace IS NOT NULL AND trace = NEW.trace;
@@ -608,13 +675,14 @@ static OWNERS: [Owner; 2] = [
 ];
 
 /// The tables whose rows name a trace id, deleted with their request.
-const BY_TRACE: [&str; 10] = [
+const BY_TRACE: [&str; 11] = [
     "inputs",
     "body_parts",
     "events",
     "dumps",
     "mails",
     "profiles",
+    "traces",
     "coverage",
     "copies",
     "logs",
@@ -624,12 +692,13 @@ const BY_TRACE: [&str; 10] = [
 /// The tables whose rows carry their own time, deleted by it when no request names them.
 /// A `quarantine` row is not one: it stays while its file fails, and goes once the file is read or
 /// is gone.
-const BY_TIME: [&str; 10] = [
+const BY_TIME: [&str; 11] = [
     "body_parts",
     "events",
     "dumps",
     "mails",
     "profiles",
+    "traces",
     "coverage",
     "copies",
     "logs",

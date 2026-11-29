@@ -54,7 +54,8 @@
 //!
 //! **The stream, the search and the settings are their own modules.** `GET /api/stream` is
 //! [`super::stream`], `GET /api/search` is [`super::search`], `GET /api/exceptions` is
-//! [`super::exceptions`], `GET /api/debug` and `GET /api/debug/sites` are [`super::calls`], and
+//! [`super::exceptions`], `GET /api/debug`, `GET /api/debug/sites` and `GET /api/debug/count`
+//! are [`super::calls`], and
 //! `GET` and `PUT /api/settings` are [`mod@super::settings`]. All but the settings read through
 //! this connection.
 //!
