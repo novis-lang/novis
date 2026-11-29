@@ -64892,9 +64892,17 @@ program did not read is not stored.
 A program can read a body into a class with `Core\Request::jsonAs<X>()` or `formFieldsAs<X>()`. Then
 the stored body has `[redacted]` for each `secret` property of `X`. Sometimes Novis cannot find
 those values in the body. Then the body is not stored. A form that uploads files (a multipart form)
-is an example. A program can also read the body as plain text. Then the record has the body exactly
-as it was sent, with every password in it. The record files are in a folder that only your account
-can open. In production mode, a record has no headers and no body.
+is an example. In a JSON or form body, the value of a field named `password`, `passwd`, `secret`,
+`token`, `api_key` or `apikey` is also replaced with `[redacted]`. Upper and lower case do not
+matter, and the record lists the fields it replaced. A body of any other type is stored as it was
+sent, and the record says that it was not checked. The record files are in a folder that only your
+account can open.
+
+In production mode, a record has no headers and no body. A dump has its file and line, and the type
+and size of each value, but no value.
+
+The server's own log lines are recorded too, with no request: its start, a reload, a compile error
+or warning, and a sign-in to the viewer, for example. So you do not need `--tail` to see them.
 
 ### The debug viewer
 
@@ -64915,21 +64923,26 @@ could not be saved or read.
 
 | Page | What it shows |
 |---|---|
-| `/` | the requests, newest first: method, route, status, duration, memory, queries, dumps and exceptions |
-| `/requests/<trace id>/<span id>` | one request, with its handler, memory peak and response size, and a tab for its timeline, request, response, queries, cache, dumps, log lines, coverage and exception stack |
+| `/` | the requests, newest first: method, route, status, duration, memory, queries, dumps, exceptions, and the cause when the request did not pass one of the server's checks |
+| `/requests/<trace id>/<span id>` | one request, with its handler, memory peak and response size, its WebSocket or event stream connection, and a tab for its timeline, request, response, queries, cache, dumps, log lines, coverage and exception stack |
 | `/runs` | the scheduled jobs, queue jobs and runs of `nvs run` and `nvs test`, newest first: kind, name, outcome, duration, memory, queries and dumps |
-| `/runs/<trace id>` | one run, with the tabs of a request except Request, Response and Coverage |
+| `/runs/<trace id>` | one run, with the tabs of a request except Request and Response, and a tab for its tests and its output |
 | `/routes` | one row for each route: requests, errors, the p50 and p95 duration (half and 95 of 100 requests were faster), queries and the last request |
 | `/queries` | one row for each line that ran a query: how often it ran, its total and longest time |
+| `/outbound` | one row for each kind of outbound call and the server it reached: calls, failed calls, total and longest time |
+| `/code` | the coverage of each file and the lines that copied a value, added up over all requests and runs |
+| `/exceptions` | one row for each exception class and the line that threw it, with a count; the Faults tab lists panics, limits that stopped a request, and failed TLS connections |
+| `/log` | the log lines; the Server filter shows the lines the server wrote about itself |
+| `/debug` | every dump, profile and trace of `Core\Debug`, newest first or grouped by the line that called it |
+| `/mail` | the messages of a mail block with `capture = true` |
+| `/schedule` | each `[[schedule]]` job with its next run and last result, and each queue's pending, due, failed and dead-letter jobs |
 | `/stream` | every record of every request, as one list you can filter |
-| `/log` | the log lines |
-| `/search` | a full-text search over requests, dumps, logs, queries and exceptions |
-| `/exceptions` | one row for each exception class and the line that threw it, with a count |
+| `/search` | a full-text search over requests, dumps, logs, queries, exceptions and outbound calls |
 | `/compare/...` | two requests side by side |
-| `/settings` | the theme, the editor, the saved filters, the lost records, and a button that deletes all records |
+| `/settings` | the theme, the editor, the saved filters, the lost records, the newest 50 sign-ins, and a button that deletes all records |
 
-The request list has filters for the method, the status, the route, the duration and whether the
-request threw an error. A status filter can be one code, such as `404`, or a class, such as `5xx`.
+The request list has filters for the method, the status, the route, the duration, whether the
+request threw an error, and which check of the server it did not pass. A status filter can be one code, such as `404`, or a class, such as `5xx`.
 Three boxes above the list show the requests, the durations and the errors of the last five
 minutes. Each row shows how its time was split between queries, HTTP calls, cache, session, files,
 garbage collection, processes and your own code. A badge such as `5×` shows that one query ran five
@@ -64942,7 +64955,10 @@ header, into the search box. The viewer then opens that request.
 
 A request's **Request** and **Response** tabs show the headers as a table and the body as text. A
 JSON body is shown as a tree. An HTML body is shown as text, and the viewer never runs it. *Copy as
-curl* copies a `curl` command for the request.
+curl* copies a `curl` command for the request. In a JSON or form body, a field named `password`,
+`passwd`, `secret`, `token`, `api_key` or `apikey` is replaced with `[redacted]`, and a note lists
+it. Any other body is saved as it was sent, with the note *Not checked for passwords*. A production
+server records no header and no body, and a dump keeps only the type and size of each value.
 
 Every key is listed when you press `?`. `Ctrl+K` (`Cmd+K` on macOS) opens a list of every page and
 action. `j` and `k` move the selection, `Enter` opens it, `/` goes to the search box and `s` saves a
@@ -64963,8 +64979,9 @@ settings and your saved filters next to the index. The Novis extension for VS Co
 viewer in an editor tab. There, a `file:line` opens in that editor.
 
 A profile that `Core\Debug::startProfile` wrote has a download link. In VS Code, it also has a link
-that opens it in the Novis extension. When the server ran with `[debug] mode = ["coverage"]`, a
-request's page shows which lines of each source file ran, and how often.
+that opens it in the Novis extension. The Debug page shows the file and line that started each
+profile and trace. When the server ran with `[debug] mode = ["coverage"]`, a request's page shows
+which lines of each source file ran, and how often.
 
 The viewer is for you alone. It opens only in a browser that opened the printed link, which
 contains a token. `nvs debug` creates the token once, in `debug/` in the data folder, so the link still works
@@ -66234,7 +66251,7 @@ with no setting in it gives the warning `W1024`, and Novis ignores the block.
 | `[http]` | `[http.errors] detail`; `[http.headers]`; `[http.cors]`; `[http.cookies]`; `[http.client]` |
 | `[tls.client]` | `roots`, `min_version`: the certificates every TLS client trusts, and the lowest TLS version. [TLS connection errors](/guides/how-to-use/tls-connections/) says what each failed connection means, and which setting fixes it |
 | `[server]`, `[[server.mount]]` | the web server's listen addresses, timeouts and mounts |
-| `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | their named directives. `[debug] tls_cert_file` and `tls_key_file` name the certificate of the debug viewer. [TLS connection errors](/guides/how-to-use/tls-connections/) says what the viewer prints when a browser does not trust it |
+| `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | their named directives. [`[debug] mode`](/reference/config/debug/#debug-mode) lists the probes that are on, such as `"profile"` and `"coverage"`. `[debug] tls_cert_file` and `tls_key_file` name the certificate of the debug viewer. [TLS connection errors](/guides/how-to-use/tls-connections/) says what the viewer prints when a browser does not trust it |
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
 | `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. A key it does not list, or a block no loaded extension uses, stops the server from starting |
 

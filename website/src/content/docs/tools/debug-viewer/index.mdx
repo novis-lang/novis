@@ -176,7 +176,7 @@ Each event on the timeline shows its result after its name:
 
 A request that opened a WebSocket or an event stream shows the connection under its timeline. You
 see when it opened, how long it was open, and how many frames went each way. A frame is one
-message of the connection. You also see why it closed, for example **The client closed it.** In
+message of the connection. You also see why it closed, for example because the client closed it. In
 development, the first 32 frames each way are shown, each cut to 1 KB.
 
 The **Exception** tab shows the stack: every function that was running when the exception was
@@ -360,7 +360,9 @@ run. A dump is a value that `Core\Debug::dump` wrote. A profile is a file that
 The **Newest** tab lists every dump, profile and trace, newest first. New ones show at the top
 while the page is open. Each row shows the time, the kind, the file and line of the call, and the
 request or run that wrote it. A dump's row also shows its value on one line. A profile's or a
-trace's row shows the name of its file. Click a row to see the whole value or file below the list.
+trace's row shows the name of its file.
+
+Click a row to see the whole value or file below the list.
 For a profile, you can open the file in VS Code or download it.
 
 <Shot src="tools/debug-viewer/debug.shot" alt="The Debug page at its Newest tab with four dumps from public/index.nvs line 7. Each row shows the dumped path and price and its GET request. The newest dump's value is shown as a tree below the list." />

@@ -3259,7 +3259,9 @@ long to be written inside its `request` line), `profile` (the file a request's
 queue job or a command run, [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)), `test` (one test of an
 `nvs test` run, [`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)), `schedule` and `queue` (a
 running server's snapshot of its `[[schedule]]` entries and of its queues,
-[`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) and `dropped` (how many
+[`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)), `connection` (the open and the close
+of a WebSocket or event stream connection a request upgraded to,
+[`concurrency/a-connection-is-a-root-isolate`](concurrency.md#concurrency-a-connection-is-a-root-isolate)) and `dropped` (how many
 records the cap evicted). Every line but `dropped`, a snapshot and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
 4 MiB; a record that would be longer is written with its tree, its fields or its bodies elided to fit,
 and the elision says so. One that is still too long is counted in the next `dropped` line.
@@ -3272,7 +3274,7 @@ missing optional field as absent, so a field added later still reads an older sp
 | `kind` | Fields |
 |---|---|
 | `request` | `start_us`, `duration_us`, `method`, `path` without the query, `status`; optional `span` (the server's span id, the third part of its `traceresponse`), `route`, `exception` (an *exception*, below), `input` (`query`, `headers` as name and value pairs, `body`) and `response` (`headers`, `body`), and, where a program ran, `memory_peak` and `memory_limit` (bytes, read as its context ends), `handler` (the name `Route::handler()` gives, where a route matched) and `bytes_in` (the request body bytes the server read); optional `bytes_out` (the response body bytes, where the head knew the length, as the access line counts them: every answer but a streamed one) and `refused` (the cause of a refused request, [`testing/a-refused-request-names-its-cause`](testing.md#testing-a-refused-request-names-its-cause)) |
-| `event` | `event` (one of [`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind)'s kinds), `label`, `start_us`, `end_us`; optional `status` (a `call` exit's checked-return status), `query` (`driver`, `sql`, optional `rows` and `site`), `target` (an `http` event's host and path, a `cache` or `session` event's key, a `file` event's path) and `site` (an `http`, `cache`, `session` or `file` call's site); a `site` has `file`, `line` and `hash`. Optional, the event's outcome: `tier` (`memory` or `redis`) on a `cache` event and `hit` on a `get`, `http_status`, `bytes_out` (the request body's length) and `bytes_in` (the reply body's length, where the call read the whole body) on an `http` event, `bytes` on a `file` event that read or wrote a whole file, and `command` (the program's file name, never its directory or an argument) and `exit` (where the program's `wait()` saw it end) on a `spawn` of a process; `recipients` (the number of `to`, `cc` and `bcc` addresses, once all of them parsed) and `ok` on a `mail` event, and `queue`, `job` (the job's script, as `Core\Queue::push` named it) and `delay_ms` (where the push named a `runAt`) on a `queue` event. On an outbound event (`http`, `mail`, `cache`, `queue`, `ldap`, `imap`, `file_transfer`, `redis`, `transaction` and `migration`), `peer`, what the call reached: an `http` call's host and port, a mail block's name, a cache or rate limit store (`memory` or `shared`), a queue's name, an LDAP, IMAP or file transfer block's name, the address a `Core\Ldap::open` connection dialled, or a transaction's or a schema apply's `[db.<name>]` block, never a path, a key or a value; and on any recorded event that threw, `error`, the class of the error, such as `TimeoutError`. An `http` call that got a reply returned, whatever its status |
+| `event` | `event` (one of [`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind)'s kinds), `label`, `start_us`, `end_us`; optional `status` (a `call` exit's checked-return status), `query` (`driver`, `sql`, optional `rows` and `site`), `target` (an `http` event's host and path, a `cache` or `session` event's key, a `file` event's path) and `site` (an `http`, `cache`, `session` or `file` call's site); a `site` has `file`, `line` and `hash`. Optional, the event's outcome: `tier` (`memory` or `redis`) on a `cache` event and `hit` on a `get`, `http_status`, `bytes_out` (the request body's length) and `bytes_in` (the reply body's length, where the call read the whole body) on an `http` event, `bytes` on a `file` event that read or wrote a whole file, and `command` (the program's file name, never its directory or an argument) and `exit` (where the program's `wait()` saw it end) on a `spawn` of a process; `recipients` (the number of `to`, `cc` and `bcc` addresses, once all of them parsed) and `ok` on a `mail` event, and `queue`, `job` (the job's script, as `Core\Queue::push` named it) and `delay_ms` (where the push named a `runAt`) on a `queue` event. On an outbound event (`http`, `mail`, `cache`, `queue`, `ldap`, `imap`, `file_transfer`, `redis`, `transaction` and `migration`), `peer`, what the call reached: an `http` call's host and port, a mail block's name, a cache or rate limit store (`memory` or `shared`), a queue's name, an LDAP, IMAP or file transfer block's name, the address a `Core\Ldap::open` connection dialled, or a transaction's or a schema apply's `[db.<name>]` block, never a path, a key or a value; and on any recorded event that threw, `error`, the class of the error, such as `TimeoutError`. An `http` call that got a reply returned, whatever its status. A `fault` event, the spool's own kind, is a request or run stopped by a panic or a limit, or a TLS connection that failed in it: its `label` and `cause` are `panic`, `memory_limit`, `cpu_time`, `timeout`, `output_limit` or `tls`, and `message` is the error's message, at most 4 KiB. A panic or a limit's event is written beside the `request` or `run` line, and a TLS failure's beside the failed call's event, with the message that names who can fix it |
 | `dump` | `file`, `line`, `tree` (the dump's JSON, `null` when elided), `elided` |
 | `log` | `level`, `message`, `fields` (an object, empty when elided), `elided`; on a line a running server wrote about itself, `source` (`start`, `reload`, `compile`, `schedule`, `queue` or `lease`) and no `trace`. Such a line printed before the server read `[debug] store` waits in a buffer of at most 256 lines, and the count the buffer dropped is a `dropped` line |
 | `body` | `of` (`request`, `response`, or `output` for a run's newest terminal output), `offset` (where its bytes start in the body or the output); optional `text` and `base64`, as in a `body` |
@@ -3284,6 +3286,7 @@ missing optional field as absent, so a field added later still reads an older sp
 | `test` | `class`, `name` (the method), `file`, `line`, `outcome` (`passed`, `failed`, `skipped` or `flaky`), `duration_us`; optional `message` (the first failure or the skip's reason, at most 4 KiB) ([`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
 | `schedule` | `entries`, each with `name`, `script`, `armed`; optional `cron`, `on`, `timezone`, `fleet`, `reason` (why it is not armed), `next_us` and `last` (`at_us`, `outcome` of `ran`, `failed` or `not_started`, optional `message`) ([`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) |
 | `queue` | `connection`, `queues`, each with `name`, `pending`, `due`, `failed`, `dead` and `dead_jobs` (the newest 20, each with `id`, `job`, `at_us`, `attempts` and `error`) ([`testing/the-schedule-and-the-queues-are-snapshots`](testing.md#testing-the-schedule-and-the-queues-are-snapshots)) |
+| `connection` | `of` (`websocket` or `event_stream`), `route`, `phase` (`open` or `close`), `start_us`, `duration_us`, `frames_in`, `frames_out`; optional `span` (the upgrading request's), and on a `close` line `cause` (`peer`, `returned`, `error`, `limit` or `cancelled`), `message` (an `error`'s or a `limit`'s) and, in development, `frames` (the first 32 frames each way, each with `way`, `at_us`, `size`, optional `text` or `base64` of its first 1 KiB, and `cut`) |
 | `mail` | a message a `capture = true` block kept ([`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport)): `endpoint`, `message_id`, `from`, `to`, `subject`, `text`, `auto_submitted`; optional `from_name`, `cc`, `bcc`, `reply_to`, `html_written` (the HTML as the program wrote it), `html` (as sent, its CSS inlined), `kept_css`, `unused_css`, `in_reply_to`, `references`, `unsubscribe`, `bounce_tag`, `attachments` (each with `name`, `type`, `size`, optional `content_id` for an inline one and `base64`) and `elided` (the bodies and the attachment bytes were removed to fit the line). A block that sends writes only its `mail` event, never a `mail` line |
 | `dropped` | `records` (lost since the last `dropped` line), `files` (deleted by the cap) |
 
@@ -3358,9 +3361,28 @@ With `[debug] store` on, a request served in `development` records its method, p
 the body bytes the program read, up to `[limits] request_body`, and its response's status, headers and
 body, up to the same `[limits] request_body`. Before the record is written, the values of `Authorization`,
 `Cookie`, `Set-Cookie` and `Proxy-Authorization` are replaced with `[redacted]` in the request and the
-response alike, and so is every body field the program decoded into a `secret` property. In
-`production` the record holds the request's outcome, and its trace events and dumps are recorded as in
-development, but no header and no body of the request or the response is.
+response alike, and so is every body field the program decoded into a `secret` property, and every
+request body field named as a credential. In `production` the record holds the request's outcome and
+its trace events as in development, but no header and no body of the request or the response, and no
+dumped value.
+
+**A production dump keeps its site, each value's type and its size.** `Core\Debug::dump` on a
+`production` request writes its `dump` line with `withheld` set and a tree of one `$withheld` node,
+which lists each value's type (`string`, `int`, a class's name) and, for a string or `bytes`, its
+length in bytes and, for an array, its entry count. No byte of a value is in it, and the value tree is
+not rendered at all, so a dump left in shipped code keeps no customer's data and costs no walk. The
+viewer draws the node as *Not recorded in production mode* with the types and sizes. A program that
+needs a value in production writes it with `Core\Log`, which the operator controls.
+
+**A request body field named as a credential is replaced, listed and marked.** Before a recorded
+request body is written, the value of each field named `password`, `passwd`, `secret`, `token`,
+`api_key` or `apikey`, in any case, is replaced with `[redacted]` (quoted in JSON): in a JSON body,
+at any depth, in a URL-encoded form and in a multipart form, as the request's `Content-Type` names it
+(`crates/nvs-runtime/src/spool/credentials.rs`). The scan reads tokens and parses nothing whole, so a
+value the cap cut is replaced to the end of what was kept. The body's record lists the replaced
+names, at most 32, as `replaced`, and the request page shows them. A body of any other type is kept
+as it was sent and is marked `unchecked`, and the request page says it was not checked for
+passwords. A response body is written as the program writes it and is not scanned.
 
 The input is what makes a recorded request comparable with another and replayable, and what
 `request-aware-editor` turns into a `Core\Test::request` case, which writes a placeholder where the
@@ -3399,19 +3421,25 @@ A derived codec refuses a `secret` property ([`security/derived-codec-qualifiers
 `jsonAs` or `formFieldsAs` decodes reaches one only as a skipped property, which takes no value from the
 body. A whole JSON document read that way is therefore stored as it arrived, and the replacement runs
 on no field of it. A class that reaches a skipped `secret` property still withholds a body whose
-fields cannot be found.
+fields cannot be found. The credential names above still apply to such a body.
 
 - **Memory:** per recorded request, the bytes the program read, up to `request_body`, held until the
-  request's record is written at its end. The response body is written through to the spool, so it
-  adds one write's bytes at a time. A request with the gate off holds nothing more.
+  request's record is written at its end, and one range per credential field found. The response
+  body is written through to the spool, so it adds one write's bytes at a time. A request with the
+  gate off holds nothing more. A production dump writes a few names and numbers in place of its tree.
 
 **Declined:**
 - **Recording input or a response body in production.** A production request's body is a customer's
-  data, and the spool is a debugging aid. The mode, not a second key, decides it. The outcome, the trace
-  events and the dumps are what a production incident needs, and they carry no body.
-- **Redacting a body field by its name, such as `password`.** A list of names misses the field an
-  application named its own way, and the `secret` property is where the program already says which
-  value is a credential.
+  data, and the spool is a debugging aid. The mode, not a second key, decides it. The outcome and the
+  trace events are what a production incident needs, and they carry no body.
+- **A dumped value in production, whole or cut.** A dump is a developer's aid that is easy to leave in
+  shipped code, and any part of a value can be the secret. The type and the size say what was there.
+- **Relying on the `secret` property alone.** It is still the precise way, but a body read as raw
+  bytes or decoded into a plain array has none, and a development login form is the commonest such
+  body. The names catch it, and a field named some other way is no worse off than before.
+- **Scanning the response body.** It is written through to the spool as the program writes it, so a
+  scan would hold the whole body, or carry a tokenizer's state across chunks, on every recorded
+  response.
 - **Replacing a credential with a hash.** A hash of a short token is a token, so a dictionary turns
   the record back into the credential.
 
@@ -3820,6 +3848,12 @@ two requests one trace id. The response carries both in its `traceresponse` head
 `[trace] response_header = false`, so pasting that header's value, or a bare trace id, into the
 viewer's search opens the request it names.
 
+**Two filters name what only the server knows.** The request list's *Refused* chip lists the
+refused requests, all of them or one cause, on the `refused=` link parameter
+([`testing/a-refused-request-names-its-cause`](testing.md#testing-a-refused-request-names-its-cause)), and a refused row shows its cause after its
+path. The Logs page's *Server* select lists the lines the server wrote about itself, all of them or
+one source, on the `server=` link parameter ([`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk)).
+
 **The baseline every view has.** The live view follows new records and pauses at a keystroke or
 when the developer scrolls away from the newest row, and a paused view counts what arrived without
 moving what is on screen. Every view and every request has a link that survives a restart of the
@@ -3830,7 +3864,7 @@ follow the WAI-ARIA listbox and tree patterns. A dark and a light theme follow t
 keeps only the rows on screen in the DOM, so the browser's cost does not grow with the index.
 
 **Every view sits in one frame.** A left rail lists the views, Requests, Runs, Routes, Queries,
-Outbound, Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
+Outbound, Code, Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
 groups seen since the tab opened and on Debug the count of debug records recorded since then. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
 live state and the theme button. The live state is one pill: *Live* with the replay target's port
 when a server started the service, *Recording stopped* when the service runs alone, and the warning
@@ -3851,6 +3885,22 @@ editor ([`testing/a-site-in-the-viewer-opens-in-the-editor`](testing.md#testing-
 per statement ([`testing/the-viewer-answers-per-route-and-per-statement`](testing.md#testing-the-viewer-answers-per-route-and-per-statement)), and the frame the
 editor opens it in ([`testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`](testing.md#testing-the-viewer-is-framed-only-by-the-editor-under-a-token-path)). How
 it looks is [`testing/the-viewer-wears-the-websites-palette`](testing.md#testing-the-viewer-wears-the-websites-palette).
+
+**A fault is listed beside the exceptions.** The Errors page has two tabs, *Exceptions* and
+*Faults*, and the tab is part of its link (`/exceptions?tab=faults&cause=<cause>`). *Faults* reads
+`GET /api/faults`: each `fault` event, newest first, with its cause, its message, its time and a
+link to the request or run it happened in. A cause filter keeps one of `panic`, `memory_limit`,
+`cpu_time`, `timeout`, `output_limit` and `tls`. The page reads the partial `events_fault` index, so
+it reads no other event.
+
+**Copies and coverage have a view across requests.** The Code page has two tabs, *Coverage* and
+*Copies*, and the tab is part of its link (`/code?tab=copies`). *Coverage* draws the heatmap a
+request's page draws, over each file's line counts summed by `GET /api/coverage/summary` from the
+newest 200 coverage records, at most 500 files. Each file names the newest record that has it, and
+the page reads the file's text with `GET /api/source?coverage=<id>`, so the summed view reads no
+path the request's view could not. *Copies* lists `GET /api/copies`: each copy site and reason of
+the newest 20,000 copy rows, at most 200, the most copies first, with its copies, its entries or
+bytes, its requests and its reason's help. Each answer says when it read only the newest rows.
 
 **A dump is found without knowing its request.** A `dump` record in the stream carries its value
 tree and its `elided` flag, so a dump's row shows its value on one line after its site and its detail
@@ -4096,6 +4146,9 @@ answer.
 
 - **Timeline** draws every event of the request on one time axis: `query`, `http`, `cache`,
   `session`, `file`, `gc`, `spawn` and the program's own `call` spans, each kind in its tone.
+  Below the axis it lists the request's profiles, the lines that copied a value, and the WebSocket
+  or event stream connection the request upgraded to: its route, how long it was open, its frame
+  counts each way, why it closed, and the sampled frames as text, never run.
 - **Request** and **Response** show the headers as a table and the body as text. A body whose type
   is JSON is parsed in the page and drawn with the value tree; a body that does not parse is drawn as
   text. An HTML body is drawn as text. A body the record cut short says how many bytes it had.
@@ -4247,8 +4300,19 @@ service picks its port. Whether a service runs is learned by taking the lock and
 once. A service starting in that instant would find it taken, so the service tries its lock five
 times, 20 ms apart, before it says another one runs.
 
+**Every sign-in is logged.** A request at the root whose `?token=` is accepted and sets the cookie is
+a sign-in. The service writes it to the spool as a server `log` line from the `viewer` source, with
+its time, the client's IP address and its `User-Agent` cut to 256 bytes, and never the token
+(`crates/nvs-cli/src/debug/secure.rs`). `nvs debug` opens the spool for its own lines at start,
+whatever `[debug] store` says, because it reads that spool already. `GET /api/sign-ins` lists the
+newest 50, and the Settings page draws them, so a developer sees a sign-in that was not theirs. A
+request under `/embed/<token>/` sets no cookie and is not a sign-in: the editor's frame presents the
+token on every request. One token file is shared by every developer of the local viewer, so the
+address and the browser are what tell two sign-ins apart.
+
 - **Spends:** the token is in the frame's URL, where the page's own script can read it. That script
-  can already read everything the token opens. One prefix test per viewer request.
+  can already read everything the token opens. One prefix test per viewer request. Per sign-in, one
+  small sealed spool file and one `logs` row, gone with the index's window.
 
 **Declined:**
 - **A `SameSite=None` cookie.** It sends the token's cookie with a request from every site on the

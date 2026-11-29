@@ -1371,14 +1371,14 @@
   },
   "/reference/cli/nvs-debug/": {
     "feature": "tools:cli/nvs-debug",
-    "hash": "8b9d013528f1c242",
+    "hash": "d5b266140fb191da",
     "questions": [
       "Read the saved request records into a database I can search",
-      "Read a JSON log file into the same database as the requests",
       "Read the waiting request records once and exit, for a cron job",
       "Why does a second nvs debug exit with status 1?",
       "Is a password from a login form saved in the request record?",
-      "Does nvs debug keep reading a log file after it is rotated?"
+      "Do I need --tail to see the server's own log lines?",
+      "Does a production record keep the value of a dump?"
     ]
   },
   "/reference/cli/nvs-debug-link/": {
@@ -1627,14 +1627,14 @@
   },
   "/reference/cli/the-debug-viewer/": {
     "feature": "tools:cli/the-debug-viewer",
-    "hash": "2936946e7b532ea0",
+    "hash": "d1c4d059cb917603",
     "questions": [
       "Which keys and pages does the debug viewer have?",
       "Why does the debug viewer only open from the link nvs debug prints?",
-      "Use the debug viewer when my server runs in a Docker container",
-      "Open a file and line from the debug viewer in my editor",
-      "Why does my browser show a certificate warning for the debug viewer?",
-      "Filter recorded requests by status code such as 5xx"
+      "List the requests the server rejected, and see the reason for each",
+      "See the scheduled jobs and the failed jobs of each queue",
+      "Which outbound calls failed, and which server did they reach?",
+      "Who signed in to the debug viewer, and from which address?"
     ]
   },
   "/reference/cli/the-vs-code-extension/": {
@@ -1699,14 +1699,14 @@
   },
   "/reference/config/debug/": {
     "feature": "directive:debug.keep_temporary",
-    "hash": "e59cf3135d7fca67",
+    "hash": "4a29735178b2d7bf",
     "questions": [
       "Keep temporary files after a script fails so I can inspect them",
       "Show my debug dumps at the bottom of the HTML page",
       "How long are saved records of requests and jobs kept before they are deleted?",
       "Set the largest size of the database of recorded requests",
       "Use my own certificate and token for the debug viewer",
-      "Limit the size of the folder where request records wait"
+      "Does a production server save the values of my debug dumps?"
     ]
   },
   "/reference/config/deferred/": {
@@ -1963,14 +1963,14 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "42c46686fa3cfae3",
+    "hash": "d0b754ffe6b99ee7",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
       "Sign outgoing mail with DKIM in the configuration file",
       "Pin the public key of a database or mail server",
       "What does error E0601 mean in my configuration?",
-      "Which keys does an LDAP or IMAP section accept?"
+      "Which keys does the debug section accept?"
     ]
   },
   "/reference/config/the-file-and-where-it-is-read-from/": {
@@ -5029,22 +5029,24 @@
   },
   "/reference/core/debug/startprofile/": {
     "feature": "Core\\Debug::startProfile",
-    "hash": "c134c6f940656a30",
+    "hash": "fa49efe71e720773",
     "questions": [
       "Profile one slow part of my program from code",
       "Write a speedscope file from inside a program",
       "Which settings allow a program to write a profile?",
-      "Why does writing a profile need its own permission?"
+      "Why does writing a profile need its own permission?",
+      "See every profile my code wrote, grouped by the line that started it"
     ]
   },
   "/reference/core/debug/starttrace/": {
     "feature": "Core\\Debug::startTrace",
-    "hash": "d49cbb6f73f9d887",
+    "hash": "afa83719d91e3045",
     "questions": [
       "Write every function call to a log file as it returns",
       "Record how long each call took in a JSON lines file",
       "Which permission does a trace file need in nvs.toml?",
-      "Why does starting a trace throw a RuntimeError?"
+      "Why does starting a trace throw a RuntimeError?",
+      "Find the line of code that started a trace in the debug viewer"
     ]
   },
   "/reference/core/debug/stopcoverage/": {
@@ -20546,13 +20548,14 @@
   },
   "/syntax/errors/assert-and-dump/": {
     "feature": "syntax/errors/assert-and-dump.mdx",
-    "hash": "ef30d803d4c80db6",
+    "hash": "3d8d3e375f9d8340",
     "questions": [
       "How do I print a readable view of a variable for debugging?",
       "Show the contents of a value without changing the page output",
       "What error does a failed assertion throw?",
       "Why does catching RuntimeError not catch a failed assertion?",
-      "Get a value as readable text for a log line"
+      "Get a value as readable text for a log line",
+      "See all dumps of one line of code in the debug viewer"
     ]
   },
   "/syntax/errors/catch-expression/": {
@@ -20945,14 +20948,14 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "82750e64599aa575",
+    "hash": "2304da550591aa4d",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
       "See the emails my program sent during development without sending them",
-      "Where do I see every value my code wrote with Core\\Debug::dump?",
-      "Why did my scheduled job fail, and which of its records were deleted?",
-      "Send a recorded request to my server again, or make a test from it"
+      "See the test results and output of nvs test in a browser",
+      "Why did my server reject a request, for example with 403?",
+      "See the calls to databases, Redis, LDAP and other servers"
     ]
   },
   "/tools/debugger/": {
@@ -20969,13 +20972,13 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "448bba8975363e2c",
+    "hash": "90ad3f3c87237453",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
       "Grey out and delete the code that nothing uses",
-      "Change the parameters of a method or move it to another class",
+      "Open the debug viewer in a panel of VS Code",
       "Why does completion not suggest a class from another namespace?"
     ]
   },
@@ -20993,13 +20996,14 @@
   },
   "/tools/profiler/": {
     "feature": "tools/profiler/index.mdx",
-    "hash": "2f1bfc258c681673",
+    "hash": "2c5d0252dfbb0266",
     "questions": [
       "Which function in my program takes the most time?",
       "Open a Novis profile in KCachegrind or speedscope",
       "See every call of my program on a timeline in VS Code",
       "Profile only one slow part of my program",
-      "Why does code with many small calls look slower in a profile?"
+      "Why does code with many small calls look slower in a profile?",
+      "Find every profile my program wrote in the debug viewer"
     ]
   },
   "/tools/test-runner/": {

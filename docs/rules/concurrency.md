@@ -964,8 +964,17 @@ started again, so a `Core\Fatal::onLimit` handler that waits keeps its slice. Th
   open, idle or not. Memory scales with concurrent connections and not with the request rate, so a
   connection-heavy deployment is sized for its connections, and ten thousand idle connections cost ten
   thousand arenas.
+- **Its debug record:** where `[debug] store` is on for the upgrading request, a connection writes a
+  `connection` line when its isolate starts and another when it ends, under that request's trace
+  and span. The close line has the route, the duration, the frames each way and the cause: `peer`,
+  `returned`, `error`, `limit` or `cancelled`. In development it also keeps the first 32 frames each
+  way, each cut to 1 KiB, so an open connection holds at most 64 KiB more until it closes.
+  Production keeps the counts and no frame, and with the store off nothing is kept
+  (`nvs_runtime::spool::Connecting`).
 
 **Declined:**
+- **Keeping every frame of a connection.** It grows with traffic and records user data. The
+  sample is the first frames each way, and it is bounded.
 - **A connection as a suspended request.** A request's budget, teardown and observability all assume
   it ends, and a request held open for hours would keep its session and cookies for the life of the
   socket, which is what ending the upgrading request prevents.

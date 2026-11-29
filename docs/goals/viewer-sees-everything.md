@@ -679,6 +679,10 @@ or changed `.nvs` once they all end.
 ### State
 
 Stages 1 to 17 are done. Stage 17 closed the goal in one session, with no code change.
+- A retry session made `close` green after the first `DONE` was refused. It rendered
+  `docs/rules/testing.md`, `concurrency.md` and `llms-full.txt`, fixed two prose findings on
+  `/tools/debug-viewer/`, and rewrote and stamped the search questions of the ten pages the goal
+  changed. `bun nv close --goal viewer-sees-everything` is green.
 - The newcomer review was done in stage 16, and `bun nv site --check review` is green.
 - `bun nv viewer --demo --no-open` wrote 29923 lines over 3 weeks, "every kind of record
   included". Each new API had rows: the Debug page's sites of all three kinds, `/api/debug/count`,
