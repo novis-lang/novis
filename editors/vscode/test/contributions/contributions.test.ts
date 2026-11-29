@@ -358,9 +358,11 @@ describe("the file types the extension claims", () => {
     // `"type": "nvs"` debug session activates it so the adapter's factory is registered when no
     // `.nvs` file is open. A link to `vscode://novis-lang.nvs/...` activates it so that a profile
     // link from the debug viewer opens when no Novis file is open; VS Code infers no activation
-    // event from a URI handler, so `onUri` is listed.
+    // event from a URI handler, so `onUri` is listed. `onLanguage:nvs` is not listed: VS Code 1.74
+    // and later infers it from the contributed `nvs` language, and the editor flags the line as
+    // redundant in this manifest.
     assert.deepEqual(manifest.activationEvents,
-      ["onLanguage:nvs", "workspaceContains:**/nvs.toml", "onDebugResolve:nvs", "onUri"]);
+      ["workspaceContains:**/nvs.toml", "onDebugResolve:nvs", "onUri"]);
   });
 
   it("claims no php file type", () => {

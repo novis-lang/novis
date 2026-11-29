@@ -31,7 +31,6 @@
     "workspace"
   ],
   "activationEvents": [
-    "onLanguage:nvs",
     "workspaceContains:**/nvs.toml",
     "onDebugResolve:nvs",
     "onUri"
