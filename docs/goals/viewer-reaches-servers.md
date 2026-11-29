@@ -613,10 +613,9 @@ ticked. The goal-end checks after it were red, and some are fixed:
   with `...` keys that did not parse, the `ssh` fence's `skip=`, four paragraphs over six
   sentences, its questions rewritten for servers and stamped, and `render --website` run
   (`b2eac6196e`).
-- Running when this session ended: `bun nv proofs --record-perf --group 'Core\Arr'`, log
-  `.agent-tmp/perf.log`. All 57 owed proofs were `Core\Arr` perf records, stale since
-  `65489fe38d` changed `arr.rs`. `bun nv benches` is refused by the guard, and this narrower
-  command was allowed. Its ledger change is not committed.
+- The 57 owed proofs were `Core\Arr` perf records, stale since `65489fe38d` changed `arr.rs`.
+  `bun nv proofs --record-perf --group 'Core\Arr'` measured them (`a3b468ff04`), and the group
+  owes nothing. `bun nv benches` is refused by the guard, and this narrower command is allowed.
 - **`serve_reload` is fixed (`df1ec8c78b`).** The code generator's pool lowered each thread to
   `BELOW_NORMAL` on Windows (`crates/nvs-codegen/src/pool.rs`). Windows runs a higher priority
   first, always, so with every core busy those threads ran only at the starvation boost after
@@ -629,8 +628,6 @@ ticked. The goal-end checks after it were red, and some are fixed:
 
 ### Next
 
-- Read `.agent-tmp/perf.log`. Where it ended green, commit the perf ledger's change. Otherwise
-  run it again.
 - Reread and stamp the texts the re-render made stale (`bun nv site --check stale`): the
   `about.md` and help of `directive:debug.remote`, `directive:debug.keep_temporary`,
   `Core\Debug::dump`, `tools:cli/the-debug-viewer` and `tools:server/what-reaches-a-running-server`,
