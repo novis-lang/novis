@@ -4,6 +4,36 @@
       "kind": "changed",
       "highlight": true,
       "features": [
+        "Core\\Http\\Client::get",
+        "Core\\Http\\Client::request",
+        "Core\\Mail::send",
+        "Core\\Imap::open",
+        "Core\\FileTransfer::open",
+        "Core\\Ldap::open",
+        "Core\\Db::open",
+        "directive:tls.client",
+        "directive:cache.shared"
+      ],
+      "text": "A failed TLS connection names its cause, who can fix it and how. An expired certificate names its date and the clock of this host, and a wrong pin prints the server's `sha256//` hash. [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The debug viewer answers a browser that opens its `http://` address with its `https://` address. When a browser does not trust its certificate, the viewer writes a line that names `[debug] tls_cert_file`. At start, it warns about a certificate that has expired, expires within 14 days or is not for its address."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:server/behind-a-proxy-trusted-proxies"
+      ],
+      "text": "When a client starts a TLS connection on a plain HTTP port, the server answers `400` and logs a warning. The warning names the listener and says to set the proxy in front of Novis to connect with `http://`. The server logs at most one such warning a minute for each listener."
+    },
+    {
+      "kind": "changed",
+      "highlight": true,
+      "features": [
         "Core\\Mail\\Message::parse"
       ],
       "text": "`Core\\Mail\\Message::parse` reads Outlook `.msg` and `.oft` files into the same message an `.eml` file gives. A `winmail.dat` attachment is replaced by the files and the body inside it. A signed message with its content inside a `smime.p7m` file is opened, and a uuencoded file in the text is an attachment."
