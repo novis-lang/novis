@@ -33,7 +33,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json, website/astro.config.ts]
   - id: 8
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: diagnosis
@@ -490,35 +490,35 @@ changed `.nvs` once they all end.
 
 ### 8. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over the new page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over the new page,
   every `about.md` this goal changed and every message in stage 3's and stage 4's tests, and
   `bun nv site --check review` is green.
   - [x] stage 6's reader read the eight `about.md`; its summaries matched each feature.
-  - [ ] fix its findings, all in older sentences, trimming as you add (each file is at 180 to 197
+  - [x] fix its findings, all in older sentences, trimming as you add (each file is at 180 to 197
     of 200 words): `request`'s "sent again" and `retryIdempotencyKey`; `Mail/send`'s "header
     line", "bounce", "Message-ID"; IMAP undefined in `Imap/open`; `FileTransfer/open`'s
     three-condition `RuntimeError` sentence, and sftp/ftps/ftp; LDAP undefined and the two-idea
     `Tls::None` sentence in `Ldap/open`; `Db/open`'s "turns that off" and `:memory:`;
     `cache-shared`'s which-option-needs-which-grant; `tls-client`'s `keylog` "session keys".
-  - [ ] review the new page and the messages, then stamp every text.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+  - [x] review the new page and the messages, then stamp every text.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 7 are done, stage 7 in one session. The page is
-`website/src/content/docs/guides/how-to-use/tls-connections.mdx`, in the sidebar after
-*Transferring files*. `sending-mail.mdx`, `transferring-files.mdx` and both rows of
-`docs/reference/tools/20-config.md` link to it. `changes.json` has three new `changed` entries at
-its top. `site --check stale` and `changes` are green, with 15 reread texts stamped. The rule's model
-message now reads as `tls_fix` words it. `proofs --owed` names `reviewed` alone, for ten features:
-the nine of the `changed` entry and `tools:config/the-blocks-the-binary-accepts`, which the
-reference edit reached. Stage 8's review pays them. The nightly's seven failures came from run
-`289e54aca1`, 193 commits behind; the outlook-messages full gate went green after it.
+Every stage is done, stage 8 in one session. Two readers reviewed the 14 texts; every finding is
+fixed (`b714f27371`) and stamped, and `proofs --owed` names nothing. The self-signed message says
+"No CA signed it", and `cargo test --lib tls_fix` is green. The first `close` was red on four
+checks, all fixed in one pass (`c622da6a82`): the rule's record is `shipped`, the rulebook and
+`llms-full.txt` are rendered, and the TLS page's message blocks carry `skip=`. The second `close`
+was red on the site questions alone: twelve pages' questions were reread and stamped, the TLS page
+got its six, and the site guard then ran green. The nightly's seven failures (run `289e54aca1`) are each fixed on `main`:
+`ccebb85ae1`, `33731b2482`, `0b84ef6303`, `bc0ef4dc86` and, for the IMAP search attack's timeout,
+`a8ba601cd5`.
 
-Tests that may go red at the gate, because they pin text stages 3 and 4 changed and were not run:
+Tests that may go red at the next full gate, because they pin text stages 3 and 4 changed and were not run:
 any other test that matches "TLS handshake", "did not complete" or "the last one said" for an LDAP
 block, in `crates/nvs-stdlib/src/ldap/` and `crates/nvs-cli/tests/client_relax.rs`; any test that
 reads "offers no `STARTTLS`", "refused `AUTH TLS`" or a MySQL capability list in `{:?}` form,
@@ -528,12 +528,8 @@ TLS failure.
 
 ### Next
 
-Stage 8 from its first item: the newcomer review (`docs/agent/prose.md` § *A newcomer reads it*).
-First fix the reader's findings stage 6 listed under the item, then `bun nv site --review` for the
-batch: the new page, the ten features' texts and the messages in `tls_fix.rs` `explain`. Stamp with
-`bun nv site --review --stamp`. Then `bun nv close --goal tls-failure-messages` and the goal's own
-tests by name; this goal is not the chain's full gate unless the pack says so. Do not edit
-`crates/nvs-stdlib/src/http.rs` or `http/socket.rs`, or the perf figures go stale again.
+Nothing in this goal. The driver runs its acceptance checks and retires it. A red check comes back
+to a retry session, which reruns that check alone with `looper check --name <its id>`.
 
 ### Backlog
 

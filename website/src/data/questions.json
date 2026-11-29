@@ -358,7 +358,7 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "6502ae1442a43d03",
+    "hash": "43818ed37f84cf8e",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
@@ -378,9 +378,21 @@
       "Fix compile error E0401 about a tainted value"
     ]
   },
+  "/guides/how-to-use/tls-connections/": {
+    "feature": "guides/how-to-use/tls-connections.mdx",
+    "hash": "9eeb2ca0434bc08e",
+    "questions": [
+      "What does a TLS connection error mean and who can fix it?",
+      "Connect to a server whose certificate comes from my company's own CA",
+      "Why does a connection fail with a self-signed certificate?",
+      "The server's certificate expired, what do I do?",
+      "Why does the public key not match the pin?",
+      "Why does the mail server not offer STARTTLS?"
+    ]
+  },
   "/guides/how-to-use/transferring-files/": {
     "feature": "guides/how-to-use/transferring-files.mdx",
-    "hash": "1e82fbc441bd4d50",
+    "hash": "a24a0628b333afdc",
     "questions": [
       "How do I exchange files with a partner over SFTP?",
       "Set up an SFTP server with a private key and host key in nvs.toml",
@@ -1663,7 +1675,7 @@
   },
   "/reference/config/cache/": {
     "feature": "directive:cache.shared",
-    "hash": "3ec92a8890859776",
+    "hash": "b29f7c502f2cd8df",
     "questions": [
       "How do I connect the cache to a Redis server?",
       "Share cached data across every server in a deployment",
@@ -1951,7 +1963,7 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "01fde5e782be4e71",
+    "hash": "42c46686fa3cfae3",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
@@ -1974,7 +1986,7 @@
   },
   "/reference/config/tls/": {
     "feature": "directive:tls.client",
-    "hash": "9753ac4f12847392",
+    "hash": "1431ee0a73015e54",
     "questions": [
       "Trust my company's own certificate authority for every outgoing connection",
       "Connect to an internal LDAP, mail or database server with a private certificate",
@@ -4248,7 +4260,7 @@
   },
   "/reference/core/db/open/": {
     "feature": "Core\\Db::open",
-    "hash": "e65a71827c51affe",
+    "hash": "7867f57b225ce0d0",
     "questions": [
       "How do I connect to a database with host and password?",
       "Open a SQLite database file",
@@ -5391,7 +5403,7 @@
   },
   "/reference/core/filetransfer/open/": {
     "feature": "Core\\FileTransfer::open",
-    "hash": "b509e3d899c9bc79",
+    "hash": "cd8956c859256b01",
     "questions": [
       "How do I open an SFTP connection by its block name?",
       "Why does FileTransfer::open throw a RuntimeError?",
@@ -6099,7 +6111,7 @@
   },
   "/reference/core/http-client/request/": {
     "feature": "Core\\Http\\Client::request",
-    "hash": "45b8d5cabea24d9f",
+    "hash": "d74e96de3c174be7",
     "questions": [
       "Send a request with a method chosen at runtime",
       "How do I send an OPTIONS request?",
@@ -6581,7 +6593,7 @@
   },
   "/reference/core/imap/open/": {
     "feature": "Core\\Imap::open",
-    "hash": "291a13c54551d3ae",
+    "hash": "caf021e5c8882f15",
     "questions": [
       "How do I open a mailbox and sign in over IMAP?",
       "Configure an imap block with host, user and password in nvs.toml",
@@ -7606,7 +7618,7 @@
   },
   "/reference/core/ldap/open/": {
     "feature": "Core\\Ldap::open",
-    "hash": "6220c77c9e185f28",
+    "hash": "a1b3cf8d310961fd",
     "questions": [
       "How do I connect to an LDAP server at a given URL?",
       "Connect to a directory that each customer sets up",
@@ -8775,7 +8787,7 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "4280fa3726d21236",
+    "hash": "75841222019dc0c8",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
