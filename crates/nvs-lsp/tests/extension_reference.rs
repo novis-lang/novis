@@ -159,7 +159,11 @@ fn the_chapter_and_the_manifest_agree_the_extension_claims_nvs_alone() {
 
     assert_eq!(
         manifest["activationEvents"],
-        serde_json::json!(["workspaceContains:**/nvs.toml", "onDebugResolve:nvs", "onUri"]),
+        serde_json::json!([
+            "workspaceContains:**/nvs.toml",
+            "onDebugResolve:nvs",
+            "onUri"
+        ]),
         "the chapter says the extension wakes on a Novis document, a workspace with an nvs.toml, \
          a debug session of type nvs or a link to the extension's own URI; VS Code infers the \
          first from the contributed `nvs` language, so the manifest lists only the other three"
