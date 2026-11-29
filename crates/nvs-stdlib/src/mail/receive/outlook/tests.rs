@@ -740,6 +740,10 @@ fn order(ansi: bool) -> Fixture {
     }
 }
 
+#[cfg_attr(
+    miri,
+    ignore = "builds and parses five messages, and Miri runs one for minutes"
+)]
 #[test]
 fn an_embedded_message_is_a_msg_attachment_that_parses_again() {
     for ansi in [false, true] {
