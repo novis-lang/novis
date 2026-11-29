@@ -287,6 +287,19 @@ only. Spends at most 64 KiB per open connection while it is open, and nothing in
 `memory_limit`, `cpu_time`, `timeout` or `tls`) and the message. A TLS failure's message is the one
 `tls-failure-messages` builds (`crates/nvs-stdlib/src/tls_fix.rs`). This goal records it and writes no
 wording of its own.
+Stage 12 built it (`crates/nvs-runtime/src/spool/fault.rs`). `fault` is the spool's own
+`EventKind`, with no `TraceKind`, and its outcome carries `cause` and `message` (at most 4 KiB).
+- A sixth cause, `output_limit`, is added for `[limits] max_output`, which stops a request the same
+  way. `max_tasks` and `max_script_depth` are throws a program can catch, so they are not faults.
+- A panic is one a member's boundary contained (`abi.rs`'s `contained_panic`), noted in a byte on
+  the context (`Ctx::panicked`). `Finished::fault` carries the cause, and the door, `spool::run` and
+  `spool::run_in` write the event before their line (`spool::faulted`). A panic at a task's root,
+  outside every member, ends with no completion and writes no fault: that is a runtime bug that
+  `run_task` already reports.
+- A TLS failure is found in `site::file`, the one place every outbound event is filed. A thrown
+  message that has `tls_fix`'s opening (`tls_fix::is_failure`) files a `tls` fault beside the
+  call's event. A TLS failure in a call that files no event, such as `Core\Db::connect`, is seen
+  only as the error the program gets.
 
 **What a record on a server keeps (my call, stage 14).**
 - **Production keeps no dumped value.** A dump record keeps its call site, its value's type and its
@@ -571,12 +584,16 @@ end, a migration and a schema apply run, as `file.rs:NN` and one line each.
 
 **Gate:** `docs/goals/tls-failure-messages.md` no longer exists.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:876`: the `fault` kind with its cause.
-- [ ] Where a request's isolate panics or stops at its memory or time limit, the event is written. An
+- [x] `crates/nvs-runtime/src/spool.rs:876`: the `fault` kind with its cause.
+- [x] Where a request's isolate panics or stops at its memory or time limit, the event is written. An
   `Explore` subagent lists those sites first.
-- [ ] Each TLS failure writes the event with `tls_fix`'s message.
+- [x] Each TLS failure writes the event with `tls_fix`'s message.
 - [ ] *Errors* (`viewer/src/views/exceptions.tsx:1`) lists faults beside exceptions.
-- [ ] `debug_demo.rs` and the demo app.
+  - [ ] `GET /api/faults` in `crates/nvs-cli/src/debug/summary.rs`, newest first, with `cause=`
+    and `before=`, each row's request or run.
+  - [ ] A *Faults* tab on the Errors page beside the groups.
+  - [ ] A Rust test in `debug_api.rs` that writes `viewer/test/fixtures/faults.json`.
+- [x] `debug_demo.rs` and the demo app.
 
 ### 13. copies and coverage have views across requests
 
@@ -645,43 +662,46 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 11 are done. Stage 11 took two sessions: `60973dea61` recorded the connections, and
-`c00611c383` shows them.
-- `GET /api/request` has `connections` (`api.rs`, `fn connections`), the request's open and close
-  lines by trace and span, at most `CONNECTIONS_MAX` (16), each close line's `frames` as JSON.
-- The stream has a `connections` source with code `0` (search uses 1 to 5, the stream 6 and 7),
-  kind `connection`, text `<of> <route>`, and `fields` with `phase`, `cause`, the counts and the
-  duration. `KINDS` and the viewer's `RECORD_KINDS` have `connection`.
-- `viewer/src/views/request.tsx`'s `Connections` draws the connection under the Timeline tab with
-  its route, time open, counts, cause and the sampled frames as text.
-- The demo app's `Shop\Admin` has `/admin/live` (`Socket::upgrade(Admin::live)`) and
-  `/admin/sales` (`Sse::upgrade(Admin::sales)`). The demo history writes a connection from 15% of
-  report requests, and the kind and the cause take turns, so every five have every cause.
-- The rules name it: the spool rule's `connection` row, and the request page rule's Timeline.
-- `connection_record_reaches_the_request_page_and_the_stream` in `debug_api.rs`, `looper check
-  --name connections`, the build, clippy, rustfmt, `tsc`, `bun nv viewer --check` and `bun nv
-  rules --check` are green. The demo's three-week default run sees every name. A one-week run
-  does not: `exception:frames-cut`, `elided:copies` and some `refused:` causes are rare draws, a
-  gap that predates this stage.
+Stages 1 to 11 are done. Stage 12 is in its first session: `79beccbbb5` records the faults, and
+only the Errors page's list is left.
+- `crates/nvs-runtime/src/spool/fault.rs`: `FaultCause` (`panic`, `memory_limit`, `cpu_time`,
+  `timeout`, `output_limit`, `tls`), `fault_line` and `FAULT_MESSAGE_MAX`. `EventKind::Fault`, and
+  `Outcome::cause` and `Outcome::message`, ride the `events` row's outcome JSON, so the index
+  schema did not change.
+- A panic or a limit: `Ctx::panicked` (set in `abi.rs`'s `contained_panic`), `FaultCause::of`,
+  `Finished::fault`, and `spool::faulted`, which `spooled::request`, `spool::run` and
+  `spool::run_in` call before their line.
+- A TLS failure: `site::file` files the fault when `Fault::text` has `tls_fix::is_failure`'s
+  opening.
+- `stream.rs`'s `EVENT_KINDS` and `KINDS` and `ingest.rs`'s `kind` have `fault`. The viewer's
+  `RECORD_KINDS` does not yet.
+- The demo history writes a fault from about one report in 120, the causes in turn, each with
+  the 500 and the exception it ended with. The three-week run sees every cause. The demo app has
+  `/admin/export` (memory limit, 8 MB) and `/admin/recount` (CPU time, 1 s). Neither was served.
+- The spool rule's `event` row names `fault`. The build, clippy, rustfmt, `rules --check` and
+  `a_fault_line_names_its_cause_and_cuts_its_message` are green.
 
-The sweep's failures in run 46138941811 were fixed on `main` before this session. Run
-46212908933's are in the Backlog. Every earlier stage's check passed when it landed.
+Run 46138941811's failures are fixed on `main`, but a one-off Windows load timeout and the
+Miri limit the Backlog names.
 
 ### Next
 
-Stage 12, panics, limit hits and TLS failures as `fault` events. Its gate is open:
-`docs/goals/tls-failure-messages.md` no longer exists.
-1. `crates/nvs-runtime/src/spool.rs` (`pub enum Record`, line 155, and the event kinds beside
-   `Outcome`): the `fault` event kind with `cause` (`panic`, `memory_limit`, `cpu_time`,
-   `timeout` or `tls`) and the message. The exhaustive matches in `debug_demo.rs`, `ingest.rs`
-   and `stream.rs`'s `EVENT_KINDS` follow.
-2. An `Explore` subagent lists where a request's isolate panics or stops at a limit
-   (`crates/nvs-host/src/isolate.rs`'s `finish`, `crates/nvs-server/src/spooled.rs`) and where a
-   TLS failure is built (`crates/nvs-stdlib/src/tls_fix.rs`).
-3. *Errors* (`viewer/src/views/exceptions.tsx`) lists faults beside exceptions.
-4. The demo history and the demo app write a fault of each cause.
+Stage 12's last item, the Errors page's faults. Then stage 13.
+1. `crates/nvs-cli/src/debug/summary.rs` (beside `fn outbound`): `GET /api/faults?cause=&before=`,
+   a page of `events` rows with `kind = 'fault'`, newest first, each with its cause and message
+   from the outcome JSON and its request (trace, span, method, path, status) or run (of, name).
+   Route it in `listen.rs:592`. A partial index `events_fault` on `(id) WHERE kind = 'fault'`
+   raises the index schema by one.
+2. `viewer/src/api.ts` and `viewer/src/views/exceptions.tsx`: tabs *Exceptions* and *Faults*, as the
+   Debug page's *Newest* and *By site* (`debug.tsx`). A fault row shows its cause, message, time
+   and a link to its request or run. Add `fault` to `RECORD_KINDS`.
+3. A test in `debug_api.rs` named `fault_record_...` that writes `viewer/test/fixtures/faults.json`,
+   and the request page rule (`docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md`)
+   names the tab.
 
-Tests that may go red at the full gate: the request fixture `viewer/test/fixtures/request.json`
+Tests that may go red at the full gate: a test that counts the events of a failed request, a
+request stopped by a limit, or a client call that failed on TLS now sees one `fault` event more.
+The demo report draws one more random number, so every later draw moves again. The request fixture `viewer/test/fixtures/request.json`
 gained `"connections": []` by hand, and the `debug_api.rs` test that writes it should write the
 same bytes. A stream test that counts every row of a spool with a connection line now sees it.
 The demo history's draws moved again: the connection's kind and cause no longer draw.
