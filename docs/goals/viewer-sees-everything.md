@@ -62,7 +62,7 @@ stages:
     context: [docs/examples/config/debug-store/about.md, docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md, docs/rules/testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path.md, crates/nvs-cli/src/debug/secure.rs]
   - id: 15
     title: "the feature proofs of every feature the goal reached, and [debug] mode's reference page"
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/rules/testing/debug-mode-directive.md]
   - id: 16
     title: the help, the reference and the website say what the viewer shows
@@ -644,11 +644,11 @@ names, side by side, and none of them builds. Each gets § *Text an end user rea
 the feature's current proofs. The session builds and runs `bun nv proofs --comments` over every new
 or changed `.nvs` once they all end.
 
-- [ ] `docs/examples/config/debug-mode/about.md:1`: `[debug] mode`'s reference page, with its examples,
+- [x] `docs/examples/config/debug-mode/about.md:1`: `[debug] mode`'s reference page, with its examples,
   in the shape of `docs/examples/config/debug-store/`.
-- [ ] `Core\Debug::startProfile` and `Core\Debug::startTrace`: each `about.md` says the viewer lists
+- [x] `Core\Debug::startProfile` and `Core\Debug::startTrace`: each `about.md` says the viewer lists
   the file under its call site.
-- [ ] `bun nv proofs --owed --goal viewer-sees-everything` names nothing, and the check `proofs` is
+- [x] `bun nv proofs --owed --goal viewer-sees-everything` names nothing, and the check `proofs` is
   green. Each feature it names is paid here, new or changed, listed above or not.
 
 ### 16. the help, the reference and the website say what the viewer shows
@@ -678,29 +678,32 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 14 are done. Stage 14 landed in one session, in four commits.
-- A production dump (`Ctx::spool_dump`, `crates/nvs-runtime/src/ctx/output.rs`) writes
-  `withheld: true` and a tree of one `$withheld` node from `spool::withheld_tree`: each value's
-  type and size, no value. `viewer/src/preview.ts` (`withheld`) and `value-tree.tsx` draw it.
-- `crates/nvs-runtime/src/spool/credentials.rs` finds credential fields in a JSON, URL-encoded or
-  multipart request body by token scan. `Recorder::check_credentials` (called from
-  `spooled::read_into` with the `Content-Type`) and `Recorder::replace_credentials` replace them in
-  `finish`. `Body` gained `replaced` and `unchecked`; the index's `inputs` gained `body_replaced`
-  and `body_unchecked` (schema 27); `GET /api/request` returns both; `request/body.tsx` shows the mark.
-- `LogSource::Viewer`. `secure::signed_in` logs each `?token=` sign-in from `Site::admit`, and
-  `secure::open_sign_in_log` opens the server log in `nvs debug`. `GET /api/sign-ins` lists the
-  newest 50, and the Settings page's *Sign-ins* part draws them. The demo writes a sign-in a day, a
-  replaced login body and one unchecked ping (`body:replaced`, `body:unchecked`, `server:viewer`).
-- Both rules and `docs/examples/config/debug-store/about.md` say all of it.
-- `cargo test production_record_keeps_no_secret` (four tests), the build, clippy, rustfmt, tsc,
-  `curl.test.ts`, `api.test.ts` and `rules --check` are green. Run 46138941811's failures were all
-  fixed on `main` already, and its Miri job was cancelled, not failed.
+Stages 1 to 15 are done. Stage 15 landed in one session, in two commits, with no subagent: every
+owed proof but the two directives' was a stale perf figure.
+- `docs/examples/config/debug-mode/` has its `about.md` and two examples (the probes on by default,
+  and a probe the list does not name). `debug-store/about.md` is back inside its word bound. The
+  `startProfile` and `startTrace` pages say `nvs debug`'s page lists each file under its call site.
+  All six texts passed a newcomer review and are stamped.
+- 100 members' perf figures were measured again on the release binary (`data/perf/members.ndjson`).
+  `Core\Http\TlsInfo::version` and `cipher` failed in the batch run and passed alone, each with
+  `growth: unclear`.
+- `bun nv proofs --gate --goal viewer-sees-everything` is green (266 features).
+- Run 46138941811's failures are all fixed on `main`: code move (`33731b2482`), the missing-run
+  browser test (`bc0ef4dc86`), the IMAP search attack (`3e8d16c551`) and the live-edit boot
+  (`0b84ef6303`). Its Miri job was cancelled, not failed.
 
 ### Next
 
-Stage 15, the feature proofs (`**Split:**` one writing subagent per feature). Start with
-`bun nv proofs --owed --goal viewer-sees-everything`, then `[debug] mode`'s reference page under
-`docs/examples/config/debug-mode/`. The Backlog lists what stages 8 to 14 left owed.
+Stage 16, the help, the reference and the website. Start at
+`website/src/content/docs/tools/debug-viewer/index.mdx:1`, then the profiler page,
+`assert-and-dump.mdx`, `docs/reference/tools/20-config.md`'s `[debug] mode` row (link it to
+`docs/examples/config/debug-mode/`) and `website/src/data/changes.json`. The Backlog's viewer rule,
+request-page cause and website items belong here too.
+
+**Stage 16 edits no `Core` member's implementing file**, such as a help card in
+`crates/nvs-stdlib/src/debug.rs`: that makes its perf figure stale again. If it must, it runs
+`bun nv proofs --record-perf --goal viewer-sees-everything --nvs target/release/nvs.exe` after
+`bun nv relink --build`, as its last step.
 
 Tests that may go red at the full gate, from stage 14: any test that opens `index.sqlite` with
 schema 26 rebuilds it. A test that records a request body through `Recorder` with no
