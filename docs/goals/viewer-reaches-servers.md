@@ -617,6 +617,13 @@ changed `.nvs` once they all end.
 - `bun nv ci --check`, `bun nv close --goal viewer-reaches-servers` and `bun nv verify --doc`
   are green.
 
+**The refused `DONE`'s `floor-debt` reds are not in the tree.** That debt run went from 17:57 to
+19:16 UTC, and `6f396d0501` and `2cfc7af440` changed `editors/vscode/package.json` and
+`crates/nvs-lsp/tests/extension_reference.rs` in it at 18:14. Its three red atoms pass alone on
+`2cfc7af440`: `cargo test --test extension_reference` (3 tests), and
+`tools/nv/test/fuzz.test.ts` and `mirror.test.ts` (15 tests, 4 s). The debt keeps no output of a
+red atom, so the two Bun files' cause is not known; the next run pays all three again.
+
 ### Next
 
 - None: the goal is reached. The driver runs the acceptance checks and retires the file.

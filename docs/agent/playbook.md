@@ -27,6 +27,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `floor-debt` red names its atoms and keeps none of their output.** Run each one alone by
+  name, and compare the run's window in `.looper/jobs/<id>/job.json` (`started`, ms) with `git log
+  --format="%h %cI"`. In `viewer-reaches-servers`'s refused `DONE`, two commits landed during the
+  79-minute run, and all three red atoms passed alone after it. See `tools/nv/cmd/debt.ts`.
 - **Before you design a stage around a component, find it in the tree and check that a rule
   allows it.** `viewer-reaches-servers` designed `listen = "app"` around "the application's TLS
   accept". Stage 8 found that the application server ends no TLS, and
