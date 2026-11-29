@@ -17,7 +17,7 @@ stages:
     context: [crates/nvs-stdlib/src/http/transport.rs, crates/nvs-stdlib/src/mail/oauth.rs, crates/nvs-ldap/src/error.rs]
   - id: 4
     title: a server that offers no TLS names the setting that fixes it
-    status: open
+    status: done
     context: [crates/nvs-db/src/pg.rs, crates/nvs-db/src/mysql.rs, crates/nvs-db/src/tds/prelogin.rs, crates/nvs-ldap/src/conn.rs]
   - id: 5
     title: the debug viewer and the plain HTTP listener say what a wrong TLS connection is
@@ -271,6 +271,27 @@ cached and nothing grows with traffic.
 - **Every message says "The server's certificate", not "Its certificate",** so it reads alone after
   any head. The rule's three model messages say "Its"; stage 7 aligns them with the code.
 
+**What stage 4 changed in the calls above (my calls, stage 4).**
+
+- **A server that offers no TLS is a `Diagnosis` too: `NotOffered(Upgrade)`.** One `Upgrade` per
+  protocol carries what the server answered. The drivers in `nvs-db` return it through
+  `nvs_host::tls::not_offered`, and `nvs_ldap::Error::start_tls_failed` keeps it, so the plumbing
+  stage 3 built (`advice`, `dial_failed`, `dial_fault`) words it with no new path. SMTP, IMAP and FTP
+  call `tls_fix::upgrade_failed`. The error's text and kind are unchanged where a test read them.
+- **The message head is the same as a handshake's**, "the TLS connection to `host` failed.", so a
+  reader sees one shape for every TLS failure. The port in the SMTP message is the address dialled,
+  not the block's `port`, which may be unset.
+- **An LDAP block whose URL did not start TLS moves on to its next URL.** Before, `EncryptionRequired`
+  stopped the walk like a refused bind, and the message skipped `tls_fix`. A StartTLS refusal keeps
+  `$code` unset, as before.
+- **The server settings are the ones each manual gives:** PostgreSQL's `ssl = on`, `ssl_cert_file`
+  and `ssl_key_file`; MySQL's and MariaDB's `ssl_cert` and `ssl_key`; SQL Server's `Force Encryption`
+  in SQL Server Configuration Manager, with a certificate.
+- **LDAP, PostgreSQL, MySQL and SQL Server are pinned whole by feeding each `Upgrade` to `explain`**
+  (`no_tls_offered_every_directory_and_database_names_its_fix`), and each driver's own
+  `no_tls_offered` test checks its answer carries that `Upgrade`. No test server for those protocols
+  exists in `nvs-stdlib`. SMTP, IMAP and FTP are pinned end to end against their fake servers.
+
 **Lanes.** Stage 1 first. Stages 2, 3 and 4 run in order: stage 3 renders stage 2's `Diagnosis`, and
 stages 3 and 4 both touch `smtp.rs`, `imap/session.rs` and `ftp.rs`. Stage 5 touches only the debug
 viewer and `nvs-server`, and can run as a side goal once stage 1 is committed. Stage 6's proof files
@@ -354,20 +375,20 @@ No item is added to a stage after it starts.
 **Split:** an `Explore` subagent finds every test that pins one of the messages below. Its answer is
 `file.rs:NN` and one line each.
 
-- [ ] `crates/nvs-stdlib/src/mail/smtp.rs:674` and `crates/nvs-stdlib/src/imap/session.rs:215`: the
+- [x] `crates/nvs-stdlib/src/mail/smtp.rs:674` and `crates/nvs-stdlib/src/imap/session.rs:215`: the
   message names both fixes. The server's operator turns on `STARTTLS`, or this host sets the block's
   `tls = "implicit"` with the server's TLS port, usually 465 for SMTP and 993 for IMAP.
-- [ ] `crates/nvs-stdlib/src/file_transfer/ftp.rs:422`: "refused `AUTH TLS`" is reworded, and the
+- [x] `crates/nvs-stdlib/src/file_transfer/ftp.rs:422`: "refused `AUTH TLS`" is reworded, and the
   message names `tls = "implicit"` with port 990, or the server's operator.
-- [ ] `crates/nvs-ldap/src/conn.rs:312` and its wrapper in `crates/nvs-stdlib/src/ldap/mod.rs`: a
+- [x] `crates/nvs-ldap/src/conn.rs:312` and its wrapper in `crates/nvs-stdlib/src/ldap/mod.rs`: a
   StartTLS that fails names an `ldaps://` URL, or the directory's operator.
-- [ ] `crates/nvs-db/src/pg.rs:1249` and `:1253`: the `E` reply and the unknown byte name the server's
+- [x] `crates/nvs-db/src/pg.rs:1249` and `:1253`: the `E` reply and the unknown byte name the server's
   side, and "refused" is gone.
-- [ ] `crates/nvs-db/src/mysql.rs:1120`: the missing capabilities are named in words, and a server
+- [x] `crates/nvs-db/src/mysql.rs:1120`: the missing capabilities are named in words, and a server
   without TLS names the server's setting that turns it on, looked up in the server's own manual.
-- [ ] `crates/nvs-db/src/tds/prelogin.rs:222`: the encryption byte is named in words, with the server's
+- [x] `crates/nvs-db/src/tds/prelogin.rs:222`: the encryption byte is named in words, with the server's
   setting that turns encryption on, looked up in the server's own manual.
-- [ ] One Rust test per protocol, each named with `no_tls_offered`, pinning the whole message. The
+- [x] One Rust test per protocol, each named with `no_tls_offered`, pinning the whole message. The
   check `no-tls-offered` runs them.
 
 ### 5. the debug viewer and the plain HTTP listener say what a wrong TLS connection is
@@ -433,34 +454,33 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1, 2 and 3 are done, each in one session. Stage 3 rewrote `crates/nvs-stdlib/src/tls_fix.rs`:
-`explain` words every `Diagnosis` for `Block`, `BlockWithoutCaFile`, `Program` and `Command`, and every
-caller in the stage's list passes its settings and the port. The 72 messages of every cause against a
-block, a cache block and an HTTP call are pinned whole in `EXPECTED`; to repin after a wording change,
-the failing test prints the whole list. `cargo test --lib tls_fix` (the check `wording`, 7 tests) is
-green. Run once by name and green: the changed tests in `http/transport.rs`, `mail/smtp.rs`,
-`imap/session/tests.rs`, `tls_diagnosis`, `client_roots` and `nvs-ext`'s
-`a_guest_https_call_to_an_untrusted_certificate_fails`. Standing decisions record what stage 3
-changed in the earlier calls. Both rule fragments describe the code as it is.
+Stages 1, 2, 3 and 4 are done, each in one session. Stage 4 added `Diagnosis::NotOffered(Upgrade)` in
+`crates/nvs-host/src/tls/diagnosis.rs` and its wording in `tls_fix::not_offered`, and every server
+without TLS in the stage's list returns it; standing decisions say how. `cargo test no_tls_offered`
+(the check `no-tls-offered`, 8 tests) is green. Run once by name and green: the changed
+`imap_starttls_is_required_and_verified`. Both rule fragments describe the code as it is.
 
 The sweep's seven nightly failures (run `46138941811`, commit `289e54a`) were all fixed after that
 commit, by the commits stage 1's handoff named, so nothing changed for them.
 
 The viewer paragraph of the testing rule describes stage 5's behaviour ahead of the code.
 
-Tests that may go red at the gate, because they pin text this stage changed and were not run:
+Tests that may go red at the gate, because they pin text stages 3 and 4 changed and were not run:
 any other test that matches "TLS handshake", "did not complete" or "the last one said" for an LDAP
-block, in `crates/nvs-stdlib/src/ldap/` and `crates/nvs-cli/tests/client_relax.rs`, and any `.nvst`
-case that prints a TLS failure.
+block, in `crates/nvs-stdlib/src/ldap/` and `crates/nvs-cli/tests/client_relax.rs`; any test that
+reads "offers no `STARTTLS`", "refused `AUTH TLS`" or a MySQL capability list in `{:?}` form,
+including `crates/nvs-ldap/tests/samba.rs` and the compose tests under `tests/db/`; any test of an
+LDAP block whose StartTLS fails, which now walks to the next URL; and any `.nvst` case that prints a
+TLS failure.
 
 ### Next
 
-Stage 4 from its first item, following its `**Split:**` line: the `STARTTLS` and `AUTH TLS` refusals
-in `crates/nvs-stdlib/src/mail/smtp.rs:674`, `crates/nvs-stdlib/src/imap/session.rs:215` and
-`crates/nvs-stdlib/src/file_transfer/ftp.rs:422`, then LDAP and the three database drivers. Word them
-in `tls_fix` beside `explain`, with `Settings::Block`'s `mode` as the setting. The checks
-`no-tls-offered` and `inbound` stay red until stages 4 and 5 write their tests; `diagnosis` and
-`wording` are green.
+Stage 5 from its first item: `crates/nvs-cli/src/debug/listen.rs:217`, the first-byte check and the
+plain-text `400`, then `crates/nvs-cli/src/debug/secure.rs:100` and
+`crates/nvs-server/src/serve.rs:3407`, with the rate limit of one line a minute per listener from the
+standing decisions. Its tests are each named with `tls_on_the_wrong_port`, which the check `inbound`
+runs. That check stays red until stage 5 writes them; `diagnosis`, `wording` and `no-tls-offered`
+are green.
 
 ### Backlog
 
