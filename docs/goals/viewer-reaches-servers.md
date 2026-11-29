@@ -38,7 +38,7 @@ stages:
     context: [crates/nvs-config/src/debug_remote.rs, crates/nvs-cli/src/debug/remote.rs, crates/nvs-cli/src/debug/secure.rs]
   - id: 9
     title: the feature proofs and the attacks of every feature the goal reached
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 10
     title: the help, the reference and the website say how a developer debugs a server
@@ -377,6 +377,14 @@ rows of the one defaults table, under `Scope::Written("debug.remote")`.
   `crates/nvs-cli/tests/remote_debug_client.rs`'s group case, not `debug_api.rs`, because a
   capture list needs running servers with `[debug.remote]`, and that case has them.
 
+**Where the stage 9 attacks live (my call, stage 9).** A file under `tests/hostile/` is a Novis
+program, and a program has no TLS client that presents a key. So the two attacks on the wire stay
+Rust tests: a client with an unlisted key or none is `remote_debug_listed_keys_only`, and a server
+whose fingerprint changed is `remote_debug_client`. Each hostile program attacks what a program
+reaches: it tries to give itself a key, widen `allow` or `max_window`, move `listen`, replace a
+server's `fingerprint` or `address`, or arm its own point. A point from the request is an
+`expect-refusal` case, because it does not compile.
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3 to 6 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/` or what it sends to.
 Stage 7 touches only `viewer/` and runs as a side goal once stage 6 is committed. Stage 8 needs
@@ -550,19 +558,31 @@ names, side by side, and none of them builds. Each gets § *Text an end user rea
 the feature's current proofs. The session builds and runs `bun nv proofs --comments` over every new or
 changed `.nvs` once they all end.
 
-- [ ] `docs/examples/config/debug-remote/about.md:1` and `docs/examples/config/debug-server/about.md:1`,
+- [x] `docs/examples/config/debug-remote/about.md:1` and `docs/examples/config/debug-server/about.md:1`,
   in the shape of `docs/examples/config/debug-store/`.
-- [ ] `Core\Debug::recordIfArmed`: its `about.md`, examples, tests and bench.
-- [ ] Attacks under `tests/hostile/`: a client with an unlisted key, a request that tries to arm a
+  - [x] `debug-remote`, `debug-remote-listen` and `debug-server`: `about.md`, one example with its `.out`.
+  - [x] `debug-remote-listen`'s conformance case with its `covers:` marker.
+- [x] `Core\Debug::recordIfArmed`: its `about.md`, examples, tests and bench.
+  - [x] `about.md`, three examples with their `.out`, and the bench.
+  - [x] `docs/reference/core/Debug.md` names it in the introduction.
+- [x] Attacks under `tests/hostile/`: a client with an unlisted key, a request that tries to arm a
   capture for itself, a capture that asks past the ceiling, and a server whose fingerprint changed.
-- [ ] `bun nv proofs --owed --goal viewer-reaches-servers` names nothing, and the check `proofs` is
+  - [x] A program that gives itself a key or a wider `allow` and `max_window` (`config/debug-remote`).
+  - [x] A program that moves the listener (`config/debug-remote-listen`).
+  - [x] A program that replaces a server's fingerprint or address (`config/debug-server`).
+  - [x] A request that arms its own point, and one whose point comes from the request and does
+    not compile (`core/Debug/recordIfArmed`).
+- [x] `bun nv proofs --owed --goal viewer-reaches-servers` names nothing, and the check `proofs` is
   green. Each feature it names is paid here, new or changed, listed above or not.
+  - [x] Each new or changed `.nvs` passes `bun nv proofs --comments`, and `proofs --run` over the goal is green.
+  - [x] The stale perf of `Core\Debug` and `Core\Session` is measured again with `--record-perf`.
+  - [x] The help of `debug.remote.listen`, `recordIfArmed` and `FileTransfer\Entry::modifiedAt` is reviewed and stamped.
 
 ### 10. the help, the reference and the website say how a developer debugs a server
 
-- [ ] `website/src/content/docs/tools/debug-viewer/index.mdx:1`: a section on servers: the two
-  halves a team commits, the two ways to reach a server, a capture and what it keeps, and the SSH
-  tunnel where a load balancer ends TLS. Reread and stamped (`bun nv site --stamp`).
+- [ ] `website/src/content/docs/tools/debug-viewer/index.mdx:1` gets a section on servers. It says
+  the two halves a team commits, the two ways to reach a server, and a capture and what it keeps.
+  It names the SSH tunnel where a load balancer ends TLS. Reread and stamped (`bun nv site --stamp`).
 - [ ] The help of `nvs debug key` and `nvs debug fingerprint`.
 - [ ] `docs/reference/tools/20-config.md`: `[debug.remote]` and `[[debug.server]]` link to their pages.
 - [ ] `website/src/data/changes.json`: `new` entries for `[debug.remote]`, `[[debug.server]]`,
@@ -575,46 +595,52 @@ changed `.nvs` once they all end.
 - [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and help text this goal changed, and `bun nv site --check review` is green.
 - [ ] `bun nv viewer --demo --no-open` shows a capture and its records.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`. At a
+  close it is a build and the tests this goal wrote, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 8 is done (one session), on a changed design. The application server has no TLS accept
-(`rule:http-server/two-deployments-and-nothing-a-proxy-owns`), so `listen = "app"` could not be
-built. The client now offers `nvs-debug/1`, a proxy on 443 routes by it without decrypting, and
-`"app"` is refused with that route in its help. The standing decision *ALPN at the proxy on 443*
-and the rule `a-server-is-reached-by-listed-keys-only` say so. `cargo test debug_alpn_route`
-passed (2 cases), `debug_remote_config_` passed after three unit fixtures moved off `"app"`, and
-`bun nv linux-test debug_alpn_route` ran in WSL. Build and clippy are green.
+Stages 1 to 9 are done; stage 9 took one session. The goal's `proofs` check is green.
+`recordIfArmed` and the three directives have every proof, the
+`Core\Debug` and `Core\Session` benches are measured again, and 19 texts are reviewed and stamped.
+The review rewrote the help of `recordIfArmed` (`debug.rs`) and `listen` (`default.toml`). The TLS
+attacks stay Rust tests (standing decision *Where the stage 9 attacks live*). A program reads only
+`listen` and `max_window`, and a literal key in `Core\Config::set` is `E0667`.
 
-Stages 1 to 7 are done; the standing decisions hold their shapes. Not done, owned by stage 9 or 10: the rule `a-capture-is-armed-for-a-window` says the viewer
-lists the points the index has seen. No route gives them yet, so the dialog's point name is typed.
-A route over the index's `recordIfArmed` records and a `<datalist>` pay it.
+Ten `Core\Session` records read `ns_per_op: 0.0` with a median near 6.7 µs, a noisy Redis round
+trip. The check accepts them, and no goal owns that estimate.
 
-Nightly run 46256794684's failures were fixed on `main` before stage 6. Still open, owned by no
-goal: an older Windows proofs run timed out on
-`tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs` (10 s).
-At stage 11, set the three designed rules in `data/rules/testing.json` to `shipped` and drop
-their "designed and owned by goal" phrases.
+Not done, owned by stage 10: the viewer lists no points the index has seen, so the dialog's point
+name is typed (rule `a-capture-is-armed-for-a-window`).
+
+Owned by no goal: nightly 46256794684's causes are fixed on `main` but one.
+`tests/hostile/core/Arr/sort/03-...` overshot its CPU limit on Linux once (158 ms over, 100.7
+explained). The key sort polls (`sort.rs:249`), and the O(n) copies near `arr.rs:5188` do not.
+A Windows run timed out on `tests/hostile/core/Imap-Folder/search/01-...` (10 s). At stage 11,
+set the three designed rules in `data/rules/testing.json` to `shipped`.
 
 ### Next
 
-Stage 9, the feature proofs and the attacks. Write the checkpoints under each item first, then
-run `bun nv proofs --owed --goal viewer-reaches-servers` for the list. Stage 8 changed
-`directive:debug.remote` (the `"app"` value is gone, and the help names the proxy route), so its
-`about.md`, examples and help owe a reread. The reference page in stage 10 shows an nginx
-`ssl_preread` block that routes `nvs-debug/1`, and says an SSH tunnel is the way past a load
-balancer that decrypts.
+Stage 10, the help, the reference and the website. Write the checkpoints under each item first.
+- `website/src/content/docs/tools/debug-viewer/index.mdx`: a section on servers. It shows an
+  nginx `ssl_preread` block that routes `nvs-debug/1`, and says an SSH tunnel is the way past a
+  load balancer that decrypts. The `about.md` files under `docs/examples/config/debug-remote*/`
+  and `debug-server/` are the reviewed wording to start from.
+- The help of `nvs debug key` and `nvs debug fingerprint` (`crates/nvs-cli/src/debug/secure.rs`,
+  `KeyArgs` and `FingerprintArgs`).
+- `docs/reference/tools/20-config.md` links `[debug.remote]` and `[[debug.server]]` to their pages.
+- `website/src/data/changes.json`: the five `new` entries and the `changed` entry for `nvs debug`.
+  A `changed` entry needs a test with a `covers:` marker that changed (playbook).
+- The point list: a route over the index's `recordIfArmed` records, and a `<datalist>` in the
+  capture dialog (`viewer/src/`). The other way is a decision that moves it to the backlog.
 
 Tests that may go red at the gate: a test that snapshots the shipped `default.toml` or `nvs
-config` output, because the `[debug.remote] listen` comment changed. A viewer browser test that
-counts the rail's links or every API call, because the rail now has a server list and a
-*Captures* item, and the frame reads `GET /api/servers` and polls `GET /api/captures`.
-`frame.browser.test.ts` checks only `aria-current`, so none is expected. `bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt` `reviewed`. Stage 9 pays it
-with the rest, and `[[debug.server]]`'s proofs now cover the client too.
+config` output, because the `[debug.remote]` and `listen` comments changed in stages 8 and 9. A
+viewer browser test that counts the rail's links or every API call. The rail now has a server
+list and a *Captures* item, and the frame reads `GET /api/servers` and polls `GET /api/captures`. `frame.browser.test.ts` checks only `aria-current`, so none is expected.
 
 ### Backlog
 
