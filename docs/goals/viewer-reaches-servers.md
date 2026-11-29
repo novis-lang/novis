@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/reload_cmd.rs, crates/nvs-cli/examples/debug_demo.rs]
   - id: 6
     title: "the local service is a client to each listed server, pins its fingerprint, and merges a group's lists"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/api.rs, crates/nvs-cli/src/debug/listen.rs, crates/nvs-cli/src/debug/settings.rs]
   - id: 7
     title: the viewer switches between servers, arms a capture, and shows who captures
@@ -325,6 +325,25 @@ rows of the one defaults table, under `Scope::Written("debug.remote")`.
 - Ends are logged by whichever reader takes them: a `GET /api/captures`, a disarm, or the one
   thread (`captures::Poll`) that lists every `crate::reload::CHECK` while any capture is armed.
 
+**How the local service reaches a server (my call, stage 6).**
+- `crates/nvs-cli/src/debug/remote.rs` is the client. A query's `server=<name>` or `group=<name>`
+  picks where an `/api/` route goes, and the route keeps its path and shape. `GET /api/servers`
+  and `/api/settings` stay local. `/api/events` is not sent: a remote view reads its list again
+  with `since=`, so the local service holds no long connection to a server.
+- One request is one connection with `Connection: close`, read to its end within
+  `PROFILE_MAX` and 1 MiB. No pool: a developer reads a server at the speed of a click, and a pool
+  would be state to bound and to end on a key change. The answer is parsed with `httparse`, which
+  `hyper` already links.
+- A group merges `GET /api/requests` (by `start_us`) and `GET /api/captures`, and `POST
+  /api/captures` arms each server. No row is dropped, so each server's `older` stays its cursor,
+  and `before.<name>=<id>` reaches that server as `before`. Every other route on a group is a
+  `400`. Its servers are read at once, one thread each.
+- A developer's own entry with a name the project lists is hidden by the project's, and
+  `GET /api/servers` names it under `hidden`. The rule said "two rows", but a request names a server
+  by its name alone, so two rows with one name could not both be reached. The rule now says so.
+- The client never creates the developer's key. Without one, `GET /api/servers` gives `key: null`
+  and a request to a server is a `502` that names `nvs debug key`.
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3 to 6 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/` or what it sends to.
 Stage 7 touches only `viewer/` and runs as a side goal once stage 6 is committed. Stage 8 needs
@@ -428,16 +447,27 @@ before it lands.** No item is added to a stage after it starts.
 
 ### 6. the local service is a client to each listed server, pins its fingerprint, and merges a group's lists
 
-- [ ] `crates/nvs-cli/src/debug/api.rs:1`: `/api/servers` lists the project's entries and the
+- [x] `crates/nvs-cli/src/debug/api.rs:1`: `/api/servers` lists the project's entries and the
   developer's own. Every other route takes `?server=<name>` and is sent to that server over mutual
   TLS with the developer's key.
-- [ ] The fingerprint or the web's authorities check the server, and a mismatch is an error that
+  - [x] `crates/nvs-cli/src/debug/remote.rs`: `Servers`, built from the snapshot at start, with
+    `list` for `GET /api/servers`.
+  - [x] `Site::route` sends an `/api/` route with `server=` or `group=` through `Servers::send`,
+    after the local checks, and `forwarded` passes the answer's type and attachment name on.
+  - [x] The client presents an `rcgen` certificate around the key `nvs debug key` made, and never
+    creates one.
+- [x] The fingerprint or the web's authorities check the server, and a mismatch is an error that
   names the entry's line.
-- [ ] A group's list reads one page from each server and merges them by time, and a server that does
+  - [x] `Pinned` checks the SPKI SHA-256 and keeps what the server presented.
+  - [x] `entry_line` finds the entry's `fingerprint` line, and the error names it and both values.
+- [x] A group's list reads one page from each server and merges them by time, and a server that does
   not answer is named as missing.
-- [ ] `crates/nvs-cli/src/debug/settings.rs:1`: the developer's own entries.
-- [ ] Rust tests, each named with `remote_debug_client`, against a service started in the test. The
+  - [x] `GET /api/requests` and `GET /api/captures` merge, `POST /api/captures` arms each server.
+  - [x] `before.<name>` and `since.<name>` reach one server as its own cursor.
+- [x] `crates/nvs-cli/src/debug/settings.rs:1`: the developer's own entries.
+- [x] Rust tests, each named with `remote_debug_client`, against a service started in the test. The
   check `remote-client` runs them.
+  - [x] Four unit tests in `remote.rs` and two in `crates/nvs-cli/tests/remote_debug_client.rs`.
 
 ### 7. the viewer switches between servers, arms a capture, and shows who captures
 
@@ -502,47 +532,47 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 5 is done (two sessions of two). `crates/nvs-cli/tests/capture_window.rs` has
-`capture_window_is_armed_and_ended_through_the_service_routes`, which passed once: a remote `POST`
-without JSON is a `415`, one that names a `key` a `400`, an arm records under `ana` with a
-`<pid>-<n>` id, `DELETE` ends it once, and the index has the `remote` arm and end records. The
-case's `Served::remote(method, path, body)` sends any request with the listed key, and stage 6's
-tests can copy it. The demo (`crates/nvs-cli/examples/debug_demo.rs`'s `armed_capture`) arms the
-point `checkout` every third day, and `viewer/demo/app/src/Checkout.nvs`'s `place` calls
-`Core\Debug::recordIfArmed`. The demo also needs `server:remote` and `request:captured` now, and
-its default three weeks write every kind (`--weeks 1` misses `fault:tls` and `body:unchecked`,
-as before).
+Stage 6 is done (one session). `crates/nvs-cli/src/debug/remote.rs` is the client: `Servers`
+lists the project's `[[debug.server]]` entries and the developer's own (`settings.rs`'s `Own`,
+the `servers` key of the viewer's settings file), and `Site::route` in `listen.rs` sends any
+`/api/` route with `server=` or `group=` through `Servers::send`. A pinned server is checked by
+`Pinned`, and a changed fingerprint is a `502` whose `error` names both values and the entry's
+`fingerprint` line. A group merges `GET /api/requests` and `GET /api/captures`, and arms with
+`POST /api/captures`. Its answer has `servers.<name>` with each server's other keys, or
+`missing`. The standing decision *How the local service reaches a server* has the shapes. The
+rule `the-project-lists-its-debug-servers` now says that the project's entry hides a developer's
+entry with the same name.
+`cargo test remote_debug_client` passed once: four unit tests and two integration tests in
+`crates/nvs-cli/tests/remote_debug_client.rs`. Its fixture makes a key with `nvs debug key`
+under `APPDATA`, `HOME` and `XDG_CONFIG_HOME`, and starts servers and a local `nvs debug`. It
+reads the local API under `/embed/<token>/`, so it needs no cookie.
 
-This session fixed the nightly's remaining causes first. The nightly ran on 2d3b8043d1, before
-8dbdeba373, so `file_scan`, the `file_transfer_interop` clippy and the Miri timeouts were fixed
-already. Still open were the `isLink` attack, whose `nvs.toml` listed a Windows path that Unix
-reads as a bare program name (42d1f4ca75, now `exec = true`), and the two Miri ignores, which
-`cargo fmt --check` refused (9edf1fd2de). Still open and owned by no goal: an older Windows
-proofs run timed out on
+The sweep's nightly failures (run 46256794684 on 2d3b8043d1) were all fixed on `main` before
+this session (8dbdeba373, 42d1f4ca75, 9edf1fd2de), so nothing was changed for them. Still open
+and owned by no goal: an older Windows proofs run timed out on
 `tests/hostile/core/Imap-Folder/search/01-search-options-pushed-past-their-limits.nvs` (10 s).
 At stage 11, set the three designed rules in `data/rules/testing.json` to `shipped` and drop
 their "designed and owned by goal" phrases.
 
 ### Next
 
-Stage 6, the local service as a client. Write its checkpoints under each item first.
-- **`/api/servers`** in `crates/nvs-cli/src/debug/api.rs` (or a new `debug/remote.rs`, which
-  keeps `api.rs` the index's): the project's `[[debug.server]]` entries
-  (`nvs_config::debug_remote`) and the developer's own from `crates/nvs-cli/src/debug/settings.rs`.
-- **The client.** A `rustls::ClientConfig` with the developer's key from
-  `nvs_config::data::developer` and a certificate `rcgen` makes around it, as `capture_window.rs`'s
-  `Served::remote` builds one. The server is checked by the entry's `fingerprint` (SHA-256 of the
-  certificate's public key, `secure.rs`'s fingerprint code) or by `webpki-roots` against its host.
-  A mismatch names the entry's line. Every route with `?server=<name>` is sent there, and the
-  local token still guards the local side.
-- **A group** reads one page from each server and merges by time; a server that does not answer
-  is listed as missing.
-- **Tests** named `remote_debug_client_*`, against a service the test starts as
-  `capture_window.rs` does. The check `remote-client` runs them.
+Stage 7, the viewer, or stage 8, ALPN, which can run beside it. Write the checkpoints under each
+item first.
+- **Stage 7.** `viewer/src/api.ts:1420` (`get`) and `:1426` (the `POST`/`PUT` helper) are the
+  two places every call passes. Add the selected server or group to the query there. The rail
+  reads `GET /api/servers` (`servers`, each with `name`, `address`, `group`, `fingerprint`,
+  `from` `project`/`own`, `file`, `line`; plus `hidden`, `key`, `problem`). A group page has
+  `server` on each row and `servers.<name>.missing`. A remote view refreshes with `since=`
+  because `/api/events` is not sent. The error texts come from `remote.rs`'s
+  `handshake_failed` (unlisted key, changed fingerprint, invalid certificate). The viewer
+  shows them as they are and adds the lines to copy. A developer's own server is saved with
+  `PUT /api/settings` and its `servers` list. Every string follows *Text an end user reads*.
+- **Stage 8.** `crates/nvs-host/src/tls.rs`'s accept and `listen::remote`, which returns `None`
+  for `listen = "app"` today.
 
-No existing test is expected to go red. The checks `remote-client` and `alpn-route` stay red until
-stages 6 and 8 write their tests. `bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt`
-`reviewed`; stage 9 pays it with the rest.
+No existing test is expected to go red. `alpn-route` stays red until stage 8 writes its tests.
+`bun nv proofs --owed` names `Core\FileTransfer\Entry::modifiedAt` `reviewed`. Stage 9 pays it
+with the rest, and `[[debug.server]]`'s proofs now cover the client too.
 
 ### Backlog
 
