@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-cli/src/runner.rs, docs/rules/testing/a-run-is-recorded-like-a-request.md, crates/nvs-cli/src/debug/runs.rs]
   - id: 6
     title: the run page draws a run's tests, output, profiles, copies and coverage
-    status: open
+    status: done
     context: [viewer/src/views/run.tsx, viewer/src/api.ts, crates/nvs-cli/src/debug/runs.rs]
   - id: 7
     title: the scheduler's entries and each queue's jobs have a page
@@ -236,6 +236,12 @@ runner never reports a retried test as passed; stage 5), duration and failure me
 most 4 KiB. A run's output is kept as `Body` parts of the run, at most 64 KiB of its newest bytes, in
 development only. Spends one line per test and at most 64 KiB per run, where the store is on.
 
+**A run's page draws profiles and copies the way a request's does (my call, stage 6).** The
+request page lists profiles and copies under its Timeline and has one Coverage tab, so the run page
+does the same, and adds *Tests* and *Output*. A run's tabs show only when the run has what they
+draw, because most runs have no tests, output or coverage. `GET /api/run` reads profiles, copies and
+coverage by trace id alone, with `api.rs`'s shared functions.
+
 **The schedule and the queues are snapshots (my call).** A `Schedule` record lists each entry with
 its schedule, its next run, and whether it armed or why it did not. It is written at start, at each
 reload and after each scheduled run. A `Queue` record has each queue's pending, due, failed and
@@ -397,14 +403,14 @@ does not know), as `file.rs:NN` and one line each.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-cli/src/debug/runs.rs:1`: read which of profiles, copies and coverage
+- [x] `crates/nvs-cli/src/debug/runs.rs:1`: read which of profiles, copies and coverage
   `GET /api/run` returns for a run today, and return the rest the index holds for its trace id.
-- [ ] `viewer/src/api.ts:426`: `Records` and the run's types gain tests, output, profiles, copies and
+- [x] `viewer/src/api.ts:426`: `Records` and the run's types gain tests, output, profiles, copies and
   coverage.
-- [ ] `viewer/src/views/run.tsx:8`: a *Tests* tab with each result and its failure message, an
+- [x] `viewer/src/views/run.tsx:8`: a *Tests* tab with each result and its failure message, an
   *Output* tab, and the *Profiles*, *Copies* and *Coverage* tabs the request page has. The module doc
   is rewritten as a whole.
-- [ ] `viewer/test/runs.browser.test.ts:1`: a case for the *Tests* tab, run once by name with
+- [x] `viewer/test/runs.browser.test.ts:1`: a case for the *Tests* tab, run once by name with
   `NV_BROWSER=1`.
 
 ### 7. the scheduler's entries and each queue's jobs have a page
@@ -560,33 +566,27 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 5 are done, each in one session. Stage 5 (`31b97d9d3e`): `spool::Test` is a record
-kind with the class, name, file, line, outcome, duration and a message of at most 4 KiB.
-`record_tests` in `crates/nvs-cli/src/runner.rs` writes one per case before `spool::run_in`. The
-outcome is `passed`, `failed`, `skipped` or `flaky`. `flaky` is a fourth outcome beside the
-decision's three, because the runner never reports a retried test as passed. A process-wide keeper in
-`spool.rs` (`keep_output`, `kept`, `take_output`, `OUTPUT_MAX` = 64 KiB) holds the run's output.
-`write_to` in `crates/nvs-runtime/src/ctx/output.rs` feeds it, for the Stdout and Stderr sinks only.
-`nvs run` (`main.rs`, before the task spawns) and `nvs test` arm it in development. `run_in` writes
-one `body` line of `BodyOf::Output` and sets `Run.output` to the total. Index schema 22 has a
-`tests` table (in `BY_TRACE` and `BY_TIME`) and `runs.output`. `GET /api/run` gives `tests` (failed
-and flaky first, at most 5000), `counts`, `output` and `cut.tests`. `viewer/src/api.ts` has
-`RunTest`, `RunOutput` and the new `RunDetail` fields. `run.json` and `runs.json` were edited by
-hand to match. The demo writes `nvs test` runs of the new `viewer/demo/app/tests/CartTest.nvs` with
-every outcome, and output for them and the import. The new rule is
-`rule:testing/a-run-records-its-tests-and-its-output`. The check `test-results` passes (one spool
-unit test and two `debug_api.rs` tests). `one-of-each.spool` gained a `test` line, and its writer
-test passes. Build and clippy are green.
+Stages 1 to 6 are done, each in one session. Stage 6 (`7bbd044c0b`): `api.rs` has shared
+`profiles`, `copies` and `coverage` functions, and `GET /api/run` returns all three by trace id,
+with `cut.profiles` and `cut.copies`. `Records` in `viewer/src/api.ts` has the three, so
+`RequestDetail` no longer declares them. `viewer/src/views/run/results.tsx` has the *Tests* and
+*Output* tabs. `run.tsx` lists profiles and copies under its Timeline and has a *Coverage* tab. A
+tab shows only when the run has what it draws (`hasTab`). `Coverage` and `Copies` take a `noun`.
+`run.json` gained `profiles`, `copies`, `coverage` and the two `cut` keys by hand. The new browser
+case `an nvs test run has a Tests tab ...` passes, and tsc, build and clippy are green. The nightly
+CI failures of run 46138941811 were all fixed on `main` after that run, Miri by `ccebb85ae1`.
+
+Index schema is 22 (stage 5). Each stage's checks passed when it landed: `debug-calls`,
+`server-log`, `refusal-cause` and `test-results`.
 
 ### Next
 
-Stage 6 from its first item: the run page draws `tests`, `counts` and `output` from
-`GET /api/run` (`crates/nvs-cli/src/debug/runs.rs`, types in `viewer/src/api.ts` `RunDetail`), with
-the profiles, copies and coverage a run records.
+Stage 7 from its first item: the `Schedule` and `Queue` record kinds in
+`crates/nvs-runtime/src/spool.rs:131`, then the scheduler's writes in `crates/nvs-cli/src/serve.rs:2235`.
 
 Tests that may go red at the full gate: `the_runs_list_pages_and_filters_and_a_run_opens_to_its_records_and_its_exception`
-in `debug_api.rs` writes `run.json` and `runs.json`, which gained `output`, `tests`, `counts` and
-`cut.tests` by hand. `one-of-each.spool` now has a `test` line too. `viewer/test/fixtures/requests.json`, `request.json`,
+in `debug_api.rs` writes `run.json` and `runs.json`, which gained `output`, `tests`, `counts`,
+`cut.tests`, `profiles`, `copies`, `coverage`, `cut.profiles` and `cut.copies` by hand. `one-of-each.spool` now has a `test` line too. `viewer/test/fixtures/requests.json`, `request.json`,
 `exception.json` and `search.json` gained `"refused": null` on each request row by hand. The
 `debug_api.rs` tests that write them should write the same bytes. `crates/nvs-cli/tests/debug_ingest.rs`
 and `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a
@@ -609,3 +609,5 @@ and `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `p
   the help and the website.
 - The request page (`viewer/src/views/request.tsx`) does not show the cause yet, only the list
   does. Stage 16 may add it beside the status.
+- The website's viewer pages do not name the run page's *Tests*, *Output* and *Coverage* tabs yet.
+  Stage 16 writes them with the help.
