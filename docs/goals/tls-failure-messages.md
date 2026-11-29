@@ -10,7 +10,7 @@ stages:
     context: [docs/agent/doc-style.md, docs/rules/security/one-tls-client.md, docs/rules/security/tls-trust-is-relaxed-only-under-a-host-grant.md]
   - id: 2
     title: "nvs_host::tls classifies every handshake failure, from the chain the server sent"
-    status: open
+    status: done
   - id: 3
     title: "tls_fix words every cause for every outbound client, and every caller uses it"
     status: open
@@ -228,6 +228,28 @@ cached and nothing grows with traffic.
 - **Stopping `nvs debug` when a named certificate file is missing.** Setup is order-independent, and
   the viewer still needs its token.
 - **A message that prints the `rustls` variant name** where the table names the cause.
+- **One shared resolver with a thread-local record.** A handshake parks inside `rustls`, and another
+  task on the same core can overwrite the record.
+
+**What stage 2 changed in the calls above (my calls, stage 2).**
+
+- **The recording resolver is per connection.** `rustls` gives `ResolvesClientCert::resolve` no
+  connection, so `upgraded` copies a configuration with no identity and installs a `Recording` of
+  its own. It costs a few hundred bytes and four allocations per connection, freed with it. "A server
+  that never asks costs nothing" was not reachable.
+- **`NotTls` carries no host or port.** The classifier never sees them, and every caller has both.
+  `tls_fix` takes them from the caller.
+- **`BadCertificate` carries a `Flaw` enum, not a string,** so no wording lives in `nvs-host`.
+- **The floor travels with the configuration.** `config_for` and `anchors()` return the floor beside
+  the configuration, and `upgraded` takes it, because `rustls` does not expose a configuration's
+  versions.
+- **Every handshake error is wrapped in `Diagnosed`, with its kind and text unchanged.** `diagnosis()`
+  returns `None` only for an error that did not come from a TLS handshake or session, so a TCP connect
+  timeout is never read as a TLS one.
+- **The alert to the server changes for two causes.** An unknown issuer and a failed pin now send
+  `certificate_unknown`, because `rustls` derives the alert from the error that carries the cause.
+- **`MissingIntermediate` also covers a private CA that signs leaves directly.** Both look the same
+  from the client. Stage 3 words the server's fix first and the trust setting second.
 
 **Lanes.** Stage 1 first. Stages 2, 3 and 4 run in order: stage 3 renders stage 2's `Diagnosis`, and
 stages 3 and 4 both touch `smtp.rs`, `imap/session.rs` and `ftp.rs`. Stage 5 touches only the debug
@@ -262,26 +284,26 @@ No item is added to a stage after it starts.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-host/src/tls/diagnosis.rs:1`: `Diagnosis` and `diagnosis()`, replacing `Refusal`
+- [x] `crates/nvs-host/src/tls/diagnosis.rs:1`: `Diagnosis` and `diagnosis()`, replacing `Refusal`
   and `refusal()` (`tls.rs:549`, `tls.rs:558`). `unknown_issuer` and `names_presented` move into it.
   Every user of `Refusal` moves with it: `crates/nvs-ldap/src/error.rs:162`,
   `crates/nvs-stdlib/src/http/transport.rs:1920`, `crates/nvs-stdlib/src/tls_fix.rs:19`.
-- [ ] `crates/nvs-host/src/tls.rs:2013`: the wrapping verifier over `verifying`'s verifier,
+- [x] `crates/nvs-host/src/tls.rs:2013`: the wrapping verifier over `verifying`'s verifier,
   `PresentedKey` and `AnyName`. `PresentedKey` (`tls.rs:1897`) returns `PinMismatch` with the
   presented hash.
-- [ ] `crates/nvs-host/src/tls.rs`: the recording client-certificate resolver in every configuration
+- [x] `crates/nvs-host/src/tls.rs`: the recording client-certificate resolver in every configuration
   without an identity, and `NvsTls` turns a failed handshake or first read into
   `ClientCertificateRequired` when the server asked.
-- [ ] Rust tests in `diagnosis.rs`, each named with `tls_diagnosis`, each a real handshake against an
+- [x] Rust tests in `diagnosis.rs`, each named with `tls_diagnosis`, each a real handshake against an
   `rcgen` server where it can be: a private CA, a self-signed leaf, a leaf sent without its
   intermediate, another name, expired, not yet valid, a pin mismatch with the presented hash, a
   plaintext server, a server that closes during the handshake, a deadline, a TLS 1.2 server under a
   `1.3` floor, a server that requires a client certificate. A recorded alert record written by a test
   server covers `HandshakeFailure` and `ProtocolVersion` from the server side. The check `diagnosis`
   runs them.
-- [ ] Rust test `tls_diagnosis_wrapper_changes_no_verdict`: the wrapper accepts and rejects exactly what
+- [x] Rust test `tls_diagnosis_wrapper_changes_no_verdict`: the wrapper accepts and rejects exactly what
   the inner verifier does, for a good chain, each failure above, and a pinned self-signed peer.
-- [ ] Rust test `tls_diagnosis_was_reviewed_against_the_locked_rustls`: the version guard.
+- [x] Rust test `tls_diagnosis_was_reviewed_against_the_locked_rustls`: the version guard.
 
 ### 3. tls_fix words every cause for every outbound client, and every caller uses it
 
@@ -391,23 +413,29 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 1 is done in one session. `rule:security/a-failed-tls-connection-names-its-fix` is written,
-`designed` and owned by this goal, with `guardedBy` naming only `tls.rs` and `tls_fix.rs` for now.
-The trust-roots paragraph and the viewer's TLS paragraph point to it, and `tls_fix.rs`'s module doc
-is rewritten. `rules --check` and the build are green. The sweep's seven nightly failures were all
-fixed on `main` already (`33731b2482`, `0b84ef6303`, `bc0ef4dc86`, `528473d69e` with `a8ba601cd5`,
-and `ccebb85ae1` for the Miri shard), so nothing changed for them.
+Stages 1 and 2 are done, each in one session. Stage 2 put the classifier in
+`crates/nvs-host/src/tls/diagnosis.rs`: `Diagnosis`, `Flaw`, `diagnosis()`, the wrapping verifier
+`Diagnosing`, the per-connection `Recording` resolver and 16 `tls_diagnosis` tests, 13 of them real
+handshakes. `cargo test --lib tls_diagnosis` (the check `diagnosis`) is green, and so are the
+existing `tls::tests` and `tls_fix` tests. `Refusal`, `refusal()`, `unknown_issuer` and
+`names_presented` are gone; `nvs-ldap`'s `Error::refusal()` is now `Error::diagnosis()`. `tls_fix::fix_for`
+takes a `Diagnosis` and returns `Option<String>`, and words only the three CA causes and `OtherName`,
+exactly as before. Every message reads as it did. Standing decisions record what stage 2 changed
+in the earlier calls. The rule names `diagnosis.rs` in `guardedBy` and describes the code as it is.
+
+The sweep's seven nightly failures (run `46138941811`, commit `289e54a`) were all fixed after that
+commit, by the commits stage 1's handoff named, so nothing changed for them.
 
 The viewer paragraph and the trust-roots paragraph describe stage 3's and stage 5's behaviour ahead
-of the code, as stage 1 asked; they become true when those stages land.
+of the code; they become true when those stages land.
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-host/src/tls/diagnosis.rs`, replacing `Refusal` and
-`refusal()` (`tls.rs:549`, `tls.rs:558`), the wrapping verifier at `tls.rs:2013`, and the recording
-resolver. When `diagnosis.rs` exists, add it and its tests to the rule's `guardedBy` in
-`data/rules/security/a-failed-tls-connection-names-its-fix.json`. The acceptance checks `diagnosis`,
-`wording`, `no-tls-offered` and `inbound` stay red until stages 2 to 5 write their tests.
+Stage 3 from its first item: `crates/nvs-stdlib/src/tls_fix.rs:40` (`fix_for`) renders every
+`Diagnosis` (`crates/nvs-host/src/tls/diagnosis.rs:72`) for each `Settings`, then
+`handshake_failed` (`tls_fix.rs:100`). The HTTP caller is `crates/nvs-stdlib/src/http/transport.rs:1920`.
+`NotTls` needs the host and port from the caller. The checks `wording`, `no-tls-offered` and
+`inbound` stay red until stages 3 to 5 write their tests; `diagnosis` is green.
 
 ### Backlog
 
