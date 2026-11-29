@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-server/src/spooled.rs, crates/nvs-server/src/serve.rs, viewer/src/views/requests.tsx, crates/nvs-cli/src/debug/search.rs]
   - id: 5
     title: nvs test records each test's result, and nvs test and nvs run record their output
-    status: open
+    status: done
     context: [crates/nvs-cli/src/runner.rs, docs/rules/testing/a-run-is-recorded-like-a-request.md, crates/nvs-cli/src/debug/runs.rs]
   - id: 6
     title: the run page draws a run's tests, output, profiles, copies and coverage
@@ -231,7 +231,8 @@ compile error. `capacity`, `method` and `malformed` are added, because the door 
 them. `rule:testing/a-refused-request-names-its-cause` has it all.
 
 **Test results are a record kind of their own (my call).** `Test` has the run's trace id, the test's
-name, class, file, line, outcome (`passed`, `failed` or `skipped`), duration and failure message, at
+name, class, file, line, outcome (`passed`, `failed`, `skipped`, or `flaky`, because the
+runner never reports a retried test as passed; stage 5), duration and failure message, at
 most 4 KiB. A run's output is kept as `Body` parts of the run, at most 64 KiB of its newest bytes, in
 development only. Spends one line per test and at most 64 KiB per run, where the store is on.
 
@@ -383,14 +384,14 @@ does not know), as `file.rs:NN` and one line each.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:131`: the `Test` record kind. `crates/nvs-cli/src/runner.rs:1157`
+- [x] `crates/nvs-runtime/src/spool.rs:131`: the `Test` record kind. `crates/nvs-cli/src/runner.rs:1157`
   writes one per test case under the run's trace id, with the failure message.
-- [ ] A run's output, in development, as `Body` parts of the run within 64 KiB, for `nvs test` and
+- [x] A run's output, in development, as `Body` parts of the run within 64 KiB, for `nvs test` and
   `nvs run`. An `Explore` subagent finds where `nvs run` writes its `Run` record first.
-- [ ] The ingest's `tests` table and the run's output, and `SCHEMA` rises by one.
+- [x] The ingest's `tests` table and the run's output, and `SCHEMA` rises by one.
   `crates/nvs-cli/src/debug/runs.rs:1`: `GET /api/run` returns them.
-- [ ] `debug_demo.rs`: test runs with passed, failed and skipped tests, and run output.
-- [ ] Rust tests, each named with `test_results_recorded`. The check `test-results` runs them.
+- [x] `debug_demo.rs`: test runs with passed, failed and skipped tests, and run output.
+- [x] Rust tests, each named with `test_results_recorded`. The check `test-results` runs them.
 
 ### 6. the run page draws a run's tests, output, profiles, copies and coverage
 
@@ -559,35 +560,33 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 4 are done, each in one session. Stage 4 (`feat(debug)`, this session):
-`spool::Refused` has nine causes and `Request.refused` carries one. The door's refusals carry the
-cause as a response extension: `Reply::refused` (used by `forbidden`, `too_large`, `bad_host`,
-`not_found`, `not_implemented` and `misdirected`), `admit::over_capacity`, `preflighted` for a
-refused CORS preflight, `malformed_head`, and the static file that is not there. `counted` in
-`crates/nvs-server/src/serve.rs` reads it with `refused_for`. `spool::Finished` carries the
-refusal the door left on the carrier, and `spooled::request` takes the door's cause first, then the
-carrier's, then `Refused::thrown` for an uncaught capability denial
-(`nvs_runtime::capability::is_denial`). `route::reading_the_form` now sets the CSRF refusal on the
-carrier before its own `403`. The index (schema 21) has `requests.refused` and a partial
-`requests_refused` index. `GET /api/requests` takes `refused=<cause>|any`, every row has
-`refused`, and search takes `refused:<cause>|any`. The request list has a *Refused* chip, and a
-refused row shows its cause after the path. The demo writes a refused request of every cause, with
-a `capability` one at the app's `Mail::send('shop'` line, and `Tally::required` lists
-`refused:<cause>`. The new rule is `rule:testing/a-refused-request-names-its-cause`.
-
-The 12 `refusal_cause` tests pass (`cargo test refusal_cause`): eight in `serve.rs`, two in
-`spool.rs`, `a_refusal_cause_is_read_off_every_denial` in `capability.rs`, and
-`refusal_cause_filters_the_request_list_and_search` in `crates/nvs-cli/tests/debug_api.rs`. The
-sweep's nightly failures are on `289e54aca1` and were fixed on `main` already.
+Stages 1 to 5 are done, each in one session. Stage 5 (`31b97d9d3e`): `spool::Test` is a record
+kind with the class, name, file, line, outcome, duration and a message of at most 4 KiB.
+`record_tests` in `crates/nvs-cli/src/runner.rs` writes one per case before `spool::run_in`. The
+outcome is `passed`, `failed`, `skipped` or `flaky`. `flaky` is a fourth outcome beside the
+decision's three, because the runner never reports a retried test as passed. A process-wide keeper in
+`spool.rs` (`keep_output`, `kept`, `take_output`, `OUTPUT_MAX` = 64 KiB) holds the run's output.
+`write_to` in `crates/nvs-runtime/src/ctx/output.rs` feeds it, for the Stdout and Stderr sinks only.
+`nvs run` (`main.rs`, before the task spawns) and `nvs test` arm it in development. `run_in` writes
+one `body` line of `BodyOf::Output` and sets `Run.output` to the total. Index schema 22 has a
+`tests` table (in `BY_TRACE` and `BY_TIME`) and `runs.output`. `GET /api/run` gives `tests` (failed
+and flaky first, at most 5000), `counts`, `output` and `cut.tests`. `viewer/src/api.ts` has
+`RunTest`, `RunOutput` and the new `RunDetail` fields. `run.json` and `runs.json` were edited by
+hand to match. The demo writes `nvs test` runs of the new `viewer/demo/app/tests/CartTest.nvs` with
+every outcome, and output for them and the import. The new rule is
+`rule:testing/a-run-records-its-tests-and-its-output`. The check `test-results` passes (one spool
+unit test and two `debug_api.rs` tests). `one-of-each.spool` gained a `test` line, and its writer
+test passes. Build and clippy are green.
 
 ### Next
 
-Stage 5 from its first item: `nvs test` records each test's result. The standing decision *Test
-results are a record kind of their own* has the design. `crates/nvs-runtime/src/spool.rs` gains a
-`Test` record, `crates/nvs-cli/src/runner.rs` writes it, and `SCHEMA` rises to 22 in
-`crates/nvs-cli/src/debug/index.rs`. The demo gains the kind in the same slice.
+Stage 6 from its first item: the run page draws `tests`, `counts` and `output` from
+`GET /api/run` (`crates/nvs-cli/src/debug/runs.rs`, types in `viewer/src/api.ts` `RunDetail`), with
+the profiles, copies and coverage a run records.
 
-Tests that may go red at the full gate: `viewer/test/fixtures/requests.json`, `request.json`,
+Tests that may go red at the full gate: `the_runs_list_pages_and_filters_and_a_run_opens_to_its_records_and_its_exception`
+in `debug_api.rs` writes `run.json` and `runs.json`, which gained `output`, `tests`, `counts` and
+`cut.tests` by hand. `one-of-each.spool` now has a `test` line too. `viewer/test/fixtures/requests.json`, `request.json`,
 `exception.json` and `search.json` gained `"refused": null` on each request row by hand. The
 `debug_api.rs` tests that write them should write the same bytes. `crates/nvs-cli/tests/debug_ingest.rs`
 and `debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a
