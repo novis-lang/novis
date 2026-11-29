@@ -284,6 +284,22 @@ rows of the one defaults table, under `Scope::Written("debug.remote")`.
   says. A refused key's record names the presented key, at most once a minute with a count.
 - A production child is never given the replay target.
 
+**Where the capture table lives, and what the endpoint says (my call, stage 4).**
+- `nvs_config::capture`, because `nvs_config::Request` carries a request's `Grant` into every isolate
+  it starts, and the server, the stdlib and `nvs-cli` all reach the crate. The table is process
+  state beside `limits::resolved`, not configuration.
+- Each scope is matched where the request knows what it names: `everything`, a header and a share at
+  the door, a route once its pattern matched, a session and a user once the program knows them, and
+  a point at `captureIfArmed`. A request keeps the first grant it gets. A grant that comes after the
+  door records what follows it, so a session or user capture misses the queries run before the
+  program read the session. The reference says so.
+- A share is a turn counter per capture, `turn % 100 < percent`, so no random number is drawn.
+- `LINE` is 4096 bytes, for a header value in a scope. A third line, `captures 1`, lists the armed
+  captures and takes the ended ones, so the service logs each end once with its reason (`window`,
+  `count`, `disarm`, `key_removed`). A server with no `[debug.remote]` refuses every arm.
+- A successful reload, timed or by `nvs reload`, ends the captures of every key it removed
+  (`Process::reported`).
+
 **Lanes.** Stage 1 goes first. Stage 2 is the configuration crate alone. Stages 3, 4 and 5 each need
 stage 2, and run in order because each changes `crates/nvs-cli/src/debug/`. Stage 6 touches only
 `viewer/` and runs as a side goal once stage 5 is committed. Stage 7 needs stage 3 and touches
@@ -353,10 +369,17 @@ before it lands.** No item is added to a stage after it starts.
 **Split:** an `Explore` subagent lists where `crates/nvs-server/src/` decides that a request records
 (`Ctx::records_spans` and the spool's writer), as `file.rs:NN` and one line each.
 
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:1`: the `capture 1 <json>` and `disarm 1 <id>` lines,
+- [x] `crates/nvs-cli/src/reload_endpoint.rs:1`: the `capture 1 <json>` and `disarm 1 <id>` lines,
   read within `LINE`, and the reply with the capture's id or the key that limits it.
 - [ ] The server's capture table: one atomic generation number read per request, the matcher for each
   scope, the end time and count, and the request's record named with the capture's id.
+  - [x] `crates/nvs-config/src/capture.rs`: the table, `GENERATION`, a matcher per scope, the end at
+    the window, the count, a disarm and a removed key, with five `capture_window_*` unit tests.
+  - [ ] `nvs_config::Request` carries a `Grant`, and `debug_store` is on under one unless the tree
+    writes `store = false` or the request turned it off.
+  - [ ] The door calls `capture::at_door`, the route match `at_route`, and the session and the sign-in
+    `for_session` and `for_user`.
+  - [ ] `spool::Store` carries the grant's `Keeps` and id, and the `request` line names the id.
 - [ ] `crates/nvs-stdlib/src/debug.rs:1`: `Core\Debug::captureIfArmed(string $point): bool`, and its
   reference card.
 - [ ] A capture records bodies and dumped values only where `allow` names them, with every credential
@@ -443,17 +466,20 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 3 are done, one session each; stage 3 is 80ad8d5e4a. `remote_debug_listed_keys_only_*`
-pass by name on Windows and in WSL (`crates/nvs-cli/tests/debug_remote.rs`, and one unit test in
-`secure.rs`). That test file's `Remote` and `Pinned` are a client stage 5's tests can copy.
-`secure.rs` has `Gate` (`name_of`, `replace`, `enter`), `Verifier`, `remote_config`,
-`fingerprint_line`, `remote_log` and `developer_key`; `listen.rs` has `start_remote`,
-`reload_keys`, `remote_handshake`, `Access` on `Site` and `remote_admit`. A remote request's key
-name is held in `remote_handshake`'s `Ended` and does not reach `Site::answer` yet. `LogSource::Remote`
-is new, and `viewer/src/api.ts:652`'s `SERVER_SOURCES` lacks `remote` until stage 6. The service
-starts no remote listener for `listen = "app"` until stage 7. `nvs_config::debug_remote` owns the
-spelling of a key and a fingerprint. Stage 8 adds the `nvs debug key` and `nvs debug fingerprint`
-tool features and their `covers:` markers.
+Stage 4 has had one session (2e331aec6d), so one is left before it must split. It landed the
+capture table, `crates/nvs-config/src/capture.rs` (`arm`, `disarm`, `end_keys_not_in`, `armed`,
+`take_ended`, and the matchers `at_door`, `at_route`, `for_session`, `for_user`, `at_point`), and the
+endpoint's `capture 1`, `disarm 1` and `captures 1` lines (`reload_endpoint.rs`'s `capture`, with
+`Process::debug_remote` and `Process::end_removed_keys` in `reload.rs`). The five
+`capture_window_*` unit tests pass by name. No request is matched against the table yet. The
+nightly sweep's seven failures were each fixed on `main` after that run.
+
+Stages 1 to 3 are done; stage 3 is 80ad8d5e4a. `crates/nvs-cli/tests/debug_remote.rs`'s `Remote`
+and `Pinned` are a client stage 5's tests can copy. A remote request's key name is held in
+`remote_handshake`'s `Ended` and does not reach `Site::answer` yet. `viewer/src/api.ts:652`'s
+`SERVER_SOURCES` lacks `remote` until stage 6. The service starts no remote listener for
+`listen = "app"` until stage 7. Stage 8 adds the `nvs debug key` and `nvs debug fingerprint` tool
+features and their `covers:` markers.
 
 The three rules this goal designs (`a-server-is-reached-by-listed-keys-only`,
 `a-capture-is-armed-for-a-window`, `the-project-lists-its-debug-servers`) are `designed` in
@@ -463,13 +489,39 @@ shipped fragments that cite them.
 
 ### Next
 
-Stage 4 from its split: the `Explore` subagent for where `crates/nvs-server/src/` decides a request
-records, then the `capture 1 <json>` line in `crates/nvs-cli/src/reload_endpoint.rs` (`REQUEST` and
-`LINE` near the top). The service's capture routes go in `listen.rs`'s `Site::route`, and
-`remote_admit` (`listen.rs:970`) admits them on a remote connection once `Site::answer` carries the
-key name from `remote_handshake`'s `Ended` (`listen.rs:496`). The checks `capture-window`,
-`remote-client` and `alpn-route` stay red until their stages write the tests. No existing test is
-expected to go red; `LogSource::ALL` grew to eight, and only `stream.rs` and the demo read it.
+Stage 4's rest, in the order of its open checkpoints. The anchors the split's `Explore` found:
+- The grant on the request: `nvs_config::Request` (`crates/nvs-config/src/request.rs:69`) gets a
+  `capture: Option<capture::Grant>` field, which a clone carries into an isolate, and
+  `debug_store` (`request.rs:293`) is on under a grant unless the overlay turned it off or the
+  tree writes `store = Some(false)` (`tree.rs:579`).
+- The door: `crates/nvs-server/src/serve.rs:2110-2125` reads the snapshot and `door_store`
+  (`spooled.rs:260`). Call `capture::at_door` there with the request's headers, and carry the grant
+  to the door's `Store` and to the request's `nvs_config::Request` where the isolate is configured.
+- The gate: `spool::Store` (`crates/nvs-runtime/src/spool.rs:2032`) gets the grant's `Keeps` and
+  id; `Store::of` (`spool.rs:2046`) builds it from the grant; `spooled::request`
+  (`spooled.rs:321-322`) keeps `input` and `response` by `Keeps::HEADERS` and `BODIES` where a
+  capture is on, and `spool::Request` gets an optional `capture` id. The literal `Store` at
+  `crates/nvs-cli/src/debug/secure.rs:373` gains the fields. A production dump is withheld at
+  `spool.rs:1406-1418` unless the grant keeps `dumps`. Queries are spans: `Ctx::records_spans`
+  (`crates/nvs-runtime/src/ctx/trace.rs:387`) is one gate, and a capture without `queries` keeps
+  none.
+- `Core\Debug::captureIfArmed`: register beside `startTrace` (`crates/nvs-stdlib/src/debug.rs:181`),
+  card beside `:301`; it calls `capture::at_point` and sets the grant on the request's config. Run
+  the registry tests the playbook names and `bun nv names --check` once it is registered.
+- The service: `POST /api/captures`, `DELETE /api/captures/<id>` and `GET /api/captures` in
+  `listen.rs`'s `Site::route`, sending the endpoint's lines through `nvs_host::endpoint::reach_all`
+  as `crates/nvs-cli/src/reload_cmd.rs:88` does. `remote_admit` (`listen.rs:970`) admits them on a
+  remote connection once `Site::answer` carries the key name from `remote_handshake`'s `Ended`
+  (`listen.rs:496`). The service, not the request, writes the `key` into the arm's JSON. Each arm,
+  and each end `captures 1` returns, is a `remote` log record.
+- An integration test `capture_window_*` over a real server: arm through the endpoint, a matching
+  request records and another does not, past the window none does.
+
+If stage 4 does not close in this next session, split it as the goal says: the request path
+(grant, door, `Store`, `captureIfArmed`) first, the service routes and the demo second. The checks
+`capture-window` (now partly green), `remote-client` and `alpn-route` stay red until their stages
+write the tests. No existing test is expected to go red. `LINE` grew from 64 to 4096, and the
+endpoint's own `read_line` test still uses `LINE + 10`.
 
 ### Backlog
 
