@@ -1,6 +1,35 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "highlight": true,
+      "features": [
+        "directive:debug.remote"
+      ],
+      "text": "The [debug viewer](/tools/debug-viewer/#debug-a-server) on your computer can show the records of a server, such as a production server. `[debug.remote]` lists the public key of each developer who may connect, and `nvs debug key` prints your key. A connection without a listed key ends before the server reads a request."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "directive:debug.server"
+      ],
+      "text": "`[[debug.server]]` lists the servers that the debug viewer on a developer's computer connects to. Run `nvs debug fingerprint` on a server, and add the line it prints to that server's entry. This line identifies the server's certificate, and the viewer connects only to a server that has this certificate."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "directive:debug.remote.listen"
+      ],
+      "text": "`[debug.remote] listen` is the address where developers connect to a server's debug records. The viewer sends the protocol name `nvs-debug/1` when a connection starts. A proxy on port 443 can read this name and send the connection to `listen`."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "Core\\Debug::recordIfArmed"
+      ],
+      "text": "`Core\\Debug::recordIfArmed` records the request only while a developer has started a capture for its point in the debug viewer. A capture records requests for a short time, and then ends on its own."
+    },
+    {
       "kind": "changed",
       "highlight": true,
       "features": [

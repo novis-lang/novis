@@ -29,6 +29,15 @@
   "docs/examples/config/debug-mode/about.md": {
     "directive:debug.mode": "e50c4738d2cd8d20"
   },
+  "docs/examples/config/debug-remote/about.md": {
+    "directive:debug.remote": "f478ae31798c3e11"
+  },
+  "docs/examples/config/debug-remote-listen/about.md": {
+    "directive:debug.remote.listen": "9ce40fbedaabf8ad"
+  },
+  "docs/examples/config/debug-server/about.md": {
+    "directive:debug.server": "2841a6dd0e766316"
+  },
   "docs/examples/config/debug-spool_max/about.md": {
     "directive:debug.spool_max": "ddf2c18872ce62d6"
   },
@@ -920,6 +929,9 @@
   "docs/examples/core/Debug/dump/about.md": {
     "Core\\Debug::dump": "884a2c8007c4e199"
   },
+  "docs/examples/core/Debug/recordIfArmed/about.md": {
+    "Core\\Debug::recordIfArmed": "1b9e47d7ad179bf6"
+  },
   "docs/examples/core/Debug/render/about.md": {
     "Core\\Debug::render": "3e1cc6a46a136e9f"
   },
@@ -1077,7 +1089,7 @@
     "Core\\FileTransfer\\Entry::isLink": "c833c345fddfcef2"
   },
   "docs/examples/core/FileTransfer-Entry/modifiedAt/about.md": {
-    "Core\\FileTransfer\\Entry::modifiedAt": "f080bab34cef6d3d"
+    "Core\\FileTransfer\\Entry::modifiedAt": "883adcdabdde6a88"
   },
   "docs/examples/core/FileTransfer-Entry/name/about.md": {
     "Core\\FileTransfer\\Entry::name": "fe33207da9d44d5c"
@@ -1866,7 +1878,7 @@
     "Core\\Mail\\Message::answers": "20b8f4e90fc96ec9"
   },
   "docs/examples/core/Mail-Message/attachments/about.md": {
-    "Core\\Mail\\Message::attachments": "6ca9f562d82bf19e"
+    "Core\\Mail\\Message::attachments": "127c12867586d23c"
   },
   "docs/examples/core/Mail-Message/bounceTag/about.md": {
     "Core\\Mail\\Message::bounceTag": "11a88983a2ee2bb5"
@@ -1896,7 +1908,7 @@
     "Core\\Mail\\Message::messageId": "0e3e0d04271f7658"
   },
   "docs/examples/core/Mail-Message/parse/about.md": {
-    "Core\\Mail\\Message::parse": "cf1daf563bdca5b1"
+    "Core\\Mail\\Message::parse": "9611462dd9e849bc"
   },
   "docs/examples/core/Mail-Message/raw/about.md": {
     "Core\\Mail\\Message::raw": "11ab20b836a037c8"
@@ -4890,7 +4902,7 @@
     "tools:config/secrets-from-files": "ba07a5bdf0f7d347"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "817d089c196c1067"
+    "tools:config/the-blocks-the-binary-accepts": "175e5c5bac74066e"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -5364,7 +5376,7 @@
     "Core\\Mail\\Message::html": "34a8de2ec22f1843",
     "Core\\Mail\\Message::kind": "8635b0f8f7af6b73",
     "Core\\Mail\\Message::Kind": "87c3945630bfec45",
-    "Core\\Mail\\Message::parse": "032b9c62d437ffe0",
+    "Core\\Mail\\Message::parse": "058f66599a10de2b",
     "Core\\Mail\\Message::report": "947495d73ad83503",
     "Core\\Mail\\Report::recipients": "c809e51b6ea38706",
     "Core\\Mail\\ReportRecipient::action": "84ca37f94f67f2cf",
@@ -6205,6 +6217,9 @@
   "help:Core\\Debug::dump": {
     "Core\\Debug::dump": "470d439482f82629"
   },
+  "help:Core\\Debug::recordIfArmed": {
+    "Core\\Debug::recordIfArmed": "8d6892a0f8a98c2d"
+  },
   "help:Core\\Debug::render": {
     "Core\\Debug::render": "d19db7bacfce724f"
   },
@@ -6374,7 +6389,7 @@
     "Core\\FileTransfer\\Entry::isLink": "c3ad940c01fad1a0"
   },
   "help:Core\\FileTransfer\\Entry::modifiedAt": {
-    "Core\\FileTransfer\\Entry::modifiedAt": "f880fcb55d922eed"
+    "Core\\FileTransfer\\Entry::modifiedAt": "6fbaf40ce66e12c2"
   },
   "help:Core\\FileTransfer\\Entry::name": {
     "Core\\FileTransfer\\Entry::name": "8e59c766069df61c"
@@ -7190,7 +7205,7 @@
     "Core\\Mail\\Message::answers": "e1de27f65e916e8c"
   },
   "help:Core\\Mail\\Message::attachments": {
-    "Core\\Mail\\Message::attachments": "ee43ddb0d8536921"
+    "Core\\Mail\\Message::attachments": "75bff2b163a92e45"
   },
   "help:Core\\Mail\\Message::bounceTag": {
     "Core\\Mail\\Message::bounceTag": "6ce3f8eec5db5895"
@@ -7223,7 +7238,7 @@
     "Core\\Mail\\Message::messageId": "3e37cbf7cbacc7df"
   },
   "help:Core\\Mail\\Message::parse": {
-    "Core\\Mail\\Message::parse": "499edafb4bb17c0c"
+    "Core\\Mail\\Message::parse": "0217c6167835bf08"
   },
   "help:Core\\Mail\\Message::raw": {
     "Core\\Mail\\Message::raw": "e479002ce940711a"
@@ -9291,6 +9306,15 @@
   },
   "help:directive:debug.mode": {
     "directive:debug.mode": "e11a4c26518256fa"
+  },
+  "help:directive:debug.remote": {
+    "directive:debug.remote": "e3cabc1c16f4812b"
+  },
+  "help:directive:debug.remote.listen": {
+    "directive:debug.remote.listen": "c7f21ff8a3519be5"
+  },
+  "help:directive:debug.server": {
+    "directive:debug.server": "bb940a83d27a3c6b"
   },
   "help:directive:debug.spool_max": {
     "directive:debug.spool_max": "e050a1da50823430"

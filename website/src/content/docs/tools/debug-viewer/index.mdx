@@ -416,6 +416,121 @@ command prints an error:
 The recorded value of a header such as `Authorization` is replaced, as the **Request** tab shows. In
 the test, such a header has the value `'redacted'`. Replace it with a credential that your tests may use.
 
+## Debug a server
+
+The viewer on your computer can also show the records of a server, such as a production server.
+The records stay on that server. Your own `nvs debug` reads them over an encrypted connection, and
+your browser shows them as usual.
+
+### What a team commits
+
+Each developer runs `nvs debug key` once, on their own computer. It prints a public key:
+
+```sh
+nvs debug key
+```
+
+Add that key to the server's block in the project's `nvs.toml`, with the developer's name:
+
+```toml
+[debug.remote]
+listen = "0.0.0.0:7443"
+keys = [
+  { name = "alice", key = "ed25519:..." },
+]
+```
+
+Then run `nvs debug fingerprint` on the server. It prints a line such as
+`fingerprint = "sha256:..."`. A fingerprint is a short value that identifies one certificate. The
+server also writes this line to its log when it starts. Add the server to the list of servers, with
+that line:
+
+```toml
+[[debug.server]]
+name = "production"
+address = "app.example.com:7443"
+fingerprint = "sha256:..."
+```
+
+An entry can also have a `group`. Servers with the same `group` are behind one load balancer.
+
+Neither block contains a secret, so you can commit both. The server reads `[debug.remote]`. Only
+`nvs debug` on a developer's computer reads `[[debug.server]]`, so one `nvs.toml` works for both.
+
+A connection uses TLS 1.3. Your `nvs debug` sends your key, and the server checks that its
+`keys` list contains it. A connection without a listed key ends before the server reads a
+request. Your `nvs debug` checks that the server's certificate has the entry's `fingerprint`. An
+entry without a fingerprint is checked in the way a browser checks a website. Then the server
+needs a certificate for its host name. The server's log names each connection by its key's name.
+
+### Two ways to reach a server
+
+The first way: your `nvs debug` connects to the port in `listen`. Open this port in the server's
+firewall for the developers' addresses.
+
+The second way is for a host that allows only port 443. A proxy on port 443 sends the debug
+connections to `listen`, and every other connection to your application. The proxy needs a way to
+tell them apart. When a TLS connection starts, the client sends a list of the protocols it uses.
+This list is called ALPN, and it is not encrypted. Your `nvs debug` sends the protocol name
+`nvs-debug/1`. In nginx, the `ssl_preread` module reads it:
+
+```nginx
+stream {
+    map $ssl_preread_alpn_protocols $backend {
+        ~\bnvs-debug/1\b  127.0.0.1:7443;
+        default           127.0.0.1:8443;
+    }
+    server {
+        listen 443;
+        ssl_preread on;
+        proxy_pass $backend;
+    }
+}
+```
+
+In this example, your application's TLS server listens on port `8443`. The debug service listens
+on port `7443`.
+
+Some load balancers decrypt every connection. Such a load balancer cannot send a debug connection
+on, because the key check needs one encrypted connection from your computer to the server. In that
+case, open an SSH tunnel to the server:
+
+```sh
+ssh -L 7443:127.0.0.1:7443 app.example.com
+```
+
+Then click **Add a server** in the viewer. Enter the address `127.0.0.1:7443` and the server's
+fingerprint.
+
+### Choose a server
+
+The left side of the viewer lists the servers. **This machine** is your own computer. Click a
+server to see its requests, queries and logs. **Add a server** adds a server of your own, which
+only you see. Servers that share a `group` are behind one load balancer. The viewer shows their
+requests in one list.
+
+### Record requests for a short time
+
+A production server records no headers, no body and no dumped values. You can turn on recording
+for a short time. This is a capture. Open **Captures**, and click **Record requests**. Choose which
+requests to record. A capture can record every request, or a share of the requests. It can also
+record the requests of a route, a session or a header value, or of a named point in your code.
+
+Choose what the capture keeps, and for how long. A capture can keep `requests`, `headers`,
+`bodies`, `dumps` and `queries`. The server's `[debug.remote] allow` lists which of these a
+capture may keep. `max_window` is the longest time. The capture ends on its own at that time.
+The credentials in headers and bodies are replaced with `[redacted]`. While a capture runs, every
+developer connected to that server sees a banner. It shows who started the capture, and when it ends.
+
+A named point is a call to `Core\Debug::recordIfArmed` in your code:
+
+```nvs
+Core\Debug::recordIfArmed('checkout');
+```
+
+It records the request only while a developer has started a capture for the point `checkout`.
+Your code cannot start a capture.
+
 ## Settings and lost records
 
 The **Settings** page has the theme, the editor that a `file:line` opens, and your saved filters.

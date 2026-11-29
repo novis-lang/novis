@@ -446,9 +446,13 @@ pub(crate) fn sign_ins(api: &super::api::Api, query: Option<&str>) -> (hyper::St
 /// `[debug.remote] keys`. This command prints that key, such as `ed25519:AbC...=`. Add it to
 /// the project's `nvs.toml` with your name.
 ///
-/// The first run saves the key pair in your own Novis folder. This folder is `%APPDATA%\nvs` on
-/// Windows, `~/Library/Application Support/nvs` on macOS and `~/.config/nvs` on Linux. Only
+/// The first run saves the key pair in the file `debug-key.pem` in your own Novis folder. This
+/// folder is `%APPDATA%\nvs` on Windows and `~/Library/Application Support/nvs` on macOS. On
+/// Linux, it is `$XDG_CONFIG_HOME/nvs`, or `~/.config/nvs` when that variable is not set. Only
 /// your account can read the file. Every later run prints the same key.
+///
+/// The public key is not a secret, so you can commit it. Keep the file `debug-key.pem` private.
+/// Your own `nvs debug` uses it when it connects to a server.
 #[derive(clap::Args)]
 pub(crate) struct KeyArgs {}
 
@@ -548,6 +552,9 @@ fn create_private_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// The certificate is the file in `[debug] tls_cert_file`. Without that setting, Novis creates a
 /// certificate in `debug/` in the data folder the first time, and keeps it. A new certificate
 /// with the same key keeps the same fingerprint.
+///
+/// A server with `[debug.remote]` also writes this line to its log when it starts. Read it there
+/// when you cannot run a command on the server.
 #[derive(clap::Args)]
 pub(crate) struct FingerprintArgs {
     /// Print the line for this PEM certificate file instead. You can run it on any machine that
