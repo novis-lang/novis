@@ -605,31 +605,35 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stage 11, session 1 of 2. Items 1 and 2 are ticked. The full gate ran twice and is red.
-- The point list is decided: the name is typed (Standing decisions, `recordIfArmed`). The
-  capture rule says so, and the three rules are `shipped` (`1b7effab0c`).
-- The demo shows `ana`'s capture in the stream with `server=remote`.
-- `links` now checks a site route in a page the website renders (`db0049fee1`).
-- Verify 2 stopped at `test` with 18 failures. Fixed and committed, each run by name and green:
-  the `nvs-config` registry tests and a live proof for `debug.remote` (`18b1331aa4`,
-  `live_config.rs` `a_changed_debug_remote_block_reaches_the_capture_ceiling`), and the stale
-  debug tests (`aa808dd8b2`). The `json-api` allocation count is now 160, and 161 on macOS. The
-  macOS value is the old difference of one, not a measured count.
-- Not fixed: `file_transfer::ftp::tests::every_member_works_over_explicit_ftps` and
-  `..._implicit_ftps` fail every run on Windows, at `ftp/tests.rs:723`. `FtpUpload::finish`
-  (`ftp.rs:1403`) sends `close_notify` and drains, and the read gets os error 10054 (the peer
-  reset). Nothing under `file_transfer` changed in this goal, so the cause is older: look at how
-  the test's mock server ends a TLS data connection after `STOR`.
-- Load-sensitive, passed alone: `registry_build`'s
-  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once` (120 s boot) and
-  `incremental_reload`'s `a_body_edit_costs_the_same_work_at_every_program_size` (60 s boot).
-  Verify asks for each to get its own resources. Read whether the boot waits on a shared thing.
-- Verify's steps after `test` have not run yet in this gate.
+Stage 11, session 2 of 2: the next session splits what is left. Items 1 and 2 are ticked.
+Verify 3 (`.agent-tmp/verify-test.log`) is red only in two binaries that failed beside the others
+and passed alone. Verify's steps after `test` have not run in this gate.
+- **`registry_build`:** all five cases that boot a registry `nvs serve` went past `BOOT`, 120 s
+  (`registry_build.rs:1221`). Each server printed its configuration and the `trusted_proxies`
+  warning, and never `listening on`, so the stall is before the bind.
+- **`serve_reload`'s `a_busy_keep_alive_connection_serves_the_newest_version_after_many_reloads`**
+  (`serve_reload.rs:198`): edit 60 did not reach the kept connection within `BOUND`, 30 s.
+- **FTPS is fixed (`e994137ff8`).** `fb0fa4f056` gave each TLS connection its own resolver, and
+  `rustls` resumes only under the resolver that stored a session, so no outbound connection
+  resumed. One shared `Recording` and `diagnosis::Watching` fix it, pinned by
+  `a_second_connection_under_one_configuration_resumes_the_first_session`.
+- **The nightly 46256794684 is covered:** `8dbdeba373` and `42d1f4ca75` fixed four of its five
+  causes. `65489fe38d` changed the path of the fifth, `Arr/sort/03`'s CPU time on Linux.
+- The `json-api` allocation count is 160, and 161 on macOS, the old difference and not measured.
 
 ### Next
 
-- Fix the FTPS upload end on Windows, and the two load-sensitive boots.
-- Then `looper verify` once more. Fix every red it names in one pass, and run it again.
+Split stage 11, because it did not close in two sessions:
+- **A session for the registry boot.** Time where a registry `nvs serve` spends its start
+  (`crates/nvs-cli/tests/registry_build.rs`, the `Served` boot near line 1190). Run
+  `cargo test --test registry_build` beside a loaded tree, and find what the five servers wait on
+  or each build alone. Fix that cause, and do not raise `BOOT`.
+- **A session for `serve_reload`'s busy keep-alive case** (`serve_reload.rs:150-200`). Find
+  whether a reload under load waits on a compile, a lock or the timed check, and fix that cause,
+  and do not raise `BOUND`.
+- Then `looper verify` once more, each red fixed in one pass. Then `bun nv verify --doc`,
+  `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`, each red fixed, and tick
+  items 3 and 4.
 - Then `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`,
   each red fixed, and tick items 3 and 4.
 

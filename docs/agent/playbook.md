@@ -437,6 +437,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **`rustls` resumes a session only under the same verifier and client-certificate resolver
+  `Arc` that stored it.** In `tls-failure-messages`, `upgraded` copied the configuration with a
+  new resolver per connection. Every outbound handshake became a full one, and the FTPS tests
+  that require session reuse failed on every run for two goals, read as a Windows reset. Keep
+  per-connection state out of the `ClientConfig`. A test that counts a `Resumed` handshake pins
+  it. See `crates/nvs-host/src/tls/diagnosis.rs` (`Watching`).
 - **A field added to a pool key can add allocations to every `Core\Db::open`.** The open's pool
   lookup builds the settings key of every `[db.<name>]` block, so an owned value in that key
   allocates once per block per call. The perf recording found it as a declared `allocations`
