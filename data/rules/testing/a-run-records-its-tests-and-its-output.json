@@ -1,0 +1,14 @@
+{
+  "title": "nvs test records each test's result, and nvs test and nvs run keep their output",
+  "status": "shipped",
+  "seeAlso": [
+    "testing/a-run-is-recorded-like-a-request",
+    "testing/the-debug-stream-reaches-the-service-through-the-disk",
+    "testing/runner-is-strict"
+  ],
+  "guardedBy": [
+    "crates/nvs-runtime/src/spool.rs",
+    "crates/nvs-cli/src/runner.rs",
+    "crates/nvs-cli/tests/debug_api.rs"
+  ]
+}

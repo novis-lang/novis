@@ -1500,8 +1500,14 @@ fn rendered(format: LogFormat, record: &Record) -> String {
 /// handled at one channel and forgotten at the other.
 fn write_to(sink: &mut OutputSink, bytes: &[u8]) -> io::Result<()> {
     match sink {
-        OutputSink::Stdout => io::stdout().write_all(bytes),
-        OutputSink::Stderr => io::stderr().write_all(bytes),
+        OutputSink::Stdout => {
+            crate::spool::kept(bytes);
+            io::stdout().write_all(bytes)
+        }
+        OutputSink::Stderr => {
+            crate::spool::kept(bytes);
+            io::stderr().write_all(bytes)
+        }
         OutputSink::Buffer(buffer) | OutputSink::Body(buffer) => {
             buffer.extend_from_slice(bytes);
             Ok(())

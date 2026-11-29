@@ -42,7 +42,7 @@ use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use nvs_runtime::spool::{self, Body, BodyOf, EventKind, Line, Record};
+use nvs_runtime::spool::{self, Body, EventKind, Line, Record};
 use rusqlite::{Transaction, params};
 
 use super::index::Index;
@@ -626,6 +626,29 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                 ],
             )?;
         }
+        Record::Test(test) => {
+            let trace = trace.ok_or(Insert::Bad("a test line has no trace id"))?;
+            tx.execute(
+                "INSERT OR IGNORE INTO tests \
+                 (writer, seq, batch, trace, at_us, class, name, file, line, outcome, \
+                 duration_us, message) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    key.0,
+                    key.1,
+                    batch,
+                    trace,
+                    at,
+                    test.class,
+                    test.name,
+                    test.file,
+                    test.line,
+                    test.outcome.as_str(),
+                    int(test.duration_us),
+                    test.message,
+                ],
+            )?;
+        }
         Record::Log(log) => {
             tx.execute(
                 "INSERT OR IGNORE INTO logs \
@@ -665,10 +688,7 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                     batch,
                     trace,
                     at,
-                    match part.of {
-                        BodyOf::Request => "request",
-                        BodyOf::Response => "response",
-                    },
+                    part.of.as_str(),
                     int(part.offset),
                     bytes,
                 ],
@@ -716,8 +736,8 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
             let inserted = tx.execute(
                 "INSERT OR IGNORE INTO runs \
                  (writer, seq, batch, trace, of, name, start_us, duration_us, outcome, \
-                 memory_peak, memory_limit) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 memory_peak, memory_limit, output) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     key.0,
                     key.1,
@@ -730,6 +750,7 @@ fn insert(tx: &Transaction<'_>, line: &Line, batch: i64) -> Result<(), Insert> {
                     run.outcome.as_str(),
                     run.memory_peak.map(int),
                     run.memory_limit.map(int),
+                    run.output.map(int),
                 ],
             )?;
             if inserted == 0 {

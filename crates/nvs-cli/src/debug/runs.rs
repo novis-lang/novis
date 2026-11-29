@@ -13,13 +13,23 @@
 //! its uncaught exception with its stack, and its records in time order, each list bounded as a
 //! request's is.
 //!
+//! **An `nvs test` run gives its tests and its output**
+//! (`rule:testing/a-run-records-its-tests-and-its-output`). `tests` lists at most [`TESTS_MAX`]
+//! tests, the failed and flaky ones first and then in the order they ran, so a cut never hides a
+//! failure. `counts` counts every test by its outcome on the `tests_trace` index. `output` is the
+//! newest bytes the run wrote to the terminal, with the total it wrote.
+//!
 //! **What it spends:** one page of at most [`api::PAGE_MAX`] rows per API request while it is
-//! written out, and one run's bounded lists.
+//! written out, and one run's bounded lists, with at most [`nvs_runtime::spool::OUTPUT_MAX`] of
+//! output.
 
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::Serialize;
 
 use super::api::{self, PAGE_DEFAULT, PAGE_MAX};
+
+/// The most tests one `GET /api/run` lists.
+const TESTS_MAX: i64 = 5_000;
 
 /// One page of `GET /api/runs`.
 #[derive(Serialize)]
@@ -57,6 +67,8 @@ pub(super) struct Row {
     /// The highest its memory was, and its ceiling, in bytes, where the line recorded them.
     memory_peak: Option<i64>,
     memory_limit: Option<i64>,
+    /// How many bytes it wrote to the terminal, where its output was kept.
+    output: Option<i64>,
 }
 
 /// `GET /api/run`: one run and everything it recorded, each list in time order.
@@ -70,6 +82,12 @@ struct Detail {
     events: Vec<api::Event>,
     dumps: Vec<api::Dump>,
     logs: Vec<api::Log>,
+    /// Its tests, the failed and flaky ones first, then in the order they ran.
+    tests: Vec<Test>,
+    /// Every test it recorded, counted by outcome.
+    counts: Counts,
+    /// The newest bytes it wrote to the terminal, where they were kept.
+    output: Option<Output>,
     /// Which lists stopped at their most rows.
     cut: Cut,
     /// The newest time the deletion window deleted a record at, when the run started at or
@@ -84,6 +102,44 @@ struct Cut {
     events: bool,
     dumps: bool,
     logs: bool,
+    tests: bool,
+}
+
+/// One test of an `nvs test` run.
+#[derive(Serialize)]
+struct Test {
+    id: i64,
+    class: String,
+    name: String,
+    file: String,
+    line: i64,
+    /// `passed`, `failed`, `skipped` or `flaky`.
+    outcome: String,
+    duration_us: i64,
+    /// Why it failed, or why it was skipped.
+    message: Option<String>,
+}
+
+/// A run's tests, counted by outcome.
+#[derive(Default, Serialize)]
+struct Counts {
+    passed: i64,
+    failed: i64,
+    skipped: i64,
+    flaky: i64,
+}
+
+/// The newest bytes a run wrote to the terminal.
+#[derive(Serialize)]
+struct Output {
+    /// The bytes, when they are UTF-8.
+    text: Option<String>,
+    /// The bytes as standard base64, when they are not.
+    base64: Option<String>,
+    /// Where the bytes start in everything the run wrote. Above `0`, the older bytes were not kept.
+    offset: i64,
+    /// How many bytes the run wrote in all.
+    bytes: i64,
 }
 
 /// What `GET /api/runs` was asked for.
@@ -103,7 +159,7 @@ struct Filter {
 pub(super) const ROW: &str = "u.id, u.batch, u.trace, u.of, u.name, u.start_us, u.duration_us, \
                    u.outcome, u.queries, u.dumps, u.logs, g.class, g.file, g.line, \
                    u.db_us, u.http_us, u.cache_us, u.session_us, u.file_us, u.gc_us, u.spawn_us, \
-                   u.repeats, u.memory_peak, u.memory_limit";
+                   u.repeats, u.memory_peak, u.memory_limit, u.output";
 
 /// One [`Row`] from the columns [`ROW`] names, in its order.
 pub(super) fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
@@ -124,7 +180,90 @@ pub(super) fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         repeats: row.get(21)?,
         memory_peak: row.get(22)?,
         memory_limit: row.get(23)?,
+        output: row.get(24)?,
     })
+}
+
+/// The tests of `trace`, the failed and flaky ones first, at most [`TESTS_MAX`], whether that cut
+/// any, and every test counted by outcome.
+fn tests(
+    tx: &rusqlite::Transaction<'_>,
+    trace: &str,
+) -> rusqlite::Result<(Vec<Test>, bool, Counts)> {
+    let mut statement = tx.prepare_cached(
+        "SELECT id, class, name, file, line, outcome, duration_us, message FROM tests \
+         WHERE trace = ?1 ORDER BY outcome NOT IN ('failed', 'flaky'), id LIMIT ?2",
+    )?;
+    let mut tests = statement
+        .query_map(params![trace, TESTS_MAX + 1], |row| {
+            Ok(Test {
+                id: row.get(0)?,
+                class: row.get(1)?,
+                name: row.get(2)?,
+                file: row.get(3)?,
+                line: row.get(4)?,
+                outcome: row.get(5)?,
+                duration_us: row.get(6)?,
+                message: row.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let cut = tests.len() > usize::try_from(TESTS_MAX).unwrap_or(usize::MAX);
+    tests.truncate(usize::try_from(TESTS_MAX).unwrap_or(usize::MAX));
+    let mut counts = Counts::default();
+    let mut counted = tx.prepare_cached(
+        "SELECT outcome, count(*) FROM tests WHERE trace = ?1 GROUP BY outcome",
+    )?;
+    let rows = counted.query_map([trace], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })?;
+    for row in rows {
+        let (outcome, count) = row?;
+        match outcome.as_str() {
+            "passed" => counts.passed = count,
+            "failed" => counts.failed = count,
+            "skipped" => counts.skipped = count,
+            "flaky" => counts.flaky = count,
+            _ => {}
+        }
+    }
+    Ok((tests, cut, counts))
+}
+
+/// The newest bytes the run of `trace` wrote to the terminal, where `bytes` says it kept them.
+fn output(
+    tx: &rusqlite::Transaction<'_>,
+    trace: &str,
+    bytes: Option<i64>,
+) -> rusqlite::Result<Option<Output>> {
+    let Some(bytes) = bytes else {
+        return Ok(None);
+    };
+    let kept = tx
+        .query_row(
+            "SELECT offset, bytes FROM body_parts WHERE trace = ?1 AND of = 'output' \
+             ORDER BY offset DESC LIMIT 1",
+            [trace],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?)),
+        )
+        .optional()?;
+    let (offset, kept) = kept.unwrap_or((bytes, Vec::new()));
+    let (text, base64) = match String::from_utf8(kept) {
+        Ok(text) => (Some(text), None),
+        Err(err) => {
+            use base64::Engine as _;
+            (
+                None,
+                Some(base64::engine::general_purpose::STANDARD.encode(err.into_bytes())),
+            )
+        }
+    };
+    Ok(Some(Output {
+        text,
+        base64,
+        offset,
+        bytes,
+    }))
 }
 
 /// `GET /api/runs` with `query`: the status and the JSON body.
@@ -327,6 +466,8 @@ fn detail(db: &mut Connection, trace: &str) -> rusqlite::Result<Option<Detail>> 
     let (events, events_cut) = api::events(&tx, of)?;
     let (dumps, dumps_cut) = api::dumps(&tx, of)?;
     let (logs, logs_cut) = api::logs(&tx, of, run.start_us, run.start_us + run.duration_us)?;
+    let (tests, tests_cut, counts) = tests(&tx, trace)?;
+    let output = output(&tx, trace, run.output)?;
     let cut_us: Option<i64> = tx
         .query_row("SELECT value FROM meta WHERE key = 'cut_us'", [], |row| {
             row.get(0)
@@ -341,10 +482,14 @@ fn detail(db: &mut Connection, trace: &str) -> rusqlite::Result<Option<Detail>> 
         events,
         dumps,
         logs,
+        tests,
+        counts,
+        output,
         cut: Cut {
             events: events_cut,
             dumps: dumps_cut,
             logs: logs_cut,
+            tests: tests_cut,
         },
         cut_us,
     }))

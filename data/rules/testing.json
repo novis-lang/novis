@@ -84,6 +84,7 @@
     "testing/a-site-in-the-viewer-opens-in-the-editor",
     "testing/a-recorded-request-becomes-a-test",
     "testing/a-refused-request-names-its-cause",
+    "testing/a-run-records-its-tests-and-its-output",
     "testing/bench-counters",
     "testing/perf-two-mechanisms",
     "testing/a-test-holds-at-any-speed",

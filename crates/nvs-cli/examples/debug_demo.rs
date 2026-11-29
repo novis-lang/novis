@@ -34,7 +34,7 @@ use nvs_runtime::spool::{
     Body, BodyOf, BodyPart, CacheTier, Copies, CopyCount, Coverage, Dropped, Dump, Event,
     EventKind, Exception, Frame, Input, Line, Link, Log, LogSource, Mail, MailPart, Outcome,
     Profile, Query, QuerySite, Record, Refused, Request, Response, Run, RunOf, RunOutcome, Stack,
-    Trace as TraceFile,
+    Test, TestOutcome, Trace as TraceFile,
 };
 
 const SECOND_US: u64 = 1_000_000;
@@ -257,6 +257,9 @@ struct Sites {
     receipt_job: Site,
     cleanup_job: Site,
     import_command: Site,
+    test_total: Site,
+    test_empty: Site,
+    test_discount: Site,
 }
 
 /// The app's files, read once.
@@ -433,6 +436,9 @@ impl Sites {
             receipt_job: src.find("jobs/receipt.nvs", "markReceiptSent(")?,
             cleanup_job: src.find("jobs/cleanup.nvs", "cleanUp(")?,
             import_command: src.find("bin/import.nvs", "addProduct(")?,
+            test_total: src.find("tests/CartTest.nvs", "function aTotalAddsEachLine(")?,
+            test_empty: src.find("tests/CartTest.nvs", "function anEmptyCartCostsNothing(")?,
+            test_discount: src.find("tests/CartTest.nvs", "function aDiscountCodeLowersTheTotal(")?,
         })
     }
 }
@@ -455,10 +461,11 @@ const fn record_name(record: &Record) -> &'static str {
         Record::Copies(_) => "record:copies",
         Record::Run(_) => "record:run",
         Record::Mail(_) => "record:mail",
+        Record::Test(_) => "record:test",
     }
 }
 
-const RECORDS: [&str; 12] = [
+const RECORDS: [&str; 13] = [
     "record:request",
     "record:event",
     "record:dump",
@@ -471,6 +478,7 @@ const RECORDS: [&str; 12] = [
     "record:copies",
     "record:run",
     "record:mail",
+    "record:test",
 ];
 
 const fn event_name(kind: EventKind) -> &'static str {
@@ -528,6 +536,16 @@ const fn body_of_name(of: BodyOf) -> &'static str {
     match of {
         BodyOf::Request => "body-part:request",
         BodyOf::Response => "body-part:response",
+        BodyOf::Output => "body-part:output",
+    }
+}
+
+const fn test_name(outcome: TestOutcome) -> &'static str {
+    match outcome {
+        TestOutcome::Passed => "test:passed",
+        TestOutcome::Failed => "test:failed",
+        TestOutcome::Skipped => "test:skipped",
+        TestOutcome::Flaky => "test:flaky",
     }
 }
 
@@ -590,6 +608,7 @@ impl Tally {
                 self.note(outcome_name(run.outcome));
             }
             Record::Body(part) => self.note(body_of_name(part.of)),
+            Record::Test(test) => self.note(test_name(test.outcome)),
             Record::Request(request) => {
                 if let Some(cause) = request.refused {
                     self.note(&format!("refused:{}", cause.name()));
@@ -620,9 +639,10 @@ impl Tally {
         for tier in [CacheTier::Memory, CacheTier::Redis] {
             all.push(tier_name(tier).to_owned());
         }
-        for of in [BodyOf::Request, BodyOf::Response] {
+        for of in [BodyOf::Request, BodyOf::Response, BodyOf::Output] {
             all.push(body_of_name(of).to_owned());
         }
+        all.extend(TestOutcome::ALL.iter().map(|&o| test_name(o).to_owned()));
         all.extend(REASONS.iter().map(|r| format!("copies:{}", r.name())));
         all.extend(FORMS.iter().map(|&s| s.to_owned()));
         all.extend(
@@ -811,6 +831,13 @@ impl Demo {
                 let at = day_start + 6 * HOUR_US + self.rng.range(0, HOUR_US);
                 if at < now {
                     traces.push(self.import(at, day % 5 == 3));
+                }
+            }
+            // A developer runs the tests on most working days.
+            if weekday < 5 {
+                let at = day_start + 10 * HOUR_US + self.rng.range(0, 4 * HOUR_US);
+                if at < now {
+                    traces.push(self.test_run(at, day % 6 == 2, day % 9 == 4));
                 }
             }
             traces.push(self.server(day_start, day, bad_deploy));
@@ -1985,6 +2012,7 @@ impl Demo {
             memory_peak: Some(self.rng.range(1, 8) << 20),
             memory_limit: Some(MEMORY_LIMIT),
             exception,
+            output: None,
         };
         t.push(end + 100, Record::Run(Box::new(run)));
         t
@@ -2028,6 +2056,7 @@ impl Demo {
             memory_peak: Some(4 << 20),
             memory_limit: Some(MEMORY_LIMIT),
             exception,
+            output: None,
         };
         t.push(end, Record::Run(Box::new(run)));
         t
@@ -2068,9 +2097,17 @@ impl Demo {
             },
             &[],
         );
+        // What the import printed, as `nvs run` keeps it in development.
+        let mut printed = String::from("Reading import/products.csv\n");
+        printed.push_str(if failed {
+            "Stopped at line 14.\n"
+        } else {
+            "Added the products.\n"
+        });
+        let output = self.output(&mut t, at + 150, printed);
         let run = Run {
             of: RunOf::Command,
-            name: site.file.clone(),
+            name: format!("run {}", site.file),
             start_us: start,
             duration_us: at + 200 - start,
             outcome: if failed {
@@ -2081,6 +2118,98 @@ impl Demo {
             memory_peak: Some(9 << 20),
             memory_limit: Some(MEMORY_LIMIT),
             exception,
+            output: Some(output),
+        };
+        t.push(at + 200, Record::Run(Box::new(run)));
+        t
+    }
+
+    /// The `body` line of a run's terminal output, and the bytes it wrote in all.
+    fn output(&mut self, t: &mut Trace, at: u64, printed: String) -> u64 {
+        let total = printed.len() as u64;
+        t.push(
+            at,
+            Record::Body(BodyPart {
+                of: BodyOf::Output,
+                offset: 0,
+                text: Some(printed),
+                base64: None,
+            }),
+        );
+        total
+    }
+
+    /// A developer's `nvs test` run of the app's tests: one line per test, the report it printed,
+    /// and the run. A failed run's first test fails, and on some runs the second is flaky.
+    fn test_run(&mut self, start: u64, failed: bool, flaky: bool) -> Trace {
+        let mut t = Trace::new(&mut self.rng);
+        let tests = [
+            (self.sites.test_total.clone(), "aTotalAddsEachLine"),
+            (self.sites.test_empty.clone(), "anEmptyCartCostsNothing"),
+            (self.sites.test_discount.clone(), "aDiscountCodeLowersTheTotal"),
+        ];
+        let mut at = start + 2_000;
+        let mut report = String::from("  CartTest\n");
+        for (index, (site, name)) in tests.iter().enumerate() {
+            let (outcome, message) = match index {
+                0 if failed => (
+                    TestOutcome::Failed,
+                    Some("`$actual` is 1050, `$expected` is 1200".to_owned()),
+                ),
+                1 if flaky => (
+                    TestOutcome::Flaky,
+                    Some("`$actual` is 450, `$expected` is 0".to_owned()),
+                ),
+                2 => (
+                    TestOutcome::Skipped,
+                    Some("the shop has no discount codes yet".to_owned()),
+                ),
+                _ => (TestOutcome::Passed, None),
+            };
+            let duration_us = if outcome == TestOutcome::Skipped {
+                0
+            } else {
+                self.rng.range(300, 1_500)
+            };
+            at += duration_us + 50;
+            let mark = match outcome {
+                TestOutcome::Passed => "\u{2713}",
+                TestOutcome::Skipped => "-",
+                TestOutcome::Flaky => "!",
+                TestOutcome::Failed => "\u{2717}",
+            };
+            report.push_str(&format!("    {mark} {name}\n"));
+            if let Some(message) = &message {
+                report.push_str(&format!("      {}: {message}\n", outcome.as_str()));
+            }
+            t.push(
+                at,
+                Record::Test(Test {
+                    class: "CartTest".to_owned(),
+                    name: (*name).to_owned(),
+                    file: site.file.clone(),
+                    line: site.line,
+                    outcome,
+                    duration_us,
+                    message,
+                }),
+            );
+        }
+        let output = self.output(&mut t, at + 100, report);
+        let run = Run {
+            of: RunOf::Command,
+            name: format!("test {}", tests[0].0.file),
+            start_us: start,
+            duration_us: at + 200 - start,
+            outcome: if failed {
+                RunOutcome::Failed
+            } else {
+                RunOutcome::Ok
+            },
+            memory_peak: Some(3 << 20),
+            memory_limit: Some(MEMORY_LIMIT),
+            exception: None,
+            output: Some(output),
         };
         t.push(at + 200, Record::Run(Box::new(run)));
         t

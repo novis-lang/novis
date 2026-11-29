@@ -3256,7 +3256,8 @@ long to be written inside its `request` line), `profile` (the file a request's
 `Core\Debug::startProfile` writes), `trace` (the file a request's `Core\Debug::startTrace` writes),
 `coverage` (the lines a request ran, where `[debug] mode` names
 `coverage`), `copies` (the copies a recorded request made, by copy site), `run` (a scheduled job, a
-queue job or a command run, [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) and `dropped` (how many
+queue job or a command run, [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)), `test` (one test of an
+`nvs test` run, [`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) and `dropped` (how many
 records the cap evicted). Every line but `dropped` and a server's own `log` line carries the trace id, so the viewer joins them. A line is at most
 4 MiB; a record that would be longer is written with its tree, its fields or its bodies elided to fit,
 and the elision says so. One that is still too long is counted in the next `dropped` line.
@@ -3272,12 +3273,13 @@ missing optional field as absent, so a field added later still reads an older sp
 | `event` | `event` (one of [`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind)'s kinds), `label`, `start_us`, `end_us`; optional `status` (a `call` exit's checked-return status), `query` (`driver`, `sql`, optional `rows` and `site`), `target` (an `http` event's host and path, a `cache` or `session` event's key, a `file` event's path) and `site` (an `http`, `cache`, `session` or `file` call's site); a `site` has `file`, `line` and `hash`. Optional, the event's outcome: `tier` (`memory` or `redis`) on a `cache` event and `hit` on a `get`, `http_status`, `bytes_out` (the request body's length) and `bytes_in` (the reply body's length, where the call read the whole body) on an `http` event, `bytes` on a `file` event that read or wrote a whole file, and `command` (the program's file name, never its directory or an argument) and `exit` (where the program's `wait()` saw it end) on a `spawn` of a process; `recipients` (the number of `to`, `cc` and `bcc` addresses, once all of them parsed) and `ok` on a `mail` event, and `queue`, `job` (the job's script, as `Core\Queue::push` named it) and `delay_ms` (where the push named a `runAt`) on a `queue` event |
 | `dump` | `file`, `line`, `tree` (the dump's JSON, `null` when elided), `elided` |
 | `log` | `level`, `message`, `fields` (an object, empty when elided), `elided`; on a line a running server wrote about itself, `source` (`start`, `reload`, `compile`, `schedule`, `queue` or `lease`) and no `trace`. Such a line printed before the server read `[debug] store` waits in a buffer of at most 256 lines, and the count the buffer dropped is a `dropped` line |
-| `body` | `of` (`request` or `response`), `offset` (where its bytes start in the body); optional `text` and `base64`, as in a `body` |
+| `body` | `of` (`request`, `response`, or `output` for a run's newest terminal output), `offset` (where its bytes start in the body or the output); optional `text` and `base64`, as in a `body` |
 | `profile` | `path` (the profile file's absolute path), `file` and `line` (the `startProfile` call's site, empty and `0` in a line an older build wrote), written when the profile starts |
 | `trace` | `path` (the trace file's absolute path), `file` and `line` (the `startTrace` call's site), written once, when the file is created |
 | `coverage` | `files` (each file path to each line that ran and its count, empty when elided), `elided`; optional `span` |
 | `copies` | `sites` (each with `file`, `line`, `hash`, `reason`, `copies` and `units`, the most units first, empty when elided), `elided`; optional `span` |
-| `run` | `of` (`schedule`, `queue` or `command`), `name`, `start_us`, `duration_us`, `outcome` (`ok`, `failed` or `cancelled`); optional `memory_peak`, `memory_limit` and `exception` ([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) |
+| `run` | `of` (`schedule`, `queue` or `command`), `name`, `start_us`, `duration_us`, `outcome` (`ok`, `failed` or `cancelled`); optional `memory_peak`, `memory_limit` and `exception` ([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)), and `output` (the bytes it wrote to the terminal, where they were kept, [`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
+| `test` | `class`, `name` (the method), `file`, `line`, `outcome` (`passed`, `failed`, `skipped` or `flaky`), `duration_us`; optional `message` (the first failure or the skip's reason, at most 4 KiB) ([`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
 | `mail` | a message a `capture = true` block kept ([`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport)): `endpoint`, `message_id`, `from`, `to`, `subject`, `text`, `auto_submitted`; optional `from_name`, `cc`, `bcc`, `reply_to`, `html_written` (the HTML as the program wrote it), `html` (as sent, its CSS inlined), `kept_css`, `unused_css`, `in_reply_to`, `references`, `unsubscribe`, `bounce_tag`, `attachments` (each with `name`, `type`, `size`, optional `content_id` for an inline one and `base64`) and `elided` (the bodies and the attachment bytes were removed to fit the line). A block that sends writes only its `mail` event, never a `mail` line |
 | `dropped` | `records` (lost since the last `dropped` line), `files` (deleted by the cap) |
 
@@ -3527,9 +3529,10 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | Table | One row per | What the viewer reads it for |
 |---|---|---|
 | `requests` | recorded request: trace id, start, duration, method, route, path, status, query, dump and log counts, its exception group, the summed duration of its events of each kind (`db_us`, `http_us`, `cache_us`, `session_us`, `file_us`, `gc_us`, `spawn_us`) and `repeats`, the most times one statement ran at one site, and nullable `memory_peak`, `memory_limit`, `handler`, `bytes_in` and `bytes_out`; indexed on start and on `requests_route` (`method`, `route`, `start_us`) | the request list, its filters and time split, the routes view ([`testing/the-viewer-answers-per-route-and-per-statement`](testing.md#testing-the-viewer-answers-per-route-and-per-statement)), and a request's memory, handler and sizes |
-| `runs` | `run` line: trace id, `of`, name, start, duration, outcome, nullable memory peak and limit, its exception group, and its dump, log and query counts and summed event durations kept by the same triggers as a request's; indexed on start and on (`of`, `name`, `start_us`) | the Runs view ([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) |
+| `runs` | `run` line: trace id, `of`, name, start, duration, outcome, nullable memory peak and limit, nullable output bytes, its exception group, and its dump, log and query counts and summed event durations kept by the same triggers as a request's; indexed on start and on (`of`, `name`, `start_us`) | the Runs view ([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) |
 | `inputs` | request recorded with its input: query, headers, body, bytes declared, whether the body was read, and the response's headers and body | compare, replay and a test made from the request ([`testing/a-recorded-request-keeps-its-input-with-credentials-replaced`](testing.md#testing-a-recorded-request-keeps-its-input-with-credentials-replaced)) |
-| `body_parts` | `body` line: trace id, request or response, offset, bytes | a body too long for its `request` line, read in offset order |
+| `body_parts` | `body` line: trace id, request, response or output, offset, bytes | a body too long for its `request` line, read in offset order, and a run's kept output |
+| `tests` | `test` line: trace id, class, name, file, line, outcome, duration, nullable message; indexed on (trace, outcome) | a run's tests ([`testing/a-run-records-its-tests-and-its-output`](testing.md#testing-a-run-records-its-tests-and-its-output)) |
 | `events` | trace event: trace id, kind, label, start, end, status, a `query` event's driver, SQL, rows, the target, and its call site's file, line and file hash, and nullable `outcome`, the event's outcome fields as one JSON object | a request's timeline, and each event's outcome |
 | `dumps` | dump: trace id, file, line, the bounded tree; indexed on `dumps_site` (`file`, `line`, `at_us`) | a request's dumps, the stream's dump rows, and the Debug page's dumps of one site |
 | `debug_sites` | kind of `Core\Debug` record at one call site: `kind`, `file`, `line`, count, first and last time, kept by the `dumps`, `profiles` and `traces` triggers; a profile or a trace with no call site makes no row | the Debug page's By site tab |
@@ -4483,6 +4486,54 @@ not refused.
   status names no cause.
 
 <sub>See also [`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk), [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact), [`security/denial-is-a-runtime-error`](security.md#security-denial-is-a-runtime-error), [`routing/a-gate-answers-around-every-handler`](routing.md#routing-a-gate-answers-around-every-handler).</sub>
+
+<a id="testing-a-run-records-its-tests-and-its-output"></a>
+
+## nvs test records each test's result, and nvs test and nvs run keep their output
+
+`rule:testing/a-run-records-its-tests-and-its-output`
+
+With `[debug] store` on, `nvs test` records each test as one `test` line under its run's trace id,
+and `nvs test` and `nvs run` keep the newest 64 KiB of what they wrote to the terminal as the run's
+output, in `development` only. `GET /api/run` gives both with the run.
+
+**A test line is one case of the suite.** It has the test's `class`, its method as `name`, the
+`file` and `line` it is declared on, its `outcome` (`passed`, `failed`, `skipped` or `flaky`), its
+`duration_us` with its retries, and an optional `message`: the first failure for a failed or flaky
+test, and the reason for a skipped one, at most 4 KiB. A test that called `exit` is `failed`. A
+flaky test is its own outcome, because [`testing/runner-is-strict`](testing.md#testing-runner-is-strict) never reports a retried
+test as passed. The lines are written where the suite returns, beside the run's own line
+([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)), so a test that runs on another core needs no
+writer of its own. A `.nvst` case runs in an `nvs` process of its own and writes its own run.
+
+**The output is what the terminal showed.** Every byte the run writes to standard output or
+standard error through its context is kept: `echo`, a dump, the report `nvs test` prints and an
+uncaught exception's report. The keeper holds the newest 64 KiB and counts every byte. The run's
+line carries the count as `output`, and one `body` line of `of: "output"` carries the kept bytes,
+with the offset where they start. A cut inside a UTF-8 character starts at the next character.
+`nvs test`'s closing summary and a machine format's document are printed outside the context and
+are not kept.
+
+**The run page reads them.** `GET /api/run` gives `tests`, the failed and flaky tests first and
+then in the order they ran, at most 5000, so a cut never hides a failure, and `cut.tests`.
+`counts` counts every test by outcome. `output` gives the kept bytes as text or base64, their
+`offset` and the total `bytes`. The index keeps tests in a `tests` table, deleted with their trace
+or by their own time, as an event is.
+
+**What it spends:** nothing while `store` is off, and on a server nothing at all, because only
+`nvs run` and `nvs test` arm the keeper. With it on, one line per test with at most 4 KiB of
+message. In `development`, at most 64 KiB of output per process while the run lasts, and one
+`body` line of it per run. Unarmed, each terminal write costs one relaxed load.
+
+**Declined:**
+- **Keeping every byte of output.** A long run's output grows with its work, so only the newest
+  bytes are kept, which is where a failure's last lines are.
+- **Keeping output in production.** A production command's output can hold data its operator
+  did not mean to record. Its `Core\Log` lines are recorded, as every run's are.
+- **One `test` line written by each test's own core.** The suite's thread already holds every
+  verdict in declaration order where it returns, so one place writes them all.
+
+<sub>See also [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request), [`testing/the-debug-stream-reaches-the-service-through-the-disk`](testing.md#testing-the-debug-stream-reaches-the-service-through-the-disk), [`testing/runner-is-strict`](testing.md#testing-runner-is-strict).</sub>
 
 <a id="testing-bench-counters"></a>
 

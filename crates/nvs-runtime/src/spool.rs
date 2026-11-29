@@ -40,6 +40,13 @@
 //! many threads and rarely. A line written before the server read `[debug] store` waits in a buffer
 //! of at most [`SERVER_WAITING_MAX`] lines until [`open_server_log`].
 //!
+//! # A run's tests and its output
+//!
+//! `nvs test` writes one [`Test`] line per test under its run's trace id, and `nvs run` and
+//! `nvs test` keep the newest [`OUTPUT_MAX`] bytes they write to the terminal in `development`
+//! ([`keep_output`]). [`run_in`] writes them as one `body` line of [`BodyOf::Output`] before the
+//! run's own line (`rule:testing/a-run-records-its-tests-and-its-output`).
+//!
 //! # The gate
 //!
 //! [`record`] writes nothing unless `[debug] store` is in force for the request
@@ -166,6 +173,9 @@ pub enum Record {
     Run(Box<Run>),
     /// A message a `capture = true` block kept. Boxed, because it carries the message's bodies.
     Mail(Box<Mail>),
+    /// One test of an `nvs test` run, under the run's trace id
+    /// (`rule:testing/a-run-records-its-tests-and-its-output`).
+    Test(Test),
 }
 
 impl Record {
@@ -190,6 +200,10 @@ impl Record {
             }
             Self::Trace(trace) => {
                 anchor(&mut trace.file);
+                None
+            }
+            Self::Test(test) => {
+                anchor(&mut test.file);
                 None
             }
             _ => None,
@@ -255,7 +269,8 @@ impl Record {
             | Self::Dropped(_)
             | Self::Profile(_)
             | Self::Trace(_)
-            | Self::Run(_) => {}
+            | Self::Run(_)
+            | Self::Test(_) => {}
         }
     }
 }
@@ -460,6 +475,77 @@ pub struct Run {
     /// The exception it did not catch, when there was one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exception: Option<Exception>,
+    /// How many bytes the run wrote to the terminal, where its output was kept: `nvs run` and
+    /// `nvs test` in `development`. One `body` line of [`BodyOf::Output`] carries the newest
+    /// [`OUTPUT_MAX`] of them ([`keep_output`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<u64>,
+}
+
+/// How one test of an `nvs test` run came out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestOutcome {
+    /// It passed.
+    Passed,
+    /// It failed, or it called `exit`.
+    Failed,
+    /// It was skipped, and its message is the reason.
+    Skipped,
+    /// It failed and then passed within its retries. It is not counted as passed.
+    Flaky,
+}
+
+impl TestOutcome {
+    /// Every outcome, in the order the viewer lists them.
+    pub const ALL: [Self; 4] = [Self::Passed, Self::Failed, Self::Skipped, Self::Flaky];
+
+    /// The name a line and the index write.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Skipped => "skipped",
+            Self::Flaky => "flaky",
+        }
+    }
+}
+
+/// The most bytes of a test's failure message its `test` line keeps.
+pub const TEST_MESSAGE_MAX: usize = 4 << 10;
+
+/// `kind: "test"`: one test of an `nvs test` run, written under the run's trace id when the suite
+/// returns (`rule:testing/a-run-records-its-tests-and-its-output`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Test {
+    /// The test's class.
+    pub class: String,
+    /// The test's method.
+    pub name: String,
+    /// The file the method is declared in.
+    pub file: String,
+    /// The line it is declared on.
+    pub line: u32,
+    /// How it came out.
+    pub outcome: TestOutcome,
+    /// How long it ran, in microseconds, with its retries.
+    pub duration_us: u64,
+    /// Why it failed, or why it was skipped, at most [`TEST_MESSAGE_MAX`] bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl Test {
+    /// `message` cut to [`TEST_MESSAGE_MAX`] bytes at a character boundary.
+    #[must_use]
+    pub fn message(message: &str) -> String {
+        let mut end = message.len().min(TEST_MESSAGE_MAX);
+        while !message.is_char_boundary(end) {
+            end -= 1;
+        }
+        message[..end].to_owned()
+    }
 }
 
 /// An exception a request did not catch.
@@ -669,6 +755,20 @@ pub enum BodyOf {
     Request,
     /// The response's, as the program wrote it.
     Response,
+    /// A run's terminal output, its newest [`OUTPUT_MAX`] bytes ([`keep_output`]).
+    Output,
+}
+
+impl BodyOf {
+    /// The name a line and the index write.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Request => "request",
+            Self::Response => "response",
+            Self::Output => "output",
+        }
+    }
 }
 
 /// `kind: "body"`: the bytes of a recorded body from [`BodyPart::offset`] on.
@@ -1727,6 +1827,19 @@ pub fn run_in(
     };
     let finished = Finished::read(ctx);
     let start_us = unix_micros(started);
+    // The kept output goes first, so its `body` line is in before the run's row is.
+    let output = take_output().map(|(bytes, total)| {
+        let offset = total.saturating_sub(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+        let (text, base64) = encoded(&bytes);
+        let part = BodyPart {
+            of: BodyOf::Output,
+            offset,
+            text,
+            base64,
+        };
+        record_under(store, &finished.trace, Record::Body(part));
+        total
+    });
     let line = Run {
         of,
         name: name(),
@@ -1736,8 +1849,75 @@ pub fn run_in(
         memory_peak: Some(finished.memory_peak),
         memory_limit: finished.memory_limit,
         exception,
+        output,
     };
     record_under(store, &finished.trace, Record::Run(Box::new(line)));
+}
+
+/// The most bytes of a run's terminal output its record keeps: the newest ones.
+pub const OUTPUT_MAX: usize = 64 << 10;
+
+/// Whether [`keep_output`] armed the keeper, read on every terminal write.
+static OUTPUT_ARMED: AtomicBool = AtomicBool::new(false);
+
+/// The newest [`OUTPUT_MAX`] bytes the process wrote to the terminal, and how many it wrote in all.
+static OUTPUT: std::sync::Mutex<(VecDeque<u8>, u64)> =
+    std::sync::Mutex::new((VecDeque::new(), 0));
+
+/// Keeps the newest [`OUTPUT_MAX`] bytes this process writes to its terminal, for `nvs run` and
+/// `nvs test`, when `ctx` runs in `development` with `[debug] store` on
+/// (`rule:testing/a-run-records-its-tests-and-its-output`). [`run_in`] writes them as the run's
+/// output. A server never calls it, so a request's output is never kept here.
+///
+/// **What it spends:** while armed, at most [`OUTPUT_MAX`] bytes per process. Unarmed, one
+/// relaxed load per write to the terminal.
+pub fn keep_output(ctx: &Ctx) {
+    if ctx
+        .config()
+        .and_then(Store::of)
+        .is_some_and(|store| store.development)
+    {
+        OUTPUT_ARMED.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Keeps `bytes`, written to the terminal, when [`keep_output`] armed the keeper.
+#[inline]
+pub(crate) fn kept(bytes: &[u8]) {
+    if !OUTPUT_ARMED.load(Ordering::Relaxed) || bytes.is_empty() {
+        return;
+    }
+    let mut output = OUTPUT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (tail, total) = &mut *output;
+    *total = total.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+    let bytes = &bytes[bytes.len().saturating_sub(OUTPUT_MAX)..];
+    let over = (tail.len() + bytes.len()).saturating_sub(OUTPUT_MAX);
+    tail.drain(..over);
+    tail.extend(bytes);
+}
+
+/// The kept bytes and the total the terminal was written, and disarms the keeper. `None` when it
+/// was never armed. A cut that fell inside a UTF-8 character starts at the next one.
+fn take_output() -> Option<(Vec<u8>, u64)> {
+    if !OUTPUT_ARMED.swap(false, Ordering::Relaxed) {
+        return None;
+    }
+    let mut output = OUTPUT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (tail, total) = std::mem::take(&mut *output);
+    let mut bytes = Vec::from(tail);
+    if total > u64::try_from(bytes.len()).unwrap_or(u64::MAX) {
+        let skip = bytes
+            .iter()
+            .take(3)
+            .take_while(|byte| (0x80..0xC0).contains(*byte))
+            .count();
+        bytes.drain(..skip);
+    }
+    Some((bytes, total))
 }
 
 /// Writes the `run` line for a run of kind `of` that ended with `completion` and started at
@@ -1775,6 +1955,7 @@ pub fn run(
             .as_ref()
             .filter(|_| !cancelled)
             .map(Exception::of),
+        output: None,
     };
     record_under(store, &finished.trace, Record::Run(Box::new(line)));
 }
@@ -2714,6 +2895,7 @@ mod tests {
                     ..Stack::default()
                 },
             }),
+            output: None,
         }));
         let captured = Record::Mail(Box::new(Mail {
             endpoint: "outbox".to_owned(),
@@ -2759,9 +2941,18 @@ mod tests {
             file: "src/Shop/Orders.nvs".to_owned(),
             line: 13,
         });
+        let test = Record::Test(super::Test {
+            class: "Shop\\OrdersTest".to_owned(),
+            name: "totalIncludesTax".to_owned(),
+            file: "tests/OrdersTest.nvs".to_owned(),
+            line: 8,
+            outcome: super::TestOutcome::Failed,
+            duration_us: 1_250,
+            message: Some("expected 119, got 100".to_owned()),
+        });
         vec![
             body, request, event, cache, dump, log, coverage, copies, mail, queue, run, captured,
-            profile, trace, dropped,
+            profile, trace, test, dropped,
         ]
     }
 
@@ -2803,6 +2994,7 @@ mod tests {
             outcome: RunOutcome::Failed,
             memory_peak: None,
             memory_limit: None,
+            output: None,
             exception: Some(Exception {
                 class: "Shop\\MailDown".to_owned(),
                 message: "down".to_owned(),
@@ -2896,6 +3088,30 @@ mod tests {
             .map(|line| serde_json::from_str::<Line>(line).unwrap().record)
             .collect();
         assert_eq!(read, one_of_each());
+    }
+
+    /// The output keeper keeps the newest [`OUTPUT_MAX`] bytes and counts them all, a cut inside a
+    /// character starts at the next one, and an unarmed keeper keeps nothing. It is the one test
+    /// that arms the process's keeper.
+    #[test]
+    fn test_results_recorded_output_keeps_its_newest_bytes() {
+        use super::OUTPUT_MAX;
+        use std::sync::atomic::Ordering;
+        super::kept(b"before it is armed");
+        assert_eq!(super::take_output(), None, "an unarmed keeper keeps nothing");
+
+        super::OUTPUT_ARMED.store(true, Ordering::Relaxed);
+        // `é` is two bytes, so a cut at an odd count of them falls inside one.
+        let first = "é".repeat(OUTPUT_MAX / 2);
+        super::kept(first.as_bytes());
+        super::kept(b"x");
+        super::kept(b"the newest line\n");
+        let (bytes, total) = super::take_output().expect("the armed keeper's bytes");
+        assert_eq!(total, u64::try_from(OUTPUT_MAX + 17).unwrap());
+        assert!(bytes.len() <= OUTPUT_MAX && bytes.len() >= OUTPUT_MAX - 3);
+        let text = std::str::from_utf8(&bytes).expect("the cut starts at a character");
+        assert!(text.ends_with("éxthe newest line\n"));
+        assert_eq!(super::take_output(), None, "taking the output disarms it");
     }
 
     /// A request body's redacted ranges are replaced once each when it is written, a range past

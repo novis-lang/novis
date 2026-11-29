@@ -2744,6 +2744,9 @@ fn run_run(
     // crossed at the same allocation whatever folder it runs in
     // (`Ctx::rebase_memory`).
     ctx.rebase_memory();
+    // `rule:testing/a-run-records-its-tests-and-its-output`: what the program writes to the
+    // terminal is the run's output, kept from here where `[debug] store` is on in development.
+    nvs_runtime::spool::keep_output(&ctx);
     let root = sched.spawn(ctx, nvs_runtime::TaskRoot::Request, {
         let status = std::rc::Rc::clone(&status);
         let workers = workers.clone();

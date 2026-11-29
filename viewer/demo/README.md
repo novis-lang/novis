@@ -42,10 +42,11 @@ curve, quieter weekends, a day with a bad deploy that makes orders fail, and a s
 report's queries. Across it, it holds:
 
 - **every record kind**: requests, events, dumps, logs, body parts, lost records, profiles,
-  coverage, copy counts, runs and mail;
+  coverage, copy counts, runs, mail and test results;
 - **every event kind**: call, gc, spawn, query, http, cache, session, file, mail and queue;
 - **every run kind and outcome**: the schedule's nightly cleanup, the queue's receipt job and the
-  import command, each ok, failed and cancelled;
+  import command, each ok, failed and cancelled, and `nvs test` runs of `app/tests/CartTest.nvs`
+  with passed, failed, skipped and flaky tests and the output each command printed;
 - **every body form**: text, binary, chunked, cut, withheld and unread;
 - **every copy reason**, each cache tier, an exception with a cause chain and one whose stack was
   cut, and each record kind that can be elided, elided.

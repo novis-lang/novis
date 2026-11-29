@@ -146,6 +146,36 @@ export interface RunRow {
   memory_peak: number | null;
   /** The memory limit it ran under, in bytes. `null` with no limit. */
   memory_limit: number | null;
+  /** How many bytes it wrote to the terminal. `null` when its output was not kept. */
+  output: number | null;
+}
+
+/** How one test of an `nvs test` run came out. */
+export type TestOutcome = "passed" | "failed" | "skipped" | "flaky";
+
+/** One test of an `nvs test` run. */
+export interface RunTest {
+  id: number;
+  class: string;
+  name: string;
+  file: string;
+  line: number;
+  outcome: TestOutcome;
+  duration_us: number;
+  /** Why it failed, or why it was skipped. */
+  message: string | null;
+}
+
+/** The newest bytes a run wrote to the terminal. */
+export interface RunOutput {
+  /** The bytes, when they are UTF-8. */
+  text: string | null;
+  /** The bytes as base64, when they are not UTF-8. */
+  base64: string | null;
+  /** Where the bytes start in everything the run wrote. Above `0`, the older bytes were not kept. */
+  offset: number;
+  /** How many bytes the run wrote in all. */
+  bytes: number;
 }
 
 /** One page of `GET /api/runs`, newest first. */
@@ -176,6 +206,14 @@ export interface RunFilter {
 export interface RunDetail extends Records {
   watermark: number;
   run: RunRow;
+  /** Its tests, the failed and flaky ones first, then in the order they ran. */
+  tests: RunTest[];
+  /** Every test it recorded, counted by outcome. */
+  counts: Record<TestOutcome, number>;
+  /** The newest bytes it wrote to the terminal. `null` when they were not kept. */
+  output: RunOutput | null;
+  /** Which lists stopped at their most rows. */
+  cut: Records["cut"] & { tests: boolean };
   /** The newest time the index deleted records at, when the run started at or before it, so its records before that time may be gone. */
   cut_us: number | null;
 }

@@ -1,0 +1,32 @@
+<?nvs
+// The shop's tests. Run them with `nvs test tests/CartTest.nvs` from the app's folder.
+
+use Core\Test;
+
+class CartTest
+{
+    #[Test]
+    public function aTotalAddsEachLine(): void
+    {
+        // Two lines of the cart: 2 items at 450 cents and 1 item at 300 cents.
+        int $total = 2 * 450 + 1 * 300;
+        Test::assertEquals($total, 1200);
+    }
+
+    #[Test]
+    public function anEmptyCartCostsNothing(): void
+    {
+        // A cart with no lines has a total of 0.
+        array<int> $lines = [];
+        int $total = 0;
+        foreach ($lines as int $line) {
+            $total += $line;
+        }
+        Test::assertEquals($total, 0);
+    }
+
+    #[Test(skip: 'the shop has no discount codes yet')]
+    public function aDiscountCodeLowersTheTotal(): void
+    {
+    }
+}

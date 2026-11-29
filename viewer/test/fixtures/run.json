@@ -1,8 +1,15 @@
 {
+  "counts": {
+    "failed": 0,
+    "flaky": 0,
+    "passed": 0,
+    "skipped": 0
+  },
   "cut": {
     "dumps": false,
     "events": false,
-    "logs": false
+    "logs": false,
+    "tests": false
   },
   "cut_us": null,
   "dumps": [
@@ -59,6 +66,7 @@
       "message": "queue step"
     }
   ],
+  "output": null,
   "run": {
     "batch": 1,
     "dumps": 1,
@@ -75,6 +83,7 @@
     "name": "jobs/receipt.nvs",
     "of": "queue",
     "outcome": "failed",
+    "output": null,
     "queries": 1,
     "repeats": 1,
     "start_us": 1700000060000000,
@@ -89,5 +98,6 @@
     },
     "trace": "00000000000000000000000000005101"
   },
+  "tests": [],
   "watermark": 1
 }

@@ -825,6 +825,41 @@ impl Rows {
     }
 }
 
+/// `rule:testing/a-run-records-its-tests-and-its-output`'s one `test` line per case, under the
+/// run's trace id, where `[debug] store` is on. A test that called `exit` is `failed`, and a
+/// skip's message is its reason. **What it spends:** one line per test, with at most
+/// [`nvs_runtime::spool::TEST_MESSAGE_MAX`] of message, and nothing where the store is off.
+fn record_tests(ctx: &nvs_runtime::Ctx, cases: &[Case]) {
+    use nvs_runtime::spool::{self, TestOutcome};
+    if !ctx.config().is_some_and(nvs_config::Request::debug_store) {
+        return;
+    }
+    for case in cases {
+        let outcome = match &case.outcome {
+            Outcome::Passed => TestOutcome::Passed,
+            Outcome::Skipped(_) => TestOutcome::Skipped,
+            Outcome::Failed(_) | Outcome::Exited(_) => TestOutcome::Failed,
+            Outcome::Flaky { .. } => TestOutcome::Flaky,
+        };
+        let (file, line) = case.declared.as_ref().map_or((String::new(), 0), |at| {
+            (at.file.clone(), u32::try_from(at.line).unwrap_or(u32::MAX))
+        });
+        let test = spool::Test {
+            class: case.class.clone(),
+            name: case.method.clone(),
+            file,
+            line,
+            outcome,
+            duration_us: u64::try_from(case.elapsed.as_micros()).unwrap_or(u64::MAX),
+            message: case
+                .outcome
+                .message()
+                .map(|message| spool::Test::message(&message)),
+        };
+        spool::record(ctx, spool::Record::Test(test));
+    }
+}
+
 /// Where one test is written: the file the `-->` header names, and a one-based
 /// line and column into it.
 ///
@@ -1113,6 +1148,9 @@ pub(crate) fn run(
     }
     let select = &select;
     let checked = Rc::new(checked);
+    // `rule:testing/a-run-records-its-tests-and-its-output`: the report the suite writes to the
+    // terminal is the run's output, kept from here where `[debug] store` is on in development.
+    nvs_runtime::spool::keep_output(&ctx);
     let started = Instant::now();
     let began = std::time::SystemTime::now();
     let (suite, mut ctx) = match run_suite_in_a_task(
@@ -1154,6 +1192,7 @@ pub(crate) fn run(
         true => nvs_runtime::spool::RunOutcome::Ok,
         false => nvs_runtime::spool::RunOutcome::Failed,
     };
+    record_tests(&ctx, &cases);
     nvs_runtime::spool::run_in(
         &ctx,
         nvs_runtime::spool::RunOf::Command,

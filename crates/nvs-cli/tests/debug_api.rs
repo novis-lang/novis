@@ -2172,3 +2172,168 @@ fn refusal_cause_filters_the_request_list_and_search() {
         assert_eq!(status, 400, "{wrong}: {body}");
     }
 }
+
+/// Runs `nvs <args>` in `dir` on the data folder `data`, and returns whether it succeeded and
+/// what it printed to stderr.
+fn nvs_in(dir: &std::path::Path, data: &std::path::Path, args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(dir)
+        .arg("--data")
+        .arg(data)
+        .arg("--no-init")
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// The newest run in `service`'s index, with every record it has.
+fn newest_run(service: &Service) -> Value {
+    let page = service.json("/api/runs?limit=1");
+    let trace = page["runs"][0]["trace"].as_str().expect("one run");
+    service.json(&format!("/api/run?trace={trace}"))
+}
+
+/// `nvs test` writes one `test` line per test under its run, with the failure message and the
+/// skip reason, and keeps the report it printed as the run's output. The run page lists the
+/// failed test first and counts every outcome.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn test_results_recorded_by_nvs_test_with_each_message_and_its_output() {
+    let dir = nvs_repo::scratch_private("test-results");
+    std::fs::write(
+        dir.join("cart.nvs"),
+        "<?nvs\n\
+         use Core\\Test;\n\
+         class CartTest\n\
+         {\n\
+         \x20   #[Test]\n\
+         \x20   public function aTotalAdds(): void\n\
+         \x20   {\n\
+         \x20       Test::assertEquals(2 + 2, 4);\n\
+         \x20   }\n\
+         \x20   #[Test]\n\
+         \x20   public function aTotalIsWrong(): void\n\
+         \x20   {\n\
+         \x20       Test::assertEquals(2 + 2, 5);\n\
+         \x20   }\n\
+         \x20   #[Test(skip: 'there are no discounts yet')]\n\
+         \x20   public function aDiscountLowersIt(): void\n\
+         \x20   {\n\
+         \x20   }\n\
+         }\n",
+    )
+    .expect("the tests are written");
+    std::fs::write(
+        dir.join("nvs.toml"),
+        "[mode]\ndefault = \"development\"\n\n[debug]\nstore = true\n",
+    )
+    .expect("the config is written");
+    let data = nvs_repo::scratch_private("nvsdata");
+    let (ok, err) = nvs_in(&dir, &data, &["test", "cart.nvs"]);
+    assert!(!ok, "one test fails: {err}");
+    debug_once(&data);
+    let service = Service::start_on(data);
+
+    let one = newest_run(&service);
+    assert_eq!(one["run"]["name"], "test cart.nvs", "{one}");
+    assert_eq!(one["run"]["outcome"], "failed", "{one}");
+    let tests: Vec<(&str, &str, i64)> = one["tests"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|test| {
+            (
+                test["name"].as_str().expect("a name"),
+                test["outcome"].as_str().expect("an outcome"),
+                test["line"].as_i64().expect("a line"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tests,
+        [
+            ("aTotalIsWrong", "failed", 11),
+            ("aTotalAdds", "passed", 6),
+            ("aDiscountLowersIt", "skipped", 16)
+        ],
+        "the failed test is first: {one}"
+    );
+    assert_eq!(one["tests"][0]["class"], "CartTest");
+    assert_eq!(one["tests"][0]["file"], "cart.nvs");
+    let failed = one["tests"][0]["message"].as_str().expect("a message");
+    assert!(failed.contains('5'), "{failed}");
+    assert_eq!(one["tests"][1]["message"], Value::Null);
+    assert_eq!(one["tests"][2]["message"], "there are no discounts yet");
+    assert_eq!(
+        one["counts"],
+        json!({ "passed": 1, "failed": 1, "skipped": 1, "flaky": 0 })
+    );
+    assert_eq!(one["cut"]["tests"], false);
+    let output = one["output"]["text"].as_str().expect("the report as text");
+    assert!(
+        output.contains("aTotalIsWrong") && output.contains("there are no discounts yet"),
+        "{output}"
+    );
+    assert_eq!(one["output"]["offset"], 0);
+    assert_eq!(
+        one["output"]["bytes"].as_u64(),
+        Some(output.len() as u64),
+        "{one}"
+    );
+}
+
+/// `nvs run` keeps the newest 64 KiB of what it printed in development and counts all of it, and
+/// keeps none of it in production.
+// covers: tools:cli/the-debug-viewer
+#[test]
+fn test_results_recorded_nvs_run_keeps_its_newest_output_within_the_bound() {
+    let dir = nvs_repo::scratch_private("run-output");
+    // 2000 lines of 64 bytes each, then one last line: 128017 bytes in all.
+    std::fs::write(
+        dir.join("job.nvs"),
+        "<?nvs\n\
+         string $line = '0123456789012345678901234567890123456789012345678901234567890123';\n\
+         for (int $i = 0; $i < 2000; $i = $i + 1) {\n\
+         \x20   echo $line;\n\
+         }\n\
+         echo \"\\nthe last line\\n\";\n",
+    )
+    .expect("the program is written");
+    let config = |mode: &str| format!("[mode]\ndefault = \"{mode}\"\n\n[debug]\nstore = true\n");
+    std::fs::write(dir.join("nvs.toml"), config("development")).expect("the config is written");
+    let data = nvs_repo::scratch_private("nvsdata");
+    let (ok, err) = nvs_in(&dir, &data, &["run", "job.nvs"]);
+    assert!(ok, "{err}");
+    debug_once(&data);
+    let service = Service::start_on(data);
+    let one = newest_run(&service);
+    let total = 2000 * 64 + "\nthe last line\n".len();
+    assert_eq!(one["run"]["output"].as_u64(), Some(total as u64), "{one}");
+    let output = &one["output"];
+    assert_eq!(output["bytes"].as_u64(), Some(total as u64));
+    assert_eq!(
+        output["offset"].as_u64(),
+        Some((total - 64 * 1024) as u64),
+        "only the newest 64 KiB are kept"
+    );
+    let text = output["text"].as_str().expect("the output as text");
+    assert_eq!(text.len(), 64 * 1024);
+    assert!(text.ends_with("0123\nthe last line\n"), "{}", &text[text.len() - 40..]);
+    drop(service);
+
+    std::fs::write(dir.join("nvs.toml"), config("production")).expect("the config is written");
+    let data = nvs_repo::scratch_private("nvsdata");
+    let (ok, err) = nvs_in(&dir, &data, &["run", "job.nvs"]);
+    assert!(ok, "{err}");
+    debug_once(&data);
+    let service = Service::start_on(data);
+    let one = newest_run(&service);
+    assert_eq!(one["run"]["name"], "run job.nvs", "{one}");
+    assert_eq!(one["run"]["output"], Value::Null, "production keeps no output");
+    assert_eq!(one["output"], Value::Null);
+}
