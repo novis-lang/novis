@@ -54,7 +54,7 @@ stages:
     context: [crates/nvs-server/src/spooled.rs, crates/nvs-stdlib/src/tls_fix.rs]
   - id: 13
     title: copies and coverage have views across requests
-    status: open
+    status: done
     context: [viewer/src/views/coverage.tsx, crates/nvs-cli/src/debug/summary.rs]
   - id: 14
     title: "a record on a server keeps no secret: no dumped value in production, credential fields replaced, every viewer sign-in logged"
@@ -319,6 +319,16 @@ Stage 12 built it (`crates/nvs-runtime/src/spool/fault.rs`). `fault` is the spoo
 - **Per-person access is goal `viewer-reaches-servers`'s.** A remote server is reached with a key
   per developer, listed in the server's `[debug.remote] keys` (the user's call). This goal keeps the
   one token file for the local viewer and logs each sign-in with it.
+
+**Copies and coverage across requests are one Code page (my call, stage 13).** `/api/coverage`
+was taken by one record's counts, so the sum is `GET /api/coverage/summary`. It names, for each
+file, the newest coverage record that has it, and the page reads the text with `GET /api/source?
+coverage=<id>`. So `source`'s check is unchanged: the page never names a path of its own choosing,
+and the summed view reads no file a request's view could not (security first). Copies and
+coverage are both per line of the program, so they are two tabs of one rail item, *Code*
+(`/code`, `/code?tab=copies`), not two new rail items. Spends per answer: at most 200 coverage
+texts parsed one at a time and one count per line of at most 500 files, or a group over 20,000
+copy rows.
 
 **What it costs** (`rule:programs/memory-priority`). Every new record is written only where `[debug]
 store` is on, and each is bounded: a call site per profile and trace, one field per refused request,
@@ -597,11 +607,17 @@ end, a migration and a schema apply run, as `file.rs:NN` and one line each.
 
 ### 13. copies and coverage have views across requests
 
-- [ ] `crates/nvs-cli/src/debug/summary.rs:1`: `GET /api/copies` (copy sites over every recorded
+- [x] `crates/nvs-cli/src/debug/summary.rs:1`: `GET /api/copies` (copy sites over every recorded
   request, the most copies first, on the `copies_site` index) and `GET /api/coverage` (each file's
   lines summed over the recorded requests).
-- [ ] `viewer/src/views/coverage.tsx:1`: the coverage view reads the summed counts when no request is
+  - [x] `GET /api/copies` over the newest 20,000 copy rows, at most 200 sites
+  - [x] `GET /api/coverage/summary` (`/api/coverage` is one record's) over the newest 200 records
+  - [x] `copies_and_coverage_are_summed_over_every_recorded_request` writes both fixtures
+- [x] `viewer/src/views/coverage.tsx:1`: the coverage view reads the summed counts when no request is
   named, and a copies view lists the sites.
+  - [x] `Coverage` with no `coverage` sums, and reads each file through its newest record
+  - [x] `viewer/src/views/code.tsx`: the Code page, with *Coverage* and *Copies* tabs
+  - [x] the rail, the router, the viewer rule and `viewer/dist/`
 
 ### 14. a record on a server keeps no secret: no dumped value in production, credential fields replaced, every viewer sign-in logged
 
@@ -662,37 +678,34 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 12 are done. Stage 12's second session landed the Errors page's faults.
-- `crates/nvs-cli/src/debug/faults.rs`: `GET /api/faults?cause=&before=&limit=`, newest first by
-  event id, on the partial `events_fault` index (schema 26). Each row has its cause and message
-  from the outcome JSON, and the request (nearest by start in the trace) or else the run. The page
-  has a `watermark`, so the viewer reloads it as the exceptions list does.
-- `viewer/src/views/exceptions.tsx`: the Errors page has *Exceptions* and *Faults* tabs
-  (`/exceptions?tab=faults&cause=<cause>`), with a cause select. `fault` is in `RECORD_KINDS` and
-  `EventKind`, the timeline calls it *Fault*, and `--k-fault` is the error colour.
-- `fault_record_lists_each_fault_with_its_cause_and_its_request_or_run` in `debug_api.rs` writes
-  `viewer/test/fixtures/faults.json`. It, `a_fault_query_takes_a_cause_a_cursor_and_a_limit`, the
-  build, clippy, rustfmt, tsc, `rules --check` and the rebuilt `viewer/dist/` are green.
-- The viewer rule names the *Faults* tab and `GET /api/faults`.
+Stages 1 to 13 are done. Stage 13 landed in one session.
+- `crates/nvs-cli/src/debug/summary.rs`: `GET /api/copies` (each `(hash, line, reason)` over the
+  newest 20,000 copy rows, at most 200, the most copies first, with units, requests, `last_us` and
+  the reason's help) and `GET /api/coverage/summary` (each file's lines summed over the newest 200
+  coverage records, at most 500 files, `sources` naming each file's newest record, `elided`,
+  `cut`, `partial`). Both routes are in `listen.rs`.
+- `viewer/src/views/code.tsx`: the Code page (`/code`, `/code?tab=copies`), on the rail after
+  Outbound. `Coverage` in `coverage.tsx` takes an optional `coverage`, and with none draws the sum.
+- `copies_and_coverage_are_summed_over_every_recorded_request` in `debug_api.rs` writes
+  `viewer/test/fixtures/copies.json` and `coverage-summary.json`, and `api.test.ts` type-checks them.
+  It, the new unit test in `summary.rs`, the build, clippy, rustfmt, tsc, `api.test.ts`,
+  `rules --check` and `viewer --check` are green.
+- The viewer rule names the Code page, its tabs and its two routes, and Code in the rail's list.
 
-Run 46138941811's failures are fixed on `main`, but a one-off Windows load timeout and the
-Miri limit the Backlog names.
+Run 46138941811's failures were fixed on `main` before this stage, but a one-off Windows load
+timeout and the Miri limit the Backlog names.
 
 ### Next
 
-Stage 13, copies and coverage across requests. `/api/coverage` is taken: it is one request's
-coverage (`crates/nvs-cli/src/debug/source.rs:1`), and `viewer/src/views/coverage.tsx` draws it.
-1. `crates/nvs-cli/src/debug/summary.rs` (beside `fn outbound`): `GET /api/copies`, each copy site
-   (`copies` table, `copies_site` index on `(hash, line)`, `index.rs:464`) over the newest N copy
-   rows, the most copies first, with its count, bytes and requests, bounded as `OUTBOUND_SCAN` is.
-2. The summed coverage: a new route, such as `GET /api/coverage/summary`, that sums each file's
-   per-line counts over the newest N `coverage` rows (`index.rs:449`), bounded, with `partial`.
-   `GET /api/source` reads a file only when a coverage row names it, so the summed view needs a
-   `coverage=` it can pass, or a rule for the summed case. Decide it in the stage, by security first.
-3. `viewer/src/views/coverage.tsx`: with no request named, draw the summed counts. A copies page
-   (or a tab of Queries) lists the sites. A `debug_api.rs` test writes each new fixture.
+Stage 14, a record on a server keeps no secret (one session, `**Split:** none`). Its items name
+the anchors: the `Dump` record in production (an `Explore` subagent finds where
+`crates/nvs-stdlib/src/debug.rs` builds it), credential fields in `crates/nvs-server/src/spooled.rs`,
+sign-ins in `crates/nvs-cli/src/debug/secure.rs` and the Settings page, the two rules, and the
+`production_record_keeps_no_secret` tests. The standing decision *What a record on a server keeps*
+settles each choice.
 
-Tests that may go red at the full gate: a test that opens `index.sqlite` with schema 25 rebuilds it.
+Tests that may go red at the full gate: a browser test that counts the rail's items, or reads the
+item after Outbound, now meets *Code*. Tests that may go red at the full gate: a test that opens `index.sqlite` with schema 25 rebuilds it.
 A browser test that reads the Errors page's heading or its first list now meets the tabs and the
 `Errors` heading above the list, and the list's section label is `Errors`, not `Exceptions`. A
 stream or filter test that lists every record kind now sees `fault`. A test that counts the events of a failed request, a
