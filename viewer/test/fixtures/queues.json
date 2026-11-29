@@ -1,0 +1,22 @@
+{
+  "at_us": 1699996400000000,
+  "connection": "main",
+  "queues": [
+    {
+      "dead": 1,
+      "dead_jobs": [
+        {
+          "at_us": 1699992800000000,
+          "attempts": 5,
+          "error": "Shop\\MailDown: down",
+          "id": 17,
+          "job": "jobs/send.nvs"
+        }
+      ],
+      "due": 3,
+      "failed": 1,
+      "name": "mail",
+      "pending": 4
+    }
+  ]
+}

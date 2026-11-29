@@ -2355,7 +2355,9 @@ fn test_results_recorded_nvs_run_keeps_its_newest_output_within_the_bound() {
 #[test]
 fn schedule_state_reaches_the_api_and_the_newest_snapshot_is_kept() {
     const HOUR_US: u64 = 3_600_000_000;
-    let now = now_us();
+    // A fixed time, so the viewer's fixtures are the same bytes on every run. The deletion
+    // window leaves a snapshot, so its age does not matter.
+    let now: u64 = 1_700_000_000_000_000;
     let writer = "4848-1700000000000-0";
     let receipts = |last: Value| {
         json!({ "name": "receipts", "script": "jobs/receipts.nvs", "cron": "*/5 * * * *",
@@ -2438,4 +2440,13 @@ fn schedule_state_reaches_the_api_and_the_newest_snapshot_is_kept() {
         (&json!("mail"), &json!(4), &json!(3), &json!(1), &json!(1))
     );
     assert_eq!(mail["dead_jobs"][0]["error"], "Shop\\MailDown: down");
+
+    let written: Vec<String> = [("schedule.json", &schedule), ("queues.json", &queues)]
+        .into_iter()
+        .filter_map(|(name, value)| fixture(name, value))
+        .collect();
+    assert!(
+        written.is_empty(),
+        "{written:?} differed from the API's answers and are written again: commit them"
+    );
 }

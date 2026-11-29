@@ -1,0 +1,26 @@
+{
+  "at_us": 1699996400000000,
+  "entries": [
+    {
+      "armed": true,
+      "cron": "*/5 * * * *",
+      "fleet": false,
+      "last": {
+        "at_us": 1699996400000000,
+        "message": "jobs/receipts.nvs does not compile",
+        "outcome": "not_started"
+      },
+      "name": "receipts",
+      "next_us": 1700003600000000,
+      "script": "jobs/receipts.nvs"
+    },
+    {
+      "armed": false,
+      "cron": "0 3 * * *",
+      "fleet": true,
+      "name": "report",
+      "reason": "`report` is `scope = \"fleet\"` and is not armed on this host",
+      "script": "jobs/report.nvs"
+    }
+  ]
+}

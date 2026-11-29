@@ -92,11 +92,12 @@ export type Route =
   | { view: "exceptions" }
   | { view: "routes" }
   | { view: "queries" }
+  | { view: "schedule" }
   | { view: "settings" }
   | { view: "saved"; name: string };
 
 /** The views whose path is their name alone. */
-const NAMED = ["runs", "mail", "stream", "log", "debug", "search", "exceptions", "routes", "queries", "settings"] as const;
+const NAMED = ["runs", "mail", "stream", "log", "debug", "search", "exceptions", "routes", "queries", "schedule", "settings"] as const;
 
 /** Reads a path into the view it names. A path the viewer does not have is the request list. */
 export function route(to: string): Route {

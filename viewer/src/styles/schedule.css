@@ -1,0 +1,85 @@
+/* The schedule view: the scheduled entries, the queues' counts and each queue's dead-letter jobs,
+   each one table. */
+.schedule {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--space-4);
+}
+
+.schedule > .title {
+  margin: var(--space-3) var(--space-4) var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-5);
+  font-weight: 600;
+}
+
+.schedule-sub {
+  margin: var(--space-3) var(--space-4) var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-3);
+  font-weight: 600;
+}
+
+.schedule-note {
+  margin: 0 var(--space-4) var(--space-2);
+  font-size: var(--fs-2);
+}
+
+.schedule-table {
+  margin: 0 var(--space-4);
+  border-collapse: collapse;
+  font-size: var(--fs-2);
+  color: var(--text-2);
+}
+
+.schedule-table th,
+.schedule-table td {
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.schedule-table thead th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.schedule-table tbody th {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.schedule-table .num {
+  text-align: right;
+  font-family: var(--mono);
+}
+
+.schedule-table .mono {
+  font-family: var(--mono);
+}
+
+.schedule-table .bad {
+  color: var(--bad);
+}
+
+.schedule-table .muted,
+.schedule-off th {
+  color: var(--muted);
+}
+
+.schedule-tag {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+  font-size: var(--fs-1);
+}
+
+.schedule-message {
+  display: block;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}

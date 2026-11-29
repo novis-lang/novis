@@ -1148,6 +1148,74 @@ export function statements(signal?: AbortSignal): Promise<Statements> {
   return get<Statements>("/api/statements", signal);
 }
 
+/** How one fire of a scheduled entry went. */
+export type FireOutcome = "ran" | "failed" | "not_started";
+
+/** One `[[schedule]]` entry in `GET /api/schedule`. */
+export interface ScheduleEntry {
+  name: string;
+  /** The script it runs. Empty where the entry writes none. */
+  script: string;
+  cron?: string;
+  /** The server event it runs on, such as `failed`. */
+  on?: string;
+  timezone?: string;
+  fleet: boolean;
+  /** Whether this server armed the entry. */
+  armed: boolean;
+  /** Why the entry is not armed, where it is not. */
+  reason?: string;
+  /** When it runs next, in microseconds since the epoch. */
+  next_us?: number;
+  /** Its last fire since the server started. */
+  last?: { at_us: number; outcome: FireOutcome; message?: string };
+}
+
+/** `GET /api/schedule`: the newest schedule snapshot. `at_us` is null before the server wrote one. */
+export interface ScheduleSnapshot {
+  at_us: number | null;
+  entries: ScheduleEntry[];
+}
+
+/** One dead-letter job of a queue. */
+export interface DeadJob {
+  id: number;
+  /** The job's script. */
+  job: string;
+  at_us: number;
+  attempts: number;
+  /** The first line of its last error. */
+  error: string;
+}
+
+/** One queue in `GET /api/queues`. */
+export interface QueueState {
+  name: string;
+  pending: number;
+  due: number;
+  failed: number;
+  dead: number;
+  /** The newest 20 dead-letter jobs, newest first. */
+  dead_jobs: DeadJob[];
+}
+
+/** `GET /api/queues`: the newest queue snapshot. `at_us` is null before the server wrote one. */
+export interface QueuesSnapshot {
+  at_us: number | null;
+  connection: string | null;
+  queues: QueueState[];
+}
+
+/** The scheduler's entries, as the running server wrote them last. */
+export function schedule(signal?: AbortSignal): Promise<ScheduleSnapshot> {
+  return get<ScheduleSnapshot>("/api/schedule", signal);
+}
+
+/** Each queue's counts and dead-letter jobs, as the running server wrote them last. */
+export function queues(signal?: AbortSignal): Promise<QueuesSnapshot> {
+  return get<QueuesSnapshot>("/api/queues", signal);
+}
+
 /** What the recording lost, and whether a request can be replayed. */
 export function health(signal?: AbortSignal): Promise<Health> {
   return get<Health>("/api/health", signal);

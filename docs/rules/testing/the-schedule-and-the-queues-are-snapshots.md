@@ -18,7 +18,13 @@ it, so a process writes one line per event.
 and each queue has its `pending` jobs, the `due` ones among them, the `failed` ones waiting for a
 retry, its `dead` jobs, and its newest 20 dead-letter jobs, newest first, each with its id, its
 script, when it was moved, its attempts and the first line of its error, at most 4 KiB. The queue
-worker writes it at most once a minute, and only when a count changed.
+worker writes it at most once a minute per connection, and only when a count changed. Any worker of
+the connection may count, and the first whose turn finds the minute over does. A count it cannot
+read is reported once on standard error, and the worker goes on claiming jobs.
+
+**The Schedule page draws both.** `/schedule` lists every entry with its trigger, its next run and
+its last fire, and an entry that is not armed shows its reason. Below, each queue has its counts,
+and each queue with dead-letter jobs lists its newest 20. Each new watermark loads both again.
 
 **The index keeps one row per kind.** A `snapshots` row has the newest line of its kind as JSON.
 A line older than the row changes nothing, so a spool file read again or out of order never moves
@@ -26,9 +32,10 @@ it back. The deletion window leaves the row, because it is the state now and not
 the first snapshot, each endpoint gives `at_us: null` and empty lists.
 
 **What it spends:** nothing while `store` is off. With it on, per process, one entry per
-`[[schedule]]` entry and its last fire's message; per arming and per fire, one line. Per queue
-minute, one count query per queue and one line when a count changed, and nothing where no queue
-is configured. In the index, two rows.
+`[[schedule]]` entry and its last fire's message; per arming and per fire, one line. Per minute
+and queue connection, where the server keeps debug records, one count query over both queue
+tables, and when a count changed, one dead-letter query per queue with dead-letter jobs and one
+line. Nothing where no queue is configured. In the index, two rows.
 
 **Declined:**
 - **The viewer reading a queue's table directly.** The debug service would need every

@@ -3,8 +3,6 @@
 
 # Testing
 
-*1 of 93 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="testing-test-attribute"></a>
 
 ## A test is a method marked `#[Test]`, and its table is built while compiling
@@ -3832,7 +3830,7 @@ follow the WAI-ARIA listbox and tree patterns. A dark and a light theme follow t
 keeps only the rows on screen in the DOM, so the browser's cost does not grow with the index.
 
 **Every view sits in one frame.** A left rail lists the views, Requests, Runs, Routes, Queries,
-Errors, Logs, Debug, Mail and Stream, with Settings at its foot, and shows on Errors the count of
+Errors, Logs, Debug, Mail, Schedule and Stream, with Settings at its foot, and shows on Errors the count of
 groups seen since the tab opened and on Debug the count of debug records recorded since then. Below 900 pixels the rail shows its icons alone. A top bar holds the logo, the search box, the
 live state and the theme button. The live state is one pill: *Live* with the replay target's port
 when a server started the service, *Recording stopped* when the service runs alone, and the warning
@@ -4549,7 +4547,7 @@ message. In `development`, at most 64 KiB of output per process while the run la
 
 <a id="testing-the-schedule-and-the-queues-are-snapshots"></a>
 
-## A running server records its schedule and its queues as snapshots  *(designed — owned by goal viewer-sees-everything)*
+## A running server records its schedule and its queues as snapshots
 
 `rule:testing/the-schedule-and-the-queues-are-snapshots`
 
@@ -4573,7 +4571,13 @@ it, so a process writes one line per event.
 and each queue has its `pending` jobs, the `due` ones among them, the `failed` ones waiting for a
 retry, its `dead` jobs, and its newest 20 dead-letter jobs, newest first, each with its id, its
 script, when it was moved, its attempts and the first line of its error, at most 4 KiB. The queue
-worker writes it at most once a minute, and only when a count changed.
+worker writes it at most once a minute per connection, and only when a count changed. Any worker of
+the connection may count, and the first whose turn finds the minute over does. A count it cannot
+read is reported once on standard error, and the worker goes on claiming jobs.
+
+**The Schedule page draws both.** `/schedule` lists every entry with its trigger, its next run and
+its last fire, and an entry that is not armed shows its reason. Below, each queue has its counts,
+and each queue with dead-letter jobs lists its newest 20. Each new watermark loads both again.
 
 **The index keeps one row per kind.** A `snapshots` row has the newest line of its kind as JSON.
 A line older than the row changes nothing, so a spool file read again or out of order never moves
@@ -4581,9 +4585,10 @@ it back. The deletion window leaves the row, because it is the state now and not
 the first snapshot, each endpoint gives `at_us: null` and empty lists.
 
 **What it spends:** nothing while `store` is off. With it on, per process, one entry per
-`[[schedule]]` entry and its last fire's message; per arming and per fire, one line. Per queue
-minute, one count query per queue and one line when a count changed, and nothing where no queue
-is configured. In the index, two rows.
+`[[schedule]]` entry and its last fire's message; per arming and per fire, one line. Per minute
+and queue connection, where the server keeps debug records, one count query over both queue
+tables, and when a count changed, one dead-letter query per queue with dead-letter jobs and one
+line. Nothing where no queue is configured. In the index, two rows.
 
 **Declined:**
 - **The viewer reading a queue's table directly.** The debug service would need every

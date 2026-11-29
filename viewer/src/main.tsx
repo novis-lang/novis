@@ -20,6 +20,7 @@ import "./styles/exceptions.css";
 import "./styles/editor.css";
 import "./styles/coverage.css";
 import "./styles/routes.css";
+import "./styles/schedule.css";
 import "./styles/statements.css";
 import "./styles/settings.css";
 import "./styles/mail.css";
