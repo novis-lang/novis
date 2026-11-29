@@ -58,7 +58,7 @@ stages:
     context: [viewer/src/views/coverage.tsx, crates/nvs-cli/src/debug/summary.rs]
   - id: 14
     title: "a record on a server keeps no secret: no dumped value in production, credential fields replaced, every viewer sign-in logged"
-    status: open
+    status: done
     context: [docs/examples/config/debug-store/about.md, docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md, docs/rules/testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path.md, crates/nvs-cli/src/debug/secure.rs]
   - id: 15
     title: "the feature proofs of every feature the goal reached, and [debug] mode's reference page"
@@ -623,18 +623,18 @@ end, a migration and a schema apply run, as `file.rs:NN` and one line each.
 
 **Split:** none, one session.
 
-- [ ] The `Dump` record (`spool.rs:139`): in production it keeps the site, the type and the size. An
+- [x] The `Dump` record (`spool.rs:139`): in production it keeps the site, the type and the size. An
   `Explore` subagent finds where `Core\Debug::dump` builds it in `crates/nvs-stdlib/src/debug.rs` first.
-- [ ] `crates/nvs-server/src/spooled.rs:1`: the credential fields of a recorded form or JSON body are
+- [x] `crates/nvs-server/src/spooled.rs:1`: the credential fields of a recorded form or JSON body are
   replaced, the record lists them, and a plain-text body is marked. The viewer's request page shows
   the mark.
-- [ ] `crates/nvs-cli/src/debug/secure.rs:1`: each sign-in with the token writes its `Log` record, and
+- [x] `crates/nvs-cli/src/debug/secure.rs:1`: each sign-in with the token writes its `Log` record, and
   the Settings page (`viewer/src/views/settings.tsx:1`) lists the newest 50.
-- [ ] `docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md:1` and
+- [x] `docs/rules/testing/a-recorded-request-keeps-its-input-with-credentials-replaced.md:1` and
   `docs/rules/testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path.md:1`: what this stage
   decided. `docs/examples/config/debug-store/about.md:12`
   says a production record keeps no dumped value.
-- [ ] Rust tests, each named with `production_record_keeps_no_secret`. The check `production-record`
+- [x] Rust tests, each named with `production_record_keeps_no_secret`. The check `production-record`
   runs them.
 
 ### 15. the feature proofs of every feature the goal reached, and [debug] mode's reference page
@@ -678,31 +678,39 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 13 are done. Stage 13 landed in one session.
-- `crates/nvs-cli/src/debug/summary.rs`: `GET /api/copies` (each `(hash, line, reason)` over the
-  newest 20,000 copy rows, at most 200, the most copies first, with units, requests, `last_us` and
-  the reason's help) and `GET /api/coverage/summary` (each file's lines summed over the newest 200
-  coverage records, at most 500 files, `sources` naming each file's newest record, `elided`,
-  `cut`, `partial`). Both routes are in `listen.rs`.
-- `viewer/src/views/code.tsx`: the Code page (`/code`, `/code?tab=copies`), on the rail after
-  Outbound. `Coverage` in `coverage.tsx` takes an optional `coverage`, and with none draws the sum.
-- `copies_and_coverage_are_summed_over_every_recorded_request` in `debug_api.rs` writes
-  `viewer/test/fixtures/copies.json` and `coverage-summary.json`, and `api.test.ts` type-checks them.
-  It, the new unit test in `summary.rs`, the build, clippy, rustfmt, tsc, `api.test.ts`,
-  `rules --check` and `viewer --check` are green.
-- The viewer rule names the Code page, its tabs and its two routes, and Code in the rail's list.
-
-Run 46138941811's failures were fixed on `main` before this stage, but a one-off Windows load
-timeout and the Miri limit the Backlog names.
+Stages 1 to 14 are done. Stage 14 landed in one session, in four commits.
+- A production dump (`Ctx::spool_dump`, `crates/nvs-runtime/src/ctx/output.rs`) writes
+  `withheld: true` and a tree of one `$withheld` node from `spool::withheld_tree`: each value's
+  type and size, no value. `viewer/src/preview.ts` (`withheld`) and `value-tree.tsx` draw it.
+- `crates/nvs-runtime/src/spool/credentials.rs` finds credential fields in a JSON, URL-encoded or
+  multipart request body by token scan. `Recorder::check_credentials` (called from
+  `spooled::read_into` with the `Content-Type`) and `Recorder::replace_credentials` replace them in
+  `finish`. `Body` gained `replaced` and `unchecked`; the index's `inputs` gained `body_replaced`
+  and `body_unchecked` (schema 27); `GET /api/request` returns both; `request/body.tsx` shows the mark.
+- `LogSource::Viewer`. `secure::signed_in` logs each `?token=` sign-in from `Site::admit`, and
+  `secure::open_sign_in_log` opens the server log in `nvs debug`. `GET /api/sign-ins` lists the
+  newest 50, and the Settings page's *Sign-ins* part draws them. The demo writes a sign-in a day, a
+  replaced login body and one unchecked ping (`body:replaced`, `body:unchecked`, `server:viewer`).
+- Both rules and `docs/examples/config/debug-store/about.md` say all of it.
+- `cargo test production_record_keeps_no_secret` (four tests), the build, clippy, rustfmt, tsc,
+  `curl.test.ts`, `api.test.ts` and `rules --check` are green. Run 46138941811's failures were all
+  fixed on `main` already, and its Miri job was cancelled, not failed.
 
 ### Next
 
-Stage 14, a record on a server keeps no secret (one session, `**Split:** none`). Its items name
-the anchors: the `Dump` record in production (an `Explore` subagent finds where
-`crates/nvs-stdlib/src/debug.rs` builds it), credential fields in `crates/nvs-server/src/spooled.rs`,
-sign-ins in `crates/nvs-cli/src/debug/secure.rs` and the Settings page, the two rules, and the
-`production_record_keeps_no_secret` tests. The standing decision *What a record on a server keeps*
-settles each choice.
+Stage 15, the feature proofs (`**Split:**` one writing subagent per feature). Start with
+`bun nv proofs --owed --goal viewer-sees-everything`, then `[debug] mode`'s reference page under
+`docs/examples/config/debug-mode/`. The Backlog lists what stages 8 to 14 left owed.
+
+Tests that may go red at the full gate, from stage 14: any test that opens `index.sqlite` with
+schema 26 rebuilds it. A test that records a request body through `Recorder` with no
+`Content-Type`, or of a type that is not JSON or a form, now sees `"unchecked": true`, and one with
+a `password`, `token` or `secret` field sees it replaced. A test that dumps on a production request
+now sees a `$withheld` tree. A test that lists `LogSource::ALL` or the Logs page's *Server* choices
+now sees `viewer`. A browser test that stubs the Settings page's API now meets a fetch of
+`/api/sign-ins`. A test that runs `listen::start` in a process that also writes server lines now
+has the server log open. The demo's history gained a sign-in line a day, so a test that counts its
+server lines moves.
 
 Tests that may go red at the full gate: a browser test that counts the rail's items, or reads the
 item after Outbound, now meets *Code*. Tests that may go red at the full gate: a test that opens `index.sqlite` with schema 25 rebuilds it.
