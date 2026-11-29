@@ -361,13 +361,14 @@ export function deactivate(): Promise<void> {
 // before anything is spawned and whatever the spawn comes to, because a build that would not start
 // is exactly the one whose replacement should be picked up without being asked for.
 //
-// **A client that is already answering keeps answering until the next one is.** The copy is made
-// and verified and the new server started and its version read while the old one still serves the
-// editor, and only then is the old one stopped, so a rebuilt binary costs the user no gap in
-// diagnostics or completion and nothing to look at: the status item is not even set to `starting`.
-// What the old client is never allowed to do is outlive a new build that failed. A server that is
-// answering is the build on disk or there is no server, so every way out of this function that does
-// not end in a new client retires the old one and says why.
+// **One client at a time.** The copy is made and verified while the old client still serves the
+// editor, because that is the slow half. Then the old client is stopped, and only then is the new
+// server started. Two clients cannot run side by side: each registers the server's refactoring
+// commands with VS Code, and VS Code throws on a command id that is already registered, which fails
+// the second client's `start`. So a switch costs the moment the new server takes to answer
+// `initialize`, and the status item says `starting` for it. A server that is answering is the build
+// on disk or there is no server: a new build that fails leaves no server, and the status item says
+// why.
 //
 // The named binary itself is the fallback twice over: when no copy can be made, and when the copy
 // will not start, which is what storage mounted `noexec` looks like. Either way the status item
@@ -395,9 +396,8 @@ async function start(context: ExtensionContext): Promise<void> {
     watching = new Watch(source, chosen.copy?.stamp ?? (await stamp(source)), () => void restart(context));
   }
 
-  if (previous === undefined) {
-    report("starting", `${chosen.shown} lsp`, LanguageStatusSeverity.Information);
-  }
+  await retire(previous);
+  report("starting", `${chosen.shown} lsp`, LanguageStatusSeverity.Information);
   let outcome = await attempt(context, chosen);
   // "The first candidate that answers" includes the version check, so a refused or broken first
   // candidate still leaves the installed copy to try. It is not watched: a new install restarts.
@@ -411,7 +411,6 @@ async function start(context: ExtensionContext): Promise<void> {
   }
 
   if (outcome.client === undefined) {
-    await retire(previous);
     const detail = chosen.source === undefined
       ? `No nvs was found through nvs.path, on PATH, or installed by this extension. Novis: Download nvs installs one.`
       : outcome.detail;
@@ -427,7 +426,6 @@ async function start(context: ExtensionContext): Promise<void> {
   imports.serve(client);
   directives.serve(client);
   badges.serve(client);
-  await retire(previous);
   const { shown, source, origin } = chosen;
   const answering = outcome.copied !== undefined
     ? `${shown} lsp is answering from a copy of the build of ${built(outcome.copied.stamp)}. The file may be replaced, and the new build takes over when it is.`
@@ -614,7 +612,7 @@ async function retire(previous: LanguageClient | undefined): Promise<void> {
 
 // Restarts take turns. A changed setting and a replaced binary can ask within the same moment, and
 // two interleaved would each retire the other's half-started client and leave a process nobody
-// holds. There is no `stop` in one: `start` retires the client it found, once it has a successor.
+// holds. There is no `stop` in one: `start` retires the client it found before it starts the next.
 function restart(context: ExtensionContext): Promise<void> {
   turn = turn.then(() => start(context));
   return turn;

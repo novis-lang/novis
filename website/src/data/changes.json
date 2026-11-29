@@ -37,6 +37,13 @@
       "text": "A running server reads a changed `[debug.remote]` block without a restart. When you remove a key, the open connections with that key end. `[debug.remote] listen` and `[[debug.server]]` need a restart of `nvs debug`."
     },
     {
+      "kind": "fixed",
+      "features": [
+        "tools:editor/the-vs-code-extension"
+      ],
+      "text": "The VS Code extension restarts the language server when you rebuild `nvs`, change the setting `nvs.path` or run **Novis: Restart Language Server**. It stops the old server first, and then it starts the new one. While the new server starts, the Novis item in the status bar shows `starting`."
+    },
+    {
       "kind": "changed",
       "highlight": true,
       "features": [

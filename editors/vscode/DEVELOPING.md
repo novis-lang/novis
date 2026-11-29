@@ -87,9 +87,10 @@ round, because it fixes answers rather than changing the shape of the protocol.
 `src/shadow.ts` copies the binary into the extension's storage and hands the copy over only once both
 files hash equal; `src/binary.ts` is asked for it at every spawn — the server, the Tasks, the formatter,
 the AST panel, the test controller — and reads the binary's stamp each time, so nothing is started from
-an older build than the one on disk. A new build takes over the server within seconds, started beside
-the old one and switched to with no gap (`rule:ide/the-extension-runs-a-copy-of-the-binary`). The status
-item's detail says which build is answering.
+an older build than the one on disk. A new build takes over the server within seconds: its copy is made
+while the old server answers, then the old server is stopped and the new one started, because two clients
+cannot both register the server's commands (`rule:ide/the-extension-runs-a-copy-of-the-binary`). The
+status item's detail says which build is answering.
 
 **The version is read at `initialize`, so the refusal is a stop and not a non-start.** LSP has nowhere
 earlier to report one, and asking `nvs --version` first would be a second process and a second answer to

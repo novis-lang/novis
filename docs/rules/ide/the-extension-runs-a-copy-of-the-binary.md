@@ -21,17 +21,20 @@ process starts. A Task is the one thing that carries a path for longer than a sp
 keeps Task objects of its own; one started over the copy of an earlier build is stopped and run again
 over the current one.
 
-**A changed binary takes over the server within seconds, and the user sees nothing.** The extension reads
+**A changed binary takes over the server within seconds.** The extension reads
 the binary's size and modification time once a second, and acts when a reading differs from the running
 build and equals the reading before it; the second equal reading keeps it off a half-written file. It
 polls rather than subscribing because the file is replaced, not edited, and one `stat` a second behaves
-the same on every platform, network mount and WSL path. The new copy is made and verified and the new
-server started and its version compared (`rule:ide/the-extension-refuses-a-binary-it-does-not-understand`)
-while the old server is still answering, and only then is the old one stopped, so there is no gap in
-diagnostics or completion and the status item never leaves its resting state. **A server that is
-answering is the build on disk, or there is no server**: when the new build will not start or is refused,
-the old one is stopped all the same and the status item says why. The watch is set whatever the start
-came to, so the rebuild of a binary that would not start is picked up without being asked for.
+the same on every platform, network mount and WSL path. The new copy is made and verified while the old
+server is still answering, because that is the slow half. Then the old server is stopped, and the new one
+is started and its version compared (`rule:ide/the-extension-refuses-a-binary-it-does-not-understand`).
+**One server runs at a time**: the client registers the server's refactoring commands with VS Code, and
+VS Code throws on a command id that is already registered, so a second client beside the first fails to
+start. A switch costs the moment the new server takes to answer `initialize`, and the status item says
+`starting` for it. **A server that is answering is the build on disk, or there is no server**: when the
+new build will not start or is refused, there is no server and the status item says why. The watch is set
+whatever the start came to, so the rebuild of a binary that would not start is picked up without being
+asked for.
 
 Where no copy can be made, or the copy will not start — storage mounted `noexec` — the named binary is
 run and the status item says that file is being held, and why. There is no setting for any of this.
@@ -45,9 +48,8 @@ the end of the running executable, which a byte copy keeps. The compile cache's 
 executable's path, length and modification time, so a copy keys apart from its binary: one cold compile
 for each new build, and the same key on every later run of that copy. A new build costs one copy and two
 hashes of `nvs`, once per window; every other spawn costs two `stat`s, and nothing is on a request path.
-For the moment two servers answer, a request may be answered by both.
 
-**Memory:** nothing beyond a second server process for the moment of a switch. It spends disk instead:
+**Memory:** nothing; one server process runs at a time. It spends disk instead:
 one file the size of `nvs` for each binary in use, under the extension's storage.
 
 **Declined:**
@@ -61,8 +63,11 @@ one file the size of `nvs` for each binary in use, under the extension's storage
   stays alive, and the parent is the file that is held.
 - **A command that stops the server.** It needs the user to remember the cause, which is what keeps not
   happening.
-- **Stopping the old server before starting the new one.** It costs a gap in diagnostics and completion
-  on every rebuild.
+- **Starting the new server beside the old one, and stopping the old one once the new one answers.**
+  It has no gap, but both clients register the server's commands, and the second registration throws
+  and fails the new client's start. Keeping it would need the extension to register those commands
+  itself, once per window, and route each one to whichever client is current. That is a second copy of
+  what `vscode-languageclient` does, kept to save a moment on a rebuild.
 - **Keeping the old server when the new build fails.** Its answers would come from a program that is no
   longer on disk.
 - **Naming the copy for a hash of its content.** That needs the binary hashed before there is a name to

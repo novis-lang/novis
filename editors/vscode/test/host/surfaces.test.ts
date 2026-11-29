@@ -91,6 +91,25 @@ describe("the surfaces", () => {
                      `${status.text} is outside this client's ${ours[0]}.${ours[1]} series`);
   });
 
+  it("restarts a server that is answering, and the new one answers with its commands", async () => {
+    // A rebuilt binary and a changed setting both restart a running server. Every other restart in
+    // this suite goes through `nvs.lsp.enable` false first, so it never starts a client while one is
+    // running. The server declares refactoring commands, and each client registers them with VS Code,
+    // which throws on an id that is already registered: a new client started beside the old one fails.
+    await open("app.nvs");
+    const reading = await surface();
+    await until("the status item naming a running server", async () =>
+      reading.status?.text.includes("nvs lsp") === true ? true : undefined, () => said(reading));
+
+    // The command resolves once the restart has finished, whatever it came to.
+    await vscode.commands.executeCommand("nvs.restartServer");
+    assert.ok(reading.status?.text.includes("nvs lsp") === true, `after a restart, ${said(reading)}`);
+    assert.equal(reading.status?.severity, vscode.LanguageStatusSeverity.Information, said(reading));
+    const registered = await vscode.commands.getCommands(true);
+    assert.ok(registered.includes("nvs.changeParameters"),
+              "the restarted client did not register the server's nvs.changeParameters command");
+  });
+
   it("runs nvs run as a task whose failure reaches the Problems panel", async () => {
     const document = await open("broken.nvs");
 

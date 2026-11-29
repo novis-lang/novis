@@ -4923,7 +4923,7 @@
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
   },
   "docs/examples/tools/editor/the-vs-code-extension/about.md": {
-    "tools:editor/the-vs-code-extension": "d77a2516fc544bd9"
+    "tools:editor/the-vs-code-extension": "57815e7061ea9504"
   },
   "docs/examples/tools/install/linux-and-macos/about.md": {
     "tools:install/linux-and-macos": "aa1e569a66536097"
@@ -10244,7 +10244,7 @@
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
   },
   "help:tools:editor/the-vs-code-extension": {
-    "tools:editor/the-vs-code-extension": "e7ff86b6e418e24a"
+    "tools:editor/the-vs-code-extension": "01cbe6c50f2ad240"
   },
   "help:tools:install/linux-and-macos": {
     "tools:install/linux-and-macos": "0c7d48a118ab9f78"
@@ -10759,7 +10759,7 @@
   },
   "tools/editor/index.mdx": {
     "tools:editor/nvs-lsp": "128f5576d6d32b45",
-    "tools:editor/the-vs-code-extension": "3bce161c43298594"
+    "tools:editor/the-vs-code-extension": "6e3728031751b9b2"
   },
   "tools/formatter/index.mdx": {
     "tools:cli/nvs-fmt": "f7b8d5fff9019377"
