@@ -128,6 +128,10 @@ pub const DEBUG_INDEX_AGE: Duration = Duration::from_secs(7 * DAY);
 pub const DEBUG_INDEX_MAX: u64 = 1024 * MIB;
 /// `[debug] listen`: fixed, so a link to the viewer still works after a restart.
 pub const DEBUG_LISTEN: &str = "127.0.0.1:8137";
+/// `[debug.remote] allow`: the request line and its queries, and nothing a person typed.
+pub const DEBUG_REMOTE_ALLOW: &[&str] = &["requests", "queries"];
+/// `[debug.remote] max_window`.
+pub const DEBUG_REMOTE_MAX_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// `[http.headers] content_type_options`.
 pub const HTTP_HEADERS_CONTENT_TYPE_OPTIONS: bool = true;
@@ -557,6 +561,8 @@ pub const DEFAULTS: &[Builtin] = &[
     row!("debug.index_age", Value::Time(DEBUG_INDEX_AGE)),
     row!("debug.index_max", Value::Size(DEBUG_INDEX_MAX)),
     row!("debug.listen", Value::Text(DEBUG_LISTEN)),
+    row!("debug.remote.allow", Scope::Written("debug.remote"), Value::List(DEBUG_REMOTE_ALLOW)),
+    row!("debug.remote.max_window", Scope::Written("debug.remote"), Value::Time(DEBUG_REMOTE_MAX_WINDOW)),
     row!("http.errors.detail", Value::ByMode),
     row!("http.headers.content_type_options", Value::Flag(HTTP_HEADERS_CONTENT_TYPE_OPTIONS)),
     row!("http.headers.frame_ancestors", Value::Text(HTTP_HEADERS_FRAME_ANCESTORS)),

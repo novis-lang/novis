@@ -596,6 +596,57 @@ pub struct Debug {
     /// A token to admit the viewer's page with on every bind, in place of the generated one.
     /// `System`.
     pub token_file: Option<String>,
+    /// `[debug.remote]` — who may reach this server's debug service from another machine, and
+    /// what a capture they arm may record (`rule:testing/a-server-is-reached-by-listed-keys-only`,
+    /// `rule:testing/a-capture-is-armed-for-a-window`). [`crate::debug_remote`] checks it.
+    pub remote: Option<DebugRemote>,
+    /// `[[debug.server]]` — the servers a developer's own `nvs debug` reaches
+    /// (`rule:testing/the-project-lists-its-debug-servers`). A server ignores the list.
+    pub server: Vec<DebugServer>,
+}
+
+/// `[debug.remote]` — `rule:testing/a-server-is-reached-by-listed-keys-only`'s block, read by a
+/// server. A block that sets no key is the same as no block.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct DebugRemote {
+    /// The address the remote listener binds, an IP address and a port, or `"app"` for the
+    /// application's TLS port. No default: a block that sets other keys without it stops the
+    /// start. `System`.
+    pub listen: Option<String>,
+    /// Each developer's public key under a name, `ed25519:<base64>`. `System`.
+    pub keys: Vec<DebugRemoteKey>,
+    /// What an armed capture may record: a subset of [`crate::debug_remote::ALLOW`]. `System`.
+    pub allow: Option<Vec<String>>,
+    /// The longest a capture may stay armed, a duration. `System`.
+    pub max_window: Option<Setting>,
+}
+
+/// One `[debug.remote] keys` entry: a developer's name, which the audit log writes, and their
+/// public key.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct DebugRemoteKey {
+    /// The name every log record of a connection with this key carries. Unique in the block.
+    pub name: Option<String>,
+    /// `ed25519:` and the base64 of the 32-byte public key `nvs debug key` prints.
+    pub key: Option<String>,
+}
+
+/// One `[[debug.server]]` entry — `rule:testing/the-project-lists-its-debug-servers`.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct DebugServer {
+    /// The name the viewer's server selector shows. Unique in the list.
+    pub name: Option<String>,
+    /// The host and port of the server's `[debug.remote] listen`.
+    pub address: Option<String>,
+    /// Servers behind one load balancer share a group, and are armed and listed together.
+    pub group: Option<String>,
+    /// `sha256:` and the base64 SHA-256 of the server certificate's public key, as
+    /// `nvs debug fingerprint` prints it. Unset, the server's certificate is checked against the
+    /// web's certificate authorities for its host name.
+    pub fingerprint: Option<String>,
 }
 
 /// `[io]` — `rule:core-classes/temporary-directory-sweep`'s owned root: the one directory `Core\IO::createTemporaryDirectory` creates under.

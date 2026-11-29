@@ -75,6 +75,7 @@ pub mod capability;
 pub mod data;
 pub mod db;
 pub mod debug;
+pub mod debug_remote;
 pub mod defaults;
 pub mod directive;
 pub mod errors;

@@ -229,6 +229,14 @@ pub const DIRECTIVES: &[Directive] = &[
     Directive { key: "debug.tls_cert_file", apply: Apply::Boot },
     Directive { key: "debug.tls_key_file", apply: Apply::Boot },
     Directive { key: "debug.token_file", apply: Apply::Boot },
+    // `rule:testing/a-server-is-reached-by-listed-keys-only`. Not settable, because the keys decide
+    // who reads a server's records. The block is `Reload`, so a reload that removes a key ends that
+    // key's connections and captures. `listen` is `Boot`, because the service binds it once.
+    Directive { key: "debug.remote", apply: Apply::Reload },
+    Directive { key: "debug.remote.listen", apply: Apply::Boot },
+    // `rule:testing/the-project-lists-its-debug-servers`. Only a developer's own `nvs debug` reads
+    // it, once when it starts, so a change takes a restart of that service.
+    Directive { key: "debug.server", apply: Apply::Boot },
     // `rule:http-server/the-server-block-is-boot-class`. No key in the block is settable, because
     // every one is the deployment's. The block row is `Reload`, and governs the keys a request reads from the
     // snapshot it cloned (`dispatch`, `static`, `health_path`, `trusted_proxies`,

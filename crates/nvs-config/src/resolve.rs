@@ -721,6 +721,10 @@ pub fn resolve(
     // `rule:testing/debug-mode-directive`'s four probe names: a fifth is refused where it is
     // written, so the runtime never reads a name it cannot arm.
     crate::debug::validate(&resolved.config, &origins)?;
+    // `rule:testing/a-server-is-reached-by-listed-keys-only`'s keys and fingerprints, a remote
+    // block without `listen`, and `rule:testing/a-capture-is-armed-for-a-window`'s ceiling: each
+    // is refused where it is written, so the listener and the client never meet one they cannot read.
+    crate::debug_remote::validate(&resolved.config, &origins)?;
     // `rule:config/opcache-revalidation-is-system-class`'s `validate`, which has two values: a
     // `never` read as the default would leave a host believing its code is pinned when every
     // change still reaches the next request.
