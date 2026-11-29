@@ -1,7 +1,7 @@
-// This view shows which lines of a file one request ran. A line that ran more often has a darker green
-// background, in four steps a legend above the source shows. Each line number opens that line in your
-// editor. Only the lines on screen are in the page, so a long file stays fast. The view notes when the
-// file changed after the request ran.
+// This view shows which lines of a file one request or one run ran. A line that ran more often has a
+// darker green background, in four steps a legend above the source shows. Each line number opens that
+// line in your editor. Only the lines on screen are in the page, so a long file stays fast. The view
+// notes when the file changed after the request or the run.
 // What it spends: one record's counts, and the text of the one file on screen.
 
 import { createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js";
@@ -20,7 +20,9 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function Coverage(props: { coverage: CoverageRef }) {
+/** The coverage of one request, or of one run when `noun` is `run`. */
+export function Coverage(props: { coverage: CoverageRef; noun?: string }) {
+  const noun = () => props.noun ?? "request";
   const [counts] = createResource(() => props.coverage.id, (id) => coverage(id));
   const files = createMemo(() => (counts.error ? [] : Object.keys(counts()?.files ?? {}).sort()));
   const [picked, setPicked] = createSignal<string | null>(null);
@@ -45,7 +47,7 @@ export function Coverage(props: { coverage: CoverageRef }) {
       <h3 id="coverage-title">Coverage</h3>
       <Switch>
         <Match when={props.coverage.elided}>
-          <p class="note cut-note">The coverage of this request was too long to record.</p>
+          <p class="note cut-note">The coverage of this {noun()} was too long to record.</p>
         </Match>
         <Match when={counts.error}>
           <p class="note bad" role="alert">
@@ -56,7 +58,7 @@ export function Coverage(props: { coverage: CoverageRef }) {
           <p class="note">Loading the coverage.</p>
         </Match>
         <Match when={files().length === 0}>
-          <p class="note">This request ran no lines that were counted.</p>
+          <p class="note">This {noun()} ran no lines that were counted.</p>
         </Match>
         <Match when={file()}>
           {(f) => (
@@ -90,7 +92,7 @@ export function Coverage(props: { coverage: CoverageRef }) {
                   {(loaded) => (
                     <>
                       <Show when={loaded().changed}>
-                        <p class="note coverage-changed">This file changed after the request ran. The counts may not match the lines.</p>
+                        <p class="note coverage-changed">This file changed after the {noun()} ran. The counts may not match the lines.</p>
                       </Show>
                       <Source file={f()} lines={lines()} hits={hits()} most={most()} />
                     </>

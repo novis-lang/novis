@@ -425,7 +425,7 @@ export interface LogLine {
   lossy: boolean;
 }
 
-/** A profile file the request's `Core\Debug::startProfile` wrote. */
+/** A profile file a request's or a run's `Core\Debug::startProfile` wrote. */
 export interface ProfileFile {
   id: number;
   at_us: number;
@@ -433,7 +433,7 @@ export interface ProfileFile {
   path: string;
 }
 
-/** A site where the request copied a value that the compiler could not change in place. */
+/** A site where a request or a run copied a value that the compiler could not change in place. */
 export interface CopySite {
   id: number;
   file: string;
@@ -450,7 +450,7 @@ export interface CopySite {
   units: number;
 }
 
-/** That a request's server counted the lines it ran. `GET /api/coverage?id=` gives the counts. */
+/** That the lines a request or a run ran were counted. `GET /api/coverage?id=` gives the counts. */
 export interface CoverageRef {
   id: number;
   /** How many files it ran lines of. */
@@ -485,7 +485,13 @@ export interface Records {
   events: TraceEvent[];
   dumps: Dump[];
   logs: LogLine[];
-  cut: { events: boolean; dumps: boolean; logs: boolean };
+  /** The profile files its `Core\Debug::startProfile` calls wrote, in time order. */
+  profiles: ProfileFile[];
+  /** The sites where it copied a value, the most entries or bytes first. */
+  copies: CopySite[];
+  /** The lines it ran, when they were counted. */
+  coverage: CoverageRef | null;
+  cut: { events: boolean; dumps: boolean; logs: boolean; profiles: boolean; copies: boolean };
 }
 
 /** The records of one request or one run, with the row they belong to. */
@@ -500,14 +506,8 @@ export function ownerOf(detail: OwnedRecords): { start_us: number; duration_us: 
 export interface RequestDetail extends Records {
   watermark: number;
   request: RequestRow;
-  profiles: ProfileFile[];
-  /** The sites where it copied a value, the most entries or bytes first. */
-  copies: CopySite[];
-  coverage: CoverageRef | null;
   /** What it was sent and what it answered, when a development server recorded them. */
   input: RecordedInput | null;
-  /** Which lists stopped at the most rows the service sends. */
-  cut: { events: boolean; dumps: boolean; logs: boolean; profiles: boolean; copies: boolean };
 }
 
 /** The value a recorded header has when the server replaced it. */

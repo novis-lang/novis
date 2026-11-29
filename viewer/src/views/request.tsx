@@ -517,7 +517,8 @@ export function Logs(props: { detail: OwnedRecords; noun?: string }) {
   );
 }
 
-function Profiles(props: { detail: RequestDetail }) {
+/** The profile files, each with its time, a link that opens it and a download. */
+export function Profiles(props: { detail: OwnedRecords }) {
   const d = () => props.detail;
   return (
     <Show when={d().profiles.length > 0}>
@@ -549,7 +550,8 @@ function Profiles(props: { detail: RequestDetail }) {
   );
 }
 
-function Copies(props: { detail: RequestDetail }) {
+/** The lines that copied a value, the most copied first. `noun` is `request` or `run`. */
+export function Copies(props: { detail: OwnedRecords; noun?: string }) {
   const d = () => props.detail;
   return (
     <Show when={d().copies.length > 0}>
@@ -572,7 +574,7 @@ function Copies(props: { detail: RequestDetail }) {
           </For>
         </ul>
         <Show when={d().cut.copies}>
-          <p class="note cut-note">This request copied at more lines. Only these are shown.</p>
+          <p class="note cut-note">This {props.noun ?? "request"} copied at more lines. Only these are shown.</p>
         </Show>
       </section>
     </Show>

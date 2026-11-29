@@ -54,9 +54,26 @@ function page(url: URL): Response {
 /** The `cut_us` that `/api/run` returns in place of the fixture's, while a test sets it. */
 let cut: number | null = null;
 
-/** `GET /api/run`: the one run the detail fixture has, or a `404`. */
+/** An `nvs test` run with one test of each outcome, its counts and its output, built on the fixture. */
+const TESTED: RunDetail = {
+  ...DETAIL,
+  run: { ...DETAIL.run, trace: "00000000000000000000000000005102", of: "command", name: "test tests/", outcome: "failed", exception: null, output: 40 },
+  exception: null,
+  tests: [
+    { id: 2, class: "CartTest", name: "testTotal", file: "tests/CartTest.nvs", line: 12, outcome: "failed", duration_us: 1500, message: "expected 3, got 4" },
+    { id: 4, class: "CartTest", name: "testRetry", file: "tests/CartTest.nvs", line: 30, outcome: "flaky", duration_us: 900, message: null },
+    { id: 1, class: "CartTest", name: "testEmpty", file: "tests/CartTest.nvs", line: 5, outcome: "passed", duration_us: 200, message: null },
+    { id: 3, class: "CartTest", name: "testTax", file: "tests/CartTest.nvs", line: 20, outcome: "skipped", duration_us: 0, message: "needs a database" },
+  ],
+  counts: { passed: 1, failed: 1, skipped: 1, flaky: 1 },
+  output: { text: "1 failed, 1 flaky\n", base64: null, offset: 22, bytes: 40 },
+};
+
+/** `GET /api/run`: the run the detail fixture has, the tested run, or a `404`. */
 function one(url: URL): Response {
-  if (url.searchParams.get("trace") !== DETAIL.run.trace) return json({ error: "no such run" }, 404);
+  const trace = url.searchParams.get("trace");
+  if (trace === TESTED.run.trace) return json(TESTED);
+  if (trace !== DETAIL.run.trace) return json({ error: "no such run" }, 404);
   return json(cut === null ? DETAIL : { ...DETAIL, cut_us: cut });
 }
 
@@ -161,7 +178,7 @@ describe.skipIf(!EXE)("the run list and a run's page in Chromium", () => {
     expect(await tab.eval(`document.querySelector(".req-title h2").textContent`)).toBe("Queue jobs/receipt.nvs");
     expect(await tab.eval(`document.querySelector(".req-title .outcome").textContent`)).toBe("Failed");
     expect(await tab.eval(`document.querySelector(".req-crumb .req-id").textContent`)).toBe(QUEUE.trace);
-    // A run has no Request, Response or Coverage tab, and an Exception tab because it threw.
+    // A run has no Request or Response tab. This one has no tests, output or coverage, and it threw.
     expect(await tab.eval(`[...document.querySelectorAll(".tabs a")].map((a) => a.textContent.replace(/\\d+$/, ""))`)).toEqual([
       "Timeline",
       "Queries",
@@ -201,6 +218,40 @@ describe.skipIf(!EXE)("the run list and a run's page in Chromium", () => {
     } finally {
       cut = null;
     }
+  }, 30_000);
+
+  test("an nvs test run has a Tests tab with each result and its message, and an Output tab", async () => {
+    const trace = TESTED.run.trace;
+    const tab = await open(`/runs/${trace}?tab=tests`, `document.querySelectorAll(".test-list .test").length == 4`);
+    expect(await tab.eval(`[...document.querySelectorAll(".tabs a")].map((a) => a.textContent.replace(/\\d+$/, ""))`)).toEqual([
+      "Tests",
+      "Output",
+      "Timeline",
+      "Queries",
+      "Cache",
+      "Dumps",
+      "Logs",
+    ]);
+    // The summary counts each outcome, the failed ones first.
+    expect(await tab.eval(`[...document.querySelectorAll(".test-count")].map((s) => s.textContent)`)).toEqual([
+      "1 failed",
+      "1 flaky",
+      "1 passed",
+      "1 skipped",
+    ]);
+    // Each row has its outcome, its name and its site, in the order the service sent them.
+    expect(await tab.eval(`[...document.querySelectorAll(".test .test-outcome")].map((s) => s.textContent)`)).toEqual(["Failed", "Flaky", "Passed", "Skipped"]);
+    expect(await tab.eval(`document.querySelector("#test-2 .test-name").textContent`)).toBe("CartTest::testTotal");
+    expect(await tab.eval(`document.querySelector("#test-2 .test-outcome").className`)).toContain("s5");
+    expect(await tab.eval(`document.querySelector("#test-2 .test-message").textContent`)).toBe("expected 3, got 4");
+    expect(await tab.eval(`document.querySelector("#test-1 .test-message")`)).toBe(null);
+    await tab.close();
+
+    // The Output tab shows the kept bytes and says the older ones were not kept.
+    const out = await open(`/runs/${trace}?tab=output`, `document.querySelector(".output-text") !== null`);
+    expect(await out.eval(`document.querySelector(".output-text").textContent`)).toBe("1 failed, 1 flaky\n");
+    expect(await out.eval(`document.querySelector(".run-output .cut-note").textContent`)).toBe("The run wrote 40 bytes. Only the last 18 bytes are kept.");
+    await out.close();
   }, 30_000);
 
   test("a trace with no run says so", async () => {

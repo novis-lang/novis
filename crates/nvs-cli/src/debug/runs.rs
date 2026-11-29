@@ -11,7 +11,8 @@
 //! **One run is its trace id.** A run writes its line under its own trace, so every event, dump
 //! and log of that trace is the run's. `GET /api/run?trace=` gives the newest run of the trace,
 //! its uncaught exception with its stack, and its records in time order, each list bounded as a
-//! request's is.
+//! request's is. Its profiles, copies and coverage are read by trace id alone, with the request
+//! page's functions, because a run is the one owner of its trace.
 //!
 //! **An `nvs test` run gives its tests and its output**
 //! (`rule:testing/a-run-records-its-tests-and-its-output`). `tests` lists at most [`TESTS_MAX`]
@@ -82,6 +83,13 @@ struct Detail {
     events: Vec<api::Event>,
     dumps: Vec<api::Dump>,
     logs: Vec<api::Log>,
+    /// The profile files its `Core\Debug::startProfile` calls wrote, in time order.
+    profiles: Vec<api::ProfileFile>,
+    /// The sites where it copied a value the compiler could not change in place, the most entries
+    /// or bytes first.
+    copies: Vec<api::CopySite>,
+    /// The lines it ran, when they were counted: `GET /api/coverage?id=` reads them.
+    coverage: Option<api::Covered>,
     /// Its tests, the failed and flaky ones first, then in the order they ran.
     tests: Vec<Test>,
     /// Every test it recorded, counted by outcome.
@@ -102,6 +110,8 @@ struct Cut {
     events: bool,
     dumps: bool,
     logs: bool,
+    profiles: bool,
+    copies: bool,
     tests: bool,
 }
 
@@ -466,6 +476,9 @@ fn detail(db: &mut Connection, trace: &str) -> rusqlite::Result<Option<Detail>> 
     let (events, events_cut) = api::events(&tx, of)?;
     let (dumps, dumps_cut) = api::dumps(&tx, of)?;
     let (logs, logs_cut) = api::logs(&tx, of, run.start_us, run.start_us + run.duration_us)?;
+    let (profiles, profiles_cut) = api::profiles(&tx, of)?;
+    let (copies, copies_cut) = api::copies(&tx, trace, None)?;
+    let coverage = api::coverage(&tx, trace, None)?;
     let (tests, tests_cut, counts) = tests(&tx, trace)?;
     let output = output(&tx, trace, run.output)?;
     let cut_us: Option<i64> = tx
@@ -482,6 +495,9 @@ fn detail(db: &mut Connection, trace: &str) -> rusqlite::Result<Option<Detail>> 
         events,
         dumps,
         logs,
+        profiles,
+        copies,
+        coverage,
         tests,
         counts,
         output,
@@ -489,6 +505,8 @@ fn detail(db: &mut Connection, trace: &str) -> rusqlite::Result<Option<Detail>> 
             events: events_cut,
             dumps: dumps_cut,
             logs: logs_cut,
+            profiles: profiles_cut,
+            copies: copies_cut,
             tests: tests_cut,
         },
         cut_us,

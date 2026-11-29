@@ -23,7 +23,9 @@ are not kept.
 then in the order they ran, at most 5000, so a cut never hides a failure, and `cut.tests`.
 `counts` counts every test by outcome. `output` gives the kept bytes as text or base64, their
 `offset` and the total `bytes`. The index keeps tests in a `tests` table, deleted with their trace
-or by their own time, as an event is.
+or by their own time, as an event is. The run's page has a *Tests* tab, with a count of each
+outcome and each test's outcome, name, site, duration and message, and an *Output* tab that says
+when older bytes were not kept. Each tab shows only when the run has what it draws.
 
 **What it spends:** nothing while `store` is off, and on a server nothing at all, because only
 `nvs run` and `nvs test` arm the keeper. With it on, one line per test with at most 4 KiB of

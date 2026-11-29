@@ -1,14 +1,18 @@
 {
+  "copies": [],
   "counts": {
     "failed": 0,
     "flaky": 0,
     "passed": 0,
     "skipped": 0
   },
+  "coverage": null,
   "cut": {
+    "copies": false,
     "dumps": false,
     "events": false,
     "logs": false,
+    "profiles": false,
     "tests": false
   },
   "cut_us": null,
@@ -67,6 +71,7 @@
     }
   ],
   "output": null,
+  "profiles": [],
   "run": {
     "batch": 1,
     "dumps": 1,

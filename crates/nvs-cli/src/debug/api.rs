@@ -236,7 +236,7 @@ struct Recorded {
 
 /// A profile file the request's `Core\Debug::startProfile` named.
 #[derive(Serialize)]
-struct ProfileFile {
+pub(super) struct ProfileFile {
     id: i64,
     at_us: i64,
     path: String,
@@ -244,7 +244,7 @@ struct ProfileFile {
 
 /// A site where a request copied a value, with what it copied and why the compiler kept the copy.
 #[derive(Serialize)]
-struct CopySite {
+pub(super) struct CopySite {
     id: i64,
     file: String,
     line: i64,
@@ -262,7 +262,7 @@ struct CopySite {
 
 /// That a request has coverage, and the row that holds it.
 #[derive(Serialize)]
-struct Covered {
+pub(super) struct Covered {
     id: i64,
     /// How many files it ran lines of.
     files: i64,
@@ -1150,70 +1150,10 @@ fn detail(db: &mut Connection, key: &Key) -> rusqlite::Result<Result<Detail, Mis
     let (dumps, dumps_cut) = dumps(&tx, of)?;
     let (logs, logs_cut) = logs(&tx, of, from_us, to_us)?;
     (cut.events, cut.dumps, cut.logs) = (events_cut, dumps_cut, logs_cut);
-    let profiles = {
-        let mut statement = tx.prepare_cached(
-            "SELECT id, at_us, path FROM profiles \
-             WHERE trace = ?1 AND (?2 IS NULL OR (writer = ?2 AND seq > ?3 AND seq < ?4)) \
-             ORDER BY at_us, id LIMIT ?5",
-        )?;
-        let mut profiles = statement
-            .query_map(
-                params![key.trace, writer, after, before, PROFILES_MAX + 1],
-                |row| {
-                    Ok(ProfileFile {
-                        id: row.get(0)?,
-                        at_us: row.get(1)?,
-                        path: row.get(2)?,
-                    })
-                },
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        cut.profiles = keep(&mut profiles, PROFILES_MAX);
-        profiles
-    };
-    // The copies line carries the span id, and the isolate writes it when it finishes, so it is
-    // found by span, as the coverage line below is.
-    let copies = {
-        let mut statement = tx.prepare_cached(
-            "SELECT id, file, line, hash, reason, copies, units FROM copies \
-             WHERE trace = ?1 AND (?2 IS NULL OR span = ?2) \
-             ORDER BY units DESC, copies DESC, id LIMIT ?3",
-        )?;
-        let mut copies = statement
-            .query_map(params![key.trace, request.span, COPIES_MAX + 1], |row| {
-                let reason: String = row.get(4)?;
-                Ok(CopySite {
-                    id: row.get(0)?,
-                    file: row.get(1)?,
-                    line: row.get(2)?,
-                    hash: row.get(3)?,
-                    help: nvs_ir::copies::Reason::from_name(&reason)
-                        .map(nvs_ir::copies::Reason::help),
-                    reason,
-                    copies: row.get(5)?,
-                    units: row.get(6)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        cut.copies = keep(&mut copies, COPIES_MAX);
-        copies
-    };
-    // The coverage line carries the span id, and a streamed answer writes it after its `request`
-    // line, so it is found by span rather than by the writer's sequence.
-    let coverage = tx
-        .query_row(
-            "SELECT id, (SELECT count(*) FROM json_each(files)), elided FROM coverage \
-             WHERE trace = ?1 AND (?2 IS NULL OR span = ?2) ORDER BY id LIMIT 1",
-            params![key.trace, request.span],
-            |row| {
-                Ok(Covered {
-                    id: row.get(0)?,
-                    files: row.get(1)?,
-                    elided: row.get(2)?,
-                })
-            },
-        )
-        .optional()?;
+    let (profiles, profiles_cut) = profiles(&tx, of)?;
+    let (copies, copies_cut) = copies(&tx, &key.trace, request.span.as_deref())?;
+    (cut.profiles, cut.copies) = (profiles_cut, copies_cut);
+    let coverage = coverage(&tx, &key.trace, request.span.as_deref())?;
     tx.commit()?;
     Ok(Ok(Detail {
         watermark,
@@ -1323,6 +1263,87 @@ fn input(
         response_headers: response_headers.as_deref().map(tree),
         response_body,
     }))
+}
+
+/// The profile files `of` names, at most [`PROFILES_MAX`] in time order, and whether that cut any.
+pub(super) fn profiles(
+    tx: &rusqlite::Transaction<'_>,
+    of: Records<'_>,
+) -> rusqlite::Result<(Vec<ProfileFile>, bool)> {
+    let mut statement = tx.prepare_cached(
+        "SELECT id, at_us, path FROM profiles \
+         WHERE trace = ?1 AND (?2 IS NULL OR (writer = ?2 AND seq > ?3 AND seq < ?4)) \
+         ORDER BY at_us, id LIMIT ?5",
+    )?;
+    let mut profiles = statement
+        .query_map(
+            params![of.trace, of.writer, of.after, of.before, PROFILES_MAX + 1],
+            |row| {
+                Ok(ProfileFile {
+                    id: row.get(0)?,
+                    at_us: row.get(1)?,
+                    path: row.get(2)?,
+                })
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let cut = keep(&mut profiles, PROFILES_MAX);
+    Ok((profiles, cut))
+}
+
+/// The copy sites of `trace`, of its span `span` when there is one, at most [`COPIES_MAX`] with
+/// the most entries or bytes first, and whether that cut any. The copies line carries the span
+/// id, and the isolate writes it when it finishes, so it is found by span, as coverage is.
+pub(super) fn copies(
+    tx: &rusqlite::Transaction<'_>,
+    trace: &str,
+    span: Option<&str>,
+) -> rusqlite::Result<(Vec<CopySite>, bool)> {
+    let mut statement = tx.prepare_cached(
+        "SELECT id, file, line, hash, reason, copies, units FROM copies \
+         WHERE trace = ?1 AND (?2 IS NULL OR span = ?2) \
+         ORDER BY units DESC, copies DESC, id LIMIT ?3",
+    )?;
+    let mut copies = statement
+        .query_map(params![trace, span, COPIES_MAX + 1], |row| {
+            let reason: String = row.get(4)?;
+            Ok(CopySite {
+                id: row.get(0)?,
+                file: row.get(1)?,
+                line: row.get(2)?,
+                hash: row.get(3)?,
+                help: nvs_ir::copies::Reason::from_name(&reason).map(nvs_ir::copies::Reason::help),
+                reason,
+                copies: row.get(5)?,
+                units: row.get(6)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let cut = keep(&mut copies, COPIES_MAX);
+    Ok((copies, cut))
+}
+
+/// The first coverage row of `trace`, of its span `span` when there is one. A streamed answer
+/// writes its coverage line after its `request` line, so it is found by span rather than by the
+/// writer's sequence.
+pub(super) fn coverage(
+    tx: &rusqlite::Transaction<'_>,
+    trace: &str,
+    span: Option<&str>,
+) -> rusqlite::Result<Option<Covered>> {
+    tx.query_row(
+        "SELECT id, (SELECT count(*) FROM json_each(files)), elided FROM coverage \
+         WHERE trace = ?1 AND (?2 IS NULL OR span = ?2) ORDER BY id LIMIT 1",
+        params![trace, span],
+        |row| {
+            Ok(Covered {
+                id: row.get(0)?,
+                files: row.get(1)?,
+                elided: row.get(2)?,
+            })
+        },
+    )
+    .optional()
 }
 
 /// Truncates `rows`, read with one row past `max`, to `max`, and says whether that cut any.
