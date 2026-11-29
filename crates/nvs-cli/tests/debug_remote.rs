@@ -118,13 +118,13 @@ fn debug_remote_config_fingerprint_prints_the_same_line_on_every_run() {
 
 // covers: directive:debug.remote
 #[test]
-fn debug_remote_config_stops_a_command_at_a_malformed_key_and_sends_app_to_cert() {
+fn debug_remote_config_stops_a_command_at_a_malformed_key_and_at_listen_app() {
     let home = nvs_repo::scratch_private("debug-remote-home");
     let data = nvs_repo::scratch_private("debug-remote-data");
     let config = data.join("bad.toml");
     std::fs::write(
         &config,
-        "[debug.remote]\nlisten = \"app\"\nkeys = [{ name = \"ana\", key = \"ed25519:AAAA\" }]\n",
+        "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nkeys = [{ name = \"ana\", key = \"ed25519:AAAA\" }]\n",
     )
     .expect("the configuration is written");
     let config = config.to_string_lossy().into_owned();
@@ -137,15 +137,18 @@ fn debug_remote_config_stops_a_command_at_a_malformed_key_and_sends_app_to_cert(
     );
 
     let app = data.join("app.toml");
-    std::fs::write(&app, "[debug.remote]\nlisten = \"app\"\n")
-        .expect("the configuration is written");
+    std::fs::write(
+        &app,
+        "[debug.remote]\nlisten = \"app\"\nkeys = [{ name = \"ana\", key = \"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\" }]\n",
+    )
+    .expect("the configuration is written");
     let app = app.to_string_lossy().into_owned();
     let out = nvs(&home, &data, &["--config", &app, "debug", "fingerprint"]);
-    assert!(!out.status.success(), "`app` has no certificate of its own");
+    assert!(!out.status.success(), "`app` is not an address");
+    let err = text(&out.stderr);
     assert!(
-        text(&out.stderr).contains("--cert"),
-        "{}",
-        text(&out.stderr)
+        err.contains("not an address with a port") && err.contains("nvs-debug/1"),
+        "{err}"
     );
 }
 

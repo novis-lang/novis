@@ -232,8 +232,7 @@ pub(crate) struct Remote {
 }
 
 /// `[debug.remote]` of `snapshot`, read with the `--config` roots `config`. `None` where the
-/// block is not written, and where it serves on the application's port, which the application
-/// server reaches.
+/// block is not written.
 pub(crate) fn remote(
     snapshot: &nvs_config::Snapshot,
     config: &[std::path::PathBuf],
@@ -244,9 +243,6 @@ pub(crate) fn remote(
         .as_ref()
         .filter(|block| nvs_config::debug_remote::written(block))?;
     let addr = block.listen.clone()?;
-    if addr == nvs_config::debug_remote::APP {
-        return None;
-    }
     Some(Remote {
         addr,
         keys: super::secure::listed(block),
@@ -283,7 +279,7 @@ pub(crate) fn start_remote(
     let wanted: SocketAddr = remote.addr.parse().map_err(|_| {
         format!(
             "`[debug.remote] listen` is `{}`, and it must be an IP address and a port, such as \
-             `0.0.0.0:9443`, or `\"app\"`",
+             `0.0.0.0:9443`",
             remote.addr
         )
     })?;

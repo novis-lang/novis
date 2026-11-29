@@ -550,8 +550,8 @@ fn create_private_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// with the same key keeps the same fingerprint.
 #[derive(clap::Args)]
 pub(crate) struct FingerprintArgs {
-    /// Print the line for this PEM certificate file instead. Use it for the certificate of the
-    /// application's TLS port when `[debug.remote] listen` is `"app"`.
+    /// Print the line for this PEM certificate file instead. You can run it on any machine that
+    /// has a copy of the certificate.
     #[arg(long, value_name = "FILE")]
     cert: Option<PathBuf>,
 }
@@ -588,17 +588,6 @@ impl FingerprintArgs {
 fn remote_cert(config: &[PathBuf]) -> Result<PathBuf, Option<String>> {
     let snapshot = super::snapshot(config).map_err(|_| None)?;
     let debug = snapshot.config.debug.as_ref();
-    let listen = debug
-        .and_then(|debug| debug.remote.as_ref())
-        .and_then(|remote| remote.listen.as_deref());
-    if listen == Some(nvs_config::debug_remote::APP) {
-        return Err(Some(
-            "`[debug.remote] listen` is `\"app\"`, so the server uses the certificate of the \
-             application's TLS port. Run `nvs debug fingerprint --cert <file>` with that \
-             certificate file."
-                .to_owned(),
-        ));
-    }
     let named = |key: fn(&nvs_config::tree::Debug) -> Option<&String>| {
         debug.and_then(key).map(PathBuf::from)
     };
@@ -871,7 +860,12 @@ impl rustls::server::danger::ClientCertVerifier for Verifier {
 
 /// The remote service's TLS configuration: TLS 1.3 alone, the certificate `cert` with its key
 /// `key`, and a client certificate whose key `gate` lists. No session is resumed, so every
-/// connection presents its key again. No ALPN protocol is set, so a client's offer is ignored.
+/// connection presents its key again.
+///
+/// **No ALPN protocol is set, so a client's offer is ignored.** The developer's client offers
+/// [`nvs_config::debug_remote::ALPN`] for a proxy on port 443 to route by, and the proxy reads it
+/// from the ClientHello. Answering it would only add a refusal: a scanner that offers `h2` would get
+/// `no_application_protocol`, a second alert beside the one every refused handshake ends with.
 pub(crate) fn remote_config(
     cert: &Path,
     key: &Path,
@@ -896,16 +890,11 @@ pub(crate) fn remote_config(
 }
 
 /// The `fingerprint = "sha256:..."` line of the certificate the remote service presents under
-/// `remote` and `debug`, created the first time. `None` with `listen = "app"`, where the
-/// application's certificate is presented.
+/// `debug`, created the first time.
 pub(crate) fn remote_fingerprint_line(
     debug: &nvs_config::tree::Debug,
     folder: &nvs_config::data::Folder,
-) -> Result<Option<String>, String> {
-    let remote = debug.remote.as_ref();
-    if remote.and_then(|remote| remote.listen.as_deref()) == Some(nvs_config::debug_remote::APP) {
-        return Ok(None);
-    }
+) -> Result<String, String> {
     folder.prepare_spool().map_err(|unusable| {
         format!(
             "the remote debug service cannot use the data folder: {}",
@@ -917,7 +906,7 @@ pub(crate) fn remote_fingerprint_line(
         debug.tls_key_file.as_ref().map(Path::new),
         folder,
     )?;
-    fingerprint_line(&cert).map(Some)
+    fingerprint_line(&cert)
 }
 
 /// The `fingerprint = "sha256:..."` line of the first certificate in the PEM file `cert`.

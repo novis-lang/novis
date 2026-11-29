@@ -610,9 +610,8 @@ pub struct Debug {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DebugRemote {
-    /// The address the remote listener binds, an IP address and a port, or `"app"` for the
-    /// application's TLS port. No default: a block that sets other keys without it stops the
-    /// start. `System`.
+    /// The address the remote listener binds, an IP address and a port. No default: a block that
+    /// sets other keys without it stops the start. `System`.
     pub listen: Option<String>,
     /// Each developer's public key under a name, `ed25519:<base64>`. `System`.
     pub keys: Vec<DebugRemoteKey>,

@@ -550,6 +550,155 @@ fn viewer_captures(captures: &mut serde_json::Value) -> &serde_json::Value {
     captures
 }
 
+/// A proxy on one shared port, set up the way a proxy on a host's port 443 routes by ALPN: it reads
+/// each ClientHello, sends one that offers `nvs-debug/1` to `debug` and every other one to `other`,
+/// and copies the bytes both ways without ending TLS. `routed` has one entry per connection, `true`
+/// for each that went to `debug`.
+struct Router {
+    addr: SocketAddr,
+    routed: Arc<Mutex<Vec<bool>>>,
+}
+
+impl Router {
+    fn start(debug: SocketAddr, other: SocketAddr) -> Self {
+        let socket = std::net::TcpListener::bind("127.0.0.1:0").expect("the router binds");
+        let addr = socket.local_addr().expect("the router's address");
+        let routed = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&routed);
+        thread::spawn(move || {
+            for client in socket.incoming().map_while(Result::ok) {
+                let log = Arc::clone(&log);
+                thread::spawn(move || Self::route(client, debug, other, &log));
+            }
+        });
+        Self { addr, routed }
+    }
+
+    /// Reads `client` until its ClientHello is whole, picks the target by its ALPN list, sends it
+    /// the bytes read so far, and copies both ways until either side closes.
+    fn route(
+        mut client: TcpStream,
+        debug: SocketAddr,
+        other: SocketAddr,
+        routed: &Mutex<Vec<bool>>,
+    ) {
+        let _ = client.set_read_timeout(Some(BOUND));
+        let mut acceptor = rustls::server::Acceptor::default();
+        let mut read = Vec::new();
+        let to_debug = loop {
+            let mut chunk = [0_u8; 4096];
+            let Ok(n @ 1..) = client.read(&mut chunk) else {
+                return;
+            };
+            read.extend_from_slice(&chunk[..n]);
+            if acceptor.read_tls(&mut &chunk[..n]).is_err() {
+                return;
+            }
+            match acceptor.accept() {
+                Ok(Some(accepted)) => {
+                    break accepted.client_hello().alpn().is_some_and(|mut offered| {
+                        offered.any(|protocol| protocol == nvs_config::debug_remote::ALPN)
+                    });
+                }
+                Ok(None) => {}
+                Err(_) => return,
+            }
+        };
+        routed.lock().expect("no router panicked").push(to_debug);
+        let Ok(mut target) = TcpStream::connect(if to_debug { debug } else { other }) else {
+            return;
+        };
+        if target.write_all(&read).is_err() {
+            return;
+        }
+        let (Ok(mut back), Ok(mut out)) = (target.try_clone(), client.try_clone()) else {
+            return;
+        };
+        let up = thread::spawn(move || {
+            let _ = std::io::copy(&mut client, &mut target);
+            let _ = target.shutdown(std::net::Shutdown::Write);
+        });
+        let _ = std::io::copy(&mut back, &mut out);
+        let _ = out.shutdown(std::net::Shutdown::Write);
+        let _ = up.join();
+    }
+
+    fn routed(&self) -> Vec<bool> {
+        self.routed.lock().expect("no router panicked").clone()
+    }
+}
+
+/// The application's side of the shared port in [`Router`]: it takes each connection, counts it
+/// and closes it.
+fn other_side() -> (SocketAddr, Arc<Mutex<usize>>) {
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").expect("the other side binds");
+    let addr = socket.local_addr().expect("the other side's address");
+    let taken = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&taken);
+    thread::spawn(move || {
+        for stream in socket.incoming().map_while(Result::ok) {
+            *count.lock().expect("no counter panicked") += 1;
+            drop(stream);
+        }
+    });
+    (addr, taken)
+}
+
+/// Sends a ClientHello that offers `h2` and `http/1.1` to `addr`, as a browser does, and waits
+/// until the far side closes.
+fn browser_hello(addr: SocketAddr) {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("the default versions")
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let name = rustls::pki_types::ServerName::try_from("shop.example.com").expect("a name");
+    let session = rustls::ClientConnection::new(Arc::new(config), name).expect("a session");
+    let tcp = TcpStream::connect(addr).expect("the router takes a connection");
+    tcp.set_read_timeout(Some(BOUND)).expect("a timeout is set");
+    let mut stream = rustls::StreamOwned::new(session, tcp);
+    assert!(
+        stream.write_all(b"GET / HTTP/1.1\r\n\r\n").is_err(),
+        "the other side ends every connection, so no handshake completes"
+    );
+}
+
+/// A server reached through a proxy that shares its port by ALPN: the developer's client offers
+/// `nvs-debug/1`, the proxy sends it to the remote listener without ending TLS, and the pinned
+/// fingerprint and the listed key still meet end to end. A developer whose key is not listed ends
+/// in the handshake through the same route, and a browser's hello goes to the other side.
+// covers: directive:debug.remote
+// covers: directive:debug.server
+#[test]
+fn debug_alpn_route_a_proxy_on_a_shared_port_reaches_the_service_only_with_a_listed_key() {
+    let developer = Developer::new();
+    let stranger = Developer::new();
+    let server = Server::start("alpn-server", &developer);
+    let (other, taken) = other_side();
+    let router = Router::start(server.remote, other);
+    let servers = entry("one", &router.addr.to_string(), None, &server.fingerprint);
+
+    let local = Local::start("alpn-local", &developer, &servers);
+    let (status, page) = local.call("GET", "/api/requests?remote=one", None);
+    assert_eq!(status, 200, "{page}\n{}", server.running.said());
+    assert_eq!(router.routed(), [true], "the client offers `nvs-debug/1`");
+
+    let refused = Local::start("alpn-stranger", &stranger, &servers);
+    let (status, page) = refused.call("GET", "/api/requests?remote=one", None);
+    assert_eq!(status, 502, "{page}");
+    assert_eq!(router.routed(), [true, true]);
+
+    browser_hello(router.addr);
+    assert_eq!(router.routed(), [true, true, false]);
+    wait(
+        "the other side's connection",
+        || *taken.lock().expect("no counter panicked") == 1,
+        || server.running.said(),
+    );
+}
+
 /// Writes `value` to `viewer/test/fixtures/<name>` when the committed file differs, and gives the
 /// path it wrote. `viewer/test/api.test.ts` checks the file against the viewer's types.
 fn fixture(name: &str, value: &serde_json::Value) -> Option<String> {

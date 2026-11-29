@@ -4417,8 +4417,8 @@ server. `nvs debug fingerprint`, run on the server, prints the `fingerprint = "s
 and the server writes the same line to its log at start, for a host where nobody has a shell.
 
 **Nothing on the listener names Novis, and it has no default port.** `[debug.remote] listen` is an
-address the operator picks, or `"app"` for the application's TLS port. A `[debug.remote]` block
-without it stops the start, and the error names both choices. The operator writes the port in the
+address the operator picks. A `[debug.remote]` block without it stops the start, and the error says
+so. The operator writes the port in the
 firewall and in `[[debug.server]]` anyway, so a default saves nothing, and it would give every scan of
 the internet one port to try on every Novis server. A port alone is not the protection, because a
 scan of all ports of one host takes minutes: the protection is that nothing past the handshake
@@ -4427,12 +4427,17 @@ subject. `rcgen::generate_simple_self_signed` writes the subject `rcgen self sig
 scanner can search for, so the remote certificate and the local viewer's certificate off loopback
 both set an empty subject.
 
-**`listen = "app"` splits in TLS, before any path exists.** The application's TLS accept reads the
-ClientHello. One that offers the ALPN protocol `nvs-debug/1` gets the debug `ServerConfig` with the
-client verifier, and once its handshake ends its plain bytes are passed to the service's local socket
-in the data folder's `run/`. The application never parses a debug request, so the reason the viewer
-is kept off the application's listener holds. A load balancer that ends TLS itself cannot carry it,
-and an SSH tunnel to the service's own port is the way there.
+**A host that exposes only 443 shares it at its proxy, by ALPN.** The application server ends no
+TLS ([`http-server/two-deployments-and-nothing-a-proxy-owns`](http-server.md#http-server-two-deployments-and-nothing-a-proxy-owns)), so the port a browser reaches
+belongs to the proxy in front of it. The developer's client offers the ALPN protocol `nvs-debug/1`,
+and a proxy that reads the ClientHello without ending TLS (nginx's `ssl_preread`, HAProxy's
+`req.ssl_alpn`) sends that connection to `listen` and every other one on as before. The handshake
+still runs between the developer's client and the remote listener, so the key, the pin and the
+single alert are unchanged, and no Novis process parses a byte of the application's traffic to
+route it. The listener sets no ALPN protocol and ignores the offer: answering it would give a
+scanner that offers `h2` a second alert, `no_application_protocol`. A load balancer that ends TLS
+itself cannot route it, and an SSH tunnel to `listen` is the way there. `listen = "app"` is refused
+like any value that is not an address, and its help names this route.
 
 **Every connection is logged.** A connection, a refused handshake that named a key, and an end each
 write a `Log` record with source `remote` and the key's name, on the server, so they are in the
@@ -4458,6 +4463,11 @@ connections and every capture it armed ([`testing/a-capture-is-armed-for-a-windo
 - **Trust on first use.** The first connection is the one an attacker on the path controls, and a
   pin a developer copies from the server's own output costs one line.
 - **A default remote port.** Above.
+- **`listen = "app"`, the debug service on the application's own TLS port.** The application server
+  has no TLS listener, by [`http-server/two-deployments-and-nothing-a-proxy-owns`](http-server.md#http-server-two-deployments-and-nothing-a-proxy-owns), and adding
+  one for this would bring certificate loading, SNI and ALPN onto the request path. A Novis router
+  in front of 443 would add a hop to every request. The proxy that already owns 443 routes by ALPN
+  for nothing.
 
 <sub>See also [`testing/the-viewer-shows-the-stream-and-hands-off-every-artifact`](testing.md#testing-the-viewer-shows-the-stream-and-hands-off-every-artifact), [`testing/nvs-debug-is-the-service-and-a-development-server-starts-it`](testing.md#testing-nvs-debug-is-the-service-and-a-development-server-starts-it), [`testing/a-capture-is-armed-for-a-window`](testing.md#testing-a-capture-is-armed-for-a-window), [`testing/the-project-lists-its-debug-servers`](testing.md#testing-the-project-lists-its-debug-servers), [`security/a-failed-tls-connection-names-its-fix`](security.md#security-a-failed-tls-connection-names-its-fix), [`security/one-tls-client`](security.md#security-one-tls-client).</sub>
 

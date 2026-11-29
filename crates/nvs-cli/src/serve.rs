@@ -3231,14 +3231,13 @@ fn remote_debug(snapshot: &nvs_config::Snapshot) -> bool {
         return true;
     };
     match crate::debug::secure::remote_fingerprint_line(debug, folder) {
-        Ok(Some(line)) => say(
+        Ok(line) => say(
             LogSource::Start,
             &format!(
                 "the remote debug service presents a certificate with this line for \
                  `[[debug.server]]`: {line}"
             ),
         ),
-        Ok(None) => {}
         Err(message) => say(LogSource::Start, &format!("warning: {message}")),
     }
     true

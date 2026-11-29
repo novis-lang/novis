@@ -524,7 +524,8 @@ fn read_identity(folder: &Path) -> Result<Identity, String> {
 
 /// A TLS 1.3 client configuration that presents `identity` and checks the server against `pin`,
 /// or against the web's certificate authorities without one. `seen` gets the fingerprint the
-/// server presented.
+/// server presented. It offers the ALPN protocol [`nvs_config::debug_remote::ALPN`], so a proxy
+/// on a server's port 443 routes the connection to the debug service, and the server ignores it.
 fn client_config(
     identity: &Identity,
     pin: Option<[u8; 32]>,
@@ -546,12 +547,14 @@ fn client_config(
             roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
         }),
     };
-    builder
+    let mut config = builder
         .with_client_auth_cert(
             vec![identity.cert.clone()],
             PrivateKeyDer::from(identity.key.clone_key()),
         )
-        .map_err(|err| format!("cannot use your key: {err}"))
+        .map_err(|err| format!("cannot use your key: {err}"))?;
+    config.alpn_protocols = vec![nvs_config::debug_remote::ALPN.to_vec()];
+    Ok(config)
 }
 
 /// Why the handshake with `entry` failed, and what changes it.

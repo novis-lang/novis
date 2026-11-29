@@ -11,7 +11,14 @@
 //!
 //! **A `[debug.remote]` block without `listen` stops the start**, unless it sets no key at all: the
 //! shipped file writes the header live, and an empty header is no block. The remote listener has no
-//! default port, so the error names both choices: a port the operator picks, or `"app"`.
+//! default port, so the error names the one choice: a port the operator picks.
+//!
+//! **There is no `listen = "app"`.** The application server never ends TLS
+//! (`rule:http-server/two-deployments-and-nothing-a-proxy-owns`), so it has no TLS port to share.
+//! A host that exposes only 443 has a proxy there. The developer's client offers the ALPN protocol
+//! [`ALPN`], and the proxy routes that connection to `listen` without ending its TLS, so the key
+//! and the pinned fingerprint still meet end to end. A `"app"` is refused like any other value
+//! that is not an address, and the help names that route.
 //!
 //! **One spelling of a key and of a fingerprint.** [`public_key`] and [`fingerprint`] read them, and
 //! [`spell_key`] and [`spell_fingerprint`] write them, so `nvs debug key`, `nvs debug fingerprint`,
@@ -34,8 +41,9 @@ use crate::value::{Quantity, Unit};
 /// What a capture may record, the whole of what `[debug.remote] allow` may name.
 pub const ALLOW: [&str; 5] = ["requests", "headers", "bodies", "dumps", "queries"];
 
-/// The `listen` value that serves the debug service on the application's TLS port.
-pub const APP: &str = "app";
+/// The ALPN protocol a developer's client offers. A proxy that shares port 443 with the
+/// application routes a connection that offers it to `[debug.remote] listen`, and keeps its TLS.
+pub const ALPN: &[u8] = b"nvs-debug/1";
 
 /// What a public key's text starts with.
 pub const KEY_PREFIX: &str = "ed25519:";
@@ -136,13 +144,8 @@ fn validate_remote(
                 "the remote debug service has no default port{}",
                 block_note()
             ))
-            .with_help(
-                "write `listen = \"0.0.0.0:<port>\"` with a port you choose, or `listen = \"app\"` \
-                 to use the application's TLS port"
-                    .to_string(),
-            ));
+            .with_help("write `listen = \"0.0.0.0:<port>\"` with a port you choose".to_string()));
         }
-        Some(APP) => {}
         Some(listen) => {
             let port = listen.parse::<SocketAddr>().ok().map(|addr| addr.port());
             if port.is_none_or(|port| port == 0) {
@@ -153,12 +156,13 @@ fn validate_remote(
                     ),
                 )
                 .with_note(format!(
-                    "the value is an IP address and a port that is not 0, or `\"app\"`{}",
+                    "the value is an IP address and a port that is not 0{}",
                     origin_note(origins.get("debug.remote.listen"))
                 ))
                 .with_help(
-                    "write an address such as `\"0.0.0.0:7443\"`, or `\"app\"` to use the \
-                     application's TLS port"
+                    "write an address such as `\"0.0.0.0:7443\"`. To share port 443 with the \
+                     application, your proxy can send each connection that offers the protocol \
+                     `nvs-debug/1` to this address without decrypting it"
                         .to_string(),
                 ));
             }
@@ -375,21 +379,18 @@ mod tests {
              group = \"web\"\nfingerprint = \"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"\n"
         );
         check(&text).expect("a complete block is accepted");
-        check("[debug.remote]\nlisten = \"app\"\n").expect("`app` is a listen value");
         check("[debug.remote]\n").expect("an empty header is no block");
     }
 
     // covers: directive:debug.remote
     #[test]
-    fn debug_remote_config_without_listen_names_both_choices() {
+    fn debug_remote_config_without_listen_names_a_port_to_choose() {
         let text = format!("[debug.remote]\nkeys = [{{ name = \"ana\", key = \"{KEY_A}\" }}]\n");
         let error = check(&text).expect_err("no listen");
         assert!(error.message.contains("no `listen`"), "{}", error.message);
         let help = format!("{:?}", error.notes);
-        assert!(
-            help.contains("port you choose") && help.contains("\\\"app\\\""),
-            "{help}"
-        );
+        assert!(help.contains("port you choose"), "{help}");
+        assert!(!help.contains("app"), "{help}");
         refused(
             "[debug.remote]\nlisten = \"0.0.0.0:0\"\n",
             "not an address with a port",
@@ -400,19 +401,36 @@ mod tests {
         );
     }
 
+    /// The application server ends no TLS, so `"app"` is no port to share. The help names the
+    /// route a proxy on 443 takes: the ALPN protocol the client offers.
+    // covers: directive:debug.remote
+    #[test]
+    fn debug_alpn_route_listen_app_is_refused_and_the_help_names_the_protocol() {
+        let error = check("[debug.remote]\nlisten = \"app\"\n").expect_err("`app` is no address");
+        assert!(
+            error.message.contains("not an address with a port"),
+            "{}",
+            error.message
+        );
+        let help = format!("{:?}", error.notes);
+        let protocol = std::str::from_utf8(ALPN).expect("the protocol is ASCII");
+        assert!(help.contains(&format!("`{protocol}`")), "{help}");
+        assert!(help.contains("443"), "{help}");
+    }
+
     // covers: directive:debug.remote
     #[test]
     fn debug_remote_config_refuses_a_malformed_key() {
         let block = |key: &str| {
             format!(
-                "[debug.remote]\nlisten = \"app\"\nkeys = [{{ name = \"ana\", key = \"{key}\" }}]\n"
+                "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nkeys = [{{ name = \"ana\", key = \"{key}\" }}]\n"
             )
         };
         refused(&block("ssh-ed25519 AAAA"), "must start with `ed25519:`");
         refused(&block("ed25519:not base64!"), "not base64");
         refused(&block("ed25519:AAAA"), "32 bytes, and this one is 3");
         refused(
-            "[debug.remote]\nlisten = \"app\"\nkeys = [{ name = \"ana\" }]\n",
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nkeys = [{ name = \"ana\" }]\n",
             "has no `key`",
         );
     }
@@ -421,12 +439,12 @@ mod tests {
     #[test]
     fn debug_remote_config_refuses_two_keys_with_one_name_and_one_key_under_two_names() {
         let two = format!(
-            "[debug.remote]\nlisten = \"app\"\nkeys = [{{ name = \"ana\", key = \"{KEY_A}\" }}, \
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nkeys = [{{ name = \"ana\", key = \"{KEY_A}\" }}, \
              {{ name = \"ana\", key = \"{KEY_B}\" }}]\n"
         );
         refused(&two, "two keys with the name `ana`");
         let same = format!(
-            "[debug.remote]\nlisten = \"app\"\nkeys = [{{ name = \"ana\", key = \"{KEY_A}\" }}, \
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nkeys = [{{ name = \"ana\", key = \"{KEY_A}\" }}, \
              {{ name = \"ben\", key = \"{KEY_A}\" }}]\n"
         );
         refused(&same, "the same key under the names `ana` and `ben`");
@@ -436,19 +454,19 @@ mod tests {
     #[test]
     fn debug_remote_config_refuses_an_allow_name_outside_the_five_and_a_bad_window() {
         refused(
-            "[debug.remote]\nlisten = \"app\"\nallow = [\"requests\", \"cookies\"]\n",
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nallow = [\"requests\", \"cookies\"]\n",
             "`cookies`",
         );
         refused(
-            "[debug.remote]\nlisten = \"app\"\nmax_window = \"0s\"\n",
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nmax_window = \"0s\"\n",
             "longer than 0",
         );
         refused(
-            "[debug.remote]\nlisten = \"app\"\nmax_window = false\n",
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nmax_window = false\n",
             "longer than 0",
         );
         refused(
-            "[debug.remote]\nlisten = \"app\"\nmax_window = \"soon\"\n",
+            "[debug.remote]\nlisten = \"0.0.0.0:7443\"\nmax_window = \"soon\"\n",
             "max_window",
         );
     }
