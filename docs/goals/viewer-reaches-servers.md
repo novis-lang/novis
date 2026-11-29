@@ -594,9 +594,9 @@ changed `.nvs` once they all end.
 
 ### 11. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and help text this goal changed, and `bun nv site --check review` is green.
-- [ ] `bun nv viewer --demo --no-open` shows a capture and its records.
+- [x] `bun nv viewer --demo --no-open` shows a capture and its records.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`. At a
   close it is a build and the tests this goal wrote, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -605,46 +605,37 @@ changed `.nvs` once they all end.
 
 ### State
 
-Stages 1 to 10 are done; stage 10 took one session. `bun nv site --check stale`, `changes` and
-`review` are green.
-- The viewer page has *Debug a server* (`index.mdx`, the `## Debug a server` heading): what a
-  team commits, the port in `listen`, the route on 443 by ALPN with an nginx `ssl_preread` block,
-  the SSH tunnel, choosing a server, and a capture with what it keeps. A `reader` reviewed it,
-  and every finding on the new text is fixed.
-- `changes.json` has `new` entries for the three directives and `recordIfArmed`. `nvs debug key`
-  and `nvs debug fingerprint` are no roster features, and `tools:cli/nvs-debug`'s tests did not
-  move, so no `changed` entry exists and none may: the entries for `[debug.remote]` and
-  `[[debug.server]]` name the two commands.
-- The help of the two commands names `debug-key.pem`, `$XDG_CONFIG_HOME`, and the fingerprint
-  line the server logs at start (`secure.rs`, `KeyArgs` and `FingerprintArgs`).
-- Other goals' texts whose tests moved since their stamp were reread and stamped.
-
-Nightly 46256794684: every cause is fixed on `main` (a `reader` checked each job). The last,
-`tests/hostile/core/Arr/sort/03-...`'s CPU overshoot, is `65489fe38d`: the walk before the key sort
-polls the deadline. Locally the case is 31 ms over, of 123.4 explained. The reorder after the sort
-(`apply_permutation`, `arr.rs`) still does not poll, because `apply` has no `Ctx`. A Windows run
-timed out on `tests/hostile/core/Imap-Folder/search/01-...` (10 s) once, owned by no goal.
-
-Not done: the viewer lists no points the index has seen, so the dialog's point name is typed
-(rule `a-capture-is-armed-for-a-window` says it is listed).
+Stage 11, session 1 of 2. Items 1 and 2 are ticked. The full gate ran twice and is red.
+- The point list is decided: the name is typed (Standing decisions, `recordIfArmed`). The
+  capture rule says so, and the three rules are `shipped` (`1b7effab0c`).
+- The demo shows `ana`'s capture in the stream with `server=remote`.
+- `links` now checks a site route in a page the website renders (`db0049fee1`).
+- Verify 2 stopped at `test` with 18 failures. Fixed and committed, each run by name and green:
+  the `nvs-config` registry tests and a live proof for `debug.remote` (`18b1331aa4`,
+  `live_config.rs` `a_changed_debug_remote_block_reaches_the_capture_ceiling`), and the stale
+  debug tests (`aa808dd8b2`). The `json-api` allocation count is now 160, and 161 on macOS. The
+  macOS value is the old difference of one, not a measured count.
+- Not fixed: `file_transfer::ftp::tests::every_member_works_over_explicit_ftps` and
+  `..._implicit_ftps` fail every run on Windows, at `ftp/tests.rs:723`. `FtpUpload::finish`
+  (`ftp.rs:1403`) sends `close_notify` and drains, and the read gets os error 10054 (the peer
+  reset). Nothing under `file_transfer` changed in this goal, so the cause is older: look at how
+  the test's mock server ends a TLS data connection after `STOR`.
+- Load-sensitive, passed alone: `registry_build`'s
+  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once` (120 s boot) and
+  `incremental_reload`'s `a_body_edit_costs_the_same_work_at_every_program_size` (60 s boot).
+  Verify asks for each to get its own resources. Read whether the boot waits on a shared thing.
+- Verify's steps after `test` have not run yet in this gate.
 
 ### Next
 
-Stage 11, the gate. Write the checkpoints under each item first.
-- First, the point list: a route over the index's `recordIfArmed` records, and a `<datalist>` in
-  the capture dialog (`viewer/src/views/captures.tsx`, `ArmDialog`). Or decide it goes to the
-  backlog, and change the rule's sentence to say the name is typed.
-- Set the three designed rules in `data/rules/testing.json` to `shipped`.
-- The newcomer review over the goal's texts: `bun nv site --check review` is green now.
-- `bun nv viewer --demo --no-open` shows a capture and its records.
-- The check the pack names: at a close, a build and this goal's tests by name, then
-  `bun nv close --goal viewer-reaches-servers`.
+- Fix the FTPS upload end on Windows, and the two load-sensitive boots.
+- Then `looper verify` once more. Fix every red it names in one pass, and run it again.
+- Then `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal viewer-reaches-servers`,
+  each red fixed, and tick items 3 and 4.
 
-Tests that may go red at the gate: a test that snapshots the shipped `default.toml` or `nvs
-config` output, because the `[debug.remote]` and `listen` comments changed in stages 8 and 9. A
-viewer browser test that counts the rail's links or every API call. The rail has a server list and
-a *Captures* item, and the frame reads `GET /api/servers` and polls `GET /api/captures`.
-`frame.browser.test.ts` checks only `aria-current`, so none is expected.
+Tests that may go red at the next verify: a CI macOS run of `a_served_compare_case_allocates_its_recorded_count`
+if macOS also lost three allocations differently. A test after `test` that snapshots the shipped
+`default.toml` or `nvs config` output.
 
 ### Backlog
 
