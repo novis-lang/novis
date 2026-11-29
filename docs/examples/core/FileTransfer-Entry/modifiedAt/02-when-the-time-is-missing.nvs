@@ -1,10 +1,10 @@
 <?nvs
-// Shows how a program checks for `null` before it uses the time of an entry.
+// Shows how a program checks for `null` before it uses the time a file or folder was last changed.
 
 var $partner = Core\FileTransfer::open('partner');
 
-// When a server sends no time, `modifiedAt()` returns `null` and this prints "no time".
-// Each entry in the folder `reports` has a time, so this prints "has a time" three times.
+// `modifiedAt()` returns `null` when the file server sends no time. This server sends a time
+// for each file and folder in `reports`, so this prints "has a time" three times.
 foreach ($partner->list('reports') as Core\FileTransfer\Entry $entry) {
     Core\Time\Instant|null $changed = $entry->modifiedAt();
     echo $entry->name(), ': ', $changed == null ? 'no time' : 'has a time', "\n";
