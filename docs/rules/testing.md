@@ -3253,7 +3253,8 @@ site where the compiler numbered one, [`observability/a-query-span-names-its-cal
 [`errors/record-transformations`](errors.md#errors-record-transformations)), `log` (a log record of the request, because a development
 server logs to its terminal and the viewer has no file to read), `body` (a part of a recorded body too
 long to be written inside its `request` line), `profile` (the file a request's
-`Core\Debug::startProfile` writes), `coverage` (the lines a request ran, where `[debug] mode` names
+`Core\Debug::startProfile` writes), `trace` (the file a request's `Core\Debug::startTrace` writes),
+`coverage` (the lines a request ran, where `[debug] mode` names
 `coverage`), `copies` (the copies a recorded request made, by copy site), `run` (a scheduled job, a
 queue job or a command run, [`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) and `dropped` (how many
 records the cap evicted). Every line but `dropped` carries the trace id, so the viewer joins them. A line is at most
@@ -3272,7 +3273,8 @@ missing optional field as absent, so a field added later still reads an older sp
 | `dump` | `file`, `line`, `tree` (the dump's JSON, `null` when elided), `elided` |
 | `log` | `level`, `message`, `fields` (an object, empty when elided), `elided` |
 | `body` | `of` (`request` or `response`), `offset` (where its bytes start in the body); optional `text` and `base64`, as in a `body` |
-| `profile` | `path` (the profile file's absolute path), written when the profile starts |
+| `profile` | `path` (the profile file's absolute path), `file` and `line` (the `startProfile` call's site, empty and `0` in a line an older build wrote), written when the profile starts |
+| `trace` | `path` (the trace file's absolute path), `file` and `line` (the `startTrace` call's site), written once, when the file is created |
 | `coverage` | `files` (each file path to each line that ran and its count, empty when elided), `elided`; optional `span` |
 | `copies` | `sites` (each with `file`, `line`, `hash`, `reason`, `copies` and `units`, the most units first, empty when elided), `elided`; optional `span` |
 | `run` | `of` (`schedule`, `queue` or `command`), `name`, `start_us`, `duration_us`, `outcome` (`ok`, `failed` or `cancelled`); optional `memory_peak`, `memory_limit` and `exception` ([`testing/a-run-is-recorded-like-a-request`](testing.md#testing-a-run-is-recorded-like-a-request)) |
@@ -3530,8 +3532,9 @@ index_max`, the oldest record first, whether a request or run owns it or not.
 | `body_parts` | `body` line: trace id, request or response, offset, bytes | a body too long for its `request` line, read in offset order |
 | `events` | trace event: trace id, kind, label, start, end, status, a `query` event's driver, SQL, rows, the target, and its call site's file, line and file hash, and nullable `outcome`, the event's outcome fields as one JSON object | a request's timeline, and each event's outcome |
 | `dumps` | dump: trace id, file, line, the bounded tree; indexed on `dumps_site` (`file`, `line`, `at_us`) | a request's dumps, the stream's dump rows, and the Debug page's dumps of one site |
-| `debug_sites` | kind of `Core\Debug` record at one call site: `kind`, `file`, `line`, count, first and last time, kept by the `dumps` triggers; only dumps have rows, because a profile records no call site yet | the Debug page's By site tab |
-| `profiles` | `profile` line: trace id, the profile file's path | a request's profile |
+| `debug_sites` | kind of `Core\Debug` record at one call site: `kind`, `file`, `line`, count, first and last time, kept by the `dumps`, `profiles` and `traces` triggers; a profile or a trace with no call site makes no row | the Debug page's By site tab |
+| `profiles` | `profile` line: trace id, the profile file's path, the call site's file and line; indexed on `profiles_site` (`file`, `line`, `at_us`) | a request's profile, and the Debug page's profiles |
+| `traces` | `trace` line: trace id, the trace file's path, the call site's file and line; indexed on `traces_site` (`file`, `line`, `at_us`) | the Debug page's traces |
 | `coverage` | `coverage` line: trace id, span, each file's lines and counts as JSON | the lines a request ran |
 | `copies` | one copy site of a `copies` line: trace id, span, file, line, file hash, reason, copies, units; indexed on `copies_site` (file hash, line) | a request's copies, and the copies at one site |
 | `logs` | log record: trace id where it has one, level, message, fields, source file and offset for a tailed line | the log view |
@@ -3547,12 +3550,12 @@ message carries values and would split one bug into a group per value. A group's
 and last seen are updated as each exception is inserted, so the grouped view is one indexed read.
 
 **A debug site counts what the index still has.** A `debug_sites` row is kept by triggers on
-`dumps`, never by the ingester's code: an insert adds one to its site's count and widens its first
-and last time, and a delete takes one away, reads the site's new first or last time on the
-`dumps_site` index when the deleted dump held either, and deletes the row at zero. So the deletion
-window and a request's own deletion both keep it exact, unlike an exception group, whose count
-keeps deleted throws. It costs one row per site that dumped, one index entry per dump, and at most
-two indexed reads per deleted dump.
+`dumps`, `profiles` and `traces`, never by the ingester's code: an insert adds one to its kind and
+site's count and widens its first and last time, and a delete takes one away, reads the site's new
+first or last time on its table's `_site` index when the deleted row held either, and deletes the
+row at zero. So the deletion window and a request's own deletion both keep it exact, unlike an
+exception group, whose count keeps deleted throws. It costs one row per kind and site, one index
+entry per dump, profile and trace, and at most two indexed reads per deleted one.
 
 **Search is one FTS5 table** over a request's path and route, a dump's rendered text, a log message, a
 query's SQL and an exception's class and message. Each row names the table and row it came from in
@@ -3845,14 +3848,16 @@ every record a `Core\Debug` call leaves, across every request and run: today a d
 Its Newest tab is every such record newest first, live, filtered by kind, call site, route and words
 in a dumped value, each row naming its request or its run and a profile opening the way the request
 page opens one. Its By site tab is one row per kind and call site with its count, its first and last
-time and its newest value, and a row opens Newest at that site. By site groups dumps by their call
-site; a profile records no call site yet, so it is in Newest alone. The per-site counts are an
+time and its newest value, and a row opens Newest at that site. By site groups dumps, profiles and
+traces by the call that made them: `dump`, `startProfile` or `startTrace`. The per-site counts are an
 index table its triggers keep at ingest and at every deletion
 ([`testing/the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time`](testing.md#testing-the-debug-index-holds-what-the-viewer-reads-for-a-bounded-time)), so neither tab ever
-reads the whole `dumps` table. `GET /api/debug` and `GET /api/debug/sites` are
-`crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per call site that
-dumped and one `dumps_site` index entry per dump; in the browser, the rows loaded so far, and for the
-rail's count one page of 100 debug records read again at most once a second while records arrive.
+reads a whole table. `GET /api/debug/count?since=<us>` gives the exact number of debug records
+written after a time, counted on each table's time index. `GET /api/debug`, `GET /api/debug/sites`
+and the count are `crates/nvs-cli/src/debug/calls.rs`. **What it spends:** in the index, one row per
+kind and call site and one `_site` index entry per dump, profile and trace; in the browser, the rows
+loaded so far, and for the rail's count one page of 100 debug records read again at most once a
+second while records arrive.
 
 The value tree the browser receives is already finite — [`errors/record-transformations`](errors.md#errors-record-transformations) bounded
 it with elision and resolved every repeat to an identity before it was written — so a repeat renders

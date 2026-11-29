@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/spool.rs, crates/nvs-cli/src/debug/ingest.rs, c
 stages:
   - id: 1
     title: "every Core\\Debug profile and trace is recorded with its call site, and the API lists and counts them"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/debug.rs, crates/nvs-cli/src/debug/calls.rs, crates/nvs-cli/tests/debug_api.rs]
   - id: 2
     title: the Debug page lists traces, groups every kind by site, and its count reads the counting endpoint
@@ -190,9 +190,14 @@ every record is, and never needs `nvs debug --tail`.
 call).
 
 **The rail's count reads a counting endpoint (my call).** `GET /api/debug/count?since=<us>` returns
-the number of `Core\Debug` records newer than a time, from the `debug_sites` rows' counts and their
-`last_us` index, with no cap. It replaces reading the newest 100 records. Spends one indexed read per
-poll.
+the exact number of `Core\Debug` records written after a time, with no cap, counted on the
+`dumps_at`, `profiles_at` and `traces_at` indexes. A `debug_sites` row counts its site's whole history,
+so it cannot count from a time (stage 1 found this). It replaces reading the newest 100 records.
+Spends one range of each time index per poll, which grows with the records since the tab opened.
+
+**A profile or a trace with no call site makes no site row (my call, stage 1).** A line an older
+build wrote has an empty file. Its record shows `null` for the file and line, as before, and the
+`debug_sites` triggers skip it.
 
 **Every new record kind and event kind extends the demo (my call).** The stage that adds it adds the
 kind to `debug_demo.rs`'s names and generator and to the demo app under `viewer/demo/app/`, in the
@@ -301,19 +306,19 @@ decision first. No item is added to a stage after it starts.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-runtime/src/spool.rs:977`: `Profile` gains `file` and `line`, and a new `Trace`
+- [x] `crates/nvs-runtime/src/spool.rs:977`: `Profile` gains `file` and `line`, and a new `Trace`
   record kind carries `path`, `file` and `line`. `crates/nvs-stdlib/src/debug.rs:683` writes the call
   site, and `debug.rs:632` writes the `Trace` record when its file is created.
-- [ ] `crates/nvs-cli/src/debug/ingest.rs:1` and `crates/nvs-cli/src/debug/index.rs:289`: the
+- [x] `crates/nvs-cli/src/debug/ingest.rs:1` and `crates/nvs-cli/src/debug/index.rs:289`: the
   `traces` table, `file` and `line` on `profiles`, the profiles and traces triggers that keep
   `debug_sites`, and `SCHEMA` 19 (`index.rs:118`). The index module doc says what each spends.
-- [ ] `crates/nvs-cli/src/debug/calls.rs:253`: `SOURCES` lists dumps, profiles and traces, all sited.
+- [x] `crates/nvs-cli/src/debug/calls.rs:253`: `SOURCES` lists dumps, profiles and traces, all sited.
   `KINDS` (`calls.rs:37`) gains `trace`, and the module doc is rewritten as a whole.
-- [ ] `GET /api/debug/count?since=<us>`, routed beside `/api/debug` in
+- [x] `GET /api/debug/count?since=<us>`, routed beside `/api/debug` in
   `crates/nvs-cli/src/debug/listen.rs:372`.
-- [ ] `crates/nvs-cli/examples/debug_demo.rs:438`: the `Trace` kind, and the generator writes profiles
+- [x] `crates/nvs-cli/examples/debug_demo.rs:438`: the `Trace` kind, and the generator writes profiles
   and traces with call sites. The demo app calls `startTrace`.
-- [ ] Rust tests in `crates/nvs-cli/tests/debug_api.rs`, each named with `debug_calls`: a profile and
+- [x] Rust tests in `crates/nvs-cli/tests/debug_api.rs`, each named with `debug_calls`: a profile and
   a trace with their sites, *By site* with all three kinds, and the count. The check `debug-calls`
   runs them.
 
@@ -548,14 +553,28 @@ or changed `.nvs` once they all end.
 
 ### State
 
-Written by the session that planned the viewer with the user. Nothing is built yet. The user's calls
-and the author's calls are marked under *Standing decisions*.
+Stage 1 is done in one session (`b03139bc28`). `startProfile` and `startTrace` are on
+`SOURCE_MEMBERS` (`crates/nvs-stdlib/src/registry.rs`), so each takes its call site as argument 0.
+The spool has `profile.file`/`line` and a `trace` kind, the index is schema 19 with a `traces`
+table, and `GET /api/debug`, `/api/debug/sites` and `/api/debug/count` cover all three kinds. The
+check `debug-calls` is green. The three rules on the spool, the index and the viewer say so.
+
+The session also cleared the nightly sweep. The live-edit boot, the browser `missing-run` test,
+`code move` on Unix and the Miri shard limit were fixed on `main` after that run. The IMAP folder
+search attack now runs 1000 searches (`3e8d16c551`).
 
 ### Next
 
-Stage 1 from its first item. The checks name tests that do not exist yet, and they fail until the
-stages write them.
+Stage 2 from its first item: `viewer/src/views/debug.tsx` and `viewer/src/api.ts`. The API's record
+`kind` is now `dump`, `profile` or `trace`, and a profile and a trace have `file`, `line` and `path`.
+A site row's `kind` can be `profile` or `trace`, with no `value`. The rail reads
+`GET /api/debug/count?since=<us>`, which gives `{ watermark, count }`.
+
+Tests that may go red at the full gate: `crates/nvs-cli/tests/debug_ingest.rs` and
+`debug_viewer.rs` read `fixtures/debug/one-of-each.spool`, which gained a `profile` and a `trace`
+line. A test that counts the fixture's rows or lines needs the two new ones.
 
 ### Backlog
 
-- Nothing yet.
+- `proofs --owed` was not run. `crates/nvs-stdlib/src/debug.rs` changed `startProfile` and
+  `startTrace`, so stage 15 pays what they owe.
