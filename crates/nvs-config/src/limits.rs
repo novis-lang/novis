@@ -113,6 +113,9 @@ pub(crate) struct Resolved {
     pub(crate) trace_response: bool,
     /// Whether `[debug] store` is `true`.
     pub(crate) debug_store: bool,
+    /// Whether the tree writes `[debug] store = false`, which an armed capture does not reach
+    /// (`rule:testing/a-capture-is-armed-for-a-window`).
+    pub(crate) store_written_off: bool,
     /// `[debug] spool_max` in bytes, [`u64::MAX`] for `false`.
     pub(crate) spool_max: u64,
     /// `[http] csrf_key`, decoded, or `None` where the tree names none.
@@ -197,6 +200,12 @@ impl Resolved {
                 .get("trace.response_header")
                 .is_none_or(|written| written != "false"),
             debug_store: cli.get(STORE).is_some_and(|written| written == "true"),
+            store_written_off: base
+                .config
+                .debug
+                .as_ref()
+                .and_then(|debug| debug.store)
+                == Some(false),
             spool_max: match Reading::of(SPOOL_MAX, Unit::Bytes, cli.get(SPOOL_MAX)) {
                 Reading::Read(Quantity::Bytes(bytes)) => bytes,
                 Reading::Read(Quantity::Unbounded) => u64::MAX,

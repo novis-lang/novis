@@ -32,7 +32,7 @@ request and goes on. A changed generation makes the worker read the armed list o
 capture matches records with the capture's subset, and its record names the capture's id. Nothing
 is decided from the request's own input but the match itself.
 
-**`Core\Debug::captureIfArmed(string $point): bool`** names where to record and never when. It does
+**`Core\Debug::recordIfArmed(string $point): bool`** names where to record and never when. It does
 nothing until a developer arms a capture with the scope `point` and that name, and returns whether
 this request is now recorded. Code a request runs reaches only that answer, so
 `rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`'s reason holds: no request, and no code
@@ -53,7 +53,7 @@ that server is armed, with who armed it and when it ends.
   connections that arm them.
 
 **Declined:**
-- **Code that turns recording on.** `Core\Debug::captureIfArmed` only answers an armed point. A call
+- **Code that turns recording on.** `Core\Debug::recordIfArmed` only answers an armed point. A call
   that armed one would let any request an attacker sends start recording other users' bodies.
 - **A capture that survives a restart.** A capture is for a moment, and a persisted one would need
   its own expiry, cleanup and audit across process lives.

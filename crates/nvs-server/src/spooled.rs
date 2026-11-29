@@ -236,6 +236,9 @@ pub fn response(
     trace: nvs_runtime::TraceContext,
 ) -> spool::Response {
     let body = match body {
+        Answer::Whole { .. } if !store.keeps(nvs_config::capture::Keeps::BODIES) => {
+            spool::Body::default()
+        }
         Answer::Whole { head, rest } => {
             let mut recorder = Recorder::new(BodyOf::Response, store, trace);
             for chunk in head.iter().chain(rest) {
@@ -257,11 +260,53 @@ pub fn response(
 /// The gate an answer the door wrote alone is under: `[debug] store` as `under` resolves it. The
 /// snapshot's flag is tested first, so a request with the store off builds no `Request`.
 #[must_use]
-pub fn door_store(under: &Arc<nvs_config::Snapshot>) -> Option<Store> {
-    if !under.debug_store() {
+pub fn door_store(
+    under: &Arc<nvs_config::Snapshot>,
+    granted: Option<nvs_config::capture::Grant>,
+) -> Option<Store> {
+    if !under.debug_store() && granted.is_none() {
         return None;
     }
-    Store::of(&nvs_config::Request::new(Arc::clone(under)))
+    let mut request = nvs_config::Request::new(Arc::clone(under));
+    if let Some(grant) = granted {
+        request.set_capture(grant);
+    }
+    Store::of(&request)
+}
+
+/// The capture the door matches a request to, by its headers and the share of requests
+/// (`rule:testing/a-capture-is-armed-for-a-window`). With nothing armed it reads one atomic number,
+/// and the clock is read only once something is.
+#[must_use]
+pub fn door_capture(headers: &HeaderMap) -> Option<nvs_config::capture::Grant> {
+    if !nvs_config::capture::any_armed() {
+        return None;
+    }
+    nvs_config::capture::at_door(Instant::now(), |name| {
+        headers.get(name).map(hyper::header::HeaderValue::as_bytes)
+    })
+}
+
+/// `recorded` as `store` keeps it: its headers where it keeps `headers`, and its body where it
+/// keeps `bodies`. A `development` record keeps both.
+fn kept<T>(
+    recorded: Option<T>,
+    store: Store,
+    parts: impl FnOnce(&mut T) -> (&mut Vec<(String, String)>, &mut spool::Body),
+) -> Option<T> {
+    use nvs_config::capture::Keeps;
+    let mut recorded = recorded.filter(|_| store.keeps_input())?;
+    let (headers, body) = parts(&mut recorded);
+    if !store.keeps(Keeps::HEADERS) {
+        headers.clear();
+    }
+    if !store.keeps(Keeps::BODIES) {
+        *body = spool::Body {
+            declared: body.declared,
+            ..spool::Body::default()
+        };
+    }
+    Some(recorded)
 }
 
 /// Writes the `request` line for `answered` in `trace`, under `store`. Writes nothing where the
@@ -318,9 +363,12 @@ pub fn request(store: Option<Store>, trace: &nvs_runtime::TraceContext, answered
         bytes_in,
         bytes_out: answered.bytes_out,
         exception,
-        input: answered.input.filter(|_| store.development),
-        response: answered.response.filter(|_| store.development),
+        input: kept(answered.input, store, |input| (&mut input.headers, &mut input.body)),
+        response: kept(answered.response, store, |response| {
+            (&mut response.headers, &mut response.body)
+        }),
         refused,
+        capture: store.capture.map(|grant| grant.id),
     };
     spool::record_under(store, trace, spool::Record::Request(Box::new(line)));
 }

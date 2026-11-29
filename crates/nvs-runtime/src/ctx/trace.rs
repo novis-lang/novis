@@ -378,7 +378,8 @@ impl Ctx {
     /// the head draw said
     /// (`rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`). It is
     /// asked last, so a sampled or traced run never reads the configuration
-    /// for it.
+    /// for it. A request only an armed capture records keeps its span events
+    /// where the capture keeps `queries` (`rule:testing/a-capture-is-armed-for-a-window`).
     ///
     /// The ceiling is asked here rather than beside each site, so that a filer
     /// cannot skip it: past [`SPAN_EVENT_CEILING`] filed events every state
@@ -390,7 +391,12 @@ impl Ctx {
         // second counter has to be kept true.
         (self.trace_context.sampled()
             || self.debug.contains(DebugFlags::TRACE)
-            || self.config().is_some_and(nvs_config::Request::debug_store))
+            || self.config().is_some_and(|config| {
+                config.debug_store()
+                    && config.captured_only().is_none_or(|grant| {
+                        grant.keeps.contains(nvs_config::capture::Keeps::QUERIES)
+                    })
+            }))
             && self.trace.len() < SPAN_EVENT_CEILING
     }
 

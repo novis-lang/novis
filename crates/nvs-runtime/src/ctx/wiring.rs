@@ -751,6 +751,18 @@ impl Ctx {
         self.log = LogTarget::Unread;
     }
 
+    /// Gives this request the armed capture it matched
+    /// (`rule:testing/a-capture-is-armed-for-a-window`). A request keeps the first grant it gets,
+    /// and a context with no configuration takes none. `[debug] store` may turn on with it, so the
+    /// copy counts are armed again. [`Self::set_config`] starts a request with no grant, so a
+    /// connection's next request does not inherit one.
+    pub fn set_capture(&mut self, grant: nvs_config::capture::Grant) {
+        if let Some(config) = self.config.as_mut() {
+            config.set_capture(grant);
+            self.arm_copy_counts();
+        }
+    }
+
     /// This request's place in a distributed trace — `rule:observability/a-trace-id-exists-for-every-request`, and never
     /// `None`, because that rule has an id exist for every request.
     #[must_use]

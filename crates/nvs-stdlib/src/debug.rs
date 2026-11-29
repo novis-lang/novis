@@ -188,6 +188,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&START_TRACE_DOC),
         },
         CoreMethod {
+            name: "recordIfArmed",
+            names: &["point"],
+            params: &[CoreTy::Text(Qual::Sink)],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_debug_record_if_armed",
+            doc: Some(&RECORD_IF_ARMED_DOC),
+        },
+        CoreMethod {
             name: "stopTrace",
             names: &[],
             params: &[],
@@ -298,6 +308,20 @@ const COVERAGE_DOC: MethodDoc = MethodDoc {
     errors: &[],
 };
 
+/// `Core\Debug::recordIfArmed`'s reference card — `rule:core-api/reference-card`.
+const RECORD_IF_ARMED_DOC: MethodDoc = MethodDoc {
+    short: "Checks whether a developer started a capture for the point `$point` in the debug \
+            viewer. If so, the server records this request from this line on.",
+    params: &[ParamDoc {
+        name: "point",
+        desc: "A name for this place in your code. The viewer starts a capture for one name.",
+        shape: &[],
+    }],
+    ret: "`true` when a capture records this request, and `false` otherwise. When no capture \
+          is running, the call does nothing and returns `false`.",
+    errors: &[],
+};
+
 /// `Core\Debug::startTrace`'s reference card — `rule:core-api/reference-card`.
 const START_TRACE_DOC: MethodDoc = MethodDoc {
     short: "Starts writing a trace of every call to the file at `$path`. Each line of the file is \
@@ -378,6 +402,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_debug_coverage" => (nvs_core_debug_coverage as *const ()).cast(),
         "nvs_core_debug_start_trace" => (nvs_core_debug_start_trace as *const ()).cast(),
         "nvs_core_debug_stop_trace" => (nvs_core_debug_stop_trace as *const ()).cast(),
+        "nvs_core_debug_record_if_armed" => {
+            (nvs_core_debug_record_if_armed as *const ()).cast()
+        }
         "nvs_core_debug_start_profile" => (nvs_core_debug_start_profile as *const ()).cast(),
         "nvs_core_debug_stop_profile" => (nvs_core_debug_stop_profile as *const ()).cast(),
         _ => return None,
@@ -669,6 +696,36 @@ nvs_runtime::nvs_helper! {
                 )))
             }
         }
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Debug::recordIfArmed(string $point): bool` — whether an armed capture records this
+    /// request, taking the grant of one armed for `$point` where the request has none yet
+    /// (`rule:testing/a-capture-is-armed-for-a-window`). It arms nothing, so code names where a
+    /// request may be recorded and only a developer decides when. With nothing armed it reads one
+    /// atomic number. A request that already has a grant takes no count of another capture.
+    fn nvs_core_debug_record_if_armed(ctx, args: [1]) {
+        // unreachable from source: the parameter is a `string`, so `E0401` refuses an argument
+        // of another type before the call.
+        let Some(point) = args[0].as_text() else {
+            return Err(Fault::fatal(format!(
+                "Core\\Debug::recordIfArmed expected {:?} for its point, got tag {}",
+                Tag::Str,
+                args[0].tag_byte()
+            )));
+        };
+        if ctx.config().and_then(nvs_config::Request::capture).is_some() {
+            return Ok(Value::bool(true));
+        }
+        if ctx.config().is_none() || !nvs_config::capture::any_armed() {
+            return Ok(Value::bool(false));
+        }
+        let Some(grant) = nvs_config::capture::at_point(std::time::Instant::now(), point) else {
+            return Ok(Value::bool(false));
+        };
+        ctx.set_capture(grant);
+        Ok(Value::bool(true))
     }
 }
 

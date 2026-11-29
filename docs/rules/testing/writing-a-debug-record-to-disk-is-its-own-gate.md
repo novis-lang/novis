@@ -31,7 +31,7 @@ sets no probe bit: `Ctx::records_spans` is the one reader besides the spool's wr
 `viewer-reaches-servers`). On a server with `[debug.remote]`, a developer with
 a listed key arms one for a scope and a window, and the requests it matches are spooled where `store`
 is off. The gate's reason holds, because the arm comes from outside the request: no run mode, no log
-level, no request and no code a request runs turns it on. `Core\Debug::captureIfArmed` only returns
+level, no request and no code a request runs turns it on. `Core\Debug::recordIfArmed` only returns
 whether a developer armed its point, and arms nothing. A request still turns its own recording off
 with `[debug] store = false` in its tree, and a capture does not reach it.
 

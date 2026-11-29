@@ -1,0 +1,18 @@
+--TEST--
+`Core\Debug::recordIfArmed` returns `false` while no developer armed a capture, for any point and on every call, and the program goes on — `rule:testing/a-capture-is-armed-for-a-window`
+--FILE--
+<?nvs
+// covers: Core\Debug::recordIfArmed
+// No capture is armed, so the result is `false`.
+var $recorded = Core\Debug::recordIfArmed("checkout");
+echo $recorded ? "recorded" : "not recorded", "\n";
+
+// A second point, and the same point again, give the same result.
+echo Core\Debug::recordIfArmed("search") ? "recorded" : "not recorded", "\n";
+echo Core\Debug::recordIfArmed("checkout") ? "recorded" : "not recorded", "\n";
+echo "done\n";
+--EXPECT--
+not recorded
+not recorded
+not recorded
+done

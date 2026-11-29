@@ -1,0 +1,15 @@
+--TEST--
+`Core\Debug::recordIfArmed` does not compile with a point name that came from outside the program, so a request cannot choose which point it reaches — `rule:testing/a-capture-is-armed-for-a-window`
+--FILE--
+<?nvs
+// covers: Core\Debug::recordIfArmed
+// A value from the environment is tainted. The point name must be written in the code.
+var $point = Core\Env::get("POINT") ?? "home";
+echo Core\Debug::recordIfArmed($point) ? "recorded" : "not recorded", "\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `string|tainted string`
+%A
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.

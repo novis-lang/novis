@@ -374,6 +374,7 @@ pub(crate) fn open_sign_in_log() {
         spool_max: nvs_config::defaults::DEBUG_SPOOL_MAX,
         development: false,
         body_max: nvs_config::defaults::LIMITS_REQUEST_BODY,
+        capture: None,
     }));
 }
 

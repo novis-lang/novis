@@ -86,6 +86,10 @@ pub struct Request {
     /// capability default reads. `None` until [`set_folder`](Self::set_folder), and a clone carries
     /// it, so an isolate takes its tree's folder. **What it spends:** one shared path per run.
     folder: Option<Arc<Path>>,
+    /// The armed capture this request matched, the first one it met
+    /// (`rule:testing/a-capture-is-armed-for-a-window`). A clone carries it, so every isolate of
+    /// the request records under it. **What it spends:** sixteen bytes per request.
+    capture: Option<crate::capture::Grant>,
 }
 
 impl Request {
@@ -100,7 +104,28 @@ impl Request {
             package_set: BTreeMap::new(),
             serving: false,
             folder: None,
+            capture: None,
         }
+    }
+
+    /// Gives this request the capture it matched. A request keeps the first grant it gets, so a
+    /// second one is ignored.
+    pub fn set_capture(&mut self, grant: crate::capture::Grant) {
+        self.capture.get_or_insert(grant);
+    }
+
+    /// The armed capture this request matched, where it matched one.
+    #[must_use]
+    pub fn capture(&self) -> Option<crate::capture::Grant> {
+        self.capture
+    }
+
+    /// The grant where it alone turns `[debug] store` on, so what it keeps bounds the record. A
+    /// request the tree already records keeps what that record keeps, and the grant adds to it.
+    #[must_use]
+    pub fn captured_only(&self) -> Option<crate::capture::Grant> {
+        let grant = self.capture?;
+        (!crate::limits::resolved(&self.base).debug_store).then_some(grant)
     }
 
     /// Stores the app folder of the entry file this run started from.
@@ -289,11 +314,15 @@ impl Request {
     /// (`rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`). The key is
     /// [`OffOnly`](How::OffOnly), so an overlay can only have turned it off, and a request whose overlay does
     /// not hold it reads the resolved table, which allocates nothing.
+    ///
+    /// An armed capture the request matched turns it on too, unless the tree writes
+    /// `store = false` or the request turned it off (`rule:testing/a-capture-is-armed-for-a-window`).
     #[must_use]
     pub fn debug_store(&self) -> bool {
         let key = crate::limits::STORE;
         if !self.overlay.contains_key(key) {
-            return crate::limits::resolved(&self.base).debug_store;
+            let resolved = crate::limits::resolved(&self.base);
+            return resolved.debug_store || (self.capture.is_some() && !resolved.store_written_off);
         }
         self.get(key).is_some_and(|written| written == "true")
     }
@@ -787,6 +816,34 @@ mod tests {
 
     use super::{Request, keys};
     use crate::snapshot::Snapshot;
+
+    #[test]
+    fn capture_window_a_grant_turns_the_store_on_unless_the_tree_or_the_request_turned_it_off() {
+        let grant = crate::capture::Grant {
+            id: 7,
+            keeps: crate::capture::Keeps::REQUESTS,
+        };
+        let mut unwritten = request("");
+        assert!(!unwritten.debug_store(), "nothing records without a grant");
+        unwritten.set_capture(grant);
+        assert!(unwritten.debug_store(), "a grant records the request");
+        assert_eq!(unwritten.captured_only(), Some(grant), "the grant alone records it");
+        unwritten.set_capture(crate::capture::Grant { id: 8, ..grant });
+        assert_eq!(unwritten.capture().map(|kept| kept.id), Some(7), "the first grant is kept");
+
+        let mut written_off = request("[debug]\nstore = false\n");
+        written_off.set_capture(grant);
+        assert!(!written_off.debug_store(), "a tree's `store = false` is not reached");
+
+        let mut turned_off = request("[debug]\nstore = true\n");
+        assert!(turned_off.set("debug.store", "false"));
+        turned_off.set_capture(grant);
+        assert!(!turned_off.debug_store(), "the request's own `false` is not reached");
+
+        let mut recorded = request("[debug]\nstore = true\n");
+        recorded.set_capture(grant);
+        assert_eq!(recorded.captured_only(), None, "the tree records it already");
+    }
 
     /// A request over the snapshot `written` configures, with the table and the typed tree built
     /// from the one text, so the `[limits.hard]` ceiling bounds what it should.

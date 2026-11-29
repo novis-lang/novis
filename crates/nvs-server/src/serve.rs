@@ -1970,6 +1970,9 @@ where
         // bytes into a second buffer, 8 KiB per waiting request. The copy costs
         // one allocation of the path's length.
         let target: Box<str> = request.uri().path().into();
+        // `rule:testing/a-capture-is-armed-for-a-window`'s door: the capture this request's
+        // headers or its turn match. One atomic read while nothing is armed.
+        let granted = crate::spooled::door_capture(request.headers());
         // The trace the door decided, read off the carrier beside the label
         // below, and the snapshot the program ran under: the access line names
         // the one and reads `[log] access` off the other. Both stay empty for
@@ -2059,16 +2062,17 @@ where
             }
             let later = matches!(ending, crate::spooled::Ending::Later);
             let refused = refused_for(response);
-            let (store, outcome) = ending.settled(|| crate::spooled::door_store(under), &trace);
-            // In `development`, the response as it goes out: its headers and
-            // the bytes of a whole body. A streamed body is recorded as it is
-            // sent, and its line waits for it.
-            let developed = store.filter(|store| store.development);
+            let (store, outcome) =
+                ending.settled(|| crate::spooled::door_store(under, granted), &trace);
+            // In `development`, or under a capture that keeps them, the response
+            // as it goes out: its headers and the bytes of a whole body. A
+            // streamed body is recorded as it is sent, and its line waits for it.
+            let developed = store.filter(nvs_runtime::spool::Store::keeps_input);
             let recorded = developed.map(|store| {
                 crate::spooled::response(response.headers(), response.body(), store, trace)
             });
             let tail = developed
-                .filter(|_| later)
+                .filter(|store| later && store.keeps(nvs_config::capture::Keeps::BODIES))
                 .and_then(|store| match response.body_mut() {
                     Answer::Streaming { tail, .. } => {
                         Some(&*tail.insert(crate::spooled::Tail::new(store, trace)))
@@ -2115,9 +2119,14 @@ where
         // is on in `development`. Every answer below hands it to `counted`. It
         // is boxed because it is held across the handler's wait, and this
         // future is on the connection's stack.
-        let mut input = crate::spooled::door_store(snapshot)
-            .filter(|store| store.development)
-            .map(|_| {
+        // Under an armed capture the head is copied for every request, because a capture
+        // matched after the door (a route, a session, a point) still records it. The line
+        // keeps it only where the request's gate does.
+        let mut input = crate::spooled::door_store(snapshot, granted)
+            .filter(nvs_runtime::spool::Store::keeps_input)
+            .map(|_| ())
+            .or_else(|| nvs_config::capture::any_armed().then_some(()))
+            .map(|()| {
                 Box::new(crate::spooled::head(
                     request.uri().query(),
                     request.headers(),
@@ -2393,8 +2402,11 @@ where
                         // may set its own `request_body`.
                         if let (Some(supply), Some(trace)) = (supply.as_ref(), traced)
                             && input.is_some()
-                            && let Some(store) =
-                                crate::spooled::door_store(ran_under.as_ref().unwrap_or(snapshot))
+                            && let Some(store) = crate::spooled::door_store(
+                                ran_under.as_ref().unwrap_or(snapshot),
+                                granted,
+                            )
+                            && store.keeps(nvs_config::capture::Keeps::BODIES)
                         {
                             supply.record(nvs_runtime::spool::Recorder::new(
                                 nvs_runtime::spool::BodyOf::Request,
@@ -2485,6 +2497,10 @@ where
                     nvs_diagnostics::shared::wrote(nvs_diagnostics::shared::Line::Snapshot, 2);
                     let under = ran_under.as_ref().unwrap_or(snapshot);
                     ctx.borrow_mut().set_config(Arc::clone(under));
+                    // The door's capture, which `Ctx::isolate` carries to the program.
+                    if let Some(grant) = granted {
+                        ctx.borrow_mut().set_capture(grant);
+                    }
                     // A statement of its own, because the borrow a `match`
                     // scrutinee takes lives to the end of the whole `match` — and
                     // the arm below borrows the same context again to collect.

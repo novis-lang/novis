@@ -1372,6 +1372,7 @@ impl Demo {
             bytes_in: Some(bytes_in),
             bytes_out: Some(bytes_out),
             refused: plan.refused,
+            capture: None,
             exception: plan.exception,
             input: Some(Input {
                 query: plan.query,

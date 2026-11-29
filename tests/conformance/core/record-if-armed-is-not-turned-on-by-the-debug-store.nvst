@@ -1,0 +1,12 @@
+--TEST--
+`Core\Debug::recordIfArmed` returns `false` where `[debug] store` is on, because only an armed capture makes it `true` — `rule:testing/a-capture-is-armed-for-a-window`, `rule:testing/writing-a-debug-record-to-disk-is-its-own-gate`
+--FILE--
+<?nvs
+// covers: Core\Debug::recordIfArmed
+// `[debug] store` records this run. No capture is armed, so the result is `false`.
+echo Core\Debug::recordIfArmed("report") ? "recorded" : "not recorded", "\n";
+--FILE nvs.toml--
+[debug]
+store = true
+--EXPECT--
+not recorded

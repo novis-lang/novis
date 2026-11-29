@@ -575,7 +575,12 @@ impl Ctx {
         if !config.debug_store() {
             return;
         }
-        let withheld = config.mode() != nvs_config::mode::DEVELOPMENT;
+        // An armed capture keeps a `production` dump's values only where it keeps `dumps`
+        // (`rule:testing/a-capture-is-armed-for-a-window`).
+        let withheld = config.mode() != nvs_config::mode::DEVELOPMENT
+            && !config
+                .capture()
+                .is_some_and(|grant| grant.keeps.contains(nvs_config::capture::Keeps::DUMPS));
         let (file, line) = record
             .envelope
             .source

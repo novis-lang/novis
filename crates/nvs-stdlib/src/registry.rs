@@ -2755,8 +2755,10 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     // `startTrace` and `startProfile` create the file they name, and each asks
     // its own capability for that path. Neither `fs.write` nor the other one
     // grants it. The rest of the class prints to the request's diagnostics or
-    // reads counters the program already holds.
+    // reads counters the program already holds. `recordIfArmed` reads the
+    // captures a developer armed, and only the server's own account arms one.
     (r"Core\Debug", "dump", None),
+    (r"Core\Debug", "recordIfArmed", None),
     (r"Core\Debug", "render", None),
     (r"Core\Debug", "startCoverage", None),
     (r"Core\Debug", "stopCoverage", None),

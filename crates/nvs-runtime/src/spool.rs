@@ -338,16 +338,21 @@ pub struct Request {
     /// The exception the request did not catch, when there was one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exception: Option<Exception>,
-    /// The request's query, headers and body, recorded in `development` only.
+    /// The request's query, headers and body, recorded in `development`, and under an armed
+    /// capture the headers and the body it keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<Input>,
-    /// The response's headers and body, recorded in `development` only.
+    /// The response's headers and body, recorded as the input is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response: Option<Response>,
     /// Why the request was refused, where it was: the door's own check, or a capability the
     /// program was not granted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<Refused>,
+    /// The id of the armed capture the request was recorded under, where one matched it
+    /// (`rule:testing/a-capture-is-armed-for-a-window`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<u64>,
 }
 
 /// Why a request was refused (`rule:testing/a-refused-request-names-its-cause`).
@@ -2037,6 +2042,9 @@ pub struct Store {
     pub development: bool,
     /// `[limits] request_body`, where a recorded body is cut.
     pub body_max: u64,
+    /// The armed capture the request matched, which adds what it keeps to a `production` record
+    /// and names its id on the `request` line (`rule:testing/a-capture-is-armed-for-a-window`).
+    pub capture: Option<nvs_config::capture::Grant>,
 }
 
 impl Store {
@@ -2055,7 +2063,22 @@ impl Store {
             spool_max: config.debug_spool_max(),
             development: config.mode() == nvs_config::mode::DEVELOPMENT,
             body_max,
+            capture: config.capture(),
         })
+    }
+
+    /// Whether the record keeps `what`: everything in `development`, and otherwise only what the
+    /// capture the request matched keeps.
+    #[must_use]
+    pub fn keeps(&self, what: nvs_config::capture::Keeps) -> bool {
+        self.development || self.capture.is_some_and(|grant| grant.keeps.contains(what))
+    }
+
+    /// Whether the record keeps the request's or the response's head or body.
+    #[must_use]
+    pub fn keeps_input(&self) -> bool {
+        use nvs_config::capture::Keeps;
+        self.keeps(Keeps::HEADERS) || self.keeps(Keeps::BODIES)
     }
 }
 
@@ -3055,6 +3078,7 @@ mod tests {
             bytes_in: Some(34),
             bytes_out: Some(3),
             refused: None,
+            capture: None,
             exception: Some(Exception {
                 class: "Shop\\OutOfStock".to_owned(),
                 message: "item 7 is out of stock".to_owned(),
@@ -3531,6 +3555,7 @@ mod tests {
             spool_max: u64::MAX,
             development: true,
             body_max,
+            capture: None,
         };
         let trace = crate::TraceContext::started();
         let sent = br#"{"a":"s1","b":"s2"}"#;
@@ -3578,6 +3603,7 @@ mod tests {
             spool_max: u64::MAX,
             development: true,
             body_max,
+            capture: None,
         };
         let trace = crate::TraceContext::started();
         let recorded = |content_type: Option<&str>, sent: &[u8], body_max: u64| {
@@ -3641,6 +3667,7 @@ mod tests {
             spool_max: u64::MAX,
             development: true,
             body_max: u64::try_from(BODY_CHUNK + 10).unwrap(),
+            capture: None,
         };
         let trace = crate::TraceContext::started();
 
@@ -3703,6 +3730,7 @@ mod tests {
             spool_max: u64::MAX,
             development,
             body_max: 1 << 20,
+            capture: None,
         };
         let trace = crate::TraceContext::started();
         let open = Connecting::open(store, trace, ConnectionOf::Websocket, "/live".to_owned());

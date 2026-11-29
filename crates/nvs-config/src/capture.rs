@@ -173,7 +173,7 @@ pub enum Scope {
         /// From 1 to 100.
         percent: u8,
     },
-    /// The requests that reach `Core\Debug::captureIfArmed` with this name.
+    /// The requests that reach `Core\Debug::recordIfArmed` with this name.
     Point {
         /// The point's name.
         name: String,
@@ -466,6 +466,13 @@ fn current() -> Option<Arc<[Arc<Armed>]>> {
         }
         (!list.is_empty()).then(|| Arc::clone(list))
     })
+}
+
+/// Whether any capture is armed: the one read a request pays while none is, before it reads the
+/// clock for [`at_door`].
+#[must_use]
+pub fn any_armed() -> bool {
+    current().is_some()
 }
 
 /// The grant of the first capture `matches` accepts, its count taken. A capture past its window is
