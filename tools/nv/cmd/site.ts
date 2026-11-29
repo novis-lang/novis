@@ -323,8 +323,10 @@
 // `cwd="<folder>"` where it runs, and each line of the block must be a line it prints, in order
 // (`outputProblems`). An `nginx`, `caddyfile` or `dockerfile` block is checked by `nginx -t`,
 // `caddy validate` or `docker build --check` in a pinned image, on a host whose Docker runs Linux
-// containers (`proxyProblems`, `bun nv proxy-validate`). A Caddyfile that needs a plugin names it
-// with `plugins="<module>"`. A `rust` block names the file it is copied from, `copy="<path>"`, and its
+// containers (`proxyProblems`, `bun nv proxy-validate`). An `nginx` block is read inside nginx's
+// `http` block, one that opens `stream` or `mail` at its top level at nginx's main level, and one that
+// opens `http` or `events` there is a whole `nginx.conf` (`nginxPlace`). A Caddyfile that needs a
+// plugin names it with `plugins="<module>"`. A `rust` block names the file it is copied from, `copy="<path>"`, and its
 // lines must be a run of that file's lines (`copyProblems`). CI's website stale guard and
 // `bun nv ci --check` run `code` (`rule:testing/every-code-block-on-the-website-is-checked`).
 

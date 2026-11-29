@@ -8,8 +8,11 @@
 // `bun nv site --check` call `validate` with a page block's text or an app's `deploy/` file.
 //
 // - **nginx**: `nginx -t` in `NGINX_IMAGE`. The text is a file nginx reads inside its `http` block, as
-//   one under `/etc/nginx/conf.d/` is, and replaces the image's own `default.conf`. A text with an
-//   `http { }` block of its own is a whole `nginx.conf` instead. Each certificate and key a
+//   one under `/etc/nginx/conf.d/` is, and replaces the image's own `default.conf`. A text that opens
+//   `http { }` or `events { }` at its top level is a whole `nginx.conf` instead. A text that opens
+//   `stream { }` or `mail { }` there is read at nginx's main level, from a file the image's
+//   `nginx.conf` includes after its `http` block (`nginxPlace`). No fence attribute is needed: the
+//   text's own top-level blocks say where it goes. Each certificate and key a
 //   `ssl_certificate`, `ssl_certificate_key`, `ssl_trusted_certificate` or `ssl_client_certificate`
 //   line names gets a self-signed stub at that path first, so the check needs no real certificate.
 // - **Caddyfile**: `caddy validate --adapter caddyfile` in `CADDY_IMAGE`. A Caddyfile that needs a
@@ -95,18 +98,68 @@ export function nginxCertPaths(text: string): { certs: string[]; keys: string[] 
   return { certs: [...certs], keys: [...keys] };
 }
 
+/** The name of each block an nginx text opens at its own top level, in order, skipping comments and
+ * quoted strings. */
+export function nginxTopBlocks(text: string): string[] {
+  const names: string[] = [];
+  let depth = 0;
+  let stmt = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === "#") {
+      while (i < text.length && text[i] !== "\n") i++;
+      stmt += " ";
+    } else if (c === '"' || c === "'") {
+      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === "\\") i++;
+      stmt += " _ ";
+    } else if (c === "{") {
+      if (depth === 0) {
+        const name = stmt.trim().split(/\s+/)[0];
+        if (name) names.push(name);
+      }
+      depth++;
+      stmt = "";
+    } else if (c === "}") {
+      depth = Math.max(0, depth - 1);
+      stmt = "";
+    } else if (c === ";") stmt = "";
+    else stmt += c;
+  }
+  return names;
+}
+
+/**
+ * Where nginx reads an nginx text. `whole`: the text opens `http` or `events` at its top level, so it
+ * is a whole `nginx.conf`. `main`: it opens `stream` or `mail` there, which only nginx's main level
+ * takes, so it is a file `nginx.conf` includes beside the image's own `events` and `http`. `http`: the
+ * rest, a file under `conf.d/`, which nginx reads inside its `http` block.
+ */
+export function nginxPlace(text: string): "whole" | "main" | "http" {
+  const top = nginxTopBlocks(text);
+  if (top.some((n) => n === "http" || n === "events")) return "whole";
+  if (top.some((n) => n === "stream" || n === "mail")) return "main";
+  return "http";
+}
+
 /** The shell script that stubs the certificates, puts the text where nginx reads it, and runs `nginx -t`. */
 export function nginxScript(text: string): string {
   const { certs, keys } = nginxCertPaths(text);
-  const whole = /^\s*http\s*\{/m.test(text);
+  const place = nginxPlace(text);
   const lines = ["set -e"];
   if (certs.length || keys.length) {
     lines.push("openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=stub -days 1 -keyout /tmp/stub.key -out /tmp/stub.crt 2>/dev/null");
     for (const c of certs) lines.push(`mkdir -p "$(dirname ${quote(c)})" && cp /tmp/stub.crt ${quote(c)}`);
     for (const k of keys) lines.push(`mkdir -p "$(dirname ${quote(k)})" && cp /tmp/stub.key ${quote(k)}`);
   }
-  if (whole) lines.push("cat > /etc/nginx/nginx.conf");
-  else lines.push("rm -f /etc/nginx/conf.d/*.conf", "cat > /etc/nginx/conf.d/site.conf");
+  if (place === "whole") lines.push("cat > /etc/nginx/nginx.conf");
+  else if (place === "main") {
+    lines.push(
+      "rm -f /etc/nginx/conf.d/*.conf",
+      "mkdir -p /etc/nginx/main.d",
+      "printf '\\ninclude /etc/nginx/main.d/*.conf;\\n' >> /etc/nginx/nginx.conf",
+      "cat > /etc/nginx/main.d/site.conf",
+    );
+  } else lines.push("rm -f /etc/nginx/conf.d/*.conf", "cat > /etc/nginx/conf.d/site.conf");
   lines.push("nginx -t -q");
   return lines.join("\n");
 }
