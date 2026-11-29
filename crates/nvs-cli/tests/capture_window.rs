@@ -3,8 +3,9 @@
 //!
 //! Each case starts the built server with `[debug.remote]` and no `[debug] store`, so nothing is
 //! recorded until a capture is armed. It arms one with the endpoint's `capture 1` line, as the
-//! server's own `nvs debug` does, sends requests on one connection, and reads the server's index
-//! through the remote listener with the listed key. One connection keeps every request on one
+//! server's own `nvs debug` does, or through the service's `/api/captures` routes with the listed
+//! key, sends requests on one connection, and reads the server's index through the remote
+//! listener with that key. One connection keeps every request on one
 //! core's spool writer, in order, so once a later request is in the index every earlier one that
 //! was recorded is too. Nothing waits on time: each wait polls until [`BOUND`] runs out.
 
@@ -211,8 +212,14 @@ impl Served {
         stream
     }
 
-    /// The paths of the requests in the server's index, read with the listed key.
-    fn recorded(&self) -> Vec<String> {
+    /// Sends one request to the remote listener with the listed key, and returns the status code
+    /// and the body. `body` is a JSON body sent with `content_type`.
+    fn remote(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<(&str, &str)>,
+    ) -> (u16, serde_json::Value) {
         let pinned = CertificateDer::from_pem_file(self.data.join("debug").join("remote.crt"))
             .expect("the service wrote its certificate");
         let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -237,17 +244,35 @@ impl Served {
             .set_read_timeout(Some(BOUND))
             .expect("a timeout is set");
         let mut tls = rustls::StreamOwned::new(conn, stream);
-        tls.write_all(
-            b"GET /api/requests HTTP/1.1\r\nHost: debug.example.com\r\nConnection: close\r\n\r\n",
+        let sent = body.map_or(String::new(), |(content_type, body)| {
+            format!(
+                "Content-Type: {content_type}\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        });
+        let sent = if sent.is_empty() { "\r\n" } else { &sent };
+        write!(
+            tls,
+            "{method} {path} HTTP/1.1\r\nHost: debug.example.com\r\nConnection: close\r\n{sent}"
         )
         .expect("the request is sent");
         let mut bytes = Vec::new();
         let _ = tls.read_to_end(&mut bytes);
         let answer = String::from_utf8_lossy(&bytes).into_owned();
-        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        let status = answer
+            .strip_prefix("HTTP/1.1 ")
+            .and_then(|rest| rest.get(..3))
+            .and_then(|code| code.parse().ok())
+            .unwrap_or_else(|| panic!("no status line: {answer}"));
         let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
-        let page: serde_json::Value = serde_json::from_str(body)
-            .unwrap_or_else(|error| panic!("{body:?} is not JSON: {error}"));
+        let value = serde_json::from_str(body).unwrap_or(serde_json::Value::Null);
+        (status, value)
+    }
+
+    /// The paths of the requests in the server's index, read with the listed key.
+    fn recorded(&self) -> Vec<String> {
+        let (status, page) = self.remote("GET", "/api/requests", None);
+        assert_eq!(status, 200, "{page}");
         page["requests"]
             .as_array()
             .expect("a list of requests")
@@ -481,5 +506,91 @@ fn capture_window_ends_at_its_window_and_a_point_records_only_while_armed() {
     assert!(
         !paths.iter().any(|path| path == "/late"),
         "a request after the window is not recorded: {paths:?}"
+    );
+}
+
+/// A remote developer arms a capture with `POST /api/captures`, and it records under the name of
+/// the key they connected with. `DELETE` ends it, and the server's index has a `remote` record of
+/// the arm and of the end, each with the key's name. A body that names a key and a body that is
+/// not JSON are refused.
+// covers: directive:debug.remote
+#[test]
+fn capture_window_is_armed_and_ended_through_the_service_routes() {
+    let served = Served::start("routes");
+    let arm = serde_json::json!({
+        "scope": { "kind": "header", "name": "x-remote", "value": "1" },
+        "records": ["requests"],
+        "seconds": 60,
+    })
+    .to_string();
+    let (status, _) = served.remote("POST", "/api/captures", Some(("text/plain", &arm)));
+    assert_eq!(status, 415, "a remote arm without a JSON body is refused");
+    let named = serde_json::json!({
+        "key": "bo",
+        "scope": { "kind": "everything" },
+        "records": ["requests"],
+        "seconds": 60,
+    })
+    .to_string();
+    let (status, reply) =
+        served.remote("POST", "/api/captures", Some(("application/json", &named)));
+    assert_eq!(status, 400, "a body that names a key is refused: {reply}");
+
+    let (status, reply) = served.remote("POST", "/api/captures", Some(("application/json", &arm)));
+    assert_eq!(status, 200, "{reply}\n{}", served.said());
+    let id = reply["servers"][0]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the server armed no capture: {reply}"))
+        .to_owned();
+    assert_eq!(
+        id.split_once('-').map(|(pid, _)| pid),
+        Some(served.child.id().to_string().as_str()),
+        "a capture's id starts with its server's process id: {id}"
+    );
+    let (status, listed) = served.remote("GET", "/api/captures", None);
+    assert_eq!(status, 200, "{listed}");
+    let armed = listed["armed"]
+        .as_array()
+        .expect("a list of armed captures");
+    assert!(
+        armed
+            .iter()
+            .any(|one| one["id"] == id.as_str() && one["key"] == "ana"),
+        "the capture is armed under the connected key's name: {listed}"
+    );
+
+    let mut stream = served.connect();
+    assert_eq!(get(&mut stream, "/before", None), "ok");
+    assert_eq!(get(&mut stream, "/remote", Some(("X-Remote", "1"))), "ok");
+    let paths = served.recorded_once("/remote");
+    assert!(!paths.iter().any(|path| path == "/before"), "{paths:?}");
+
+    let (status, reply) = served.remote("DELETE", &format!("/api/captures/{id}"), None);
+    assert_eq!(status, 200, "{reply}");
+    assert_eq!(reply["ended"], true, "{reply}");
+    let (status, _) = served.remote("DELETE", &format!("/api/captures/{id}"), None);
+    assert_eq!(status, 404, "a capture ends once");
+    assert_eq!(get(&mut stream, "/after", Some(("X-Remote", "1"))), "ok");
+    served.arm(
+        &serde_json::json!({ "kind": "header", "name": "x-marker", "value": "1" }),
+        60,
+    );
+    assert_eq!(get(&mut stream, "/marked", Some(("X-Marker", "1"))), "ok");
+    let paths = served.recorded_once("/marked");
+    assert!(
+        !paths.iter().any(|path| path == "/after"),
+        "a request after the capture ended is not recorded: {paths:?}"
+    );
+
+    let armed = format!("`ana` armed the capture `{id}`.");
+    let ended = format!("The capture `{id}` of `ana` ended: disarm.");
+    wait(
+        "the arm's and the end's log records",
+        || {
+            let (_, rows) = served.remote("GET", "/api/stream?kind=log&server=remote", None);
+            let rows = rows.to_string();
+            rows.contains(&armed) && rows.contains(&ended)
+        },
+        || served.said(),
     );
 }
