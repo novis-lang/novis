@@ -443,8 +443,9 @@ keys = [
 
 Then run `nvs debug fingerprint` on the server. It prints a line such as
 `fingerprint = "sha256:..."`. A fingerprint is a short value that identifies one certificate. The
-server also writes this line to its log when it starts. Add the server to the list of servers, with
-that line:
+server also writes this line to its log when it starts. The log is the place that `[log] target`
+names. In a JSON log, the record has the value in its `fingerprint` field. Add the server to the
+list of servers, with that line:
 
 ```toml
 [[debug.server]]

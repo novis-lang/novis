@@ -11,6 +11,14 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "directive:debug.server"
+      ],
+      "text": "A server with `[debug.remote]` writes its `fingerprint` line to the log that `[log] target` names when it starts. Before, the line went to standard error only, and a service often loses that. In a JSON log, the record has the value in its `fingerprint` field."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "Core\\Mail::send"
       ],
       "text": "`Core\\Mail::send` accepts a `tainted` address in its list of recipients, such as an address from a form or from a queued job. `send` checks every address, so a line break or a second `@` still throws a `RuntimeError`."

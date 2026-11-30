@@ -3215,10 +3215,12 @@ impl Socket {
 }
 
 /// Whether `snapshot` writes `[debug.remote]`, and so starts the debug service. Writes the
-/// `fingerprint = "..."` line of the certificate the remote service presents to the log, for a
-/// host where nobody has a shell to run `nvs debug fingerprint`. A line that cannot be made is a
-/// warning, and the service then says why it cannot listen.
-fn remote_debug(snapshot: &nvs_config::Snapshot) -> bool {
+/// `fingerprint = "..."` line of the certificate the remote service presents to `[log] target`
+/// and the server's own lines in the spool, for a host where nobody has a shell to run
+/// `nvs debug fingerprint`. The record carries the bare value as its `fingerprint` field, so a
+/// JSON log is searched by the field. A fingerprint that cannot be read is a warning, and the
+/// service then says why it cannot listen.
+fn remote_debug(snapshot: &Arc<nvs_config::Snapshot>) -> bool {
     let Some(debug) = snapshot.config.debug.as_ref().filter(|debug| {
         debug
             .remote
@@ -3230,16 +3232,26 @@ fn remote_debug(snapshot: &nvs_config::Snapshot) -> bool {
     let Some(folder) = nvs_config::data::current() else {
         return true;
     };
-    match crate::debug::secure::remote_fingerprint_line(debug, folder) {
-        Ok(line) => say(
-            LogSource::Start,
-            &format!(
-                "the remote debug service presents a certificate with this line for \
-                 `[[debug.server]]`: {line}"
-            ),
-        ),
-        Err(message) => say(LogSource::Start, &format!("warning: {message}")),
-    }
+    let record = match crate::debug::secure::remote_fingerprint(debug, folder) {
+        Ok(fingerprint) => {
+            let mut record = nvs_runtime::floor::note(
+                nvs_render::Level::Info,
+                &format!(
+                    "The remote debug service uses this certificate. Copy this line into the \
+                     server's `[[debug.server]]` entry: fingerprint = \"{fingerprint}\""
+                ),
+            );
+            record
+                .envelope
+                .fields
+                .push(("fingerprint".into(), nvs_runtime::floor::text(&fingerprint)));
+            record
+        }
+        Err(message) => nvs_runtime::floor::note(nvs_render::Level::Warn, &message),
+    };
+    let config = nvs_config::Request::new(Arc::clone(snapshot));
+    drop(nvs_runtime::LogWriter::resolve(Some(&config)).write(&record));
+    crate::server_log::recorded(LogSource::Start, &record);
     true
 }
 

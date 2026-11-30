@@ -36,7 +36,7 @@
     "directive:debug.remote.listen": "9ce40fbedaabf8ad"
   },
   "docs/examples/config/debug-server/about.md": {
-    "directive:debug.server": "2841a6dd0e766316"
+    "directive:debug.server": "6c3e2766708ca072"
   },
   "docs/examples/config/debug-spool_max/about.md": {
     "directive:debug.spool_max": "ddf2c18872ce62d6"
@@ -9320,7 +9320,7 @@
     "directive:debug.remote.listen": "c7f21ff8a3519be5"
   },
   "help:directive:debug.server": {
-    "directive:debug.server": "bb940a83d27a3c6b"
+    "directive:debug.server": "83fb574b50f28f10"
   },
   "help:directive:debug.spool_max": {
     "directive:debug.spool_max": "e050a1da50823430"

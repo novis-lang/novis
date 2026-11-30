@@ -510,7 +510,8 @@
 # machine reads this list, and a server ignores it. `address` is the host and the port of the
 # server's `[debug.remote] listen`. Servers with the same `group` are behind one load balancer,
 # and the viewer shows their records together. `nvs debug fingerprint` prints the `fingerprint`
-# line on the server. Without it, the server needs a certificate for its host name.
+# line on the server. The server also writes this line to its log when it starts. Without a
+# fingerprint, the server needs a certificate for its host name.
 #name = "production"                  # example; restart required
 #address = "debug.example.com:7443"   # example; restart required
 #group = "web"                        # example; restart required

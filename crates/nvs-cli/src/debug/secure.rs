@@ -896,9 +896,9 @@ pub(crate) fn remote_config(
     Ok(Arc::new(config))
 }
 
-/// The `fingerprint = "sha256:..."` line of the certificate the remote service presents under
+/// The fingerprint, `sha256:<base64>`, of the certificate the remote service presents under
 /// `debug`, created the first time.
-pub(crate) fn remote_fingerprint_line(
+pub(crate) fn remote_fingerprint(
     debug: &nvs_config::tree::Debug,
     folder: &nvs_config::data::Folder,
 ) -> Result<String, String> {
@@ -913,17 +913,19 @@ pub(crate) fn remote_fingerprint_line(
         debug.tls_key_file.as_ref().map(Path::new),
         folder,
     )?;
-    fingerprint_line(&cert)
+    fingerprint(&cert)
 }
 
 /// The `fingerprint = "sha256:..."` line of the first certificate in the PEM file `cert`.
 pub(crate) fn fingerprint_line(cert: &Path) -> Result<String, String> {
+    Ok(format!("fingerprint = \"{}\"", fingerprint(cert)?))
+}
+
+/// The fingerprint, `sha256:<base64>`, of the first certificate in the PEM file `cert`.
+fn fingerprint(cert: &Path) -> Result<String, String> {
     let pem = read(cert, "tls_cert_file")?;
     let hash = spki_sha256(&chain(&pem, cert)?[0])?;
-    Ok(format!(
-        "fingerprint = \"{}\"",
-        nvs_config::debug_remote::spell_fingerprint(&hash)
-    ))
+    Ok(nvs_config::debug_remote::spell_fingerprint(&hash))
 }
 
 std::thread_local! {

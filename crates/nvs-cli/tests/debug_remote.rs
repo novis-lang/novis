@@ -449,3 +449,80 @@ fn remote_debug_listed_keys_only_another_key_and_no_key_end_in_the_handshake() {
         text(&bytes)
     );
 }
+
+// covers: directive:debug.server
+#[test]
+fn remote_debug_listed_keys_only_serve_writes_the_fingerprint_to_its_log_file() {
+    let home = nvs_repo::scratch_private("serve-fingerprint-home");
+    let data = nvs_repo::scratch_private("serve-fingerprint-data");
+    let project = nvs_repo::scratch_private("serve-fingerprint-project");
+    let key = nvs(&home, &data, &["debug", "key"]);
+    assert!(key.status.success(), "{}", text(&key.stderr));
+    let public = text(&key.stdout).trim().to_owned();
+    let printed = nvs(&home, &data, &["debug", "fingerprint"]);
+    assert!(printed.status.success(), "{}", text(&printed.stderr));
+    let line = text(&printed.stdout).trim().to_owned();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|socket| socket.local_addr())
+        .expect("a free port")
+        .port();
+    std::fs::write(project.join("app.nvs"), "<?nvs\necho \"ran\";\n").expect("the program");
+    std::fs::write(
+        project.join("nvs.toml"),
+        format!(
+            "[debug.remote]\nlisten = \"127.0.0.1:{port}\"\n\
+             keys = [{{ name = \"ana\", key = \"{public}\" }}]\n\n\
+             [log]\ntarget = \"file:server.log\"\nformat = \"json\"\n"
+        ),
+    )
+    .expect("the configuration is written");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&project)
+        .env("APPDATA", &*home)
+        .env("HOME", &*home)
+        .env("XDG_CONFIG_HOME", &*home)
+        .arg("--data")
+        .arg(&*data)
+        .arg("--no-init")
+        .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the `nvs` binary this test was built beside starts");
+    let out = child.stdout.take().expect("standard output is piped");
+    let (sent, listening) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if line.starts_with("listening on http://") {
+                let _ = sent.send(());
+            }
+        }
+    });
+    // The record is written before any socket is bound, so it is in the file once the server
+    // listens.
+    let started = listening.recv_timeout(PATIENCE);
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(started.is_ok(), "`nvs serve` did not start listening");
+    let log = std::fs::read_to_string(project.join("server.log")).unwrap_or_default();
+    let record: serde_json::Value = log
+        .lines()
+        .filter_map(|row| serde_json::from_str(row).ok())
+        .find(|row: &serde_json::Value| row["fields"].get("fingerprint").is_some())
+        .unwrap_or_else(|| panic!("the log file has a record with a fingerprint: {log}"));
+    let value = record["fields"]["fingerprint"]
+        .as_str()
+        .expect("the field is a string");
+    assert_eq!(
+        line,
+        format!("fingerprint = \"{value}\""),
+        "the log names the certificate `nvs debug fingerprint` names: {record}"
+    );
+    assert!(
+        record["msg"]
+            .as_str()
+            .is_some_and(|message| message.ends_with(&line)),
+        "the message ends with the line to copy: {record}"
+    );
+}
