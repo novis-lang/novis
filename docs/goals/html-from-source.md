@@ -18,7 +18,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Html/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, docs/examples/core/Mail/send/about.md, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: from-source
@@ -129,8 +129,8 @@ The session's calls, each with its fallback:
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
@@ -151,13 +151,13 @@ Stages 1, 2 and 3 are done. `Core\Html::fromSource` owes no proof, and
 - wrote `fromSource`'s search questions, stamped 23 pages' questions, and gave the six newly chained
   goals a roadmap theme or `internal` (ee8609a293).
 
-The goal's two conformance cases pass by name. `bun nv close --goal html-from-source` runs once more
-over the final tree before `DONE`.
+The goal's two conformance cases pass by name, and `bun nv close --goal html-from-source` is green
+at 3645d00043. Stage 4 is done: the goal is reached, and it joins the chain's `ungated:` list.
 
 ### Next
 
-Nothing in this goal. If `close` is red, fix what it names and run it again. No test is expected to
-go red.
+Nothing in this goal. The chain's next full gate runs `looper verify` over it. No test is expected
+to go red.
 
 ### Backlog
 
