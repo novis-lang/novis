@@ -166,6 +166,14 @@ const ENOMEM: core::ffi::c_int = 12;
 /// The handler [`stop_on_heap_errors`] installs. mimalloc has already
 /// printed what it found, so this only stops the process.
 #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+#[deny(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
+)]
 extern "C" fn on_heap_error(code: core::ffi::c_int, _: *mut core::ffi::c_void) {
     if code != ENOMEM && code != EOVERFLOW {
         std::process::abort();
