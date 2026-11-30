@@ -37,7 +37,10 @@
 // five rounds, at round `--warm` and at the last round: the private bytes, the change since the sample
 // before, the change since the start, the thread count, and the count and total size of the large
 // mappings. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
-// no file on Linux, a private reservation on Windows. At the end it prints the average growth per reload
+// no file on Linux, a private reservation on Windows. On Linux, at round 0, round `--warm` and the last
+// round, it also prints the threads by name and the resident anonymous memory split into mimalloc's
+// regions, glibc's `[heap]` and the rest, so a step in the figures can be matched to a thread or a
+// heap. At the end it prints the average growth per reload
 // after round `--warm` and the rise from the start to the last round. With `--max-growth` or
 // `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
 // passes a bound on growth alone, so a regression check takes both.
@@ -236,6 +239,42 @@ function threads(pid: number): number {
   return NaN;
 }
 
+/** The server's threads by name on Linux, as `name×count`, so a step in memory can be matched to the threads that came with it. */
+function threadNames(pid: number): string {
+  if (process.platform !== "linux") return "";
+  const counts = new Map<string, number>();
+  for (const tid of readdirSync(`/proc/${pid}/task`)) {
+    try {
+      const name = readFileSync(`/proc/${pid}/task/${tid}/comm`, "utf8").trim();
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    } catch {
+      // The thread ended between the listing and the read.
+    }
+  }
+  return [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([n, c]) => `${n}×${c}`).join(" ");
+}
+
+/**
+ * The server's resident anonymous memory on Linux by who mapped it: mimalloc's own regions, glibc's
+ * `[heap]`, and every other anonymous mapping (glibc's thread arenas, which C libraries such as SQLite
+ * use, and thread stacks).
+ */
+function residentByKind(pid: number): string {
+  if (process.platform !== "linux") return "";
+  const kb = { mimalloc: 0, heap: 0, other: 0 };
+  let kind: keyof typeof kb | null = null;
+  for (const line of readFileSync(`/proc/${pid}/smaps`, "utf8").split("\n")) {
+    const head = /^[0-9a-f]+-[0-9a-f]+ \S+ \S+ \S+ (\d+)\s*(.*)$/.exec(line);
+    if (head) {
+      const [, inode, name] = head;
+      kind = name === "[anon:mimalloc]" ? "mimalloc" : name === "[heap]" ? "heap" : inode === "0" && !name!.startsWith("[") ? "other" : null;
+    } else if (kind && line.startsWith("Rss:")) {
+      kb[kind] += Number(/(\d+)/.exec(line)![1]);
+    }
+  }
+  return `mimalloc ${mb(kb.mimalloc * 1024)} MB, glibc heap ${mb(kb.heap * 1024)} MB, other anonymous ${mb(kb.other * 1024)} MB`;
+}
+
 /** The smallest mapping `largeMappings` counts. glibc reserves each of its arenas as a 64 MB mapping. */
 const LARGE = 16 * 1048576;
 
@@ -419,6 +458,12 @@ async function reloadPhase(exe: string, dir: string, config: string | null, serv
     );
   };
   await sample(0);
+  // On Linux, which threads exist and who mapped the resident memory, so a step can be traced.
+  const describe = (round: number) => {
+    const names = threadNames(pid);
+    if (names) console.log(`  round ${round} threads: ${names}\n  round ${round} resident: ${residentByKind(pid)}`);
+  };
+  describe(0);
   for (let n = 1; n <= a.reloads; n++) {
     writeFileSync(file, reloadEdit(app, original, a.edit, n));
     const r = spawnSync(exe, reloadArgv, { cwd: dir, encoding: "utf8", timeout: 300_000 });
@@ -428,6 +473,7 @@ async function reloadPhase(exe: string, dir: string, config: string | null, serv
     }
     for (let i = 0; i < 3; i++) await server.probe(app.ready);
     if (n % 5 === 0 || n === a.warm || n === a.reloads) await sample(n);
+    if (n === a.warm || n === a.reloads) describe(n);
   }
   const from = samples.get(a.warm)!;
   const to = samples.get(a.reloads)!;
