@@ -358,7 +358,7 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "43818ed37f84cf8e",
+    "hash": "e6eaf526059b3822",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
@@ -685,7 +685,7 @@
   },
   "/guides/tour/07-json/": {
     "feature": "guides/tour/07-json.mdx",
-    "hash": "2894ded2e38958d6",
+    "hash": "7779c4565ffa7b42",
     "questions": [
       "Tutorial step on saving objects as JSON",
       "How do I turn a list of objects into JSON text?",
@@ -5873,7 +5873,7 @@
   },
   "/reference/core/html/": {
     "feature": "Core\\Html",
-    "hash": "a40f3a461b29cd23",
+    "hash": "a5abdc361a678f3d",
     "questions": [
       "How do I prevent cross-site scripting?",
       "Work with HTML safely in my pages",
@@ -5884,7 +5884,7 @@
   },
   "/reference/core/html/attributes/": {
     "feature": "Core\\Html::attributes",
-    "hash": "6d5e8c6c3c7b2c0e",
+    "hash": "1c4c19c8c62ddce1",
     "questions": [
       "Write HTML attributes from an array",
       "Add a CSS class to a tag only when a condition is true",
@@ -5903,6 +5903,17 @@
       "Convert < and > to HTML entities",
       "Why is my text escaped twice?",
       "Is escaping enough for a link URL?"
+    ]
+  },
+  "/reference/core/html/fromsource/": {
+    "feature": "Core\\Html::fromSource",
+    "hash": "ed720fdcf8bfb451",
+    "questions": [
+      "Send a mail with an HTML template from a file",
+      "Turn trusted HTML text into a Markup value",
+      "How do I show HTML I read back from a cache?",
+      "Put HTML saved in a database back into a page",
+      "Why is my HTML text escaped when I echo it?"
     ]
   },
   "/reference/core/html/join/": {
@@ -5929,7 +5940,7 @@
   },
   "/reference/core/html/mergeattributes/": {
     "feature": "Core\\Html::mergeAttributes",
-    "hash": "f8e9d69361ac14ba",
+    "hash": "04cceca9cef343c5",
     "questions": [
       "Merge two arrays of HTML attributes",
       "Combine default classes with classes passed to a component",
@@ -6037,7 +6048,7 @@
   },
   "/reference/core/http-client/delete/": {
     "feature": "Core\\Http\\Client::delete",
-    "hash": "ed9aba8dc248d605",
+    "hash": "3a0e3fa881990708",
     "questions": [
       "How do I send a DELETE request?",
       "Remove a record through a REST API",
@@ -6047,7 +6058,7 @@
   },
   "/reference/core/http-client/get/": {
     "feature": "Core\\Http\\Client::get",
-    "hash": "a778d620554b2144",
+    "hash": "179a781c7e05cf84",
     "questions": [
       "How do I fetch a URL?",
       "Download data from an API",
@@ -6059,7 +6070,7 @@
   },
   "/reference/core/http-client/head/": {
     "feature": "Core\\Http\\Client::head",
-    "hash": "426735b7d5d5e7cf",
+    "hash": "34e22e6ceeacc308",
     "questions": [
       "Check if a URL exists without downloading it",
       "How do I get the size of a remote file?",
@@ -6070,7 +6081,7 @@
   },
   "/reference/core/http-client/opensocket/": {
     "feature": "Core\\Http\\Client::openSocket",
-    "hash": "d8bb04adf3f54a59",
+    "hash": "62a3cb90c8a7d17f",
     "questions": [
       "How do I connect to a WebSocket server?",
       "Receive live messages from another server",
@@ -6081,7 +6092,7 @@
   },
   "/reference/core/http-client/openstream/": {
     "feature": "Core\\Http\\Client::openStream",
-    "hash": "685d08e6c7f15741",
+    "hash": "c5957edf2fb50063",
     "questions": [
       "Read a large response while it is still downloading",
       "How do I receive server-sent events?",
@@ -6092,7 +6103,7 @@
   },
   "/reference/core/http-client/patch/": {
     "feature": "Core\\Http\\Client::patch",
-    "hash": "b64e716d1b7e8cf3",
+    "hash": "657b07b725f60721",
     "questions": [
       "How do I update only some fields of a record?",
       "Send a PATCH request with JSON",
@@ -6102,7 +6113,7 @@
   },
   "/reference/core/http-client/post/": {
     "feature": "Core\\Http\\Client::post",
-    "hash": "e2ab285899e18392",
+    "hash": "62f0aa1302f58a31",
     "questions": [
       "How do I send JSON to an API?",
       "Submit form data to another server",
@@ -6114,7 +6125,7 @@
   },
   "/reference/core/http-client/put/": {
     "feature": "Core\\Http\\Client::put",
-    "hash": "f723e7b4fd2dc792",
+    "hash": "37d416f96ba7c645",
     "questions": [
       "How do I replace a whole record with an API call?",
       "Send a PUT request",
@@ -6124,7 +6135,7 @@
   },
   "/reference/core/http-client/request/": {
     "feature": "Core\\Http\\Client::request",
-    "hash": "d74e96de3c174be7",
+    "hash": "bf6cd2f834219599",
     "questions": [
       "Send a request with a method chosen at runtime",
       "How do I send an OPTIONS request?",
@@ -7035,7 +7046,7 @@
   },
   "/reference/core/io/walk/": {
     "feature": "Core\\IO::walk",
-    "hash": "a1cc6d4b44224d9d",
+    "hash": "84741be59621bb71",
     "questions": [
       "How do I list all files in a folder and its subfolders?",
       "Go through a directory tree recursively",
@@ -7546,7 +7557,7 @@
   },
   "/reference/core/jwt/sign/": {
     "feature": "Core\\Jwt::sign",
-    "hash": "30e98b4965a1ab93",
+    "hash": "377ea62200e3e707",
     "questions": [
       "How do I create a JWT with a user id?",
       "Sign a login token that expires in one hour",
@@ -8800,7 +8811,7 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "75841222019dc0c8",
+    "hash": "d6730b162001fdb3",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
@@ -12669,7 +12680,7 @@
   },
   "/reference/core/process/run/": {
     "feature": "Core\\Process::run",
-    "hash": "1867ed3212a80dac",
+    "hash": "07697d95991f1510",
     "questions": [
       "How do I run another program and read its output?",
       "Run a command and wait until it finishes",
@@ -12681,7 +12692,7 @@
   },
   "/reference/core/process/spawn/": {
     "feature": "Core\\Process::spawn",
-    "hash": "ddc78658d2d8eb8a",
+    "hash": "934d46b498389f66",
     "questions": [
       "How do I start a program in the background and keep going?",
       "Read a program's output while it is still running",
@@ -15116,7 +15127,7 @@
   },
   "/reference/core/signature/sign/": {
     "feature": "Core\\Signature::sign",
-    "hash": "05dc241992bf0ac0",
+    "hash": "46d2d0fc53404fe6",
     "questions": [
       "How do I create a signed link?",
       "Build a password reset link that expires after one hour",
@@ -16035,7 +16046,7 @@
   },
   "/reference/core/test/answerhttp/": {
     "feature": "Core\\Test::answerHttp",
-    "hash": "fc6c683c0f6a5a5d",
+    "hash": "583fdf912cb22133",
     "questions": [
       "How do I fake an HTTP API reply in a test?",
       "Mock an external web service response",
@@ -16227,7 +16238,7 @@
   },
   "/reference/core/test/request/": {
     "feature": "Core\\Test::request",
-    "hash": "c0ac7935a753c363",
+    "hash": "f5559d733e06cabb",
     "questions": [
       "How do I test a route of my web app?",
       "Send a fake HTTP request to my own program",
@@ -16239,7 +16250,7 @@
   },
   "/reference/core/test/run/": {
     "feature": "Core\\Test::run",
-    "hash": "a52238d88e3e9508",
+    "hash": "b4370028f6c3bbda",
     "questions": [
       "How do I test a command-line program in Novis?",
       "Run my CLI with arguments from a test",

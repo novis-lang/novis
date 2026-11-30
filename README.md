@@ -131,7 +131,11 @@ This section shows what comes next for Novis. There are no dates. The
 The work is in the order it is planned. The order can change.
 
 1. **Stored HTML.** *Working on it now.* `Core\Html::fromSource` turns HTML that your program stored, such as an email template, into `Core\Html\Markup`. You write the reason in the call.
-2. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
+2. **Memory goes back to the system.** `nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing.
+3. **Options checked like arguments.** An option, such as `headers` in `Core\Http\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.
+4. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
+5. **A faster `Core\Arr::contains`.** `Core\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.
+6. **Compare text without case.** `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
 <!-- roadmap:end -->
 
 ## Contributing
