@@ -1,13 +1,13 @@
 ---
 looper: 1
 title: "every caller asks one change graph, and a change costs what it reaches"
-summary: "Reached when a rename refuses a file that changed after its analysis read it; one change graph in crates/nvs-lsp/src/graph.rs owns every parse, surface row, per-file check output and whole-program table, records what each result read by hash, marks a changed file and nothing else, and revalidates recorded reads on request with early cutoff on surface rows; the editor's open, edit, close, disk change, start and bursts, nvs code, nvs check and nvs serve's reload all ask it, and their own invalidation paths are deleted; counted tests pin every way a change arrives at each changed file once plus the files whose read rows moved; the memory per file is stated, a warm start peaks no higher than a cold one, and the badges and the dimming send only what changed."
+summary: "Reached when a rename refuses a file that changed after its analysis read it; nvs code names every file it warns has errors and flags only what nvs check reports; one change graph in crates/nvs-lsp/src/graph.rs owns every parse, surface row, per-file check output and whole-program table, records what each result read by hash, marks a changed file and nothing else, and revalidates recorded reads on request with early cutoff on surface rows; the editor's open, edit, close, disk change, start and bursts, nvs code, nvs check and nvs serve's reload all ask it, and their own invalidation paths are deleted; counted tests pin every way a change arrives at each changed file once plus the files whose read rows moved; the memory per file is stated, a warm start peaks no higher than a cold one, and the badges and the dimming send only what changed."
 context: [crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/file_key.rs, crates/nvs-lsp/src/parse_cache.rs, crates/nvs-lsp/src/surface.rs, docs/rules/ide/the-index-is-incremental-and-persistent.md]
 stages:
   - id: 1
-    title: "a rename refuses a file that changed after its analysis read it"
+    title: "a rename refuses a file that changed after its analysis read it, and nvs code names the files with errors"
     status: open
-    context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md]
+    context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, crates/nvs-lsp/tests/index.rs]
   - id: 2
     title: "the change graph is written as a rule, with what it declines"
     status: open
@@ -62,6 +62,18 @@ checks:
     name: "a rename refuses a file whose text changed after its analysis read it, names the file and writes nothing"
     run: [cargo, test, --bin, nvs, a_rename_refuses_a_file_that_changed_after_its_analysis_read_it]
     tests: [a_rename_refuses_a_file_that_changed_after_its_analysis_read_it]
+    timeout: 1800
+  - id: named-errors
+    stage: 1
+    name: "nvs code's warning names the files with errors, and --json lists every one"
+    run: [cargo, test, --bin, nvs, the_error_warning_names_the_files_that_have_errors]
+    tests: [the_error_warning_names_the_files_that_have_errors]
+    timeout: 1800
+  - id: stable-errors
+    stage: 1
+    name: "the workspace index flags a file with errors only where nvs check reports one, and two loads of an unchanged tree flag the same files"
+    run: [cargo, test, --test, index]
+    tests: [a_plain_test_file_beside_its_bootstrap_has_no_errors_in_the_workspace_index, two_loads_of_an_unchanged_tree_flag_the_same_files_with_errors]
     timeout: 1800
   - id: graph
     stage: 4
@@ -228,6 +240,17 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   `nvs code` read it. Run the command again." `snapshot` takes the analysis's text, never a later read.
   Fallback: if the analysis's digest is not reachable from the plan, `Project::open` reads every file the
   plan can touch before the analysis starts.
+- **`nvs code` names the files it warns about.** Its warning (`crates/nvs-cli/src/code.rs:632`) gives no
+  path today, and on one tree its count moved by one between two runs, while `nvs check` on every entry
+  and on the test folder reported no error. The warning lists the first five files, sorted, each with its
+  first error's code and `path:line`, then "and N more". `--json` of every verb gains `files_with_errors`,
+  every file with its first error. A flagged file `nvs check` reports clean is a bug in the index, never
+  in the warning. The suspect is a file analysed without the `autoload` map its program lends it
+  (`rule:ide/an-autoloaded-file-borrows-its-programs-map`), such as a plain test file beside its bootstrap,
+  or a file whose flag depends on which entry or worker part claimed it first
+  (`crates/nvs-lsp/src/document.rs:1222`, `crates/nvs-lsp/src/index.rs:2652`). Fallback: if stage 1
+  cannot find the cause in its two sessions, the two index tests stay ignored, the naming still lands,
+  and the cause goes to `### Backlog`.
 - **The graph lives in `crates/nvs-lsp/src/graph.rs`.** `nvs-cli` already depends on `nvs-lsp`, and
   `Session` is already the type serve and `nvs check` share. `Session` becomes the graph's handle, and
   `ParseCache`, `CheckCache` and `Surfaces` become its tables. No new crate.
@@ -339,9 +362,10 @@ stage 12.
 
 ## Stages
 
-### 1. a rename refuses a file that changed after its analysis read it
+### 1. a rename refuses a file that changed after its analysis read it, and nvs code names the files with errors
 
-**Split:** none. One function pair in one file.
+**Split:** none. The rename items share `code.rs` and `refactor.rs`. The error items share `code.rs` and
+`crates/nvs-lsp/tests/index.rs`, and go after them.
 
 - [ ] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
   in the test module. It opens a project, plans a rename, writes new text to one rewritten file, commits,
@@ -354,6 +378,17 @@ stage 12.
   The test passes, run once by name.
 - [ ] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:1`: one sentence that a write is
   refused when a file changed after the analysis read it.
+- [ ] `crates/nvs-cli/src/code.rs:632`: the warning names the files and `--json` lists them, as
+  § *Standing decisions* says. `crates/nvs-cli/src/code.rs:2856`:
+  `the_error_warning_names_the_files_that_have_errors`, run once by name.
+  `rule:tooling/nvs-code-answers-about-the-project`
+- [ ] `crates/nvs-lsp/tests/index.rs:834`: `a_plain_test_file_beside_its_bootstrap_has_no_errors_in_the_workspace_index`
+  on a generated module whose tests folder holds a bootstrap and plain test files, and
+  `two_loads_of_an_unchanged_tree_flag_the_same_files_with_errors`, which loads the tree twice through
+  `workspace_from` (`crates/nvs-lsp/src/server.rs:2962`) and compares the flagged paths. Run once by name.
+  Where one fails, the cause is found and fixed at `crates/nvs-lsp/src/document.rs:1222` or
+  `crates/nvs-lsp/src/index.rs:2652`, as § *Standing decisions* says.
+  `rule:ide/an-autoloaded-file-borrows-its-programs-map`
 
 ### 2. the change graph is written as a rule, with what it declines
 
@@ -555,5 +590,7 @@ the digest in the plan and the check in `committed`. It does not wait for `alloc
 - [ ] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`.
 - [ ] `crates/nvs-lsp/src/refactor.rs:122`: the plan carries each rewritten file's digest.
 - [ ] `crates/nvs-cli/src/code.rs:2554`: `committed` compares every digest before it writes any.
+- [ ] `crates/nvs-cli/src/code.rs:632`: the warning names the files with errors, and `--json` lists them.
+- [ ] `crates/nvs-lsp/tests/index.rs:834`: the two tests of a flagged file, and the cause where one fails.
 
 ### Backlog
