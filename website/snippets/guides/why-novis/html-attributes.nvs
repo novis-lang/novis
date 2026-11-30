@@ -4,5 +4,5 @@ array<string> $urls = ['https://example.com/', 'javascript:alert(1)'];
 
 foreach ($urls as string $url) {
     // `Core\Html::attributes` writes `href` only when the URL is safe.
-    echo html`<a<?= Core\Html::attributes(['href' => $url, 'class' => ['button', 'big']]) ?>>Open</a>`, "\n";
+    echo html`<a <?= Core\Html::attributes(['href' => $url, 'class' => ['button', 'big']]) ?>>Open</a>`, "\n";
 }

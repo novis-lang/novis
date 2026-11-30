@@ -1,4 +1,15 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Html::attributes",
+        "Core\\Html::mergeAttributes"
+      ],
+      "text": "`Core\\Html::attributes` writes the attributes of an HTML tag. It no longer writes a space before the first attribute, so you write the space after the tag name, as in `<a <?= Core\\Html::attributes($attrs) ?>>`. With this space, a code editor colors the tag name and the attributes correctly.",
+      "instead": "Put one space after the tag name: write `<a {$attrs}>`, not `<a{$attrs}>`."
+    }
+  ],
   "unseen": {}
 }

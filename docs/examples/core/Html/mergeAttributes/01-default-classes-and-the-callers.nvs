@@ -8,7 +8,7 @@ class Card
         array<string|int|uint|float|bool|null|array<?string>> $defaults = ['class' => 'card shadow', 'role' => 'note'];
         // The values of `class` are joined. The caller's `role` replaces the default `role`.
         var $attrs = Core\Html::mergeAttributes($defaults, $extra);
-        return html`<div<?= Core\Html::attributes($attrs) ?>>{$text}</div>`;
+        return html`<div <?= Core\Html::attributes($attrs) ?>>{$text}</div>`;
     }
 }
 

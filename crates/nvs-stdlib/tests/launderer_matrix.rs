@@ -321,10 +321,10 @@ fn html_escaped(_: &str, answer: &str) -> Result<(), String> {
 }
 
 /// `Core\Html::attributes`'s sink: the attributes of a tag. The answer is the one attribute
-/// ` title="…"`, and the value inside the quotes is element text, with no `"` that could end it.
+/// `title="…"`, and the value inside the quotes is element text, with no `"` that could end it.
 fn html_attribute(_: &str, answer: &str) -> Result<(), String> {
     let value = answer
-        .strip_prefix(" title=\"")
+        .strip_prefix("title=\"")
         .and_then(|rest| rest.strip_suffix('"'))
         .ok_or_else(|| format!("not one quoted `title` attribute: {answer:?}"))?;
     if let Some(at) = value.find('"') {

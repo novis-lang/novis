@@ -61,7 +61,7 @@ what `<?= ?>` produces there. That is the sink's blind spot, the same in both fo
 not close it. An attribute whose name or value comes from data is written instead with
 `Core\Html::attributes`, which quotes every value, leaves out a URL with an unsafe scheme and refuses an
 event handler, with no HTML tracked by the compiler (`rule:core-classes/html-attributes`):
-``html`<a{$attrs}>` `` puts the `Markup` it returns in a hole like any other fragment.
+``html`<a {$attrs}>` `` puts the `Markup` it returns in a hole like any other fragment.
 
 **What it costs to run.** A template with no holes is a compile-time constant folded into the constant
 pool, as a duration is (`rule:types/duration`), so it allocates nothing per execution where

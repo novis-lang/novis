@@ -216,6 +216,16 @@ fn written(map: Value, any_url: bool) -> Result<String, Fault> {
     Ok(out)
 }
 
+/// Writes `name` into `out`, after one space when an attribute is already
+/// there, so the answer has no space before its first attribute or after its
+/// last and a template writes `<a <?= … ?>>`.
+fn name_into(out: &mut String, name: &str) {
+    if !out.is_empty() {
+        out.push(' ');
+    }
+    out.push_str(name);
+}
+
 /// The `LogicError` for an integer key in the map.
 fn index_key(index: i64) -> Fault {
     logic(format!(
@@ -387,8 +397,7 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
                 (Cow::Borrowed(if set { "true" } else { "false" }), false)
             } else {
                 if set {
-                    out.push(' ');
-                    out.push_str(name);
+                    name_into(out, name);
                 }
                 return Ok(());
             }
@@ -437,8 +446,7 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
     if !any_url && URL.contains(&lower.as_str()) && !url_kept(&text, &lower) {
         return Ok(());
     }
-    out.push(' ');
-    out.push_str(name);
+    name_into(out, name);
     out.push_str("=\"");
     nvs_render::html::escape_into(&text, &mut |piece| out.push_str(piece));
     out.push('"');
@@ -867,7 +875,7 @@ mod tests {
                 ("disabled", V::B(false)),
                 ("value", V::N),
             ]),
-            " title=\"a &quot;b&quot; &amp; &lt;c&gt;\" tabindex=\"3\" data-ratio=\"1.5\" hidden"
+            "title=\"a &quot;b&quot; &amp; &lt;c&gt;\" tabindex=\"3\" data-ratio=\"1.5\" hidden"
         );
         assert_eq!(ok(&[]), "");
     }
@@ -883,7 +891,7 @@ mod tests {
                 ("spellcheck", V::B(false)),
                 ("aria-label", V::N),
             ]),
-            " aria-hidden=\"true\" ARIA-expanded=\"false\" contenteditable=\"true\" \
+            "aria-hidden=\"true\" ARIA-expanded=\"false\" contenteditable=\"true\" \
              draggable=\"false\" spellcheck=\"false\""
         );
     }
@@ -900,12 +908,12 @@ mod tests {
                 ("aria-describedby", V::L(&[None, None])),
                 ("data-x", V::L(&[])),
             ]),
-            " class=\"btn md:flex\" rel=\"noopener noreferrer\""
+            "class=\"btn md:flex\" rel=\"noopener noreferrer\""
         );
         assert_eq!(ok(&[("class", V::S("  "))]), "");
         assert_eq!(
             ok(&[("class", V::S("w-1/2 2xl:p-4"))]),
-            " class=\"w-1/2 2xl:p-4\""
+            "class=\"w-1/2 2xl:p-4\""
         );
     }
 
@@ -913,7 +921,7 @@ mod tests {
     fn style_is_a_string_or_a_list_of_declarations() {
         assert_eq!(
             ok(&[("style", V::S("color: red; background: url(\"a;b.png\");"))]),
-            " style=\"color: red; background: url(&quot;a;b.png&quot;);\""
+            "style=\"color: red; background: url(&quot;a;b.png&quot;);\""
         );
         assert_eq!(
             ok(&[(
@@ -925,7 +933,7 @@ mod tests {
                     Some("-webkit-box-flex: 1")
                 ]),
             )]),
-            " style=\"color: red; --gap: 4px; -webkit-box-flex: 1\""
+            "style=\"color: red; --gap: 4px; -webkit-box-flex: 1\""
         );
         assert_eq!(ok(&[("style", V::S(" ; "))]), "");
     }
@@ -961,7 +969,7 @@ mod tests {
             "page.html",
         ] {
             let written = ok(&[("href", V::S(kept))]);
-            assert!(written.starts_with(" href=\""), "{kept:?} gave {written:?}");
+            assert!(written.starts_with("href=\""), "{kept:?} gave {written:?}");
         }
     }
 
@@ -974,7 +982,7 @@ mod tests {
         assert_eq!(ok(&[("ping", V::S("/a javascript:x"))]), "");
         assert_eq!(
             ok(&[("srcset", V::S("a.png 1x, https://example.com/b.png 2x"))]),
-            " srcset=\"a.png 1x, https://example.com/b.png 2x\""
+            "srcset=\"a.png 1x, https://example.com/b.png 2x\""
         );
     }
 
@@ -982,11 +990,11 @@ mod tests {
     fn allow_any_url_writes_every_url_still_escaped() {
         assert_eq!(
             run(&[("href", V::S("javascript:go(\"x\")"))], true).expect("valid"),
-            " href=\"javascript:go(&quot;x&quot;)\""
+            "href=\"javascript:go(&quot;x&quot;)\""
         );
         assert_eq!(
             run(&[("src", V::S("data:image/png;base64,AA=="))], true).expect("valid"),
-            " src=\"data:image/png;base64,AA==\""
+            "src=\"data:image/png;base64,AA==\""
         );
     }
 
@@ -999,7 +1007,7 @@ mod tests {
                 (":class", V::S("{ on: open }")),
                 ("hx-get", V::S("/rows")),
             ]),
-            " x-data=\"{ open: false }\" @click=\"open = true\" :class=\"{ on: open }\" \
+            "x-data=\"{ open: false }\" @click=\"open = true\" :class=\"{ on: open }\" \
              hx-get=\"/rows\""
         );
     }
@@ -1086,7 +1094,7 @@ mod tests {
     fn a_style_brace_or_semicolon_inside_quotes_or_parentheses_is_text() {
         assert_eq!(
             ok(&[("style", V::S("content: \"{;}\"; background: url(a;b)"))]),
-            " style=\"content: &quot;{;}&quot;; background: url(a;b)\""
+            "style=\"content: &quot;{;}&quot;; background: url(a;b)\""
         );
     }
 
@@ -1173,7 +1181,7 @@ mod tests {
             ],
         ]);
         assert_eq!(keys, ["type", "disabled", "hidden", "title"]);
-        assert_eq!(text, " type=\"submit\" hidden");
+        assert_eq!(text, "type=\"submit\" hidden");
     }
 
     #[test]
@@ -1192,7 +1200,7 @@ mod tests {
         ]);
         assert_eq!(
             text,
-            " class=\"btn btn-primary wide md:flex\" style=\"color: red; margin: 0\""
+            "class=\"btn btn-primary wide md:flex\" style=\"color: red; margin: 0\""
         );
     }
 
@@ -1218,6 +1226,6 @@ mod tests {
             ("open", V::B(true)),
         ]]);
         assert_eq!(keys, ["class", "title", "open"]);
-        assert_eq!(text, " class=\"a b\" title=\"x\" open");
+        assert_eq!(text, "class=\"a b\" title=\"x\" open");
     }
 }

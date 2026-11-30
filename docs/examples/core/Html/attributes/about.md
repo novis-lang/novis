@@ -1,8 +1,8 @@
 Writes the attributes of an HTML tag from a map.
 
 `Core\Html::attributes` takes a map from attribute name to value. It writes each attribute as
-` name="value"`, with one space in front, so you put the result right after a tag name:
-`` html`<input{$attrs}>` ``. Every value is escaped and written in double quotes.
+`name="value"`, with one space between two attributes. You put the result after the tag name and a
+space: `` html`<input {$attrs}>` ``. Every value is escaped and written in double quotes.
 
 `true` writes the name alone, such as `required`. `false` and `null` leave the attribute out. A
 list is joined with spaces, so `"class" => ["btn", "big"]` writes `class="btn big"`. For an
@@ -12,8 +12,8 @@ A URL attribute, such as `href`, is checked. If its scheme (the part before the 
 `http`, `https`, `mailto` or `tel`, the attribute is left out. So a `javascript:` link from a
 visitor is never written.
 
-A name that starts with `on`, such as `onclick`, throws a `LogicError`. Its value runs as
-JavaScript, and escaping does not make it safe.
+A name that starts with `on`, such as `onclick`, throws a `LogicError`. The value of such an
+attribute runs as JavaScript, and escaping does not make it safe.
 
-**Good to know:** an entry with a fixed name and value that would throw does not compile. A
-computed value is checked when the call runs.
+**Good to know:** if you write a name and a value directly in the code and they would throw, the
+program does not compile. A value from a variable is checked when the call runs.

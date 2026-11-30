@@ -9,4 +9,4 @@ var $merged = Core\Html::mergeAttributes($base, $extra);
 
 // `Core\Html::attributes` joins the list with `; `.
 // This prints `style="color: navy; margin: 0; font-weight: bold"`.
-echo html`<p<?= Core\Html::attributes($merged) ?>>Note</p>`, "\n";
+echo html`<p <?= Core\Html::attributes($merged) ?>>Note</p>`, "\n";

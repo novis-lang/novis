@@ -9,7 +9,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $merged = Core\Html::mergeAttributes(['type' => 'button', 'class' => 'btn'], $extra);
     try {
         Core\Html\Markup $attrs = Core\Html::attributes($merged);
-        echo html`<button{$attrs}>Save</button>`, "\n";
+        echo html`<button {$attrs}>Save</button>`, "\n";
     } catch (LogicError $error) {
         echo 'LogicError: ', $error->message, "\n";
     }

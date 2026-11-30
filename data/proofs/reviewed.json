@@ -523,11 +523,11 @@
   "docs/examples/core/Html/attributes/01-a-form-input-required-and-disabled.nvs": "6ee8a7406929287f",
   "docs/examples/core/Html/attributes/02-a-link-from-a-visitor.nvs": "d02d9be078cf1335",
   "docs/examples/core/Html/attributes/03-data-and-aria-from-a-map.nvs": "1c51883b9cbf25d2",
-  "docs/examples/core/Html/attributes/about.md": "8c346f366e981d81",
+  "docs/examples/core/Html/attributes/about.md": "570269fe0554c961",
   "docs/examples/core/Html/escape/about.md": "523585f9216748fa",
   "docs/examples/core/Html/later/about.md": "e2c5916435de52e2",
   "docs/examples/core/Html/mergeAttributes/01-default-classes-and-the-callers.nvs": "037b5c2edbcf2f76",
-  "docs/examples/core/Html/mergeAttributes/02-the-caller-turns-off-disabled.nvs": "583a8f05d6de0f2e",
+  "docs/examples/core/Html/mergeAttributes/02-the-caller-turns-off-disabled.nvs": "96505585d128a234",
   "docs/examples/core/Html/mergeAttributes/03-a-style-from-two-lists.nvs": "c90bb1621d5115de",
   "docs/examples/core/Html/mergeAttributes/about.md": "85f0b0f49102452e",
   "docs/examples/core/Html/sanitize/about.md": "c43c3a2d3e939255",
@@ -1902,7 +1902,7 @@
   "help:Core\\FileTransfer\\Entry::permissions": "f2e391677037511a",
   "help:Core\\FileTransfer\\Entry::relativePath": "2e8cb962eee42915",
   "help:Core\\FileTransfer\\Entry::size": "ed8f2cf4cab403d7",
-  "help:Core\\Html::attributes": "29460ccb07be6290",
+  "help:Core\\Html::attributes": "5193372c81903749",
   "help:Core\\Html::later": "38bea2ef1b73f6d2",
   "help:Core\\Html::mergeAttributes": "c9fb29606ca1ae58",
   "help:Core\\Http\\Client::delete": "b09870d31448a25d",
@@ -2848,5 +2848,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "05b19bbe836ad017",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "45d778040ee466bb",
-  "website/src/data/changes.json": "367e4e64523eef2f"
+  "website/src/data/changes.json": "d816c7515ab1c649"
 }

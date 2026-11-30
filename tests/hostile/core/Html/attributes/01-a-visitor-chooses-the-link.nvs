@@ -10,7 +10,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     tainted string $class = Core\Request::formField('class') ?? 'plain';
     try {
         var $attrs = Core\Html::attributes(['href' => $url, $name => 'alert(1)', 'class' => $class]);
-        echo html`<a{$attrs}>link</a>`;
+        echo html`<a {$attrs}>link</a>`;
     } catch (LogicError $logic) {
         echo 'LogicError: ', $logic->message;
     } catch (RuntimeError $runtime) {

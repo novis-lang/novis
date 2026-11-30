@@ -913,7 +913,7 @@ what `<?= ?>` produces there. That is the sink's blind spot, the same in both fo
 not close it. An attribute whose name or value comes from data is written instead with
 `Core\Html::attributes`, which quotes every value, leaves out a URL with an unsafe scheme and refuses an
 event handler, with no HTML tracked by the compiler ([`core-classes/html-attributes`](core-classes.md#core-classes-html-attributes)):
-``html`<a{$attrs}>` `` puts the `Markup` it returns in a hole like any other fragment.
+``html`<a {$attrs}>` `` puts the `Markup` it returns in a hole like any other fragment.
 
 **What it costs to run.** A template with no holes is a compile-time constant folded into the constant
 pool, as a duration is ([`types/duration`](types.md#types-duration)), so it allocates nothing per execution where
@@ -1204,13 +1204,14 @@ Core\Html::mergeAttributes(array<string, string|int|uint|float|bool|null|array<?
 ```
 
 ```nvs
-echo html`<input{$attrs}>`;
-<a<?= Core\Html::attributes(["href" => $url, "class" => ["link", $active ? "on" : null]]) ?>>
+echo html`<input {$attrs}>`;
+<a <?= Core\Html::attributes(["href" => $url, "class" => ["link", $active ? "on" : null]]) ?>>
 ```
 
-**How a value is written.** Each attribute is ` name="value"`, one leading space, in the map's order,
-so the answer goes straight after a tag name in a template or a page. An empty map is an empty
-`Markup`. Every value is escaped by the code `Core\Html::escape` runs and is always in double quotes;
+**How a value is written.** Each attribute is `name="value"`, in the map's order, and one space
+separates two of them, with none before the first or after the last. The template writes the space
+after the tag name, `<a <?= … ?>>`, as a page writes it before any attribute. An empty map is an empty
+`Markup`, and `<a >` is the tag it leaves, which HTML reads as `<a>`. Every value is escaped by the code `Core\Html::escape` runs and is always in double quotes;
 an `int`, `uint` or `float` is written as `echo` writes it.
 
 - `true` writes the bare name, and `false` and `null` leave the attribute out. A name starting with
@@ -1291,6 +1292,9 @@ traffic.
 - **A `Core\Html\Attributes` class.** A map is what a program already builds, and the class would
   need its own sink row next to `Markup`.
 - **`Markup` as a value.** Its bytes can end the attribute they are written into.
+- **A leading space on the answer, so it goes straight after the tag name.** `<a<?= … ?>>` reads as
+  a missing space, and an editor's HTML grammar reads `a<?=` as the tag's name and colours the rest
+  of the tag as errors. The only output it saves is the space in `<a >` for an empty map.
 
 <sub>See also [`core-classes/html-template`](core-classes.md#core-classes-html-template), [`core-classes/html-sanitize`](core-classes.md#core-classes-html-sanitize), [`core-classes/html-auto-escape`](core-classes.md#core-classes-html-auto-escape).</sub>
 

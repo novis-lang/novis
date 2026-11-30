@@ -445,8 +445,8 @@ const ATTRIBUTES_OPTIONS: &[CoreOption] = &[CoreOption {
 /// `Core\Html::attributes`'s reference card — `rule:core-api/reference-card`.
 const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
     short: "Writes a map of HTML attributes as `Core\\Html\\Markup`. Each attribute is written as \
-            ` name=\"value\"`, with one space in front. Every value is escaped and written in \
-            double quotes.",
+            `name=\"value\"`, and one space separates two attributes. Every value is escaped and \
+            written in double quotes.",
     params: &[
         ParamDoc {
             name: "attributes",
@@ -463,8 +463,8 @@ const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "A `Core\\Html\\Markup` to write right after a tag name, as in \
-          ``html`<input{$attrs}>` ``. An empty map gives empty markup.",
+    ret: "A `Core\\Html\\Markup` to write after a tag name and a space, as in \
+          ``html`<input {$attrs}>` ``. An empty map gives empty markup.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -474,8 +474,9 @@ const ATTRIBUTES_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "When an `id`, or one class in a `class` value, is empty or has a control \
-                   character. An `id` and a class in a `class` list may not have a space. It is \
-                   also thrown when a `style` value is not a list of CSS declarations.",
+                   character. An `id` and a class in a `class` list may not have a space. A \
+                   `RuntimeError` is also thrown when a `style` value is not a list of CSS \
+                   declarations, such as `color: red`.",
         },
     ],
 };

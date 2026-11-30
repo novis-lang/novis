@@ -12,7 +12,7 @@ class Form
             'required' => true,
             'disabled' => $locked,
         ]);
-        return html`<input{$attrs}>`;
+        return html`<input {$attrs}>`;
     }
 }
 

@@ -27,8 +27,8 @@ echo $line + $safe, "\n";
 echo Core\Html::join([$badge, $badge], html`, `), "\n";
 echo Core\Html::toSource($badge, 'logging the fragment'), "\n";
 var $attrs = Core\Html::mergeAttributes(['class' => 'btn', 'disabled' => true], ['class' => 'wide', 'disabled' => false]);
-echo html`<button<?= Core\Html::attributes($attrs) ?>>Save</button>`, "\n";
-echo html`<a<?= Core\Html::attributes(['href' => 'javascript:alert(1)', 'title' => 'A "quote"']) ?>>link</a>`, "\n";
+echo html`<button <?= Core\Html::attributes($attrs) ?>>Save</button>`, "\n";
+echo html`<a <?= Core\Html::attributes(['href' => 'javascript:alert(1)', 'title' => 'A "quote"']) ?>>link</a>`, "\n";
 ```
 ```output
 <p>&lt;script&gt;alert(1)&lt;/script&gt; <span class="badge">new</span></p><p>likes <b>tea</b></p><img src="x">

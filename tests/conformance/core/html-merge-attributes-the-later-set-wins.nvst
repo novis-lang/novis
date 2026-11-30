@@ -12,7 +12,7 @@ class Button {
             "disabled" => true,
         ];
         var $attrs = Core\Html::mergeAttributes($defaults, $extra);
-        return html`<button<?= Core\Html::attributes($attrs) ?>>{$label}</button>`;
+        return html`<button <?= Core\Html::attributes($attrs) ?>>{$label}</button>`;
     }
 }
 
@@ -32,7 +32,7 @@ echo Button::write("Again", ["class" => "btn wide"]), "\n";
 
 // With no sets the result is an empty map. With one set it has the same attributes.
 echo "[", Core\Html::attributes(Core\Html::mergeAttributes()), "]\n";
-echo "<p", Core\Html::attributes(Core\Html::mergeAttributes(["lang" => "en", "hidden" => true])), "></p>\n";
+echo "<p ", Core\Html::attributes(Core\Html::mergeAttributes(["lang" => "en", "hidden" => true])), "></p>\n";
 
 // Three sets: each name stays where it first appears.
 var $merged = Core\Html::mergeAttributes(["id" => "a"], ["href" => "/x"], ["id" => "b", "class" => "c"]);

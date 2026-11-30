@@ -7,5 +7,5 @@ array<string> $websites = ['https://example.com/blog', 'javascript:alert(1)'];
 foreach ($websites as tainted string $website) {
     // An `https` address is written. A `javascript:` address leaves `href` out.
     var $attrs = Core\Html::attributes(['href' => $website, 'rel' => 'nofollow']);
-    echo html`<a{$attrs}>Website</a>`, "\n";
+    echo html`<a {$attrs}>Website</a>`, "\n";
 }
