@@ -13,6 +13,498 @@ Before 1.0 the breaking slot moves left: `0.MINOR` carries breaking changes.
 A release is cut by [the release workflow](.github/workflows/release.yml), fired by hand from the
 Actions tab; [docs/release.md](docs/release.md) is the procedure and what it needs configured.
 
+## [0.0.6] - 2026-11-30
+
+### Security fixes
+
+- `Core\Config::set` changes only the settings on one list, and the page of `Core\Config::set` shows the list. A name you write in the call that is not on the list gives the error `E0667`. A template string that no name on the list fits gives the warning `W1037`. Remove each call that sets a name not on the list. Such a call cannot change anything.
+- Every use of a revoked object (an object after a call to its `revoke()` method) throws `RevokedObjectError`. This includes `.=` on a property, an `inout` property argument, a call of a method reference and `isinit`. It also includes a conversion to a string, a comparison, a `foreach`, a delegated method and a `static` call through the object.
+- Some decoders take a type, such as `Core\Json::decodeAs` and `Core\Request::jsonAs`. They check every class inside a shape or an array of that type, at any depth. `Core\Request::jsonAs`, `queryParametersAs` and `formFieldsAs` give the error `E0810` when such a class has a plain `string` property. Write `tainted string` on each string property of a class that a request decoder reads.
+- `Core\Uri::encodeComponent` throws a `LogicError` when its argument is exactly `.` or `..`. In a path, such a segment changes which resource the URI names. Check the value before you encode it. For a query value, use `Core\Uri::withQueryParameter` or `Core\Uri::buildQuery`.
+- The output of a child process is `tainted bytes`. The version text of a database server and the name an LDAP server returns are `tainted string`. Another program or a server writes this text, so it may contain input from outside. Write `tainted` on the variable that keeps the value. Before the value goes into a path, a query or a command, convert it with a check such as `as ?int`. Or use the method that makes it safe there.
+- `Throwable::$message` is `tainted string`, because some error messages contain input text. The text of a `Core\Ldap\Filter` and of a `Core\Ldap\Dn` is `tainted string` too. Write `tainted string` on a variable that keeps an error message or the text of a filter or a DN.
+- `Image::encode`, the pixels of `Image::raw`, each file of `Image::encodeVariants` and the result of `Pages::merge` are `tainted bytes`. An image or a PDF file may be an upload. `Font::fromBytes` takes `tainted bytes`. Write `tainted bytes` on the variable that keeps the result. A response body, a file and storage all take `tainted bytes`.
+- Each task that `Core\Task::all` runs has the same capabilities and the same memory limit as the code that calls it. A task that needs more memory than the limit does not get it.
+- `Core\Serialize::decode` gives a revocable object that is in no collection. Encoded data cannot change which collections contain a revocable object. Data that tries throws a `ParseError`. Encode the objects again with `Core\Serialize::encode`.
+- A `[[restrict]]` rule covers every use of a class or method: a union type, `static::NAME`, a default value, an attribute argument and a route link. A package can restrict only its own code and the code in `Core`. A rule for any other code gives the error `E0665`. Move a restriction on another package's code into that package, or into your application's `package.toml`.
+- In development, the server checks the `Host` header of every request from a proxy on this machine. This check does not use `X-Forwarded-For`. The `421` response has a text body that names the host to add to `development_hosts` in the `[server]` block. Add the host name your local proxy sends to `[server] development_hosts`.
+- `Core\Test::answerHttp`, `Core\Test::answerSocket`, `Core\Test::tlsSession` and `Core\Test::scriptAnswers` throw a `LogicError` in a request, a connection, a scheduled task and a queued job. They work in a test, and in a request or a program that a test starts. They also work in a command-line program. Call these methods only in a test or in a command-line program.
+- A file that a response sends with `Core\Response::sendFile` counts toward the test's memory limit. A file that does not fit ends the test with a memory error.
+- A `ParseError` from `Core\Json::decodeAs` lists at most 64 issues. When there are more, the last issue says that more follow.
+
+### Breaking changes
+
+- The `[http.client.tls]` block is now `[tls.client]`. Its keys set the trusted certificates and the lowest TLS version of every outbound connection: HTTP, mail, LDAP, databases and the shared cache. When a certificate is not trusted, the error names the setting that fixes it. Rename the block: write `[tls.client]` where you wrote `[http.client.tls]`. The keys `roots`, `min_version` and `keylog` are the same.
+- `Core\Mail::send` takes one body. A `string` is sent as plain text, and a `Core\Html\Markup` is sent as HTML with a plain text made from it. The `html` option is removed. Pass the HTML as the body: write `Core\Mail::send('shop', $to, $subject, $html)` where you wrote `Core\Mail::send('shop', $to, $subject, $text, html: $html)`. Use the `text` option only to replace the plain text Novis makes.
+- `Core\Db::Tls` and the `tls` setting of `Core\Db::open` are removed. A connection to a database server is always encrypted, and its certificate is checked. Leave out `tls`. To change the certificate check, use `tlsCa`, `tlsPin`, `tlsVerifyHost: false` or `tlsVerify: false`, and grant the host in `[capabilities.tls]`.
+- The `Core\Response` methods that send a body now start with `send`: `sendJson`, `sendHtml`, `sendText`, `sendBytes` and `sendSlotted`. `startStream` starts a streamed response. The old names were `json`, `html`, `text`, `bytes`, `slotted` and `stream`. Write `Core\Response::sendJson($data)` where you wrote `Core\Response::json($data)`, and the same for the other five methods.
+- `Core\Request::queryParameter`, `queryParameters` and `queryParametersAs` read the query string. `formField`, `formFields` and `formFieldsAs` read a submitted form. The old names were `query`, `queryArray`, `queryAs`, `post`, `postArray` and `postAs`. Write `Core\Request::queryParameter('page')` where you wrote `Core\Request::query('page')`, and `Core\Request::formField('email')` where you wrote `Core\Request::post('email')`.
+- `Core\Sse::startStream` starts an event stream, and `setRetryDelay` sets how long a browser waits before it connects again. The old names were `stream` and `retry`. Write `Core\Sse::startStream()` where you wrote `Core\Sse::stream()`, and `$stream->setRetryDelay($after)` where you wrote `$stream->retry($after)`.
+- `Core\Metrics::setGauge` sets the value of a gauge. The old name was `gauge`. Write `Core\Metrics::setGauge(...)` where you wrote `Core\Metrics::gauge(...)`.
+- `Core\Task::runAfterResponse` runs a function after the response is sent. The old name was `afterResponse`. Write `Core\Task::runAfterResponse(...)` where you wrote `Core\Task::afterResponse(...)`.
+- `Core\Router\Match` reads the values of a route with `parameters()` and `parameter($name)`. The old names were `params` and `param`. Write `$match->parameter('id')` where you wrote `$match->param('id')`.
+- `Core\Script::arguments()` returns the value a script was started with. The option of a spawned script's `with()` is now `arguments:` too. The old name was `args` in both places. Write `Core\Script::arguments()` and `with(arguments: ...)` where you wrote `Core\Script::args()` and `with(args: ...)`.
+- The `Core\Cli` methods that prompt or draw now say so: `askSecret`, `showLive`, `showProgress` and `selectMany`. The old names were `secret`, `live`, `progress` and `multiSelect`. Write `Core\Cli::askSecret(...)` where you wrote `Core\Cli::secret(...)`, and the same for the other three methods.
+- `Core\Test::answerCli` sets the input that each prompt reads in a test. `Core\Test\Outcome->hasPassed()` checks whether a test passed. The old names were `scriptAnswers` and `passed`. Write `Core\Test::answerCli([...])` where you wrote `Core\Test::scriptAnswers([...])`, and `$outcome->hasPassed()` where you wrote `$outcome->passed()`.
+- Every `Core\Xml\Writer` method that writes a part of the document now starts with `write`. For example, `writeText` writes text and `writeAttribute` writes an attribute. The old names were `content`, `attribute`, `comment`, `cdata`, `instruction` and `doctype`. Write `$writer->writeText('...')` where you wrote `$writer->content('...')`, and add `write` to the other five method names.
+- `Core\IO` writes the word "directory" in full: `createTemporaryDirectory`, `makeDirectory`, `removeDirectory` and `isDirectory`. `Core\IO::metadata` returns the `Core\IO\Metadata` of a file. The old names were `temporaryDir`, `makeDir`, `removeDir`, `isDir` and `stat`. Write `Core\IO::makeDirectory($path)` where you wrote `Core\IO::makeDir($path)`, and `Core\IO::metadata($path)` where you wrote `Core\IO::stat($path)`.
+- `Core\Path::parent` returns the folder of a path, and `Core\Path::fileName` returns its last part. `fromWorkingDirectory` and `thisDirectory` write their words in full. The old names were `dirname`, `basename`, `fromCwd` and `thisDir`. Write `Core\Path::parent($path)` where you wrote `Core\Path::dirname($path)`, and `Core\Path::fileName($path)` where you wrote `Core\Path::basename($path)`.
+- Each `Core\BigInt` method that computes a new number is named for its result: `plus`, `minus`, `multipliedBy`, `dividedBy`, `remainder`, `raisedTo`, `raisedToModulo`, `negated`, `shiftedLeft` and `shiftedRight`. The old names were `add`, `sub`, `mul`, `div`, `mod`, `pow`, `powMod`, `neg`, `shl` and `shr`. Write `$a->plus($b)` where you wrote `$a->add($b)`, and the same for the other nine methods.
+- `Core\Decimal::divideExact`, `divideRounded` and `power` write their words in full. The old names were `divExact`, `divRound` and `pow`. Write `Core\Decimal::divideRounded(...)` where you wrote `Core\Decimal::divRound(...)`, and the same for the other two.
+- `Core\Math::quotient` divides two whole numbers, `divide` divides two floats, and `remainder` returns what is left after a division. The old names were `intDiv`, `fdiv` and `mod`. Write `Core\Math::quotient($a, $b)` where you wrote `Core\Math::intDiv($a, $b)`, and the same for the other two.
+- `Core\Arr::difference` and `Core\Arr::intersection` compare two arrays. `Core\Arr::groupCounts` counts the elements of each group. The old names were `diff`, `intersect` and `countBy`. Write `Core\Arr::difference($a, $b)` where you wrote `Core\Arr::diff($a, $b)`, and the same for the other two.
+- `Core\ObjectSet->intersection()` and `difference()` return a new set. The old names were `intersect` and `diff`. Write `$a->intersection($b)` where you wrote `$a->intersect($b)`, and `$a->difference($b)` where you wrote `$a->diff($b)`.
+- `Core\Uri->resolved()` and `signed()` return a new address and leave the original unchanged. The old names were `resolve` and `sign`. Write `$base->resolved($link)` where you wrote `$base->resolve($link)`, and `$uri->signed(...)` where you wrote `$uri->sign(...)`.
+- `Core\Time\DateTime->nanoseconds()` and `Core\Time\TimeOfDay->nanoseconds()` return the part of the second in nanoseconds. The option of `with()` is `nanoseconds` too. The old name was `nanos` in both places. Write `$time->nanoseconds()` and `with(nanoseconds: ...)` where you wrote `$time->nanos()` and `with(nanos: ...)`.
+- `queryEach` and `queryEachAs` run a query and read its rows one at a time. `runTransaction` runs a function in a transaction, and `Core\Db\Column->isNullable()` checks a column. The old names were `stream`, `streamAs`, `transaction` and `nullable`. Write `$db->queryEach(...)` where you wrote `$db->stream(...)`, and `$db->runTransaction(...)` where you wrote `$db->transaction(...)`.
+- `Core\Http\Client::openStream` opens a streamed request, and `Core\Http\TlsInfo->isVerified()` checks the certificate. The old names were `stream` and `verified`. Write `Core\Http\Client::openStream(...)` where you wrote `Core\Http\Client::stream(...)`, and `$tls->isVerified()` where you wrote `$tls->verified()`.
+- `Core\Ldap\Connection->hasValue()` checks whether an entry has a value, and `searchChanges()` reads the entries that changed. `Core\Ldap\Filter::approximately` builds an approximate match. The old names were `compare`, `changes` and `approx`. Write `$ldap->hasValue(...)` where you wrote `$ldap->compare(...)`, and the same for the other two.
+- Every `Core\Ldap\Ad\AccountFlags` method that checks a flag now starts with `is`, `has`, `allows` or `uses`, for example `isDisabled()` and `hasNonExpiringPassword()`. The field `trustedToAuthForDelegation` of `with()` is now `trustedToAuthenticateForDelegation`. Write `$flags->isDisabled()` where you wrote `$flags->disabled()`. The page of `Core\Ldap\Ad\AccountFlags` lists every new name.
+- Every `Core\Ldap\Ad\GroupType` method that checks a flag now starts with `is`, for example `isGlobal()` and `isSecurityGroup()`. The old names were `system`, `global`, `domainLocal`, `universal`, `appBasic`, `appQuery` and `security`. Write `$type->isGlobal()` where you wrote `$type->global()`, and the same for the other six methods.
+- `Core\RateLimit::consumeLocally` counts a request in the memory of this server process. `Core\RateLimit\Decision->isAllowed()` checks the result. The old names were `shed` and `allowed`. Write `Core\RateLimit::consumeLocally(...)` where you wrote `Core\RateLimit::shed(...)`, and `$decision->isAllowed()` where you wrote `$decision->allowed()`.
+- `Core\WebPush\Sent->isGone()` checks whether the browser removed the subscription. The old name was `gone`. Write `$sent->isGone()` where you wrote `$sent->gone()`.
+- The option `cwd` of `Core\Process::run` and `Core\Process::spawn` is now `workingDirectory`. The option `args` of `Core\Queue::push` is now `arguments`. Write `{ workingDirectory: '...' }` where you wrote `{ cwd: '...' }`, and `{ arguments: [...] }` where you wrote `{ args: [...] }`.
+- Each `Novis\Image\Image` method that returns a new image is named for it, for example `resized()`, `blurred()` and `withText()`. `keepingMetadata()` replaces `metadata({ keep: true })`, and `encodeVariants()` replaces `variants()`. `Image::compare` returns a `Comparison` with the property `differenceImage`, which was `Diff` with `diff`. Write `$image->resized(width: 800)` where you wrote `$image->resize(width: 800)`. The page of `Novis\Image\Image` lists every new name.
+- Each `Novis\Pdf\Document` method that returns a new document now starts with `with`, for example `withHeader()` and `withPassword()`. `created()` is now `withCreationTime()`. Write `$document->withHeader(...)` where you wrote `$document->header(...)`, and add `with` to the other method names.
+- Each `Novis\Spreadsheet\Sheet` and `Workbook` method that adds to the file says what it adds, for example `addRow()`, `addChart()` and `addSheet()`. `setPrintOptions()` replaces `print()`. `Chart->withSeries()` and `combinedWith()` return a new chart. Write `$sheet->addRow([...])` where you wrote `$sheet->add([...])`. The pages of `Sheet`, `Workbook` and `Chart` list every new name.
+- `Core\Str::startsWith`, `Core\Str::endsWith` and `Core\Str::replaceAll` find a match only where it does not split a character. So `Core\Str::startsWith("e\u{301}", "e")` is `false`, because the accent belongs to the `e`. The pair `"\r\n"` is one character, so `"\r"` alone does not match inside it. To change Windows line ends with `Core\Str::replaceAll`, put the pair first: `["\r\n" => "\n", "\r" => ""]`. To check whether a line ends with a line break, check for `"\r\n"` and for `"\n"`.
+- `Core\Str::trim`, `Core\Str::trimStart` and `Core\Str::trimEnd` remove whole characters. A character at the end is removed only when the `characters` option has every code point of it. So `Core\Str::trim("e\u{301}", { characters: "\u{301}" })` returns the text unchanged, because the accent belongs to the `e`. To remove a letter with its accent, put every code point of it in `characters`, such as `"e\u{301}"`.
+- Code in a package (a library your program installs) may change only `[limits]` settings. If code in a package writes another setting name in a call to `Core\Config::set` or `Core\Config::restore`, the call gives the error `E0667`. Remove the call. In a package, it cannot change anything.
+- `Instant::toIso` writes a year before year 1 with four digits, such as `-9999-01-02T01:59:59Z`. `Instant::fromIso` reads this text back. JSON reads an `Instant` with the same rules as `Instant::fromIso`. Read a year before year 1 as four digits after the `-`.
+- `toEpochSeconds`, `toEpochMillis` and `toEpochMicros` return the time since 1 January 1970, rounded down to the earlier whole unit. For example, the instant half a second before 1970 gives `-1` seconds. `Instant::fromEpoch` with the result and the remaining part gives the same instant. Before 1970, add one to the result when the instant has a part of a unit left.
+- `Instant::fromIso` reads an upper-case `T` and `Z`, a `.` before the fraction, and an offset with a colon, such as `+02:00`. A lower-case `t` or `z`, a comma, the second `60` or an offset like `+0100` throws a `ParseError`. So does a year that does not have four digits, such as `-009999`. Write `T`, `Z`, a `.` before the fraction, and an offset with a colon, such as `+01:00`.
+- `Date::fromIso('-0000-01-01')` throws a `ParseError`. Year 0 is written `0000`. Write year 0 as `0000`.
+- The parameters of `Date::at` are named `year`, `month` and `day`. Write `Date::at(year: 2024, month: 12, day: 24)`.
+- `Core\Arr::append` uses the same key as `$a[] = $v`. After `unset` removes the largest number key, the next value gets the key after the removed one. To number the keys again from `0`, call `Core\Arr::values` first.
+
+### New
+
+- The [debug viewer](/tools/debug-viewer/#debug-a-server) on your computer can show the records of a server, such as a production server. `[debug.remote]` lists the public key of each developer who may connect, and `nvs debug key` prints your key. A connection without a listed key ends before the server reads a request.
+- The [debug viewer](/tools/debug-viewer/) has three new pages. **Outbound** lists the calls your code made to other servers, and **Code** shows which lines ran and which lines copied a value, over all requests. **Schedule** shows each `[[schedule]]` job with its next run, and each queue with its pending, failed and dead-letter jobs.
+- A production server records no dumped value, only its file and line and the type and size of each value. In development, a recorded JSON or form field named `password`, `secret`, `token` or `api_key` is replaced with `[redacted]`. The **Settings** page of the debug viewer lists the newest 50 sign-ins.
+- A failed TLS connection names its cause, who can fix it and how, as [TLS connection errors](/guides/how-to-use/tls-connections/) explains. For an expired certificate, the message gives the date it expired and the time on this host's clock. For a wrong pin, it gives the `sha256//` hash of the server's public key.
+- `Core\Mail\Message::parse` reads Outlook `.msg` and `.oft` files into the same message an `.eml` file gives. A `winmail.dat` attachment is replaced by the files and the body inside it. A signed message with its content inside a `smime.p7m` file is opened, and a uuencoded file in the text is an attachment.
+- `Core\Html::attributes` writes a map of attributes into a tag, such as `<input<?= Core\Html::attributes(['value' => $name, 'disabled' => true]) ?>>`. Every value is escaped and quoted, `true` writes the name alone, and `false` and `null` leave the attribute out. A URL attribute such as `href` is left out when its URL starts with `javascript:`.
+- The debug viewer has a Debug page that lists every `Core\Debug::dump` value and every profile, newest first. You can filter the list, and its By site tab groups the dumps by the line that made them. The Stream page, which lists every record, also shows the value of each dump.
+- `Core\FileTransfer::open` connects to a file server over SFTP, FTPS or FTP, with the server and the sign-in of a `[file_transfer.<name>]` block in `nvs.toml`. A program gives only the name of the block. The same code works with a `directory` block, which is a folder on disk that replaces the server in tests.
+- A `[file_transfer.<name>]` block names a server, and `[capabilities.file_transfer] connect` lists the blocks a program may open. An `sftp` block needs the server's host key in `host_key` or `known_hosts_file`. An `ftp` block allows only an `anonymous` sign-in, so a password is never sent unencrypted.
+- `nvs config host-key <host>` connects to an SFTP server and prints the fingerprint of each of its host keys. It also prints the `host_key` line for a `[file_transfer.<name>]` block. Compare each fingerprint with the one your provider publishes before you use it.
+- A rename can move a class to another namespace. Write its full new name, such as `Shop\Billing\Cart`. Every `use` line changes, and the file moves to the folder that `autoload` reads for the new name.
+- `Core\Mail\Message::parse` reads a raw email, such as an `.eml` file or the body of a webhook. It returns the headers, the text and HTML bodies and the attachments, and a broken message does not throw an error. Every value is tainted: it comes from outside your program, so you must check or escape it.
+- `Core\Imap` reads a mailbox over IMAP (the protocol a program uses to read a mailbox on a server). A program opens an `[imap.<name>]` block of `nvs.toml` by its name, and then searches, fetches, moves, flags and deletes messages. For tests, a `directory` block reads a folder of `.eml` files instead of a server.
+- A request's page in the debug viewer shows its handler, its memory peak and limit, its response size, and the stack of an exception. Each cache, HTTP, file and process event shows its result. Sent mail and jobs pushed to a queue are events too.
+- The debug viewer has a new design, with a dark and a light theme. The request list has filters, summary tiles and the time split of each request, and a request page has tabs. Two new pages show totals for each route and for each query.
+- A button in VS Code opens the debug viewer in an editor tab or in your browser. The setting `nvs.debugViewer.openIn` chooses the tab or the browser. In the tab, a click on a `file:line` opens that file in the editor.
+- `[[debug.server]]` lists the servers that the debug viewer on a developer's computer connects to. Run `nvs debug fingerprint` on a server, and add the line it prints to that server's entry. This line identifies the server's certificate, and the viewer connects only to a server that has this certificate.
+- `[debug.remote] listen` is the address where developers connect to a server's debug records. The viewer sends the protocol name `nvs-debug/1` when a connection starts. A proxy on port 443 can read this name and send the connection to `listen`.
+- `Core\Debug::recordIfArmed` records the request only while a developer has started a capture for its point in the debug viewer. A capture records requests for a short time, and then ends on its own.
+- A running server reads a changed `[debug.remote]` block without a restart. When you remove a key, the open connections with that key end. `[debug.remote] listen` and `[[debug.server]]` need a restart of `nvs debug`.
+- The **Debug** page of the debug viewer lists traces beside dumps and profiles. Each profile and trace shows the file and line that started it, and **By site** groups every kind by its line. The number beside **Debug** counts every record since you opened the viewer.
+- The debug viewer shows the server's own log lines, such as its start, a reload or a compile error, on the **Logs** page. The **Server** filter shows only these lines. You do not need `nvs debug --tail` for them.
+- When a request does not pass one of the server's checks, the debug viewer shows the cause. An example is a body that is too large. The **Refused** filter of the request list and the search term `refused:<cause>` find these requests.
+- A run's page in the debug viewer has a **Tests** tab with each test of `nvs test` and its result. Its **Output** tab shows what the run printed. It also lists the run's profiles, and has a **Coverage** tab.
+- The debug viewer's timeline shows calls to LDAP, IMAP, file transfer servers and Redis, database transactions and schema applies. Each call shows the server it reached, and a failed call shows its error's class. Search finds a call with `kind:` and `target:`.
+- A request that opened a WebSocket or an event stream shows the connection in the debug viewer. You see how long it was open, the frames each way and why it closed. In development, the first 32 frames each way are shown.
+- The **Errors** page of the debug viewer has a **Faults** tab. It lists each request or run that a panic or a limit stopped, and each TLS connection that failed, with its cause and its message.
+- With `[debug] store = true`, each profile and trace is recorded with the file and line that started it. The **Debug** page of the [debug viewer](/tools/debug-viewer/#debug-calls) lists them.
+- With `[debug] store = true`, `nvs test` records the result, the duration and the failure message of each test. `nvs test` and `nvs run` keep the last 64 KB they printed in development. The debug viewer shows both on the run's page.
+- When a browser opens the `http://` address of the debug viewer (`nvs debug`), the viewer returns a short text that says to open the `https://` address. When a browser does not trust its certificate, the viewer writes a line that names `[debug] tls_cert_file`. At start, it warns about a certificate that has expired, expires within 14 days or is not for its address.
+- When a client starts a TLS connection on a plain HTTP port, the server answers `400` and logs a warning. The warning names the address and port, and says to set the proxy, such as nginx, to connect to Novis with `http://`. The server logs at most one such warning a minute for each address and port.
+- `Core\Html::mergeAttributes` merges sets of attributes into one map. For each name, the value of the later set is used. `class` and `style` are joined, so a component can add its own classes to the classes of its caller.
+- `Core\Html::sanitize` keeps a link that starts with `tel:`. On a phone, such a link opens the dialer with the number.
+- `Core\Markdown::toHtml` keeps a link that starts with `tel:`. On a phone, such a link opens the dialer with the number.
+- `Core\FileTransfer\Connection` lists, reads, writes, moves and removes files on the server, with the method names of `Core\IO`. `write` first writes a temporary `.part` file and then renames it, so the server never has half a file. `readStream` reads a file in chunks of at most 64 KiB, so a large file is never in memory at once.
+- `list` and `walk` return one `Core\FileTransfer\Entry` for each file or folder, and it has the same methods as `Core\IO\Entry`. Its `size`, `modifiedAt` and `permissions` methods return `null` when the server does not send the value. Every string it returns is tainted: the server chose it, so the methods of the connection do not accept it until your program checks it.
+- `Core\Db::open` has the TLS settings of `Core\Http\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. A setting that makes the certificate check less strict needs the host in a list under `[capabilities.tls]`, or the call throws a `LogicError`. A `[db.<name>]` block has the keys `tls_ca_file`, `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version` for the same settings.
+- `Core\Ldap::open` has the TLS settings of `Core\Http\Client`: `tlsCa`, `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`. A setting that makes the certificate check less strict needs the host in a list under `[capabilities.tls]`, or the call throws a `LogicError`. The `[ldap.<name>]`, `[mail.<name>]`, `[imap.<name>]` and `[cache.shared]` blocks have the same keys as a `[db.<name>]` block, such as `tls_verify`.
+- `Core\Path::matches($pattern, $path)` checks whether a path matches a pattern such as `*.jpg` or `src/**/*.nvs`. The syntax is the same on every system, and the comparison is case-sensitive. It has `*`, `?`, `**`, sets in brackets such as `[a-z]` and choices in braces such as `{jpg,png}`.
+- `Core\IO::walk` gives a `Core\IO\Entry` for each file and folder. `path()`, `relativePath()` and `name()` give the full path, the path from the start folder and the last part. `isFile()`, `isDirectory()` and `isLink()` tell you what the entry is.
+- `Core\IO::walk` reads one folder at a time while the `foreach` loop runs, and gives a `Core\IO\Entry` for each file and folder. The order is the same on every system: a folder, then everything inside it, with names sorted. The option `{ skip: ['node_modules', '.git'] }` leaves out matching entries, and `walk` does not read a matching folder.
+- `Core\IO::list` sorts the names by their bytes, so the order is the same on every system. It leaves out every file and folder the program may not read, and `Core\IO::walk` does the same in every folder. So server work does not see `.env`, `.git` or `nvs.toml` unless `nvs.toml` grants them, for example with `read = ["."]`.
+- `Core\IO::lines` reads one line per step of the `foreach` loop, so a file larger than the memory limit can be read. A line that is not valid UTF-8 throws an error inside the loop, at that line. A second loop goes on where the first loop stopped.
+- A method that returns `static` may also return a variable inside `if ($o is static)`, or a variable declared with `static` in its type. Each value written to such a variable must be an object of the class the call names. Any other value is the error `E1022`.
+- `[opcache] incremental` keeps two things in memory after a compile: the result of checking each file for errors, and the code of each function. A reload after an edit then checks only the files that changed. The default is `true` in development and `false` in production.
+- A reload compiles only the functions that changed, and uses the saved code of every other function. The `program reloaded` line in the log counts the files checked and the functions compiled and reused.
+- The compile cache has one entry for each source file, with the code of each function in it. After an edit inside one function, only that function is compiled again.
+- `nvs cache gc` first deletes the entries that no compiled program uses, such as the code of a file you edited. Then it deletes the oldest entries if the cache is larger than its limit.
+- `Rendered->dropped` lists each name in `font-family` that has no font, such as a typo. The property is `font-family`, and the value is the name. So a test that checks that `dropped` is empty also finds a misspelt font.
+- `#[TestOnly]` marks a class, interface, enum or method that is only for tests. Only test code can use it, and the editor offers it only there. `nvs run` and `nvs build` leave it out of your program.
+- `Rendered->pages` has one `Page` for each page of a rendered PDF file. You can read the page of each `data-mark` after one render. `new Rendered` takes the pages as its third value.
+- When you write an anonymous object directly where a shape is needed, it may have only the fields of that shape. Another field is the error `E0454`, and the message suggests the field you probably meant. So `{ frezee: true }` for `{ freeze?: bool }` no longer compiles.
+- Class name completion suggests only the `Core` classes and the classes in the folders that your program's `autoload` lines name. In a file that no program loads, it suggests every class.
+- The warning `W1039` shows a string that a property method compares with the property name, when the class has no property with that name. Such a typo would only fail when the program runs.
+- When you move a class file to another folder with `nvs code move` or in the editor, the class gets the name that its new path gives. `nvs code rename --from <file>` does a list of renames in one change.
+- Every rename and move is checked before it changes a file. If the new code would not compile, nothing changes, and you see the error.
+- `nvs code unused` prints every declaration that nothing in the project uses, and `nvs code delete` deletes one. `nvs code extract`, `implement`, `inline` and `signature` do from a terminal what the editor's actions do.
+- The editor greys out a declaration that nothing uses, and **Delete unused** deletes it. **Inline variable**, **Inline this call** and **Inline method** replace a variable or a call with its value.
+- Three new editor actions ask you for text first. They change the parameters of a method, move a member to another class, and extract an interface. `nvs code signature`, `nvs code move` and `nvs code extract interface` do the same.
+- `Core\Mail\Message::kind` returns what kind of message it is: a bounce, a delay, a complaint, an automatic reply, a reply or other. A bounce is a message from a mail server that says your mail could not be delivered. `answers()` returns the message id of the mail it is about, so you can find the mail you sent.
+- `Core\Mail\Message::report` reads the delivery report in a bounce or a delay. For each recipient, it gives the address, what happened, the status code such as `5.1.1`, and whether the failure is permanent.
+- `Core\Mail::send` returns the `Message-ID` it wrote. New options add display names, attachments, thread headers, a one-click unsubscribe link and a bounce tag.
+- The CSS of an HTML mail is copied into the `style` attribute of each element it matches, because most mail programs ignore a `<style>` element. `@media` rules and rules with `:hover` stay in `<style>`. A `<link rel="stylesheet">` throws an error.
+- A `[mail.<name>]` block can use TLS from the first byte, a private CA, `AUTH LOGIN` and `XOAUTH2`. The `dkim_*` settings sign every message, and `capture = true` keeps each message and sends nothing.
+- `Core\Mail::preview` builds a mail body as `send` would and sends nothing. It returns the HTML with its CSS inlined, the plain text, and the CSS rules that stayed in `<style>`.
+- `Core\Mail\Attachment` adds a file to a mail, from a path or from bytes. An inline image's `src()` is the `cid:` URL to write in an `<img>` element.
+- `Core\Mail\Address::of` is an email address with a display name, such as `"Ada Lovelace" <ada@example.com>`. A plain string is always an address alone.
+- `Core\Test\SentMail` reads every part of a sent message: its `Message-ID`, the sender's name, the attachments, the thread headers, the unsubscribe link and the bounce tag.
+- `Core\Test\SentMail::html` returns the HTML as sent, with its CSS inlined. `text` returns the plain text as sent, which Novis makes from the HTML when the program gives none.
+- The debug viewer has a Mail page. It lists the messages a `capture = true` block kept. A message shows its HTML in a safe frame, its plain text, its headers, its attachments and which CSS rules stayed.
+- The debug viewer has a Runs page. It lists scheduled jobs, queue jobs and runs of `nvs run` and `nvs test`, each with its outcome, memory, queries and dumps. A run's page has the tabs of a request's page, except Request, Response and Coverage.
+- `[debug] inline` adds the output of `Core\Debug::dump` to an HTML page. With `[debug] store` on, this output also shows how many queries the request ran. It has a link that opens the request in the debug viewer.
+- `nvs debug link` prints the link to the debug viewer and starts nothing. With `--json`, it also prints the link an editor shows and whether `nvs debug` runs.
+- Three code lenses show what recorded requests did. Above a route handler, a lens shows the requests and their p50 duration, and above a `Core\Debug::dump` call, the newest value. Above a `throw`, it shows how often it was thrown and when it was thrown last.
+- `array<Status, string>` is an array whose keys are the cases of the enum `Status`. Any other key does not compile, and a `foreach` key and `Core\Arr::keys` give the keys back as cases. `$data as array<Status, string>` checks each key of an array read from JSON.
+- At a `match` arm, a key of an `array<Status, T>` and an argument of an enum type, completion lists the enum's cases first. At an arm and at a key, it lists only the cases you have not written yet. A quick fix adds the arms that a `match` is missing.
+- A `match` over an enum must handle every case. If it has no `default` arm and a case has no arm, the program does not compile (`E1016`). The error names each missing case, and the editor can add the missing arms.
+- A class constant and a property default can contain enum cases, `Priority::High as int`, `Foo::class` and other class constants, also inside an array. So `const array<Priority, string> LABELS = [Priority::Low => 'low']` is a table that the compiler builds once.
+- A method parameter of type `callable(static): bool` takes a function for the class the call names. `Order::check(fn (Order $o): bool => ...)` compiles, because the call names `Order`. Inside the method, the compiler checks `$rule($this)` and `$rule(new static())`, and any other argument to `$rule` is the error `E1015`.
+- `extend Core\Time\Date as BusinessDays { … }` adds methods, constants and properties to a class, an interface or an enum from `Core` or from another package. A file that writes `use` for the block can call the added methods. A call of an added method costs the same as a call of a static method.
+- An enum body can declare methods and constants. In a method, `$this` is the case. A static method and a constant are called on the enum, such as `Suit::count()`.
+- In a class, completion lists the methods of the parent classes that you can override. When you choose one, the editor writes the whole method. Its body calls `parent::name(...)` with the same parameters.
+- A `#[Core\Query]` parameter declared `?T $x = null` is optional, and its value is `null` when the key is missing. A `bool` query value is written `1` or `0`, and any other text gives the status `400`. A capture or a query value can be a `Core\Time\Date`, `TimeOfDay` or `Instant`, and a query value can also be a `DateTime`.
+- `Core\Router::url` and `Core\Uri::buildQuery` write a `Core\Time` value as its ISO text, and a `Parses` object as the text of its `format` method. `Core\Router::url` leaves out a query key whose value is `null`. A value in the `$params` array whose type the parameter cannot take, such as a `Date` for a `uint`, does not compile.
+- A class that implements `Parses` must now also declare `format()`. It returns the text that `parse` reads, and `Core\Router::url` uses it to write a link.
+- `Core\Uuid::format` and `Core\Queue\Id::format` return the text that `parse` reads. It is the same text as `toString`.
+- In a `final` class, `static` means that class. So a method that returns `static` may return any object of the class, such as a record that `parse` loads from a database.
+- Inside `Core\Router::dispatch`, `Core\Router\Match::parameter` and `parameters` also return each converted `#[Core\Query]` value. So `Gate::allows` can check a record that a query value loaded.
+- A `Core\Time\Date`, `TimeOfDay`, `DateTime`, `Duration`, `Zone` or `Core\Uuid` is now a JSON string, as `Instant` already was. A time zone is written as its name, such as `"Europe/Vienna"`. A text that is not valid throws a `ParseError` that names its key.
+- The API document lists an optional query value as not required. A `bool` query value is the integer `0` or `1`. A `Date` has the format `date`, and an `Instant` has the format `date-time`.
+- A command's argument or option can be a `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime`. The user writes it as its ISO text. A text that is not valid is a usage error.
+- `==` and `!=` now compare a `Date`, `TimeOfDay`, `Instant`, `Duration`, `Zone` or `DateTime` by its value, so `90m == 1h30m` is `true`. Two `DateTime` values are equal when they name the same moment, even in different time zones. Objects of every other class are still equal only when they are the same object.
+- `Core\Time\DateTime::compareTo` returns `-1`, `0` or `1`, by the moment of each value. So `<`, `<=`, `>` and `>=` now work on two `DateTime` values, also in different time zones.
+- `Core\ObjectMap` and `Core\ObjectSet` find a key with `==`. An equal `Core\Time` value is the same key, so `Date::at(2026, 3, 9)` finds the entry of another `Date` for that day. Objects of your own classes are still found only by identity.
+- `Core\Time\DateTime::fromIso` reads a text with an offset and a time zone name, such as `2026-01-05T08:30:00+01:00[Europe/Vienna]`. For such a text, the `$zone` argument is optional. An offset that the zone does not have at that time throws a `ParseError`.
+- `toIso()` writes a `Date`, `TimeOfDay` or `DateTime` as ISO 8601 text, such as `2026-01-05` or `08:30:00`. A `DateTime` also writes its offset and time zone: `2026-01-05T08:30:00+01:00[Europe/Vienna]`. `fromIso` reads each text back to an equal value.
+- `Core\Time\Date::startOf` and `endOf` return the first or last day of the date's week, month, quarter or year. `difference` counts whole days, weeks, months, quarters or years between two dates. `next` and `previous` find the nearest date on a given weekday.
+- A `Date` and a `DateTime` return four more calendar parts. `daysInMonth()` is the number of days in the month, and `quarter()` is `1` to `4`. `isoWeek()` and `isoWeekYear()` are the week number and its year in ISO 8601, where a week starts on Monday.
+- `Core\Time\Date::parse` reads a date with a pattern, such as `dd.MM.yyyy`. `Core\Time\Date::range` returns every date from one date to another, both included. Its `step` option can be a day, week, month, quarter or year.
+- `Core\Time\Duration::toClock` writes a duration as hours and minutes, such as `25:30` or `-1:15`. With `seconds: true` it also writes the seconds. `Core\Time\Duration::fromClock` reads such a text back to a `Duration`.
+- `Novis\Intl\DateFormat::Fields` selects which parts of a date are shown, such as only the month and the year. The locale decides their order, so `YearMonth` shows `Januar 2026` in `de`.
+- `Novis\Intl\DateFormat::dates` and `Novis\Intl\DateFormat::dateTimes` take a `fields` option, a case of `DateFormat::Fields`. On `dateTimes`, the cases without a day throw a `LogicError`. Use `dates` to show only a month or a year.
+- `Core\Reflect\PropertyInfo::isLateInit` returns `true` for a property declared `lateinit`. `Core\Reflect\PropertyInfo::isReadonly` returns `true` for a property declared `readonly`. Both also work for a property that the class inherits.
+- The server now builds the description of each class once, when it loads your program. `Core\Reflect::forClass`, `Core\Reflect::forObject` and `Core\Reflect\EnumInfo::of` return that description, so two calls for the same class return the same object. A list such as `properties()` or `methods()` is built once per request.
+- `nvs meta --json` writes `readonly` and `lateinit` in the signature of a property, before the type. An example is `lateinit ?Customer $buyer`.
+- `@see` in a doc comment can name a file in your project, and one heading of a Markdown file: `@see notes/refunds.md#who-can-get-a-refund`. The compiler checks that the file and the heading exist, and a path outside the project folder does not compile. The page that `nvs doc` writes links to the file.
+- In a doc comment, go to definition, hover, completion, find references and rename work on each `@see` target, `@example` path and `@throws` class. When you move a file or a folder, each `@see` and `@example` path to it changes. If a `@see` heading is not in the file, the quick fix changes it to the most similar heading.
+- `Core\Str::afterPrefix` checks that a string starts with a prefix and returns the rest of the string. `Core\Str::beforeSuffix` does the same at the end. Both return `null` when the string does not match.
+- The warning `W1036` shows a `Core\Str::slice` that cuts off a prefix or a suffix after `Core\Str::startsWith` or `Core\Str::endsWith` tested it. It names `Core\Str::afterPrefix` or `Core\Str::beforeSuffix`, which do both in one call. When the cut is the first line inside the `if`, the editor offers a fix that writes the call for you.
+- You can pass `Foo::class` where a `class<T>` is expected. You do not need to write `as class<T>`. A class name in a string variable still needs `as`.
+- The page of each setting says whether a request may change it with `Core\Config::set`. A page for a block lists the settings in it that a request may change.
+- Inside the name you pass to `Core\Config::set` or `Core\Config::restore`, the editor lists the settings a request may change. The hover on a name says how a request may change that setting.
+- After an edit, the editor checks fewer files. A change inside a method body or a comment checks only the file you edit. A change to a method also checks the subclasses, and for a `public` method the files that call it.
+- In the VS Code Explorer, a file that declares one attribute shows the letter `A`. Its tooltip is "This file declares an attribute."
+- Inside `#[Name(`, the editor shows the fields of the attribute declaration as signature help. Each field shows its doc comment.
+- An attribute that nothing declares has the quick fix **Declare the attribute**. It writes an `attribute` declaration in the same file, with a field for each key you wrote.
+- The editor colours the words `class`, `method`, `property` and `parameter` after `on` in an attribute declaration. Each field name has the colour of a property name.
+- The outline lists each attribute declaration and its fields. The body of an attribute declaration folds.
+- The editor completes `attribute` and `repeatable` at file level and in a class or interface body. It also completes the type of each field in an attribute declaration.
+- Go to definition, find references, highlight and rename work on the fields of an attribute declaration. They also work on each key in a `#[Name(key: …)]` use.
+- `nvs code order` moves an attribute declaration in a class to the top of the class, with the `enum` and `type` declarations. **Order class members** in the editor does the same.
+- `Core\Csrf::token` saves no session data for a new visitor. The response still sends the session cookie, and the server accepts the token on the next request. The server saves session data only when the program writes a value with `Core\Session`.
+- `Core\Bytes::at` takes `tainted bytes` and returns a plain `uint`. `Core\Bytes::join` takes an `array<tainted bytes>`, and the result is then `tainted bytes`.
+- Text from a `Core` method is `tainted` unless the method says where the text comes from. A `tainted` value passed to a parameter that does not accept `tainted` text does not compile. The error names the method that makes the value safe for that parameter.
+- `Zone::of` gives the zone the name the time-zone database uses. `Zone::of('europe/berlin')` gives the zone `Europe/Berlin`.
+
+### Faster
+
+- A `[mail.<name>]` block keeps its connection open for the next message, so a second message does not need a new TLS connection or sign-in. `pool = false` opens one connection per message.
+
+### Fixes
+
+- The VS Code extension restarts the language server when you rebuild `nvs`, change the setting `nvs.path` or run **Novis: Restart Language Server**. It stops the old server first, and then it starts the new one. While the new server starts, the Novis item in the status bar shows `starting`.
+- `$o is static` checks the class the call names when the program runs. In a base class `Model`, called as `Order::findAll()`, it is `true` for an `Order` and `false` for a `Customer`. Inside an anonymous function, `is static` does not compile.
+- When you rename a property, the name that `initProperty`, `onPropertyGet`, `onPropertySet` and `beforePropertySet` compare as a string changes too. Find references lists that string.
+- `[debug] index_age` and `[debug] index_max` delete the records of a finished run one at a time, oldest first. Before, all the records of a finished run were deleted at the same time. The page of a run in the debug viewer says the time before which its records were deleted.
+- `[debug] index_max` now limits every record in the debug database, oldest first, including the records of a command that is still running. Before, the records of a running command were not deleted for size. The records of every finished request were deleted instead.
+- A route parameter of type `Core\Queue\Id` now gets the id from the link. Before, every request to such a route gave the status `500`.
+- A `#[Core\Json\Derive]` class with a property of a `Core` class that has no JSON form, such as `Core\Uri`, stopped the program with an internal error. It is now the compile error `E0756` at that property. Declare such a property `string`, and convert the text after the decode.
+- `nvs agent show` prints the help of a built-in name. For an enum of `Novis\Image`, `Novis\Intl`, `Novis\Pdf` or `Novis\Spreadsheet`, it now also lists the enum's cases.
+- When a request calls `Core\Response::sendFile` more than once, each call replaces the earlier file. The request sends only the last file. The `max_output` limit in `nvs.toml` now counts only that file.
+- When the memory limit stops a `set`, `add` or `push`, the revocable object is not added, and a later `revoke()` works as usual. `Core\Debug::dump` does not print a `#revocable` line.
+- `nvs reload` exits with `1` when a server does not reply. Its line says `could not be reached` or `closed the connection without a reply`. A server that is shutting down prints a line that says it is stopping.
+- A request to the test server uses the test's clock and its `env:` variables. What the request logs or sends as mail is in `Core\Test::logs` and `Core\Test::sentMail`.
+- A double can replace an interface method that has a body with a function. The double then runs that function.
+- `nvs test --since` also runs the tests that reach a deleted or renamed file or method. When it cannot tell which tests a change affects, it runs every test.
+- A `Core\Arr` function that takes a key, such as `hasKey`, gave a compile error for a `uint` key (an unsigned whole number). It now takes a `uint` key, as `$a[$key]` already did. So `Core\Arr::fillKeys($ids, true)` works when `$ids` is a list of `uint` values.
+
+### Internal changes
+
+896 further commits: docs (631), chore (148), test (93), wip (14), build (5), refactor (5).
+
+### Details
+
+#### Breaking changes
+
+What a break may and may not be is `rule:packaging/the-versioned-surface-is-enumerated`, `rule:packaging/below-1-0-the-breaking-slot-moves-left` and `rule:packaging/who-can-see-it-decides-the-release-slot`.
+
+- **config**: the outbound TLS block is [tls.client] ([`59806658`](https://github.com/novis-lang/novis/commit/598066583e6e0585b05e4e891c83957facdb75d1))
+- **mail**: a body is a string or Core\Html\Markup, and a message carries attachments and inline images ([`1932603b`](https://github.com/novis-lang/novis/commit/1932603b0d968b937c785b507a6201260a1eb45c))
+- **packages**: Image, Pdf and Spreadsheet members say whether they copy or add ([`e2b77680`](https://github.com/novis-lang/novis/commit/e2b776808c354c62211901b3050d9ad5d0e8b7d7))
+- **routing**: a Parses class writes itself with format, and a link checks the type of each value ([`dc0cdd4b`](https://github.com/novis-lang/novis/commit/dc0cdd4b5dca1a445d71455fa104fcc9b629233a))
+- **stdlib**: the command line and file system members say whether they ask, show or write ([`bfe37452`](https://github.com/novis-lang/novis/commit/bfe3745231fe9370bd4a93dfb3b52bfe0af24704))
+- **stdlib**: the last names the naming check listed say what they do ([`a1088717`](https://github.com/novis-lang/novis/commit/a1088717adf7066a629c618bc0a1a05043fc0228))
+- **stdlib**: the request path's members say whether they send, start, set or read ([`cfaae8c3`](https://github.com/novis-lang/novis/commit/cfaae8c398197073e0e2f8c82ca83f4cc9a2f3f5))
+- **stdlib**: the value and data members say whether they copy, read or run ([`33bcea42`](https://github.com/novis-lang/novis/commit/33bcea42502b158eaa070ec10c1aa9a87987b2fb))
+- **syntax**: spawn script's with() takes arguments:, and args: is an unknown option ([`b01c5648`](https://github.com/novis-lang/novis/commit/b01c564884dc33a1d85a3e0461154105f70a282b))
+- **types**: a moved or removed Core name is an unknown name while pre-alpha ([`a79df6fe`](https://github.com/novis-lang/novis/commit/a79df6fe7c3391536ad13d9b153d3504d7630b0e))
+
+#### Features
+
+- **cache**: a compile under opcache.incremental reuses each function's kept code before the disk ([`40f65d5c`](https://github.com/novis-lang/novis/commit/40f65d5c806ee282f703a8eae9a30caacffaf348))
+- **cache**: a rediss:// [cache.shared] store relaxes TLS under its host grants ([`82b4c3c8`](https://github.com/novis-lang/novis/commit/82b4c3c874554906765f5aa59ec90cccc5b9fd63))
+- **cache**: a reload under opcache.incremental checks only the files whose key moved ([`89d4363f`](https://github.com/novis-lang/novis/commit/89d4363f1ce0ee03b1f38aaa69838949a678aa59))
+- **cache**: code is stored one entry per source file under a program list, and a cold compile emits each function once ([`d854a1d9`](https://github.com/novis-lang/novis/commit/d854a1d9f5a99c2b64856e4d6efc90dd1acdd074))
+- **cli**: nvs code delete removes a declaration nothing uses, and the file of a sole type ([`cbd71535`](https://github.com/novis-lang/novis/commit/cbd71535ed60b5eec7db462ba22cfabafcacc4e3))
+- **cli**: nvs code extract and implement write what the editor's actions write, and say why when they cannot ([`3c3cb597`](https://github.com/novis-lang/novis/commit/3c3cb597dd0a9e8a7cde6eb41a7f1d379eeb72a6))
+- **cli**: nvs code extract interface writes an interface's file and implements it ([`52f954c8`](https://github.com/novis-lang/novis/commit/52f954c87e911a04c6863349672445d8d523b3f5))
+- **cli**: nvs code inline and the editor's refactor.inline replace a local's reads or a method's calls with their code ([`b164bfa9`](https://github.com/novis-lang/novis/commit/b164bfa94a15d38fb2d5a924a1bcde2f41b41d62))
+- **cli**: nvs code move Class::member Class moves a member into another class ([`3404ec8d`](https://github.com/novis-lang/novis/commit/3404ec8d50a716e0b3706a8029535afe887e0fc7))
+- **cli**: nvs code rename --from applies a list of renames in one checked write ([`4f327723`](https://github.com/novis-lang/novis/commit/4f327723549b0a45546958c6a92859cc62478f0e))
+- **cli**: nvs code signature changes a method's parameters in its override family and at every call ([`7f63eafb`](https://github.com/novis-lang/novis/commit/7f63eafbb73ebb84ea69daf70b7ed24db6059979))
+- **cli**: nvs code unused lists what nothing uses, and routes, tests, overrides, strings and a package's API count ([`a0b4f82e`](https://github.com/novis-lang/novis/commit/a0b4f82e718eb1b79d4670c095330d8f5c0de85b))
+- **cli**: nvs config host-key prints an SFTP server's host-key fingerprints and the host_key line to pin ([`c3582f8b`](https://github.com/novis-lang/novis/commit/c3582f8b40d8b32b125a3989d0eb2915fce4f46d))
+- **cli**: nvs meta writes a `@see` file target from the program root, and nvs doc links it ([`21b4f43f`](https://github.com/novis-lang/novis/commit/21b4f43fc70968fb2577bd6f40a239925cce1699))
+- **cli**: nvs meta writes each extend block, and nvs agent names its added members ([`72f56603`](https://github.com/novis-lang/novis/commit/72f56603a09ea1a98ccd2b9e2b46260ac7395a21))
+- **codegen**: a function's program-wide numbers are bound at link time, so its bytes do not depend on its place ([`4f0fbad6`](https://github.com/novis-lang/novis/commit/4f0fbad69b6f5afcd58963eaec0142b1ad2e0929))
+- **codegen**: compile_pieces compiles only the functions whose key misses, each into position-free code ([`1536514b`](https://github.com/novis-lang/novis/commit/1536514bdca1e6f7171a9923d7449f2b5308cdfb))
+- **codegen**: each function has a key built from the IR its emit wrote ([`fbc55bce`](https://github.com/novis-lang/novis/commit/fbc55bce3ff7cccea493e66537125765f85b9a11))
+- **config**: Core\Config::set changes only the keys SETTABLE lists ([`a0676be2`](https://github.com/novis-lang/novis/commit/a0676be2841fdb03d42d8a2af06e07fd5bf770e9))
+- **config**: a [file_transfer.<name>] block names an SFTP, FTPS or FTP server, and file_transfer.connect grants it ([`96d9b681`](https://github.com/novis-lang/novis/commit/96d9b681f6723f93ca86913d3c39f38f5a35b7b4))
+- **config**: an [imap.<name>] block names a mailbox, and imap.connect grants it by name ([`2f32e146`](https://github.com/novis-lang/novis/commit/2f32e146eceb66068e3d64f090a1e23bf84b91d0))
+- **config**: every client block takes the TLS relaxation keys under their host grants ([`845fa3ab`](https://github.com/novis-lang/novis/commit/845fa3ab4f225377b9c63650a1d6be3adc64f8e4))
+- **config**: nvs.toml reads [debug.remote] and [[debug.server]], and refuses a malformed key or fingerprint ([`81d62607`](https://github.com/novis-lang/novis/commit/81d626073debfc42343ceec2f88f631c7d7fab87))
+- **config**: opcache.incremental is a System directive whose startup default the mode chooses ([`a4ce8bfd`](https://github.com/novis-lang/novis/commit/a4ce8bfd2b9df51054301c6795d92810511fae2a))
+- **db**: Core\Db::open takes HTTP's five TLS options under their host grants, and Core\Db::Tls is gone ([`99eaef33`](https://github.com/novis-lang/novis/commit/99eaef332a440529a37ccbb7cf7adec99b88ef4b))
+- **db**: every database target carries the block's TLS policy in place of its bundle path ([`fc4ebd32`](https://github.com/novis-lang/novis/commit/fc4ebd324a8660561cff4760c096a61b2d25c189))
+- **debug**: GET /api/copies sums each copy site and GET /api/coverage/summary each file's lines over requests ([`e0b1ad28`](https://github.com/novis-lang/novis/commit/e0b1ad28f09bcbeaf3a18e4baaba44d9b3c66fa6))
+- **debug**: GET /api/runs pages the runs and GET /api/run opens one, and a group lists its runs ([`ab08d140`](https://github.com/novis-lang/novis/commit/ab08d1409b10c08fa1463dea654332d9c58d3e79))
+- **debug**: LDAP, IMAP and file transfer calls emit trace events with their block as the peer ([`184b3a39`](https://github.com/novis-lang/novis/commit/184b3a397d9a53af204b6e9ead6bc4828cb038ad))
+- **debug**: WebSocket and event stream connections write an open and a close record with a bounded frame sample ([`60973dea`](https://github.com/novis-lang/novis/commit/60973dea61ee7a82aa17c1dc8044034ecf64440e))
+- **debug**: a cache, HTTP, file and process event carries its outcome ([`aeb3754a`](https://github.com/novis-lang/novis/commit/aeb3754a149a7af3eaae4004ed80a3c932ef72e0))
+- **debug**: a capture of a route or a session records its requests, and a real server's captures end at their window ([`87390b50`](https://github.com/novis-lang/novis/commit/87390b50b4af967a91fc0522855fff43fa58c1d6))
+- **debug**: a developer's client offers nvs-debug/1, so a proxy on port 443 routes it to a server's debug service ([`50cc13a3`](https://github.com/novis-lang/novis/commit/50cc13a3f11455ba163a5dcf1c279b01f9723a8e))
+- **debug**: a developer's nvs debug reads each listed server through its pinned fingerprint and merges a group's lists ([`cdc1ada7`](https://github.com/novis-lang/novis/commit/cdc1ada774892876233c4496d314ac07dcace204))
+- **debug**: a panic, a limit hit or a failed TLS connection writes a fault event with its cause ([`79beccbb`](https://github.com/novis-lang/novis/commit/79beccbbb5868dfe821b83cdcdbff9314a0faf5e))
+- **debug**: a production dump record keeps each value's type and size and no value ([`13fb35d9`](https://github.com/novis-lang/novis/commit/13fb35d9fc075d4cd786751f80f38d79771a5ce4))
+- **debug**: a recorded request body has its credential fields replaced, listed and marked ([`2f90ce7c`](https://github.com/novis-lang/novis/commit/2f90ce7c61f26b9c41dbf237732693c23193c488))
+- **debug**: a recorded request's line carries its memory peak and limit, its handler and its body sizes ([`0435144e`](https://github.com/novis-lang/novis/commit/0435144eaed5e3eb710aff06f5c75b8f1e68d69b))
+- **debug**: a recorded uncaught exception carries its frames and its previous chain ([`aa030d1b`](https://github.com/novis-lang/novis/commit/aa030d1b5585bfeaa2b28e86283df044db43b618))
+- **debug**: a request an armed capture matches is recorded under its grant, and Core\Debug::recordIfArmed reads one ([`86d3264d`](https://github.com/novis-lang/novis/commit/86d3264da7dc8bdf93215c1f5ab6f7d951738ec3))
+- **debug**: a running server records its schedule as a snapshot, and the API serves it and the queues' ([`eb522dcc`](https://github.com/novis-lang/novis/commit/eb522dcc49b632c300968db01d3b186ce5b340f7))
+- **debug**: a scheduled run, a queue job and nvs run are recorded as run lines in a runs table ([`c50ed78b`](https://github.com/novis-lang/novis/commit/c50ed78b2ddf59a895f1c96f5af8c7411b507163))
+- **debug**: a server arms a capture on its reload endpoint, under its [debug.remote] ceiling, and ends it on its own ([`2e331aec`](https://github.com/novis-lang/novis/commit/2e331aec6df56c309a1fc6eaf9aced5c9121dd2a))
+- **debug**: a server's remote debug listener admits only listed keys over mutual TLS 1.3 ([`80ad8d5e`](https://github.com/novis-lang/novis/commit/80ad8d5e4accf32063515914ab74d153c937b391))
+- **debug**: an outbound event names its peer and error, and GET /api/outbound groups calls by them ([`be1a564e`](https://github.com/novis-lang/novis/commit/be1a564e8523ce8f23e8e07ed324a6be639cca2f))
+- **debug**: every Core\Debug profile and trace names its call site, By site groups them, and the API counts them ([`b03139bc`](https://github.com/novis-lang/novis/commit/b03139bc2852201c81edd225c90aa379c08d7fa2))
+- **debug**: every refused request names its cause, and the request list and search filter by it ([`f632491d`](https://github.com/novis-lang/novis/commit/f632491dd6342016758e4e2b10c927f0328ef2b7))
+- **debug**: every sign-in to the viewer is logged, and the Settings page lists the newest 50 ([`c500b813`](https://github.com/novis-lang/novis/commit/c500b813f37167df7f2f61c187b30840fc531484))
+- **debug**: nvs debug key and nvs debug fingerprint print the two halves a team commits ([`75d2fd55`](https://github.com/novis-lang/novis/commit/75d2fd55f343a4a4ed12919357b6706dc58280d5))
+- **debug**: nvs debug link prints the link, and the editor may frame the viewer under a token path ([`bbfd61f4`](https://github.com/novis-lang/novis/commit/bbfd61f4d0dcd5b5994265d53146af8eac866208))
+- **debug**: nvs test of a program's tests writes one run line per invocation ([`8c27e465`](https://github.com/novis-lang/novis/commit/8c27e46512f6a7b2933e1747edce855b02bea226))
+- **debug**: nvs test records each test's result, and nvs test and nvs run keep their output ([`31b97d9d`](https://github.com/novis-lang/novis/commit/31b97d9d3e9794b1a644bdaf3f74e9fc83558d44))
+- **debug**: rate limit, transaction and schema apply calls emit trace events with their store or block as the peer ([`bc39f4c5`](https://github.com/novis-lang/novis/commit/bc39f4c5763f7b92ab2b784b6d5cde21c649a4f3))
+- **debug**: sending mail and pushing a job are recorded events ([`e5783011`](https://github.com/novis-lang/novis/commit/e57830113cbeafa30a1bcc2faa1495fba2bec250))
+- **debug**: the demo shows a remote developer's capture of the checkout point and its records ([`bec2ec5e`](https://github.com/novis-lang/novis/commit/bec2ec5e47f175a8c05ad1b096393bba1f13e10f))
+- **debug**: the index keeps a request's memory, handler and sizes, and the list filters on memory ([`5e1b8289`](https://github.com/novis-lang/novis/commit/5e1b82897272e881bd854ec925abe2f291c38810))
+- **debug**: the index keeps each request's time by kind and its repeats, and the API filters and summarises ([`2c5029ed`](https://github.com/novis-lang/novis/commit/2c5029ed971747f647d67ebfc00a2f1f86cd3f67))
+- **debug**: the inline debug block links to its request in the viewer ([`2b25d677`](https://github.com/novis-lang/novis/commit/2b25d677db4e430015e55e93f1176ca915569f5d))
+- **debug**: the queue worker writes a snapshot of each queue's counts and dead-letter jobs ([`0698802d`](https://github.com/novis-lang/novis/commit/0698802d97dbac34597a651f192f1ce3793db964))
+- **debug**: the server's own log lines reach the spool, and the Logs page filters them ([`2a184f22`](https://github.com/novis-lang/novis/commit/2a184f22289894380f49a2313a29a8f08d4acc51))
+- **debug**: the service arms, lists and ends a server's captures under the connected key's name ([`e018e0ec`](https://github.com/novis-lang/novis/commit/e018e0ec4135b8626739fd3a34a37139e8a58b7d))
+- **debug**: the viewer API lists captured mail and opens one message whole ([`de27cebc`](https://github.com/novis-lang/novis/commit/de27cebce22c39a2b32428688d1d8dce02b13689))
+- **debug**: the viewer lists runs at /runs and opens one at /runs/<trace> with the request page's tabs ([`518d6951`](https://github.com/novis-lang/novis/commit/518d69514d3975beb7520270db3735573263dd43))
+- **debug**: the viewer's TLS port answers plain HTTP with its https address ([`a9fb09ca`](https://github.com/novis-lang/novis/commit/a9fb09ca1e2a6364a993813bef6e8b03aa60360c))
+- **file-transfer**: Core\FileTransfer and its directory backend compile and are registered ([`93371510`](https://github.com/novis-lang/novis/commit/93371510227a4b31a3658613e07549a6789b9596))
+- **file-transfer**: a block's FTP, FTPS and SFTP connections are pooled per core and reset before reuse ([`9e63150d`](https://github.com/novis-lang/novis/commit/9e63150d97c4d4271e65535dac7ba9930217166a))
+- **file-transfer**: every member of a connection works over SFTP, with reads and writes pipelined 64 deep ([`12631625`](https://github.com/novis-lang/novis/commit/126316256b1fbb336a6aca480cfea1df2e8ba24b))
+- **file-transfer**: every member runs over FTPS and anonymous FTP ([`557d30ff`](https://github.com/novis-lang/novis/commit/557d30ffc6bd371ab0320749ecfc65f8643798da))
+- **file-transfer**: every member runs over a directory block, and three cases prove it ([`7100dccc`](https://github.com/novis-lang/novis/commit/7100dccc565ad60fea7a220f7d1ba3b1ba803171))
+- **file-transfer**: the Core\FileTransfer classes and the directory backend are written, not yet compiled ([`efc7783c`](https://github.com/novis-lang/novis/commit/efc7783cc0469827a2fbe0865ea1d843b03de631))
+- **hir**: `@see` resolves a file in the project and a Markdown heading, and records every doc tag target ([`7a452edf`](https://github.com/novis-lang/novis/commit/7a452edf7f8c6c878ef17ef3a5b645b1ed7eba44))
+- **hir**: a partial check records what links, member references, attributes and codecs used ([`6a90f062`](https://github.com/novis-lang/novis/commit/6a90f062b64e04c2bb4425a70a69bf3caa83e010))
+- **hir**: the autoload map says whether it loads a file, off the path alone ([`5d06f9c2`](https://github.com/novis-lang/novis/commit/5d06f9c2aa2dbc04e50f9fb949fa9fb6eeaa8eb0))
+- **html**: Core\Html::attributes writes a map of attributes, and tel joins the scheme list ([`d13bc930`](https://github.com/novis-lang/novis/commit/d13bc930bc4230238de183d6892e90bb8582f485))
+- **html**: Core\Html::mergeAttributes merges sets of attributes, the later set winning ([`fb03e3d1`](https://github.com/novis-lang/novis/commit/fb03e3d130c598bb6038c30216568ed5cc9af8e8))
+- **imap**: Core\Imap opens a named block, lists folders, searches and fetches a parsed message ([`32a99e18`](https://github.com/novis-lang/novis/commit/32a99e18cc3886dc37b9decdcdaeceb259b735aa))
+- **imap**: Core\Imap\Folder moves, flags and deletes, and a directory block is a mailbox on disk ([`cae63270`](https://github.com/novis-lang/novis/commit/cae632703589fb82bcd83adf28c3e207b7b954bf))
+- **imap**: an IMAP session signs in over TLS, lists folders, selects, searches and fetches ([`b6cb0658`](https://github.com/novis-lang/novis/commit/b6cb065892eead90a32b5b97f21c553d730804c6))
+- **intl**: DateFormat takes a fields option, and every intl enum names its cases ([`6f5ec01e`](https://github.com/novis-lang/novis/commit/6f5ec01ee09b968d4732db68ad1eb7ebb539c16f))
+- **io**: Core\IO::lines opens its file at the call and reads one line per step while the loop runs ([`b4f0ca25`](https://github.com/novis-lang/novis/commit/b4f0ca25ecca78673df1494c807ae2a8e2cba7ce))
+- **io**: Core\IO::walk reads one folder per step and gives Core\IO\Entry values ([`6c4c8d3b`](https://github.com/novis-lang/novis/commit/6c4c8d3b09b624f6bf9c82cff902903123626d5c))
+- **io**: Core\IO::walk takes { skip?: array<string> }, and never opens a folder a pattern matches ([`0c582809`](https://github.com/novis-lang/novis/commit/0c582809d197174bc5b7967ba06c99e9b4bc320e))
+- **io**: a folder listing is in byte order and leaves out what the program may not read ([`ad8cc8c4`](https://github.com/novis-lang/novis/commit/ad8cc8c40424f72bb79852df1c1adf809edfe5ff))
+- **ir**: W1036 names a prefix or suffix cut written by hand ([`c46b216b`](https://github.com/novis-lang/novis/commit/c46b216bf15cb23ecb51942e8ecad537495c2fc4))
+- **ir**: a foreach key over array<E, T> is the case, read with no membership check ([`f442437d`](https://github.com/novis-lang/novis/commit/f442437de394f8e402663fd0a9a3d6aa373028a7))
+- **ir**: a run gives a #[TestOnly] type no class row, and Core\Program never lists one ([`4326eec9`](https://github.com/novis-lang/novis/commit/4326eec9de9879f3a418ae53561e8bb9d3d74d35))
+- **ir**: a test build refuses a borrowed read after its owner is moved ([`cb0783bd`](https://github.com/novis-lang/novis/commit/cb0783bdb9cbed5e6769889e7ecd232744d61472))
+- **ir**: as array<E, T> checks that every key is a case of E ([`dc94bc18`](https://github.com/novis-lang/novis/commit/dc94bc18c8a3123fc969044ee31570ca8347433c))
+- **json**: Date, TimeOfDay, DateTime, Duration, Zone and Core\Uuid cross JSON as text ([`7b583c31`](https://github.com/novis-lang/novis/commit/7b583c31b4cf4e259c6d2a1d4f0eba4105109f45))
+- **lang**: a union finds an added method only when one block adds it to every class, else E1013 ([`99531b5a`](https://github.com/novis-lang/novis/commit/99531b5aa7ce8a2627ee3700d01124afb21665ff))
+- **lang**: an added method named like a member of a compiler-declared interface is E1012 ([`ff2ffe08`](https://github.com/novis-lang/novis/commit/ff2ffe085d04045498aeabecae3de9f673a999c0))
+- **lang**: an added method, static method and constant resolve where their block is used, as direct calls ([`d5fed477`](https://github.com/novis-lang/novis/commit/d5fed477e74cc088a956615ff21bfa0563aac5b3))
+- **lang**: an added name that meets a member of its type, another block or a subclass is E1011 ([`bada3838`](https://github.com/novis-lang/novis/commit/bada38387590715853d2443edac56b90ecd18ec0))
+- **lang**: an added property with only a get hook is computed on each read, and a stored one is E1014 ([`8c576648`](https://github.com/novis-lang/novis/commit/8c576648e5cfad37092f5a1c96706334ad1ee848))
+- **lang**: an enum body keeps its methods and constants, and refuses only a property or a nested enum ([`39429e35`](https://github.com/novis-lang/novis/commit/39429e359e80ba148d330621dd40da11b0bdbf19))
+- **lang**: an enum method reads its case as $this, and enum constants and static methods are called on the enum ([`0b7af366`](https://github.com/novis-lang/novis/commit/0b7af366fc52bf66a9a552e280bc5cd89b54ddf4))
+- **lang**: an extend block on a generic Core class names its type parameters, and a call binds them ([`8e801f0c`](https://github.com/novis-lang/novis/commit/8e801f0c7667c992498d169ca96273de9ecec303))
+- **lang**: an extend block refuses new static and new parent as E0338 ([`0c2508b3`](https://github.com/novis-lang/novis/commit/0c2508b3ccff606051ee7e8be699522b5c3e2ece))
+- **lang**: an extend block refuses static::, parent:: and yield where an added member has no object ([`1cb09ec7`](https://github.com/novis-lang/novis/commit/1cb09ec72955b778c2a201b52b6cfb918afcda90))
+- **lang**: an extend block's nested enum and attribute are named through the type it extends ([`14d0a948`](https://github.com/novis-lang/novis/commit/14d0a94859da757d2915ea699b10307fec640e8c))
+- …and 154 more, in the full changes below.
+
+#### Fixes
+
+- every program that keeps a tainted answer declares it tainted ([`3d4b3d44`](https://github.com/novis-lang/novis/commit/3d4b3d44086afa7de50bec4113dd67330b4281c9))
+- every test the full gate runs passes after the renames and value equality ([`e72e7444`](https://github.com/novis-lang/novis/commit/e72e74445fde1c2f93124be7f00451417b8f6bfc))
+- **agent**: a built-in component's enum card lists its cases ([`4eab55a3`](https://github.com/novis-lang/novis/commit/4eab55a3ccef2bf2630613e47e547d3a254aac3f))
+- **arr**: Core\Arr::sort polls the deadline while it reads the array, so a limit passed in its last reorder stops it ([`65489fe3`](https://github.com/novis-lang/novis/commit/65489fe38d63a336e5ecd0276e514cffdf66a21c))
+- **arr**: every Core\Arr key parameter takes a uint, as a subscript does ([`983903d5`](https://github.com/novis-lang/novis/commit/983903d5f5e82df8189d67d169f82f2dd083c5cc))
+- **cache**: a cache file of any size loads warm on Windows ([`5b6b908c`](https://github.com/novis-lang/novis/commit/5b6b908caba8ee906d198a5044d4473ede9d05bf))
+- **check**: E0301 on an undeclared assignment says how to declare the variable ([`05acf806`](https://github.com/novis-lang/novis/commit/05acf806a1d3f942f31f7e29e4f5b3fdd7657523))
+- **check**: E0411 on a built-in class names what to compare, not a compareTo to write ([`397ac791`](https://github.com/novis-lang/novis/commit/397ac791a9337c5c3f16032119a06016b1a5d396))
+- **check**: an unknown enum case in an anonymous object is E0309, never a code generation panic ([`7960d30b`](https://github.com/novis-lang/novis/commit/7960d30b155561080983edaf0ab206594b16f0ed))
+- **ci**: a push never cancels a scheduled or dispatched run ([`301e05b3`](https://github.com/novis-lang/novis/commit/301e05b33ded40218cf5525f902c5d33fc0ec53c))
+- **ci**: four more zone-database tests skip Miri ([`c115a735`](https://github.com/novis-lang/novis/commit/c115a735a128cf53f7db55e65e1c83ac2d998d9a))
+- **ci**: tested runs in every run, so a green push publishes the dev image ([`50102315`](https://github.com/novis-lang/novis/commit/5010231575d6999bd8ffcb93cc90dcfd5b2d87d5))
+- **ci**: the whole-calendar date range test skips Miri ([`8ca2f09e`](https://github.com/novis-lang/novis/commit/8ca2f09e1b386d70d9219ec35968b0d2cdbb15a7))
+- **ci**: zone-database time tests skip Miri, the quotient attack compiles, and macOS has its json-api count ([`1c3196b0`](https://github.com/novis-lang/novis/commit/1c3196b0e815d71dc557212b80db6ab6ce0baf11))
+- **cli**: --since runs every test a deleted, renamed or outside change reaches ([`bdec9607`](https://github.com/novis-lang/novis/commit/bdec9607fbfae4b8db9f9ba1884060e1e8a35cda))
+- **cli**: a compile cache shard folder and its artifacts are private ([`688dd2b0`](https://github.com/novis-lang/novis/commit/688dd2b083f1138f67f904fdcb44243f23deda2d))
+- **cli**: a reload's short threads hand their allocator's cached blocks back before they end ([`dcb19fd8`](https://github.com/novis-lang/novis/commit/dcb19fd8044ac276ab0ffaf4e978c92188c13bde))
+- **cli**: a request to a test's own listener is armed like every other ([`773eec05`](https://github.com/novis-lang/novis/commit/773eec0538b530ae783bf7c1b72a51e67b7c02b6))
+- **cli**: a run that serves one request keeps the small extension pool ([`0d358ed0`](https://github.com/novis-lang/novis/commit/0d358ed02ed8b33a1ae19b6d5b10bfdb7fa8ca9b))
+- **cli**: nvs reload fails a server that does not answer, and only the named process serves its pipe ([`d1c21d71`](https://github.com/novis-lang/novis/commit/d1c21d7167b3ee010ef4d2e69530c73e47060ef7))
+- **close**: SentMail::isAutoSubmitted follows the naming rule, and names, advisories and attribution are green ([`a81a2099`](https://github.com/novis-lang/novis/commit/a81a2099d4dda38a9e8b0852e7a46ad9d6929500))
+- **close**: the editor page's code is in snippets, and the classes reference is rendered again ([`b8fb6164`](https://github.com/novis-lang/novis/commit/b8fb6164e389f904716e8f00dd4878c9f3001843))
+- **close**: the goal's code is rustfmt-clean, the website data is rendered, and the [tls.client] page has its questions ([`18670f85`](https://github.com/novis-lang/novis/commit/18670f855dc72cb6aea6d8f2a90a24f33c7b4bbc))
+- **codegen**: compile threads keep the caller's priority on Windows, so a busy host compiles an edit in 1 s, not 4 ([`df1ec8c7`](https://github.com/novis-lang/novis/commit/df1ec8c78bd7f27fd3dc65b7a0ddba79cceeae14))
+- **config**: a package's restriction names only its own code or Core's ([`48335183`](https://github.com/novis-lang/novis/commit/48335183a9de8ecc53d8ba632d141669f837ac7b))
+- **config**: the goal-end close is green, with 33 pages' search questions reread and stamped ([`9f39ba9a`](https://github.com/novis-lang/novis/commit/9f39ba9a08560e45414e116e023990d0cb63c89d))
+- **debug**: a finished run's rows are deleted by their own time, its run row by its end, and /api/run gives the cut ([`8c0a7b2f`](https://github.com/novis-lang/novis/commit/8c0a7b2f0019f4d03deecf386b3fdf79833fce7b))
+- **debug**: a search's kind error lists every kind it finds, the outbound ones included ([`6489c9b7`](https://github.com/novis-lang/novis/commit/6489c9b7f46af7752032a88fac7ce41c434bd043))
+- **debug**: index_max bounds every record in one time order, and the store docs name every run that records ([`50a36f29`](https://github.com/novis-lang/novis/commit/50a36f29d636956e24120c017ebc949380b3fbf1))
+- **deps**: curve25519-dalek is 5.1.0, past RUSTSEC-2026-0620, in the workspace and the fuzz lock ([`4f54f5ad`](https://github.com/novis-lang/novis/commit/4f54f5add6c543bfe8f1818710875739ba844c3d))
+- **docs**: the callable(static) cases cover their feature, and close is green ([`c6faff71`](https://github.com/novis-lang/novis/commit/c6faff71123f875400ef7a2566d1a119775031d9))
+- **examples**: every example and attack keeps a name set can never change in a variable ([`0b4be2f7`](https://github.com/novis-lang/novis/commit/0b4be2f7cba1aa5d1ca09dcf65196fcba361f05d))
+- **examples**: every program that keeps a child's or a server's output declares it tainted ([`c63d510f`](https://github.com/novis-lang/novis/commit/c63d510fad7746ab50dc8c2c58a6b1cfa620abbe))
+- **examples**: the Novis\Rest\Session examples fake no HTTP reply in a served request ([`0d0214da`](https://github.com/novis-lang/novis/commit/0d0214dac7025a94132d75358f780558a2789bf3))
+- **file-transfer**: a directory block reports a link without following it, and a read-only file can be changed again ([`3311c30c`](https://github.com/novis-lang/novis/commit/3311c30c07244185932f15faf3a75c850b70cbc5))
+- **hir**: a require through a directory a move plans resolves on Linux and macOS ([`33731b24`](https://github.com/novis-lang/novis/commit/33731b24822357cd7f1cb660587b94a493681fec))
+- **host**: a warm nvs run --count counts the same allocations as a cold one ([`a166f5d3`](https://github.com/novis-lang/novis/commit/a166f5d357e545679fcf2ddec3ddc7acdbd4b4f7))
+- **imap**: a directory mailbox reaches every file through the capability doors ([`a80feea6`](https://github.com/novis-lang/novis/commit/a80feea6bcac33555dfabaad09b6cb14f4228340))
+- **io**: every caller of Core\IO::walk reads Core\IO\Entry values, and an entry's strings are not tainted ([`36f3ce6d`](https://github.com/novis-lang/novis/commit/36f3ce6d498da34dff22a76c67c13566b94080bc))
+- **ir**: a lend never crosses a call that runs a toString, an element hook or a park ([`e54fc410`](https://github.com/novis-lang/novis/commit/e54fc41064f8d600e6d5fb3fb95af6465af6c87f))
+- **ir**: a store's receiver is held only when a later operand writes its local, and a variadic tail of scalars is plain ([`47509b61`](https://github.com/novis-lang/novis/commit/47509b6150c988d53da5b9e2418d628d1779e769))
+- **ir**: an operand read from a local stays alive while a later operand moves that local ([`ba91c922`](https://github.com/novis-lang/novis/commit/ba91c9225d891d20df6678ac04084f2a0bde0007))
+- **ir**: every use form of a revoked object throws ([`ffd025b0`](https://github.com/novis-lang/novis/commit/ffd025b09f911a37ddd2757dd06a05604723cbad))
+- **ir**: the borrow verifier counts a retain of the owner made earlier in the read's block ([`42fed34d`](https://github.com/novis-lang/novis/commit/42fed34d2c1781527377277e530b9a628810be9c))
+- **ldap**: every walk of a filter keeps its levels on the heap ([`631da1de`](https://github.com/novis-lang/novis/commit/631da1de06c010782ff68c259ba355bd60a15c04))
+- **links**: a page the website renders may link a site route, and the route is checked against the site's sources ([`db0049fe`](https://github.com/novis-lang/novis/commit/db0049fee1a5495130428f664982d4f0f9e91ca5))
+- **links**: an enum case fits a link parameter narrowed to cases of its enum ([`e3fc54de`](https://github.com/novis-lang/novis/commit/e3fc54de3763a21d21760181efb5826f9a0d17c3))
+- **lsp**: a doc tag in an attribute declaration's doc offers no method tags ([`6f7f6880`](https://github.com/novis-lang/novis/commit/6f7f68806271bdc57a5945e0251dfbdecd62a519))
+- **lsp**: a link to a route of a file the editor left out is not E0754 ([`b5a2d795`](https://github.com/novis-lang/novis/commit/b5a2d79550f48363865434a175c4b20c7c470d66))
+- **lsp**: a panic on an editor worker is logged, and its entry is skipped until its file changes ([`d80f5103`](https://github.com/novis-lang/novis/commit/d80f510359c7c1cd4867b836c185fbdf2f3992e3))
+- **lsp**: a type rename that moves its file passes the check, because autoload finds the planned path ([`92818a97`](https://github.com/novis-lang/novis/commit/92818a978d2589fbeb4c635479dcae93d3a32926))
+- **lsp**: a type the file already writes qualified is completed qualified ([`57267b3b`](https://github.com/novis-lang/novis/commit/57267b3b36f4d0944cab43077bb940bed418c793))
+- **lsp**: an arm over a nullable enum offers null once, and case rows sort first ([`c2bccc9f`](https://github.com/novis-lang/novis/commit/c2bccc9f1368a8adf8663841f1b9663006a93b93))
+- **lsp**: an attribute declaration is on its file's declaration surface ([`0c626ae6`](https://github.com/novis-lang/novis/commit/0c626ae63c18088ef3c541b84308eedf5f47ef23))
+- **lsp**: the class written in front of :: opens the class, not the member ([`3e998505`](https://github.com/novis-lang/novis/commit/3e9985053a276b9548e0f9c5eabf4f67fdd5228c))
+- **mail**: a received date, id, address, status and flag are read within their bounds ([`c1364634`](https://github.com/novis-lang/novis/commit/c1364634055254e6c09dfb7577ffbd96fa7f6abb))
+- **mail**: the class table names Attachment and Preview by their own modules, and the close's texts are current ([`5860b414`](https://github.com/novis-lang/novis/commit/5860b414ccf8a262a0cecd542c0b01b88aa6ab04))
+- **mail**: the identity printer reproduces every receiving-mail and IMAP example and bench ([`120de171`](https://github.com/novis-lang/novis/commit/120de1711df83018b9927066f88531b2d11091f9))
+- **mail**: the mail tests hold under Miri and ASAN, and send owns its endpoint ([`e953ca07`](https://github.com/novis-lang/novis/commit/e953ca07db76c1e1d4da8702e1c78083d28d4bf4))
+- **meta**: a directive row carries its prose card as help, and review hashes that card ([`851534d1`](https://github.com/novis-lang/novis/commit/851534d1097bc3d9d0d7dd60c4b69a64b1972efc))
+- **names**: Date's calendar members are reads, as DateTime's twins are ([`ed1ff246`](https://github.com/novis-lang/novis/commit/ed1ff246a92ec533a233ba11b9890d75993698c3))
+- **nv**: `bun nv viewer --demo` runs copies of `nvs` and its writer, so `cargo build` works while it runs ([`22108970`](https://github.com/novis-lang/novis/commit/22108970a2aa49386b2c34a525f05dd5d6b2d24a))
+- **nv**: a recording masks the system a browser's User-Agent names ([`fe5a89fb`](https://github.com/novis-lang/novis/commit/fe5a89fbb38cf702f6377891d59e2c41888a9765))
+- **nv**: an nginx block that opens stream or mail is checked at nginx's main level ([`25d78441`](https://github.com/novis-lang/novis/commit/25d784417e84b98db55107652df17c47e43b66c2))
+- **nv**: bun nv against lists an edited program apart when both binaries lower its new source alike ([`e2daf673`](https://github.com/novis-lang/novis/commit/e2daf67372acfbd19f240a928a041bf233a8145a))
+- **nv**: directives reads a source file up to its test module, not its first cfg(test) item ([`db7db14c`](https://github.com/novis-lang/novis/commit/db7db14c952bb7e2e66c8fcb24bd833fe5a72775))
+- **nv**: site --check apps runs each app as a fresh clone has it ([`0bb8f22f`](https://github.com/novis-lang/novis/commit/0bb8f22f7087893cdcf0c808fc0693cbfec98c8a))
+- **nv**: the tool selftest passes after the member renames ([`0e5ed842`](https://github.com/novis-lang/novis/commit/0e5ed8420a8b5f8e7d5b82375c1051ffee272aa4))
+- **path**: Core\Path::matches asks the memory ceiling before it parses a pattern ([`d8d2f252`](https://github.com/novis-lang/novis/commit/d8d2f2526600dc864ad3271933d012347ac1ee0b))
+- **pdf**: a font-family name that names no font is listed in Rendered::dropped ([`2cef5459`](https://github.com/novis-lang/novis/commit/2cef5459263384622d5e7fe84f56475c073937af))
+- **registry**: the output of nvs and an error's message are kept as tainted text ([`9636325f`](https://github.com/novis-lang/novis/commit/9636325f95e66da0d8fa069ba9e03eb65f9b339f))
+- **release**: a bare `@word` in the release notes is a code span, not a GitHub mention ([`34bd6729`](https://github.com/novis-lang/novis/commit/34bd6729f46043b12d2629700b3fe45197ec3f05))
+- **release**: a release fails when any commit after the build changes shipped code ([`c2f0ab7f`](https://github.com/novis-lang/novis/commit/c2f0ab7f2872a403f6bc763583aa249c78472afe))
+- **router**: a route or command value typed Core\Queue\Id is bound through its parse ([`b6cfcd57`](https://github.com/novis-lang/novis/commit/b6cfcd579f3fe632c8dd138b1cc814dd18e15e55))
+- **runtime**: a Core object is the Comparable or Parses the checker accepts it as, at run time ([`28a4d7a6`](https://github.com/novis-lang/novis/commit/28a4d7a6bf239a982df521d7bec383c37a36db33))
+- **runtime**: a call through Parses or Comparable reaches a Core receiver's native method ([`2f3d849a`](https://github.com/novis-lang/novis/commit/2f3d849a52cc38336ace711aea9412f97039f971))
+- **runtime**: a deadline batch reads the deadline once more when it finishes ([`0d53bd26`](https://github.com/novis-lang/novis/commit/0d53bd26ab7ac03e7374330817f15cd55fb666ac))
+- **runtime**: a memory FATAL after a lowered ceiling reports what was held under it ([`2a3030cb`](https://github.com/novis-lang/novis/commit/2a3030cb3d3c433f980c65472bf658e2f0529701))
+- **runtime**: a path under the data folder's cache and run is refused whatever a grant covers ([`97d3e8f5`](https://github.com/novis-lang/novis/commit/97d3e8f5a873224d596104054c7ca82a8a671291))
+- **runtime**: a payload never writes a revocable object's hidden slot, and a refused map write links nothing ([`dc3c15bc`](https://github.com/novis-lang/novis/commit/dc3c15bcd3265e61ae36b120d35f17dad8c21c27))
+- **runtime**: a request's sent file is charged to max_output once, and a later sendFile replaces the charge ([`fd3d7742`](https://github.com/novis-lang/novis/commit/fd3d7742cc6c72047836fca9e782bfdcafb19852))
+- **runtime**: a safe helper call checks the slice against the helper's arity ([`98862aa6`](https://github.com/novis-lang/novis/commit/98862aa6a54f4112857d78d2e231c0e6b91dfa22))
+- **runtime**: a sent file a test request reads is held to the test's memory limit ([`0967761c`](https://github.com/novis-lang/novis/commit/0967761ca6c41796dd2dd2f4a4f45556c0aed083))
+- **runtime**: a sole string cut to less than half its capacity is copied out and frees the rest ([`70fa3036`](https://github.com/novis-lang/novis/commit/70fa30368aff79d293b1185ca1e5520e5f99cb8a))
+- **runtime**: a task child keeps its request's grants and memory ceiling ([`5f082458`](https://github.com/novis-lang/novis/commit/5f082458ca24a0efde4d29999f314e754ee0efca))
+- **runtime**: an in-place array result appends where the built one does, and append walks no keys ([`4f991f9c`](https://github.com/novis-lang/novis/commit/4f991f9c253876051e0ad2cf93ffa003db74bb07))
+- **runtime**: the server's waiting lines are written at one instant ([`69d68060`](https://github.com/novis-lang/novis/commit/69d6806046216a01682272092148c6985dd3f911))
+- **server**: a waiting request's connection stack is back to 8.3 idle and 11.0 request pages ([`94d0dce0`](https://github.com/novis-lang/novis/commit/94d0dce0992f15c334b0a12b9903e281085df599))
+- **server**: the development host check asks the socket peer, and its 421 says what to add ([`bcaf48ac`](https://github.com/novis-lang/novis/commit/bcaf48ac8289872a1a624cd320b705e6271debd3))
+- **session**: a CSRF token for a visitor with no row stores no session ([`886f1b3b`](https://github.com/novis-lang/novis/commit/886f1b3bfdc9247e72552d19448833950154509e))
+- **site**: a shot whose text differs names the first line that differs ([`ffe86543`](https://github.com/novis-lang/novis/commit/ffe86543e96ee66aad1fd2a3c1b3ea393e28d17f))
+- **site**: a viewer shot opens once its runs and the browser's sign-in are listed ([`d38681b7`](https://github.com/novis-lang/novis/commit/d38681b742bdc14fbfe95317cbcea6b15f83edf9))
+- **site**: the Queries shot lists its repeated query first on every machine ([`d493bab7`](https://github.com/novis-lang/novis/commit/d493bab7fbe0a451f4abae10c1853070719cfaf4))
+- **site**: the Runs shot lists its two jobs in one order on every machine ([`60670125`](https://github.com/novis-lang/novis/commit/606701259f2a35c7d6b9ed27d49706eed5eac74b))
+- **site**: the TLS page's examples pass the site check, and the TLS failure rule is shipped ([`c622da6a`](https://github.com/novis-lang/novis/commit/c622da6a82a2b6f4fdecc333b06ce6058ac5704e))
+- **site**: the debug-viewer shots show the Mail tab, and a picture a snippet reads needs no shot ([`f42d1986`](https://github.com/novis-lang/novis/commit/f42d19863600c97cffc1f24cfcb1ace4fff9393b))
+- **site**: the goal-end check of taint-fail-closed is green ([`afa2f4cc`](https://github.com/novis-lang/novis/commit/afa2f4cc14c3a17fc2b0c45819d932d9c18ecefe))
+- **spool**: a run's exception, frames and dumps name files relative to the working directory ([`7a825c9e`](https://github.com/novis-lang/novis/commit/7a825c9ec92e409f46307b7e3eec1accf33a3941))
+- **spool**: the anchor test reads the working directory the anchor itself read ([`593ca68b`](https://github.com/novis-lang/novis/commit/593ca68bb3fe741251492d9181124d857476ed12))
+- **ssh**: ChaCha20-Poly1305 packets align as OpenSSH's do, and interop tests run against sshd and vsftpd ([`0314ec90`](https://github.com/novis-lang/novis/commit/0314ec9048d13751b87aa07e0840e083533b399c))
+- …and 40 more, in the full changes below.
+
+#### Performance
+
+- **arr**: the 57 Core\Arr members are measured against arr.rs as it is, and their perf proofs are current ([`a3b468ff`](https://github.com/novis-lang/novis/commit/a3b468ff0438b15aa8930c59faf917d189d26235))
+- **arr**: the Core\Arr members are measured again after the uint-key fix ([`6eaef338`](https://github.com/novis-lang/novis/commit/6eaef338bb9e7d1c97246f466078752104e1ada2))
+- **classes**: the class chapter's nineteen figures are measured again ([`281d54cf`](https://github.com/novis-lang/novis/commit/281d54cf948d32f24d8d90c37ecf4a433abef909))
+- **codegen**: machine code is generated on every core, below normal priority, with the bytes one thread writes ([`fa19b89a`](https://github.com/novis-lang/novis/commit/fa19b89aef3691b6746b4814e24e3b9d5f02b612))
+- **db**: an open's pool lookup hashes each block's TLS keys borrowed, with no allocation ([`2c23d5c9`](https://github.com/novis-lang/novis/commit/2c23d5c9edb2b4bd2ed8f069436961354ae4d61f))
+- **debug**: every member whose source the viewer goal changed is measured again ([`73fd30ed`](https://github.com/novis-lang/novis/commit/73fd30ed27d089f55f7e2b41bb37fd7c98635eed))
+- **file-transfer**: every Core\FileTransfer member has its figure, recorded after the last card changed ([`76262098`](https://github.com/novis-lang/novis/commit/76262098d249556b8832b6b1132d7e7d13d5b5e4))
+- **http**: the 28 Core\Http member figures are measured on the current http.rs ([`89c7ead4`](https://github.com/novis-lang/novis/commit/89c7ead4a9054ec4d86dc2c417e4d96565954998))
+- **http**: the 33 Core\Http figures the TLS messages made stale are measured again ([`1377d785`](https://github.com/novis-lang/novis/commit/1377d7852fb35c9c3cec5cedce760927fb1c6abb))
+- **imap**: a directory mailbox's search looks up only the flags files its listing shows ([`a8ba601c`](https://github.com/novis-lang/novis/commit/a8ba601cd5bef846081bd6e13babdc76162bf91b))
+- **imap**: a directory mailbox's search stats each message it reads once, not twice ([`528473d6`](https://github.com/novis-lang/novis/commit/528473d69e55c89d470f9062ff3c3a5bfb4df869))
+- **io**: every Core\IO and Core\Path bench is measured again, and the new benches have their budgets ([`a6508b40`](https://github.com/novis-lang/novis/commit/a6508b404f4095b1bca19f2c4d8abec4601052ab))
+- **lang**: the testing chapter's 11 figures are measured on the formatted examples ([`e0751fca`](https://github.com/novis-lang/novis/commit/e0751fca3d13d38e749196823b0743e21be3587a))
+- **lang**: the types and classes chapters' 41 figures are measured on the rendered tree ([`06f32f34`](https://github.com/novis-lang/novis/commit/06f32f344f563526629fc3653db14143ced4b19f))
+- **lang**: the types, expressions and classes chapters are measured again after their render ([`c97644c6`](https://github.com/novis-lang/novis/commit/c97644c63bcf5a36f70fe3c2a3dda5e869f64fa0))
+- **ledger**: every Core\Imap and Core\Mail\Message bench the stage 6 fixes reached is measured again ([`3fa9c2a6`](https://github.com/novis-lang/novis/commit/3fa9c2a6dded6ad6db48c06309557e255946f455))
+- **ledger**: every bench the mail-receive goal reached has a current figure ([`78a4ce92`](https://github.com/novis-lang/novis/commit/78a4ce9274b9ca325ba72a30cc2a452e63a516f4))
+- **lsp**: whitespace and comments between declarations re-queue no reader ([`1117cd5b`](https://github.com/novis-lang/novis/commit/1117cd5bbcfdead5a607c74c25932c298ffb6a59))
+- **mail**: Core\Mail::send, ::preview and Address::of are measured again after the module split ([`d72ce698`](https://github.com/novis-lang/novis/commit/d72ce6984a0e9c939787e5938e5bd8a984b7ee0d))
+- **mail**: parse, header and Report::recipients are measured again ([`5af19e0a`](https://github.com/novis-lang/novis/commit/5af19e0a4b9960b93395a0eefcd928c891b91d6b))
+- **mail**: the fifteen new mail benches each have a share of the bench budget ([`192ae33e`](https://github.com/novis-lang/novis/commit/192ae33e9fd0b156cb7be6b54c36b90391f769dc))
+- **mail**: the mail, Core\IO and Core\Mime members each have a current perf record ([`59b4fbcd`](https://github.com/novis-lang/novis/commit/59b4fbcdfe9e2ce5faed37914388ce4332d351e6))
+- **proofs**: every member route-values moved is measured again on the release binary ([`d0fb9381`](https://github.com/novis-lang/novis/commit/d0fb9381f08dfed03d3894c5a02236d1f4af2854))
+- **proofs**: the Core\Uri members are measured again after the goal's rustfmt pass ([`e2fe0fbc`](https://github.com/novis-lang/novis/commit/e2fe0fbcce5d4bb1f686e2791dd9310f60b28941))
+- **proofs**: the classes and enums chapters, Core\Test and Core\Ast are measured again, with extend blocks ([`31518aaa`](https://github.com/novis-lang/novis/commit/31518aaa6296b57c1b61933447dd2b9607ec3311))
+- **proofs**: the member benches stages 4 and 5 made stale are measured again ([`22269cb5`](https://github.com/novis-lang/novis/commit/22269cb53daaf51200373f67d37331ca918b4796))
+- **proofs**: the members the review pass reached are measured again ([`342aeed5`](https://github.com/novis-lang/novis/commit/342aeed5f297c6b20b6756a0611e769f0c030c56))
+- **runtime**: the allocator's block cache and memory counters share one thread-local, looked up once per allocation ([`32ab6ac5`](https://github.com/novis-lang/novis/commit/32ab6ac56335b52b7d9d2acb189f2de59430ffd6))
+- **scaling**: a reload ladder holds a body edit's work flat as the program grows ([`f8ba451d`](https://github.com/novis-lang/novis/commit/f8ba451dcffbed4046d187adba2256c0885ba62b))
+- **stdlib**: Mail parse, header and the Html members are measured again after stage 9's layout fixes ([`6926b69a`](https://github.com/novis-lang/novis/commit/6926b69aa0403491ee3a0603338dba5f607d5005))
+- **str**: every Core\Str member is measured at the whole-grapheme tree ([`ef4aa5c4`](https://github.com/novis-lang/novis/commit/ef4aa5c4003132f1c2b494c13f6d219bedb1fddc))
+- **time**: every Core\Time member is measured again after the time-values changes ([`8499339b`](https://github.com/novis-lang/novis/commit/8499339ba5794bd9d545d8b8371af20706abeafd))
+- **time**: the Core\Time benches are measured again after fromClock's fix ([`c9c3bd3a`](https://github.com/novis-lang/novis/commit/c9c3bd3ab244609efe55550f6adc18548f1e15bd))
+- **types**: the Core pre-pass lowers a method's parameters twice only when it keys its subject ([`e46d0b07`](https://github.com/novis-lang/novis/commit/e46d0b07617c21fa4166dc567846c13a6fd2b8f2))
+
+#### Formatter
+
+- **fmt**: attribute declarations format at file scope and in a class body ([`6a942d58`](https://github.com/novis-lang/novis/commit/6a942d58e3e8f3626bf945e7cb81aff8c446723e))
+- **fmt**: the snapshot worker, the outbound API test and the HTTP peer are formatted by rustfmt ([`ed2a893e`](https://github.com/novis-lang/novis/commit/ed2a893e1f061a8a83c32016ef5382a0bd26fe7e))
+- **fmt**: the two Miri ignores of mail::receive's nesting tests are formatted by rustfmt ([`9edf1fd2`](https://github.com/novis-lang/novis/commit/9edf1fd2de676387dc1ce353042582f10e1a149d))
+
+#### Other
+
+- Revert "wip(loop): the unfinished slice of session 1569" ([`14d6a34a`](https://github.com/novis-lang/novis/commit/14d6a34a9903c3e4a72319a243176550b87f55cb))
+
+[Full changes](https://github.com/novis-lang/novis/compare/v0.0.5...v0.0.6) — 1338 commits.
+
 ## [0.0.5] - 2026-11-21
 
 ### Breaking changes
