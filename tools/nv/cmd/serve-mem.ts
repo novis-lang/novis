@@ -14,6 +14,7 @@
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
 //                      [--max-growth <MB>]        exit 1 when the growth per reload after --warm is above it
 //                      [--max-rise <MB>]          exit 1 when the growth from the start to the last round is above it
+//                      [--exe <path>]             run the server at <path>, such as a build of an earlier commit
 //                      [--linux]                  run the same command on a Linux build inside WSL
 //
 // It copies the app under `.agent-tmp/serve-mem/<app>/` (`html` is
@@ -50,20 +51,22 @@
 // that round, and what the raw connection saw last: the version of a `200`, or the status of any other
 // answer. It exits 1 when any answer was not a `200`.
 //
-// The binary is the release build, so run `bun nv relink --build` first when the tree changed. The
+// The binary is the release build, so run `bun nv relink --build` first when the tree changed. `--exe`
+// runs another binary, so one boot measures a build of an earlier commit and the current one; with
+// `--linux` the path is a Linux path, read inside WSL. The
 // server's own output is in `.agent-tmp/serve-mem/<app>/server.log` while it runs, and is kept as
 // `.agent-tmp/serve-mem/<app>.log` once it ends; whoever reads it deletes it.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--warm n] [--max-growth MB] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--warm n] [--max-growth MB] [--max-rise MB] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -136,6 +139,7 @@ interface Args {
   warm: number;
   maxGrowth: number;
   maxRise: number;
+  exe: string;
 }
 
 export function parse(args: string[]): Args | string {
@@ -154,6 +158,7 @@ export function parse(args: string[]): Args | string {
     warm: 0,
     maxGrowth: NaN,
     maxRise: NaN,
+    exe: "",
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -170,6 +175,8 @@ export function parse(args: string[]): Args | string {
     } else if (key === "mode") {
       if (value !== "development") return "--mode is development";
       out.mode = value;
+    } else if (key === "exe") {
+      out.exe = value;
     } else if (key === "edit") {
       if (value !== "method" && value !== "body") return "--edit is method or body";
       out.edit = value;
@@ -547,9 +554,11 @@ export async function run(args: string[]): Promise<number> {
     return 2;
   }
   if (onLinux !== null) return await runOnLinux("serve-mem", onLinux);
-  const exe = releaseCli();
+  // The path is resolved here, not in `parse`: with `--linux` it is a Linux path, read inside WSL.
+  const exe = a.exe === "" ? releaseCli() : resolve(a.exe);
   if (!existsSync(exe)) {
-    console.error(`nv serve-mem: ${rel(exe)} does not exist; run \`bun nv relink --build\` first`);
+    const fix = a.exe === "" ? "; run `bun nv relink --build` first" : "";
+    console.error(`nv serve-mem: ${rel(exe)} does not exist${fix}`);
     return 1;
   }
   const app = APPS[a.app]!;
