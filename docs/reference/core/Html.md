@@ -9,8 +9,10 @@ because it was written in the source and whose `{$…}` holes are escaped; `Core
 which escapes a string; and `Core\Html::sanitize`, which rebuilds an untrusted document with
 only its safe parts. `+` joins two `Markup` values and `Core\Html::join` joins a list; `.` on a
 `Markup` is a compile error. `Core\Html::toSource` is the only way back to a `string`, and it
-takes a written reason. `Core\Html::parse` reads any document onto a `Core\Xml\Node` tree and
-never fails.
+takes a written reason. `Core\Html::fromSource` turns HTML text that your program trusts into a
+`Markup`, such as a template file or a fragment it stored. It also takes a written reason, and a
+`tainted` text does not compile. `Core\Html::parse` reads any document onto a `Core\Xml\Node` tree
+and never fails.
 
 `Core\Html::attributes` writes a map of attributes for a tag. Every value is escaped and quoted, and
 an unsafe URL is left out. `Core\Html::mergeAttributes` merges several maps. A later value replaces

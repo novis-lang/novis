@@ -9,10 +9,10 @@ plain-text version made from it. Text from a form is `tainted` and always sent a
 Options add `cc`, `bcc`, `replyTo`, `attachments` and more.
 
 An address with a line break, a space or a second `@` throws a `RuntimeError`. A line break in the
-subject or a name cannot add a header line, such as `Bcc:`. An unreachable server throws an
-`IOError`. A TLS error names the cause and the fix ([TLS connections](/guides/how-to-use/tls-connections/)).
+subject or a name cannot add a header line. A server that cannot be reached throws an
+`IOError`. See [TLS connections](/guides/how-to-use/tls-connections/) for TLS errors.
 
-Save the Message-ID: replies and failed-delivery mails contain it.
+Save the Message-ID. Replies contain it.
 
 ## Styling a mail
 
@@ -23,5 +23,5 @@ Under `nvs test`, nothing is sent, and `Core\Test::sentMail` returns each messag
 
 ## Sending from a queued job
 
-A `Core\Queue` job is saved in a database, so it cannot contain a `Markup` value. Give it the
-data and build the HTML there.
+A job cannot contain a `Markup` value. Give the job the data, and build the HTML in the job. For
+stored HTML, the job calls `Core\Taint::assertTrusted` and then `Core\Html::fromSource`.

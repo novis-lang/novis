@@ -627,8 +627,8 @@ const TO_SOURCE_DOC: MethodDoc = MethodDoc {
 /// `Core\Html::fromSource`'s reference card — `rule:core-api/reference-card`.
 const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
     short: "Returns a `Core\\Html\\Markup` with the HTML in `$source`. Use it for HTML that your \
-            program trusts, such as a template file it ships. Each call needs a written reason, so \
-            it is easy to find in code.",
+            program trusts, such as a template file it ships. Each call needs a reason written in \
+            the code. A search for `fromSource` finds every place that trusts HTML.",
     params: &[
         ParamDoc {
             name: "source",
@@ -639,13 +639,13 @@ const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "reason",
             desc: "Why this HTML is safe to put into a page, written for the next person who reads \
-                   it. Nothing else reads it. An empty reason is not allowed.",
+                   it. The program does not use the reason. An empty reason is not allowed.",
             shape: &[],
         },
     ],
     ret: "A `Core\\Html\\Markup` with exactly the bytes of `$source`. The text is not parsed, \
-          checked or changed. A page writes it without escaping it. `fromSource` of the string \
-          from `toSource` gives the same markup.",
+          checked or changed. `echo` writes it into a page as it is, with no escaping. If you call \
+          `toSource` and then `fromSource`, you get the same text.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$reason` is empty. Each call must say why the HTML is safe.",

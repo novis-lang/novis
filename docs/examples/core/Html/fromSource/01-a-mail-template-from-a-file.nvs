@@ -1,0 +1,17 @@
+<?nvs
+// Shows how to use a mail footer that is stored as HTML in a file of your project.
+
+// `Core\IO::read` returns the file as a `string`. A file of your project is not `tainted`.
+// `tainted` text comes from outside the program, such as from a visitor.
+string $footer = Core\IO::read('templates/footer.html');
+
+// `Core\Html::fromSource` returns the text as a `Core\Html\Markup` value.
+// The second argument is the reason. It says why this HTML is safe.
+Core\Html\Markup $trusted = Core\Html::fromSource($footer, 'the shop footer that our designers write');
+
+// The html template escapes the name. The footer is a `Core\Html\Markup` value, so it is added exactly as it is.
+tainted string $name = 'Anna <admin>';
+Core\Html\Markup $body = html`<p>Welcome, {$name}!</p>{$trusted}`;
+
+// This prints `<p>Welcome, Anna &lt;admin&gt;!</p><p class="footer">Example Shop, 1 Main Street</p>`.
+echo $body, "\n";

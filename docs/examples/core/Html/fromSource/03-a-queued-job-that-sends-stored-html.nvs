@@ -1,0 +1,13 @@
+<?nvs
+// Shows how a queued job sends an HTML mail that an editor wrote and the program stored.
+
+// An editor wrote this newsletter on an admin page of the shop. The program saved it as text.
+string $newsletter = '<h1>Spring sale</h1><p>All mugs cost <b>20% less</b> this week.</p>';
+array<mixed> $job = ['email' => 'anna@example.com', 'html' => $newsletter];
+
+// In a web app, a request saves the job with `Core\Queue::push('jobs/send-newsletter.nvs', { arguments: $job })`.
+// A worker runs the job file later. Here `spawn script` runs the job file at once, with the same arguments.
+var $run = spawn script 'jobs/send-newsletter.nvs' with(arguments: $job, output: 'capture');
+
+// This prints `Newsletter sent to anna@example.com`.
+echo (await $run)->output;

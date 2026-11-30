@@ -1,0 +1,19 @@
+<?nvs
+// The third example in the folder above starts this file. A queue worker starts a job file
+// in the same way. This file sends the stored HTML of a newsletter as a mail.
+
+var $given = Core\Script::arguments();
+if ($given != null) {
+    array<mixed> $job = $given as array<mixed>;
+    // Each string in the arguments is `tainted`, which means it came from outside the program.
+    tainted string $email = $job['email'] as string;
+    tainted string $html = $job['html'] as string;
+
+    // `Core\Taint::assertTrusted` returns the HTML as a normal `string`. Its reason says who wrote it.
+    string $trusted = Core\Taint::assertTrusted($html, 'only an editor writes a newsletter');
+
+    // `Core\Html::fromSource` returns the HTML as a `Core\Html\Markup` value, so it is sent as HTML.
+    Core\Html\Markup $body = Core\Html::fromSource($trusted, 'the newsletter that an editor wrote');
+    Core\Mail::send('shop', [$email], 'Spring sale', $body);
+    echo 'Newsletter sent to ', $email, "\n";
+}

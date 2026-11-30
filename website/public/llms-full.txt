@@ -39188,7 +39188,7 @@ Returns every file and folder in the tree under `$path`, one `Core\IO\Entry` at 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$path` | `string` (sink) | The folder the walk starts at. The call reads it at once. A file throws an error, as it does for `list`. |
-| `{ skip: … }` | `array<string>` (default `[]`) | Patterns for the entries to leave out, in the syntax of `Core\Path::matches`. Each pattern is compared with the entry's `relativePath()`. `['node_modules', '.git']` leaves out both folders, and the walk never opens them. `['*.tmp']` leaves out every `.tmp` file. The default is `[]`. |
+| `{ skip: … }` | `array<string>` (default `[]`, neutral) | Patterns for the entries to leave out, in the syntax of `Core\Path::matches`. Each pattern is compared with the entry's `relativePath()`. `['node_modules', '.git']` leaves out both folders, and the walk never opens them. `['*.tmp']` leaves out every `.tmp` file. The default is `[]`. |
 
 **Returns** `Core\IO\Walk` — A `Core\IO\Walk` to use in a `foreach` loop. Each step gives one `Core\IO\Entry`. The order is depth-first. Each folder comes first, then everything inside it, and then the next entry of the folder that contains it. The names in one folder come in the order of their bytes, so `B` comes before `a`. The walk leaves out every file and folder the program may not read, and it never opens such a folder.
 
@@ -39820,7 +39820,7 @@ Runs the program at `$path` with the arguments in `$argv`, and waits until it en
 | `$path` | `string` (sink) | The program to start, as an absolute path. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. `PATH` is not searched, so `ls` means a file named `ls` in that folder. |
 | `$argv` | `array<string>` | The arguments, one in each element: `["-n", "1", $host]`. An element with a space, a quote or a `;` in it is still one argument, on every platform. |
 | `{ workingDirectory: … }` | `string` (default `null`, sink) | The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the same folder as this program. |
-| `{ env: … }` | `array<string>` (default `null`) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value must be revealed first. |
+| `{ env: … }` | `array<string>` (default `null`, neutral) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value must be revealed first. |
 | `{ timeout: … }` | `Core\Time\Duration` (default `null`) | The longest time the program may run, counted from the start. When it passes, the program is stopped. `run` then throws a `TimeoutError`. After `spawn`, the next call on the handle throws it. |
 
 **Returns** `Core\Process\Result` — A `Core\Process\Result` with the exit code and everything the program wrote to its output and to its error output. The program cannot write to this program's own output, so the two never mix.
@@ -39841,7 +39841,7 @@ Starts the program at `$path` with the arguments in `$argv`, and returns at once
 | `$path` | `string` (sink) | The program to start, as an absolute path. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. `PATH` is not searched. |
 | `$argv` | `array<string>` | The arguments, one in each element. An element with a space, a quote or a `;` in it is still one argument, on every platform. |
 | `{ workingDirectory: … }` | `string` (default `null`, sink) | The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the same folder as this program. |
-| `{ env: … }` | `array<string>` (default `null`) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value must be revealed first. |
+| `{ env: … }` | `array<string>` (default `null`, neutral) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value must be revealed first. |
 | `{ timeout: … }` | `Core\Time\Duration` (default `null`) | The longest time the program may run, counted from the start. When it passes, the program is stopped. `run` then throws a `TimeoutError`. After `spawn`, the next call on the handle throws it. |
 
 **Returns** `Core\Process\Handle` — A `Core\Process\Handle` for the running program. Other requests keep running while this one waits on the handle. Call `wait` or `kill` on it before your script or request ends. If the program is still running when the script or request ends, it is stopped and Novis reports an error.
@@ -45131,17 +45131,17 @@ Sends one request to your own program and returns the response. It opens no netw
 |---|---|---|
 | `$method` | `Core\Http\Method` | The HTTP method of the request, such as `Core\Http\Method::Get`. |
 | `$path` | `string` (neutral) | The path of the request, such as `/orders/7`. A `?` and the text after it are the query string. |
-| `{ headers: … }` | `array<string>` (default `[]`) | The headers of the request, with the header name as the key. If you give no `content-type` or `content-length`, the length is set from `body`. |
+| `{ headers: … }` | `array<string>` (default `[]`, neutral) | The headers of the request, with the header name as the key. If you give no `content-type` or `content-length`, the length is set from `body`. |
 | `{ body: … }` | `string\|bytes\|Core\Http\Part` (default `null`, neutral) | The body of the request, as a `string`, as `bytes` or as a `Core\Http\Part`. It is sent exactly as given, with the media type in `contentType`. If you give no body, the request has no body. An empty string is a body of length 0. Only one of `body`, `json`, `form` and `multipart` may be given. Two of them do not compile. |
 | `{ mount: … }` | `string` (default `""`, neutral) | The prefix the program is served under, such as `/shop`. `Core\Request::mount()` returns it, and `Core\Router::url` adds it in front of each link. The default is `""`, which means the root. |
-| `{ captures: … }` | `array<string>` (default `[]`) | The parts of the prefix that the mount's pattern matched, in order. For the pattern `/shops/{1}` and `mount: "/shops/acme"`, this is `["acme"]`. `Core\Request::mount()->captures()` returns this list. The default is an empty list. You need `mount` to give `captures`. |
-| `{ cookies: … }` | `array<string>` (default `[]`) | The cookies the request sends, with the cookie name as the key, such as `["sid" => "abc"]`. `Core\Request::cookie()` reads them. Each call sends only the cookies you give it. |
+| `{ captures: … }` | `array<string>` (default `[]`, neutral) | The parts of the prefix that the mount's pattern matched, in order. For the pattern `/shops/{1}` and `mount: "/shops/acme"`, this is `["acme"]`. `Core\Request::mount()->captures()` returns this list. The default is an empty list. You need `mount` to give `captures`. |
+| `{ cookies: … }` | `array<string>` (default `[]`, neutral) | The cookies the request sends, with the cookie name as the key, such as `["sid" => "abc"]`. `Core\Request::cookie()` reads them. Each call sends only the cookies you give it. |
 | `{ clientIp: … }` | `string` (default `null`, neutral) | The address of the client, such as `"203.0.113.9"`. `Core\Request::clientIp()` returns it. It must be one IPv4 or IPv6 address, or the call throws a `LogicError`. If you give none, `Core\Request::clientIp()` returns `null`. |
 | `{ scheme: … }` | `string` (default `null`, neutral) | `"http"` or `"https"`. `Core\Request::scheme()` returns it. Any other value throws a `LogicError`. The default is `"http"`. |
 | `{ json: … }` | `mixed` (default `(omitted)`) | The value to send as `application/json`. `Core\Request::json()` reads it. A `null` value sends the JSON document `null`. |
-| `{ form: … }` | `array<string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, with the field name as the key. `Core\Request::formField()` reads them. |
+| `{ form: … }` | `array<string>` (default `null`, neutral) | The fields to send as `application/x-www-form-urlencoded`, with the field name as the key. `Core\Request::formField()` reads them. |
 | `{ contentType: … }` | `string` (default `null`, neutral) | The media type of `body`, sent as the `Content-Type` header. Giving it without `body` does not compile. |
-| `{ multipart: … }` | `array<string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, with the field name as the key. A `string` is a form field, and a `Core\Http\Part` is a file. `Core\Request::files()` reads the files. |
+| `{ multipart: … }` | `array<string\|Core\Http\Part>` (default `null`, neutral) | The parts to send as `multipart/form-data`, with the field name as the key. A `string` is a form field, and a `Core\Http\Part` is a file. `Core\Request::files()` reads the files. |
 
 **Returns** `Core\Test\Response` — A `Core\Test\Response`. `status()` returns the status the program set, or `200` if it set none. `body()` returns the text the program wrote, and `json()` and `jsonAs()` decode it. `header()`, `headers()` and `cookies()` return the headers and cookies the program set. A path that no route matches still returns a response, because your program decides what to do with it. A body that is not text, such as a PDF file, also returns a response. For such a body, `body()`, `json()` and `jsonAs()` throw an error. A `HEAD` request gets no body, the same as from the server. If the program starts work with `Core\Task::runAfterResponse`, `request` returns only when that work has ended.
 
@@ -45158,7 +45158,7 @@ Runs your own program as a command and returns how it ended. It starts no new pr
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$arguments` | `array<string>` | The words after the program name, such as `['greet', 'Ada', '--loud']`. `Core\Command::run` and `Core\Cli::arguments` read them. |
+| `$arguments` | `array<string>` (neutral) | The words after the program name, such as `['greet', 'Ada', '--loud']`. `Core\Command::run` and `Core\Cli::arguments` read them. |
 | `{ stdin: … }` | `string\|bytes` (default `null`, neutral) | The input of the program, as a `string` or as `bytes`. `Core\IO::stdin` reads it. If you give no input, the input is empty. |
 
 **Returns** `Core\Test\RunResult` — A `Core\Test\RunResult` with the exit code and the output. If the program calls `exit(3)`, the exit code is `3`. If the program throws an error it does not catch, the exit code is `1` and the error is on standard error.
@@ -45202,7 +45202,7 @@ Gives a fake reply for one URL that your program calls. After the first call to 
 | `$status` | `uint` | The status code of the reply. It has three digits, from `100` to `999`. |
 | `{ json: … }` | `mixed` (default `(omitted)`) | A value that the reply sends as a JSON document. It is written exactly as `Core\Json::encode` writes it. The reply has the content type `application/json`, unless `headers` sets a content type. |
 | `{ body: … }` | `string\|bytes` (default `null`, neutral) | The body of a reply that is not JSON. It can be text, or the bytes of a reply that is not text. `Core\Http\Response::bytes` reads such a body, and `::text` throws an error for it. Give `body` or `json`, not both. |
-| `{ headers: … }` | `array<string\|array<string>>` (default `[]`) | The headers of the reply, with the header name as the key. Each value is a string, or an array of strings. With an array, the reply has that header once for each string, and `Core\Http\Response::headers` returns them as an array. Upper and lower case do not matter in a header name. |
+| `{ headers: … }` | `array<string\|array<string>>` (default `[]`, neutral) | The headers of the reply, with the header name as the key. Each value is a string, or an array of strings. With an array, the reply has that header once for each string, and `Core\Http\Response::headers` returns them as an array. Upper and lower case do not matter in a header name. |
 | `{ tls: … }` | `Core\Http\TlsInfo` (default `null`) | The TLS session the reply reports. A TLS session is the details of an encrypted `https://` connection. Build one with `Core\Test::tlsSession`. `Core\Http\Response::tls` returns it for every call this answer serves. Without it, `tls()` returns `null`. |
 
 **Returns** `void` — Nothing. Each call adds one more reply, so a test can give a reply for each call it makes. An exact URL wins over a prefix, and the longest prefix wins among prefixes.
@@ -49486,17 +49486,17 @@ Sends one message to the SMTP server that `[mail.$endpoint]` names. It returns w
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$endpoint` | `string` (sink) | The name of the `[mail.<name>]` block in `nvs.toml` to send through. A value that comes from the request is `tainted`, and a `tainted` value does not compile here. Write the name in your code. |
-| `$to` | `array<string\|Core\Mail\Address>` | The recipients, one per array entry. Each is an address string, or a `Core\Mail\Address` to show a name with the address. A domain that is not ASCII is sent in its `xn--` form. |
+| `$to` | `array<string\|Core\Mail\Address>` (neutral) | The recipients, one per array entry. Each is an address string, or a `Core\Mail\Address` to show a name with the address. A `tainted` address, such as one from a form, compiles here, because `send` checks every address and throws on one that is not correct. A domain that is not ASCII is sent in its `xn--` form. |
 | `$subject` | `string` (neutral) | The subject. If it contains characters that a header line cannot contain, it is encoded with RFC 2047. So no subject can add a header. A long subject is split over several header lines, and a mail program joins them again. |
 | `$body` | `string\|Core\Html\Markup` (neutral) | The message. In a `Core\Html\Markup` body, each CSS rule of a `<style>` element is copied into the `style` attribute of each element it matches. Most mail programs ignore a `<style>` element. A `string` is sent as plain text. A `Core\Html\Markup` is sent as HTML, together with a plain-text version made from it. A `tainted` string, such as text from the request, is always sent as plain text. So it cannot add HTML to a message. `preview` returns the result without sending it. |
-| `{ cc: … }` | `array<string\|Core\Mail\Address>` (default `[]`) | More recipients, as strings or `Core\Mail\Address` values. Their addresses are shown in the message. |
-| `{ bcc: … }` | `array<string\|Core\Mail\Address>` (default `[]`) | More recipients, as strings or `Core\Mail\Address` values. Their addresses are not shown in the message. They are sent to the server only, and no header contains them. |
+| `{ cc: … }` | `array<string\|Core\Mail\Address>` (default `[]`, neutral) | More recipients, as strings or `Core\Mail\Address` values. Their addresses are shown in the message. |
+| `{ bcc: … }` | `array<string\|Core\Mail\Address>` (default `[]`, neutral) | More recipients, as strings or `Core\Mail\Address` values. Their addresses are not shown in the message. They are sent to the server only, and no header contains them. |
 | `{ replyTo: … }` | `string\|Core\Mail\Address` (default `null`, neutral) | The address that replies go to, when it is not the sender in the settings. A string or a `Core\Mail\Address`. |
 | `{ text: … }` | `string` (default `null`, neutral) | The plain-text version of an HTML body, in place of the one made from the HTML. Links become their text and the URL in parentheses, and list items start with `- `. With a `string` body, this option throws an error. |
 | `{ fromName: … }` | `string` (default `null`, neutral) | The sender name that mail programs show, such as `Example Shop`. It replaces `from_name` of the block. The sender address is always `from` of the block. |
 | `{ attachments: … }` | `array<Core\Mail\Attachment>` (default `[]`) | Files to send with the message, and images to show inside the HTML, each a `Core\Mail\Attachment`. An inline image needs its `src()` in the HTML. |
 | `{ inReplyTo: … }` | `string` (default `null`, neutral) | The message id of the message this one replies to. Mail programs then show both in one thread. Pass the id that `send` returned, without angle brackets. |
-| `{ references: … }` | `array<string>` (default `[]`) | The message ids of the earlier messages in the thread, oldest first. Each one is a message id, as `send` returns it. |
+| `{ references: … }` | `array<string>` (default `[]`, neutral) | The message ids of the earlier messages in the thread, oldest first. Each one is a message id, as `send` returns it. |
 | `{ unsubscribe: … }` | `string` (default `null`, neutral) | An `https://` URL that unsubscribes the recipient with one click. Mail programs show an unsubscribe button and send a POST request to this URL. |
 | `{ autoSubmitted: … }` | `bool` (default `true`) | Whether the message has the header `Auto-Submitted: auto-generated`. It is `true` by default, and then automatic replies such as out-of-office messages are not sent back. Use `false` for a message that a person wrote. |
 | `{ bounceTag: … }` | `string` (default `null`, neutral) | A short tag, such as an order number, that is added to the bounce address. With `return_path = "bounces@example.com"` and the tag `order-42`, a bounce goes to `bounces+order-42@example.com`. The tag has 1 to 64 letters, digits, dots, underscores or hyphens. |
@@ -52095,7 +52095,7 @@ Signs `$claims` into a JWT that expires `$lifetime` from now. `$key` signs the t
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$claims` | `array<string>` | The claims for the token, by name. This method writes `exp` and `iat`, so `$claims` may not contain them. Every other claim goes into the token unchanged. |
+| `$claims` | `array<string>` (neutral) | The claims for the token, by name. This method writes `exp` and `iat`, so `$claims` may not contain them. Every other claim goes into the token unchanged. |
 | `$lifetime` | `Core\Time\Duration` | How long the token is valid, such as `15m`, `1h` or `7d`. It must be greater than zero. A token that is already expired is a bug in the program. |
 | `$key` | `secret bytes\|Core\Crypto\KeyPair` (sink) | A shared secret of at least 32 bytes, which signs with HS256. `Core\Crypto::generateKey()` returns one. A longer secret that you share with another service also works. The key can also be a `Core\Crypto\KeyPair`. It signs with ES256, EdDSA, RS256 or PS256, depending on its kind. There is no algorithm parameter, because the key decides the algorithm. |
 | `{ kid: … }` | `string` (default `null`, neutral) | The key's name, written into the header. Use it when the receiver has several keys. By default there is no `kid`. The value is written exactly as given. It does not choose which key signs the token. |
@@ -52342,7 +52342,7 @@ Signs `$payload` with the newest key in `$settings.keys` and returns a token. Th
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$payload` | `array<string>` | The values to sign, each under a name. The order of the names is not signed. `verify` returns the values sorted by name. |
+| `$payload` | `array<string>` (neutral) | The values to sign, each under a name. The order of the names is not signed. `verify` returns the values sorted by name. |
 | `$settings` | `{ keys: array<secret bytes>, until: ?Core\Time\Instant }` | The keys, and the time when the token stops being valid. You must write both. Keys: `keys` (array<secret bytes>) The keys, newest first. `$keys[0]` signs the token. The older keys are there so that `verify` still accepts tokens made before you added a new key. A list of one key is `[$key]`.; `until` (?Core\Time\Instant) The time after which `verify` throws an error for this token. The time is part of the signed data, so nobody can change it. Write `null` for a token that never expires. |
 
 **Returns** `string` — The token. It contains only `A-Z`, `a-z`, `0-9`, `-` and `_`, so you can put it in a URL or a cookie without escaping it. It is about 4/3 × (payload + 40) characters long.
@@ -52370,7 +52370,7 @@ Checks that `$token` was made by `Core\Signature::sign` with a key in `$keys`, a
 <a id="core-core-html"></a>
 ### `Core\Html`
 
-Keywords: html, markup, template, html template, page, view, render, escape, escaping, xss, html entities, sanitize, parse, escape, attributes, mergeAttributes, join, later, toSource, parse, sanitize
+Keywords: html, markup, template, html template, page, view, render, escape, escaping, xss, html entities, sanitize, parse, escape, attributes, mergeAttributes, join, later, toSource, fromSource, parse, sanitize
 
 `Core\Html\Markup` is the one type an HTTP request writes raw; every `string` written into a
 page is escaped. A `Markup` is made in three ways: an ``html`…` `` template, whose text is trusted
@@ -52378,8 +52378,10 @@ because it was written in the source and whose `{$…}` holes are escaped; `Core
 which escapes a string; and `Core\Html::sanitize`, which rebuilds an untrusted document with
 only its safe parts. `+` joins two `Markup` values and `Core\Html::join` joins a list; `.` on a
 `Markup` is a compile error. `Core\Html::toSource` is the only way back to a `string`, and it
-takes a written reason. `Core\Html::parse` reads any document onto a `Core\Xml\Node` tree and
-never fails.
+takes a written reason. `Core\Html::fromSource` turns HTML text that your program trusts into a
+`Markup`, such as a template file or a fragment it stored. It also takes a written reason, and a
+`tainted` text does not compile. `Core\Html::parse` reads any document onto a `Core\Xml\Node` tree
+and never fails.
 
 `Core\Html::attributes` writes a map of attributes for a tag. Every value is escaped and quoted, and
 an unsafe URL is left out. `Core\Html::mergeAttributes` merges several maps. A later value replaces
@@ -52415,6 +52417,7 @@ echo html`<a <?= Core\Html::attributes(['href' => 'javascript:alert(1)', 'title'
 | [`Core\Html::join`](#core-core-html-join) | `join(array<Core\Html\Markup> $parts, Core\Html\Markup $separator): Core\Html\Markup` |
 | [`Core\Html::later`](#core-core-html-later) | `later(callable(): mixed $fn, { placeholder?: Core\Html\Markup, error?: Core\Html\Markup, deadline?: Core\Time\Duration }): Core\Html\Markup` |
 | [`Core\Html::toSource`](#core-core-html-tosource) | `toSource(Core\Html\Markup $markup, string $reason): string` |
+| [`Core\Html::fromSource`](#core-core-html-fromsource) | `fromSource(string $source, string $reason): Core\Html\Markup` |
 | [`Core\Html::parse`](#core-core-html-parse) | `parse(string $document): Core\Xml\Node` |
 | [`Core\Html::sanitize`](#core-core-html-sanitize) | `sanitize(string $document): Core\Html\Markup` |
 
@@ -52519,6 +52522,24 @@ Returns the source text of a `Core\Html\Markup`. There is no `Markup as string` 
 **Returns** `string` — The source text of the markup, as a plain `string`. Typical uses are caching a rendered fragment, storing it in a database column, or writing it to a file. Another use is passing it to an output that is not HTML.
 
 **Throws** `LogicError` — `$reason` is empty. Each call must say why it needs the text.
+
+<a id="core-core-html-fromsource"></a>
+#### `Core\Html::fromSource`
+
+```nvs skip
+Core\Html::fromSource(string $source, string $reason): Core\Html\Markup
+```
+
+Returns a `Core\Html\Markup` with the HTML in `$source`. Use it for HTML that your program trusts, such as a template file it ships. Each call needs a reason written in the code. A search for `fromSource` finds every place that trusts HTML.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$source` | `string` (sink) | The HTML text. A `tainted` string is not allowed. For HTML read back from a database, a cache or a session, call `Core\Taint::assertTrusted` first. |
+| `$reason` | `string` (neutral) | Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. An empty reason is not allowed. |
+
+**Returns** `Core\Html\Markup` — A `Core\Html\Markup` with exactly the bytes of `$source`. The text is not parsed, checked or changed. `echo` writes it into a page as it is, with no escaping. If you call `toSource` and then `fromSource`, you get the same text.
+
+**Throws** `LogicError` — `$reason` is empty. Each call must say why the HTML is safe.
 
 <a id="core-core-html-parse"></a>
 #### `Core\Html::parse`
@@ -53740,7 +53761,7 @@ Sends a `GET` request to `$url`, with a time limit. It connects only to an addre
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -53777,7 +53798,7 @@ Sends a `POST` request to `$url`, with a time limit. Retries need `retryIdempote
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -53814,7 +53835,7 @@ Sends a `PUT` request to `$url`, with a time limit. A `PUT` is idempotent (sendi
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -53851,7 +53872,7 @@ Sends a `PATCH` request to `$url`, with a time limit. A repeated partial update 
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -53888,7 +53909,7 @@ Sends a `DELETE` request to `$url`, with a time limit.
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -53925,7 +53946,7 @@ Sends a `HEAD` request to `$url`. The reply has the headers only. It has the sam
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -53963,7 +53984,7 @@ Sends a request with `$method` to `$url`, with a time limit. Use it when the HTT
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the whole call. It covers the connection, every redirect, every retry and every wait between retries. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -54001,7 +54022,7 @@ Sends a request with `$method` to `$url`, and returns when the status and header
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit until the status and headers arrive. It covers the connection, every redirect, every retry and every wait between retries. It does not cover the body. `idle` and `maxDuration` limit the body. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked against the outbound policy again, and its address is approved again. |
 | `{ retryAttempts: … }` | `uint` (default `null`) | The total number of attempts, including the first. The default is `1`, which means no retry. `0` throws an error. Retries wait a random delay (jitter), and all attempts share one deadline. |
 | `{ retryBackoff: … }` | `Core\Time\Duration` (default `null`) | The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is `100ms`. You cannot configure the jitter. |
@@ -54040,7 +54061,7 @@ Opens a WebSocket to `$url`, and returns it when the server's `101` reply arrive
 | `$url` | `string\|Core\Http\Target` (sink) | The server to open the socket to. It is a `ws` or `wss` URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. An `http` or `https` URL is not allowed here. A `tainted` URL must be checked with `Core\Http::allowUrl` first. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the opening handshake. It covers the connection and every address tried, and it ends when the `101` reply arrives. After that, `idle` and `maxDuration` limit the conversation. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a socket with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
-| `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
+| `{ headers: … }` | `array<secret string>` (default `[]`, neutral) | Extra request headers, by name. A `secret` value is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. Two different identities never share a pooled connection. A call without an identity does not share one with a call that has one. |
 | `{ tlsCa: … }` | `string` (default `null`, neutral) | The PEM certificates to trust for this call. They replace `[tls.client] roots` certificates. The URL's host must be in the `anchors` grant of `capabilities.tls`. If it is not, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, neutral) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
@@ -54048,7 +54069,7 @@ Opens a WebSocket to `$url`, and returns it when the server's `101` reply arrive
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
 | `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, neutral) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. The deployment's address policy checks this address like a looked-up one. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
-| `{ protocols: … }` | `array<string>` (default `[]`) | The subprotocols to offer in `Sec-WebSocket-Protocol`, most preferred first. Each name is one word of letters, digits and the punctuation an HTTP token allows, such as `.`, `-` and `_`. A space, a comma or a control character throws an error. `Core\Http\Socket::protocol` returns the one the server chooses. If the server chooses a name that was not offered, the call throws an error. |
+| `{ protocols: … }` | `array<string>` (default `[]`, neutral) | The subprotocols to offer in `Sec-WebSocket-Protocol`, most preferred first. Each name is one word of letters, digits and the punctuation an HTTP token allows, such as `.`, `-` and `_`. A space, a comma or a control character throws an error. `Core\Http\Socket::protocol` returns the one the server chooses. If the server chooses a name that was not offered, the call throws an error. |
 | `{ idle: … }` | `Core\Time\Duration` (default `null`) | The longest time the socket may be silent in either direction. If it is not given, the runtime's `[http.client] idle` is used. There is no way to turn this limit off. With `ping` set, a live but quiet server answers the pings, so only a dead server reaches this limit. |
 | `{ maxDuration: … }` | `Core\Time\Duration` (default `null`) | The longest time the socket may stay open in total. This limit stops a server that sends one frame at a time, just often enough to pass the `idle` check. If it is not given, the runtime's `[http.client] max_duration` is used. |
 | `{ maxMessage: … }` | `uint` (default `null`) | The largest message, in bytes, that this side builds from the server's fragments. A larger message closes the socket with code `1009`. The waiting `receive` then throws an error that names the limit. If it is not given, the runtime's `[http.client.socket] max_message` is used. |

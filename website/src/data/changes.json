@@ -1,6 +1,13 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "features": [
+        "Core\\Html::fromSource"
+      ],
+      "text": "`Core\\Html::fromSource` turns HTML text that your program trusts into a `Core\\Html\\Markup` value, such as a mail template in a project file. It takes a written reason, as `Core\\Html::toSource` does. A `tainted` text does not compile, so HTML read back from a database or a cache passes `Core\\Taint::assertTrusted` first."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [

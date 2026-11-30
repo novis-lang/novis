@@ -1,0 +1,29 @@
+<?nvs
+// Measures turning stored HTML text into an HTML value, as a program does when it reads a cached piece of a page.
+// bench: iterations 1024
+// bench: calls 3
+// bench: allocations 1
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<string> $cards = [
+            '<li>Tom &amp; Jerry</li>',
+            '<li>Ada Lovelace</li>',
+            '<li>&lt;b&gt;Grace&lt;/b&gt;</li>',
+        ];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Each round picks its text from the total of the rounds before. So the compiler cannot skip a round.
+            Core\Html\Markup $card = Core\Html::fromSource($cards[(($total + $i) % 3) as int], 'measuring the stored card');
+            $total = $total + Core\Str::length(Core\Html::toSource($card, 'measuring the stored card'));
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(1024), "\n";

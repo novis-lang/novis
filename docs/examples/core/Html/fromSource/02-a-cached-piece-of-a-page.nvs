@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to keep a piece of a page in the cache and use it again later.
+
+var $cache = Core\Cache::memory();
+
+// The cache keeps plain values, such as a `string`. It cannot keep a `Core\Html\Markup` value.
+// `Core\Html::toSource` returns the HTML as a `string`, and the cache keeps that.
+tainted string $product = 'Mugs & Cups';
+Core\Html\Markup $card = html`<li>{$product}</li>`;
+$cache->put('card:12', Core\Html::toSource($card, 'keeping the product card in the cache'));
+
+// A value from the cache is `tainted`: it came from outside this request.
+// `Core\Taint::assertTrusted` returns it as a normal `string`. The second argument says who wrote it.
+string $stored = Core\Taint::assertTrusted($cache->get('card:12') as string, 'only this program writes card keys');
+
+// `Core\Html::fromSource` returns a `Core\Html\Markup` value with the same text.
+Core\Html\Markup $again = Core\Html::fromSource($stored, 'the product card that this program made above');
+
+// The text does not change, so `&amp;` stays `&amp;`. This prints `<li>Mugs &amp; Cups</li>`.
+echo $again, "\n";

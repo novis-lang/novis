@@ -14502,6 +14502,57 @@
           "examples": "core/Html/toSource"
         },
         {
+          "id": "Html.fromSource",
+          "name": "fromSource",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "fromSource(string $source, string $reason): Core\\Html\\Markup",
+          "params": [
+            {
+              "kind": "param",
+              "name": "source",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "reason",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\Html\\Markup",
+          "doc": {
+            "shortHtml": "Returns a <code>Core\\Html\\Markup</code> with the HTML in <code>$source</code>. Use it for HTML that your program trusts, such as a template file it ships. Each call needs a reason written in the code. A search for <code>fromSource</code> finds every place that trusts HTML.",
+            "params": [
+              {
+                "name": "source",
+                "descHtml": "The HTML text. A <code>tainted</code> string is not allowed. For HTML read back from a database, a cache or a session, call <code>Core\\Taint::assertTrusted</code> first."
+              },
+              {
+                "name": "reason",
+                "descHtml": "Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. An empty reason is not allowed."
+              }
+            ],
+            "returnHtml": "A <code>Core\\Html\\Markup</code> with exactly the bytes of <code>$source</code>. The text is not parsed, checked or changed. <code>echo</code> writes it into a page as it is, with no escaping. If you call <code>toSource</code> and then <code>fromSource</code>, you get the same text.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "<code>$reason</code> is empty. Each call must say why the HTML is safe."
+              }
+            ]
+          },
+          "slug": "fromsource",
+          "url": "/reference/core/html/fromsource/",
+          "examples": "core/Html/fromSource"
+        },
+        {
           "id": "Html.parse",
           "name": "parse",
           "static": true,
@@ -14572,7 +14623,7 @@
       "url": "/reference/core/html/",
       "summaryBlocks": [
         {
-          "html": "<p>Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, writes attributes from a map with <code>attributes</code>, merges sets of them with <code>mergeAttributes</code>, and parses HTML documents.</p>\n<p><code>Core\\Html\\Markup</code> is the one type an HTTP request writes raw; every <code>string</code> written into a page is escaped. A <code>Markup</code> is made in three ways: an `<code>html</code>…<code> </code><code> template, whose text is trusted because it was written in the source and whose </code>{$…}<code> holes are escaped; </code>Core\\Html::escape<code>, which escapes a string; and </code>Core\\Html::sanitize<code>, which rebuilds an untrusted document with only its safe parts. </code>+<code> joins two </code>Markup<code> values and </code>Core\\Html::join<code> joins a list; </code>.<code> on a </code>Markup<code> is a compile error. </code>Core\\Html::toSource<code> is the only way back to a </code>string<code>, and it takes a written reason. </code>Core\\Html::parse<code> reads any document onto a </code>Core\\Xml\\Node` tree and never fails.</p>\n<p><code>Core\\Html::attributes</code> writes a map of attributes for a tag. Every value is escaped and quoted, and an unsafe URL is left out. <code>Core\\Html::mergeAttributes</code> merges several maps. A later value replaces an earlier one, and <code>class</code> and <code>style</code> are joined.</p>"
+          "html": "<p>Makes HTML safe to put into a page. It escapes text, cleans untrusted HTML, writes attributes from a map with <code>attributes</code>, merges sets of them with <code>mergeAttributes</code>, and parses HTML documents.</p>\n<p><code>Core\\Html\\Markup</code> is the one type an HTTP request writes raw; every <code>string</code> written into a page is escaped. A <code>Markup</code> is made in three ways: an `<code>html</code>…<code> </code><code> template, whose text is trusted because it was written in the source and whose </code>{$…}<code> holes are escaped; </code>Core\\Html::escape<code>, which escapes a string; and </code>Core\\Html::sanitize<code>, which rebuilds an untrusted document with only its safe parts. </code>+<code> joins two </code>Markup<code> values and </code>Core\\Html::join<code> joins a list; </code>.<code> on a </code>Markup<code> is a compile error. </code>Core\\Html::toSource<code> is the only way back to a </code>string<code>, and it takes a written reason. </code>Core\\Html::fromSource<code> turns HTML text that your program trusts into a </code>Markup<code>, such as a template file or a fragment it stored. It also takes a written reason, and a </code>tainted<code> text does not compile. </code>Core\\Html::parse<code> reads any document onto a </code>Core\\Xml\\Node` tree and never fails.</p>\n<p><code>Core\\Html::attributes</code> writes a map of attributes for a tag. Every value is escaped and quoted, and an unsafe URL is left out. <code>Core\\Html::mergeAttributes</code> merges several maps. A later value replaces an earlier one, and <code>class</code> and <code>style</code> are joined.</p>"
         },
         {
           "code": "<?nvs\ntainted string $name = '<script>alert(1)</script>';\nstring $bio = '<p>likes <b>tea</b></p><img src=x onerror=alert(1)>';\nCore\\Html\\Markup $badge = html`<span class=\"badge\">new</span>`;\nCore\\Html\\Markup $line = html`<p>{$name} {$badge}</p>`;\nCore\\Html\\Markup $safe = Core\\Html::sanitize($bio);\necho $line + $safe, \"\\n\";\necho Core\\Html::join([$badge, $badge], html`, `), \"\\n\";\necho Core\\Html::toSource($badge, 'logging the fragment'), \"\\n\";\nvar $attrs = Core\\Html::mergeAttributes(['class' => 'btn', 'disabled' => true], ['class' => 'wide', 'disabled' => false]);\necho html`<button <?= Core\\Html::attributes($attrs) ?>>Save</button>`, \"\\n\";\necho html`<a <?= Core\\Html::attributes(['href' => 'javascript:alert(1)', 'title' => 'A \"quote\"']) ?>>link</a>`, \"\\n\";",
@@ -14625,6 +14676,10 @@
         {
           "name": "Core\\Html::later",
           "url": "/reference/core/html/later/"
+        },
+        {
+          "name": "Core\\Html::fromSource",
+          "url": "/reference/core/html/fromsource/"
         },
         {
           "name": "Core\\Html::sanitize",
@@ -25879,7 +25934,7 @@
               },
               {
                 "name": "to",
-                "descHtml": "The recipients, one per array entry. Each is an address string, or a <code>Core\\Mail\\Address</code> to show a name with the address. A domain that is not ASCII is sent in its <code>xn--</code> form."
+                "descHtml": "The recipients, one per array entry. Each is an address string, or a <code>Core\\Mail\\Address</code> to show a name with the address. A <code>tainted</code> address, such as one from a form, compiles here, because <code>send</code> checks every address and throws on one that is not correct. A domain that is not ASCII is sent in its <code>xn--</code> form."
               },
               {
                 "name": "subject",

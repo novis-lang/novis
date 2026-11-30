@@ -1,0 +1,8 @@
+<?nvs
+// Attack: a program gives text from the request to `Core\Html::fromSource`, so a
+// visitor could add a script to the page. The text is `tainted`, so the program should not compile.
+// hostile: expect-refusal
+
+// 1. The text comes from the web address, such as `?bio=<script>steal()</script>`.
+tainted string $bio = Core\Request::queryParameter('bio') ?? '';
+echo Core\Html::fromSource($bio, 'the bio that the visitor wrote');
