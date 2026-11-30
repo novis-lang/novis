@@ -86,7 +86,10 @@
 //! first two's poor relation into the ordinary one, and the pair an html
 //! template's own lowering reaches, [`ESCAPE_TEXT_SYMBOL`] and
 //! [`MARKUP_TEXT_SYMBOL`], which answer a hole's bytes rather than a carrier
-//! per hole.
+//! per hole. The one door for computed text is
+//! [`nvs_core_html_from_source()`], which takes a written reason as
+//! [`nvs_core_html_to_source()`] does and refuses a `tainted` source
+//! (`rule:core-classes/html-to-source`).
 //!
 //! **A page built with `+` in a loop is linear.** `$page = $page + $row` on a
 //! local lowers to [`MARKUP_APPEND_SYMBOL`] rather than
@@ -279,6 +282,20 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Derived,
             symbol: "nvs_core_html_to_source",
             doc: Some(&TO_SOURCE_DOC),
+        },
+        CoreMethod {
+            name: "fromSource",
+            names: &["source", "reason"],
+            // The source is a sink: its bytes are written into a page raw, so a
+            // `tainted` one is refused where it is written, and text read back
+            // from storage passes `Core\Taint::assertTrusted` first
+            // (`rule:core-classes/html-to-source`).
+            params: &[CoreTy::Text(Qual::Sink), CoreTy::Text(Qual::Neutral)],
+            defaults: &[],
+            return_ty: CoreTy::Instance(MARKUP_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_html_from_source",
+            doc: Some(&FROM_SOURCE_DOC),
         },
         CoreMethod {
             name: "parse",
@@ -607,6 +624,34 @@ const TO_SOURCE_DOC: MethodDoc = MethodDoc {
     }],
 };
 
+/// `Core\Html::fromSource`'s reference card — `rule:core-api/reference-card`.
+const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
+    short: "Returns a `Core\\Html\\Markup` with the HTML in `$source`. Use it for HTML that your \
+            program trusts, such as a template file it ships. Each call needs a written reason, so \
+            it is easy to find in code.",
+    params: &[
+        ParamDoc {
+            name: "source",
+            desc: "The HTML text. A `tainted` string is not allowed. For HTML read back from a \
+                   database, a cache or a session, call `Core\\Taint::assertTrusted` first.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "reason",
+            desc: "Why this HTML is safe to put into a page, written for the next person who reads \
+                   it. Nothing else reads it. An empty reason is not allowed.",
+            shape: &[],
+        },
+    ],
+    ret: "A `Core\\Html\\Markup` with exactly the bytes of `$source`. The text is not parsed, \
+          checked or changed. A page writes it without escaping it. `fromSource` of the string \
+          from `toSource` gives the same markup.",
+    errors: &[ErrorDoc {
+        error: "LogicError",
+        desc: "`$reason` is empty. Each call must say why the HTML is safe.",
+    }],
+};
+
 /// `Core\Html::parse`'s reference card — `rule:core-api/reference-card`.
 const PARSE_DOC: MethodDoc = MethodDoc {
     short: "Parses `$document` as HTML with the WHATWG algorithm, which browsers use. It returns \
@@ -662,6 +707,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_html_parse" => (nvs_core_html_parse as *const ()).cast(),
         "nvs_core_html_sanitize" => (nvs_core_html_sanitize as *const ()).cast(),
         "nvs_core_html_to_source" => (nvs_core_html_to_source as *const ()).cast(),
+        "nvs_core_html_from_source" => (nvs_core_html_from_source as *const ()).cast(),
         MARKUP_SYMBOL => (nvs_core_html_markup as *const ()).cast(),
         MARKUP_CONCAT_SYMBOL => (nvs_core_html_markup_concat as *const ()).cast(),
         MARKUP_APPEND_SYMBOL => (nvs_core_html_markup_append as *const ()).cast(),
@@ -1127,6 +1173,48 @@ nvs_runtime::nvs_helper! {
             source.retain();
         }
         Ok(source)
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Html::fromSource(string $source, string $reason): Core\Html\Markup`
+    /// — `rule:core-classes/html-to-source`'s written way into the carrier, the
+    /// mirror of [`nvs_core_html_to_source()`].
+    ///
+    /// **The bytes are trusted as they are.** Nothing parses, checks or changes
+    /// them, as nothing does for the literal `as Markup` lifts
+    /// ([`nvs_core_html_markup()`]): a parse could only repair and never refuse,
+    /// because an HTML parse cannot fail (`rule:core-classes/html-parsing`).
+    /// What keeps a visitor's text out is the row's [`Qual::Sink`] source,
+    /// refused where it is written when it is `tainted`, and the reason,
+    /// checked here for emptiness and by `E0805` for being written at all.
+    ///
+    /// **What it spends:** one comparison and the carrier object. The slot holds
+    /// one more reference to the caller's [`NvsStr`], so the bytes are never
+    /// copied, and nothing outlives the request.
+    fn nvs_core_html_from_source(_ctx, args: [2]) {
+        let reason = crate::string_arg(&args[1], r"`Core\Html::fromSource`'s `$reason`")?;
+        if reason.is_empty() {
+            return Err(nvs_runtime::Fault::thrown_as(
+                nvs_runtime::ThrownClass::Logic,
+                "Core\\Html::fromSource(): the reason is written for the next \
+                 reader, so an empty one is refused"
+                    .to_owned(),
+            ));
+        }
+        crate::string_arg(&args[0], r"`Core\Html::fromSource`'s `$source`")?;
+
+        // A `CoreCall`'s arguments are borrowed and `instance::build` takes
+        // over each slot's reference, so the carrier's reference is taken here.
+        #[expect(
+            unsafe_code,
+            reason = "the argument slot holds a live reference for the length of \
+                      the call, which is `Value::retain`'s whole obligation"
+        )]
+        unsafe {
+            args[0].retain();
+        }
+        Ok(crate::instance::build(&MARKUP, [args[0]]))
     }
 }
 
@@ -3260,6 +3348,9 @@ mod tests {
             (r"Core\Cli\Text::plain", true),
             (r"Core\Cli\Text::styled", true),
             (r"Core\Db::quoteIdentifier", false),
+            // `Core\Html::fromSource` answers the carrier and is not here: its
+            // source is a sink, so it refuses a `tainted` string and launders
+            // nothing (`rule:core-classes/html-to-source`).
             (r"Core\Html::escape", true),
             (r"Core\Html::sanitize", true),
             (r"Core\Http::allowUrl", false),
@@ -3385,6 +3476,102 @@ mod tests {
             "neither argument has a default — a reason nobody had to write is a \
              reason nobody wrote"
         );
+    }
+
+    /// `rule:core-classes/html-to-source`'s way in, the mirror of the test
+    /// above: `fromSource` is the **only** member that takes a plain `string`
+    /// it does not launder and answers a `Markup`, its source refuses a
+    /// `tainted` argument, and it takes a written reason with no default.
+    ///
+    /// The first assertion is the one worth having: a second member answering
+    /// a `Markup` from text it neither escapes nor rebuilds would be a second,
+    /// ungreppable way past `rule:core-classes/html-auto-escape`.
+    #[test]
+    fn from_source_is_the_only_unlaundered_way_into_markup_and_it_takes_a_reason() {
+        let ways_in: Vec<String> = CLASSES
+            .iter()
+            .flat_map(|class| class.members().map(move |method| (class.name, method)))
+            .filter(|(_, method)| {
+                matches!(method.return_ty, CoreTy::Instance(name) if name == MARKUP_NAME)
+                    && method
+                        .params
+                        .iter()
+                        .any(|param| matches!(param, CoreTy::Text(Qual::Sink)))
+            })
+            .map(|(class, method)| format!("{class}::{}", method.name))
+            .collect();
+        assert_eq!(
+            ways_in,
+            vec![r"Core\Html::fromSource"],
+            "`rule:core-classes/html-to-source` gives computed text one way into the carrier"
+        );
+
+        let from_source = CLASS
+            .members()
+            .find(|method| method.name == "fromSource")
+            .expect("`Core\\Html::fromSource` is registered");
+        assert_eq!(from_source.names, ["source", "reason"]);
+        assert!(
+            matches!(
+                from_source.params,
+                [CoreTy::Text(Qual::Sink), CoreTy::Text(Qual::Neutral)]
+            ),
+            "the source refuses a `tainted` string, and the reason is ordinary text"
+        );
+        assert!(from_source.defaults.is_empty());
+    }
+
+    /// `Core\Html::fromSource` end to end through the boundary compiled code
+    /// reaches it at: the answer is a `Markup` holding the source's bytes
+    /// unchanged, `fromSource(toSource($m))` carries `$m`'s bytes, and an empty
+    /// reason throws.
+    // covers: Core\Html::fromSource
+    #[test]
+    fn html_from_source_carries_the_bytes_and_round_trips_through_to_source() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let fragment = markup("<b>Tom &amp; Jerry</b>");
+        let out_reason = Value::text("storing the rendered card");
+        let source = call(
+            super::nvs_core_html_to_source::HELPER,
+            &mut ctx,
+            &[fragment, out_reason],
+        )
+        .expect("a written reason is accepted");
+        let in_reason = Value::text("the card this program rendered and stored");
+        let back = call(
+            super::nvs_core_html_from_source::HELPER,
+            &mut ctx,
+            &[source, in_reason],
+        )
+        .expect("a written reason is accepted");
+        assert_eq!(carried(back), "<b>Tom &amp; Jerry</b>");
+        assert_eq!(carried(back), carried(fragment));
+
+        let empty = Value::text("");
+        assert!(
+            call(
+                super::nvs_core_html_from_source::HELPER,
+                &mut ctx,
+                &[source, empty]
+            )
+            .is_err()
+        );
+        let refused = ctx.take_pending().expect("an empty reason throws");
+        assert!(refused.contains("an empty one is refused"), "{refused}");
+
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the references it built above, and the \
+                      members borrowed rather than consumed them"
+        )]
+        unsafe {
+            empty.release();
+            back.release();
+            in_reason.release();
+            source.release();
+            out_reason.release();
+            fragment.release();
+        }
     }
 
     /// Every node of `tree`, in document order, as `(depth, kind, name)`.

@@ -1120,8 +1120,8 @@ carries two written reasons. That is deliberate: HTML read back from storage is 
 and the second reason is the developer saying who wrote it.
 
 **The bytes are not parsed, checked or changed.** `fromSource` trusts them as `as Markup` trusts a
-literal, and `toSource` then `fromSource` gives the same bytes. It spends nothing per call beyond the
-`Markup` value's own copy of the string, charged to the request like any other. There is no `bytes`
+literal, and `toSource` then `fromSource` gives the same bytes. It spends one `Markup` object per call,
+charged to the request like any other. The object shares the string's bytes and copies none. There is no `bytes`
 form: a program decodes bytes to a string first.
 
 Their legitimate callers are the ones that need the bytes and not the guarantee, or the guarantee back

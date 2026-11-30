@@ -34,9 +34,10 @@
 //!   every reason this pass can read — a corpus case traded for an earlier
 //!   answer to a question nobody is waiting on. This pass is about where a
 //!   reason **is**, not about what it says.
-//! * **The roster is closed and each row owes a rule.** One row today.
-//!   `Core\Taint::assertTrusted` and `Core\Secret::reveal` are the obvious
-//!   neighbours and are deliberately *not* added on the strength of the
+//! * **The roster is closed and each row owes a rule.** Its rows are
+//!   `Core\Html::toSource` and `Core\Html::fromSource`, the two written doors
+//!   of one rule. `Core\Taint::assertTrusted` and `Core\Secret::reveal` are the
+//!   obvious neighbours and are deliberately *not* added on the strength of the
 //!   resemblance: each is its own rule's decision to make, and widening this to
 //!   "every parameter named `$reason`" is the open extension point `rule:expressions/intrinsic-list-is-closed`
 //!   refuses for the sibling table.
@@ -71,12 +72,19 @@ struct Reason {
     at: usize,
 }
 
-/// `rule:core-classes/html-to-source`'s one member, and every future row that earns its own section.
-static REASONS: &[Reason] = &[Reason {
-    owner: r"Core\Html",
-    member: "toSource",
-    at: 1,
-}];
+/// `rule:core-classes/html-to-source`'s two members, and every future row that earns its own section.
+static REASONS: &[Reason] = &[
+    Reason {
+        owner: r"Core\Html",
+        member: "toSource",
+        at: 1,
+    },
+    Reason {
+        owner: r"Core\Html",
+        member: "fromSource",
+        at: 1,
+    },
+];
 
 /// Refuses a written reason that is not written directly in the code — the hook both call
 /// sites in [`crate::expr::calls`] reach beside [`crate::intrinsics::check_call`],

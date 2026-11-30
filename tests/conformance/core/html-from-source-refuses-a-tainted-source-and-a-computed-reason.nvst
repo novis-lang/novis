@@ -1,0 +1,26 @@
+--TEST--
+`Core\Html::fromSource` does not compile with a `tainted` source or a reason computed while the program runs — `rule:core-classes/html-to-source`
+--FILE--
+<?nvs
+// A `tainted` source is not allowed: text from a visitor or from storage must
+// pass `Core\Taint::assertTrusted` first.
+tainted string $visitor = "<script>alert(1)</script>";
+Core\Html\Markup $a = Core\Html::fromSource($visitor, "a visitor's text");
+
+// The reason must be written in the code. A variable is not.
+string $why = "computed";
+Core\Html\Markup $b = Core\Html::fromSource("<hr>", $why);
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `tainted string`
+  --> case.nvs:5:45
+%A
+  = help: this HTML cannot be `tainted`. For HTML from a visitor, `Core\Html::sanitize` returns safe markup. If you know who wrote it, write `Core\Taint::assertTrusted($value, $reason)` first
+
+error[E0805]: `Core\Html::fromSource`'s reason must be a string written directly in the code
+  --> case.nvs:9:53
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

@@ -1440,7 +1440,8 @@ pub(crate) fn reject_computed_markup_conversion(
         "if the value can already be a `Core\\Html\\Markup` object, test it with \
          `is Core\\Html\\Markup`. That test narrows the value to `Markup`"
     } else {
-        "build the markup from strings written in the code, or escape the value with a `Core\\Html` method"
+        "build the markup from strings written in the code, or escape the value with a `Core\\Html` \
+         method. For HTML that your program trusts, call `Core\\Html::fromSource` with a written reason"
     };
     env.diags.report(
         Diagnostic::error(

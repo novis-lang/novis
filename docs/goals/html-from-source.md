@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/core-classes/html-sanitize.md, docs/rules/security/assert-trusted.md, docs/rules/security/tainted-sources.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "Core\\Html::fromSource is registered, checked and runs"
-    status: open
+    status: done
     context: [crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/core_lib.rs, tests/conformance/core/]
   - id: 3
     title: the feature proofs, the help and the website
@@ -70,8 +70,13 @@ The session's calls, each with its fallback:
 - **No `bytes` form.** A program decodes bytes to a string first. If a real case needs one, it is a
   second row like `assertTrustedBytes`.
 - **E0417's help names `fromSource`** for text the program trusts, after the template and the escape.
-- **What it spends:** nothing per call beyond the `Markup` value's own copy of the string. No memory is
-  held past the request.
+- **What it spends:** one carrier object per call. The carrier shares the source string's bytes by
+  reference and copies none, as `as Markup` does. No memory is held past the request.
+- **The source is written `Qual::Sink`, not left unclassified.** The library's own tests fail on an
+  unclassified parameter, and raw HTML is an instruction a browser runs (`rule:security/sink-predicate`),
+  so the refusal is the sink mark's. A `tainted` source gets its own E0401 help naming `sanitize` and
+  `assertTrusted`, because `Core\Html`'s launderers return a `Markup`, which this parameter does not take.
+  Fallback: none needed; the user's call is unchanged in what compiles.
 - **Where it is written:** `rule:core-classes/html-to-source` becomes the rule of both written doors (its
   title and lead name both members). `rule:core-classes/html-auto-escape`'s "a runtime-computed or
   `tainted` string can never become `Markup` that way" stays true of `as Markup` and points at
@@ -94,16 +99,16 @@ The session's calls, each with its fallback:
 
 **Split:** one session; every file is in the goal's `context`.
 
-- [ ] The member row beside `toSource`'s at `crates/nvs-stdlib/src/html.rs:274`, its native function beside
+- [x] The member row beside `toSource`'s at `crates/nvs-stdlib/src/html.rs:274`, its native function beside
   `nvs_core_html_to_source` at `crates/nvs-stdlib/src/html.rs:1104`, its symbol at
   `crates/nvs-stdlib/src/html.rs:663`, and its reference card beside `toSource`'s at
   `crates/nvs-stdlib/src/html.rs:582`.
-- [ ] The `REASONS` row at `crates/nvs-types/src/reasons.rs:76`, and the comment at
+- [x] The `REASONS` row at `crates/nvs-types/src/reasons.rs:76`, and the comment at
   `crates/nvs-types/src/expr/calls.rs:969` names both members.
-- [ ] The roster tests at `crates/nvs-stdlib/src/html.rs:3254` and `crates/nvs-stdlib/src/html.rs:3344`
+- [x] The roster tests at `crates/nvs-stdlib/src/html.rs:3254` and `crates/nvs-stdlib/src/html.rs:3344`
   place the new member. The second stays the test of the one way out.
-- [ ] E0417's help names `fromSource`.
-- [ ] The two conformance cases the checks name, plus a Rust test of the round trip
+- [x] E0417's help names `fromSource`.
+- [x] The two conformance cases the checks name, plus a Rust test of the round trip
   `fromSource(toSource($m))`.
 
 ### 3. the feature proofs, the help and the website
@@ -126,21 +131,25 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stage 1 is done. `rule:core-classes/html-to-source` is the rule of both written doors: its title,
-lead, the plain-`string` source, the two-reason path through `assertTrusted`, the unparsed bytes, what
-it spends, and a Declined list of three. `html-auto-escape` points at `fromSource` beside the literal
-rule, and `html-sanitize` no longer counts the ways in. The rendered chapters and `ground-rules.md`
-are current, and `bun nv rules --check` is green. The nightly run at 2d3b8043d1 was read: each of its
-eleven red jobs has a cause already fixed at HEAD (8dbdeba373, 65489fe38d, 42d1f4ca75).
+Stages 1 and 2 are done. `Core\Html::fromSource` is registered in `crates/nvs-stdlib/src/html.rs`
+(row, card `FROM_SOURCE_DOC`, native `nvs_core_html_from_source`, symbol), its source is
+`Text(Qual::Sink)` and its reason `Text(Qual::Neutral)`, and `REASONS` has its row. E0417's card and
+help name it, and a `tainted` source gets its own E0401 help in `nvs-types/src/expr/args.rs`'s
+`sink_help` (`sanitize`, or `assertTrusted` first). Three conformance cases are in
+`tests/conformance/core/html-from-source-*.nvst` and in the rule's `guardedBy`: the third
+(composing) exists because `conformance_coverage`'s floor needs three cases per member. Both stage 2
+checks are green, as are `tainted`, `capability`, `ext_world`, `taint_signatures`,
+`conformance_coverage` and `start_cost`. The nightly run 46256794684 the sweep named is the one at
+2d3b8043d1 already read: its causes are fixed at HEAD.
 
 ### Next
 
-Stage 2, from its anchors above: the member row, native function, symbol and card in
-`crates/nvs-stdlib/src/html.rs`, the `REASONS` row in `crates/nvs-types/src/reasons.rs` (its module
-doc says "One row today" and must be rewritten whole), the roster tests, E0417's help, and the two
-conformance cases. Add both case paths to `data/rules/core-classes/html-to-source.json`'s
-`guardedBy`. Expect the `Core` registry tests the playbook names (`capability`, `ext_world`,
-`taint_signatures`, `conformance_coverage`, `start_cost`) and the help and card snapshots to need the
-new member.
+Stage 3, from its items above. `bun nv proofs --id 'Core\Html::fromSource'` lists what is owed and
+where: `about.md` under `docs/examples/core/Html/fromSource/`, three examples, a bench, an attack and
+the help. The two Rust tests already carry `// covers: Core\Html::fromSource`. The generated copies
+of the roster are stale and go red until regenerated: `docs/reference/core/Html.md`,
+`website/src/data/core.json`, `website/public/llms-full.txt` and the E0417 card's copies (the
+reference and help snapshots, and `site --check stale`). Then the `changes.json` entry and
+`bun nv site --check stale changes review`.
 
 ### Backlog

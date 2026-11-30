@@ -1,0 +1,24 @@
+--TEST--
+The `Markup` that `Core\Html::fromSource` returns composes like any other fragment: a template hole splices it raw, `+` and `Core\Html::join` keep its bytes, and `reason:` fills the reason by name — `rule:core-classes/html-to-source`
+--FILE--
+<?nvs
+// A shipped fragment read in as text. The `&amp;` is already escaped.
+string $header = "<header>Tom &amp; Jerry</header>";
+Core\Html\Markup $top = Core\Html::fromSource($header, "the header this program ships");
+
+// A template hole that has a `Markup` splices it without escaping it again.
+// A string hole beside it is escaped.
+var $name = "ada & <grace>";
+echo html`{$top}<p>{$name}</p>`, "\n";
+
+// `+` and `join` keep the bytes as they are.
+echo $top + html`<hr>`, "\n";
+echo Core\Html::join([$top, $top], html`|`), "\n";
+
+// The reason can be passed by name.
+echo Core\Html::fromSource(source: "<br>", reason: "a fixed line break"), "\n";
+--EXPECT--
+<header>Tom &amp; Jerry</header><p>ada &amp; &lt;grace&gt;</p>
+<header>Tom &amp; Jerry</header><hr>
+<header>Tom &amp; Jerry</header>|<header>Tom &amp; Jerry</header>
+<br>

@@ -275,6 +275,7 @@ fn markup_conversion_help_follows_what_the_operand_can_hold() {
          Core\\Html\\Markup $m = $s as Core\\Html\\Markup;\n",
     );
     assert!(text.contains("strings written in the code"), "{text}");
+    assert!(text.contains("Core\\Html::fromSource"), "{text}");
 }
 
 // `rule:security/launderer-answers-a-carrier`: the escaped value is a carrier, and the two halves of that which

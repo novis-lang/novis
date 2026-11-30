@@ -1,0 +1,44 @@
+--TEST--
+`Core\Html::fromSource` returns a `Markup` with the source's bytes unchanged, round-trips with `toSource`, and throws on an empty reason — `rule:core-classes/html-to-source`
+--FILE--
+<?nvs
+// A string built while the program runs becomes a `Markup` with a written
+// reason. The bytes are not parsed or changed: the unclosed `<b>` and the `&`
+// come out exactly as they went in.
+string $card = "<b>" . "Tom & Jerry";
+Core\Html\Markup $m = Core\Html::fromSource($card, "a fragment this program builds itself");
+echo $m, "\n";
+
+// `toSource` and then `fromSource` give the same bytes.
+Core\Html\Markup $escaped = Core\Html::escape("Tom & Jerry");
+string $stored = Core\Html::toSource($escaped, "storing the fragment as text");
+Core\Html\Markup $back = Core\Html::fromSource($stored, "the fragment this program stored above");
+echo $back, "\n";
+echo Core\Html::toSource($back, "comparing the bytes") == $stored ? "same\n" : "different\n";
+
+// Text that arrives `tainted` passes `Core\Taint::assertTrusted` first, so the
+// call has two written reasons.
+tainted string $row = "<i>saved</i>";
+string $trusted = Core\Taint::assertTrusted($row, "only an editor writes this column");
+echo Core\Html::fromSource($trusted, "the editor's own markup"), "\n";
+
+// A `const` that contains the reason is written in the code too.
+class Templates {
+    public const string WHY = "a template this program ships";
+}
+echo Core\Html::fromSource("<hr>", Templates::WHY), "\n";
+
+// An empty reason throws.
+try {
+    echo Core\Html::fromSource("<hr>", ""), "\n";
+    echo "opened\n";
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+--EXPECT--
+<b>Tom & Jerry
+Tom &amp; Jerry
+same
+<i>saved</i>
+<hr>
+Core\Html::fromSource(): the reason is written for the next reader, so an empty one is refused

@@ -878,8 +878,7 @@ fn check_arg_admitting_quals(
         _ => None,
     };
     let contagious = admitted.contagious && admitted.tainted;
-    let neutral_list =
-        admitted.neutral && matches!(env.interner.get(expected), Ty::Array(..));
+    let neutral_list = admitted.neutral && matches!(env.interner.get(expected), Ty::Array(..));
     let widened = literal.is_some() && (admitted.launders || neutral_list || contagious);
     let expectation = if widened {
         super::quals::tainted_result(expected, env.interner)
@@ -1326,7 +1325,8 @@ fn sink_site(sig: &MethodSig, slot: ArgSlot) -> Option<SinkSite> {
 ///
 /// A path is answered by `Core\IO::within`, whichever class takes it. SQL text
 /// is answered by a bound parameter, and a table or column name by
-/// `Core\Db::quoteIdentifier`. Any other sink is answered by the launderers of
+/// `Core\Db::quoteIdentifier`. `Core\Html::fromSource`'s source is answered by
+/// `sanitize` and `Core\Taint::assertTrusted`. Any other sink is answered by the launderers of
 /// its own class ([`crate::core_lib::sink_launderers`]), and a class with none
 /// names `Core\Taint::assertTrusted`.
 fn sink_help(site: SinkSite) -> Carrier {
@@ -1346,6 +1346,19 @@ fn sink_help(site: SinkSite) -> Carrier {
             help: Cow::Borrowed(
                 "SQL text cannot be `tainted`. Write a `?` in the SQL and pass the value as a \
                  bound parameter. A table or column name goes through `Core\\Db::quoteIdentifier`",
+            ),
+            launderer: None,
+        };
+    }
+    // `Core\Html::fromSource`'s source, the class's one sink. Its launderers
+    // return a `Markup` and not text for this parameter, so the help names the
+    // two repairs that fit (`rule:core-classes/html-to-source`).
+    if class == r"Core\Html" {
+        return Carrier {
+            help: Cow::Borrowed(
+                "this HTML cannot be `tainted`. For HTML from a visitor, `Core\\Html::sanitize` \
+                 returns safe markup. If you know who wrote it, write \
+                 `Core\\Taint::assertTrusted($value, $reason)` first",
             ),
             launderer: None,
         };

@@ -966,8 +966,9 @@ pub(crate) fn infer_static_call(
         // hook, for the `Core\Str::format(…)` / `Core\Regex::compile(…)` half
         // of the roster. See [`crate::intrinsics`].
         crate::intrinsics::check_call(owner, name, expr.span, args, &arg_types, &slots, env);
-        // `rule:core-classes/html-to-source`'s written reason — `Core\Html::toSource` is a static
-        // call, so this is the arm that actually reports it. See
+        // `rule:core-classes/html-to-source`'s written reason — `Core\Html::toSource` and
+        // `Core\Html::fromSource` are static calls, so this is the arm that
+        // actually reports it. See
         // [`crate::reasons`].
         crate::reasons::check_call(owner, name, args, &slots, ctx, env);
         // `rule:core-classes/html-attributes`: a literal entry that would

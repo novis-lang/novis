@@ -146,7 +146,8 @@ codes! {
         "`as Core\\Html\\Markup` works only on a string written directly in the source code. A \
          value computed while the program runs cannot become trusted HTML this way. Build the \
          markup from strings written in the code, or escape the value with a `Core\\Html` \
-         method.",
+         method. For HTML that your program trusts, such as a template file it ships, call \
+         `Core\\Html::fromSource` with a written reason.",
     );
     /// A string passed (or convertible without laundering) where `callable`
     /// is the declared type — PHP's bare-name/`"Class::method"` callable
