@@ -22,7 +22,7 @@ stages:
     context: [docs/rules/ide/the-server-is-synchronous.md, tools/nv/cmd/lsp-start.ts, website/src/data/changes.json, docs/agent/prose.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: flat-reloads
@@ -288,49 +288,36 @@ job with its first failure.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
-- [ ] The baseline binaries under `/var/tmp/nvs-allocator-baseline/` and `.agent-tmp/allocator-baseline/`
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] The baseline binaries under `/var/tmp/nvs-allocator-baseline/` and `.agent-tmp/allocator-baseline/`
   are deleted.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done; nothing is on `origin`. The sweep's nightly reds (`CHANGELOG.md` links; the
+Every stage is done; nothing is on `origin`. The sweep's nightly reds (`CHANGELOG.md` links; the
 aarch64 process-read race) ran on `origin`'s `97d8395a9b`, and local `50d6fc8a09` and `6f007f09c5`
 already fix them.
 
-Stage 4 found the language server holding a run's freed pages under mimalloc (Windows cold index 1027 MB
-private against 272), and `1fd2bbfc9a` fixed it: `budget::release_pooled_blocks` also collects the
-ending thread's heap, and `crates/nvs-lsp/src/progress.rs`'s `end` collects before each run's `end`
-(Standing decisions). After it, six copies, mimalloc against the platform heap:
+Stage 5 ran `cargo build`, `cargo clippy --all-targets -- -D warnings` and `bun nv close --goal
+allocator-returns-memory`. `close` was red twice, and both are fixed: `docs/rules/programs.md` and
+`docs/rules/ide.md` were stale (`bun nv rules --render`), and two intra-doc links to the private
+`alloc` module at `crates/nvs-runtime/src/lib.rs:172` and `:177` did not resolve in a debug
+`cargo doc`, where `alloc` is not compiled. They are plain code now. `close` is green.
 
-| run | Linux resident | Windows private |
-|---|---|---|
-| cold index, settled (peak) | 333 (770) vs 633 (634) | 389 (1016) vs 272 (526) |
-| warm start | 76 (134) vs 110 (115) | 65 (136) vs 49 (92) |
-| 160 public edits | 234 (338) vs 270 (282) | 265 (343) vs 261 (293) |
+The baselines under `/var/tmp/nvs-allocator-baseline/`, `.agent-tmp/allocator-baseline/`,
+`.agent-tmp/allocator-switch/` and the probe logs are deleted.
 
-Work counts were identical. Edit runs cost more CPU (Linux 90.3 vs 81.9 s), accepted as secure mode's
-cost. `00cae7f96a` lets a `--linux` `lsp-start` keep `.agent-tmp/lsp-start/` across the sync (`git
-clean -e`). `62b69f4d40` rewrote `the-server-is-synchronous.md:44` and added the `changes.json` entry
-(`highlight`, reviewed and stamped); `site --check stale`, `changes` and `review` are green.
-
-Baselines: `/var/tmp/nvs-allocator-baseline/` (`nvs`, and `src` + `target` at `5bbb6f56a`) and
-`.agent-tmp/allocator-baseline/`; the switch's copy is `.agent-tmp/allocator-switch/`. Probe logs
-`.agent-tmp/probe-checker-*.log`. Stage 5 deletes them all.
+Stage 4's figures and decisions are in § *Standing decisions* and
+`docs/rules/ide/the-server-is-synchronous.md`.
 
 ### Next
 
-Stage 5, in item order.
-
-1. The check the pack names: at a close, `cargo build`, `cargo clippy --all-targets -- -D warnings` and
-   `bun nv close --goal allocator-returns-memory`, every red fixed; at a full gate, `looper verify`.
-   `1fd2bbfc9a` changed `release_pooled_blocks`, which only lowers memory, so `flat-reloads` should stay
-   green; the driver runs it at `DONE`.
-2. Delete the baselines above and `.agent-tmp/probe-checker-*.log` (WSL: `rm -rf
-   /var/tmp/nvs-allocator-baseline`, with `MSYS_NO_PATHCONV=1` from Git Bash).
+None: the goal claims `DONE`. The driver runs `flat-reloads` and `close`. `1fd2bbfc9a` changed
+`release_pooled_blocks`, which only lowers memory, so `flat-reloads` should stay green. If a check
+comes back red, rerun it alone with `looper check --name <its id>`.
 
 No test is expected to go red.
 
