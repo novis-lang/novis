@@ -1,182 +1,265 @@
 ---
 looper: 1
-title: memory a burst used is given back once it goes cold
-summary: "Reached when nvs lsp, nvs serve and nvs test --watch return to their resting memory after any burst: after 30 s with no work a process frees every result no open document needs, stops its workers and gives freed pages back; after 10 minutes the language server and a development server drop their compact results and kept code to the data folder's store and read them back on the next change; a program no request used for 10 minutes is unloaded and compiled from the store at its next request; idle database, HTTP and mail connections close after their idle time; a worker that ran a heavy request returns its cached blocks once its queue is empty; and a burst of any size leaves the resting memory within the bound on Windows and on Linux."
+title: memory comes back to where it started, and no operation leaves a byte behind
+summary: "Reached when the process's live heap, counted by Novis's allocator layer, is back to its baseline to the byte after the long idle, whatever ran before, and the hundredth run of every operation of nvs serve, nvs lsp and nvs test --watch leaves the live heap where the second left it; after 30 s with no work a process frees every result no open document needs, stops its workers and gives freed pages back; after 10 minutes the language server and a development server drop their whole analysis state and kept code to the data folder's store, and a program nobody used is unloaded; every process-lifetime cache is bounded by a constant or freed at the long idle; every connection pool closes an idle connection; LeakSanitizer runs in CI with every suppression named; the zero-growth suite is on the floor; and ten bursts leave the resting private memory without a trend on Windows and on Linux."
 context: [crates/nvs-runtime/src/budget.rs, crates/nvs-runtime/src/alloc.rs, crates/nvs-lsp/src/workers.rs, crates/nvs-cli/src/script.rs, docs/rules/programs.md]
 stages:
   - id: 1
-    title: "the rules say what a cold process keeps, and when it gives the rest back"
+    title: "the rules say memory comes back to its baseline, and what a cold process keeps"
     status: open
   - id: 2
-    title: "the probes measure resting memory after a burst, and the counted tests fail on today's code"
+    title: "the process's live heap is counted, and the zero-growth suite exists and fails on today's code"
+    status: open
+    context: [crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-lsp/tests/incremental.rs]
+  - id: 3
+    title: "the probes measure resting memory and its trend over ten bursts"
     status: open
     context: [tools/nv/cmd/lsp-start.ts, tools/nv/cmd/serve-mem.ts]
-  - id: 3
+  - id: 4
     title: "after 30 s with no work, every process frees its warm state and gives pages back"
     status: open
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-server/src/serve.rs]
-  - id: 4
-    title: "after 10 minutes, compact results and kept code go to the store, and a cold program is unloaded"
-    status: open
-    context: [crates/nvs-cli/src/cache/per_file.rs]
   - id: 5
+    title: "after 10 minutes, the whole analysis state and kept code go, and a cold program is unloaded"
+    status: open
+    context: [crates/nvs-cli/src/cache/per_file.rs, crates/nvs-lsp/src/session.rs]
+  - id: 6
     title: "every connection pool closes an idle connection"
     status: open
     context: [crates/nvs-db/src/conn.rs]
-  - id: 6
-    title: "a burst of any size leaves the resting memory within the bound, on Windows and on Linux"
-    status: open
   - id: 7
+    title: "every process-lifetime cache is bounded or freed, and LeakSanitizer runs in CI"
+    status: open
+    context: [.github/workflows/ci.yml, tools/nv/cmd/deep.ts]
+  - id: 8
+    title: "every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux"
+    status: open
+  - id: 9
     title: "the feature proofs and the website"
     status: open
     context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
-  - id: 8
+  - id: 10
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
 checks:
   - id: warm-idle
-    stage: 3
+    stage: 4
     name: "after the short idle, the language server and a server hold no full result of a closed file, no worker thread and no cached block a burst left"
     run: [cargo, test, --test, cold_memory]
     tests: [an_idle_language_server_keeps_only_open_documents_full_results, an_idle_language_server_has_no_worker_thread, an_idle_server_worker_returns_its_cached_blocks, a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle]
     timeout: 1800
   - id: cold-idle
-    stage: 4
-    name: "after the long idle, compact results and kept code are in the store and not in memory, the next change reads them back and does the same work, and a cold program is unloaded and compiled from the store at its next request"
+    stage: 5
+    name: "after the long idle the live heap is the baseline to the byte, the next change does the work a warm one does, and a cold program is unloaded and answers its next request from the store"
     run: [cargo, test, --test, cold_memory]
-    tests: [a_long_idle_moves_compact_results_and_kept_code_to_the_store, the_change_after_a_long_idle_does_the_work_a_warm_one_does, a_program_unused_for_the_long_idle_is_unloaded, an_unloaded_program_answers_its_next_request_from_the_store]
+    tests: [after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte, the_change_after_a_long_idle_does_the_work_a_warm_one_does, a_program_unused_for_the_long_idle_is_unloaded, an_unloaded_program_answers_its_next_request_from_the_store]
     timeout: 1800
   - id: pools
-    stage: 5
+    stage: 6
     name: "every connection pool closes a connection idle past its idle time"
     run: [cargo, test, --test, cold_memory]
     tests: [every_pool_closes_a_connection_idle_past_its_idle_time]
     timeout: 1800
+  - id: zero-growth-serve
+    stage: 8
+    name: "the hundredth run of every server operation leaves the live heap where the second left it, error and cancel paths included"
+    run: [cargo, test, --test, zero_growth]
+    tests: [every_request_kind_grows_nothing, every_failing_request_kind_grows_nothing, a_cancelled_or_limited_request_grows_nothing, every_reload_kind_grows_nothing, nvs_reload_grows_nothing, a_scheduled_job_grows_nothing, a_watched_test_run_grows_nothing]
+    timeout: 3600
+    floor: true
+  - id: zero-growth-lsp
+    stage: 8
+    name: "the hundredth run of every language server request and edit kind leaves the live heap where the second left it"
+    run: [cargo, test, --test, lsp_zero_growth]
+    tests: [every_request_kind_grows_nothing, every_edit_kind_grows_nothing, open_and_close_grow_nothing, a_disk_change_grows_nothing]
+    timeout: 3600
+    floor: true
   - id: rest-lsp
-    stage: 6
-    name: "after a burst of walks and the long idle, the language server rests within the bound of its resting memory before the burst, on Windows"
-    run: [bun, nv, lsp-start, --copies, "16", --walk, "300", --rest, --max-rest-rise, "16"]
+    stage: 8
+    name: "ten bursts of walks leave the language server's resting memory without a trend, on Windows"
+    run: [bun, nv, lsp-start, --copies, "16", --walk, "100", --rest, --bursts, "10", --max-trend, "1"]
     timeout: 3600
   - id: rest-serve
-    stage: 6
-    name: "after a burst of reloads and heavy requests and the long idle, a development server rests within the bound of its resting memory before the burst, on Windows"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "100", --rest, --max-rest-rise, "16"]
+    stage: 8
+    name: "ten bursts of reloads and heavy requests leave a development server's resting memory without a trend, on Windows"
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "10", --rest, --max-trend, "1"]
     timeout: 3600
   - id: rest-serve-linux
-    stage: 6
-    name: "the same rest after a burst, on Linux"
-    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "100", --rest, --max-rest-rise, "16"]
+    stage: 8
+    name: "the same, on Linux"
+    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "10", --rest, --max-trend, "1"]
     timeout: 3600
   - id: proofs
-    stage: 7
+    stage: 9
     name: "every feature the goal's work reaches has its feature proofs"
     run: [bun, nv, proofs, --gate, --goal, cold-memory-returns]
     timeout: 600
   - id: close
-    stage: 8
+    stage: 10
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, cold-memory-returns]
     timeout: 900
 ---
 
-# memory a burst used is given back once it goes cold
+# memory comes back to where it started, and no operation leaves a byte behind
 
 ## Why
 
 A long-lived process keeps what a burst made. A developer works fast for an hour, then edits one file an
 hour later, and the language server and the development server still hold the burst's results, worker
 threads and freed pages. A server that ran one heavy job, or a program a request uses once a month, keeps
-its compiled code, its warm results, its connections and its workers' cached blocks until it stops. The
-other goals bound growth over many edits. None of them makes a process come back down once the work is
-over.
+its compiled code, its warm results, its connections and its workers' cached blocks until it stops. And a
+few kilobytes left behind per request, edit or reload add up to gigabytes over weeks.
 
-What exists: `nvs_runtime::budget::return_freed_memory` (`crates/nvs-runtime/src/budget.rs:1425`) gives
-freed pages back, and a server calls it after each compile (`crates/nvs-cli/src/script.rs:1434`).
-`release_pooled_blocks` (`budget.rs:1437`) returns one thread's cached blocks, and only a thread about to
-end calls it. The language server's workers stop when no entry waits (`crates/nvs-lsp/src/workers.rs:53`).
-A program's compiled unit stays in the table for the life of the process.
+The other goals bound growth with figures of the system's memory: 0.75 MB per reload, 0.05 MB per edit.
+Those catch a large leak and miss a small one, and no figure the system reports can catch one of a few
+kilobytes. What exists to build on:
+
+- `nvs_runtime::budget::live_bytes` and `thread_live_bytes` (`crates/nvs-runtime/src/budget.rs:1229`,
+  `budget.rs:1240`) count one thread's balance of allocated and freed bytes. Nothing sums them for the
+  process.
+- `return_freed_memory` (`budget.rs:1425`) gives freed pages back, and a server calls it after each
+  compile (`crates/nvs-cli/src/script.rs:1434`). `release_pooled_blocks` (`budget.rs:1437`) returns one
+  thread's cached blocks, and only a thread about to end calls it.
+- The language server's workers stop when no entry waits (`crates/nvs-lsp/src/workers.rs:53`). A
+  program's compiled unit stays in the table for the life of the process.
+- CI's ASAN jobs run with `detect_leaks=0` (`.github/workflows/ci.yml:1833`), so LeakSanitizer never runs.
 
 ## Standing decisions
 
-**The user's calls.** Memory that is not used for a while is freed, so it never only grows: the editor,
-the language server and the server give back everything unused or cold once a burst is over. The same
-for a server that ran a heavy job or rare programs (the user, 2026-11-30).
+**The user's calls** (2026-11-30):
+
+1. Memory that is not used for a while is freed, so it never only grows: the editor, the language server
+   and the server give back everything unused or cold once a burst is over, and so does a server that
+   ran a heavy job or rare programs.
+2. There is no memory leak whatsoever. Memory always comes back to the initial usage. Even a few
+   kilobytes per change, request or command add up, so none is allowed.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
-- **Resting memory does not depend on the burst.** A process at rest holds its baseline plus what an
-  open document or a request in flight needs. The checks measure resting memory before and after a
-  burst, and the rise is bounded: `--max-rest-rise 16` MB.
+- **"Exact" is measured where it can be exact: the live heap.** Every allocation goes through Novis's
+  allocator layer, so the process's live heap is a count of bytes, exact to the byte. The memory the system
+  reports is not: the allocator keeps pages and metadata, a page is 4 KiB, and the binary's own pages
+  come and go. So the rule has two halves. The live heap returns to its baseline to the byte. The system's
+  figure shows no trend over ten bursts.
+- **The process's live heap is one sum.** `budget::process_live_bytes` sums every thread's balance,
+  including what threads that ended left, through a registry of the per-thread counters that exist now.
+  Cost: one pointer per thread, and a sum only when it is read. Nothing changes on the request path.
+- **The baseline is taken after the first long idle.** A process starts, does its first work, and reaches
+  its first long idle. What it holds then is the baseline: every one-time table, such as the `Core` name
+  table, is in it once. After every later long idle the live heap equals the baseline to the byte,
+  whatever ran in between. `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` runs a burst of
+  every operation kind and compares.
+- **Every operation grows nothing.** The zero-growth suite runs each operation kind a hundred times and
+  compares the live heap after the second run with the live heap after the hundredth, after both reached
+  rest. The first run is warm-up. Any difference fails, even one byte. The kinds:
+  - `nvs serve`: every kind of request in a test app (a plain page, a database query, an HTTP client call,
+    a session, an upload, a template, a JSON body), every failing one (a thrown error, a 404, a refused
+    access), a cancelled request, a request stopped by its memory limit and one stopped by its time limit;
+    every kind of reload (body, method, a failing edit, a stopped compile); `nvs reload`; a scheduled job;
+  - `nvs test --watch`: one watched run;
+  - `nvs lsp`: every request kind `editor-at-speed` lists, every edit kind, an open and a close, and a disk
+    change.
+
+  Error, cancel and limit paths are in the list because a leak hides on the way out that tests rarely
+  take (AGENTS.md: "every way out releases what the normal one does").
+- **The zero-growth suite is on the floor** (`floor: true`). Every later goal keeps it green, so a leak
+  that a later change adds fails that goal's gate.
+- **The long idle drops the whole analysis state.** The change graph's compact results, the type table,
+  the interner and the kept code all go, and so does every program unit no request used. They are all in
+  `warm-start`'s store, and the next change or request reads back only what it needs. This is what makes
+  the resting heap independent of history: nothing that grew with the work survives the long idle.
+  Fallback: if reading the state back costs the next change more than the work it saves on the large tree,
+  the compact results stay and are counted in the baseline as a fixed size per file. The type table and
+  interner still go, because they grow with every new name.
+- **Every process-lifetime cache is bounded by a constant or freed at the long idle.** A `reader`
+  subagent lists every `static`, `OnceLock`, `thread_local!`, `Box::leak` and global map in `crates/`
+  that can grow at run time, as `file.rs:NN` and one line each. Each one is either bounded by a constant
+  that no input changes, or freed at the long idle. The rule carries the list with each one's bound.
+  Something that grows with input and lives for the process is a leak, and is fixed.
+- **LeakSanitizer runs in CI.** The ASAN jobs run with `detect_leaks=1`. Every allocation that lives for
+  the process on purpose has a named entry in `tools/asan/lsan.supp`, with the reason and its bound. An
+  entry with no reason fails `bun nv lints`. `bun nv deep` runs the same job locally. LeakSanitizer finds
+  memory nothing can reach. The zero-growth suite finds memory that is reachable but should not be. Both
+  are needed.
 - **Two idle times, constants, no settings.** The short one is 30 s with no request, edit, compile or
-  job: everything cheap to rebuild goes. The long one is 10 minutes: what costs one read of the store to
-  rebuild goes too. Each is one deadline on a wait the process already does, so an idle process wakes
-  twice and then not again until work arrives (idle near zero).
-- **The short idle frees:**
+  job. The long one is 10 minutes. Each is one deadline on a wait the process already does, so an idle
+  process wakes twice and then not again until work arrives (idle near zero).
+- **The short idle frees what is cheap to rebuild:**
   - every full result no open document needs, and every result of a closed document;
   - the language server's worker threads, which the next job starts again;
   - semantic-token and code-lens answers kept for closed documents;
-  - the old type table after a rebuild, if one is still held;
-  - each server worker's cached blocks. A worker whose queue stays empty for the short idle calls
+  - each server worker's cached blocks: a worker whose queue stays empty for the short idle calls
     `release_pooled_blocks` before it waits again;
   - then `return_freed_memory` once.
-- **The long idle frees what `warm-start`'s store holds.** The compact results of every file, and under
-  `[opcache] incremental` the kept code. Both are in the store already. The next change reads the records
-  of the files it needs, and an unchanged file is never read. Cost of the next change after a long idle:
-  one read of the records it needs. Fallback: if that read costs more than the work it saves on the large
-  tree, the compact results stay and only the kept code goes.
-- **A program no request used for the long idle is unloaded.** Its unit leaves the table once no request
-  holds it (`rule:config/a-request-keeps-the-unit-it-resolved`), and its next request compiles it from the
-  store as a first request does. This is not "made on first use" on the request path: a cold program's
-  first request already compiles today. In production, with the store warm, that compile skips the front
-  end of every unchanged file. Fallback: if the first request after an unload costs a production request
-  more than a warm hit does now, production unloads after one hour.
-- **Every connection pool closes an idle connection.** Stage 5's `reader` subagent lists every pool: the
+- **A program unloaded at the long idle answers its next request from the store.** Its unit leaves the
+  table once no request holds it (`rule:config/a-request-keeps-the-unit-it-resolved`). Its next request
+  compiles it as a first request does today, with the front end of every unchanged file skipped by
+  `warm-start`. Fallback: if that costs a production request more than a warm hit does now, production
+  unloads after one hour.
+- **Every connection pool closes an idle connection.** A `reader` subagent lists every pool: the
   database, the HTTP client, mail and file transfer. Each closes a connection idle past its idle time,
   and a pool without one gets one of 60 s. An idle pool holds no connection.
-- **A heavy request gives back what it used.** Its memory is freed when it ends, as now. Its worker's
-  cached blocks go back at the short idle. A large allocation is already returned when it is freed.
-- **The probes measure rest.** `bun nv lsp-start --rest` and `bun nv serve-mem --rest` take a sample
-  before the burst after the long idle, run the burst, wait the long idle again, and print both resting
-  figures and the rise. `--max-rest-rise <MB>` exits 1 above it. The probes run the idle times with the
-  test hook below, so a run takes minutes, not tens of minutes.
-- **Tests wait on events.** A test-only hook moves the process's idle clock, so a test of the short and
-  the long idle never sleeps.
+- **The system's figure shows no trend.** `bun nv lsp-start --rest --bursts 10` and `bun nv serve-mem
+  --rest --bursts 10` run ten bursts, each followed by the long idle through the test hook, and sample
+  the resting private memory after each. `--max-trend 1` fails when the tenth rest is more than 1 MB
+  above the first. A burst runs hundreds of operations, so a kilobyte per operation shows as megabytes.
+  The other goals' per-reload and per-edit figures stay as they are: the live-heap suite is the exact
+  check.
+- **Tests wait on events.** A test-only hook moves the process's idle clock, so no test sleeps.
 
-**Declined.** A setting for each idle time: no user needs another number, and a process with no work
-costs nothing either way. Freeing on memory pressure alone: the system's pressure signal differs per
-platform, and a quiet process should be small anyway. Dropping the open documents' results: the developer
-is looking at them.
+**Declined.**
+
+- A setting for each idle time: no user needs another number, and an idle process costs nothing either
+  way.
+- A bound of a few kilobytes per operation: any bound lets a leak pass, and the live heap can be exact.
+- The system's memory figure as the exact check: it moves by pages and by the allocator's choices, so it
+  can show a trend and never a byte.
+- Freeing only on memory pressure: the system's signal differs per platform, and a quiet process should
+  be small anyway.
+- Dropping the open documents' results: the developer is looking at them.
 
 **What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
 cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
-and the session ends `BLOCKED <the stage> not landed in two sessions`. A rise above the bound is a leak:
-the stage finds its owner through the probes' per-thread and per-heap lines.
+and the session ends `BLOCKED <the stage> not landed in two sessions`. A test that finds growth is a leak:
+the session finds its owner with the per-thread balances and the counting layer's allocation sites, and
+fixes it. It never raises a bound or drops an operation kind.
 
-**Lanes.** Stage 3's language-server half and its server half touch disjoint files and can run beside
-each other. Stage 5 touches only the pool crates and can run as a side goal at any time. Stage 4 needs
-`warm-start`'s records.
+**Lanes.** Stage 6 touches only the pool crates and stage 7's suppressions file and CI job touch nothing
+else, so both can run as side goals at any time. Stages 4 and 5 need `one-change-graph`, and stage 5 needs
+`warm-start`'s store. Stage 8 runs last.
 
 **Website.** `changed` entries: `nvs lsp` gives memory back when you stop working; `nvs serve` gives
-memory back after a heavy request and unloads programs nobody uses.
+memory back after a heavy request and unloads programs nobody uses; no request, reload or edit leaves
+memory behind.
 
 ## Stages
 
-### 1. the rules say what a cold process keeps, and when it gives the rest back
+### 1. the rules say memory comes back to its baseline, and what a cold process keeps
 
-- [ ] `docs/rules/programs.md:1`: a new rule, `programs/a-cold-process-gives-memory-back`, with the two
-  idle times, what each frees, the rest bound and § *Declined*. `bun nv rules --check` passes.
+- [ ] `docs/rules/programs.md:1`: a new rule, `programs/memory-comes-back-to-its-baseline`, with the
+  live heap and the system's figure, the baseline, the zero-growth suite and its operation kinds, the two
+  idle times and what each frees, the cache list, and § *Declined*. `bun nv rules --check` passes.
 
-### 2. the probes measure resting memory after a burst, and the counted tests fail on today's code
+### 2. the process's live heap is counted, and the zero-growth suite exists and fails on today's code
 
-- [ ] `tools/nv/cmd/lsp-start.ts:89` and `tools/nv/cmd/serve-mem.ts:446`: `--rest` and
-  `--max-rest-rise`, with the idle hook.
-- [ ] `crates/nvs-runtime/src/budget.rs:1425`: the test-only idle clock hook.
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: every test the checks name, each with
-  `#[ignore = "fails until cold-memory-returns stage <n>"]`, each run once by name.
-- [ ] Run `rest-lsp` and `rest-serve` once on today's code, and put the rises in the commit body.
+- [ ] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes`, the registry of thread counters,
+  and the test-only idle clock hook.
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:1` and `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: every test the
+  two `zero-growth` checks name, on generated apps under neutral names. They run now, and each one that
+  fails is named in the commit body with the bytes it grew.
+- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: every test of the `warm-idle`, `cold-idle` and `pools`
+  checks, each with `#[ignore = "fails until cold-memory-returns stage <n>"]`, each run once by name.
 
-### 3. after 30 s with no work, every process frees its warm state and gives pages back
+### 3. the probes measure resting memory and its trend over ten bursts
+
+- [ ] `tools/nv/cmd/lsp-start.ts:89` and `tools/nv/cmd/serve-mem.ts:446`: `--rest`, `--bursts` with the
+  long idle after each, and `--max-trend`. Each sample also prints `process_live_bytes`, which the server
+  logs at each idle.
+- [ ] Run `rest-lsp` and `rest-serve` once on today's code, and put the trends in the commit body.
+
+### 4. after 30 s with no work, every process frees its warm state and gives pages back
 
 - [ ] `crates/nvs-lsp/src/server.rs:310`: the short idle deadline on the main loop's wait, and what it
   frees. `crates/nvs-lsp/src/workers.rs:562`: `stop` at the short idle.
@@ -185,16 +268,16 @@ memory back after a heavy request and unloads programs nobody uses.
 - [ ] `crates/nvs-cli/src/script.rs:2177`: the watch thread's short idle frees the compile's warm state.
 - [ ] The `warm-idle` tests lose their `#[ignore]` and pass, run once by name.
 
-### 4. after 10 minutes, compact results and kept code go to the store, and a cold program is unloaded
+### 5. after 10 minutes, the whole analysis state and kept code go, and a cold program is unloaded
 
-- [ ] `crates/nvs-lsp/src/graph.rs:1`: the long idle drops compact results, and a request reads back the
-  records it needs.
+- [ ] `crates/nvs-lsp/src/graph.rs:1` and `crates/nvs-lsp/src/session.rs:118`: the long idle drops the
+  compact results, the type table and the interner, and a request reads back the records it needs.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:87`: kept code is dropped at the long idle.
 - [ ] `crates/nvs-cli/src/script.rs:298`: a path entry unused for the long idle is unloaded once no
   request holds its unit.
 - [ ] The `cold-idle` tests lose their `#[ignore]` and pass, run once by name.
 
-### 5. every connection pool closes an idle connection
+### 6. every connection pool closes an idle connection
 
 **Split:** a `reader` subagent lists every connection pool in `crates/` with its idle time, as
 `file.rs:NN` and one line each.
@@ -202,20 +285,33 @@ memory back after a heavy request and unloads programs nobody uses.
 - [ ] `crates/nvs-db/src/conn.rs:1`, and each pool the list names: an idle time on each.
 - [ ] The `pools` test loses its `#[ignore]` and passes, run once by name.
 
-### 6. a burst of any size leaves the resting memory within the bound, on Windows and on Linux
+### 7. every process-lifetime cache is bounded or freed, and LeakSanitizer runs in CI
 
-- [ ] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the resting figures in the rule and the
-  commit body.
-- [ ] Where a rise is above the bound, the owner is found and fixed, and the run is repeated once.
+**Split:** a `reader` subagent lists every `static`, `OnceLock`, `thread_local!`, `Box::leak` and global
+map in `crates/` that can grow at run time, as `file.rs:NN` and one line each.
 
-### 7. the feature proofs and the website
+- [ ] Each cache the list names is bounded by a constant or freed at the long idle, and the rule's table
+  names it with its bound.
+- [ ] `.github/workflows/ci.yml:1833` and `ci.yml:1851`: `detect_leaks=1` with
+  `suppressions=tools/asan/lsan.supp`. `tools/asan/lsan.supp:1`: one named entry per allocation that lives
+  for the process on purpose.
+- [ ] `tools/nv/cmd/lints.ts:1`: a suppression with no reason line fails. `tools/nv/cmd/deep.ts:1` runs
+  the leak job locally.
+
+### 8. every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux
+
+- [ ] Every `zero-growth` test passes, run once by name. Each growth it found was fixed at its owner.
+- [ ] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the baselines and the trends in the rule
+  and the commit body.
+
+### 9. the feature proofs and the website
 
 - [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and `docs/examples/tools/server/nvs-reload/about.md:1`:
-  a quiet process gives memory back.
-- [ ] `website/src/data/changes.json:1`: the two entries of § *Standing decisions*.
+  a quiet process gives memory back, and nothing grows with use.
+- [ ] `website/src/data/changes.json:1`: the three entries of § *Standing decisions*.
 - [ ] `bun nv proofs --owed --goal cold-memory-returns` names nothing.
 
-### 8. the goal is verified once, and every failure is fixed
+### 10. the goal is verified once, and every failure is fixed
 
 - [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
@@ -226,14 +322,16 @@ memory back after a heavy request and unloads programs nobody uses.
 
 ### State
 
-Nothing is built. Stages 3 and 5 can start once `one-change-graph` has landed. Stage 4 needs `warm-start`.
+Nothing is built. Stages 2, 6 and 7 can start now, as side goals. Stages 4 and 5 need `one-change-graph`,
+and stage 5 needs `warm-start`.
 
 ### Next
 
-Stage 5 runs as a side goal now. `rule:programs/memory-priority`
+Stage 2, the live heap and the zero-growth suite, so every later stage is measured by it.
+`rule:programs/memory-priority`
 
-- [ ] `crates/nvs-db/src/conn.rs:1`: the list of pools and their idle times, from a `reader` subagent.
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: `every_pool_closes_a_connection_idle_past_its_idle_time`.
-- [ ] `crates/nvs-db/src/conn.rs:1`: each pool without an idle time gets one of 60 s.
+- [ ] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes` and the idle clock hook.
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:1`: the server operation kinds.
+- [ ] `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: the language server operation kinds.
 
 ### Backlog

@@ -7,7 +7,7 @@
   "themes": [
     {
       "title": "Memory goes back to the system",
-      "text": "`nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work.",
+      "text": "`nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work. No request, reload or edit leaves memory behind.",
       "goals": [
         "allocator-returns-memory",
         "cold-memory-returns"
