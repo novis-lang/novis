@@ -8,6 +8,8 @@
 //     bun nv lsp-start --copies <n> --edits <m>  then make <m> edits to one library file and measure again
 //     ... --edits <m> --kind <kind>             make each edit of <kind>: member, private, public or comment
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
+//     ... --linux                              run the same command on a Linux build inside WSL
+//                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
 //
 // It speaks the protocol over stdio as an editor does: `initialize` with `window.workDoneProgress`,
 // `initialized`, then `didOpen` and `textDocument/documentSymbol` for `--open`. It answers the server's
@@ -53,9 +55,10 @@ import { pathToFileURL } from "node:url";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
 import { run as runProc } from "../lib/proc.ts";
+import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--exe <path>]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -188,11 +191,13 @@ export async function run(args: string[]): Promise<number> {
     console.log(summary);
     return 0;
   }
-  const parsed = parse(args);
+  const onLinux = linuxArgs(args);
+  const parsed = parse(onLinux ?? args);
   if (typeof parsed === "string") {
     console.error(`nv lsp-start: ${parsed}`);
     return 2;
   }
+  if (onLinux !== null) return await runOnLinux("lsp-start", onLinux);
   const exe = parsed.exe ?? releaseCli();
   if (!existsSync(exe)) {
     const fix = parsed.exe === null ? "; run `bun nv relink --build` first" : "";

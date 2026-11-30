@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/alloc.rs, crates/nvs-runtime/src/budget.rs, doc
 stages:
   - id: 1
     title: "the reload probe is `bun nv serve-mem`, on Windows and on Linux in WSL"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts, tools/nv/accept/mirror.ts, tools/nv/lib/wsl.ts, tools/nv/cmd/linux-test.ts]
   - id: 2
     title: "mimalloc in secure mode passes the measurement gate, or the goal stops and asks"
@@ -27,8 +27,8 @@ stages:
 checks:
   - id: flat-reloads
     stage: 3
-    name: "sixty development-mode reloads of a copy of the registry, each adding a method, grow RssAnon on Linux by no more than 0.75 MB per reload after the twentieth"
-    run: [bun, nv, serve-mem, --app, registry, --linux, --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75"]
+    name: "sixty development-mode reloads of a copy of the registry, each adding a method, grow RssAnon on Linux by no more than 0.75 MB per reload after the twentieth and by no more than 200 MB in all"
+    run: [bun, nv, serve-mem, --app, registry, --linux, --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "200"]
     timeout: 3600
     floor: true
   - id: close
@@ -106,6 +106,18 @@ The session's calls, unconfirmed by the user, each with its fallback:
   0.3 MB and glibc's 1.35 MB with an arena cap, so it tells a fixed allocator from a growing one on any
   machine. It joins the floor, so a later goal cannot bring the growth back. If stage 2 measures mimalloc
   above 0.75 MB, the gate failed; the bound is never raised to pass.
+- **The check bounds the rise as well as the slope** (stage 1's finding). On the tree at `5bbb6f56a`,
+  glibc as shipped no longer grows by +1.6 MB per reload to the end, as § *Why* recorded. It rises fast
+  over the first 15 to 20 reloads and then stays level: method edits 168.9 → 432.1 MB at reload 20 →
+  436.0 MB at 60, 0.10 MB per reload after the twentieth, a rise of 267 MB. Body edits 164.6 → 399.1 MB
+  at 40, level from 30. So `--max-growth 0.75` alone passes on glibc and cannot tell the two allocators
+  apart. `flat-reloads` adds `--max-rise 200`: glibc's 264 to 267 MB fails it, and jemalloc's rise in
+  § *Why* (about 130 MB) passes it. The bound is never raised to pass. Stage 2 judges mimalloc on both
+  figures, and "the probe is not flat" in § *What stops it* includes a rise above 200 MB. The user's
+  approval stands: § *Why*'s premise is a heap that keeps freed memory it never reuses, and 267 MB held
+  over jemalloc's 130 MB is that premise on this machine, smaller than recorded. Fallback: if
+  mimalloc's rise is not clearly below glibc's, that is a failed stage 2 and the decision goes to the
+  user with these figures.
 - **CI on every platform is read before the switch reaches `origin`.** This machine runs Windows and
   Linux (WSL). macOS and aarch64 run only in CI, so stage 2 pushes the candidate commit to a branch
   `allocator-candidate`, opens a draft pull request, which runs `ci.yml`'s matrix, reads its run, then
@@ -133,7 +145,7 @@ reloads. Stage 4 writes one `fixed` entry and rewrites the figures the rules rec
 
 **Does:** one command reproduces the measurements in § *Why*, on this machine, with no scratch script.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:111` (`parse`): `--mode development` appends a `[mode] default =
+- [x] `tools/nv/cmd/serve-mem.ts:111` (`parse`): `--mode development` appends a `[mode] default =
   "development"` block to the copy's `nvs.toml`; `--reloads <n>` runs n rounds of one edit, `nvs reload
   --data <dir> --config nvs.toml`, which waits until the reload is done, and three requests to the
   app's ready path, with a sample every five rounds; `--edit body|method` (method by default) changes one
@@ -142,13 +154,13 @@ reloads. Stage 4 writes one `fixed` entry and rewrites the figures the rules rec
   also prints the count and total size of anonymous mappings of 16 MB or more, read from
   `/proc/<pid>/maps` on Linux and from the private regions on Windows, beside the memory figures
   (`privateBytes`, `:152`). The file's header comment (`:1`) gives each flag.
-- [ ] `tools/nv/lib/wsl-run.ts:1` (new): `--linux` on `serve-mem` and on `tools/nv/cmd/lsp-start.ts:1`
+- [x] `tools/nv/lib/wsl-run.ts:1` (new): `--linux` on `serve-mem` and on `tools/nv/cmd/lsp-start.ts:1`
   syncs the WSL mirror (`tools/nv/accept/mirror.ts:183` `syncMirror`), builds `nvs` in release there
   (a release form of `wslBuildLine`, `mirror.ts:94`, with `CARGO_TARGET_DIR=/var/tmp/nvs-target-wsl`),
   and runs the same command without `--linux` inside the mirror through `wsl.exe -d novis-test`
   (`tools/nv/lib/wsl.ts:21` `DISTRO`), passing its output through and its exit status back. Bun is
   installed in the distro. `tools/nv/cmd/linux-test.ts:23` is the shape to follow.
-- [ ] The baseline, recorded in the slice's commit body: `bun nv serve-mem --app registry --linux --mode
+- [x] The baseline, recorded in the slice's commit body: `bun nv serve-mem --app registry --linux --mode
   development --reloads 40 --edit method`, then `--edit body`, on the current allocator. They should
   reproduce § *Why*'s figures within a few percent. Then copy the Linux release binary to
   `/var/tmp/nvs-allocator-baseline/nvs` and the Windows one to `.agent-tmp/allocator-baseline/nvs.exe`
@@ -175,7 +187,9 @@ job with its first failure.
   and that this level encodes free lists and detects a double free. Name the file and line of each in
   the commit body of stage 3.
 - [ ] The probe on the switch: `bun nv serve-mem --app registry --linux --mode development --reloads 60
-  --edit method --warm 20 --max-growth 0.75` passes, and `--edit body` is no worse than stage 1's figure.
+  --edit method --warm 20 --max-growth 0.75 --max-rise 200` passes, and `--edit body` is no worse than
+  stage 1's figure. Run the same on the baseline binary too, on the same boot, since the rise depends on
+  the machine: `bun nv serve-mem` takes no binary path yet, so it gains `--exe <path>` as `lsp-start` has.
   Then the same on Windows without `--linux`, compared with the baseline binary.
 - [ ] The benches, each on the baseline binary and the switch, back to back on the same machine:
   `cargo test --release -p nvs-abi-probe --test perf_guards` on Windows and `bun nv linux-test --release
@@ -230,12 +244,28 @@ job with its first failure.
 
 ### State
 
-Nothing is built. The measurements in § *Why* came from a scratch script, which stage 1 replaces with
-`bun nv serve-mem`.
+Stage 1 is done. `bun nv serve-mem` has the reload phase (`--mode`, `--reloads`, `--edit`, `--warm`,
+`--max-growth`, and `--max-rise`, which § *Standing decisions* added), the large-mapping count, and
+`--linux` through `tools/nv/lib/wsl-run.ts`. `bun nv lsp-start --linux` takes the same route and is not
+run yet. The baseline figures are in the stage 1 commit body. On glibc, the heap rises about 265 MB over
+the first 20 reloads and then stays level, so `flat-reloads` passes its slope bound on glibc and fails
+only its new rise bound. On Windows the same run grows about 2.5 to 4 MB per reload over 5 reloads. A
+`--linux` run rebuilt about 4 minutes of crates on each sync, even with no Rust change between runs.
+
+The baseline binaries are `/var/tmp/nvs-allocator-baseline/nvs` and
+`.agent-tmp/allocator-baseline/nvs.exe`, both from `5bbb6f56a`.
+
+The nightly sweep's two reds were already fixed on `main` after the run's commit `97d8395a9b`: the
+`docs` job's absolute links in `CHANGELOG.md` by `50d6fc8a09`, and aarch64's
+`process::tests::a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by `6f007f09c5`, which
+makes the child wait for its neighbour's gate file.
 
 ### Next
 
-Stage 1, `tools/nv/cmd/serve-mem.ts` and the new `tools/nv/lib/wsl-run.ts`: the flags, the Linux run,
-the large-mapping count, then the baseline runs.
+Stage 2. First `serve-mem --exe <path>` (`tools/nv/cmd/serve-mem.ts`, `run`, where `releaseCli()` is
+read), so the probe runs the baseline binary and the switch on the same boot. Then the stage's items in
+order: `Cargo.toml:55`, `crates/nvs-runtime/src/alloc.rs:76`'s backing, the `MI_SECURE` level from the
+pinned source, the probe with `--max-rise 200`, the benches, the per-thread cost, the listed tests, and
+the CI draft pull request. No test is expected to go red from stage 1, which changed only tools.
 
 ### Backlog

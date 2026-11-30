@@ -8,6 +8,13 @@
 //                      [--edits <n>]              how many edits the load phase writes, 20 by default
 //                      [--every <ms>]             the pause between two edits of the load phase, 1500 ms
 //                      [--memory <size>]          `[limits] memory` for the copy, such as `1G`; `html` only
+//                      [--mode development]       start the copy in development mode
+//                      [--reloads <n>]            n rounds of one edit, `nvs reload` and three requests
+//                      [--edit method|body]       what each reload round changes, `method` by default
+//                      [--warm <n>]               the round the growth is measured from, 0 by default
+//                      [--max-growth <MB>]        exit 1 when the growth per reload after --warm is above it
+//                      [--max-rise <MB>]          exit 1 when the growth from the start to the last round is above it
+//                      [--linux]                  run the same command on a Linux build inside WSL
 //
 // It copies the app under `.agent-tmp/serve-mem/<app>/` (`html` is
 // `benches/compare/cases/html-page`, `registry` is `apps/registry` without its database and its
@@ -20,6 +27,22 @@
 // A broken edit adds a method that does not compile, and a good edit adds a method that returns a
 // number. No source text is known to make the compiler panic, so there is no panic edit;
 // `crates/nvs-fuzz-checks` searches for one.
+//
+// The reload phase runs with `--reloads`, usually beside `--mode development`, which adds a `[mode]
+// default = "development"` block to the copy's `nvs.toml`. Each round makes one edit, runs `nvs reload`
+// on the copy's data folder, which waits until the reload is done, and sends three requests to the app's
+// ready path. `--edit method` adds a method to the edited class, a new one each round, and `--edit body`
+// changes the body of one method the copy starts with. It prints a sample before the first round, every
+// five rounds, at round `--warm` and at the last round: the private bytes, the change since the sample
+// before, the change since the start, the thread count, and the count and total size of the large
+// mappings. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
+// no file on Linux, a private reservation on Windows. At the end it prints the average growth per reload
+// after round `--warm` and the rise from the start to the last round. With `--max-growth` or
+// `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
+// passes a bound on growth alone, so a regression check takes both.
+//
+// `--linux` runs the same command, without `--linux`, on a Linux release build of the tree inside WSL
+// (`lib/wsl-run.ts`). That is how a Windows machine measures glibc's heap.
 //
 // The load phase runs with `--load`. One raw keep-alive connection sends a request without a pause and
 // reads the version each answer prints, and <conns> more connections send requests beside it. Each
@@ -37,9 +60,10 @@ import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
+import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--warm n] [--max-growth MB] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -106,13 +130,34 @@ interface Args {
   edits: number;
   every: number;
   memory: string;
+  mode: string;
+  reloads: number;
+  edit: "method" | "body";
+  warm: number;
+  maxGrowth: number;
+  maxRise: number;
 }
 
-function parse(args: string[]): Args | string {
-  const out: Args = { app: "html", fails: 0, oks: 0, wait: 6, load: 0, edits: 20, every: 1500, memory: "" };
+export function parse(args: string[]): Args | string {
+  const out: Args = {
+    app: "html",
+    fails: 0,
+    oks: 0,
+    wait: 6,
+    load: 0,
+    edits: 20,
+    every: 1500,
+    memory: "",
+    mode: "",
+    reloads: 0,
+    edit: "method",
+    warm: 0,
+    maxGrowth: NaN,
+    maxRise: NaN,
+  };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    const key = arg.replace(/^--/, "");
+    const key = arg.replace(/^--/, "").replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
     if (!arg.startsWith("--") || !(key in out)) return `unknown argument ${arg}`;
     const value = args[++i];
     if (value === undefined) return `${arg} needs a value`;
@@ -122,16 +167,26 @@ function parse(args: string[]): Args | string {
     } else if (key === "memory") {
       if (!/^\d+[KMG]?$/.test(value)) return "--memory needs a size such as 1G";
       out.memory = value;
+    } else if (key === "mode") {
+      if (value !== "development") return "--mode is development";
+      out.mode = value;
+    } else if (key === "edit") {
+      if (value !== "method" && value !== "body") return "--edit is method or body";
+      out.edit = value;
     } else {
       const n = Number(value);
       if (!Number.isFinite(n) || n < 0) return `${arg} needs a number`;
       (out as unknown as Record<string, number>)[key] = n;
     }
   }
-  if (out.fails === 0 && out.oks === 0 && out.load === 0) {
-    return "nothing to do: give --fails, --oks or --load";
+  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0) {
+    return "nothing to do: give --fails, --oks, --reloads or --load";
   }
   if (out.memory && APPS[out.app]!.config) return "--memory needs an app with no configuration file of its own";
+  if (out.reloads > 0 && out.warm >= out.reloads) return "--warm must be below --reloads";
+  if ((!Number.isNaN(out.maxGrowth) || !Number.isNaN(out.maxRise)) && out.reloads === 0) {
+    return "--max-growth and --max-rise need --reloads";
+  }
   return out;
 }
 
@@ -172,6 +227,72 @@ function threads(pid: number): number {
     return Number(status.match(/Threads:\s+(\d+)/)?.[1] ?? NaN);
   }
   return NaN;
+}
+
+/** The smallest mapping `largeMappings` counts. glibc reserves each of its arenas as a 64 MB mapping. */
+const LARGE = 16 * 1048576;
+
+/** Counts the private reservations of a Windows process, of `LARGE` bytes or more, by `VirtualQueryEx`. */
+const WINDOWS_LARGE = `
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class NvLarge {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct Mbi { public IntPtr Base; public IntPtr AllocBase; public uint AllocProtect; public ushort Partition; public IntPtr Size; public uint State; public uint Protect; public uint Type; }
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out Mbi m, IntPtr len);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public static string Count(int pid, long min) {
+    IntPtr h = OpenProcess(0x0400, false, pid);
+    if (h == IntPtr.Zero) return "? ?";
+    var sizes = new Dictionary<long, long>();
+    long addr = 0;
+    Mbi m;
+    while (VirtualQueryEx(h, new IntPtr(addr), out m, new IntPtr(Marshal.SizeOf(typeof(Mbi)))) != IntPtr.Zero) {
+      long size = m.Size.ToInt64();
+      if (size <= 0) break;
+      if (m.State != 0x10000 && m.Type == 0x20000) {
+        long b = m.AllocBase.ToInt64();
+        long s; sizes.TryGetValue(b, out s); sizes[b] = s + size;
+      }
+      addr = m.Base.ToInt64() + size;
+    }
+    CloseHandle(h);
+    long n = 0, total = 0;
+    foreach (var s in sizes.Values) if (s >= min) { n++; total += s; }
+    return n + " " + total;
+  }
+}
+'@
+[NvLarge]::Count(PID, ${LARGE})`;
+
+/** How many anonymous mappings of `LARGE` bytes or more the server has, and their total size. */
+function largeMappings(pid: number): { count: number; bytes: number } {
+  if (process.platform === "linux") {
+    let count = 0;
+    let bytes = 0;
+    for (const line of readFileSync(`/proc/${pid}/maps`, "utf8").split("\n")) {
+      // `start-end perms offset dev inode [path]`: an anonymous mapping has inode 0 and no path.
+      const f = line.trim().split(/\s+/);
+      if (f.length !== 5 || f[4] !== "0") continue;
+      const [start, end] = f[0]!.split("-").map((h) => parseInt(h, 16));
+      const size = end! - start!;
+      if (size >= LARGE) {
+        count++;
+        bytes += size;
+      }
+    }
+    return { count, bytes };
+  }
+  if (process.platform === "win32") {
+    const script = WINDOWS_LARGE.replace("PID", String(pid));
+    const r = spawnSync("powershell.exe", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+    const [count, bytes] = r.stdout.trim().split(/\s+/).map(Number);
+    return { count: count ?? NaN, bytes: bytes ?? NaN };
+  }
+  return { count: NaN, bytes: NaN };
 }
 
 const mb = (b: number) => (Number.isNaN(b) ? "?" : (b / 1048576).toFixed(1));
@@ -263,6 +384,55 @@ async function memoryPhase(server: Server, app: App, file: string, original: str
     writeFileSync(file, original);
     await step("restored");
   }
+}
+
+/** The copy's source after reload round `n`: a new method each round, or a new body of method `edit0`. */
+function reloadEdit(app: App, original: string, kind: Args["edit"], n: number): string {
+  return kind === "method" ? withMethod(app, original, n, `return ${n};`) : withMethod(app, original, 0, `return ${n};`);
+}
+
+async function reloadPhase(exe: string, dir: string, config: string | null, server: Server, app: App, file: string, original: string, a: Args): Promise<boolean> {
+  const pid = server.child.pid!;
+  const reloadArgv = ["reload", "--data", join(dir, ".data")];
+  if (config) reloadArgv.push("--config", config);
+  const samples = new Map<number, number>();
+  let prev = NaN;
+  console.log(`round  answer        private MB   change  since start  threads  large maps  large MB`);
+  const sample = async (round: number) => {
+    const priv = privateBytes(pid);
+    const served = await server.probe(app.ready);
+    const first = samples.get(0) ?? priv;
+    const change = Number.isNaN(prev) ? 0 : priv - prev;
+    const large = largeMappings(pid);
+    samples.set(round, priv);
+    prev = priv;
+    console.log(
+      `${String(round).padStart(5)}  ${served.padEnd(12)}${mb(priv).padStart(11)}${((change >= 0 ? "+" : "") + mb(change)).padStart(9)}` +
+        `${mb(priv - first).padStart(13)}${String(threads(pid)).padStart(9)}${String(large.count).padStart(12)}${mb(large.bytes).padStart(10)}`,
+    );
+  };
+  await sample(0);
+  for (let n = 1; n <= a.reloads; n++) {
+    writeFileSync(file, reloadEdit(app, original, a.edit, n));
+    const r = spawnSync(exe, reloadArgv, { cwd: dir, encoding: "utf8", timeout: 300_000 });
+    if (r.status !== 0) {
+      console.error(`nv serve-mem: \`nvs reload\` in round ${n} exited ${r.status ?? r.signal}:\n${r.stdout}${r.stderr}`);
+      return false;
+    }
+    for (let i = 0; i < 3; i++) await server.probe(app.ready);
+    if (n % 5 === 0 || n === a.warm || n === a.reloads) await sample(n);
+  }
+  const from = samples.get(a.warm)!;
+  const to = samples.get(a.reloads)!;
+  const growth = (to - from) / (a.reloads - a.warm);
+  const rise = to - samples.get(0)!;
+  const bound = Number.isNaN(a.maxGrowth) ? "" : `, bound ${a.maxGrowth} MB`;
+  const riseBound = Number.isNaN(a.maxRise) ? "" : `, bound ${a.maxRise} MB`;
+  console.log(`growth per reload after round ${a.warm}: ${(growth / 1048576).toFixed(2)} MB${bound}`);
+  console.log(`rise from the start to round ${a.reloads}: ${mb(rise)} MB${riseBound}`);
+  const growthOk = Number.isNaN(a.maxGrowth) || growth / 1048576 <= a.maxGrowth;
+  const riseOk = Number.isNaN(a.maxRise) || rise / 1048576 <= a.maxRise;
+  return growthOk && riseOk;
 }
 
 /** One connection that is certainly kept alive: a raw socket, one request at a time. */
@@ -370,11 +540,13 @@ export async function run(args: string[]): Promise<number> {
     console.log(summary);
     return 0;
   }
-  const a = parse(args);
+  const onLinux = linuxArgs(args);
+  const a = parse(onLinux ?? args);
   if (typeof a === "string") {
     console.error(`nv serve-mem: ${a}`);
     return 2;
   }
+  if (onLinux !== null) return await runOnLinux("serve-mem", onLinux);
   const exe = releaseCli();
   if (!existsSync(exe)) {
     console.error(`nv serve-mem: ${rel(exe)} does not exist; run \`bun nv relink --build\` first`);
@@ -389,11 +561,17 @@ export async function run(args: string[]): Promise<number> {
   }
   const file = join(dir, app.edited);
   const original = readFileSync(file, "utf8");
+  // `--edit body` changes a method the copy starts with.
+  if (a.reloads > 0 && a.edit === "body") writeFileSync(file, reloadEdit(app, original, "body", 0));
   const port = await freePort();
   let config = app.config;
   if (a.memory) {
     config = "nvs.toml";
     writeFileSync(join(dir, config), `[limits]\nmemory = "${a.memory}"\n`);
+  }
+  if (a.mode) {
+    config = "nvs.toml";
+    appendFileSync(join(dir, config), `\n[mode]\ndefault = "${a.mode}"\n`);
   }
   const server = new Server(exe, dir, app, port, config);
   let code = 0;
@@ -404,6 +582,10 @@ export async function run(args: string[]): Promise<number> {
     }
     for (let i = 0; i < 20; i++) await server.probe(app.ready);
     if (a.fails > 0 || a.oks > 0) await memoryPhase(server, app, file, original, a);
+    if (a.reloads > 0) {
+      if (!(await reloadPhase(exe, dir, config, server, app, file, original, a))) code = 1;
+      writeFileSync(file, original);
+    }
     if (a.load > 0) {
       writeFileSync(file, original);
       if (!(await loadPhase(server, app, file, original, port, a))) code = 1;
