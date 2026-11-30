@@ -225,8 +225,11 @@ job with its first failure.
   per added worker thread, against the baseline. This is the "say what it spends" figure stage 3 writes.
   - [x] Windows
   - [x] the 851 MB first sample explained and fixed (§ *Standing decisions*, `877edad3a6`)
-  - [ ] the late step with a new `nvs-blocking` thread explained, and the probe passes on repeat
-  - [ ] Linux idle figures per worker, and Windows remeasured on the build with `no_thp` and the collect
+  - [x] the late step traced: a reload's compile runs on an `nvs-reload-answer` thread that ends
+    (`2bbb76300d`'s CPU figures), not on a blocking thread
+  - [ ] the step fixed, and the probe passes three method runs and one body run in a row
+  - [x] Windows remeasured on the build with `no_thp` and the collect
+  - [ ] Linux idle figures per worker
 - [ ] The listed tests, in release on Windows (`cargo test --release --test <name>`) and in WSL (`bun
   nv linux-test --release --test <name>`), all green.
   - [x] Windows
@@ -274,21 +277,20 @@ job with its first failure.
 
 ### State
 
-Stage 2 is past half. `cf4a028024` is the switch (local, not pushed). `877edad3a6` fixes the 851 MB
-first sample: mimalloc built with `no_thp`, and a forced `mi_collect` after each compile in
-`Compiler::take` (§ *Standing decisions*, the commit body has the figures). `7376aa7e26` makes a Linux
-`serve-mem` run print the threads by name and the resident memory split into mimalloc, glibc `[heap]`
-and the rest, at rounds 0, `--warm` and last. Earlier figures and secure-mode anchors are in the body of
-`docs(goals): allocator-returns-memory's stage 2 reads its probes, the Windows guards and the Windows
-tests`.
+Stage 2 is past half. `cf4a028024` is the switch, `877edad3a6` adds `no_thp` and a collect per
+compile, `7376aa7e26` and `2bbb76300d` make a Linux `serve-mem` run name its threads with their CPU
+seconds and split resident memory by heap. All are local; the nightly reds of run 46422077830 are fixed
+by `50d6fc8a09` and `6f007f09c5`, also local. The findings and figures are in the body of
+`docs(goals): allocator-returns-memory traces the reload step to the thread that compiles`.
 
-On Linux the switch now starts at 114 MB (glibc 166) and levels at about 185 to 205 MB (glibc 295).
-Runs since the fix: method 0.13, 0.19, 0.21 MB per reload and body 0.07, rise 69 to 92 MB, all pass.
-Two runs failed (2.04 and 2.03 MB per reload): each had a step of 70 to 80 MB at reloads 50 to 60, just
-as a new `nvs-blocking` thread started. Runs that began with 4 or 6 blocking threads stayed flat. The
-step is all in mimalloc's regions; glibc's heap holds 0 MB. Compiles do not run on the blocking pool
-(`crates/nvs-host/src/blocking.rs:246` starts its threads, per worker, never ending them). Until it is
-explained, `flat-reloads` fails about one run in three, which a floor check cannot.
+On Linux the switch starts at 114 MB (glibc 166) and levels at about 185 to 220 MB (glibc 295), but
+about one run in three has a step of 35 to 80 MB after reload 20, and `flat-reloads` fails it. The
+cause: a reload's check compiles on an `nvs-reload-answer` thread
+(`crates/nvs-cli/src/reload_endpoint.rs:210`) that ends after it. mimalloc abandons that thread's pages
+that hold live blocks, and `mi_collect` returns only the calling thread's pages. Steps match new
+`nvs-blocking` threads, but a collect in `run_jobs` did not help and is reverted.
+
+Windows idle private bytes: baseline 5.0 MB at 1 worker, 6.3 at 8; the switch 26.3 and 32.6 MB.
 
 The baseline binaries are `/var/tmp/nvs-allocator-baseline/nvs` and
 `.agent-tmp/allocator-baseline/nvs.exe`, from `5bbb6f56a`. In `.agent-tmp/`: `idle-mem.ts label=<exe>
@@ -301,13 +303,16 @@ mirror `/var/tmp/nvs-target-wsl-src/mnt-e-mwl` with `bash -lc`) samples a regist
 Stage 2, its open checkpoints in this order. A `--linux` call with a Linux `--exe` path needs
 `MSYS_NO_PATHCONV=1` in front.
 
-1. The blocking-thread step. What a blocking job allocates in the registry app on a fresh thread, and
-   whether that thread keeps it: a `return_freed_memory` when a blocking job ends on a thread that just
-   started, or at the end of `run_jobs`'s first job, is the candidate if the pages are only waiting for
-   a purge. Then three method runs and one body run in a row, all passing. If the step is real memory
-   per blocking thread, it is a per-thread cost stage 3 states, and `serve-mem` samples after the
-   blocking pool has reached its size (a warm-up of requests before round 0), never a raised bound.
-2. Idle figures per worker on Linux, and Windows again on the new build (`.agent-tmp/idle-mem.ts`).
+1. Fix the step at its cause: a compile's pages must not belong to a thread that ends. First read how
+   v3 frees into an abandoned page and when it reclaims one (`v3/src/free.c`, `v3/src/arena.c`,
+   `mi_option_page_reclaim_on_free` in `include/mimalloc.h`). The candidate is to run the check on
+   one long-lived thread: `nvs-reload` itself, or one checker thread fed by the answer threads.
+   Then the compile's theap persists, and the collect in `Compiler::take` frees the replaced unit's
+   pages on the next compile. A setting is the fallback, if v3 has one that reclaims an abandoned page
+   when a free empties it, and it puts no system call on a request's free. Then three method runs and
+   one body run in a row, all passing. The bound is never raised.
+2. Idle figures per worker on Linux (`.agent-tmp/idle-mem.ts`, run in WSL against the mirror's
+   `target/release/nvs` and `/var/tmp/nvs-allocator-baseline/nvs`).
 3. `bun nv linux-test --release -p nvs-abi-probe --test perf_guards` on the switch, and the same on a
    worktree at `5bbb6f56a` for the baseline.
 4. `bun nv bench-load --concurrency 1,16,256` twice, alternating `--nvs .agent-tmp/allocator-baseline/nvs.exe`
