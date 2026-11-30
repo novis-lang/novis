@@ -181,6 +181,18 @@ const C_DEPENDENCIES: Record<string, Entry> = {
       "Cargo.toml's `rusqlite` comment is the home of why -- a host's own libsqlite3 is a different build " +
       "of a different version, and the verification record belongs to the one this tree compiles.",
   },
+  "libmimalloc-sys": {
+    verdict: "verified",
+    requires: ["secure", "extended"],
+    record:
+      "mimalloc, compiled from the vendored v3 source, is the heap under `nvs_runtime::alloc`'s pool in " +
+      "optimized builds. Question 1 is yes in part: a request decides the sizes and the order of its " +
+      "allocations, and the allocator never reads the bytes stored in a block. Question 2: `secure` sets " +
+      "`MI_SECURE` 4, which encodes the free lists, adds guard pages and detects a double free, and " +
+      "`alloc::stop_on_heap_errors` makes every detected corruption abort, through `extended`'s " +
+      "`mi_register_error`. Its own CI runs its tests under ASAN, UBSAN and TSAN (`azure-pipelines.yml`). " +
+      "Cargo.toml's `mimalloc` comment is the home of the choice.",
+  },
   "sqlite-wasm-rs": {
     verdict: "no-native-code",
     requires: [],

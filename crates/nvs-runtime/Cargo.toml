@@ -26,6 +26,11 @@ sanitizer = []
 
 [dependencies]
 bitflags.workspace = true
+# The heap under `alloc::Pooled` in optimized builds, in secure mode. The
+# workspace manifest's `mimalloc` comment says why, and `src/alloc.rs`
+# § *The backing* says which builds take it.
+mimalloc.workspace = true
+libmimalloc-sys.workspace = true
 # `capability`'s filesystem doors record what a program read when
 # `NVS_FOOTPRINT_LOG` names a log.
 nvs-footprint.workspace = true

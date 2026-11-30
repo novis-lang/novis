@@ -1408,6 +1408,16 @@ pub(crate) fn uncount_debug_bytes(bytes: usize) {
     with_counters(|c| c.total.set(c.total.get().saturating_sub(bytes)));
 }
 
+/// Makes the process stop when the heap under the allocator cache reports
+/// corruption, such as a double free. A build on the platform heap does
+/// nothing here. `crate::alloc`'s `stop_on_heap_errors` says why.
+///
+/// A binary calls it once, first thing in `main`.
+pub fn stop_on_heap_errors() {
+    #[cfg(any(test, not(debug_assertions)))]
+    crate::alloc::stop_on_heap_errors();
+}
+
 /// Hands every block this thread's allocator cache keeps back to the platform
 /// heap. A build that has no cache does nothing.
 ///

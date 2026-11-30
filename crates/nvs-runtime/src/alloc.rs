@@ -1,5 +1,5 @@
 //! Novis's own allocator: a per-thread cache of small blocks in front of
-//! [`System`].
+//! [`Backing`], the heap every block comes from.
 //!
 //! A small allocation's round trip to the platform heap is the dominant cost
 //! of making it. A string, an array header and a small object are all in that
@@ -46,10 +46,10 @@
 //!
 //! # Why every cached block carries one canonical layout
 //!
-//! A block is allocated from [`System`] with its **class's** layout — the full
+//! A block is allocated from [`Backing`] with its **class's** layout — the full
 //! class size, aligned to 16 — rather than the caller's. That is what makes
 //! recycling sound: a popped block satisfies any request in its class, and the
-//! layout handed back to [`System`] when the cache is full is the one it was
+//! layout handed back to [`Backing`] when the cache is full is the one it was
 //! allocated with, which [`GlobalAlloc`] requires. It is also why an alignment
 //! over 16 is never pooled.
 //!
@@ -72,10 +72,82 @@
 //! registered there and forwards to this allocator, so every guard that
 //! measures bytes measures the shape the release build has. The counters sit
 //! outside the cache, so a leak is still a block that never reaches `dealloc`.
+//!
+//! # The backing
+//!
+//! [`Backing`] is mimalloc, built in secure mode, in every build that has
+//! `debug_assertions` off, the `sanitizer` feature off and is not run under
+//! Miri. That includes a release test build, so the cost guards measure the
+//! heap that ships. Every other build takes [`System`](std::alloc::System):
+//! valgrind and ASAN must see every free, and Miri cannot run C code. Only
+//! the pool's backing changes. `budget::Accounting` stays in front of it, and
+//! a debug build's allocations go to the platform heap without the pool.
+//!
+//! glibc's arenas keep memory a freed program gave back and do not reuse it,
+//! so a development-mode server's heap rose by hundreds of MB over its first
+//! reloads. mimalloc returns freed pages to the system on every platform.
+//! Secure mode (`MI_SECURE` 4, which the crate's `secure` feature sets) keeps
+//! the checks glibc makes: its free lists are encoded and a double free is
+//! detected. It adds guard pages and a random allocation order.
+//! [`stop_on_heap_errors`] makes every such detection stop the process, as
+//! glibc's `free(): double free detected` does. C libraries linked into the
+//! binary, such as SQLite, call `malloc` and stay on the platform heap.
 
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
 use std::ptr;
+
+/// The heap the pool takes blocks from and gives them back to: mimalloc in
+/// secure mode in an optimized build, as the module doc's *The backing* says.
+#[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+use mimalloc::MiMalloc as Backing;
+/// The heap the pool takes blocks from and gives them back to: the platform
+/// heap, where a checker must see every free.
+#[cfg(not(all(not(debug_assertions), not(feature = "sanitizer"), not(miri))))]
+use std::alloc::System as Backing;
+
+/// Makes the process stop when mimalloc detects a corrupted heap: a double
+/// free, an invalid pointer freed, or damaged metadata or free lists.
+///
+/// mimalloc's own default stops only on damaged metadata. After a detected
+/// double free it prints a message, ignores that free and goes on, although
+/// the block's first free has already happened and a reader may still hold it.
+/// Security outranks one process's uptime, so every such report aborts, as
+/// glibc does. Running out of memory and an oversized request are not
+/// corruption: mimalloc returns null for them, and Rust's own handling runs.
+///
+/// Call it once, first thing in `main`. A build on the platform heap has no
+/// handler to install, and there it does nothing.
+pub(crate) fn stop_on_heap_errors() {
+    #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+    #[expect(
+        unsafe_code,
+        reason = "`mi_register_error` stores a function pointer and an argument                   it hands back unread; the handler below is `extern \"C\"`, never                   unwinds, and reads neither the argument nor any heap state"
+    )]
+    unsafe {
+        libmimalloc_sys::mi_register_error(Some(on_heap_error), ptr::null_mut());
+    }
+}
+
+/// `EOVERFLOW` as the C library mimalloc is compiled against defines it.
+#[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri), windows))]
+const EOVERFLOW: core::ffi::c_int = 132;
+/// `EOVERFLOW` as the C library mimalloc is compiled against defines it.
+#[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri), unix))]
+const EOVERFLOW: core::ffi::c_int = libc::EOVERFLOW;
+
+/// `ENOMEM`, which is 12 in every C library Novis builds against.
+#[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+const ENOMEM: core::ffi::c_int = 12;
+
+/// The handler [`stop_on_heap_errors`] installs. mimalloc has already
+/// printed what it found, so this only stops the process.
+#[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+extern "C" fn on_heap_error(code: core::ffi::c_int, _: *mut core::ffi::c_void) {
+    if code != ENOMEM && code != EOVERFLOW {
+        std::process::abort();
+    }
+}
 
 /// Bytes between one size class and the next.
 const CLASS_STEP: usize = 16;
@@ -91,7 +163,7 @@ const MAX_POOLED: usize = CLASS_STEP * CLASS_COUNT;
 const MAX_ALIGN: usize = 16;
 
 /// How many freed blocks one class keeps before handing the rest back to
-/// [`System`].
+/// [`Backing`].
 const CLASS_CAPACITY: u32 = 512;
 
 /// One class's free list: an intrusive singly-linked list whose next pointer
@@ -155,7 +227,7 @@ fn class_of(layout: Layout) -> Option<usize> {
     Some((size - 1) / CLASS_STEP)
 }
 
-/// The layout every block of `class` is allocated from [`System`] with.
+/// The layout every block of `class` is allocated from [`Backing`] with.
 fn block_layout(class: usize) -> Layout {
     let size = (class + 1) * CLASS_STEP;
     debug_assert!(class < CLASS_COUNT && size <= MAX_POOLED);
@@ -234,7 +306,7 @@ pub(crate) fn cached_blocks(layout: Layout) -> u32 {
     })
 }
 
-/// Hands every block the calling thread's cache keeps back to [`System`].
+/// Hands every block the calling thread's cache keeps back to [`Backing`].
 ///
 /// A thread that is about to end calls it, through
 /// [`crate::budget::release_pooled_blocks`]. Without it the blocks of a thread
@@ -251,17 +323,17 @@ pub(crate) fn release_cache() {
                 #[expect(
                     unsafe_code,
                     reason = "every cached block of `class` was allocated with \
-                              `block_layout(class)`, which is what `System` requires"
+                              `block_layout(class)`, which is what `Backing` requires"
                 )]
                 unsafe {
-                    System.dealloc(block, block_layout(class));
+                    Backing.dealloc(block, block_layout(class));
                 }
             }
         }
     });
 }
 
-/// [`System`], with the calling thread's size-class cache in front of it.
+/// [`Backing`], with the calling thread's size-class cache in front of it.
 ///
 /// Each method looks the thread's [`Cache`] up once and runs the cache's own
 /// method on it. The registered allocator, `budget::Accounting`, takes the
@@ -300,20 +372,20 @@ unsafe impl GlobalAlloc for Pooled {
 #[expect(
     unsafe_code,
     reason = "a global allocator's contract is inherently unsafe to implement; \
-              every method below either forwards to `System` unchanged or \
+              every method below either forwards to `Backing` unchanged or \
               serves the request from a block of the same class this cache \
-              itself took from `System`"
+              itself took from `Backing`"
 )]
 unsafe impl GlobalAlloc for Cache {
     #[expect(
         unsafe_code,
-        reason = "the caller's `layout` obligations are forwarded to `System` \
+        reason = "the caller's `layout` obligations are forwarded to `Backing` \
                   verbatim, or met by a cached block of `layout`'s own class"
     )]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let Some(class) = class_of(layout) else {
             #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
-            return unsafe { System.alloc(layout) };
+            return unsafe { Backing.alloc(layout) };
         };
         let cached = self.pop(class);
         if !cached.is_null() {
@@ -325,21 +397,21 @@ unsafe impl GlobalAlloc for Cache {
                       the caller's, and is the layout `dealloc` will hand back"
         )]
         unsafe {
-            System.alloc(block_layout(class))
+            Backing.alloc(block_layout(class))
         }
     }
 
     #[expect(
         unsafe_code,
         reason = "`ptr` came from `alloc` above with this same `layout`, so it \
-                  is either a block of `layout`'s class or a `System` \
+                  is either a block of `layout`'s class or a `Backing` \
                   allocation of `layout` itself"
     )]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         let Some(class) = class_of(layout) else {
             #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
             unsafe {
-                System.dealloc(ptr, layout);
+                Backing.dealloc(ptr, layout);
             }
             return;
         };
@@ -353,10 +425,10 @@ unsafe impl GlobalAlloc for Cache {
             #[expect(
                 unsafe_code,
                 reason = "the class layout is the one this block was allocated \
-                          with, which is what `System` requires"
+                          with, which is what `Backing` requires"
             )]
             unsafe {
-                System.dealloc(ptr, block_layout(class));
+                Backing.dealloc(ptr, block_layout(class));
             }
         }
     }
@@ -370,7 +442,7 @@ unsafe impl GlobalAlloc for Cache {
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let Some(class) = class_of(layout) else {
             #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
-            return unsafe { System.alloc_zeroed(layout) };
+            return unsafe { Backing.alloc_zeroed(layout) };
         };
         let cached = self.pop(class);
         if !cached.is_null() {
@@ -390,13 +462,13 @@ unsafe impl GlobalAlloc for Cache {
                       the caller's, and is the layout `dealloc` will hand back"
         )]
         unsafe {
-            System.alloc_zeroed(block_layout(class))
+            Backing.alloc_zeroed(block_layout(class))
         }
     }
 
     #[expect(
         unsafe_code,
-        reason = "`System::realloc` may only be handed a pointer `System` \
+        reason = "`Backing::realloc` may only be handed a pointer `Backing` \
                   itself allocated with the layout passed, which is true only \
                   when neither the old nor the new size is pooled; every other \
                   case goes through this allocator's own `alloc`/`dealloc`"
@@ -409,7 +481,7 @@ unsafe impl GlobalAlloc for Cache {
         let new = class_of(fresh_layout);
         if old.is_none() && new.is_none() {
             #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
-            return unsafe { System.realloc(ptr, layout, new_size) };
+            return unsafe { Backing.realloc(ptr, layout, new_size) };
         }
         if old.is_some() && old == new {
             // The block already spans the whole class, so a resize inside one
@@ -512,13 +584,21 @@ mod tests {
         let platform = best_ns(ROUNDS, &|| {
             #[expect(unsafe_code, reason = "freed on the next line, with its layout")]
             unsafe {
-                let block = System.alloc(std::hint::black_box(small));
-                System.dealloc(std::hint::black_box(block), small);
+                let block = std::alloc::System.alloc(std::hint::black_box(small));
+                std::alloc::System.dealloc(std::hint::black_box(block), small);
+            }
+        });
+        let backing = best_ns(ROUNDS, &|| {
+            #[expect(unsafe_code, reason = "freed on the next line, with its layout")]
+            unsafe {
+                let block = Backing.alloc(std::hint::black_box(small));
+                Backing.dealloc(std::hint::black_box(block), small);
             }
         });
         eprintln!(
             "counted round trip {counted:.2} ns, counted grow {grown:.2} ns, \
-             platform round trip {platform:.2} ns, ratio {:.2}",
+             platform round trip {platform:.2} ns, backing round trip {backing:.2} ns, \
+             ratio {:.2}",
             counted / platform
         );
     }

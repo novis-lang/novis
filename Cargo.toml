@@ -119,6 +119,21 @@ cranelift-object = "0.137.2"
 # than baked in. Same version `cranelift-object` already resolved to.
 object = { version = "0.40", default-features = false, features = ["read", "std"] }
 
+# --- the heap under `nvs_runtime::alloc::Pooled` in optimized builds ---
+# glibc's arenas keep memory a development-mode reload frees and never reuse it,
+# so a server's heap rose by hundreds of MB over its first reloads. mimalloc
+# returns freed pages to the system on every platform. `secure` is required, not
+# incidental: it encodes the free lists and detects a double free, the checks
+# glibc makes today, and adds guard pages and a random allocation order. The pin
+# is exact because the secure level is read from this version's own source.
+# `crates/nvs-runtime/src/alloc.rs` § *The backing* says which builds take it, and
+# `bun nv gen-attribution`'s `libmimalloc-sys` row answers
+# `rule:packaging/a-c-dependency-answers-two-questions`.
+mimalloc = { version = "=0.1.52", default-features = false, features = ["secure"] }
+# mimalloc's sys crate, for `mi_register_error` alone, which `extended` declares:
+# `alloc::stop_on_heap_errors` makes a detected double free stop the process.
+libmimalloc-sys = { version = "=0.1.49", default-features = false, features = ["extended"] }
+
 # --- coroutines (stackful; validated on windows-msvc by the M0 spike) ---
 corosensei = "0.3"
 
