@@ -1,36 +1,44 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
-  "internal": ["one-change-graph", "class-values"],
+  "internal": [
+    "one-change-graph",
+    "class-values"
+  ],
   "themes": [
-    {
-      "title": "Stored HTML",
-      "text": "`Core\\Html::fromSource` turns HTML that your program stored, such as an email template, into `Core\\Html\\Markup`. You write the reason in the call.",
-      "goals": ["html-from-source"]
-    },
     {
       "title": "Memory goes back to the system",
       "text": "`nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing.",
-      "goals": ["allocator-returns-memory"]
+      "goals": [
+        "allocator-returns-memory"
+      ]
     },
     {
       "title": "Options checked like arguments",
       "text": "An option, such as `headers` in `Core\\Http\\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.",
-      "goals": ["option-marks"]
+      "goals": [
+        "option-marks"
+      ]
     },
     {
       "title": "Output after the response",
       "text": "On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.",
-      "goals": ["after-response-output"]
+      "goals": [
+        "after-response-output"
+      ]
     },
     {
       "title": "A faster `Core\\Arr::contains`",
       "text": "`Core\\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.",
-      "goals": ["contains-index"]
+      "goals": [
+        "contains-index"
+      ]
     },
     {
       "title": "Compare text without case",
       "text": "`Core\\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\\Str::lower($a) == Core\\Str::lower($b)`.",
-      "goals": ["ignore-case"]
+      "goals": [
+        "ignore-case"
+      ]
     }
   ]
 }
