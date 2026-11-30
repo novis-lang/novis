@@ -42,9 +42,15 @@ memory buys a cold index on every core. On twelve copies of the generated tree o
 (972 files) with 15 workers, a cold index parses and checks 972 files and peaks at 786 MB paged, 463 MB
 private once it settles. When each worker checked every body it read, the same index peaked at 5752 MB.
 A surface edit checks each of the 972 files once more, and its run peaks at about 1 GB paged. The live
-bytes after each edit stay at the settled 228 MB. The platform heap keeps the freed pages of the edit's
-run, so the private bytes climb to about 900 MB and stay there after 5, 10 and 20 edits. A worker hands
-its allocator's cached blocks back before its thread ends, so a run's workers keep nothing after it.
+bytes after each edit stay at the settled 228 MB. A worker hands its allocator's cached blocks back
+before its thread ends, and returns its heap's empty pages to the system with them. The server's thread
+returns its own empty pages before each indexing run's `end` (`crates/nvs-lsp/src/progress.rs`), so a
+run's freed memory is not kept while the server waits. Under mimalloc, on six copies (486 files), a cold
+index settles at 333 MB resident on Linux and 389 MB private on Windows, against the platform heap's
+633 and 272 MB. 160 edits of a public constant end at 234 and 265 MB, against 270 and 261 MB. The peaks are higher,
+about 770 MB and 1 GB against 634 and 526 MB, because each worker's heap keeps its pages while the run
+lasts. Those 160 edits cost about 10% more CPU time on Linux and 5% more on Windows: secure mode's checks
+cost that time, and security outranks latency (`rule:programs/memory-priority`).
 
 The server holds one document store on one thread, so an async runtime would schedule nothing. Taking one
 would put tokio, tower and `async-trait` into every later dependency review and every build, for a process

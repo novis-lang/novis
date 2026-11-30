@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "highlight": true,
+      "features": [
+        "tools:server/nvs-serve",
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "In development mode, `nvs serve` returns the old program's memory to the system each time it loads your changed code. Before, a server on Linux used up to 270 MB more memory after many changes. `nvs lsp`, the language server for code editors, also returns memory each time it finishes reading your project's files."
+    },
+    {
       "kind": "new",
       "features": [
         "Core\\Html::fromSource"
