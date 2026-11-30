@@ -60,17 +60,19 @@
 //! deadline is cut off by a [`nvs_host::endpoint::Breaker`], on Unix and on Windows alike. An
 //! error from the accept is logged and the accept goes on.
 //!
-//! Cost: one thread per process, blocked in its accept, one socket or pipe instance, and two short
-//! threads per connection while it is answered: the answer and its deadline. Nothing on the
-//! request path. Each short thread hands its allocator's cached blocks back before it ends
-//! (`nvs_runtime::budget::run_then_release_pooled_blocks`). The answer's thread compiles every
-//! loaded program, so without that each reload kept up to about 1 MiB of freed blocks until the
-//! process ended.
+//! **Every reload's check runs on one thread** ([`Checker`]), and the answer's thread waits for
+//! its reply. The check compiles every loaded program, and its units must sit on the heap of a
+//! thread that does not end, or the allocator cannot return the pages they leave behind.
+//!
+//! Cost: two threads per process, one blocked in its accept and one waiting for a check, one
+//! socket or pipe instance, and two short threads per connection while it is answered: the
+//! answer and its deadline. Nothing on the request path. Each short thread hands its allocator's
+//! cached blocks back before it ends (`nvs_runtime::budget::run_then_release_pooled_blocks`).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use nvs_host::endpoint::{self, Breaker, Connection, Endpoint};
@@ -161,6 +163,7 @@ fn bind(run: &Path, process: &Arc<Process>) -> std::io::Result<Arc<Endpoint>> {
     let accepting = Arc::clone(&endpoint);
     let server = Arc::new(Server {
         process: Arc::clone(process),
+        checker: Checker::start(Arc::clone(process))?,
         rounds: Rounds::default(),
         open: AtomicUsize::new(0),
     });
@@ -173,6 +176,8 @@ fn bind(run: &Path, process: &Arc<Process>) -> std::io::Result<Arc<Endpoint>> {
 /// What the endpoint's threads share.
 struct Server {
     process: Arc<Process>,
+    /// The thread every reload's check runs on.
+    checker: Checker,
     rounds: Rounds,
     /// The connections being answered now.
     open: AtomicUsize,
@@ -234,7 +239,7 @@ fn answer(server: &Server, mut connection: Connection) {
     };
     let reply = if line == REQUEST {
         deadline.set(None);
-        server.rounds.shared(|| check(&server.process))
+        server.rounds.shared(|| server.checker.check())
     } else {
         let Some(reply) = capture(&server.process, &line, Instant::now()) else {
             return;
@@ -413,6 +418,50 @@ fn capture(process: &Process, line: &[u8], now: Instant) -> Option<String> {
 /// The reply to an arm that was refused, naming the `[debug.remote]` key that limits it.
 fn refused(limit: Option<&str>, message: &str) -> serde_json::Value {
     serde_json::json!({ "refused": message, "limit": limit })
+}
+
+/// The one thread a reload's check runs on, for as long as the process runs.
+///
+/// A check compiles every loaded program, and the new units outlive it. Under mimalloc a block
+/// belongs to the heap of the thread that allocated it. When that thread ends, its pages that
+/// still hold a live block are abandoned, and `budget::return_freed_memory` on another thread
+/// does not return them. A check on each answer's own short thread left the units of every
+/// reload on such pages. On this thread they stay on one heap, and the collect after each
+/// compile (`Compiler::take`) returns the pages the replaced units freed.
+///
+/// Cost: one more thread per process, blocked on its channel between reloads.
+struct Checker {
+    /// Each check sends the sender of its reply.
+    checks: mpsc::Sender<mpsc::Sender<String>>,
+}
+
+impl Checker {
+    /// Starts the thread, which checks `process` once per message.
+    fn start(process: Arc<Process>) -> std::io::Result<Self> {
+        let (checks, received) = mpsc::channel::<mpsc::Sender<String>>();
+        std::thread::Builder::new()
+            .name("nvs-reload-check".to_owned())
+            .spawn(move || {
+                for reply in received {
+                    // A panic in a check is that check's failure, and the thread goes on.
+                    let line =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&process)))
+                            .unwrap_or_else(|_| PANICKED.to_owned());
+                    drop(reply.send(line));
+                }
+            })?;
+        Ok(Self { checks })
+    }
+
+    /// Runs one check on the thread and returns its reply line. A thread that is gone replies
+    /// [`PANICKED`].
+    fn check(&self) -> String {
+        let (reply, received) = mpsc::channel();
+        if self.checks.send(reply).is_err() {
+            return PANICKED.to_owned();
+        }
+        received.recv().unwrap_or_else(|_| PANICKED.to_owned())
+    }
 }
 
 /// One reload: the configuration, then every loaded program, as the reply line. A process that
