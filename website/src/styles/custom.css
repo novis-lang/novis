@@ -733,9 +733,47 @@ starlight-tabs [role='tab']:active {
 .expressive-code:is(.snippet-cli, .snippet-http) .frame.has-title .header .title {
   color: var(--sl-color-gray-2);
 }
-/* Two outputs that differ are two tabs under the code, the server's first. */
-[data-snippet-kind='both'] {
-  margin-top: 0.5rem;
+/* Two outputs that differ are one box under the code: a strip of two tabs, the
+   server's first, where a single output has its title strip, and the open
+   tab's output right under it. The strip carries the box's top edge, and the
+   output's frame drops its top corners, so the two read as one block. */
+[data-snippet-kind='both'] [role='tablist'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--nv-hairline);
+  border-bottom: 0;
+  border-radius: var(--nv-radius) var(--nv-radius) 0 0;
+  background: var(--nv-surface-2);
+}
+[data-snippet-kind='both'] [role='tab'] {
+  margin: 0 0 -1px;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--sl-color-gray-3);
+  font: inherit;
+  font-size: var(--sl-text-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+[data-snippet-kind='both'] [role='tab']:hover {
+  color: var(--sl-color-gray-2);
+}
+[data-snippet-kind='both'] [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--sl-color-accent);
+  color: var(--sl-color-white);
+}
+[data-snippet-kind='both'] [role='tab']:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: -2px;
+}
+[data-snippet-kind='both'] [role='tabpanel'] .expressive-code pre {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 /* The line under the output of a program `nvs serve` does not run. */
 .snippet-note {

@@ -35,11 +35,17 @@
  *
  * A snippet with a `.err` is wrapped in `<div data-snippet-kind="error">`, and
  * its diagnostic block in `<div data-snippet-part="diagnostic">`, so the theme
- * can style both. An output block has no wrapper, because the front page's
- * components style it as the code block's next sibling; it carries the class
- * `snippet-cli` or `snippet-http` instead.
+ * can style both. A single output block has no wrapper, because the front
+ * page's components style it as the code block's next sibling; it carries the
+ * class `snippet-cli` or `snippet-http` instead.
+ *
+ * Two outputs are one box, `<div data-snippet-kind="both">`: a strip of two
+ * tabs where a single output has its title, then one panel per tab. The strip
+ * is part of the box, so the tabs are not Starlight's, whose bar stands apart
+ * from its panel. The script below switches the panels, and the arrow keys
+ * move between the tabs.
  */
-import { Code, TabItem, Tabs } from '@astrojs/starlight/components'
+import { Code } from '@astrojs/starlight/components'
 
 interface Props {
   /** The path under website/snippets/. */
@@ -72,6 +78,8 @@ const shown = (text: string | undefined): text is string => text !== undefined &
 const RUN = 'nvs run (CLI)'
 const SERVE = 'nvs serve (HTTP Server Response)'
 const cliTitle = http === undefined && !cliOnly ? 'Output' : RUN
+// Ids that tie each tab to its panel. A page shows a snippet once, so its path is unique.
+const id = `snippet-${src.replace(/[^A-Za-z0-9]+/g, '-')}`
 ---
 
 {
@@ -85,15 +93,17 @@ const cliTitle = http === undefined && !cliOnly ? 'Output' : RUN
   ) : cli !== undefined && http !== undefined ? (
     <>
       <Code code={code.trimEnd()} lang="novis" tainted={tainted} />
-      <div data-snippet-kind="both">
-        <Tabs>
-          <TabItem label={SERVE}>
-            <Code code={shown(http) ? http.trimEnd() : 'The response body is empty.'} lang="txt" class="snippet-http" />
-          </TabItem>
-          <TabItem label={RUN}>
-            <Code code={shown(cli) ? cli.trimEnd() : 'nvs run prints nothing.'} lang="txt" class="snippet-cli" />
-          </TabItem>
-        </Tabs>
+      <div data-snippet-kind="both" class="not-content">
+        <div role="tablist" aria-label="Output">
+          <button type="button" role="tab" id={`${id}-serve`} aria-controls={`${id}-serve-panel`} aria-selected="true" tabindex="0">{SERVE}</button>
+          <button type="button" role="tab" id={`${id}-run`} aria-controls={`${id}-run-panel`} aria-selected="false" tabindex="-1">{RUN}</button>
+        </div>
+        <div role="tabpanel" id={`${id}-serve-panel`} aria-labelledby={`${id}-serve`}>
+          <Code code={shown(http) ? http.trimEnd() : 'The response body is empty.'} lang="txt" />
+        </div>
+        <div role="tabpanel" id={`${id}-run-panel`} aria-labelledby={`${id}-run`} hidden>
+          <Code code={shown(cli) ? cli.trimEnd() : 'nvs run prints nothing.'} lang="txt" />
+        </div>
       </div>
     </>
   ) : (
@@ -105,3 +115,27 @@ const cliTitle = http === undefined && !cliOnly ? 'Output' : RUN
     </>
   )
 }
+
+<script>
+  // Each two-output box: a click or Enter shows a tab's panel, and the arrow keys move to the other tab.
+  for (const box of document.querySelectorAll<HTMLElement>('[data-snippet-kind="both"]')) {
+    const tabs = [...box.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    const panels = [...box.querySelectorAll<HTMLElement>(':scope > [role="tabpanel"]')]
+    const show = (at: number, focus: boolean) => {
+      tabs.forEach((tab, n) => {
+        tab.setAttribute('aria-selected', String(n === at))
+        tab.tabIndex = n === at ? 0 : -1
+      })
+      panels.forEach((panel, n) => (panel.hidden = n !== at))
+      if (focus) tabs[at]?.focus()
+    }
+    tabs.forEach((tab, n) => {
+      tab.addEventListener('click', () => show(n, false))
+      tab.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        show((n + 1) % tabs.length, true)
+      })
+    })
+  }
+</script>
