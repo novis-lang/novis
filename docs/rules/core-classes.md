@@ -816,7 +816,9 @@ for its own sake. It is one of only two such exceptions.
 
 `Markup` is a small value type, peer to `string` the way `bytes` is. A **string literal**
 converted with `as Markup` is trusted — it is exactly what the developer wrote. A runtime-computed or
-`tainted` string can never become `Markup` that way, which closes the obvious bypass.
+`tainted` string can never become `Markup` that way, which closes the obvious bypass. Text the program
+trusts but did not write as a literal, such as a template file it ships, takes `Core\Html::fromSource`
+and a written reason instead ([`core-classes/html-to-source`](core-classes.md#core-classes-html-to-source)).
 `Markup + Markup` is `Markup`, so composing trusted fragments stays cheap; `.` has no row for a
 carrier, and a mixed `$markup + "x"` is refused rather than escaped, because `+` is not a sink.
 
@@ -1091,31 +1093,61 @@ mixed-direction text and passes through.
 
 <a id="core-classes-html-to-source"></a>
 
-## `Core\Html::toSource` is the one way out of a `Markup`, and it takes a written reason
+## `Core\Html::toSource` is the one way out of a `Markup` and `Core\Html::fromSource` the written way in, and each takes a written reason
 
 `rule:core-classes/html-to-source`
 
 `Core\Html::toSource(Core\Html\Markup $markup, string $reason): string` hands back the markup's
-source text, and it is the only way out. There is **no `Markup as string` conversion**, because one
-would reopen the hole in a keystroke: an escape whose result is immediately cast back to `string` and
-concatenated with tainted text is the original bug with an extra word in it.
+source text, and it is the only way out. `Core\Html::fromSource(string $source, string $reason):
+Core\Html\Markup` is its mirror: the one way into a `Markup` for text the program trusts but did not
+write as a literal. There is **no `Markup as string` conversion**, because one would reopen the hole in
+a keystroke: an escape whose result is immediately cast back to `string` and concatenated with tainted
+text is the original bug with an extra word in it. And `as Markup` stays a string literal's alone
+([`core-classes/html-auto-escape`](core-classes.md#core-classes-html-auto-escape)), so a computed string reaches the carrier only through a member
+whose name says what is trusted.
 
-The shape is the project's standing escape-hatch form — rare, greppable, and carrying a written
-reason at the site rather than a silent cast, the same shape [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal) takes.
-`$reason` must be a string literal written at the call, and an empty one is refused: a reason that can be computed is a reason
-nobody wrote.
+Both take the project's standing escape-hatch form — rare, greppable, and carrying a written reason at
+the site rather than a silent cast, the same shape [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal) and
+[`security/assert-trusted`](security.md#security-assert-trusted) take. `$reason` must be a string literal written at the call, or a
+`const` holding one, and an empty one throws: a reason that can be computed is a reason nobody wrote.
 
-Its legitimate callers are the ones that need the bytes and not the guarantee — caching a rendered
-fragment, storing one in a column, writing one to a file, handing one to a sink that is not this one.
-Storing or logging escaped HTML as text therefore costs a call and a written reason at each site. That
-is a real restriction, and the case it slows down is usually the bug: escaped markup kept in a
-database is a classic one.
+**`fromSource`'s source is a plain `string`.** A `tainted` one does not compile, through the check every
+unclassified parameter makes ([`security/unclassified-parameter-refuses-tainted`](security.md#security-unclassified-parameter-refuses-tainted)). A file read
+through `Core\IO` is plain ([`security/tainted-sources`](security.md#security-tainted-sources)), so a template or fragment the project
+ships needs one call. Text from a database row, a cache or session entry, `Core\Storage`, a job's
+arguments or the request is `tainted`, so it passes `Core\Taint::assertTrusted` first, and the site
+carries two written reasons. That is deliberate: HTML read back from storage is where stored XSS lives,
+and the second reason is the developer saying who wrote it.
 
-The name is deliberate. `to…` is the conversion verb, `source` is spelled out, and it is neither
-`raw` — which in every template language means the opposite direction — nor `unescape`, which is
-reserved for the operation that actually inverts `escape` and which this is not.
+**The bytes are not parsed, checked or changed.** `fromSource` trusts them as `as Markup` trusts a
+literal, and `toSource` then `fromSource` gives the same bytes. It spends nothing per call beyond the
+`Markup` value's own copy of the string, charged to the request like any other. There is no `bytes`
+form: a program decodes bytes to a string first.
 
-<sub>See also [`core-classes/html-escape-answers-markup`](core-classes.md#core-classes-html-escape-answers-markup), [`core-classes/html-auto-escape`](core-classes.md#core-classes-html-auto-escape), [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal).</sub>
+Their legitimate callers are the ones that need the bytes and not the guarantee, or the guarantee back
+for bytes they kept — caching a rendered fragment, storing one in a column, writing one to a file,
+reading a shipped template or HTML mail body back in. A `Markup` cannot be serialized
+([`classes/serialize-is-a-closed-format`](classes.md#classes-serialize-is-a-closed-format)), so a program stores `toSource`'s string and calls
+`fromSource` when it reads it back. Storing escaped HTML as text therefore costs a call and a written
+reason at each end. That is a real restriction, and the case it slows down is usually the bug: escaped
+markup kept in a database is a classic one.
+
+The names are deliberate. `to…` and `from…` are the conversion verbs, `source` is spelled out, and
+neither is `raw` — which in every template language means the opposite direction — nor `unescape`,
+which is reserved for the operation that actually inverts `escape` and which `toSource` is not.
+
+**Declined:**
+- **A `tainted` source accepted with one reason.** One call would turn any request field or stored row
+  into trusted markup, which is `assertTrusted` and `fromSource` folded into a member that no longer
+  says which claim it makes. Stored XSS is the case, so the second reason is worth its keystrokes.
+- **A sealed `Markup`, whose bytes only the runtime can write back.** It would cover a value cached in
+  one process and nothing else: a template file, a column and an email body written by a person are
+  text, and they would still have no way in.
+- **Parsing the bytes on the way in.** An HTML parse never fails ([`core-classes/html-parsing`](core-classes.md#core-classes-html-parsing)), so
+  it could only repair, never refuse, and it would put a parse on the request path of every call. A
+  program that wants untrusted markup cleaned has `Core\Html::sanitize`.
+
+<sub>See also [`core-classes/html-escape-answers-markup`](core-classes.md#core-classes-html-escape-answers-markup), [`core-classes/html-auto-escape`](core-classes.md#core-classes-html-auto-escape), [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal), [`security/assert-trusted`](security.md#security-assert-trusted), [`security/unclassified-parameter-refuses-tainted`](security.md#security-unclassified-parameter-refuses-tainted).</sub>
 
 <a id="core-classes-html-sanitize"></a>
 
@@ -1123,8 +1155,10 @@ reserved for the operation that actually inverts `escape` and which this is not.
 
 `rule:core-classes/html-sanitize`
 
-`Core\Html::sanitize` answers `Core\Html\Markup`, which makes it the fourth way to obtain one and the
-only one that takes a runtime-computed string.
+`Core\Html::sanitize` answers `Core\Html\Markup`, and it is the one way to obtain one from a
+runtime-computed string nobody vouches for. `Core\Html::fromSource` takes a computed string too, but
+only a plain one with a written reason, and it trusts the bytes as they are
+([`core-classes/html-to-source`](core-classes.md#core-classes-html-to-source)).
 
 That is exactly why it must be a parser that **rebuilds the document from a known-good grammar**, and
 never a filter that deletes what looks dangerous. A filter answering a carrier would be a generic

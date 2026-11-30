@@ -1,10 +1,12 @@
 {
-  "title": "`Core\\Html::toSource` is the one way out of a `Markup`, and it takes a written reason",
+  "title": "`Core\\Html::toSource` is the one way out of a `Markup` and `Core\\Html::fromSource` the written way in, and each takes a written reason",
   "status": "shipped",
   "seeAlso": [
     "core-classes/html-escape-answers-markup",
     "core-classes/html-auto-escape",
-    "core-classes/secret-reveal"
+    "core-classes/secret-reveal",
+    "security/assert-trusted",
+    "security/unclassified-parameter-refuses-tainted"
   ],
   "guardedBy": [
     "tests/conformance/core/to-source-hands-back-the-bytes-of-every-way-a-markup-is-obtained.nvst",

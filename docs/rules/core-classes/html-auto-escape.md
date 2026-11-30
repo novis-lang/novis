@@ -12,7 +12,9 @@ for its own sake. It is one of only two such exceptions.
 
 `Markup` is a small value type, peer to `string` the way `bytes` is. A **string literal**
 converted with `as Markup` is trusted — it is exactly what the developer wrote. A runtime-computed or
-`tainted` string can never become `Markup` that way, which closes the obvious bypass.
+`tainted` string can never become `Markup` that way, which closes the obvious bypass. Text the program
+trusts but did not write as a literal, such as a template file it ships, takes `Core\Html::fromSource`
+and a written reason instead (`rule:core-classes/html-to-source`).
 `Markup + Markup` is `Markup`, so composing trusted fragments stays cheap; `.` has no row for a
 carrier, and a mixed `$markup + "x"` is refused rather than escaped, because `+` is not a sink.
 

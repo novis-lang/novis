@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/html.rs, crates/nvs-types/src/reasons.rs, docs/r
 stages:
   - id: 1
     title: "the rules say Core\\Html::fromSource is the written way into Markup"
-    status: open
+    status: done
     context: [docs/rules/core-classes/html-sanitize.md, docs/rules/security/assert-trusted.md, docs/rules/security/tainted-sources.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "Core\\Html::fromSource is registered, checked and runs"
@@ -84,11 +84,11 @@ The session's calls, each with its fallback:
 
 ### 1. the rules say Core\Html::fromSource is the written way into Markup
 
-- [ ] `docs/rules/core-classes/html-to-source.md:1` states both members, the plain-`string` source, the
+- [x] `docs/rules/core-classes/html-to-source.md:1` states both members, the plain-`string` source, the
   two-reason path for tainted text, and a Declined list: a tainted source accepted with one reason, a
   sealed `Markup` instead, a parse of the bytes. Its `docs/ground-rules.md` line names both members.
-- [ ] `docs/rules/core-classes/html-auto-escape.md:13` points at `fromSource` beside the literal rule.
-- [ ] `docs/rules/core-classes/html-sanitize.md:1` drops the "fourth way" count.
+- [x] `docs/rules/core-classes/html-auto-escape.md:13` points at `fromSource` beside the literal rule.
+- [x] `docs/rules/core-classes/html-sanitize.md:1` drops the "fourth way" count.
 
 ### 2. Core\Html::fromSource is registered, checked and runs
 
@@ -126,10 +126,21 @@ The session's calls, each with its fallback:
 
 ### State
 
-Nothing is built yet. The decisions above are settled.
+Stage 1 is done. `rule:core-classes/html-to-source` is the rule of both written doors: its title,
+lead, the plain-`string` source, the two-reason path through `assertTrusted`, the unparsed bytes, what
+it spends, and a Declined list of three. `html-auto-escape` points at `fromSource` beside the literal
+rule, and `html-sanitize` no longer counts the ways in. The rendered chapters and `ground-rules.md`
+are current, and `bun nv rules --check` is green. The nightly run at 2d3b8043d1 was read: each of its
+eleven red jobs has a cause already fixed at HEAD (8dbdeba373, 65489fe38d, 42d1f4ca75).
 
 ### Next
 
-Stage 1: the three rule fragments at their anchors, then stage 2 in the next session.
+Stage 2, from its anchors above: the member row, native function, symbol and card in
+`crates/nvs-stdlib/src/html.rs`, the `REASONS` row in `crates/nvs-types/src/reasons.rs` (its module
+doc says "One row today" and must be rewritten whole), the roster tests, E0417's help, and the two
+conformance cases. Add both case paths to `data/rules/core-classes/html-to-source.json`'s
+`guardedBy`. Expect the `Core` registry tests the playbook names (`capability`, `ext_world`,
+`taint_signatures`, `conformance_coverage`, `start_cost`) and the help and card snapshots to need the
+new member.
 
 ### Backlog

@@ -1,5 +1,7 @@
-`Core\Html::sanitize` answers `Core\Html\Markup`, which makes it the fourth way to obtain one and the
-only one that takes a runtime-computed string.
+`Core\Html::sanitize` answers `Core\Html\Markup`, and it is the one way to obtain one from a
+runtime-computed string nobody vouches for. `Core\Html::fromSource` takes a computed string too, but
+only a plain one with a written reason, and it trusts the bytes as they are
+(`rule:core-classes/html-to-source`).
 
 That is exactly why it must be a parser that **rebuilds the document from a known-good grammar**, and
 never a filter that deletes what looks dangerous. A filter answering a carrier would be a generic
