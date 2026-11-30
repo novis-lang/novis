@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-runtime/src/lib.rs, crates/nvs-runtime/Cargo.toml, Cargo.toml, docs/rules/testing/perf-two-mechanisms.md, docs/rules/programs/less-work-is-taken.md, tools/nv/cmd/bench-load.ts]
   - id: 3
     title: "the switch has its docs, its licence notice and its regression check"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/lib.rs, crates/nvs-runtime/Cargo.toml, deny.toml, docs/rules/security/arena-is-an-ownership-root.md, tools/nv/cmd/gen-attribution.ts]
   - id: 4
     title: "the language server is measured under the new layer, and the website says what changed"
@@ -246,18 +246,18 @@ job with its first failure.
 
 ### 3. the switch has its docs, its licence notice and its regression check
 
-- [ ] `crates/nvs-runtime/src/lib.rs:274`'s comment, `crates/nvs-runtime/src/alloc.rs:1`'s module doc
+- [x] `crates/nvs-runtime/src/lib.rs:274`'s comment, `crates/nvs-runtime/src/alloc.rs:1`'s module doc
   (its § *What it spends* and § *Why it is registered only in optimized builds*) and
   `crates/nvs-runtime/src/budget.rs:273`'s `backing` doc name mimalloc in secure mode as the layer under
   the pool, why (the measurement, in two sentences), and what it spends per thread from stage 2's figure.
   `crates/nvs-runtime/Cargo.toml:14`'s `sanitizer` comment says the feature also takes mimalloc out.
-- [ ] `docs/rules/programs/memory-priority.md:52` (the **Memory:** list): one bullet for the allocator,
+- [x] `docs/rules/programs/memory-priority.md:52` (the **Memory:** list): one bullet for the allocator,
   its per-thread cost, and the bound it buys, O(in-flight) memory across reloads.
   `docs/rules/security/arena-is-an-ownership-root.md:12` is reread and changed only if it names the
   platform heap.
-- [ ] `deny.toml` admits mimalloc's licence if it does not already, and `bun nv gen-attribution`
+- [x] `deny.toml` admits mimalloc's licence if it does not already, and `bun nv gen-attribution`
   regenerates `THIRD-PARTY-LICENSES.txt` (`rule:packaging/the-third-party-notice-is-generated-never-written-by-hand`).
-- [ ] The check `flat-reloads` runs once and is green.
+- [x] The check `flat-reloads` runs once and is green.
 
 ### 4. the language server is measured under the new layer, and the website says what changed
 
@@ -283,7 +283,20 @@ job with its first failure.
 
 ### State
 
-Stage 2 is done: the switch passed every check. Nothing is on `origin`; `main` is 60 commits ahead.
+Stage 3 is done. `03c2e4542b` rewrote the allocator docs (`alloc.rs` § *What it spends*, § *Why it
+is registered only in optimized builds*, § *The backing*; `lib.rs`; `budget.rs`'s `backing`; the
+`sanitizer` comment), added the **Memory:** bullet to `memory-priority`, and made `alloc::Pooled`
+`#[cfg(test)]`, so the release build has no warning. `arena-is-an-ownership-root` names only "the
+process allocator" and is unchanged. `deny.toml` already allowed MIT, and stage 2's notice already
+lists `mimalloc` and `libmimalloc-sys`: `gen-attribution` rewrote it byte for byte, and
+`--check-c-deps` records 11 of 11. `flat-reloads` is green: -0.10 MB per reload after round 20, a
+rise of 77.7 MB (104.7 → 171.0 MB of mimalloc at round 60).
+
+The nightly reds the sweep named (`docs`: four absolute links in `CHANGELOG.md`; aarch64:
+`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) ran on `origin`'s `97d8395a9b`.
+Local `main` fixed both before this session: `50d6fc8a09` and `6f007f09c5`. `bun nv links` is green.
+
+Stage 2 is done: the switch passed every check. Nothing is on `origin`; `main` is 61 commits ahead.
 Its commits: `cf4a028024` the switch, `877edad3a6` `no_thp` and a collect per compile, `9cfccaa8f7`
 every reload's check on one `nvs-reload-check` thread, `b4062e5323`, `3bfdfc85f1` and `2f1f50635c`
 fixes CI and a bench found. The figures stage 3 writes, baseline (glibc at `5bbb6f56a`) against switch:
@@ -303,23 +316,18 @@ Probe logs `.agent-tmp/probe-checker-*.log`. Stage 4 needs the baselines, and st
 
 ### Next
 
-Stage 3, in item order.
+Stage 4, in item order.
 
-1. The doc rewrite: `crates/nvs-runtime/src/lib.rs:274`, `crates/nvs-runtime/src/alloc.rs:1`
-   (§ *What it spends*, § *Why it is registered only in optimized builds*, § *The backing*: the
-   measurement in two sentences and the per-thread figure above), `crates/nvs-runtime/src/budget.rs:273`,
-   and the `sanitizer` comment at `crates/nvs-runtime/Cargo.toml:14`. `#[cfg(test)]` on `alloc::Pooled`
-   with it. The commit body names the `MI_SECURE` file and line from stage 2.
-2. `docs/rules/programs/memory-priority.md:52`: one **Memory:** bullet. Reread
-   `docs/rules/security/arena-is-an-ownership-root.md:12`.
-3. `deny.toml` (mimalloc and libmimalloc-sys are MIT, `cty` is MIT or Apache-2.0) and
-   `bun nv gen-attribution`.
-4. `looper check --name flat-reloads` once.
+1. `bun nv lsp-start --copies 6 --cold`, then `bun nv lsp-start .agent-tmp/lsp-start/tree`, then
+   `bun nv lsp-start --copies 6 --edits 160 --kind public`, each on Windows and with `--linux`, on the
+   switch and on the baselines above. Do not run them beside another WSL run: `--linux` syncs the mirror.
+2. `docs/rules/ide/the-server-is-synchronous.md:45`: the platform-heap sentence, from those figures.
+3. `website/src/data/changes.json:1`: one `fixed` entry. No page under `website/src/` states an
+   allocator figure (grepped this session: only `docker.mdx:163` names glibc, for its version).
+   Feature ids from `bun nv proofs --id` for `nvs serve` and `nvs lsp`.
+4. `bun nv site --check stale`, `changes` and `review`.
 
-Then stage 4 (`lsp-start` on Windows and `--linux`, against the baselines).
-
-No test is expected to go red. The release build warns that `alloc::Pooled` is never constructed, as
-the baseline does, until item 1.
+No test is expected to go red.
 
 ### Backlog
 
