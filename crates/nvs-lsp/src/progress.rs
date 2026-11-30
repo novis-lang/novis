@@ -192,6 +192,10 @@ impl Indexing {
         let Some(run) = self.run.take() else {
             return Ok(());
         };
+        // The run's frees on this thread left pages empty, and this thread
+        // may now wait for minutes. They go back to the system before the
+        // `end`, so a client that reads the memory at `end` sees them gone.
+        nvs_runtime::budget::return_freed_memory();
         send(
             connection,
             &run.token,

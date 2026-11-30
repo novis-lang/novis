@@ -1429,16 +1429,24 @@ pub fn return_freed_memory() {
     crate::alloc::return_freed_memory();
 }
 
-/// Hands every block this thread's allocator cache keeps back to the platform
-/// heap. A build that has no cache does nothing.
+/// Hands every block this thread's allocator cache keeps back to the heap,
+/// then gives the pages this thread's frees left empty back to the system,
+/// as [`return_freed_memory`] does. A build that has no cache does nothing.
 ///
 /// A thread that is about to end calls it once, after it dropped what it
 /// held. The blocks of a thread that ended are otherwise kept until the
 /// process ends, up to about 1 MB per thread, because no other thread can
-/// take them.
+/// take them. Its empty pages are kept too: mimalloc returns a page only when
+/// the thread that freed it allocates again, and an ended thread never does.
+/// Measured on Windows, a language server's cold index of 486 files held
+/// 1027 MB private after its workers ended, and the platform heap 272 MB. It
+/// costs one pass over the ending thread's heap, once per thread.
 pub fn release_pooled_blocks() {
     #[cfg(any(test, not(debug_assertions)))]
-    crate::alloc::release_cache();
+    {
+        crate::alloc::release_cache();
+        crate::alloc::return_freed_memory();
+    }
 }
 
 /// Runs `body`, then hands this thread's cached blocks back as
