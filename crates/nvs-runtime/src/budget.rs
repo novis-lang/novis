@@ -272,12 +272,14 @@ pub use gauge::{
 
 /// What [`Accounting`] forwards to: the calling thread's block cache wherever
 /// the pool is used, taken from the same lookup as its counters, and the
-/// platform heap everywhere else.
+/// platform heap everywhere else. In an optimized build the cache takes its
+/// blocks from mimalloc in secure mode, and in a test build from the platform
+/// heap unless it is also optimized.
 ///
-/// The split is `crate::alloc`'s, not this module's — a debug build is left
-/// on the platform heap so a recycled block is never a block valgrind fails to
-/// see freed, and the `sanitizer` feature takes the pool out for the same
-/// reason. Counting is orthogonal to both: it sits outside whichever backing
+/// The split is `crate::alloc`'s, not this module's (its § *The backing*). A
+/// debug build is left on the platform heap so a recycled block is never a
+/// block valgrind fails to see freed, and the `sanitizer` feature takes the
+/// pool and mimalloc out for the same reason. Counting is orthogonal to both: it sits outside whichever backing
 /// allocator is chosen, so [`live_bytes`] means the same thing in every build.
 #[cfg(all(any(test, not(debug_assertions)), not(feature = "sanitizer")))]
 #[inline]

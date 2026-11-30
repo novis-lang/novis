@@ -169,22 +169,13 @@
 //!   pointer comparison, or `nvs_value_identical` for a `mixed` operand — and
 //!   [`identity`]'s docs own that choice too;
 //! * the **allocator itself**. Every optimized binary that links this crate
-//!   runs on `alloc::Pooled`, a per-thread cache of small blocks in front of
-//!   [`System`](std::alloc::System) — a `#[global_allocator]` is chosen once
-//!   for a whole crate graph, so this crate choosing one chooses it for
-//!   `nvs-cli` and for anything embedding the runtime. **What it spends**, per
-//!   `rule:programs/memory-priority`'s *say what
-//!   you spend*: at most **~2 MB per thread** that has touched every size
-//!   class — 16 classes of 16 bytes up to 256, 512 blocks each — held until
-//!   the process exits and never returned to the platform. That is memory
-//!   footprint spent on a latency gain on every small allocation, and it is **O(threads), never O(requests served)**: the cache
-//!   is not per request, does not grow with traffic, and holds no
-//!   request-owned bytes. A debug build is left on the platform heap so
-//!   valgrind still sees every free, and the `sanitizer` feature extends that
-//!   to this crate's own test binary — the one build where the pool would
-//!   otherwise sit under a memory checker (`counting_alloc`). That module's
-//!   own doc owns each of those decisions and is the only place they are
-//!   argued.
+//!   runs on [`alloc`]'s per-thread cache of small blocks in front of
+//!   mimalloc in secure mode. A `#[global_allocator]` is chosen once for a
+//!   whole crate graph, so this crate choosing one chooses it for `nvs-cli`
+//!   and for anything embedding the runtime. A debug build, a `sanitizer`
+//!   build and Miri stay on the platform heap, so a memory checker sees every
+//!   free. [`alloc`]'s module doc is the one home for what the layer spends
+//!   per thread, why mimalloc is under it, and which builds take it.
 //!
 //! **The request arena is refused rather than absent, and a helper suspends
 //! through `Ctx::yielder`/`Ctx::set_yielder`** — the shape checked returns
@@ -278,11 +269,12 @@ static COUNTING_ALLOCATOR: counting_alloc::Counting = counting_alloc::Counting;
 /// every binary that links this crate gets it: a `#[global_allocator]` is
 /// chosen once for the whole crate graph.
 ///
-/// [`budget`] is what makes this unconditional. The pool underneath it is still
-/// optimized-builds-only — a debug build takes the platform heap, and so does a
-/// `sanitizer` one, because a recycled block is a block a checker never sees
-/// freed ([`alloc`] § *Why it is registered only in optimized builds*). What is
-/// registered in every profile is the **counting** in front of that choice,
+/// [`budget`] is what makes this unconditional. What sits under the counting
+/// depends on the build. An optimized build forwards to the pool, and the pool
+/// to mimalloc in secure mode ([`alloc`] § *The backing*). A debug build and a
+/// `sanitizer` build forward to the platform heap, because a recycled block is
+/// a block a checker never sees freed ([`alloc`] § *Why it is registered only
+/// in optimized builds*). The **counting** is registered in every profile,
 /// since a memory cap nothing counts against is not a cap and a debug build is
 /// exactly where the acceptance fixtures run.
 #[cfg(not(test))]

@@ -11,8 +11,9 @@ authors.workspace = true
 repository.workspace = true
 
 # ---------------------------------------------------------------------------
-# `sanitizer` takes this crate's own test binary off `alloc::Pooled` and back
-# onto the platform heap, so that ASAN can see a free. It exists for the CI job
+# `sanitizer` takes this crate's own test binary off the block cache and back
+# onto the platform heap, so that ASAN can see a free. In an optimized build it
+# also takes mimalloc out (`src/alloc.rs` § *The backing*). It exists for the CI job
 # of the same name and for nothing else — see `counting_alloc`'s module doc for
 # why a recycled block is invisible to a sanitizer, and `lib.rs` § *the
 # allocator itself* for what is given up while it is on.

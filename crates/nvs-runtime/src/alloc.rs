@@ -31,6 +31,12 @@
 //! before the process does calls one of them, or the blocks of every such
 //! thread it ever ran add up.
 //!
+//! Under the cache, mimalloc keeps a heap per thread in an optimized build.
+//! Measured idle on Linux, each added worker thread raised the server's
+//! `RssAnon` by about 0.23 MB, cache and heap together, and a one-worker
+//! server held 7.6 MB where glibc held 10.7 MB. That heap returns its empty
+//! pages to the system, so it too is O(in-flight) and never O(served).
+//!
 //! The cache's free-list heads are 256 bytes of `budget`'s per-thread
 //! storage, beside the memory counters, and add no lookup of their own: the
 //! registered allocator looks that storage up once per allocation, free or
@@ -55,9 +61,11 @@
 //!
 //! # Why it is registered only in optimized builds
 //!
-//! `crates/nvs-runtime/src/lib.rs` registers this as the `#[global_allocator]`
-//! for non-test builds **that have `debug_assertions` off**. A recycled block
-//! is a block valgrind never sees freed, so pooling in a debug build would
+//! `crates/nvs-runtime/src/lib.rs` registers `budget::Accounting` as the
+//! `#[global_allocator]` in every non-test build, and it forwards to this
+//! cache only in builds **that have `debug_assertions` off** and the
+//! `sanitizer` feature off. Every other build forwards to the platform heap.
+//! A recycled block is a block valgrind never sees freed, so pooling in a debug build would
 //! blunt exactly the tool this repository checks its refcount protocol with —
 //! `tools/leak-check.sh` and `tools/wsl-acceptance.sh`'s memory leg both build
 //! `-p nvs-cli` in debug, and the playbook's "exit 127 is a double release"
@@ -66,10 +74,10 @@
 //! lost*), but a use-after-free inside a recycled block is not, and security
 //! outranks latency. The gain above is a release-build effect, the guard
 //! that holds it (`benches/abi-probe/tests/perf_guards.rs`) is a
-//! release-only test, and the `Pooled` type itself always pools, so this
-//! module's own tests exercise the free list in either profile. A `cfg(test)`
-//! build goes further: [`counting_alloc::Counting`](crate::counting_alloc) is
-//! registered there and forwards to this allocator, so every guard that
+//! release-only test, and a test build always pools, so this module's own
+//! tests exercise the free list in either profile. A `cfg(test)` build goes
+//! further: [`counting_alloc::Counting`](crate::counting_alloc) is registered
+//! there and forwards to [`Pooled`], a test-only door to this cache, so every guard that
 //! measures bytes measures the shape the release build has. The counters sit
 //! outside the cache, so a leak is still a block that never reaches `dealloc`.
 //!
@@ -83,9 +91,12 @@
 //! the pool's backing changes. `budget::Accounting` stays in front of it, and
 //! a debug build's allocations go to the platform heap without the pool.
 //!
-//! glibc's arenas keep memory a freed program gave back and do not reuse it,
-//! so a development-mode server's heap rose by hundreds of MB over its first
-//! reloads. mimalloc returns freed pages to the system on every platform.
+//! glibc's arenas kept memory a replaced program had freed: over sixty
+//! development-mode reloads, a server's `RssAnon` on Linux rose by 264 to
+//! 267 MB. On mimalloc the same run rose by 76 to 150 MB and grew about
+//! 0.1 MB per reload after the twentieth, because mimalloc returns freed
+//! pages to the system on every platform. `bun nv serve-mem`'s `flat-reloads`
+//! check holds that bound.
 //! Secure mode (`MI_SECURE` 4, which the crate's `secure` feature sets) keeps
 //! the checks glibc makes: its free lists are encoded and a double free is
 //! detected. It adds guard pages and a random allocation order. It is built
@@ -124,7 +135,9 @@ pub(crate) fn stop_on_heap_errors() {
     #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
     #[expect(
         unsafe_code,
-        reason = "`mi_register_error` stores a function pointer and an argument                   it hands back unread; the handler below is `extern \"C\"`, never                   unwinds, and reads neither the argument nor any heap state"
+        reason = "`mi_register_error` stores a function pointer and an argument \
+                  it hands back unread; the handler below is `extern \"C\"`, never \
+                  unwinds, and reads neither the argument nor any heap state"
     )]
     unsafe {
         libmimalloc_sys::mi_register_error(Some(on_heap_error), ptr::null_mut());
@@ -368,10 +381,13 @@ pub(crate) fn release_cache() {
 ///
 /// Each method looks the thread's [`Cache`] up once and runs the cache's own
 /// method on it. The registered allocator, `budget::Accounting`, takes the
-/// cache from the same lookup as its counters and does not come through here.
+/// cache from the same lookup as its counters and does not come through here,
+/// so only a test build has this: `counting_alloc` and this module's tests.
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct Pooled;
 
+#[cfg(test)]
 #[expect(
     unsafe_code,
     reason = "a global allocator's contract is inherently unsafe to implement; \
