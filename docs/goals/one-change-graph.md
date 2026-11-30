@@ -115,7 +115,7 @@ checks:
     stage: 9
     name: "a rename checks each file its edit reaches once, before and after, and a list of renames checks no file twice"
     run: [cargo, test, --test, refactor]
-    tests: [a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches, a_list_of_renames_checks_each_reached_file_once, a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing]
+    tests: [a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches, a_list_of_renames_checks_each_reached_file_once, a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing, a_query_parses_only_the_files_whose_stamp_or_digest_moved]
     timeout: 1800
   - id: check
     stage: 9
@@ -135,6 +135,11 @@ checks:
     run: [cargo, test, --test, incremental]
     tests: [the_session_interner_stays_bounded_across_settled_edits]
     timeout: 1800
+  - id: steady-edits
+    stage: 11
+    name: "a thousand public edits grow the language server no more than the bound after the two-hundredth"
+    run: [bun, nv, lsp-start, --copies, "12", --edits, "1000", --kind, public, --warm, "200", --max-growth, "0.05", --max-rise, "200"]
+    timeout: 3600
   - id: dimming
     stage: 11
     name: "a settle republishes only the open documents whose diagnostics changed"
@@ -286,8 +291,13 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   many entries read it.
 - **`nvs code` never talks to a running language server.** A local socket that answers queries about
   the source is a new attack surface. The index file already carries the rows and reads a query needs.
-  So one call parses each file once on every core, revalidates the recorded reads, and checks only the
-  files whose reads moved.
+  So one call compares each file's stamp (modification time and size) with the index, hashes only the
+  files whose stamp moved, and parses only the files whose digest moved, on every core. Every other
+  file's rows come from the index file. A file whose modification time is not older than the index
+  file's own write is hashed anyway, because a write in the same clock tick keeps its stamp. Then the call
+  revalidates the recorded reads and checks only the files whose reads moved. A call on an unchanged
+  tree parses nothing, so its cost is one `stat` per file, not one parse (the user, 2026-11-30: the
+  fastest development pace at 1,000 files and more).
 - **A rename's check asks the graph twice and pays once per reached file.** "Before" is the graph's
   diagnostics after the call's revalidation, which costs nothing on an unchanged tree. "After" overlays
   the rewrites and checks each rewritten file and each file whose read rows moved, once each, on the
@@ -315,7 +325,11 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   output, table parts and recorded reads, and the rule and `session.rs`'s module doc give the bytes per
   file measured on the 972-file tree. One graph per process replaces serve's one session per program and
   the editor's two cutoff structures, so the figure falls. A warm start peaks no higher than a cold one.
-  A peak is a figure in the commit body and the rule, never a bound in a test.
+  A peak is a figure in the commit body and the rule, never a bound in a test. Growth over a long run
+  of edits is bounded (the user, 2026-11-30: memory stays steady over long periods): `bun nv lsp-start`
+  gains `--warm`, `--max-growth` and `--max-rise` as `bun nv serve-mem` has them, and the check
+  `steady-edits` holds a thousand edits flat after the two-hundredth. `--max-rise 200` is a ceiling that
+  stage 11 lowers to the measured rise plus a quarter, and no session raises it.
 - **The interner's baseline moves only when it is rebuilt or the tree first settles.** Fallback: it is
   dropped once it has doubled since the last cold settle.
   `the_session_interner_is_rebuilt_once_it_doubles` (`incremental.rs:1067`) keeps passing.
@@ -345,8 +359,8 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
 **What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
 cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`, and
 the session ends `BLOCKED <the stage> not landed in two sessions`. A whole-program table that cannot be a
-fold takes its fallback and goes to `### Backlog` with what blocked it. No figure of time or memory holds
-the goal open; the counts do.
+fold takes its fallback and goes to `### Backlog` with what blocked it. No figure of time and no peak
+holds the goal open; the counts and `steady-edits`' growth bound do.
 
 **Lanes.** Stage 1 touches only `crates/nvs-cli/src/code.rs` and its tests, and can run as a side goal now.
 Stage 11's editor half (`badges.ts`, `kinds.ts`, `kinds.test.ts`) shares no file with any other stage and
@@ -512,8 +526,10 @@ contributes. The session writes the folds.
 - [ ] `crates/nvs-lsp/src/refactor.rs:122`: `checked_creating` asks the graph for "before" and "after" as
   § *Standing decisions* says, on the workers. `rule:ide/a-refactoring-checks-its-edit-before-it-writes`
 - [ ] `crates/nvs-cli/src/code.rs:630`: a list of renames applies every rewrite before one check.
-- [ ] `crates/nvs-lsp/src/server.rs:2962`: `workspace_from` parses each file once on every core and
-  revalidates the loaded reads.
+- [ ] `crates/nvs-lsp/src/server.rs:2962`: `workspace_from` parses only the files whose stamp or
+  digest moved, on every core, takes the other files' rows from the index file, and revalidates the
+  loaded reads. `crates/nvs-lsp/tests/refactor.rs:149`:
+  `a_query_parses_only_the_files_whose_stamp_or_digest_moved`.
 - [ ] `crates/nvs-cli/src/main.rs:1127`: `front_end` builds the graph once for every entry it checks.
   `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`.
 - [ ] Stage 3's three refactor tests lose their `#[ignore]` and pass, with the new test, run once by name.
@@ -538,6 +554,10 @@ session writes the rest. Their files are disjoint.
 - [ ] `bun nv lsp-start --copies 6 --cold`, then a warm start, then `--edits 160 --kind public`, on Windows
   and with `--linux`. The bytes per file and the peaks go in `crates/nvs-lsp/src/session.rs:1`'s module doc
   and the rule. A warm start peaks no higher than a cold one.
+- [ ] `tools/nv/cmd/lsp-start.ts:89`: `--warm <n>`, `--max-growth <MB>` and `--max-rise <MB>`, with a
+  sample at the start of the edits, every hundred edits, at `--warm` and at the last edit, as
+  `bun nv serve-mem` prints them. Run `steady-edits` on Windows and with `--linux`, lower `--max-rise`
+  to the measured rise plus a quarter, and fix the owner of any growth it finds.
 - [ ] `crates/nvs-lsp/tests/incremental.rs:1067`: `the_session_interner_stays_bounded_across_settled_edits`,
   run once by name. If it fails, `session.rs:233` and the drop at `session.rs:149` change as
   § *Standing decisions* says.
