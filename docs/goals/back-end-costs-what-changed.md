@@ -50,7 +50,7 @@ checks:
     stage: 3
     name: "a body edit lowers its own file alone"
     run: [cargo, test, --test, incremental_reload]
-    tests: [a_body_edit_lowers_only_its_own_file]
+    tests: [a_body_edit_lowers_only_its_own_file, no_unchanged_files_ir_is_held_after_a_reload, a_reload_stats_no_store_entry_and_writes_after_the_swap]
     timeout: 1800
   - id: emitted
     stage: 4
@@ -139,6 +139,18 @@ lowering, the emit and the placement, which is why those costs were not visible.
   calls). A reload asks for the lowered parts of the program's files, and an unchanged part is not
   lowered again. Fallback: a lowering step that cannot be split per file in one attempt runs once over the
   program when the combined row hash of the program moved, and goes to `### Backlog`.
+- **A lowered part is kept only until its functions are emitted.** What stays per file is its function
+  keys, the reads that decide them, and the pieces. Lowering one changed file again needs the other files'
+  declarations and layouts, never their IR, so no unchanged file's IR is held at rest. Cost of the
+  choice: none at rest; a changed file is lowered once per change, as it is now.
+- **The store is written after the swap, and its entries are known without a `stat`.** Today a compile
+  asks the disk whether each source file's entry exists and writes the new ones before it returns
+  (`crates/nvs-cli/src/cache/per_file.rs:764`), so a reload pays one `stat` per source file and every
+  write, and on Windows every virus scan of a new file, before the new code is live. The compile keeps the
+  set of entry keys it knows in memory, 32 bytes per source file, and writes the new entries, the list and
+  the hint on the compile pool after the swap. A write that fails costs reuse at the next process start,
+  never correctness, as now. `a_reload_stats_no_store_entry_and_writes_after_the_swap` counts the `stat`s
+  and the order.
 - **The ownership pass runs per function on the lowered part.** Where it reads another function's
   summary, that summary is a recorded read with early cutoff, like a row. Fallback: as above.
 - **Emit only what may have moved; the store key stays the emitted code's hash.** A function is emitted
@@ -218,7 +230,7 @@ goes to `### Backlog` with what blocked it.
 - [ ] `crates/nvs-cli/src/script.rs:240` and `crates/nvs-cli/src/reload.rs:1116`: `Rechecked::Swapped`
   and the record carry `lowered`, `emitted` and `placed`.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:311`: `the_reload_record_counts_lowered_emitted_and_placed_work`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the `lowered`, `emitted`, `descriptors` and
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the three `lowered` tests and the `emitted`, `descriptors` and
   `shared` tests, each with `#[ignore = "fails until back-end-costs-what-changed stage <n>"]`.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: `a_body_edit_costs_the_same_work_at_every_program_size`
   runs at 110, 440 and 1,760 files and compares `lowered`, `emitted` and `placed` too. It is ignored until
@@ -230,7 +242,9 @@ goes to `### Backlog` with what blocked it.
 - [ ] `crates/nvs-ir/src/ownership.rs:158`: `run` takes one file's functions, and what it reads of
   another function is a recorded read.
 - [ ] `crates/nvs-lsp/src/graph.rs:1`: the lowered part is a query, and `script.rs:1949` asks for it.
-- [ ] The `lowered` test loses its `#[ignore]` and passes, run once by name.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:764`: the known entry keys in memory, and the writes on the
+  compile pool after the swap.
+- [ ] The three `lowered` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 4. only the functions whose lowered part or read declarations moved are emitted
 

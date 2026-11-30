@@ -41,9 +41,9 @@ stages:
     status: open
     context: [crates/nvs-lsp/src/refactor.rs, crates/nvs-cli/src/code.rs, crates/nvs-cli/src/main.rs, crates/nvs-lsp/tests/refactor.rs]
   - id: 10
-    title: "nvs serve's reload asks the graph"
+    title: "nvs serve's reload and nvs test --watch ask the graph"
     status: open
-    context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/tests/incremental_reload.rs]
+    context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-cli/src/runner.rs]
   - id: 11
     title: "the memory is stated and bounded, and the editor sends only what changed"
     status: open
@@ -79,7 +79,7 @@ checks:
     stage: 4
     name: "a change marks its file only, and a request recomputes the changed file and the results whose read rows moved"
     run: [cargo, test, --test, graph]
-    tests: [a_change_marks_its_file_and_computes_nothing, an_unchanged_read_keeps_its_result, a_body_edit_recomputes_its_own_file_and_reaches_no_reader, a_surface_edit_recomputes_only_the_files_whose_read_rows_moved, a_row_that_moved_back_keeps_every_reader]
+    tests: [a_change_marks_its_file_and_computes_nothing, an_unchanged_read_keeps_its_result, a_body_edit_recomputes_its_own_file_and_reaches_no_reader, a_surface_edit_recomputes_only_the_files_whose_read_rows_moved, a_row_that_moved_back_keeps_every_reader, a_new_method_reaches_no_reader_of_the_classs_other_members, a_rebuild_of_the_type_table_never_blocks_a_request]
     timeout: 1800
   - id: signatures
     stage: 5
@@ -125,9 +125,15 @@ checks:
     timeout: 1800
   - id: reload
     stage: 10
-    name: "a reload of two programs over one library checks each changed library file once"
+    name: "a reload of two programs over one library checks each changed library file once, and the server keeps only the compact result of a file it is not compiling"
     run: [cargo, test, --test, incremental_reload]
-    tests: [two_programs_over_one_library_check_each_changed_library_file_once_per_reload]
+    tests: [two_programs_over_one_library_check_each_changed_library_file_once_per_reload, a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file]
+    timeout: 1800
+  - id: test-watch
+    stage: 10
+    name: "nvs test --watch asks the graph, reruns only the tests whose program read a changed file, and a change during a run stops it"
+    run: [cargo, test, --test, test_watch]
+    tests: [a_watched_run_reruns_only_the_tests_whose_program_read_the_change, a_change_during_a_watched_run_stops_it_and_starts_the_next, a_watched_run_checks_each_changed_file_once]
     timeout: 1800
   - id: memory
     stage: 11
@@ -226,7 +232,8 @@ performance and memory is never an issue again." Its shape, as the user agreed i
    recomputes that result and nothing else.
 5. Early cutoff: a changed file's rows are computed first, and a reader is touched only when a row it read
    moved. A body edit never reaches a reader.
-6. Every caller asks the same queries: the editor's open, edit, close, disk change and start, `nvs code`,
+6. Every caller asks the same queries: `nvs test --watch` too (the user, 2026-11-30, "do all your
+   recommendations"), and the editor's open, edit, close, disk change and start, `nvs code`,
    `nvs check` and serve's reload.
 
 The goal sits third on the chain, right behind `allocator-returns-memory`.
@@ -321,9 +328,15 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit`
   (`crates/nvs-lsp/tests/incremental.rs:945`) passes at every stage. A disagreement is a missing read in
   the graph, never a reason to widen a cutoff by hand.
-- **The memory is O(project) and stated per file.** The graph keeps, per file, its parse, rows, check
-  output, table parts and recorded reads, and the rule and `session.rs`'s module doc give the bytes per
-  file measured on the 972-file tree. One graph per process replaces serve's one session per program and
+- **The memory is O(project) and stated per file, and the graph keeps only what a later request reads**
+  (the user, 2026-11-30, "do all your recommendations"). Every file keeps its compact result: its text
+  digest, rows, recorded reads, table parts and diagnostics. Its parse tree and its full check output are
+  kept only where a later request reads them: for a document open in the editor, and for a file being
+  compiled until its code is emitted. Every other file's tree and check output are freed once its compact
+  result exists, and a later need parses and checks that one file again, which costs milliseconds.
+  So `nvs serve` and `nvs test --watch` hold compact results for the whole program and full ones for no
+  file at rest. `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file` pins it. The rule and
+  `session.rs`'s module doc give the bytes per file, compact and full, measured on the 972-file tree. One graph per process replaces serve's one session per program and
   the editor's two cutoff structures, so the figure falls. A warm start peaks no higher than a cold one.
   A peak is a figure in the commit body and the rule, never a bound in a test. Growth over a long run
   of edits is bounded (the user, 2026-11-30: memory stays steady over long periods): `bun nv lsp-start`
@@ -333,6 +346,20 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
 - **The interner's baseline moves only when it is rebuilt or the tree first settles.** Fallback: it is
   dropped once it has doubled since the last cold settle.
   `the_session_interner_is_rebuilt_once_it_doubles` (`incremental.rs:1067`) keeps passing.
+- **A rebuild of the type table never blocks a request.** A rebuild invalidates every check output,
+  because type ids belong to one table. So the workers check into a new table while every request keeps
+  reading the old one, and the graph moves to the new table in one step once it has settled. The old
+  table is freed when no result points into it. Cost: two tables at once during a rebuild, and never
+  more. `a_rebuild_of_the_type_table_never_blocks_a_request` counts the checks a request waited for.
+  Fallback: if the old table cannot keep answering in one attempt, type ids become content-derived, so no
+  rebuild is needed, and the attempt goes to `### Backlog`.
+- **A change is as fine as a member.** A row is one member's signature, never a whole class, so adding
+  a method moves no row that another member's reader read.
+  `a_new_method_reaches_no_reader_of_the_classs_other_members` pins it.
+- **`nvs test --watch` asks the graph.** It reruns only the tests whose program read a file whose digest
+  moved, counted by the graph's recorded reads. A change during a run stops it at the next test, as
+  `edits-at-speed` stops a compile, and the next run starts at once. Cost: per test, the list of files
+  its program read.
 - **The editor-side calls of `index-follows-disk` stand.** The server registers `**/*.nvs` itself in the
   registration `watch_completion_files` sends (`server.rs:3738`), renamed to say so, and ignores a watched
   change of an open file. A close and a watched change of a closed file are one path: a mark of the file.
@@ -467,7 +494,10 @@ entries are dispatched at `index.rs:1280` with `planned=0`. The session writes t
 - [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_change_marks_its_file_and_computes_nothing`,
   `an_unchanged_read_keeps_its_result`, `a_body_edit_recomputes_its_own_file_and_reaches_no_reader`,
   `a_surface_edit_recomputes_only_the_files_whose_read_rows_moved` and
-  `a_row_that_moved_back_keeps_every_reader`, run once by name.
+  `a_row_that_moved_back_keeps_every_reader`, `a_new_method_reaches_no_reader_of_the_classs_other_members`
+  and `a_rebuild_of_the_type_table_never_blocks_a_request`, run once by name.
+- [ ] `crates/nvs-lsp/src/session.rs:118`: the rebuild into a new table on the workers, and the one-step
+  move.
 - [ ] `cargo test --test incremental a_cached_analysis_reports_what_a_fresh_one_does` runs once and passes.
 
 ### 5. signatures and the class graph are folds of per-file parts the graph keeps
@@ -534,9 +564,10 @@ contributes. The session writes the folds.
   `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`.
 - [ ] Stage 3's three refactor tests lose their `#[ignore]` and pass, with the new test, run once by name.
 
-### 10. nvs serve's reload asks the graph
+### 10. nvs serve's reload and nvs test --watch ask the graph
 
-- [ ] `crates/nvs-cli/src/script.rs:664`: `fronts` goes, and every program's compile asks one graph.
+- [ ] `crates/nvs-cli/src/script.rs:664`: `fronts` goes, and every program's compile asks one graph. Every
+  stop point calls `edits-at-speed`'s `Compiler::outdated`, and none is written again.
   `front_for` and `keep_front` (`script.rs:865`, `script.rs:880`) go with it.
   `rule:config/opcache-revalidation-is-system-class`
 - [ ] `crates/nvs-cli/src/script.rs:1620`: before a swap, every file the program read is compared with
@@ -545,6 +576,12 @@ contributes. The session writes the folds.
   `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results` keeps passing.
 - [ ] `crates/nvs-cli/src/script.rs:653` and `crates/nvs-cli/src/cache/per_file.rs:165`: `kept` keys its
   pieces by the graph's digests.
+- [ ] `crates/nvs-lsp/src/graph.rs:1`: the compact result, and the freeing of a tree and check output no
+  later request reads. `crates/nvs-cli/tests/incremental_reload.rs:352`:
+  `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file`.
+- [ ] `crates/nvs-cli/src/runner.rs:231`: `nvs test --watch` asks the graph, selects the tests whose
+  program read a moved file, and stops a run at the next test. `crates/nvs-cli/tests/test_watch.rs:1`:
+  the three tests of the `test-watch` check, run once by name.
 - [ ] Stage 3's reload test loses its `#[ignore]` and passes, and `incremental_reload.rs:267`,
   `incremental_reload.rs:283` and `incremental_reload.rs:352` still pass, run once by name.
 
@@ -560,7 +597,8 @@ session writes the rest. Their files are disjoint.
   and the rule. A warm start peaks no higher than a cold one.
 - [ ] `tools/nv/cmd/lsp-start.ts:89`: `--warm <n>`, `--max-growth <MB>` and `--max-rise <MB>`, with a
   sample at the start of the edits, every hundred edits, at `--warm` and at the last edit, as
-  `bun nv serve-mem` prints them. Run `steady-edits` on Windows and with `--linux`, lower `--max-rise`
+  `bun nv serve-mem` prints them. Each sample also prints the data folder's size on disk, so a long run
+  shows disk growth beside memory. Run `steady-edits` on Windows and with `--linux`, lower `--max-rise`
   to the measured rise plus a quarter, and fix the owner of any growth it finds.
 - [ ] `crates/nvs-lsp/tests/incremental.rs:1067`: `the_session_interner_stays_bounded_across_settled_edits`,
   run once by name. If it fails, `session.rs:233` and the drop at `session.rs:149` change as

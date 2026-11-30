@@ -184,6 +184,9 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   placement and before the swap. A Cranelift compile of one function is not interrupted, so a stop costs
   at most one function per pool thread. The lowering is one call today and is a stop point only at its
   two ends. `back-end-costs-what-changed` makes it per file.
+- **The stop test is one function.** `Compiler::outdated(started)` is the only place a compile asks
+  whether to stop, and every stop point calls it. `one-change-graph` stage 10 rewrites the compile around
+  the graph and calls the same function, so no stop point is written twice.
 - **A stopped compile keeps exactly what it finished.** Each file's checked result enters the per-file
   check cache only once that file's check ended, and each compiled function enters `kept` under its key
   (`crates/nvs-cli/src/cache/per_file.rs:87`). Both are keyed by what they read, so the next compile
@@ -329,8 +332,9 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 4. a newer change stops a running compile, and the next one starts at once
 
-- [ ] `crates/nvs-cli/src/script.rs:1870`: `wanted`, the generation each compile records, and the stop
-  points of the front end, the lowering, the placement and the swap.
+- [ ] `crates/nvs-cli/src/script.rs:1870`: `wanted`, the generation each compile records,
+  `Compiler::outdated`, and the stop points of the front end, the lowering, the placement and the swap,
+  each calling it.
 - [ ] `crates/nvs-codegen/src/pool.rs:141`: `run` takes a stop test and hands out no job once it says
   stop. The caller frees what the stopped run built.
 - [ ] `crates/nvs-cli/src/script.rs:1211`: `revalidate_now` loops on `wanted`, not on `RECHECKS`, and
@@ -356,6 +360,9 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 6. memory stays flat over hundreds of bursts, on Windows and on Linux
 
+- [ ] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk, so a
+  long run shows disk growth beside memory. The store's eviction (`opcache.file_cache_max_size`, 256 MiB)
+  must hold it.
 - [ ] Run `flat-bursts` on Windows and `flat-bursts-linux` in WSL. Lower `--max-rise` in both checks to
   the measured rise plus a quarter, and put the figures in the commit body.
 - [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed, and

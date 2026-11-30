@@ -7,9 +7,10 @@
   "themes": [
     {
       "title": "Memory goes back to the system",
-      "text": "`nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing.",
+      "text": "`nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work.",
       "goals": [
-        "allocator-returns-memory"
+        "allocator-returns-memory",
+        "cold-memory-returns"
       ]
     },
     {
@@ -25,6 +26,13 @@
       "text": "The editor answers hover, completion, references and renames in about the same time in a small project and in a large one. If you keep typing or move the cursor before an answer is ready, the language server stops the old work.",
       "goals": [
         "editor-at-speed"
+      ]
+    },
+    {
+      "title": "Checks and tests start from the last run",
+      "text": "`nvs check`, `nvs test` and `nvs serve` reuse the work of the last run for every file that did not change. A second check of a large project takes about as long as the change.",
+      "goals": [
+        "warm-start"
       ]
     },
     {
