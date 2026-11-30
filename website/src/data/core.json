@@ -14947,7 +14947,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -14959,7 +14959,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -14967,11 +14967,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -14987,7 +14987,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -15027,7 +15027,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -15155,7 +15155,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -15167,7 +15167,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -15175,11 +15175,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -15195,7 +15195,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -15235,7 +15235,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -15363,7 +15363,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -15375,7 +15375,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -15383,11 +15383,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -15403,7 +15403,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -15443,7 +15443,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -15571,7 +15571,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -15583,7 +15583,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -15591,11 +15591,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -15611,7 +15611,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -15651,7 +15651,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -15779,7 +15779,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -15791,7 +15791,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -15799,11 +15799,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -15819,7 +15819,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -15859,7 +15859,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -15987,7 +15987,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -15999,7 +15999,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -16007,11 +16007,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -16027,7 +16027,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -16067,7 +16067,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -16207,7 +16207,7 @@
               },
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -16219,7 +16219,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -16227,11 +16227,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -16247,7 +16247,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -16287,7 +16287,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
@@ -16435,7 +16435,7 @@
               },
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -16447,7 +16447,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "followRedirects",
@@ -16455,11 +16455,11 @@
               },
               {
                 "name": "retryAttempts",
-                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. Retries wait a random delay (jitter), and all attempts share one deadline."
+                "descHtml": "The total number of attempts, including the first. The default is <code>1</code>, which means no retry. <code>0</code> throws an error. All attempts share one deadline, and <code>retryBackoff</code> sets the wait between them."
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay grows exponentially, and each wait is a random time up to that delay (full jitter). If it is not given, it is <code>100ms</code>. You cannot configure the jitter."
+                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
               },
               {
                 "name": "retryIdempotencyKey",
@@ -16475,7 +16475,7 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. None of them is allowed on <code>get</code> or <code>head</code>. Both mistakes are compile errors."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
               },
               {
                 "name": "contentType",
@@ -16515,7 +16515,7 @@
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. Otherwise one <code>Location</code> header would be enough for a server to remove a call's TLS. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               },
               {
                 "name": "idle",
@@ -16635,7 +16635,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "The server to open the socket to. It is a <code>ws</code> or <code>wss</code> URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. An <code>http</code> or <code>https</code> URL is not allowed here. A <code>tainted</code> URL must be checked with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "The server to open the socket to. It is a <code>ws</code> or <code>wss</code> URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. An <code>http</code> or <code>https</code> URL is not allowed here. A <code>tainted</code> URL comes from outside the program, such as from a request. Check it with <code>Core\\Http::allowUrl</code> first."
               },
               {
                 "name": "deadline",
@@ -16647,7 +16647,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
               },
               {
                 "name": "identity",
@@ -38971,11 +38971,11 @@
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>secret</code> value must be revealed first."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>secret</code> value is a value the program must keep hidden, such as a password. Call <code>Core\\Secret::reveal</code> on it first."
               },
               {
                 "name": "timeout",
-                "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped. <code>run</code> then throws a <code>TimeoutError</code>. After <code>spawn</code>, the next call on the handle throws it."
+                "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped, and this call throws a <code>TimeoutError</code>."
               }
             ],
             "returnHtml": "A <code>Core\\Process\\Result</code> with the exit code and everything the program wrote to its output and to its error output. The program cannot write to this program's own output, so the two never mix.",
@@ -39055,11 +39055,11 @@
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>secret</code> value must be revealed first."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>secret</code> value is a value the program must keep hidden, such as a password. Call <code>Core\\Secret::reveal</code> on it first."
               },
               {
                 "name": "timeout",
-                "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped. <code>run</code> then throws a <code>TimeoutError</code>. After <code>spawn</code>, the next call on the handle throws it."
+                "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped, and the next call on the handle throws a <code>TimeoutError</code>."
               }
             ],
             "returnHtml": "A <code>Core\\Process\\Handle</code> for the running program. Other requests keep running while this one waits on the handle. Call <code>wait</code> or <code>kill</code> on it before your script or request ends. If the program is still running when the script or request ends, it is stopped and Novis reports an error.",

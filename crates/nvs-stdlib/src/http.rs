@@ -2315,9 +2315,10 @@ macro_rules! connection_params {
     },
     ParamDoc {
         name: "headers",
-        desc: "Extra request headers, by name. A `secret` value is allowed here, because a \
-               credential must reach the API it is for. A `tainted` value is not allowed. The \
-               runtime adds its own headers as well.",
+        desc: "Extra request headers, by name. A `secret` value is a value the program must \
+               keep hidden, such as an API key. It is allowed here, because a credential must \
+               reach the API it is for. A `tainted` value is not allowed. The runtime adds its \
+               own headers as well.",
         shape: &[],
     },
     $($exchange,)*
@@ -2395,15 +2396,15 @@ macro_rules! request_params {
     ParamDoc {
         name: "retryAttempts",
         desc: "The total number of attempts, including the first. The default is `1`, which \
-               means no retry. `0` throws an error. Retries wait a random delay (jitter), and all \
-               attempts share one deadline.",
+               means no retry. `0` throws an error. All attempts share one deadline, and \
+               `retryBackoff` sets the wait between them.",
         shape: &[],
     },
     ParamDoc {
         name: "retryBackoff",
-        desc: "The base delay between retries. The delay grows exponentially, and each wait is a \
-               random time up to that delay (full jitter). If it is not given, it is `100ms`. You \
-               cannot configure the jitter.",
+        desc: "The base delay between retries. The delay doubles after each retry. Each wait is \
+               a random time up to that delay, which is called full jitter. If it is not given, \
+               it is `100ms`.",
         shape: &[],
     },
     ParamDoc {
@@ -2428,8 +2429,9 @@ macro_rules! request_params {
     ParamDoc {
         name: "body",
         desc: "The bytes to send exactly as given, with the media type in `contentType`. Only \
-               one of `json`, `form`, `body` and `multipart` may be given. None of them is \
-               allowed on `get` or `head`. Both mistakes are compile errors.",
+               one of `json`, `form`, `body` and `multipart` may be given. A call that gives \
+               two of them does not compile. A call to `get` or `head` that gives one of them \
+               does not compile either.",
         shape: &[],
     },
     ParamDoc {
@@ -2448,9 +2450,9 @@ macro_rules! request_params {
         name: "redirectToHttp",
         desc: "If it is `true`, a redirect from `https` to plain `http` may be followed. The \
                redirect's host must also be in the `net.downgrade` grant. If it is not given, \
-               such a redirect throws an error. Otherwise one `Location` header would be enough \
-               for a server to remove a call's TLS. This option does not affect a plain `http` \
-               URL that you request directly.",
+               such a redirect throws an error. So a server cannot turn off a call's TLS with \
+               one `Location` header. This option does not affect a plain `http` URL that you \
+               request directly.",
         shape: &[],
     },
     $($trailing),*
@@ -2485,8 +2487,9 @@ const SOCKET_PARAMS: &[ParamDoc] = connection_params!(
 const URL_PARAM: ParamDoc = ParamDoc {
     name: "url",
     desc: "Where the request goes. It is a URL that the program wrote, or a `Core\\Http\\Target` \
-           from `Core\\Http::allowUrl`. A `tainted` URL is not allowed here. Check it with \
-           `Core\\Http::allowUrl` first.",
+           from `Core\\Http::allowUrl`. A `tainted` URL comes from outside the program, such \
+           as from a request. It is not allowed here. Check it with `Core\\Http::allowUrl` \
+           first.",
     shape: &[],
 };
 
@@ -2514,7 +2517,8 @@ const SOCKET_URL_PARAM: ParamDoc = ParamDoc {
     name: "url",
     desc: "The server to open the socket to. It is a `ws` or `wss` URL that the program wrote, \
            or a `Core\\Http\\Target` from `Core\\Http::allowUrl`. An `http` or `https` URL is not \
-           allowed here. A `tainted` URL must be checked with `Core\\Http::allowUrl` first.",
+           allowed here. A `tainted` URL comes from outside the program, such as from a \
+           request. Check it with `Core\\Http::allowUrl` first.",
     shape: &[],
 };
 

@@ -1173,31 +1173,31 @@
     "Core\\Http::methodName": "f81a84dd36fcc295"
   },
   "docs/examples/core/Http-Client/delete/about.md": {
-    "Core\\Http\\Client::delete": "8b3ff967f3798db4"
+    "Core\\Http\\Client::delete": "bc1abff6075ace7b"
   },
   "docs/examples/core/Http-Client/get/about.md": {
-    "Core\\Http\\Client::get": "f74c3a2d4ed3a365"
+    "Core\\Http\\Client::get": "f6177c752a3c5a07"
   },
   "docs/examples/core/Http-Client/head/about.md": {
-    "Core\\Http\\Client::head": "a8151d6e9e844840"
+    "Core\\Http\\Client::head": "34d31f14418c123c"
   },
   "docs/examples/core/Http-Client/openSocket/about.md": {
-    "Core\\Http\\Client::openSocket": "60ff16acc660e725"
+    "Core\\Http\\Client::openSocket": "a5fef7ae5ce0ed8e"
   },
   "docs/examples/core/Http-Client/openStream/about.md": {
-    "Core\\Http\\Client::openStream": "7ca3f83c0d1223c7"
+    "Core\\Http\\Client::openStream": "a49746371925ec4d"
   },
   "docs/examples/core/Http-Client/patch/about.md": {
-    "Core\\Http\\Client::patch": "ec2e303b552d2e4d"
+    "Core\\Http\\Client::patch": "88b273e7eb75ac5d"
   },
   "docs/examples/core/Http-Client/post/about.md": {
-    "Core\\Http\\Client::post": "f01f20ab44bacb97"
+    "Core\\Http\\Client::post": "7222d53f4866faf5"
   },
   "docs/examples/core/Http-Client/put/about.md": {
-    "Core\\Http\\Client::put": "1f5149ed01c77f50"
+    "Core\\Http\\Client::put": "35aaf9ef6860ae60"
   },
   "docs/examples/core/Http-Client/request/about.md": {
-    "Core\\Http\\Client::request": "9163a2fa77dd0094"
+    "Core\\Http\\Client::request": "66e001646b7ad5d0"
   },
   "docs/examples/core/Http-Event/data/about.md": {
     "Core\\Http\\Event::data": "29c07741aa340f0a"
@@ -1404,7 +1404,7 @@
     "Core\\IO::stdinStream": "aad6a2e52223ffe0"
   },
   "docs/examples/core/IO/walk/about.md": {
-    "Core\\IO::walk": "53210f00b4d60862"
+    "Core\\IO::walk": "54f416fcf037be95"
   },
   "docs/examples/core/IO/within/about.md": {
     "Core\\IO::within": "576c7d3863357954"
@@ -1512,7 +1512,7 @@
     "Core\\Jwe\\Key::shared": "c92f5b194f321f66"
   },
   "docs/examples/core/Jwt/sign/about.md": {
-    "Core\\Jwt::sign": "3a9ee096412bd732"
+    "Core\\Jwt::sign": "17a0869ff89eceb0"
   },
   "docs/examples/core/Jwt/signObject/about.md": {
     "Core\\Jwt::signObject": "7e552770d1242515"
@@ -2328,19 +2328,19 @@
     "Core\\Path::withExtension": "a9283beb03bc06bc"
   },
   "docs/examples/core/Process/run/about.md": {
-    "Core\\Process::run": "301c630c04162bf4"
+    "Core\\Process::run": "9afb101c73aecb20"
   },
   "docs/examples/core/Process/spawn/about.md": {
-    "Core\\Process::spawn": "80832a96fa761f5d"
+    "Core\\Process::spawn": "dfe49d38c09be509"
   },
   "docs/examples/core/Process-Handle/kill/about.md": {
     "Core\\Process\\Handle::kill": "62a17bf052b5dedc"
   },
   "docs/examples/core/Process-Handle/readStderr/about.md": {
-    "Core\\Process\\Handle::readStderr": "1811fdb0bd2c93d4"
+    "Core\\Process\\Handle::readStderr": "6fd78b86c792e180"
   },
   "docs/examples/core/Process-Handle/readStdout/about.md": {
-    "Core\\Process\\Handle::readStdout": "8eae4ab3905f2911"
+    "Core\\Process\\Handle::readStdout": "f64ca8be1494f371"
   },
   "docs/examples/core/Process-Handle/wait/about.md": {
     "Core\\Process\\Handle::wait": "b42d24ec1b4e7730"
@@ -2904,7 +2904,7 @@
     "Core\\Signal::onShutdown": "c8619a2776603679"
   },
   "docs/examples/core/Signature/sign/about.md": {
-    "Core\\Signature::sign": "1cd6c3c95d2e4fd1"
+    "Core\\Signature::sign": "1a24a2caafb258e9"
   },
   "docs/examples/core/Signature/verify/about.md": {
     "Core\\Signature::verify": "89964e5105b350c4"
@@ -3132,7 +3132,7 @@
     "Core\\Test::answerCli": "59cf004e8025fd07"
   },
   "docs/examples/core/Test/answerHttp/about.md": {
-    "Core\\Test::answerHttp": "825c8702d7426d44"
+    "Core\\Test::answerHttp": "e6f37479b74c7b49"
   },
   "docs/examples/core/Test/answerSocket/about.md": {
     "Core\\Test::answerSocket": "502a43b86d1fba0f"
@@ -3189,10 +3189,10 @@
     "Core\\Test::partial": "dd2d67ae57910e51"
   },
   "docs/examples/core/Test/request/about.md": {
-    "Core\\Test::request": "da9b6e46a55bab14"
+    "Core\\Test::request": "69568ee4e6bf089b"
   },
   "docs/examples/core/Test/run/about.md": {
-    "Core\\Test::run": "cd8c83c44ecc09e1"
+    "Core\\Test::run": "478c363301018070"
   },
   "docs/examples/core/Test/sentHttp/about.md": {
     "Core\\Test::sentHttp": "9ed3c203cc678e90"
@@ -7673,16 +7673,16 @@
     "Core\\Process::run": "e69a0232b0db6af5"
   },
   "help:Core\\Process::spawn": {
-    "Core\\Process::spawn": "4bffda717c10739c"
+    "Core\\Process::spawn": "14beefd1909c9cd8"
   },
   "help:Core\\Process\\Handle::kill": {
     "Core\\Process\\Handle::kill": "5defe87069f3e29b"
   },
   "help:Core\\Process\\Handle::readStderr": {
-    "Core\\Process\\Handle::readStderr": "6f0c2eeffd79383f"
+    "Core\\Process\\Handle::readStderr": "52afcc867b2153e6"
   },
   "help:Core\\Process\\Handle::readStdout": {
-    "Core\\Process\\Handle::readStdout": "3ec4ce609ce555f7"
+    "Core\\Process\\Handle::readStdout": "24400e8e2f1fd3fb"
   },
   "help:Core\\Process\\Handle::wait": {
     "Core\\Process\\Handle::wait": "abbad1b6112414ba"

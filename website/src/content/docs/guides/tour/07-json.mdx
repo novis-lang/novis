@@ -6,15 +6,17 @@ description: Turn objects into JSON text and read JSON text back into objects.
 
 import Snippet from '@components/Snippet.astro'
 
-Programs often save data as JSON or send it to other programs. Add `#[Core\Json\Derive]` to a
-class, and Novis can write and read its objects as JSON:
+Programs often save data as JSON or send it to other programs. `#[Core\Json\Derive]` is an
+attribute, a line that adds a feature to the class below it. With it, Novis can write and read the
+objects of that class as JSON:
 
 <Snippet src="guides/tour/07-json.nvs" />
 
-`Core\Json::encode` returns the JSON text of the array. Each property of a `Task` becomes a key.
+`Core\Json::encode` returns the JSON text of the `$tasks` array. Each property of a `Task` becomes a key.
 
-In a web page, `echo` escapes HTML, so `nvs serve` sends each quote as `&quot;`. To send JSON from a
-server, use `Core\Response::sendJson`. [A JSON API](/guides/simple-programs/json-api/) shows how.
+This program prints the JSON with `echo`. In a web server, `echo` escapes HTML, so each quote
+arrives as `&quot;`. A server sends JSON with `Core\Response::sendJson` instead.
+[A JSON API](/guides/simple-programs/json-api/) shows how.
 
 `Core\Json::decodeAs<Task>` reads the text into a new `Task`. It checks each value against the type
 of its property. If a key is missing or has the wrong type, it throws a `ParseError`.

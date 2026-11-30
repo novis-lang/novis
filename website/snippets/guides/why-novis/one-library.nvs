@@ -1,5 +1,6 @@
 <?nvs
-// This program uses a few `Core` classes. Each method takes its subject first.
+// This program uses a few classes of `Core`, the library that comes with Novis.
+// The first argument of each method is the string or array it works on.
 string $text = 'red,green,blue';
 
 // `Core\Str` has the methods for strings.

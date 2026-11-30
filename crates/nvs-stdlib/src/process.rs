@@ -266,17 +266,25 @@ const ENV_DOC: ParamDoc = ParamDoc {
     desc: "The environment variables of the program, as name => value. This replaces all of \
            them, so a variable that is not in the array is not set. Without it, the program \
            gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, \
-           `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value must be \
-           revealed first.",
+           `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value is a value the \
+           program must keep hidden, such as a password. Call `Core\\Secret::reveal` on it \
+           first.",
     shape: &[],
 };
 
-/// See [`WORKING_DIRECTORY_DOC`].
-const TIMEOUT_DOC: ParamDoc = ParamDoc {
+/// `run`'s `timeout` entry. See [`WORKING_DIRECTORY_DOC`].
+const RUN_TIMEOUT_DOC: ParamDoc = ParamDoc {
     name: "timeout",
     desc: "The longest time the program may run, counted from the start. When it passes, the \
-           program is stopped. `run` then throws a `TimeoutError`. After `spawn`, the next \
-           call on the handle throws it.",
+           program is stopped, and this call throws a `TimeoutError`.",
+    shape: &[],
+};
+
+/// `spawn`'s `timeout` entry. See [`WORKING_DIRECTORY_DOC`].
+const SPAWN_TIMEOUT_DOC: ParamDoc = ParamDoc {
+    name: "timeout",
+    desc: "The longest time the program may run, counted from the start. When it passes, the \
+           program is stopped, and the next call on the handle throws a `TimeoutError`.",
     shape: &[],
 };
 
@@ -310,7 +318,7 @@ const RUN_DOC: MethodDoc = MethodDoc {
         },
         WORKING_DIRECTORY_DOC,
         ENV_DOC,
-        TIMEOUT_DOC,
+        RUN_TIMEOUT_DOC,
     ],
     ret: "A `Core\\Process\\Result` with the exit code and everything the program wrote to its \
           output and to its error output. The program cannot write to this program's own \
@@ -361,7 +369,7 @@ const SPAWN_DOC: MethodDoc = MethodDoc {
         },
         WORKING_DIRECTORY_DOC,
         ENV_DOC,
-        TIMEOUT_DOC,
+        SPAWN_TIMEOUT_DOC,
     ],
     ret: "A `Core\\Process\\Handle` for the running program. Other requests keep running while this \
           one waits on the handle. Call `wait` or `kill` on it before your script or request \
