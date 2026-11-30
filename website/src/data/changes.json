@@ -26,5 +26,18 @@
       "instead": "Put one space after the tag name: write `<a {$attrs}>`, not `<a{$attrs}>`."
     }
   ],
-  "unseen": {}
+  "unseen": {
+    "Core\\Process::spawn": {
+      "hash": "6f8ba83c28c1ce40",
+      "why": "a test now waits for an event before its child writes, and no behaviour moved"
+    },
+    "Core\\Process\\Handle::readStderr": {
+      "hash": "69d7872c453612d6",
+      "why": "a test now waits for an event before its child writes, and no behaviour moved"
+    },
+    "Core\\Process\\Handle::readStdout": {
+      "hash": "94266ec2c7f2229c",
+      "why": "a test now waits for an event before its child writes, and no behaviour moved"
+    }
+  }
 }

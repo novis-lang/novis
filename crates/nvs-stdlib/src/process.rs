@@ -1781,8 +1781,8 @@ mod tests {
     use crate::registry;
 
     use super::{
-        CHUNK, CLASS, Capture, CoreTy, EXIT_CODE_SLOT, HANDLE, HANDLE_NAME, Path, RESULT,
-        RESULT_NAME, RUN_MEMBER, Read, STDERR_SLOT, chunk_of, wait_off_core,
+        CHUNK, CLASS, Capture, CoreTy, Duration, EXIT_CODE_SLOT, HANDLE, HANDLE_NAME, Instant,
+        Path, RESULT, RESULT_NAME, RUN_MEMBER, Read, STDERR_SLOT, chunk_of, wait_off_core,
     };
 
     /// The two readers of one child share one room. A read that fits returns every byte, a read
@@ -2034,10 +2034,12 @@ mod tests {
     ///
     /// The neighbour is what makes the first half an assertion rather than a hope: a read that
     /// held the core would answer the same octets and finish both tasks, and only the *order*
-    /// tells the two apart. The child is this test binary asked to list its cases — a real process
-    /// writing several kilobytes on every platform the suite runs on, with nothing to build first.
+    /// tells the two apart. The child is [`a_child_that_writes_once_its_gate_exists`], which writes
+    /// nothing until the neighbour has made its gate file, so the read can only end after the
+    /// neighbour ran. A child that wrote by itself raced the read on a loaded runner: when its
+    /// output was there before the task parked, the read never handed the core back.
     // covers: Core\Process::spawn
-    // covers: Core\Process\Handle::readStdout
+    // covers: Core\Process\Handle::readStderr
     #[cfg_attr(
         miri,
         ignore = "a guard page needs `mprotect`, which Miri does not emulate"
@@ -2051,22 +2053,38 @@ mod tests {
             0,
             "this thread's pool had already started threads, so the count below proves nothing"
         );
+        let dir = nvs_repo::scratch("process-read-gate");
+        let gate = dir.join("open");
+        let gate_text = gate
+            .to_str()
+            .expect("the scratch folder is under a UTF-8 path")
+            .to_owned();
 
         let order = Rc::new(RefCell::new(Vec::new()));
         let reader = Rc::clone(&order);
         let mut granted = Ctx::buffered();
         granted.set_config(granting("[capabilities.process]\nexec = true\n"));
         sched.spawn(granted, TaskRoot::Worker, move |ctx| {
-            let handle = spawn_on(ctx, &["--list"]);
+            let profile = std::env::var("LLVM_PROFILE_FILE").ok();
+            let mut pairs = vec![("NVS_GATE", gate_text.as_str())];
+            if let Some(profile) = profile.as_deref() {
+                pairs.push(("LLVM_PROFILE_FILE", profile));
+            }
+            let handle = spawn_with(
+                ctx,
+                GATED,
+                [Value::null(), env_value(&pairs), Value::null()],
+            )
+            .expect("`exec = true` admits this suite's own binary");
             let chunk = nvs_runtime::call(
-                super::nvs_core_process_handle_read_stdout::HELPER,
+                super::nvs_core_process_handle_read_stderr::HELPER,
                 ctx,
                 &[handle],
             )
-            .expect("the child listed its cases");
+            .expect("the child wrote once its gate existed");
             assert!(
                 chunk.as_bytes().is_some_and(|octets| !octets.is_empty()),
-                "a child that wrote its listing answered no first chunk"
+                "a child that wrote its line answered no first chunk"
             );
             #[expect(
                 unsafe_code,
@@ -2082,6 +2100,7 @@ mod tests {
         let neighbour = Rc::clone(&order);
         sched.spawn(Ctx::buffered(), TaskRoot::Worker, move |_ctx| {
             neighbour.borrow_mut().push("neighbour");
+            std::fs::write(&gate, b"").expect("the scratch folder is writable");
         });
 
         let report = run_until_idle(&mut sched).expect("the loop failed");
@@ -2095,7 +2114,33 @@ mod tests {
             pool_size().0 >= 1,
             "the read ran on the worker: this thread's blocking pool never started a thread"
         );
+        drop(dir);
     }
+
+    /// Not a case. It is the **child** [`GATED`] starts: it waits until the file `NVS_GATE` names
+    /// exists, then writes one line to standard error, for
+    /// [`a_child_that_reports_its_folder_and_environment`]'s reason. It checks for the file once a
+    /// millisecond and gives up after a minute, so a parent that died leaves no process behind.
+    /// Never run alone, for [`a_child_that_runs_until_it_is_killed`]'s reason.
+    #[test]
+    #[ignore = "started by name as the child a case needs, never run alone"]
+    fn a_child_that_writes_once_its_gate_exists() {
+        let gate = std::env::var_os("NVS_GATE").expect("the parent names the gate file");
+        let until = Instant::now() + Duration::from_secs(60);
+        while !Path::new(&gate).exists() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::io::Write::write_all(&mut std::io::stderr().lock(), b"gate-open\n")
+            .expect("the parent's pipe is writable");
+    }
+
+    /// The argv that starts [`a_child_that_writes_once_its_gate_exists`].
+    const GATED: &[&str] = &[
+        "--exact",
+        "process::tests::a_child_that_writes_once_its_gate_exists",
+        "--ignored",
+        "--nocapture",
+    ];
 
     /// `rule:core-classes/process-spawn`'s two output streams, read apart: what a child writes to
     /// its standard error comes out of `readStderr` and never out of `readStdout`, and the stream
