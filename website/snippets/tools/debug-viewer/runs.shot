@@ -1,4 +1,6 @@
 app .
+run send-receipts
+run alert-team
 open /runs
 wait .runs .threw
 wait .runs .outcome.s2

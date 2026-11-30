@@ -1,4 +1,6 @@
 app .
+run import-orders
+run send-receipts
 open /runs
 wait .runs .threw
 click .runs .threw

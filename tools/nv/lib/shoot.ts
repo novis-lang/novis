@@ -4,7 +4,8 @@
 //
 // A viewer shot serves a copy of an app under `apps/` in development with `[debug] store` on, so the
 // server starts `nvs debug` itself, sends the requests one after another, waits until the viewer lists
-// every one, and takes the steps in Chromium. A profile shot runs its program with
+// every one and every run the shot names, opens the viewer's link in Chromium, waits until the viewer
+// lists that sign-in, and takes the steps. A profile shot runs its program with
 // `--profile=speedscope` and opens the export in the speedscope build the VS Code extension bundles.
 // Each run lives in a copy under `.cache/nv-shot/`, deleted after it, so a request that writes never
 // touches the app's own files.
@@ -46,7 +47,9 @@ export interface ShotRequest {
   body?: string;
 }
 
-export type Shot = { kind: "viewer"; app: string; requests: ShotRequest[]; steps: Step[] } | { kind: "profile"; program: string };
+/** A viewer shot. `runs` names the runs the app makes by itself, such as a scheduled job started with the
+ * server, that the viewer lists before it opens. */
+export type Shot = { kind: "viewer"; app: string; requests: ShotRequest[]; runs: string[]; steps: Step[] } | { kind: "profile"; program: string };
 
 /** The steps of a `.shot`, or why the text is not one. A line is a word and its arguments; a blank line
  * and a line starting `#` are skipped. */
@@ -54,6 +57,7 @@ export function parseShot(text: string): Shot | string {
   let app = "";
   let program = "";
   const requests: ShotRequest[] = [];
+  const runs: string[] = [];
   const steps: Step[] = [];
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   for (const [i, raw] of lines.entries()) {
@@ -67,7 +71,8 @@ export function parseShot(text: string): Shot | string {
     else if (word === "request" && /^[A-Z]+$/.test(rest[0] ?? "") && (rest[1] ?? "").startsWith("/")) {
       const body = rest.slice(2).join(" ");
       requests.push({ method: rest[0]!, path: rest[1]!, ...(body ? { body } : {}) });
-    } else if (word === "open" && arg.startsWith("/")) steps.push({ kind: "open", path: arg });
+    } else if (word === "run" && /^[\w./-]+$/.test(arg)) runs.push(arg);
+    else if (word === "open" && arg.startsWith("/")) steps.push({ kind: "open", path: arg });
     else if ((word === "click" || word === "wait") && arg) steps.push({ kind: word, selector: arg });
     else if (word === "type" && /^(\S+)\s+(.+)$/.test(arg)) {
       const [, selector, typed] = /^(\S+)\s+(.+)$/.exec(arg)!;
@@ -75,10 +80,10 @@ export function parseShot(text: string): Shot | string {
     } else return `${at}: \`${line}\` is not a step`;
   }
   if (app && program) return "it names both an `app` and a `profile`";
-  if (program) return requests.length || steps.length ? "a `profile` shot has no requests and no steps" : { kind: "profile", program };
+  if (program) return requests.length || runs.length || steps.length ? "a `profile` shot has no requests, no runs and no steps" : { kind: "profile", program };
   if (!app) return "it names no `app` and no `profile`";
   if (steps[0]?.kind !== "open") return "its first step is not `open`";
-  return { kind: "viewer", app, requests, steps };
+  return { kind: "viewer", app, requests, runs, steps };
 }
 
 /** The first 16 hex digits of the SHA-256 over the files directly in `dir`, by name, or null when there
@@ -173,15 +178,17 @@ async function until<T>(what: string, probe: () => Promise<T | null | undefined>
 
 /** Opens `url` in a new tab of `browser` at the shot's size, takes `steps` there, and returns the
  * page's visible text and a PNG of it. `dark` makes the page see `prefers-color-scheme: dark`, so a
- * viewer shot is drawn in the dark theme on every machine. */
-async function takeSteps(browser: Browser, base: string, steps: Step[], ready: string, dark = false): Promise<{ text: string; png: Uint8Array }> {
+ * viewer shot is drawn in the dark theme on every machine. `settled`, when given, runs after the first
+ * step and before the others. */
+async function takeSteps(browser: Browser, base: string, steps: Step[], ready: string, dark = false, settled?: () => Promise<unknown>): Promise<{ text: string; png: Uint8Array }> {
   const { sessionId } = await browser.tab();
   await browser.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false }, sessionId);
   await browser.send("Emulation.setLocaleOverride", { locale: LOCALE }, sessionId);
   if (dark) await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] }, sessionId);
   const js = JSON.stringify;
   const present = (selector: string) => until(`\`${selector}\` was not on the page`, async () => ((await browser.eval(`!!document.querySelector(${js(selector)})`, sessionId)) ? true : null));
-  for (const step of steps) {
+  for (const [i, step] of steps.entries()) {
+    if (i === 1 && settled) await settled();
     if (step.kind === "open") {
       await browser.send("Page.navigate", { url: `${base}${step.path}` }, sessionId);
       await until("the page did not load", async () => ((await browser.eval("document.readyState === 'complete'", sessionId)) ? true : null));
@@ -261,8 +268,25 @@ async function viewerShot(shot: Extract<Shot, { kind: "viewer" }>, fixture: stri
         const page = (await (await fetch(`${viewer}/api/requests`, { headers: { cookie } })).json()) as { requests?: unknown[] };
         return (page.requests?.length ?? 0) >= shot.requests.length ? true : null;
       });
+      // A run the app makes by itself is listed before the tab opens too. The rail counts the errors
+      // and dumps recorded since the tab opened, so a run listed after it would add a count on some
+      // machines and not on others.
+      for (const name of shot.runs) {
+        await until(`the viewer did not list a run of \`${name}\``, async () => {
+          const page = (await (await fetch(`${viewer}/api/runs?${new URLSearchParams({ name })}`, { headers: { cookie } })).json()) as { runs?: unknown[] };
+          return page.runs?.length ? true : null;
+        });
+      }
       const admit: Step = { kind: "open", path: `/${link.search}` };
-      const { text, png } = await withBrowser((b) => takeSteps(b, viewer, [admit, ...shot.steps], "!document.querySelector('[aria-busy=\"true\"]')", true));
+      // Opening the link signs the browser in, after the fetch above. The settings page reads the
+      // sign-ins once, so the steps wait until the viewer lists both, or the browser's row is
+      // missing on some runs.
+      const signedIn = () =>
+        until("the viewer did not list the browser's sign-in", async () => {
+          const list: unknown = await (await fetch(`${viewer}/api/sign-ins`, { headers: { cookie } })).json();
+          return Array.isArray(list) && list.length >= 2 ? true : null;
+        });
+      const { text, png } = await withBrowser((b) => takeSteps(b, viewer, [admit, ...shot.steps], "!document.querySelector('[aria-busy=\"true\"]')", true, signedIn));
       return { recording: shotOut(hash, shotText(projectPaths(text.replaceAll(server, "http://127.0.0.1:<port>"), app))), png };
     } finally {
       stop.abort();

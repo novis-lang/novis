@@ -21,6 +21,7 @@ describe("a .shot", () => {
         { method: "GET", path: "/api/notes" },
         { method: "POST", path: "/notes", body: "title=First note" },
       ],
+      runs: [],
       steps: [
         { kind: "open", path: "/" },
         { kind: "wait", selector: ".requests .route" },
@@ -32,7 +33,7 @@ describe("a .shot", () => {
 
   test("a profile shot names one program and nothing else", () => {
     expect(parseShot("profile main.nvs\n")).toEqual({ kind: "profile", program: "main.nvs" });
-    expect(parseShot("profile main.nvs\nopen /\n")).toBe("a `profile` shot has no requests and no steps");
+    expect(parseShot("profile main.nvs\nopen /\n")).toBe("a `profile` shot has no requests, no runs and no steps");
     expect(parseShot("profile ../main.nvs\n")).toBe("line 1: `profile ../main.nvs` is not a step");
   });
 
@@ -59,7 +60,13 @@ describe("a .shot.out", () => {
   });
 
   test("`app .` serves the directory beside the shot", () => {
-    expect(parseShot("app .\nopen /exceptions\n")).toEqual({ kind: "viewer", app: ".", requests: [], steps: [{ kind: "open", path: "/exceptions" }] });
+    expect(parseShot("app .\nopen /exceptions\n")).toEqual({ kind: "viewer", app: ".", requests: [], runs: [], steps: [{ kind: "open", path: "/exceptions" }] });
+  });
+
+  test("`run NAME` names a run the app makes by itself, in order", () => {
+    expect(parseShot("app .\nrun send-receipts\nrun alert-team\nopen /runs\n")).toEqual({ kind: "viewer", app: ".", requests: [], runs: ["send-receipts", "alert-team"], steps: [{ kind: "open", path: "/runs" }] });
+    expect(parseShot("app .\nrun\nopen /runs\n")).toBe("line 2: `run` is not a step");
+    expect(parseShot("profile main.nvs\nrun alert-team\n")).toBe("a `profile` shot has no requests, no runs and no steps");
   });
 
   test("a profile's text is each timeline's frames and calls, and no time", () => {

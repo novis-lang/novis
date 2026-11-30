@@ -232,11 +232,15 @@
 //     click .requests .route
 //     type input[type=search] home
 //
-// `request METHOD PATH [BODY]` sends BODY as a form. The first step is `open PATH`, a path of the
+// `request METHOD PATH [BODY]` sends BODY as a form. `run NAME` names a run the app makes by itself, such
+// as a scheduled job its server starts, and the viewer opens once it lists one. Its errors and dumps
+// are then recorded before the tab opens, and the rail's counts, which start at the tab, never show
+// them. The first step is `open PATH`, a path of the
 // viewer; `wait`, `click` and `type` take a CSS selector, and `type` the text after it. `app .` serves
 // the directory beside the `.shot` with its name instead, for a project no app under `apps/` is, such as
 // one whose entry file throws an error no gate catches. The app is copied without its database, served in development with `[debug] store` on, so the server starts
-// `nvs debug`, and the steps are taken once the viewer lists every request (`lib/shoot.ts`). A profile
+// `nvs debug`, and the steps are taken once the viewer lists every request and run and the browser's
+// sign-in (`lib/shoot.ts`). A profile
 // shot is one line, `profile main.nvs`: the program in the directory beside the `.shot` with its name
 // and no extension, run with `--profile=speedscope` in a copy of it and opened in the speedscope build
 // the VS Code extension bundles. A `.nvs` in that directory is what the shot runs, and is not a
