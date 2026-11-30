@@ -169,6 +169,16 @@ Gate: `Cargo.toml` names `mimalloc` (`allocator-returns-memory` landed).
 
 Nothing is built, and the cause is not known. § *Why*'s figures are from `bun nv lsp-start` on Windows.
 
+The live bytes per edit are already measured, on Linux under jemalloc's heap profile (`LD_PRELOAD` of
+the distro's `libjemalloc.so.2`, `MALLOC_CONF=prof:true,lg_prof_sample:16,lg_prof_interval:27`), on
+the `--copies 6` tree. Each dump's stacks were scaled as `jeprof` scales them. Over 300 `public` edits
+and over 300 `member` edits, the live heap at the quiet points between analyses stayed at 133-136 MB
+from the first edit to the last. A line fitted over the `public` run grew 1.8 MB in all. Resident
+memory under jemalloc grew 0.1 MB per edit. So the private growth per edit on Windows is the heap
+keeping freed pages, and stage 3's live-bytes item has its answer. These edits added no types the
+interner lacked, so its bound still needs stage 3's test. A start that found the index file peaked at
+1994 MB resident on Linux, against 705 MB for a cold start, so the start-up bug shows on Linux too.
+
 ### Next
 
 Stage 1, `crates/nvs-lsp/src/index.rs`, `crates/nvs-lsp/src/server.rs` and
