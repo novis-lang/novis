@@ -193,15 +193,28 @@ export function sectionOf(e: ChangeEntry): (typeof NOTE_SECTIONS)[number] {
   return "Fixes";
 }
 
+/** `website/config/site.mjs`'s `SITE_URL`, its one home, read as text so the tools need no types for it,
+ * with no trailing `/`. */
+export function siteUrl(): string {
+  const src = readFileSync(join(import.meta.dir, "..", "..", "..", "website", "config", "site.mjs"), "utf8");
+  const m = /export const SITE_URL = ['"]([^'"]+)['"]/.exec(src);
+  if (!m) throw new Error("website/config/site.mjs has no SITE_URL");
+  return m[1]!.replace(/\/+$/, "");
+}
+
 /** The entries as the notes' first sections: one list item each, its text and then its `instead`, a
- * highlight first in its section, and an empty section left out. */
+ * highlight first in its section, and an empty section left out. A link to a site route, `](/…)`, is
+ * written against `SITE_URL`: the notes are read on GitHub and in `CHANGELOG.md`, where a root-absolute
+ * link points into the repository and `bun nv links` names it `absolute`. */
 export function notesSections(entries: ChangeEntry[]): string[] {
   const lines: string[] = [];
+  const site = siteUrl();
+  const full = (text: string) => text.replace(/\]\(\/(?!\/)/g, `](${site}/`);
   for (const title of NOTE_SECTIONS) {
     const rows = entries.filter((e) => sectionOf(e) === title);
     if (rows.length === 0) continue;
     const ordered = [...rows.filter((e) => e.highlight), ...rows.filter((e) => !e.highlight)];
-    lines.push(`### ${title}`, "", ...ordered.map((e) => `- ${[e.text, e.instead].filter(Boolean).join(" ")}`), "");
+    lines.push(`### ${title}`, "", ...ordered.map((e) => `- ${full([e.text, e.instead].filter(Boolean).join(" "))}`), "");
   }
   return lines;
 }

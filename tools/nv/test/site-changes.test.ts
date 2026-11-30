@@ -195,6 +195,11 @@ describe("site --changes --release", () => {
     );
   });
 
+  test("a link to a site route in the notes is written as a full URL on the site", () => {
+    const linked = [entry("new", ["Core\\Str::trim"], { text: "See [the guide](/guides/x/#y) and [a site](https://example.com/)." })];
+    expect(notesSections(linked)[2]).toBe("- See [the guide](https://novis-lang.org/guides/x/#y) and [a site](https://example.com/).");
+  });
+
   test("the release adds each entry to the changelog of every feature it names", () => {
     s = scratch();
     s.put(CHANGES, JSON.stringify({ entries: [entry("new", ["Core\\Str::trim", "directive:app"], { text: "Two things." })], unseen: {} }));

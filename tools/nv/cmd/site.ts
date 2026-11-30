@@ -383,7 +383,7 @@ import { ABOUT, EXAMPLES, examplesDir, introFile, memberPath, metaJson, roster, 
 import { DATA_FILE, renderWebsiteCore } from "../renderers/website-core.ts";
 import { REFERENCE_FILE, type Page as RefPage } from "../renderers/website-reference.ts";
 
-export const summary = "the website's stale guard, checks and build: nv site --stale | --stamp KEY... | --stamp --baseline | --check [PART...] | --bless SNIPPET... | --bless-apps [APP/FILE...] | --shoot [SHOT...] | --build | --changes --snapshot SINCE | --release VERSION | --unseen [--why TEXT] ID... | --review [--brief KEY... | --stamp KEY... | --baseline] | --roadmap | --questions --status | --owed [AREA] | --stamp URL...";
+export const summary = "the website's stale guard, checks and build: nv site --stale | --stamp KEY... | --stamp --baseline | --check [PART...] | --bless SNIPPET... | --bless-apps [APP/FILE...] | --shoot [SHOT...] | --build | --changes --snapshot SINCE | --changes --release VERSION | --changes --unseen [--why TEXT] ID... | --review [--brief KEY... | --stamp KEY... | --baseline] | --roadmap | --questions --status | --owed [AREA] | --stamp URL...";
 
 export { DOCS, SNIPPETS };
 export const LOCK = "website/site.lock.json";
