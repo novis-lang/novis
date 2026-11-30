@@ -1,0 +1,35 @@
+--TEST--
+An `array<…>` parameter carries the mark its element declares, `Neutral` included, and a union element reads that mark from its text arm: `Core\Mail::send` takes a `tainted` recipient, while a sink union arm and a sink element still refuse one — `rule:security/unclassified-parameter-refuses-tainted`
+--FILE--
+<?nvs
+// covers: Core\Mail::send
+// Each recipient of `send` is `string|Core\Mail\Address`, and the text arm is
+// neutral, because `send` checks every address itself. An environment value is
+// `tainted`, and it compiles as a recipient, a display name and a subject.
+var $who = Core\Env::get("WHO") ?? "ada@example.com";
+Core\Mail::send("site", [$who], "Welcome", "Hello.");
+Core\Mail::send("site", [Core\Mail\Address::of("ada@example.com", $who)], $who, "Hello.");
+
+// `preview`'s text arm is a sink, because `text()` returns the body untainted.
+var $preview = Core\Mail::preview($who);
+
+// An element marked as a sink refuses too: these are the words of a command.
+var $result = Core\Process::run("/bin/echo", [$who]);
+--FILE nvs.toml--
+[mail.site]
+capture = true
+from = "hello@example.com"
+
+[capabilities.mail]
+send = ["site"]
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string|Core\Html\Markup`, found `string|tainted string`
+   --> case.nvs:11:35
+%A
+error[E0401]: expected `string`, found `string|tainted string`
+   --> case.nvs:14:47
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

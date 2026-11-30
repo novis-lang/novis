@@ -409,9 +409,9 @@ const ANSWER_HEADER: &[CoreTy] = &[
 /// (`rule:core-api/no-mode-strings`). The pair `Core\Http\Socket` splits into
 /// two members for the qualifier's sake is one union here, because a script is
 /// a value a test writes rather than a parameter a `tainted` argument could
-/// reach.
-const PEER_FRAME: CoreTy =
-    CoreTy::Union(&[CoreTy::Text(Qual::Neutral), CoreTy::Blob(Qual::Neutral)]);
+/// reach. Both arms are sinks, so `answerSocket`'s list refuses a `tainted`
+/// frame.
+const PEER_FRAME: CoreTy = CoreTy::Union(&[CoreTy::Text(Qual::Sink), CoreTy::Blob(Qual::Sink)]);
 
 /// A scripted peer's one option: which subprotocol its `101` chose.
 ///
@@ -824,7 +824,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "answerCli",
             names: &["answers"],
-            params: &[CoreTy::Array(&CoreTy::Text(Qual::Neutral))],
+            // A sink for `answerSocket`'s reason: the answers are what the
+            // subject's prompts read, so they are the test's own text.
+            params: &[CoreTy::Array(&CoreTy::Text(Qual::Sink))],
             defaults: &[],
             return_ty: CoreTy::Void,
             text: TextOrigin::Unmarked,
@@ -932,11 +934,10 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             name: "answerSocket",
             names: &["url", "frames"],
             // `Qual::Sink` for the URL, as `answerHttp`'s is and for its
-            // reason. The frames are a union and therefore carry no
-            // classification at all, which refuses a `tainted` element: what a
-            // scripted peer says is the test's own text, and a script written
-            // out of outside input would be outside input deciding what the
-            // subject reads.
+            // reason. Each frame is a sink ([`PEER_FRAME`]), which refuses a
+            // `tainted` element: what a scripted peer says is the test's own
+            // text, and a script written out of outside input would be outside
+            // input deciding what the subject reads.
             params: &[
                 CoreTy::Text(Qual::Sink),
                 CoreTy::Array(&PEER_FRAME),

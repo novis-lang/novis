@@ -2,14 +2,11 @@
 // The fourth example in the folder above starts this file, the way a queue worker
 // starts a job. It builds the HTML of a receipt from its arguments and sends it.
 
-// Every string in the arguments is `tainted`, and `send` does not accept a tainted address.
-// So the job looks the address up here. A real job reads it from the database.
-array<string> $addresses = ['1042' => 'anna@example.com'];
-
 var $given = Core\Script::arguments();
 if ($given != null) {
     array<mixed> $order = $given as array<mixed>;
-    tainted string $number = $order['order'] as string;
+    // Each string in the arguments is `tainted`, which means it came from outside the program.
+    tainted string $email = $order['email'] as string;
     tainted string $name = $order['name'] as string;
     tainted string $total = $order['total'] as string;
 
@@ -17,10 +14,9 @@ if ($given != null) {
     // The CSS of the `<style>` element is copied into the `style` attribute of the total.
     Core\Html\Markup $body = html`<style>.total { font-weight: bold; }</style>
 <p>Hello {$name},</p>
-<p>Thank you for order {$number}. The total is <span class="total">{$total}</span>.</p>`;
+<p>Thank you for your order. The total is <span class="total">{$total}</span>.</p>`;
 
-    // An unknown order gives an empty address, and `send` throws a `RuntimeError`.
-    string $to = $addresses[$number] ?? '';
-    Core\Mail::send('shop', [$to], 'Your receipt', $body);
-    echo 'Receipt for order ', $number, " sent\n";
+    // `send` checks the address. An address that is not correct throws a `RuntimeError`.
+    Core\Mail::send('shop', [$email], 'Your receipt', $body);
+    echo 'Receipt sent to ', $email, "\n";
 }

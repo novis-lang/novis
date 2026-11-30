@@ -231,9 +231,8 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             // and for that row's reason: the token is base64 and carries no
             // argument's `tainted` into any sink. The mark is on the element
             // because an `array<…>` has no cell of its own, and
-            // `CoreTy::classification` reads only a contagious element through
-            // the array, so this parameter is unclassified and what admits an
-            // argument here is the declared element type and nothing else.
+            // `CoreTy::classification` reads it through the array, so a
+            // tainted entry is admitted here as it is at `Core\Jwt::sign`.
             params: &[
                 CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
                 CoreTy::Shape(SIGNING),

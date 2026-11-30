@@ -1037,13 +1037,14 @@ fn lower(ty: &CoreTy, interner: &mut TypeInterner) -> TypeId {
         //
         // **What has no mark is a nested spelling.** `qual_of` answers `None`
         // for an options bag's members and for an `array<text>` whose element
-        // is anything but contagious, and `None` refuses a qualified argument
+        // is a sink or unclassified, and `None` refuses a qualified argument
         // exactly as `Sink` does. A `CoreTy::Union` answers the mark its arms
         // declare, so `Core\Regex`'s `Pattern|string` parameters are a sink
         // because their text arm is written that way —
         // `nvs_stdlib::registry::CoreTy::Union` owns that rule and what two
-        // disagreeing arms answer — and an array with a contagious element
-        // answers `Contagious`, which `CoreTy::classification` owns.
+        // disagreeing arms answer — and an array with a contagious, laundered
+        // or neutral element answers that mark, which `CoreTy::classification`
+        // owns.
         // A path or a class name is a mark on the text and not a second type:
         // `nvs_stdlib::registry::ParamText` owns what reads it, and none of
         // that changes what a caller may pass.

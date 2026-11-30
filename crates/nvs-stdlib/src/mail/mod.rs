@@ -528,8 +528,10 @@ const SEND_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "to",
             desc: "The recipients, one per array entry. Each is an address string, or a \
-                   `Core\\Mail\\Address` to show a name with the address. A domain that is not \
-                   ASCII is sent in its `xn--` form.",
+                   `Core\\Mail\\Address` to show a name with the address. A `tainted` address, \
+                   such as one from a form, compiles here, because `send` checks every address \
+                   and throws on one that is not correct. A domain that is not ASCII \
+                   is sent in its `xn--` form.",
             shape: &[],
         },
         ParamDoc {

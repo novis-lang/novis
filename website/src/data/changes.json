@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "`Core\\Mail::send` accepts a `tainted` address in its list of recipients, such as an address from a form or from a queued job. `send` checks every address, so a line break or a second `@` still throws a `RuntimeError`."
+    },
+    {
       "kind": "changed",
       "breaking": true,
       "features": [

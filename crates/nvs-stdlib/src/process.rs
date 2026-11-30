@@ -170,14 +170,14 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             // The path is a sink for `Core\IO`'s reason and one more of its own:
             // `rule:core-classes/process-run` says `$path` and every element of `$argv` are plain
             // `string`, because a name the program did not choose is the whole of
-            // what a command injection is. The elements carry no mark of their own
-            // — `nvs_types::core_lib::qual_of` reads no nested classification, and
-            // none is needed: `array<tainted string>` is not `array<string>`, so a
-            // tainted element is refused by the ordinary argument check.
+            // what a command injection is. The element is a sink, so the array
+            // carries no mark (`CoreTy::classification`) and `array<tainted
+            // string>`, which is not `array<string>`, is refused by the ordinary
+            // argument check.
             // `Program` and not `Path`: a bare name such as `git` reaches the door as written.
             params: &[
                 CoreTy::Program(Qual::Sink),
-                CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+                CoreTy::Array(&CoreTy::Text(Qual::Sink)),
                 CoreTy::Options(OPTIONS),
             ],
             defaults: &[],
@@ -196,7 +196,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             // the same way it reads `run`'s.
             params: &[
                 CoreTy::Program(Qual::Sink),
-                CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+                CoreTy::Array(&CoreTy::Text(Qual::Sink)),
                 CoreTy::Options(OPTIONS),
             ],
             defaults: &[],

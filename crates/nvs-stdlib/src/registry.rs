@@ -1496,12 +1496,17 @@ impl CoreTy {
     ///
     /// A [`Self::Union`] answers the mark its arms declare — that variant's own
     /// docs hold the rule and what a disagreement answers. A [`Self::Array`]
-    /// answers [`Qual::Contagious`] or [`Qual::Launder`] when its element is
-    /// written with that mark, and `None` for every other element, `Neutral`
-    /// and `Sink` included. A contagious element carries the bit back out to
-    /// the result, and a laundered one is escaped into it, so those are the two
-    /// whose admission is sound. Every other `array<…>` parameter refuses a
-    /// tainted entry until its own row says otherwise.
+    /// answers its element's mark when that mark is [`Qual::Contagious`],
+    /// [`Qual::Launder`] or [`Qual::Neutral`], and `None` for every other
+    /// element, `Sink` included. A contagious element carries the bit back out
+    /// to the result, a laundered one is escaped into it, and a neutral one
+    /// puts no byte of itself into the result, so those are the three whose
+    /// admission is sound, exactly as they are for a scalar parameter. An
+    /// element read through a union takes the union's mark, so
+    /// `Core\Mail::send`'s `array<string|Core\Mail\Address>` admits a tainted
+    /// address because its text arm is neutral. An `array<…>` whose entries
+    /// must stay untainted writes its element [`Qual::Sink`], as
+    /// `Core\Process::run`'s argument list does.
     #[must_use]
     pub const fn classification(&self) -> Option<Qual> {
         match self {
@@ -1532,10 +1537,13 @@ impl CoreTy {
             // carry the bit, as a contagious `string` parameter is.
             // `Core\Html::attributes`'s map: every entry is escaped on the way
             // into the answer, so a tainted entry is admitted, as a launderer's
-            // `string` parameter admits one.
+            // `string` parameter admits one. `Core\Mail::send`'s recipients:
+            // the answer has no byte of any entry, so a tainted entry is
+            // admitted, as a neutral `string` parameter admits one.
             Self::Array(elem) => match elem.classification() {
                 Some(Qual::Contagious) => Some(Qual::Contagious),
                 Some(Qual::Launder) => Some(Qual::Launder),
+                Some(Qual::Neutral) => Some(Qual::Neutral),
                 _ => None,
             },
             // `Core\IO::writeStream`'s chunks: a walk whose element is written
@@ -5897,7 +5905,9 @@ mod tests {
     /// [`CoreTy::Iterated`] the argument is a container and the string is its
     /// element type, so an unclassified element is not owed a mark here: it
     /// refuses a tainted entry, and a row that admits one writes the element
-    /// contagious, as `Core\Str::join` does ([`CoreTy::classification`]).
+    /// contagious, laundered or neutral, as `Core\Str::join`,
+    /// `Core\Html::attributes` and `Core\Mail::send` do
+    /// ([`CoreTy::classification`]).
     #[test]
     fn every_member_parameter_carries_a_qualifier_classification() {
         fn unclassified(ty: &CoreTy) -> bool {
@@ -6008,6 +6018,47 @@ mod tests {
             None,
             "two arms disagreeing answer the refusing default rather than either one"
         );
+    }
+
+    /// An `array<…>` parameter answers its element's mark for the three marks
+    /// whose admission is sound, a union element included, and `None` for a
+    /// sink element. `Core\Process::run`'s argument list is the row that needs
+    /// the last half: its words are a command's, so a tainted one refuses.
+    #[test]
+    fn an_array_parameter_carries_the_mark_its_element_declares() {
+        const NEUTRAL_UNION: &[CoreTy] = &[CoreTy::Text(Qual::Neutral), CoreTy::Int];
+        const MARKED: [(CoreTy, Qual); 3] = [
+            (CoreTy::Text(Qual::Contagious), Qual::Contagious),
+            (CoreTy::Text(Qual::Launder), Qual::Launder),
+            (CoreTy::Text(Qual::Neutral), Qual::Neutral),
+        ];
+        for (elem, mark) in &MARKED {
+            assert_eq!(
+                CoreTy::Array(elem).classification(),
+                Some(*mark),
+                "an element marked {mark:?} admits what the same scalar parameter admits"
+            );
+        }
+        assert_eq!(
+            CoreTy::Array(&CoreTy::Union(NEUTRAL_UNION)).classification(),
+            Some(Qual::Neutral),
+            "a union element takes the mark of its text arm"
+        );
+        assert_eq!(
+            CoreTy::Array(&CoreTy::Text(Qual::Sink)).classification(),
+            None,
+            "a sink element refuses a tainted entry"
+        );
+        for method in crate::process::CLASS.members() {
+            if matches!(method.name, "run" | "spawn") {
+                assert_eq!(
+                    method.params[1].classification(),
+                    None,
+                    "`Core\\Process::{}`'s argument list admits a tainted word",
+                    method.name
+                );
+            }
+        }
     }
 
     /// [`implements_parses`] at the one class that satisfies it, and at every

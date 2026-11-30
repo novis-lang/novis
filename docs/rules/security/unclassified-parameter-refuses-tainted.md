@@ -23,6 +23,13 @@ A **union parameter** carries the mark its arms declare — `Pattern|string` is 
 hold a mark does not. The classification is still written once beside the parameter, on the arm that
 has a cell for it, and the refusing default still covers everything nobody classified.
 
+An **`array<…>` parameter** carries its element's mark where that mark admits a tainted scalar —
+contagious, laundered or neutral — so `Core\Mail::send`'s `array<string|Core\Mail\Address>` takes a
+tainted address because its text arm is neutral. An element whose entries must stay untainted is
+written a sink, as `Core\Process::run`'s words are, and the array then carries no mark. A mark
+inside an **options bag** is not read at all: an option's value is checked against its declared type
+alone.
+
 A mark that admits `tainted` admits a union carrying it, arm by arm, and the contagion is read back
 out with at least that reach. `Core\Env::get` returns `?tainted string`, so `$name ?? "default"` is a
 `string|tainted string`, and that is the shape every environment read arrives in: a launderer that

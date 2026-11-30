@@ -875,15 +875,16 @@ pub(crate) fn untainted_toward(
 /// [`untainted`], reaching through `array<…>` exactly as deep as `expected` is
 /// an array, and nowhere else.
 ///
-/// This is the admission at a classified parameter declared `array<…>`, and
-/// every such parameter is [`Qual::Contagious`]: a `Core` row classifies one
-/// only when its element is written contagious
-/// (`nvs_stdlib::registry::CoreTy::classification`), as `Core\Str::join`'s
-/// parts are, and an extension's list parameter is contagious by
-/// `rule:security/extension-contagion`. So an `array<tainted string>` argument
-/// is compared as the `array<string>` the parameter declares, and
-/// `crate::expr::args`' `carries_contagion` reads the bit back out through
-/// [`carries_tainted`], which reaches arrays too. Following `expected` rather
+/// This is the admission at a classified parameter declared `array<…>`. A
+/// `Core` row classifies one only when its element is written contagious,
+/// laundered or neutral (`nvs_stdlib::registry::CoreTy::classification`), as
+/// `Core\Str::join`'s parts, `Core\Html::attributes`' map and
+/// `Core\Mail::send`'s recipients are, and an extension's list parameter is
+/// contagious by `rule:security/extension-contagion`. So an
+/// `array<tainted string>` argument is compared as the `array<string>` the
+/// parameter declares. At a contagious one, `crate::expr::args`'
+/// `carries_contagion` reads the bit back out through [`carries_tainted`],
+/// which reaches arrays too. Following `expected` rather
 /// than the argument keeps the reach to the parameter that admits it: a
 /// parameter declared as a union or a scalar is narrowed by [`untainted`]
 /// alone, so an `array<…>` inside a union arm is never cleared.

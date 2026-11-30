@@ -2,11 +2,11 @@
 // Shows how a queued job sends an HTML mail. The request gives the job only the data,
 // and the job builds the HTML itself.
 
-array<mixed> $order = ['order' => '1042', 'name' => 'Anna', 'total' => '59.90 EUR'];
+array<mixed> $order = ['email' => 'anna@example.com', 'name' => 'Anna', 'total' => '59.90 EUR'];
 
 // A web app saves the job with `Core\Queue::push('jobs/send-receipt.nvs', { arguments: $order })`.
 // Here `spawn script` runs the same file at once, with the same arguments.
 var $job = spawn script 'jobs/send-receipt.nvs' with(arguments: $order, output: 'capture');
 
-// This prints `Receipt for order 1042 sent`.
+// This prints `Receipt sent to anna@example.com`.
 echo (await $job)->output;

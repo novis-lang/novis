@@ -151,6 +151,7 @@ fn check_arg_list(
                 core: !sig.param_quals.is_empty(),
                 everywhere: sig.reads_whole_arguments(),
                 launders: sig.qual_at(index) == Some(Qual::Launder),
+                neutral: sig.qual_at(index) == Some(Qual::Neutral),
                 contagious: sig.qual_at(index) == Some(Qual::Contagious),
             },
             // A `...` hands over a subject's entries rather than the subject,
@@ -796,6 +797,10 @@ struct Admitted {
     /// is checked against the tainted form of its type
     /// ([`check_arg_admitting_quals`]).
     launders: bool,
+    /// The parameter is [`Qual::Neutral`], so an array literal written there
+    /// is checked against the tainted form of its type when that type is an
+    /// `array<…>` ([`check_arg_admitting_quals`]).
+    neutral: bool,
     /// The parameter is [`Qual::Contagious`], so an array literal written
     /// there is checked against the tainted form of its type, and its type
     /// keeps `tainted` only where one of its entries has it
@@ -811,6 +816,7 @@ impl Admitted {
         core: false,
         everywhere: false,
         launders: false,
+        neutral: false,
         contagious: false,
     };
 
@@ -856,8 +862,9 @@ fn check_arg_admitting_quals(
     let refused_before = env.refused_exprs;
     // An array literal takes the type it is checked against, and each element
     // is checked against that type's element. At a laundering parameter, such
-    // as `Core\Html::attributes`' map, it is checked against the tainted form,
-    // so a tainted entry is admitted where it is written. A launderer's answer
+    // as `Core\Html::attributes`' map, and at a neutral `array<…>` one, such as
+    // `Core\Mail::send`'s recipients, it is checked against the tainted form,
+    // so a tainted entry is admitted where it is written. The answer of either
     // carries no qualifier of its argument, so the literal's wider type reaches
     // nothing. Each element's own type stays recorded at its span.
     //
@@ -871,7 +878,9 @@ fn check_arg_admitting_quals(
         _ => None,
     };
     let contagious = admitted.contagious && admitted.tainted;
-    let widened = literal.is_some() && (admitted.launders || contagious);
+    let neutral_list =
+        admitted.neutral && matches!(env.interner.get(expected), Ty::Array(..));
+    let widened = literal.is_some() && (admitted.launders || neutral_list || contagious);
     let expectation = if widened {
         super::quals::tainted_result(expected, env.interner)
     } else {
@@ -2099,6 +2108,7 @@ pub(crate) fn check_generic_args(
                 core: !sig.param_quals.is_empty(),
                 everywhere: sig.reads_whole_arguments(),
                 launders: sig.qual_at(param) == Some(Qual::Launder),
+                neutral: sig.qual_at(param) == Some(Qual::Neutral),
                 contagious: sig.qual_at(param) == Some(Qual::Contagious),
             },
             _ => Admitted::NONE,

@@ -123,7 +123,8 @@ pub struct MethodSig {
     /// [`Self::qual_at`] so the variadic rule stays in one place. The checker
     /// asks this question of a whole argument, so a mark nested in an options
     /// bag is not carried, and one on an `array<…>` element is carried only
-    /// when it is `Contagious` — the registry's `classification` owns why.
+    /// when it is `Contagious`, `Launder` or `Neutral` — the registry's
+    /// `classification` owns why.
     pub param_quals: Vec<Option<Qual>>,
     /// What each parameter's text names, positionally — `rule:programs/relative-paths-resolve-from-their-file`'s
     /// mark, read through [`Self::text_at`]. **Empty** means every parameter is
