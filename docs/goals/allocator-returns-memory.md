@@ -123,6 +123,17 @@ The session's calls, unconfirmed by the user, each with its fallback:
   `allocator-candidate`, opens a draft pull request, which runs `ci.yml`'s matrix, reads its run, then
   closes the pull request and deletes the branch. A red that `main` also shows is `main`'s and does not
   count. If the push or `gh pr create` is refused, the session ends `BLOCKED` naming the call.
+- **A heap error mimalloc detects stops the process** (stage 2's finding). mimalloc's default aborts
+  only on damaged metadata: after a detected double free it prints a message, ignores the second free
+  and goes on, although the first free already happened. glibc aborts there, and security comes before
+  one process's uptime. So `alloc::stop_on_heap_errors`, called first in `nvs`'s `main`, registers a
+  handler through `libmimalloc-sys`'s `extended` feature that aborts on every code but `ENOMEM` and
+  `EOVERFLOW`, which return null and reach Rust's own handling. Cost: one direct dependency and one
+  `unsafe` call at start. Fallback: if the handler cannot be registered on a platform, that platform
+  keeps mimalloc's default and the gap is recorded.
+- **The baseline for a cargo-built bench is a worktree at the commit before the switch** with its own
+  `CARGO_TARGET_DIR` under `.agent-tmp/`. The tree itself is never switched back, because a `--linux`
+  run syncs the WSL mirror from it.
 
 **What stops it.** Stage 2 is the stop. If any of its checks is worse than the baseline (the probe is
 not flat, a bench is slower beyond noise, a CI platform fails in the new layer, or a secure-mode claim is
@@ -176,17 +187,17 @@ thread than the allocation, process spawning and thread-local storage teardown o
 `file.rs:NN test_name`. A `reader` subagent reads the draft pull request's CI run and reports each red
 job with its first failure.
 
-- [ ] `Cargo.toml:55` (`[workspace.dependencies]`): `mimalloc` at an exact version with `default-features
+- [x] `Cargo.toml:55` (`[workspace.dependencies]`): `mimalloc` at an exact version with `default-features
   = false` and `features = ["secure"]`; `crates/nvs-runtime/Cargo.toml:27` takes it.
   `rule:programs/memory-priority`
-- [ ] `crates/nvs-runtime/src/alloc.rs:76`: one backing for the pool, chosen by `cfg` as § *Standing
+- [x] `crates/nvs-runtime/src/alloc.rs:76`: one backing for the pool, chosen by `cfg` as § *Standing
   decisions* says, used at every `System` call site of the file. `crates/nvs-runtime/src/budget.rs:291`
   (`backing` where the pool is not used) stays `System`. This is committed alone, and stage 3's commit
   carries the figures.
-- [ ] Secure mode, from the pinned version's source: the `MI_SECURE` level the `secure` feature sets,
+- [x] Secure mode, from the pinned version's source: the `MI_SECURE` level the `secure` feature sets,
   and that this level encodes free lists and detects a double free. Name the file and line of each in
   the commit body of stage 3.
-- [ ] The probe on the switch: `bun nv serve-mem --app registry --linux --mode development --reloads 60
+- [x] The probe on the switch: `bun nv serve-mem --app registry --linux --mode development --reloads 60
   --edit method --warm 20 --max-growth 0.75 --max-rise 200` passes, and `--edit body` is no worse than
   stage 1's figure. Run the same on the baseline binary too, on the same boot, since the rise depends on
   the machine: `bun nv serve-mem` takes no binary path yet, so it gains `--exe <path>` as `lsp-start` has.
@@ -197,10 +208,17 @@ job with its first failure.
   `bun nv bench-load --concurrency 1,16,256` twice, alternating, with the switch's throughput no lower than
   the baseline's by more than the spread between the two baseline runs. If `bench-load` cannot take a
   binary path, it gains one. `rule:testing/perf-two-mechanisms`, `rule:programs/less-work-is-taken`
+  - [x] `perf_guards` on Windows, baseline and switch alternating, twice each
+  - [ ] `perf_guards` in WSL, baseline and switch
+  - [ ] `bench-load` twice, alternating (it takes `--nvs <path>` already)
 - [ ] What the layer spends: `RssAnon` and Windows private bytes of an idle server right after start, and
   per added worker thread, against the baseline. This is the "say what it spends" figure stage 3 writes.
+  - [x] Windows
+  - [ ] Linux, and the 851 MB first sample of the method run explained
 - [ ] The listed tests, in release on Windows (`cargo test --release --test <name>`) and in WSL (`bun
   nv linux-test --release --test <name>`), all green.
+  - [x] Windows
+  - [ ] WSL
 - [ ] CI on every platform: `git push origin HEAD:refs/heads/allocator-candidate`, a draft pull request,
   its `ci.yml` run read to the end, then `gh pr close --delete-branch`. macOS and aarch64 are green, or
   red only where `main` is red too.
@@ -244,28 +262,49 @@ job with its first failure.
 
 ### State
 
-Stage 1 is done. `bun nv serve-mem` has the reload phase (`--mode`, `--reloads`, `--edit`, `--warm`,
-`--max-growth`, and `--max-rise`, which § *Standing decisions* added), the large-mapping count, and
-`--linux` through `tools/nv/lib/wsl-run.ts`. `bun nv lsp-start --linux` takes the same route and is not
-run yet. The baseline figures are in the stage 1 commit body. On glibc, the heap rises about 265 MB over
-the first 20 reloads and then stays level, so `flat-reloads` passes its slope bound on glibc and fails
-only its new rise bound. On Windows the same run grows about 2.5 to 4 MB per reload over 5 reloads. A
-`--linux` run rebuilt about 4 minutes of crates on each sync, even with no Rust change between runs.
+Stage 2 is half done, and every check read so far passes. `b19c89d0b3` gives `serve-mem` `--exe`, and
+`cf4a028024` (local, not pushed) puts `alloc::Pooled` on `mimalloc` 0.1.52 with `secure`, adds
+`budget::stop_on_heap_errors` (§ *Standing decisions*), the `libmimalloc-sys` ledger row and the
+regenerated notice. The figures, the secure-mode file and line anchors stage 3's commit body needs, and
+the test results are in the body of the commit `docs(goals): allocator-returns-memory's stage 2 reads
+its probes, the Windows guards and the Windows tests`. In short: every probe on mimalloc passes both
+bounds on Linux and Windows; glibc's body run fails the slope (1.81 MB per reload). Windows
+`perf_guards` match on both binaries. Windows idle cost: about 16 to 50 MB fixed and 1.1 MB per worker,
+against 0.2 MB.
+
+**Open:** the mimalloc Linux method run's first sample is 851 MB, twice. It falls to about 290 MB by
+round 5, and the body run starts at 166 MB. If an idle server keeps that peak, try a `mi_collect` after
+the boot compile and after each reload; a peak it keeps is worse than the baseline (§ *What stops it*).
 
 The baseline binaries are `/var/tmp/nvs-allocator-baseline/nvs` and
-`.agent-tmp/allocator-baseline/nvs.exe`, both from `5bbb6f56a`.
-
-The nightly sweep's two reds were already fixed on `main` after the run's commit `97d8395a9b`: the
-`docs` job's absolute links in `CHANGELOG.md` by `50d6fc8a09`, and aarch64's
-`process::tests::a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by `6f007f09c5`, which
-makes the child wait for its neighbour's gate file.
+`.agent-tmp/allocator-baseline/nvs.exe`, from `5bbb6f56a`. `.agent-tmp/idle-mem.ts label=<exe> ...`
+measures an idle server, and the probe logs are `.agent-tmp/probe-*.log`.
 
 ### Next
 
-Stage 2. First `serve-mem --exe <path>` (`tools/nv/cmd/serve-mem.ts`, `run`, where `releaseCli()` is
-read), so the probe runs the baseline binary and the switch on the same boot. Then the stage's items in
-order: `Cargo.toml:55`, `crates/nvs-runtime/src/alloc.rs:76`'s backing, the `MI_SECURE` level from the
-pinned source, the probe with `--max-rise 200`, the benches, the per-thread cost, the listed tests, and
-the CI draft pull request. No test is expected to go red from stage 1, which changed only tools.
+Stage 2, its open checkpoints in this order. A `--linux` call with a Linux `--exe` path needs
+`MSYS_NO_PATHCONV=1` in front.
+
+1. The 851 MB start sample (§ *State* **Open**), with `.agent-tmp/idle-mem.ts` in WSL on the registry
+   copy and on `hello`. Then the Linux idle figures per worker.
+2. `bun nv linux-test --release -p nvs-abi-probe --test perf_guards` on the switch, and the same on a
+   worktree at `b19c89d0b3` for the baseline.
+3. `bun nv bench-load --concurrency 1,16,256` twice, alternating `--nvs .agent-tmp/allocator-baseline/nvs.exe`
+   with the switch, on a quiet machine.
+4. The listed tests in WSL: `bun nv linux-test --release --test forced_unwind --test tree_budget`, and
+   the lib tests `a_closed_socket_ends_the_watch_and_kills_a_running_child`, `process::tests` and
+   `alloc::tests`, which ran on Windows.
+5. The CI draft pull request from `allocator-candidate`, read by a `reader` subagent.
+
+No test is expected to go red. The release build warns that `alloc::Pooled` is never constructed, as
+the baseline does.
 
 ### Backlog
+
+- `crates/nvs-runtime/tests/server_memory.rs`'s three tests fail under `cargo test --release` on the
+  baseline too (`a_core_publishes_only_once_its_balance_has_moved_a_step`: "an allocation of two steps
+  was not published"). CI runs them in debug only. A gap record, not this goal's.
+- `nvs-host`'s lib tests do not compile under `--release` (`crate::counts` is `debug_assertions` only),
+  so its stack-switch tests ran in debug only. A gap record.
+- `alloc::Pooled` is dead code in a release build that is not a test; `#[cfg(test)]` on it removes the
+  warning. Stage 3 takes it with the doc rewrite.
