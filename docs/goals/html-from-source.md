@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/core_lib.rs, tests/conformance/core/]
   - id: 3
     title: the feature proofs, the help and the website
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Html/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, docs/examples/core/Mail/send/about.md, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -120,12 +120,12 @@ The session's calls, each with its fallback:
 - [x] `docs/examples/core/Mail/send/about.md` and the background section of
   `website/src/content/docs/guides/how-to-use/sending-mail.mdx` are reread. They keep "build the HTML in
   the job" as the first way, and may name `fromSource` for stored HTML.
-- [ ] A `website/src/data/changes.json` entry, and `bun nv site --check stale changes review` green.
+- [x] A `website/src/data/changes.json` entry, and `bun nv site --check stale changes review` green.
   - [x] the `new` entry for `Core\Html::fromSource`, and `site --check changes` green
   - [x] this goal's texts reviewed by a newcomer, fixed and stamped
-  - [ ] the help cards `0d03adfe95` changed are reviewed, fixed and stamped
-  - [ ] the three snippets and pages `a98036446b` changed are reviewed, fixed and stamped
-  - [ ] `bun nv proofs --owed --goal html-from-source` is empty: the stale perf records are re-recorded
+  - [x] the help cards `0d03adfe95` changed are reviewed, fixed and stamped
+  - [x] the three snippets and pages `a98036446b` changed are reviewed, fixed and stamped
+  - [x] `bun nv proofs --owed --goal html-from-source` is empty: the stale perf records are re-recorded
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -136,39 +136,28 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1 and 2 are done, and stage 3's first two items (commit a3e1ab810e). `Core\Html::fromSource`
-owes no proof. `docs/examples/core/Html/fromSource/` has `about.md` and three examples, with
-`templates/`, `jobs/` and an `nvs.toml` copied from `Mail/send`. The attack is
-`tests/hostile/core/Html/fromSource/01-*.nvs` (`expect-refusal`), and the bench
-`benches/members/core/Html/fromSource.nvs` counts 1 allocation and 3 calls, flat. The help card,
-`docs/reference/core/Html.md`'s introduction, `Mail/send/about.md` and the mail guide's background
-section name it. `changes.json` has its `new` entry, and `render --website` rewrote `core.json` and
-`llms-full.txt`. All of this goal's texts were reviewed by a newcomer, fixed and stamped. The nightly
-run 46256794684 is at 2d3b8043d1, and its causes are fixed at HEAD.
+Stages 1, 2 and 3 are done. `Core\Html::fromSource` owes no proof, and
+`bun nv proofs --owed --goal html-from-source` is empty. This session:
+
+- fixed the nightly run 46422077830's two reds. `docs`: `CHANGELOG.md` linked site routes, so
+  `notesSections` (`tools/nv/lib/changes.ts`) now writes each `](/…)` against `SITE_URL`, and the
+  0.0.6 section was rewritten (50d6fc8a09). `linux-aarch64`:
+  `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` raced its child's output, so its
+  child now waits for a gate file the neighbour task makes (`crates/nvs-stdlib/src/process.rs`,
+  `a_child_that_writes_once_its_gate_exists`, 6f007f09c5).
+- fixed the newcomer review's findings in the 17 help cards `0d03adfe95` reached, the JSON tour page
+  and the `one-library` snippet, stamped them, and reread and stamped the about.md pages (655cc95d26).
+- re-recorded 83 perf records, all flat (de3f05b606).
+- wrote `fromSource`'s search questions, stamped 23 pages' questions, and gave the six newly chained
+  goals a roadmap theme or `internal` (ee8609a293).
+
+The goal's two conformance cases pass by name. `bun nv close --goal html-from-source` runs once more
+over the final tree before `DONE`.
 
 ### Next
 
-Stage 3's last item. It is red only for work this goal did not write:
-
-- **`site --check stale review`.** `0d03adfe95` (an array parameter's element mark) changed the
-  signatures of 17 help cards: `Core\Http\Client::{delete,get,head,openSocket,openStream,patch,post,
-  put,request}`, `Core\IO::walk`, `Core\Jwt::sign`, `Core\Process::{run,spawn}`,
-  `Core\Signature::sign` and `Core\Test::{answerHttp,request,run}`. `a98036446b` changed
-  `website/snippets/guides/how-to-use/sending-mail/after-response.nvs`,
-  `website/snippets/guides/why-novis/one-library.nvs` and
-  `website/src/content/docs/guides/tour/07-json.mdx`. A newcomer review of the 17 cards ran, and
-  every summary matched. Its findings are in their prose: `tainted` and `secret` never defined,
-  `$retryBackoff` and `$retryAttempts` repeat each other, "Both mistakes" in `$body`, "Otherwise" in
-  `$redirectToHttp`, and `run` named in `spawn`'s `$timeout`. Fix them in the cards under
-  `crates/nvs-stdlib/src/` (`http/`, `process.rs`, `test.rs`, `jwt.rs`, `signature.rs`, `io/`), then
-  `site --review --stamp` and `site --stamp` each key, and `render --website`.
-- **`proofs --owed --goal html-from-source`** (the stage's acceptance) lists 57 stale `perf`
-  records: every `Core\Html` member, because `html.rs` changed, and the `Core\Process*` and
-  `Core\Test*` members `0d03adfe95` reached. Re-record them with `bun nv proofs --record-perf
-  --no-callgrind --only <ids>`. A clock right after a build is noise (45 µs/op here, 0 on a rerun);
-  the counts decide.
-
-No test is expected to go red. Then stage 4: `bun nv close --goal html-from-source`.
+Nothing in this goal. If `close` is red, fix what it names and run it again. No test is expected to
+go red.
 
 ### Backlog
 
