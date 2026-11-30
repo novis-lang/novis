@@ -152,10 +152,31 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   stops at most N-1, each within one unit. `Rounds` (`reload_endpoint.rs:541`) keeps its one lock and its
   numbering, and gains the stop. A timed pass and a reload share the one counter, so neither waits for
   the other.
-- **The watcher is the `notify` crate, in every mode.** It is the cross-platform watcher most Rust tools
-  use (ReadDirectoryChangesW, inotify, FSEvents and kqueue behind one API). It goes in
-  `[workspace.dependencies]` at a caret range, and `cargo deny` must pass. Fallback: if `deny` refuses
-  it, a watcher of our own in `nvs-host` over the same three system APIs.
+- **The watcher is the `notify` crate 9.x, in every mode.** It is CC0, which `deny.toml` allows, and
+  needs Rust 1.91. It runs ReadDirectoryChangesW on Windows (one handle per tree, a 64 KiB buffer),
+  inotify on Linux (one watch per directory) and FSEvents on macOS (latency zero, file events, no
+  defer). Never kqueue: it holds one descriptor per file. Each backend reports an overflow as a rescan.
+  It goes in `[workspace.dependencies]` at a caret range, and `cargo deny` must pass. Fallback: if
+  `deny` refuses it, a watcher of our own in `nvs-host` over the same three system APIs.
+- **An event is a hint, never a fact.** An event says only "check these paths now". The kind of event
+  is never read, because FSEvents merges kinds and editors save through temp files and renames. What
+  changed is decided by the stamps and digests the timed pass already compares, so a late, merged or lost
+  event costs a delay, never stale code. A rescan event checks every loaded program.
+- **Events are filtered to what a program can read.** A path counts when a loaded program read it, when
+  it is a new `.nvs` or `package.toml` in a directory a program lists, or when it is a configuration
+  file the server loaded. The server's own cache writes, editor temp files and `.git` never wake it. A
+  changed configuration file starts the configuration check the timed pass runs now.
+- **A file system without events is named once.** On Linux, `statfs` on NFS, CIFS, SMB, 9p (WSL's
+  `/mnt/<drive>`) and FUSE. On Windows, `GetDriveTypeW` on a network drive. On macOS, `statfs`'s
+  `nfs`, `smbfs` and `webdav`. On those, and when a watch cannot be set or the watch limit is reached,
+  the server logs one line naming the cause and saying changes are found every `revalidate_freq`.
+- **No new `nvs.toml` key.** The watcher only adds speed, and the timed pass at `revalidate_freq`
+  stays exactly as it is, so no setup is slower than today and nobody needs a switch. `revalidate_freq`
+  becomes the fallback's interval, and `settle` the wait after the last event.
+- **`settle` in development drops to 25 ms once stage 4 lands** (`crates/nvs-config/src/defaults.rs:318`).
+  With stop and restart, `settle` only saves a wasted start, and a compile that read a half-written file
+  is stopped by the write's next event. Fallback: if the burst probe stops more than one compile per save
+  on average, 50 ms. Production keeps 1 s.
 - **The watcher watches the directories of the loaded programs.** It watches each directory that holds a
   file a loaded program read and each listed directory it stamps, never the whole tree. An event raises
   `wanted` and wakes the watch thread (`script.rs:2177`), which then waits `settle` from the last event,
@@ -197,6 +218,9 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   stay.
 - **A bound on how many times a compile may be stopped.** It would report a healthy program as failed
   while somebody types.
+- **An `[opcache] watch` switch.** The timed pass already covers a file system whose events are lost,
+  and a watch that fails falls back by itself.
+- **Reading an event's kind.** Backends merge and reorder kinds, and the digests already decide.
 
 **What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
 cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
@@ -262,9 +286,14 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 - [ ] `Cargo.toml:55`: `notify` in `[workspace.dependencies]`, and `crates/nvs-cli/Cargo.toml` takes it.
   `cargo deny check` passes, or the fallback of § *Standing decisions* is taken.
-- [ ] `crates/nvs-cli/src/script.rs:2177`: `watch` sets the watches on the loaded programs' directories,
-  replaces them after each swap, raises `wanted` and wakes its thread on an event, and logs a failed watch
-  once.
+- [ ] `crates/nvs-cli/src/script.rs:2177`: `watch` sets the watches on the loaded programs' directories
+  and the loaded configuration files, replaces them after each swap, filters each event to the paths of
+  § *Standing decisions*, raises `wanted` and wakes its thread, and treats a rescan as every program.
+- [ ] `crates/nvs-host/src/lib.rs:1`: the file-system test of § *Standing decisions*, and the one log
+  line for a file system without events, a failed watch and a reached limit.
+  `a_watch_that_cannot_be_set_falls_back_to_the_timed_pass` covers the line.
+- [ ] `crates/nvs-config/src/defaults.rs:318`: `settle` in development is 25 ms, or 50 ms by the fallback.
+  `docs/rules/config/a-startup-default-is-never-flipped.md:1` names the new value.
 - [ ] The `watched` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 6. memory stays flat over hundreds of bursts, on Windows and on Linux

@@ -1,0 +1,344 @@
+---
+looper: 1
+title: "every editor request costs what it reads, and a newer keystroke stops the work it outdates"
+summary: "Reached when every interactive request of nvs lsp on a settled tree does the same work at 100 and at 1,600 files; references, implementation, rename, workspace/symbol and the hierarchies ask the change graph for what they read instead of settling the whole queue; a running request and the open file's check stop at the next unit when a newer edit or a cancel arrives and answer ContentModified or RequestCancelled; a request reads a revision, not one stat per file of its dependency graph; the server takes incremental text changes and offers semantic tokens by range and by delta; workspace/symbol searches a per-file name index; the VS Code extension keeps at most one nvs/redactions in flight, takes file kinds as a delta and watches its binary without polling; bun nv lsp-start --walk records the latency of fast navigation and typing on the large tree; and a thousand walks hold the server's memory flat after the two-hundredth, on Windows and on Linux."
+context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, docs/rules/ide/the-server-is-synchronous.md]
+stages:
+  - id: 1
+    title: "the rules say a request costs what it reads and a newer message stops it"
+    status: open
+    context: [docs/rules/ide/the-index-is-incremental-and-persistent.md]
+  - id: 2
+    title: "bun nv lsp-start walks the large tree, and the counted tests exist and fail on today's code"
+    status: open
+    context: [tools/nv/cmd/lsp-start.ts, crates/nvs-lsp/tests/incremental.rs]
+  - id: 3
+    title: "a running request and the open file's check stop when a newer edit or a cancel arrives"
+    status: open
+    context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/progress.rs]
+  - id: 4
+    title: "requests that needed every file ask the change graph for what they read"
+    status: open
+    context: [crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/calls.rs, crates/nvs-lsp/src/rename.rs]
+  - id: 5
+    title: "a request reads a revision, not one stat per file it depends on"
+    status: open
+    context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/capabilities.rs]
+  - id: 6
+    title: "incremental text changes, semantic tokens by range and delta, and code lenses only where they moved"
+    status: open
+    context: [crates/nvs-lsp/src/capabilities.rs, crates/nvs-lsp/src/settings.rs]
+  - id: 7
+    title: "workspace/symbol searches a per-file name index"
+    status: open
+  - id: 8
+    title: "the VS Code extension sends one request where it sent many, and polls nothing"
+    status: open
+    context: [editors/vscode/src/redactions.ts, editors/vscode/src/badges.ts, editors/vscode/src/shadow.ts, editors/vscode/src/extension.ts]
+  - id: 9
+    title: "a thousand walks hold the server's memory flat, and the walk's latency is recorded"
+    status: open
+    context: [tools/nv/cmd/lsp-start.ts]
+  - id: 10
+    title: "the feature proofs and the website"
+    status: open
+    context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/editor/the-vs-code-extension/about.md, website/src/data/changes.json]
+  - id: 11
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: flat-requests
+    stage: 2
+    name: "every interactive request on a settled tree does the same work at 100 and at 1,600 files, and opening a file of a settled tree checks nothing"
+    run: [cargo, test, --test, walk]
+    tests: [every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size, opening_a_file_of_a_settled_tree_checks_nothing]
+    timeout: 1800
+  - id: stops
+    stage: 3
+    name: "a newer edit stops a running request with ContentModified, a cancel stops it with RequestCancelled, and a newer edit stops the open file's check"
+    run: [cargo, test, --test, walk]
+    tests: [a_newer_edit_stops_a_running_request_with_content_modified, a_cancel_stops_a_running_request, a_newer_edit_stops_the_open_files_check]
+    timeout: 1800
+  - id: no-settle
+    stage: 4
+    name: "references, implementation and the hierarchies check only the files that name the symbol, and none of them waits for the whole queue"
+    run: [cargo, test, --test, walk]
+    tests: [references_check_only_the_files_that_name_the_symbol, no_request_waits_for_the_whole_queue]
+    timeout: 1800
+  - id: revision
+    stage: 5
+    name: "a request on a settled tree stats no file"
+    run: [cargo, test, --test, walk]
+    tests: [a_request_on_a_settled_tree_stats_no_file]
+    timeout: 1800
+  - id: sync
+    stage: 6
+    name: "the server applies incremental changes, answers semantic tokens by range and by delta, and asks for code lenses again only where they moved"
+    run: [cargo, test, --test, walk]
+    tests: [an_incremental_change_matches_the_full_text, semantic_tokens_by_delta_match_a_full_answer, code_lenses_are_refreshed_only_where_they_moved]
+    timeout: 1800
+  - id: symbols
+    stage: 7
+    name: "workspace/symbol visits the name index and loads no file"
+    run: [cargo, test, --test, walk]
+    tests: [workspace_symbol_loads_no_file_and_ranks_its_matches]
+    timeout: 1800
+  - id: extension
+    stage: 8
+    name: "the extension keeps one nvs/redactions in flight, applies file kinds as a delta, and watches its binary"
+    run: [npm, --prefix, editors/vscode, run, "test:headless"]
+    timeout: 1800
+  - id: steady-walks
+    stage: 9
+    name: "a thousand walks grow the language server no more than the bound after the two-hundredth, on Windows"
+    run: [bun, nv, lsp-start, --copies, "16", --walk, "1000", --warm, "200", --max-growth, "0.05", --max-rise, "200"]
+    timeout: 3600
+  - id: steady-walks-linux
+    stage: 9
+    name: "a thousand walks grow the language server no more than the bound after the two-hundredth, on Linux"
+    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "1000", --warm, "200", --max-growth, "0.05", --max-rise, "200"]
+    timeout: 3600
+  - id: proofs
+    stage: 10
+    name: "every feature the goal's work reaches has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, editor-at-speed]
+    timeout: 600
+  - id: close
+    stage: 11
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, editor-at-speed]
+    timeout: 900
+---
+
+# every editor request costs what it reads, and a newer keystroke stops the work it outdates
+
+## Why
+
+The user wants the editor to be fast at any project size: a developer who types fast, jumps between
+files and asks for hover, completion, references, renames and code actions in quick succession never
+waits. `one-change-graph` makes a change cost what it reaches. These are the places where an editor
+request still costs the project, or waits for work that a newer keystroke has already outdated. They
+are read from the code, not measured: the graph they build on does not exist yet.
+
+- **A running request is never stopped.** One thread answers in order
+  (`docs/rules/ide/the-server-is-synchronous.md:6`, `crates/nvs-lsp/src/server.rs:299`). `$/cancelRequest`
+  reaches only a request that has not started (`server.rs:637`, `server.rs:527`). ContentModified is
+  answered only to a request still queued behind a newer edit (`server.rs:419`).
+- **Seven requests wait for the whole queue.** References, implementation, rename, `willRenameFiles`,
+  `executeCommand`, workspace/symbol and the call and type hierarchies are in `needs_every_file`
+  (`server.rs:745`). They run `index.settle`, which blocks the one thread until every worker drains
+  (`server.rs:450`, `crates/nvs-lsp/src/index.rs:1149`). After a surface edit, one "find references"
+  holds every hover and completion behind a whole-tree run.
+- **Every request stats the open file's dependency graph.** `documents.analysed`
+  (`crates/nvs-lsp/src/document.rs:506`) reuses an analysis only after one `stat` per file the analysis
+  read. For an entry file that is every file of the program.
+- **The open file's check runs on the one thread and cannot be stopped** (`server.rs:956`). A keystroke
+  that arrives during it waits for the whole check.
+- **The whole text moves on every keystroke.** The server announces full sync
+  (`crates/nvs-lsp/src/capabilities.rs:185`), and semantic tokens are offered for the full file only,
+  with no range and no delta (`capabilities.rs:317`, `server.rs:1482`).
+- **workspace/symbol walks every declaration and lowercases each name per query, then loads every
+  matching file** (`index.rs:2004`, `server.rs:1736`). The symbol picker sends one query per keystroke.
+- **Code lenses are asked for again after every settle**, and each answer opens the debug index and
+  hashes the file's text (`server.rs:2655`).
+- **The extension sends one `nvs/redactions` per keystroke, with no limit on how many are in flight**
+  (`editors/vscode/src/redactions.ts:109`, `redactions.ts:240`). Each one queues ahead of the hover the
+  developer is waiting for. `nvs/fileKinds` returns the whole workspace's list each time
+  (`editors/vscode/src/badges.ts:82`). The extension polls its binary every second
+  (`editors/vscode/src/shadow.ts:34`, `shadow.ts:366`).
+
+## Standing decisions
+
+**The user's calls.** The language server and the VS Code extension get every benefit the reload path
+gets. Fast typing and fast moving between files and requests must stay fast at any project size, under
+the same rule as a reload: newer work stops the work it outdates. Memory stays steady over long
+periods (the user, 2026-11-30).
+
+**The session's calls, unconfirmed by the user, each with its fallback:**
+
+- **The server stays synchronous** (`rule:ide/the-server-is-synchronous`): one thread, no lock on the
+  analysis path. Speed comes from doing less on that thread and stopping early, never from a second
+  thread that answers.
+- **A newer message stops running work at the next unit.** The one thread checks for a newer message at
+  each stop point: between the files a request reads, between the functions of the open file's check,
+  and between the results it files from workers. It peeks the message channel without taking anything
+  off it. A newer `didChange` of a document the work read stops it with ContentModified (-32801), and a
+  `$/cancelRequest` for it stops it with RequestCancelled (-32800). VS Code asks again for what it still
+  needs. A stopped check keeps every function result it finished, as the graph files results by their
+  recorded reads. Cost: one non-blocking channel peek per unit. Fallback: none needed.
+- **No request waits for the whole queue.** `needs_every_file` (`server.rs:745`) goes. References,
+  implementation and the hierarchies ask the graph for the files whose rows name the symbol, which a
+  parse alone gives, and check only those whose recorded reads moved. Rename asks the same, as
+  `one-change-graph` stage 9 does for `nvs code`. workspace/symbol reads the name index of stage 7.
+  `nvs/checkWorkspace` stays a whole-tree request, because a developer asked for the whole tree.
+- **A request reads a revision.** The graph has one revision number, raised by every change it learns
+  of: an edit, a watched change from the editor, or the server's own watcher. A kept analysis is reused
+  when the revision of every file it read is unchanged, which costs no `stat`. A change on disk reaches
+  the graph through `workspace/didChangeWatchedFiles`, which `one-change-graph` stage 7 registers for
+  `**/*.nvs`. A client that cannot register watched files gets a server-side `notify` watcher over the
+  same paths, with the event rules of `edits-at-speed`.
+- **Incremental sync.** The server announces `TextDocumentSyncKind::Incremental` and applies each range
+  to its copy of the text. The parse stays whole-file: one file parses in milliseconds, and an
+  incremental parser is a second parser to keep correct. `an_incremental_change_matches_the_full_text`
+  compares the applied text with the client's after random edits. Fallback: none needed.
+- **Semantic tokens by range and by delta.** VS Code asks for the visible range first and then the full
+  file by delta. The server keeps one previous answer per open document to compute the delta. Cost: one
+  token array per open document.
+- **Code lenses only where they moved.** A lens answer is kept per document under the hash of what it
+  read, and `workspace/codeLens/refresh` is sent only when one of those hashes moved.
+- **workspace/symbol searches a name index.** Each file's part holds its declarations with the name
+  folded once. The fold is one sorted table. A query is matched against it without allocation, and its
+  ranges come from the rows, so no file is loaded. It answers the best 256 matches by rank, the limit
+  rust-analyzer uses by default, because the picker shows a short list and re-asks on every keystroke.
+  Fallback: if a test shows the picker needs more, 1,024.
+- **`nvs.lsp.debounce` stays 150 ms.** It decides when red underlines appear while a word is half typed,
+  not how fast a request is answered. A request already cuts it short (`server.rs:435`).
+- **The extension sends one request where it sent many.** `nvs/redactions` keeps at most one in flight
+  per document. A keystroke during it marks the document, and the latest text is asked for when the reply
+  arrives. There is no timer. `nvs/fileKinds` takes the revision the extension last applied and returns
+  only what changed since. The binary is watched with VS Code's file-system watcher in place of the
+  1-second poll.
+- **The tests count, never time** (`rule:testing/perf-two-mechanisms`). The work counters of
+  `nvs_diagnostics::work` (files parsed, checked and stat'ed) gain index entries visited and files loaded.
+  `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size` runs hover,
+  completion, signatureHelp, definition, typeDefinition, documentHighlight, documentSymbol, codeAction,
+  codeLens, inlayHint, semantic tokens by range and delta, foldingRange, selectionRange, documentLink,
+  prepareRename, `nvs/redactions` and `nvs/regions` on generated trees of 100 and 1,600 files under
+  neutral names, and compares the counts.
+- **`bun nv lsp-start --walk <n>` records latency as a note.** Each walk opens the next of 200 files of
+  the `--copies` tree. On each it asks documentSymbol, semantic tokens, code lenses and inlay hints. Then
+  it asks hover, documentHighlight, codeAction and definition at 20 positions. Then it types 30
+  characters into a method body with a completion after each. It prints each method's median, 95th and
+  99th percentile and the work counts. The counts are the figures to compare
+  (`rule:testing/bench-counters`). `--warm`, `--max-growth` and `--max-rise` come from
+  `one-change-graph` stage 11. `--copies 16` is the tree `edits-at-speed` serves.
+- **The memory bounds** match `one-change-graph`'s `steady-edits`: `--max-growth 0.05` per walk, and
+  `--max-rise 200` lowered to the measured rise plus a quarter in stage 9. They are never raised.
+
+**Declined, for the rule's list in stage 1:**
+
+- **A second thread that answers requests while the first checks.** It needs a lock on the analysis or
+  a copy of it, and `rule:ide/the-server-is-synchronous` declines both.
+- **An incremental parser.** A second parser that must agree with the first, for a parse that is already
+  milliseconds per file.
+- **Answering a request from a stale analysis while a newer edit is queued.** The answer would point at
+  text that no longer exists.
+- **A time debounce on `nvs/redactions`.** One request in flight bounds the queue without a delay.
+
+**What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
+cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
+and the session ends `BLOCKED <the stage> not landed in two sessions`. A request whose count still grows
+with the project after its stage goes to `### Backlog`, naming the request and what it reads.
+
+**Lanes.** Stage 8 touches only `editors/vscode/` and the `nvs/fileKinds` handler, and runs as a side
+goal at any time. Stages 3 to 7 share `server.rs` and run in order, after `one-change-graph` stage 8,
+because they need the graph's recorded reads (`crates/nvs-lsp/src/graph.rs`). Stage 9 needs
+`one-change-graph` stage 11's `lsp-start` growth flags.
+
+**Website.** `changed` entries: `nvs lsp` stops work that a newer edit outdates; `nvs lsp` answers
+references, renames and symbol searches without waiting for the whole project; the VS Code extension
+sends fewer requests while you type.
+
+## Stages
+
+### 1. the rules say a request costs what it reads and a newer message stops it
+
+- [ ] `docs/rules/ide/the-server-is-synchronous.md:11`: the stop points, the two answers, the peek, and
+  that no request waits for the whole queue (line 38's sentence goes). § *Declined* above joins its list.
+- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:1`: the revision, the name index, and
+  the server-side watcher for a client that cannot register watched files.
+
+### 2. bun nv lsp-start walks the large tree, and the counted tests exist and fail on today's code
+
+- [ ] `tools/nv/cmd/lsp-start.ts:89`: `--walk <n>` as § *Standing decisions* says, and `--copies` writes
+  the one-program tree `bun nv serve-mem --copies` writes. The header comment says both.
+- [ ] `crates/nvs-diagnostics/src/work.rs:1`: the counters of index entries visited and files loaded.
+- [ ] `crates/nvs-lsp/tests/walk.rs:1`: every test this goal's checks name, each with
+  `#[ignore = "fails until editor-at-speed stage <n>"]` except the two of `flat-requests`, which run and
+  fail now. Each is run once by name.
+- [ ] Run `bun nv lsp-start --copies 16 --walk 50` once on today's code, and put the percentiles and
+  counts in the commit body as the figures before.
+
+### 3. a running request and the open file's check stop when a newer edit or a cancel arrives
+
+- [ ] `crates/nvs-lsp/src/server.rs:299`: the peek and the stop points, and the two answers.
+- [ ] `crates/nvs-lsp/src/server.rs:956`: `reanalyse` stops between functions and keeps what it finished.
+- [ ] The `stops` tests lose their `#[ignore]` and pass, run once by name.
+
+### 4. requests that needed every file ask the change graph for what they read
+
+- [ ] `crates/nvs-lsp/src/server.rs:745`: `needs_every_file` goes, and `server.rs:450`'s settle with it.
+- [ ] `crates/nvs-lsp/src/server.rs:1536`, `crates/nvs-lsp/src/calls.rs:1` and
+  `crates/nvs-lsp/src/rename.rs:1`: references, implementation, the hierarchies and rename ask the graph.
+- [ ] The `no-settle` tests lose their `#[ignore]` and pass, run once by name.
+
+### 5. a request reads a revision, not one stat per file it depends on
+
+- [ ] `crates/nvs-lsp/src/document.rs:506`: `analysed` compares revisions.
+- [ ] `crates/nvs-lsp/src/server.rs:3738`: a client without watched-file registration gets the
+  server-side watcher.
+- [ ] The `revision` test loses its `#[ignore]` and passes, run once by name.
+
+### 6. incremental text changes, semantic tokens by range and delta, and code lenses only where they moved
+
+- [ ] `crates/nvs-lsp/src/capabilities.rs:185` and `crates/nvs-lsp/src/server.rs:585`: incremental sync.
+- [ ] `crates/nvs-lsp/src/capabilities.rs:317` and `crates/nvs-lsp/src/server.rs:1482`: range and delta.
+- [ ] `crates/nvs-lsp/src/server.rs:2655`: lenses kept by hash, refreshed only where one moved.
+- [ ] The `sync` tests lose their `#[ignore]` and pass, run once by name.
+
+### 7. workspace/symbol searches a per-file name index
+
+- [ ] `crates/nvs-lsp/src/index.rs:2004`: `matching` reads the folded name table, ranks, and loads no
+  file. `crates/nvs-lsp/src/server.rs:1736` answers from the rows.
+- [ ] The `symbols` test loses its `#[ignore]` and passes, run once by name.
+
+### 8. the VS Code extension sends one request where it sent many, and polls nothing
+
+- [ ] `editors/vscode/src/redactions.ts:240`: one request in flight per document, and the latest text
+  after the reply.
+- [ ] `editors/vscode/src/badges.ts:82` and the `nvs/fileKinds` handler in `crates/nvs-lsp/src/server.rs:1146`:
+  the revision and the delta.
+- [ ] `editors/vscode/src/shadow.ts:366`: a file-system watcher in place of the poll.
+- [ ] `editors/vscode/test/client/redactions.test.ts:1`, `editors/vscode/test/client/kinds.test.ts:1`
+  and `editors/vscode/test/client/shadow.test.ts:1`: each behaviour tested, and
+  `npm --prefix editors/vscode run test:headless` passes.
+
+### 9. a thousand walks hold the server's memory flat, and the walk's latency is recorded
+
+- [ ] Run `steady-walks` on Windows and `steady-walks-linux` in WSL. Lower `--max-rise` in both to the
+  measured rise plus a quarter, and put the figures and the walk's percentiles in the commit body.
+- [ ] Where a bound fails, the owner is found and fixed, and the run is repeated once.
+
+### 10. the feature proofs and the website
+
+- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and
+  `docs/examples/tools/editor/the-vs-code-extension/about.md:1`: what a newer edit does to running work.
+- [ ] `website/src/data/changes.json:1`: the three entries of § *Standing decisions*.
+- [ ] `bun nv proofs --owed --goal editor-at-speed` names nothing.
+
+### 11. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+  is green.
+- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Nothing is built. § *Why* is read from the code by one reader pass. The bodies of completion, hover,
+code actions, document highlight and semantic tokens were not read, so stage 2's counted test is the
+first proof of which interactive requests already cost only their file.
+
+### Next
+
+Stage 8, the extension, runs as a side goal now. The other stages wait for `one-change-graph` stage 8.
+`rule:ide/the-server-is-synchronous`
+
+- [ ] `editors/vscode/src/redactions.ts:240`: one request in flight per document.
+- [ ] `editors/vscode/src/shadow.ts:366`: the watcher in place of the poll.
+- [ ] `editors/vscode/src/badges.ts:82`: file kinds as a delta, with the server's half.
+
+### Backlog

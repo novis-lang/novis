@@ -21,6 +21,13 @@
       ]
     },
     {
+      "title": "A fast editor in any project",
+      "text": "The editor answers hover, completion, references and renames in about the same time in a small project and in a large one. If you keep typing or move the cursor before an answer is ready, the language server stops the old work.",
+      "goals": [
+        "editor-at-speed"
+      ]
+    },
+    {
       "title": "Options checked like arguments",
       "text": "An option, such as `headers` in `Core\\Http\\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.",
       "goals": [
