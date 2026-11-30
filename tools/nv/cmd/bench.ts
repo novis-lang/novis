@@ -281,8 +281,11 @@ function measure(argv: string[], reps: number): Measured {
   return { failed: false, stdout: first.stdout, stderr: first.stderr, min_ms: Math.min(...samples), median_ms: median(samples), samples_ms: samples };
 }
 
+/** The binary a bench runs, as an absolute path. A relative `--nvs` is resolved against the
+ * directory `bun nv` was started in, because a spawn on Windows does not resolve a relative path
+ * to a program. */
 export function findNvs(explicit: string | null, allowDebug: boolean): string {
-  const binary = explicit ?? join(ROOT, "target", "release", WINDOWS ? "nvs.exe" : "nvs");
+  const binary = explicit === null ? join(ROOT, "target", "release", WINDOWS ? "nvs.exe" : "nvs") : resolve(explicit);
   if (!existsSync(binary)) {
     throw new Fail(`no Novis binary at ${shownPath(binary)}\n  build one with \`cargo build --release\`, or point --nvs at the one you mean`);
   }
