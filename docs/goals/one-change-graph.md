@@ -1,0 +1,559 @@
+---
+looper: 1
+title: "every caller asks one change graph, and a change costs what it reaches"
+summary: "Reached when a rename refuses a file that changed after its analysis read it; one change graph in crates/nvs-lsp/src/graph.rs owns every parse, surface row, per-file check output and whole-program table, records what each result read by hash, marks a changed file and nothing else, and revalidates recorded reads on request with early cutoff on surface rows; the editor's open, edit, close, disk change, start and bursts, nvs code, nvs check and nvs serve's reload all ask it, and their own invalidation paths are deleted; counted tests pin every way a change arrives at each changed file once plus the files whose read rows moved; the memory per file is stated, a warm start peaks no higher than a cold one, and the badges and the dimming send only what changed."
+context: [crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/file_key.rs, crates/nvs-lsp/src/parse_cache.rs, crates/nvs-lsp/src/surface.rs, docs/rules/ide/the-index-is-incremental-and-persistent.md]
+stages:
+  - id: 1
+    title: "a rename refuses a file that changed after its analysis read it"
+    status: open
+    context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md]
+  - id: 2
+    title: "the change graph is written as a rule, with what it declines"
+    status: open
+    context: [docs/rules/ide/the-server-is-synchronous.md, docs/rules/config/opcache-revalidation-is-system-class.md, docs/rules/tooling/nvs-code-answers-about-the-project.md, crates/nvs-types/src/partial.rs]
+  - id: 3
+    title: "the counted tests of every way a change arrives exist and fail on today's code"
+    status: open
+    context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/tests/incremental.rs, crates/nvs-lsp/tests/progress.rs, crates/nvs-lsp/tests/refactor.rs, crates/nvs-cli/tests/incremental_reload.rs, tools/nv/cmd/lsp-start.ts]
+  - id: 4
+    title: "the graph owns parses, rows and check outputs, and revalidates recorded reads"
+    status: open
+    context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/workers.rs, crates/nvs-types/src/partial.rs]
+  - id: 5
+    title: "signatures and the class graph are folds of per-file parts the graph keeps"
+    status: open
+    context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/partial.rs]
+  - id: 6
+    title: "routes, commands, links and the other whole-program tables are folds the graph keeps"
+    status: open
+    context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/partial.rs, crates/nvs-lsp/src/diagnostics.rs]
+  - id: 7
+    title: "the editor's open, edit, close, disk change and start ask the graph"
+    status: open
+    context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/disk_index.rs, crates/nvs-lsp/tests/incremental.rs, crates/nvs-lsp/tests/completion_files.rs, docs/rules/ide/a-file-shows-what-it-declares.md]
+  - id: 8
+    title: "changes during a run join it, and the index keeps no invalidation of its own"
+    status: open
+    context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/src/workers.rs]
+  - id: 9
+    title: "nvs code and nvs check ask the graph"
+    status: open
+    context: [crates/nvs-lsp/src/refactor.rs, crates/nvs-cli/src/code.rs, crates/nvs-cli/src/main.rs, crates/nvs-lsp/tests/refactor.rs]
+  - id: 10
+    title: "nvs serve's reload asks the graph"
+    status: open
+    context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/tests/incremental_reload.rs]
+  - id: 11
+    title: "the memory is stated and bounded, and the editor sends only what changed"
+    status: open
+    context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/tests/publish.rs, editors/vscode/src/badges.ts, editors/vscode/src/kinds.ts, editors/vscode/test/client/kinds.test.ts, tools/nv/cmd/lsp-start.ts]
+  - id: 12
+    title: "the rules, the feature proofs and the website"
+    status: open
+    context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/editor/the-vs-code-extension/about.md, docs/examples/tools/cli/nvs-code/about.md, docs/examples/tools/cli/nvs-check/about.md, docs/examples/tools/server/nvs-reload/about.md, website/src/content/docs/tools/editor/index.mdx, website/src/content/docs/tools/cli/index.mdx, website/src/data/changes.json]
+  - id: 13
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: stale-write
+    stage: 1
+    name: "a rename refuses a file whose text changed after its analysis read it, names the file and writes nothing"
+    run: [cargo, test, --bin, nvs, a_rename_refuses_a_file_that_changed_after_its_analysis_read_it]
+    tests: [a_rename_refuses_a_file_that_changed_after_its_analysis_read_it]
+    timeout: 1800
+  - id: graph
+    stage: 4
+    name: "a change marks its file only, and a request recomputes the changed file and the results whose read rows moved"
+    run: [cargo, test, --test, graph]
+    tests: [a_change_marks_its_file_and_computes_nothing, an_unchanged_read_keeps_its_result, a_body_edit_recomputes_its_own_file_and_reaches_no_reader, a_surface_edit_recomputes_only_the_files_whose_read_rows_moved, a_row_that_moved_back_keeps_every_reader]
+    timeout: 1800
+  - id: signatures
+    stage: 5
+    name: "a body edit rebuilds no signature and no class-graph part, and a member edit rebuilds only its own file's part"
+    run: [cargo, test, --test, graph]
+    tests: [a_body_edit_rebuilds_no_signature_or_class_graph_part, a_member_edit_rebuilds_only_its_own_files_signature_part]
+    timeout: 1800
+  - id: tables
+    stage: 6
+    name: "a body edit folds no whole-program table again, and a route edit folds only the route table"
+    run: [cargo, test, --test, graph]
+    tests: [a_body_edit_folds_no_whole_program_table, a_route_edit_folds_only_the_route_table]
+    timeout: 1800
+  - id: editor
+    stage: 7
+    name: "an unchanged close, a change on disk and a warm start on an unchanged tree do only what their diff reaches"
+    run: [cargo, test, --test, incremental]
+    tests: [a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work, a_warm_start_parses_each_file_at_most_once, an_unchanged_close_parses_and_checks_nothing, a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone, a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches, every_way_a_change_arrives_checks_each_changed_file_once_and_the_files_whose_read_rows_moved]
+    timeout: 1800
+  - id: watched
+    stage: 7
+    name: "the server watches every .nvs file, and a surface edit on disk to a closed file reaches workspace/symbol"
+    run: [cargo, test, --test, progress]
+    tests: [a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher]
+    timeout: 1800
+  - id: burst
+    stage: 8
+    name: "changes that arrive during a run check no more than the same changes settled one by one"
+    run: [cargo, test, --test, incremental]
+    tests: [changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one, an_in_flight_result_whose_reads_did_not_move_is_kept]
+    timeout: 1800
+  - id: code
+    stage: 9
+    name: "a rename checks each file its edit reaches once, before and after, and a list of renames checks no file twice"
+    run: [cargo, test, --test, refactor]
+    tests: [a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches, a_list_of_renames_checks_each_reached_file_once, a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing]
+    timeout: 1800
+  - id: check
+    stage: 9
+    name: "a whole-tree check of many entries over one library checks each body once"
+    run: [cargo, test, --test, graph]
+    tests: [a_whole_tree_check_of_many_entries_checks_each_body_once]
+    timeout: 1800
+  - id: reload
+    stage: 10
+    name: "a reload of two programs over one library checks each changed library file once"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [two_programs_over_one_library_check_each_changed_library_file_once_per_reload]
+    timeout: 1800
+  - id: memory
+    stage: 11
+    name: "the session's type interner stays within twice its settled size across many settled edits"
+    run: [cargo, test, --test, incremental]
+    tests: [the_session_interner_stays_bounded_across_settled_edits]
+    timeout: 1800
+  - id: dimming
+    stage: 11
+    name: "a settle republishes only the open documents whose diagnostics changed"
+    run: [cargo, test, --test, publish]
+    tests: [a_settle_republishes_only_the_open_documents_whose_diagnostics_changed]
+    timeout: 1800
+  - id: duration
+    stage: 11
+    name: "the index work line names the run's duration after its counts"
+    run: [cargo, test, --test, progress]
+    tests: [the_index_work_line_names_the_runs_duration_after_its_counts]
+    timeout: 1800
+  - id: proofs
+    stage: 12
+    name: "every feature the goal's work reaches has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, one-change-graph]
+    timeout: 600
+  - id: close
+    stage: 13
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, one-change-graph]
+    timeout: 900
+---
+
+# every caller asks one change graph, and a change costs what it reaches
+
+## Why
+
+Four callers analyse `.nvs` files, and each decides for itself what a change invalidates. The editor's
+index re-queues entries by its `reads` edge and by `reached_entries` (`crates/nvs-lsp/src/index.rs:984`,
+`index.rs:1597`). `Session::check` cuts off the same thing a second time by `file_key`'s key
+(`crates/nvs-lsp/src/session.rs:133`). `nvs code` rebuilds the index from the index file on every call and
+then analyses each reader twice (`crates/nvs-lsp/src/refactor.rs:122`). `nvs check` keeps nothing
+(`crates/nvs-cli/src/main.rs:1127`). `nvs serve` keeps one `Session` per program
+(`crates/nvs-cli/src/script.rs:664`), so a library twelve programs read is checked twelve times. And every
+analysis rebuilds the signatures, the class graph and the whole-program tables over every file
+(`crates/nvs-types/src/partial.rs:1`), whatever changed.
+
+Measured with the release `nvs.exe` on the 972-file tree of `bun nv lsp-start --copies 12`: 12 programs,
+each reading every file under `src/` through a router. The counts are the `index work:` deltas.
+
+- **An unchanged `didClose` checks 973 files.** A closed file is not `reindexed`, so every reader goes to
+  `queue_whole` (`index.rs:1005`, `index.rs:1018`). Closing 10 checked 982. Three closes 9 s apart checked
+  972 + 972 + 971, each starting a whole-tree run.
+- **A change during a run throws away the in-flight results** and sends them again (`index.rs:1444`).
+- **No `.nvs` file is watched** (`crates/nvs-lsp/src/server.rs:3738`), so git, an agent and `nvs code`
+  edits reach the index only at the next start. After 10 surface edits on disk, `workspace/symbol` found 0
+  of the 10 new methods.
+- **A start that finds the index file does 15 times a cold start's parses.** On the 486-file tree of
+  `--copies 6`: `parsed=7215 checked=481 planned=0`, peak 1905 MB paged, against `parsed=486 checked=486`
+  and 511 MB cold. On Linux it peaked at 1994 MB resident against 705 MB.
+- **A method rename runs 2 x (programs + changed files) whole-program analyses, one after another**
+  (`refactor.rs:122-198`): 50 for one rename and 284 for a list of ten on the 972-file tree. On a large
+  router project of about a thousand files a dry run took over nine minutes on one core, at about 2.3 GB.
+- **A rename can write at stale offsets.** `snapshot` (`crates/nvs-cli/src/code.rs:687`) reads a file's
+  text the first time the write needs it, which can be after the analysis read it. `committed`
+  (`code.rs:2554`) compares the disk against that late snapshot, so a file edited during the analysis is
+  rewritten at the old positions.
+- **The editor redraws more than changed.** `refresh` (`editors/vscode/src/badges.ts:76`) starts from no
+  badges after a start or a restart, so its first answer fires every badged file in one event: 960 here,
+  over 1000 on a large project, which the editor caps. `republish_dimming` (`server.rs:904`) sends every
+  open document at every settle.
+- **The live heap per edit is flat.** jemalloc's heap profile over 300 edits stayed at 133-136 MB, so the
+  private growth per edit is the allocator keeping freed pages, which `allocator-returns-memory` takes.
+  The session's type interner (`session.rs:118`) has a baseline that `settled()` (`session.rs:233`)
+  raises after every settle, so its bound is not proven.
+
+The parts already exist. `rows_of_source` (`crates/nvs-lsp/src/surface.rs:264`) is a pure function of one
+file's text. `ParseCache` (`crates/nvs-lsp/src/parse_cache.rs:90`) keys a parse by path and text hash.
+`CheckCache` (`crates/nvs-types/src/partial.rs:134`) keeps one file's check output, and `file_key`
+(`crates/nvs-lsp/src/file_key.rs:73`) keys it by exactly what the file's check read. What is missing is one
+owner that every caller asks.
+
+## Standing decisions
+
+**The user's calls.** One mechanism replaces every per-path invalidation in the editor, `nvs code`,
+`nvs check` and `nvs serve`'s reload: "solve this once and for all so no matter any project size, the
+performance and memory is never an issue again." Its shape, as the user agreed it:
+
+1. A file is parsed and its surface rows are cut on their own, independent of every other file.
+2. Every cached result records what it read, by hash.
+3. A change marks its file, and nothing is computed eagerly.
+4. A request revalidates the recorded reads. An unchanged read keeps the result, and a changed read
+   recomputes that result and nothing else.
+5. Early cutoff: a changed file's rows are computed first, and a reader is touched only when a row it read
+   moved. A body edit never reaches a reader.
+6. Every caller asks the same queries: the editor's open, edit, close, disk change and start, `nvs code`,
+   `nvs check` and serve's reload.
+
+The goal sits third on the chain, right behind `allocator-returns-memory`.
+
+**The session's calls, unconfirmed by the user, each with its fallback:**
+
+- **`allocator-returns-memory` stays its own goal, ahead of this one.** glibc keeps freed memory whatever
+  this design does.
+- **This goal takes the work of `lsp-warm-start` and `index-follows-disk`, and the rename's speed.** Their
+  files are deleted, and their tests and figures are this goal's checks and `## Why`. The rename's
+  stale-offset fix is stage 1, because it needs no part of the graph and a wrong write is worse than a slow
+  one.
+- **The stale-offset fix compares the disk with what the analysis read.** The plan carries, per file it
+  rewrites, the content digest the analysis read (the parse's text hash). `committed` hashes each file
+  before it writes any, and one mismatch writes nothing and names the file: "`<path>` changed after
+  `nvs code` read it. Run the command again." `snapshot` takes the analysis's text, never a later read.
+  Fallback: if the analysis's digest is not reachable from the plan, `Project::open` reads every file the
+  plan can touch before the analysis starts.
+- **The graph lives in `crates/nvs-lsp/src/graph.rs`.** `nvs-cli` already depends on `nvs-lsp`, and
+  `Session` is already the type serve and `nvs check` share. `Session` becomes the graph's handle, and
+  `ParseCache`, `CheckCache` and `Surfaces` become its tables. No new crate.
+- **The unit is one file.** The queries are a file's text digest, its parse, its rows, its check output
+  and its part of each whole-program table. A result's recorded reads are what `file_key`'s key folds in
+  today: its own text, the hash of every row it used, whether each name it missed resolves now, the rows
+  of the classes above the classes it declares, and the extension, restriction and configuration hash.
+  An entry point stays the unit that groups and publishes diagnostics, never a unit of invalidation.
+- **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
+  graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
+  recorded reads. A fold runs again only when a part's hash moved, and the fold's result has a hash of its
+  own, so a reader of the table is touched only when the table moved. Fallback, per table: a table that
+  cannot be a fold in one attempt is rebuilt only when the combined row hash of its program's files moved.
+  A body edit moves no row, so it still rebuilds nothing.
+- **Revalidation is pulled, never pushed.** A request asks for the results it needs. For each one, the
+  graph compares the recorded reads with the current hashes, after computing any marked file's rows
+  first. A green read keeps the result. A result whose read moved is computed again, and its own hash
+  decides whether its readers are touched. The editor's idle turns are one more request: "the diagnostics
+  of every file in the scope", so a workspace scope still settles every file, but each settle checks only
+  what moved.
+- **No lock, and the threads stay as they are** (`rule:ide/the-server-is-synchronous`). The graph lives
+  on its caller's one thread. Workers compute the results it sends them and return them, and the graph
+  files them on its thread, as `Shared` and `take_made` do now (`parse_cache.rs:132`, `parse_cache.rs:224`).
+  A parse or a check is computed once per settle whatever the number of workers.
+- **The index file keeps what it keeps now,** with the recorded reads in place of the `uses` list:
+  digests, stamps, rows and each file's reads. Check outputs are not written to disk. Their `SourceId`s and
+  `TypeId`s belong to one process, and the index file is untrusted input
+  (`rule:ide/the-index-is-incremental-and-persistent`). A warm start revalidates every recorded read
+  against the loaded rows and checks only the files whose reads moved. Fallback: none needed, since a
+  cold check of a reached file is a few milliseconds.
+- **`nvs check` and `nvs serve` never read the index file.** They are the authoritative paths. Each builds
+  the graph in its own process, parses each file once on every core, and checks each body once, however
+  many entries read it.
+- **`nvs code` never talks to a running language server.** A local socket that answers queries about
+  the source is a new attack surface. The index file already carries the rows and reads a query needs.
+  So one call parses each file once on every core, revalidates the recorded reads, and checks only the
+  files whose reads moved.
+- **A rename's check asks the graph twice and pays once per reached file.** "Before" is the graph's
+  diagnostics after the call's revalidation, which costs nothing on an unchanged tree. "After" overlays
+  the rewrites and checks each rewritten file and each file whose read rows moved, once each, on the
+  workers. A list of renames applies every rewrite before one "after" request. The refusal is unchanged:
+  the first error whose count per file and code grew
+  (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
+- **Serve keeps one graph per process.** `fronts` (`script.rs:664`) goes, and every program's compile
+  asks one graph, so a library many programs read is checked once per reload. A result's key already holds
+  the configuration and the extension set, so two programs with different settings never share a result.
+  `kept` (`script.rs:653`) stays per program, keyed by the graph's digests. With `opcache.incremental` false,
+  the graph is freed when a compile ends, as `Session` is now
+  (`rule:config/opcache-revalidation-is-system-class`).
+- **The tests count, never time** (`rule:testing/perf-two-mechanisms`, `rule:programs/less-work-is-taken`).
+  Every way a change arrives has its count, with one bound: each changed file is parsed once, and checked
+  are the changed files and the files whose read rows moved, nothing else. The ways are an open, an edit
+  (body, member, surface, comment), a close, a disk change by the watcher, a created and a deleted file, a
+  start with the index file, a burst during a run, a rename, a list of renames, a query, `nvs check` and a
+  reload. The trees are generated in the tests (`crates/nvs-lsp/tests/incremental.rs:82` `tree`) under
+  neutral names. "Spaced" and "burst" are made by the order of events, never with a wait.
+- **The equivalence oracle stays the safety net.**
+  `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit`
+  (`crates/nvs-lsp/tests/incremental.rs:945`) passes at every stage. A disagreement is a missing read in
+  the graph, never a reason to widen a cutoff by hand.
+- **The memory is O(project) and stated per file.** The graph keeps, per file, its parse, rows, check
+  output, table parts and recorded reads, and the rule and `session.rs`'s module doc give the bytes per
+  file measured on the 972-file tree. One graph per process replaces serve's one session per program and
+  the editor's two cutoff structures, so the figure falls. A warm start peaks no higher than a cold one.
+  A peak is a figure in the commit body and the rule, never a bound in a test.
+- **The interner's baseline moves only when it is rebuilt or the tree first settles.** Fallback: it is
+  dropped once it has doubled since the last cold settle.
+  `the_session_interner_is_rebuilt_once_it_doubles` (`incremental.rs:1067`) keeps passing.
+- **The editor-side calls of `index-follows-disk` stand.** The server registers `**/*.nvs` itself in the
+  registration `watch_completion_files` sends (`server.rs:3738`), renamed to say so, and ignores a watched
+  change of an open file. A close and a watched change of a closed file are one path: a mark of the file.
+  `refresh` in the extension fires `undefined` when it knew no badges or more than 100 files changed,
+  decided by a pure function in `editors/vscode/src/kinds.ts`. `republish_dimming` sends only where a hash
+  of the last diagnostics sent moved, at one hash per open document. `Run` keeps its start, and the end
+  line adds `; took <n> ms` after the counts, so `tools/nv/cmd/lsp-start.ts:247` still reads them.
+
+**Declined, for the rule's list in stage 2:**
+
+- **A coarse invalidation: dropping every cached result a changed file is related to.** It is what the
+  index's `queue_whole` does now, and it costs the whole tree for a close.
+- **One cache shared by every worker behind a lock.** A lock on the analysis path costs every analysis
+  latency to save memory (`rule:ide/the-server-is-synchronous`).
+- **Check outputs on disk.** Their ids belong to one process, and an untrusted file would then decide
+  which errors `nvs code` sees.
+- **`nvs code` asking a running language server.** It adds a local socket that answers about the source,
+  and the index file already carries what it needs.
+- **`nvs check` reading the index file.** It is the authoritative report.
+- **Eager recomputation on a change.** Work done for a request that never comes is work the rule exists to
+  remove, and it is what a burst multiplies.
+- **A key per body.** The rule already declines it, and one file's check is a few milliseconds.
+
+**What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
+cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`, and
+the session ends `BLOCKED <the stage> not landed in two sessions`. A whole-program table that cannot be a
+fold takes its fallback and goes to `### Backlog` with what blocked it. No figure of time or memory holds
+the goal open; the counts do.
+
+**Lanes.** Stage 1 touches only `crates/nvs-cli/src/code.rs` and its tests, and can run as a side goal now.
+Stage 11's editor half (`badges.ts`, `kinds.ts`, `kinds.test.ts`) shares no file with any other stage and
+can run beside it. Stages 4 to 10 share `session.rs` and `graph.rs` and run in order. Stages 5 and 6 share
+`crates/nvs-types/src/check.rs` and run in order. Stage 11's memory items need `allocator-returns-memory`
+landed: `Cargo.toml` names `mimalloc`.
+
+**Website.** `fixed` entries for: `nvs code rename` refuses a file that changed while it ran; `nvs lsp`
+follows files changed on disk; `nvs lsp` costs only what a closed file changed; `nvs lsp` starts on an
+unchanged project without analysing it again; `nvs code` checks only what a rename reaches; `nvs serve`
+checks a shared library once per reload; the VS Code extension redraws file badges at once. They go in
+stage 12.
+
+## Stages
+
+### 1. a rename refuses a file that changed after its analysis read it
+
+**Split:** none. One function pair in one file.
+
+- [ ] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
+  in the test module. It opens a project, plans a rename, writes new text to one rewritten file, commits,
+  and asserts the error names the file and no file changed. Run once by name and seen to fail.
+  `rule:ide/a-refactoring-checks-its-edit-before-it-writes`
+- [ ] `crates/nvs-lsp/src/refactor.rs:122`: the plan carries the content digest the analysis read for each
+  file it rewrites.
+- [ ] `crates/nvs-cli/src/code.rs:687` and `code.rs:2554`: `snapshot` takes the analysis's text, and
+  `committed` hashes every file against its digest before it writes any, as § *Standing decisions* says.
+  The test passes, run once by name.
+- [ ] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:1`: one sentence that a write is
+  refused when a file changed after the analysis read it.
+
+### 2. the change graph is written as a rule, with what it declines
+
+**Split:** none. One fragment and the edits to the fragments it replaces.
+
+- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:1`: the rule, added as
+  [doc-style.md](../agent/doc-style.md) says a fragment is added. It states the six points of the user's
+  call, the unit, the recorded reads, the folds, pull and early cutoff, the threads, what is on disk and
+  who reads it, the bound every way a change arrives is held to, the memory per file, and the Declined list
+  of § *Standing decisions*.
+- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:18`: *Five caches* says they are the
+  graph's tables and cites the new rule. Its reach table stays, as the cutoff of a row.
+- [ ] `docs/rules/ide/the-server-is-synchronous.md:18`: the workers compute the graph's results and return
+  them.
+- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:20`: with `incremental`, a server keeps
+  one graph for all its programs.
+- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1` and
+  `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:30`: the cost of a call and of a
+  rename's check, as the graph makes it. `bun nv rules --check` is green.
+
+### 3. the counted tests of every way a change arrives exist and fail on today's code
+
+**Split:** the reading of stage 3's first item goes to a `reader` subagent: why a warm start's waiting
+entries are dispatched at `index.rs:1280` with `planned=0`. The session writes the tests.
+
+- [ ] Reproduce once: `bun nv lsp-start --copies 6 --cold`, then `bun nv lsp-start
+  .agent-tmp/lsp-start/tree`, then `bun nv lsp-start --copies 12` with 10 closes. `bun nv relink --build`
+  first if the release binary is older than `crates/`. The `index work:` lines and the warm start's cause,
+  in two or three sentences, go in `### State`. `rule:ide/the-index-is-incremental-and-persistent`
+- [ ] `crates/nvs-lsp/tests/incremental.rs:1183`: `a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work`
+  and `a_warm_start_parses_each_file_at_most_once`, through the server's start path with its workers.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:528`: `an_unchanged_close_parses_and_checks_nothing`,
+  `a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone` and
+  `a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches`.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:578`:
+  `every_way_a_change_arrives_checks_each_changed_file_once_and_the_files_whose_read_rows_moved`, one
+  table of the ways § *Standing decisions* lists for the editor, and
+  `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` and
+  `an_in_flight_result_whose_reads_did_not_move_is_kept`.
+- [ ] `crates/nvs-lsp/tests/progress.rs:122`: `a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher`.
+- [ ] `crates/nvs-lsp/tests/refactor.rs:149`: `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`,
+  `a_list_of_renames_checks_each_reached_file_once` and
+  `a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing`, reading the `Work` counts of the
+  call's index.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`:
+  `two_programs_over_one_library_check_each_changed_library_file_once_per_reload`, reading the `program
+  reloaded` record's counts.
+- [ ] Each test carries `#[ignore = "fails until one-change-graph stage <n>"]` with the stage its check
+  names. `cargo test --test incremental -- --ignored`, `--test progress`, `--test refactor` and `--test
+  incremental_reload` with `-- --ignored` run once each and show every new test fails.
+
+### 4. the graph owns parses, rows and check outputs, and revalidates recorded reads
+
+**Split:** none. The keystone is one module and its callers in `session.rs`.
+
+- [ ] `crates/nvs-lsp/src/graph.rs:1`: the graph, with the queries of § *Standing decisions*, marks,
+  recorded reads and pulled revalidation with early cutoff. `ParseCache`, `CheckCache` and `Surfaces`
+  become its tables. `docs/rules/ide/one-change-graph-answers-every-caller.md`
+- [ ] `crates/nvs-lsp/src/session.rs:133`: `Session::check` and `check_all` ask the graph, and
+  `crates/nvs-lsp/src/file_key.rs:73`'s key is the recorded reads.
+- [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns them.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_change_marks_its_file_and_computes_nothing`,
+  `an_unchanged_read_keeps_its_result`, `a_body_edit_recomputes_its_own_file_and_reaches_no_reader`,
+  `a_surface_edit_recomputes_only_the_files_whose_read_rows_moved` and
+  `a_row_that_moved_back_keeps_every_reader`, run once by name.
+- [ ] `cargo test --test incremental a_cached_analysis_reports_what_a_fresh_one_does` runs once and passes.
+
+### 5. signatures and the class graph are folds of per-file parts the graph keeps
+
+**Split:** a `reader` subagent lists, first, every table `check_program_partial`
+(`crates/nvs-types/src/check.rs:214`) builds over all files, with its anchor and what one file
+contributes. The session writes the folds.
+
+- [ ] `crates/nvs-types/src/partial.rs:1`: a file's part of the signatures and of the class graph is a
+  query with its recorded reads, and the fold runs again only when a part's hash moved.
+- [ ] `crates/nvs-types/src/check.rs:214`: `check_program_partial` takes the folded signatures and class
+  graph from the graph rather than building them.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_rebuilds_no_signature_or_class_graph_part` and
+  `a_member_edit_rebuilds_only_its_own_files_signature_part`, run once by name, and the equivalence test
+  once.
+
+### 6. routes, commands, links and the other whole-program tables are folds the graph keeps
+
+- [ ] `crates/nvs-types/src/check.rs:214`: the routes, commands, links and codec tables are folds of the
+  file rows `FileOutput` already holds, as stage 5's list names them.
+- [ ] `crates/nvs-lsp/src/diagnostics.rs:1`: `unused_uses` is a per-file query, and `copy_warnings` a fold.
+- [ ] Each table that took its fallback is named in `### Backlog` with what blocked it.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_folds_no_whole_program_table` and
+  `a_route_edit_folds_only_the_route_table`, run once by name, and the equivalence test once.
+
+### 7. the editor's open, edit, close, disk change and start ask the graph
+
+- [ ] `crates/nvs-lsp/src/server.rs:3738`: the registration adds `**/*.nvs`, and the function is renamed.
+  `crates/nvs-lsp/tests/completion_files.rs:768` asserts the glob is among the watchers.
+  `rule:ide/one-server-two-thin-clients`
+- [ ] `crates/nvs-lsp/src/server.rs:557` and `server.rs:588`: a watched `.nvs` change of a closed file and
+  a `didClose` mark the file in the graph. An open file's watched change is ignored.
+- [ ] `crates/nvs-lsp/src/index.rs:984`: `refresh` marks and queues nothing itself. The idle turn's
+  request settles the scope through the graph.
+- [ ] `crates/nvs-lsp/src/index.rs:787` and `crates/nvs-lsp/src/disk_index.rs:238`: a start loads digests,
+  rows and recorded reads, and a warm start revalidates them. The index file's format version goes up.
+- [ ] Stage 3's warm start, close and disk tests, the table test and the watcher test lose their
+  `#[ignore]` and pass, run once by name.
+
+### 8. changes during a run join it, and the index keeps no invalidation of its own
+
+- [ ] `crates/nvs-lsp/src/index.rs:1444`: a returned result is kept when its recorded reads are still
+  green, and counted once. `file_parts`'s stale discard goes.
+- [ ] `crates/nvs-lsp/src/progress.rs:154`: a change during a run joins it, and a change that needs
+  nothing starts no run.
+- [ ] `crates/nvs-lsp/src/index.rs:1597` and `index.rs:1689`: `reached_entries`, `queue_whole` and
+  `queue_part` are deleted, and the `Postings` maps stay only where a query (`refs`, `unused`) reads them.
+- [ ] Stage 3's two burst tests lose their `#[ignore]` and pass, run once by name.
+- [ ] `bun nv lsp-start --copies 12` with the 10 closes, burst and spaced. The figures go in the commit
+  body.
+
+### 9. nvs code and nvs check ask the graph
+
+**Split:** none. `refactor.rs` and `code.rs` go first, then `main.rs`.
+
+- [ ] `crates/nvs-lsp/src/refactor.rs:122`: `checked_creating` asks the graph for "before" and "after" as
+  § *Standing decisions* says, on the workers. `rule:ide/a-refactoring-checks-its-edit-before-it-writes`
+- [ ] `crates/nvs-cli/src/code.rs:630`: a list of renames applies every rewrite before one check.
+- [ ] `crates/nvs-lsp/src/server.rs:2962`: `workspace_from` parses each file once on every core and
+  revalidates the loaded reads.
+- [ ] `crates/nvs-cli/src/main.rs:1127`: `front_end` builds the graph once for every entry it checks.
+  `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`.
+- [ ] Stage 3's three refactor tests lose their `#[ignore]` and pass, with the new test, run once by name.
+
+### 10. nvs serve's reload asks the graph
+
+- [ ] `crates/nvs-cli/src/script.rs:664`: `fronts` goes, and every program's compile asks one graph.
+  `front_for` and `keep_front` (`script.rs:865`, `script.rs:880`) go with it.
+  `rule:config/opcache-revalidation-is-system-class`
+- [ ] `crates/nvs-cli/src/script.rs:653` and `crates/nvs-cli/src/cache/per_file.rs:165`: `kept` keys its
+  pieces by the graph's digests.
+- [ ] Stage 3's reload test loses its `#[ignore]` and passes, and `incremental_reload.rs:267`,
+  `incremental_reload.rs:283` and `incremental_reload.rs:352` still pass, run once by name.
+
+### 11. the memory is stated and bounded, and the editor sends only what changed
+
+Gate: `Cargo.toml` names `mimalloc` (`allocator-returns-memory` landed), for the first two items.
+
+**Split:** the editor half (`badges.ts`, `kinds.ts`, `kinds.test.ts`) goes to one writing subagent; the
+session writes the rest. Their files are disjoint.
+
+- [ ] `bun nv lsp-start --copies 6 --cold`, then a warm start, then `--edits 160 --kind public`, on Windows
+  and with `--linux`. The bytes per file and the peaks go in `crates/nvs-lsp/src/session.rs:1`'s module doc
+  and the rule. A warm start peaks no higher than a cold one.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:1067`: `the_session_interner_stays_bounded_across_settled_edits`,
+  run once by name. If it fails, `session.rs:233` and the drop at `session.rs:149` change as
+  § *Standing decisions* says.
+- [ ] `editors/vscode/src/kinds.ts:85`: the pure function that decides when a redraw fires `undefined`.
+  `editors/vscode/test/client/kinds.test.ts:90` tests it, and `editors/vscode/src/badges.ts:105` calls it.
+- [ ] `crates/nvs-lsp/src/server.rs:904`: `republish_dimming` sends only where the hash moved.
+  `crates/nvs-lsp/tests/publish.rs:159`: `a_settle_republishes_only_the_open_documents_whose_diagnostics_changed`,
+  run once by name.
+- [ ] `crates/nvs-lsp/src/progress.rs:77`: `Run` keeps its start, and `progress.rs:203` adds `; took <n>
+  ms`. `crates/nvs-lsp/tests/progress.rs:317`: `the_index_work_line_names_the_runs_duration_after_its_counts`,
+  run once by name. `tools/nv/cmd/lsp-start.ts:247` still reads the counts.
+
+### 12. the rules, the feature proofs and the website
+
+- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:1` is reread against the code and says only
+  what is true now. `docs/rules/ide/a-file-shows-what-it-declares.md:43` says the server watches `.nvs`
+  files and states stage 11's redraw rule.
+- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1`,
+  `docs/examples/tools/editor/the-vs-code-extension/about.md:1`, `docs/examples/tools/cli/nvs-code/about.md:1`,
+  `docs/examples/tools/cli/nvs-check/about.md:1` and `docs/examples/tools/server/nvs-reload/about.md:1` are
+  reread and say what changed, written to AGENTS.md § *Text an end user reads*.
+- [ ] `website/src/content/docs/tools/editor/index.mdx:1` and `website/src/content/docs/tools/cli/index.mdx:1`
+  are reread and stamped (`bun nv site --stamp`).
+- [ ] `website/src/data/changes.json:1`: the seven `fixed` entries § *Standing decisions* names. Then
+  `bun nv site --check stale`, `changes` and `review` green.
+- [ ] `bun nv proofs --owed --goal one-change-graph` names nothing.
+
+### 13. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+  is green.
+- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Nothing is built. § *Why*'s figures are from the release `nvs.exe` on Windows, on the trees `bun nv
+lsp-start` writes, and the heap profile is from Linux under jemalloc (`LD_PRELOAD` of the distro's
+`libjemalloc.so.2`, `MALLOC_CONF=prof:true,lg_prof_sample:16,lg_prof_interval:27`). The warm start's cause
+is not known yet.
+
+### Next
+
+Stage 1, `crates/nvs-cli/src/code.rs` and `crates/nvs-lsp/src/refactor.rs`: the stale-offset test, then
+the digest in the plan and the check in `committed`. It does not wait for `allocator-returns-memory`.
+`rule:ide/a-refactoring-checks-its-edit-before-it-writes`
+
+- [ ] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`.
+- [ ] `crates/nvs-lsp/src/refactor.rs:122`: the plan carries each rewritten file's digest.
+- [ ] `crates/nvs-cli/src/code.rs:2554`: `committed` compares every digest before it writes any.
+
+### Backlog

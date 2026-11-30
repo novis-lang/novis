@@ -121,7 +121,7 @@ Otherwise: one attempt per item and two sessions per stage. An item that cannot 
 to `### Backlog` with what blocked it.
 
 **Lanes.** Stages 1 to 3 run in order: each needs the one before. Stage 4 shares
-`tools/nv/cmd/lsp-start.ts` and `docs/rules/ide/the-server-is-synchronous.md` with `lsp-warm-start`, so
+`tools/nv/cmd/lsp-start.ts` and `docs/rules/ide/the-server-is-synchronous.md` with `one-change-graph`, so
 the two goals run one after the other, this one first.
 
 **Website.** The new layer changes what an operator sees: development-mode memory stays flat across
