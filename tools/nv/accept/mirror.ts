@@ -178,19 +178,21 @@ async function inWsl(line: string, input?: ReadableStream<Uint8Array>): Promise<
 /**
  * Brings the copy at `mirror` inside the distro to this checkout's working tree. Returns "" when the copy
  * matches it, else why it could not be brought there. A distro that is missing or whose disk is broken
- * (`lib/wsl.ts` `health`) is the reason, and nothing is written to it.
+ * (`lib/wsl.ts` `health`) is the reason, and nothing is written to it. Each path of `keep` is a
+ * `git clean` pattern, such as `/.agent-tmp/lsp-start/`, whose files a command left in the copy and needs
+ * again, and the sync leaves them in place. Every other file the tree does not have is deleted.
  */
-export async function syncMirror(mirror: string, root: string = ROOT): Promise<string> {
+export async function syncMirror(mirror: string, root: string = ROOT, keep: string[] = []): Promise<string> {
   try {
     const sick = await health();
     if (sick !== "") return sick;
-    return await sync(mirror, root);
+    return await sync(mirror, root, keep);
   } catch (e) {
     return `cannot start -- ${(e as Error).message ?? e}`;
   }
 }
 
-async function sync(mirror: string, root: string): Promise<string> {
+async function sync(mirror: string, root: string, keep: string[]): Promise<string> {
   const snap = await snapshot(root);
   if ("fail" in snap) return snap.fail;
   const head = headOf(root);
@@ -202,7 +204,9 @@ async function sync(mirror: string, root: string): Promise<string> {
   const said = held.out.split("\n").map((l) => l.trim());
   const old = said.find((l) => l.startsWith("tree="))?.slice("tree=".length) ?? "";
   const headTree = said.includes("head=yes") ? "head" : "";
-  const tidy = `git read-tree -u --reset ${snap.tree} && git clean -qffdx${carryLine(root)}${targetLine(mirror)}${head ? headLine(head) : ""}`;
+  // `-x` drops the ignore files' rules and still honours each `-e`.
+  const kept = keep.map((k) => ` -e ${q(k)}`).join("");
+  const tidy = `git read-tree -u --reset ${snap.tree} && git clean -qffdx${kept}${carryLine(root)}${targetLine(mirror)}${head ? headLine(head) : ""}`;
   if (old === snap.tree && (head === null || headTree === "head")) {
     const r = await inWsl(`cd ${m} && ${tidy}`);
     return r.code === 0 ? "" : `the copy at ${mirror}: ${r.err}`;

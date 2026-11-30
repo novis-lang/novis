@@ -197,7 +197,8 @@ export async function run(args: string[]): Promise<number> {
     console.error(`nv lsp-start: ${parsed}`);
     return 2;
   }
-  if (onLinux !== null) return await runOnLinux("lsp-start", onLinux);
+  // The tree and the index file stay in the copy, so a warm start follows a `--cold` run there too.
+  if (onLinux !== null) return await runOnLinux("lsp-start", onLinux, ["/.agent-tmp/lsp-start/"]);
   const exe = parsed.exe ?? releaseCli();
   if (!existsSync(exe)) {
     const fix = parsed.exe === null ? "; run `bun nv relink --build` first" : "";

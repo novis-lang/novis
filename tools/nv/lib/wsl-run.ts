@@ -36,15 +36,19 @@ export function commandLine(mirror: string, command: string, args: string[]): st
   return `cd ${q(mirror)} && bun tools/nv/main.ts ${[command, ...args].map(q).join(" ")}`;
 }
 
-/** Runs `bun nv <command> <args>` on a Linux release build of the tree, and returns its exit status. */
-export async function runOnLinux(command: string, args: string[]): Promise<number> {
+/**
+ * Runs `bun nv <command> <args>` on a Linux release build of the tree, and returns its exit status.
+ * `keep` names the folders the command writes in the copy and reads on its next run, which the sync
+ * leaves in place (`syncMirror`).
+ */
+export async function runOnLinux(command: string, args: string[], keep: string[] = []): Promise<number> {
   if (process.platform !== "win32") {
     console.error(`nv ${command}: --linux runs from Windows; on this host run the command without it`);
     return 2;
   }
   const mirror = mirrorPath(WSL_TARGET, wslPath(ROOT));
   console.log(`${command}: syncing the WSL copy of the tree at ${mirror}`);
-  const synced = await syncMirror(mirror);
+  const synced = await syncMirror(mirror, ROOT, keep);
   if (synced !== "") {
     console.error(`nv ${command}: the WSL copy of the tree could not be synced: ${synced}`);
     return 2;
