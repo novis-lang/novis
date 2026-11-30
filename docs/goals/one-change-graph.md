@@ -541,7 +541,7 @@ contributes. The session writes the folds.
   `rule:config/opcache-revalidation-is-system-class`
 - [ ] `crates/nvs-cli/src/script.rs:1620`: before a swap, every file the program read is compared with
   the disk, including each file whose result the graph kept. The graph's revision never replaces that
-  compare in `nvs serve`, so a deploy is never served half copied. `edits-at-speed`'s
+  compare in `nvs serve`, so a production deploy is exactly as safe as before. `edits-at-speed`'s
   `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results` keeps passing.
 - [ ] `crates/nvs-cli/src/script.rs:653` and `crates/nvs-cli/src/cache/per_file.rs:165`: `kept` keys its
   pieces by the graph's digests.

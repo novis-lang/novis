@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "a save goes live at once, and a newer change stops the compile it outdates"
-summary: "Reached when nvs serve sees a saved file through the system's file watcher in every mode, with the timed stat pass kept as the fallback; a change or an nvs reload that arrives while a compile runs stops that compile within one unit of work, keeps what it finished, and starts the next compile at once; every waiting nvs reload replies from the first compile that began after it and ran to the end; a stopped compile publishes, reports and keeps nothing it did not finish; counted tests pin each of these without a wait; under [opcache] apply = \"reload\", production's default, an in-place deploy is applied only by nvs reload or a link switch, the configuration and every program swap together only when all compiled, a failed compile keeps the old version, and a slow deploy under load never answers from a mix of old and new files; bun nv serve-mem writes a one-program tree of about 1,400 files and 200,000 lines and runs bursts of edits and reloads against it, and its memory stays within the bound after its warm round over hundreds of bursts on Windows and on Linux."
+summary: "Reached when nvs serve sees a saved file through the system's file watcher in every mode, with the timed stat pass kept as the fallback; a change or an nvs reload that arrives while a compile runs stops that compile within one unit of work, keeps what it finished, and starts the next compile at once; every waiting nvs reload replies from the first compile that began after it and ran to the end; a stopped compile publishes, reports and keeps nothing it did not finish; counted tests pin each of these without a wait; production keeps its automatic pickup and its settle quiet window exactly as before, the watcher never shortens that window, every swap still compares every file the program read with the disk, and a slow deploy under load whose pauses stay below settle never answers from a mix of old and new files; bun nv serve-mem writes a one-program tree of about 1,400 files and 200,000 lines and runs bursts of edits and reloads against it, and its memory stays within the bound after its warm round over hundreds of bursts on Windows and on Linux."
 context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/reload_endpoint.rs, docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md, docs/rules/config/a-reload-command-checks-now-and-waits.md]
 stages:
   - id: 1
@@ -29,9 +29,9 @@ stages:
     status: open
     context: [tools/nv/cmd/serve-mem.ts]
   - id: 7
-    title: "a production server applies a deploy whole, only when told it is complete"
+    title: "a production deploy is picked up as safely as before"
     status: open
-    context: [docs/rules/config/a-broken-edit-fails-the-requests-that-resolve-it.md, docs/rules/config/a-startup-default-is-never-flipped.md, crates/nvs-config/src/defaults.rs, crates/nvs-config/src/cache.rs]
+    context: [crates/nvs-cli/tests/serve_reload.rs]
   - id: 8
     title: "the feature proofs and the website"
     status: open
@@ -77,13 +77,13 @@ checks:
     timeout: 3600
   - id: deploy
     stage: 7
-    name: "a production server applies an in-place copy only on nvs reload or a link switch, swaps every program and the configuration together, keeps serving the old version when the new one fails, and compares every file the program read with the disk before a swap"
+    name: "a production server still waits for settle's quiet window after the last event, a write during a compile stops it, and every swap compares every file the program read with the disk"
     run: [cargo, test, --test, serve_reload]
-    tests: [a_production_server_applies_an_in_place_copy_only_on_a_signal, a_copy_that_pauses_is_never_compiled_before_the_signal, a_failed_compile_after_a_signal_keeps_serving_the_old_version_and_fails_the_reload, a_reload_swaps_every_program_and_the_configuration_together, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
+    tests: [a_production_server_waits_the_same_quiet_window_with_the_watcher, a_write_during_a_production_compile_stops_it_and_swaps_nothing, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
     timeout: 1800
   - id: no-mixed-deploy
     stage: 7
-    name: "a slow in-place deploy and a link-switch deploy under load never answer a request from a mix of the old and the new files"
+    name: "a slow in-place deploy whose pauses stay below settle, and a link-switch deploy, never answer a request from a mix of the old and the new files under load"
     run: [bun, nv, serve-mem, --copies, "16", --mode, production, --deploys, "20"]
     timeout: 3600
   - id: proofs
@@ -135,42 +135,22 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 3. Memory stays consistent over long periods: it does not grow with the number of edits, reloads or
    stopped compiles.
 4. A production deploy, normal or slow, never breaks and never serves a mix of old and new content
-   because of this work (the user, 2026-11-30).
+   because of this work. Production keeps today's automatic pickup: the quiet window of `settle` is the
+   safety net for slow deploys, FTP included, and it is enough. No deploy signal, no `nvs reload`
+   requirement and no new key (the user, 2026-11-30).
 
-**How a production deploy stays whole, the session's calls, unconfirmed by the user:**
+**How production stays exactly as safe, the session's calls, unconfirmed by the user:**
 
-- **No program can tell a pause in a copy from its end**
-  (`docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:41`). Today a production
-  server compiles an in-place copy that pauses for longer than `settle` (1 s). If that half-copied tree
-  compiles, it serves the mix. If it does not, every new request fails
-  (`rule:config/a-broken-edit-fails-the-requests-that-resolve-it`). The watcher and the restart do not
-  change this either way. The only signal that a deploy is complete comes from the deployer, so
-  production waits for it.
-- **`[opcache] apply` says when a changed tree is applied, with a startup default by mode**
-  (`rule:config/a-startup-default-is-never-flipped`). `"settled"` is development's default and today's
-  behaviour: a change is applied once its files are quiet for `settle`. `"reload"` is production's
-  default: an in-place change is applied only by `nvs reload`, and a link switch is applied as it is
-  detected, because a link to a finished directory is complete by construction. A host that can only
-  upload files sets `apply = "settled"` and takes the mixed-copy risk the rule names. It is the one new
-  key, because the safe behaviour for production and the fast one for development are opposite.
-- **Under `"reload"`, a changed file is noticed and logged, never compiled.** One record per change set:
-  "N files changed under <program>. They are applied by `nvs reload` or a link switch." Nothing is
-  compiled in the background, so a deploy costs the serving cores nothing until the signal. The timed pass
-  then only resolves each entry's link, one `realpath` per program, so a production server's idle cost
-  falls.
-- **After the signal, the deploy is applied whole or not at all.** `nvs reload` compiles every loaded
-  program, and the configuration check runs as now. Only when all of them compiled are the configuration
-  and every program swapped together, as one generation that a request takes whole at its start. A
-  request sees the old configuration and old programs, or the new configuration and new programs, never
-  one of each. Cost: one copy of the path table per reload, which is one entry per entry file.
-- **A failed compile after the signal keeps the old version.** Under `"reload"`, a program that does
-  not compile swaps nothing, every request is still answered by the old version, and `nvs reload` exits
-  1 with every error. This is not the silent failure the rule declines: the deployer is told at once and
-  in full. Under `"settled"`, a broken edit still fails the requests that resolve it, so a developer sees
-  the error in the page.
-- **A file that moves while a signalled compile runs restarts it.** The reply waits, as in development.
-  A deploy script that calls `nvs reload` before its copy ends gets the tree as it was when it last held
-  still.
+- **Production's quiet window does not change.** `settle` stays 1 s in production
+  (`crates/nvs-config/src/defaults.rs:318`), and `revalidate_freq` stays 2 s as the fallback's interval.
+  The 25 ms value is development's alone. A compile starts only once no file the program reads has moved
+  for `settle`, measured from the later of the last event and the newest stamp, so the watcher makes a
+  change seen sooner and never makes the window shorter.
+- **A write during a compile only helps.** Today the compile runs to its end and the re-check throws it
+  away. With this goal it stops at once, swaps nothing, and the quiet window starts again. A slow deploy
+  that pauses for less than `settle` is never compiled half copied, as before.
+- **A broken compile behaves as before** (`rule:config/a-broken-edit-fails-the-requests-that-resolve-it`).
+  A stopped compile is not a broken one, so it fails nothing.
 - **The swap compares every file with the disk, never with the watcher's events.** Before a swap, every
   file the program read is compared with the disk by stamp and digest. That includes files whose check
   output, lowered part or machine code came from the change graph or the kept pieces. Events only decide
@@ -179,10 +159,11 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   them to it.
 - **`bun nv serve-mem --deploys <n>` proves it under load.** The probe puts a version constant into each
   of eight files spread over the tree, and serves a route that prints all eight. Each deploy writes a new
-  version into the files one by one: half the deploys pause longer than `settle` between files, and the
-  other half copy a finished tree beside the old one and switch a link. Requests run the whole time, and
-  every deploy ends with `nvs reload`. An answer that prints two different versions fails the run, and
-  so does any answer that is not a `200`.
+  version into the files one by one: half the deploys pause between files for half of `settle`, and the
+  other half copy a finished tree beside the old one and switch a link. No deploy calls `nvs reload`.
+  Requests run the whole time. An answer that prints two different versions fails the run, and so does
+  any answer that is not a `200`. A pause longer than `settle` is the case the rule already names, and
+  the probe does not make one.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
@@ -285,12 +266,10 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 - **An `[opcache] watch` switch.** The timed pass already covers a file system whose events are lost,
   and a watch that fails falls back by itself.
 - **Reading an event's kind.** Backends merge and reorder kinds, and the digests already decide.
-- **A longer production `settle` in place of a signal.** It narrows the window for a mixed copy, and
-  never closes it.
-- **Compiling a production change in the background before the signal.** It spends the serving cores on
-  half-copied trees, and a reload compiles only what moved anyway.
-- **A marker file the deployer touches last.** It is a second signal next to `nvs reload`, and a host
-  without a shell can choose `apply = "settled"` knowingly.
+- **A deploy signal in production** (an `[opcache] apply` key, `nvs reload` as the only trigger, a git
+  index check or a release manifest). Declined by the user: the quiet window already handles nearly every
+  deploy, slow FTP included, and production keeps its automatic pickup.
+- **The development `settle` in production.** The quiet window is production's safety net.
 
 **What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
 cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
@@ -375,31 +354,21 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
 
-### 7. a production server applies a deploy whole, only when told it is complete
+### 7. a production deploy is picked up as safely as before
 
+- [ ] `crates/nvs-cli/src/script.rs:1465`: `unsettled` measures the quiet window from the later of the
+  last event and the newest stamp, in every mode.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:38`: § *An atomic deploy
-  is atomic* says how `apply` makes an in-place deploy whole, and the "seen half done" sentence goes.
-  `docs/rules/config/a-broken-edit-fails-the-requests-that-resolve-it.md:1` names the `"reload"`
-  exception. `docs/rules/config/a-startup-default-is-never-flipped.md:1` gains the `apply` row.
-- [ ] `crates/nvs-config/src/defaults.rs:318` and `crates/nvs-config/src/cache.rs:605`: `[opcache] apply`
-  and its startup row.
-- [ ] `crates/nvs-cli/src/script.rs:1155`: under `"reload"`, a timed pass and an event log the change
-  set and compile nothing, and a link switch still applies.
-- [ ] `crates/nvs-cli/src/script.rs:1211` and `crates/nvs-cli/src/reload.rs:1102`: a reload swaps the
-  configuration and every program it compiled as one generation, only when all compiled, and keeps the
-  old one on a failure.
-- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the five tests of the `deploy` check, run once by name.
+  is atomic* says the watcher keeps the same quiet window and a write during a compile stops it.
+- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the three tests of the `deploy` check, run once by name.
 - [ ] `tools/nv/cmd/serve-mem.ts:446`: `--deploys <n>` as § *Standing decisions* says. Run the
   `no-mixed-deploy` check once, and put its counts in the commit body.
 
 ### 8. the feature proofs and the website
 
 - [ ] `docs/examples/tools/server/nvs-reload/about.md:1`: what happens to a reload during a running
-  check, that a save reaches the server without one, and how a production deploy is applied.
-- [ ] `website/src/content/docs/guides/production/deploy.mdx:1`: `apply`, the two safe ways to deploy,
-  and what `apply = "settled"` risks. `bun nv site --stamp` on it.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Standing decisions*, and a `changed` entry:
-  a production server applies an in-place deploy on `nvs reload`.
+  check, and that a save reaches the server without one.
+- [ ] `website/src/data/changes.json:1`: the entries of § *Standing decisions*.
 - [ ] `bun nv proofs --owed --goal edits-at-speed` names nothing.
 
 ### 9. the goal is verified once, and every failure is fixed

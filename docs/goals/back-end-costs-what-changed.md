@@ -171,8 +171,8 @@ lowering, the emit and the placement, which is why those costs were not visible.
   files moves.
 - **A version is always one consistent tree.** Shared mappings and reused pieces are keyed by content,
   so two versions never exchange code by accident. Before a swap, every file the program read is still
-  compared with the disk, including files whose lowered part or code was reused, as
-  `edits-at-speed` decided for production deploys. A request takes one version's table at its start and
+  compared with the disk, including files whose lowered part or code was reused, so a production deploy
+  is exactly as safe as before (`edits-at-speed`). A request takes one version's table at its start and
   keeps it to its end, so it never runs a mix of two versions.
   `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results` and
   `bun nv serve-mem --deploys` keep passing at every stage.
