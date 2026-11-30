@@ -4410,7 +4410,10 @@ connects, and its error names the entry's line in `nvs.toml` to change. There is
 first time". A forged server certificate gains an attacker nothing but showing the developer fake
 data, because the client's signature covers that one handshake and cannot be relayed to the real
 server. `nvs debug fingerprint`, run on the server, prints the `fingerprint = "sha256:..."` line,
-and the server writes the same line to its log at start, for a host where nobody has a shell.
+and the server writes the same line at start, for a host where nobody has a shell. It is one
+`Info` record to `[log] target` and to the viewer's server lines, never standard error alone, since
+a service loses that. The record's `fingerprint` field is the bare `sha256:` value, so a JSON log
+is searched by the field.
 
 **Nothing on the listener names Novis, and it has no default port.** `[debug.remote] listen` is an
 address the operator picks. A `[debug.remote]` block without it stops the start, and the error says

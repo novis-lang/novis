@@ -5,8 +5,9 @@ Each entry has a `name` and an `address`. The address is the host and the port o
 shows their requests together, and turns on recording on all of them at once.
 
 `fingerprint` identifies the server's debug certificate. Run `nvs debug fingerprint` on the server,
-and copy the line it prints into the entry. The server also writes this line to its log when it
-starts. The viewer then connects only to a server with that certificate. Without a fingerprint, the server needs a certificate for its host name.
+and copy the line it prints into the entry. The server also writes its fingerprint to its log when
+it starts. The viewer then connects only to a server with that certificate. Without a fingerprint,
+the server needs a certificate for its host name.
 
 **Good to know:** only `nvs debug` on a developer's machine reads this list. A server ignores it,
 so one `nvs.toml` works for both. A change needs a restart of `nvs debug`. The list has no secrets,

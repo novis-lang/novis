@@ -263,7 +263,7 @@
   "docs/examples/config/debug-remote/01-let-one-developer-read-this-server.nvs": "cb581a7ec1fc4148",
   "docs/examples/config/debug-remote/about.md": "2d55bba384f37c89",
   "docs/examples/config/debug-server/01-list-two-servers-of-one-group.nvs": "306a676aa5056a8e",
-  "docs/examples/config/debug-server/about.md": "10a0d47cf31d889b",
+  "docs/examples/config/debug-server/about.md": "fb0132c05c028348",
   "docs/examples/config/debug-store/about.md": "1295bb463b2c7217",
   "docs/examples/config/debug-tls_cert_file/01-your-own-certificate-for-the-debug-viewer.nvs": "ecd34997eae5fa5a",
   "docs/examples/config/debug-tls_key_file/01-your-own-key-for-the-debug-viewer.nvs": "9c0aafafc00d1ab8",
