@@ -733,6 +733,16 @@ starlight-tabs [role='tab']:active {
 .expressive-code:is(.snippet-cli, .snippet-http) .frame.has-title .header .title {
   color: var(--sl-color-gray-2);
 }
+/* Two outputs that differ are two tabs under the code, the server's first. */
+[data-snippet-kind='both'] {
+  margin-top: 0.5rem;
+}
+/* The line under the output of a program `nvs serve` does not run. */
+.snippet-note {
+  margin-top: 0.35rem;
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+}
 :is(.expressive-code.snippet-cli, .expressive-code.snippet-http, [data-snippet-part='diagnostic'] .expressive-code)
   .frame.has-title
   .header

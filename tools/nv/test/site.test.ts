@@ -284,10 +284,10 @@ describe("nv site --check snippets: the command line and the server", () => {
   const p = "website/snippets/guides/a/02-ok.nvs";
   const ran = (stdout: string, code = 0, stderr = "") => ({ code, stdout, stderr });
   const served = (body: string, status = 200): Served => ({ status, body, failure: null, started: true });
-  const files = (out: string | null, http: string | null) => ({ out, http });
+  const files = (out: string | null, http: string | null, cli: string | null = null) => ({ out, http, cli });
 
   test("a command-line snippet matches its .out, and a different output or a failed run is named", () => {
-    expect(snippetOutputs(p, false, ran("1\r\n"), served("1\n"), files("1\n", null))).toEqual({ owed: { out: "1\r\n", http: null }, problems: [] });
+    expect(snippetOutputs(p, false, ran("1\r\n"), served("1\n"), files("1\n", null))).toEqual({ owed: { out: "1\r\n", http: null, cli: null }, problems: [] });
     expect(snippetOutputs(p, false, ran("2\n"), served("2\n"), files("1\n", null)).problems).toEqual([`${p}: prints something other than its .out`]);
     expect(snippetOutputs(p, false, ran("", 1, "error[E0402]: no variable\n"), null, files("1\n", null))).toEqual({ owed: null, problems: [`${p}: exit 1: error[E0402]: no variable`] });
   });
@@ -308,7 +308,7 @@ describe("nv site --check snippets: the command line and the server", () => {
     const http = served("{&quot;a&quot;:1}\n");
     expect(snippetOutputs(p, false, cli, http, files('{"a":1}\n', null)).problems).toEqual([`${p}: \`nvs run\` and \`nvs serve\` print different things, so the page shows both: write its .http.out`]);
     expect(snippetOutputs(p, true, cli, http, files(null, "{&quot;a&quot;:1}\n")).problems).toEqual([`${p}: \`nvs run\` and \`nvs serve\` print different things, so the page shows both: write its .out`]);
-    expect(snippetOutputs(p, false, cli, http, files('{"a":1}\n', "{&quot;a&quot;:1}\n"))).toEqual({ owed: { out: '{"a":1}\n', http: "{&quot;a&quot;:1}\n" }, problems: [] });
+    expect(snippetOutputs(p, false, cli, http, files('{"a":1}\n', "{&quot;a&quot;:1}\n"))).toEqual({ owed: { out: '{"a":1}\n', http: "{&quot;a&quot;:1}\n", cli: null }, problems: [] });
   });
 
   test("two equal outputs are one file, and the second is named for deletion", () => {
@@ -316,9 +316,14 @@ describe("nv site --check snippets: the command line and the server", () => {
     expect(snippetOutputs(p, true, ran("1\n"), served("1\n"), files("1\n", "1\n")).problems).toEqual([`${p}: delete its .out: \`nvs run\` prints the same as its .http.out`]);
   });
 
-  test("a server that does not apply to a command-line snippet needs no .http.out, and one that started and sent nothing is named", () => {
-    expect(snippetOutputs(p, false, ran("1\n"), served("error page", 500), files("1\n", null)).problems).toEqual([]);
-    expect(snippetOutputs(p, false, ran("1\n"), { status: 0, body: "", failure: "the server exited 1: error", started: false }, files("1\n", "x")).problems).toEqual([`${p}: delete its .http.out: \`nvs serve\` does not start with it`]);
+  test("a command-line snippet the server does not run needs a .cli and no .http.out, and one that started and sent nothing is named", () => {
+    const notStarted: Served = { status: 0, body: "", failure: "the server exited 1: error", started: false };
+    expect(snippetOutputs(p, false, ran("1\n"), served("error page", 500), files("1\n", null)).problems).toEqual([`${p}: \`nvs serve\` answered 500, so the page says it is for \`nvs run\` only: write its .cli`]);
+    expect(snippetOutputs(p, false, ran("1\n"), served("error page", 500), files("1\n", null, "`nvs serve` answered 500\n"))).toEqual({ owed: { out: "1\n", http: null, cli: "`nvs serve` answered 500\n" }, problems: [] });
+    expect(snippetOutputs(p, false, ran("1\n"), served("error page", 404), files("1\n", null, "`nvs serve` answered 500\n")).problems).toEqual([`${p}: its .cli is not what \`nvs serve\` does now: \`nvs serve\` answered 404`]);
+    expect(snippetOutputs(p, false, ran("1\n"), notStarted, files("1\n", "x", "`nvs serve` does not start with it\n")).problems).toEqual([`${p}: delete its .http.out: \`nvs serve\` does not start with it`]);
+    expect(snippetOutputs(p, false, ran("1\n"), served("1\n"), files("1\n", null, "`nvs serve` answered 500\n")).problems).toEqual([`${p}: delete its .cli: \`nvs serve\` runs it`]);
+    expect(snippetOutputs(p, true, ran("", 1), served("1\n"), files(null, "1\n", "`nvs serve` answered 500\n")).problems).toEqual([`${p}: delete its .cli: it is a web snippet`]);
     expect(snippetOutputs(p, false, ran("1\n"), { status: 0, body: "", failure: "socket closed", started: true }, files("1\n", null)).problems).toEqual([`${p}: \`nvs serve\` started and sent no response: socket closed`]);
   });
 

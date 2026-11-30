@@ -83,8 +83,10 @@
 // Which output files a snippet that compiles has is the divergence rule, `snippetOutputs`. A snippet
 // with a `.nvsr` is a web snippet: it has a `.http.out`, and a `.out` too only when `nvs run` exits 0
 // and prints something else. A snippet without one is a command-line snippet: `nvs run` must exit 0
-// and it has a `.out`, and a `.http.out` too only when the server answers 2xx with something else. So
-// two different outputs are always both shown, and two equal ones are one file. `<Snippet
+// and it has a `.out`, and a `.http.out` too only when the server answers 2xx with something else. When
+// the server does not start with it or answers outside 2xx, it has a `.cli` instead: one line saying what
+// the server did, so the page says the program is for `nvs run` only. So two different outputs are
+// always both shown, as two tabs with the server's first, and two equal ones are one file. `<Snippet
 // output="http">` shows only the `.http.out`, and the front page, `FRONT_PAGE`, uses it for every
 // snippet that has one. Each snippet's two runs follow each other, and `SNIPPET_WIDTH` snippets run at
 // once. `--bless` writes the `.err` of a snippet that has one, or that has no file and does not
@@ -981,9 +983,9 @@ function walkthroughScenes(root: string): { name: string; path: string; text: st
 export const FRONT_PAGE = "index.mdx";
 
 /** What a snippet is compared with: `out` is what `nvs run` prints, `http` is the body `nvs serve`
- * sends, and `err` is what `nvs check` reports. */
-export type SnippetKind = "out" | "http" | "err";
-const EXT: Record<SnippetKind, string> = { out: "out", http: "http.out", err: "err" };
+ * sends, `cli` is what `nvs serve` did instead of sending a body, and `err` is what `nvs check` reports. */
+export type SnippetKind = "out" | "http" | "cli" | "err";
+const EXT: Record<SnippetKind, string> = { out: "out", http: "http.out", cli: "cli", err: "err" };
 
 /** The file beside a snippet with the extension `ext`. */
 const beside = (p: string, ext: string) => p.replace(/\.nvs$/, `.${ext}`);
@@ -1052,10 +1054,12 @@ export function snippetShape(root: string = ROOT): { problems: string[]; snippet
   const snippets = files.filter((p) => p.endsWith(".nvs") && !fixtures.some((f) => p.startsWith(f)));
   for (const p of snippets) {
     if (!used.has(p.slice(SNIPPETS.length + 1))) problems.push(`${p}: no page shows it`);
-    const [out, http, err] = (["out", "http", "err"] as const).map((k) => hasFile(root, p, k));
+    const [out, http, cli, err] = (["out", "http", "cli", "err"] as const).map((k) => hasFile(root, p, k));
     if (err && out) problems.push(`${p}: both a .out and a .err beside it; keep one`);
     else if (err && http) problems.push(`${p}: both a .http.out and a .err beside it; keep one`);
     else if (!out && !http && !err) problems.push(`${p}: no .out, .http.out or .err beside it`);
+    if (cli && (http || err || !out)) problems.push(`${p}: a .cli needs a .out and no .http.out or .err beside it`);
+    if (cli && existsSync(join(root, beside(p, "nvsr")))) problems.push(`${p}: both a .cli and a .nvsr beside it; a web snippet is not for the command line only`);
   }
   return { problems, snippets, terms };
 }
@@ -1172,15 +1176,18 @@ export function firstDifference(was: string, now: string): string {
  * status below 500. Its `.out` is what `nvs run` prints, only when that run exits 0 and prints something
  * else. A snippet without one is a command-line snippet. Its `.out` is what `nvs run` prints, which must
  * exit 0. Its `.http.out` is the body for `PLAIN_GET`, only when the server starts, the status is 2xx
- * and the body is something else; a server that started and then sent nothing is a problem. Two equal
- * outputs are one file, so a page never shows the same text twice.
+ * and the body is something else; a server that started and then sent nothing is a problem. Its `.cli`
+ * is one line saying what the server did instead, only when the server does not start or answers
+ * outside 2xx, so the page says the program is for `nvs run`. Two equal outputs are one file, so a page
+ * never shows the same text twice.
  *
  * A server this host does not start is `skipped`, with `owed` null: a web snippet is not checked, and
- * a command-line snippet's `.out` is checked and its `.http.out` is left as it is.
+ * a command-line snippet's `.out` is checked and its `.http.out` and `.cli` are left as they are.
  */
-export function snippetOutputs(p: string, web: boolean, cli: Ran, served: Served | null, files: { out: string | null; http: string | null }): { owed: { out: string | null; http: string | null } | null; problems: string[]; skipped?: string } {
+export function snippetOutputs(p: string, web: boolean, cli: Ran, served: Served | null, files: { out: string | null; http: string | null; cli?: string | null }): { owed: { out: string | null; http: string | null; cli: string | null } | null; problems: string[]; skipped?: string } {
   let out: string | null = null;
   let http: string | null = null;
+  let only: string | null = null;
   let noOut = "";
   let noHttp = "";
   const skipped = served?.skipped;
@@ -1205,8 +1212,14 @@ export function snippetOutputs(p: string, web: boolean, cli: Ran, served: Served
     else if (served.status < 200 || served.status > 299) noHttp = `\`nvs serve\` answered ${served.status}`;
     else if (same(served.body, cli.stdout)) noHttp = "`nvs serve` sends the same as its .out";
     else http = served.body;
+    // The server cannot run it, so the page must say the program is for the command line.
+    if (http === null && noHttp !== "`nvs serve` sends the same as its .out") only = `${noHttp}\n`;
   }
   const problems: string[] = [];
+  const file = files.cli ?? null;
+  if (only !== null && file === null) problems.push(`${p}: ${noHttp}, so the page says it is for \`nvs run\` only: write its .cli`);
+  if (only === null && file !== null) problems.push(`${p}: delete its .cli: ${web ? "it is a web snippet" : "`nvs serve` runs it"}`);
+  if (only !== null && file !== null && !same(only, file)) problems.push(`${p}: its .cli is not what \`nvs serve\` does now: ${noHttp}`);
   const differ = "`nvs run` and `nvs serve` print different things, so the page shows both:";
   if (http !== null && files.http === null) problems.push(web ? `${p}: no .http.out beside it, and a snippet with a .nvsr shows the body \`nvs serve\` sends` : `${p}: ${differ} write its .http.out`);
   if (out !== null && files.out === null) problems.push(web ? `${p}: ${differ} write its .out` : `${p}: no .out beside it`);
@@ -1214,7 +1227,7 @@ export function snippetOutputs(p: string, web: boolean, cli: Ran, served: Served
   if (http === null && files.http !== null) problems.push(`${p}: delete its .http.out: ${noHttp}`);
   if (out !== null && files.out !== null && !same(out, files.out)) problems.push(`${p}: prints something other than its .out`);
   if (http !== null && files.http !== null && !same(http, files.http)) problems.push(`${p}: \`nvs serve\` sends something other than its .http.out`);
-  return { owed: { out, http }, problems };
+  return { owed: { out, http, cli: only }, problems };
 }
 
 /** The problem with a `.err` snippet's `nvs check`, or null when it matches `want`, the text of its `.err`. */
@@ -1371,7 +1384,10 @@ async function serveSnippet(p: string, request: SnippetRequest, nvs: string): Pr
 export const maskSlotTokens = (body: string) => body.replace(/nvs-[A-Za-z0-9_-]{16}-(\d+)/g, "nvs-TOKEN-$1");
 
 /** The text of each of a snippet's two output files, null where it has none. */
-const outputFiles = (p: string) => ({ out: hasFile(ROOT, p, "out") ? readAt(ROOT, snippetFile(p, "out")) : null, http: hasFile(ROOT, p, "http") ? readAt(ROOT, snippetFile(p, "http")) : null });
+const outputFiles = (p: string) => {
+  const text = (kind: "out" | "http" | "cli") => (hasFile(ROOT, p, kind) ? readAt(ROOT, snippetFile(p, kind)) : null);
+  return { out: text("out"), http: text("http"), cli: text("cli") };
+};
 
 /** The `.tainted` text a snippet owes, from one `nvs lsp` session opened at the snippet's own path, or
  * null when it owes none. A string inside `failure` is why the session gave no tokens. */
@@ -1600,7 +1616,7 @@ async function blessSnippets(nvs: string, paths: string[]): Promise<number> {
       fail(ran);
       continue;
     }
-    const { owed, problems, skipped } = snippetOutputs(p, ran.web, ran.cli, ran.served, { out: null, http: null });
+    const { owed, problems, skipped } = snippetOutputs(p, ran.web, ran.cli, ran.served, { out: null, http: null, cli: null });
     if (skipped !== undefined) {
       fail(`${p}: not blessed, because ${skipped}`);
       continue;
@@ -1609,7 +1625,7 @@ async function blessSnippets(nvs: string, paths: string[]): Promise<number> {
       fail(problems[0]!);
       continue;
     }
-    for (const kind of ["out", "http"] as const) {
+    for (const kind of ["out", "http", "cli"] as const) {
       const want = owed[kind];
       if (want !== null) blessWrite(snippetFile(p, kind), lf(want));
       else if (hasFile(ROOT, p, kind)) {

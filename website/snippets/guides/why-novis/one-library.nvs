@@ -10,5 +10,5 @@ echo Core\Str::upper($colors[0]), "\n";
 array<string> $sorted = Core\Arr::sort($colors);
 echo Core\Str::join($sorted, ' '), "\n";
 
-// `Core\Json` turns a value into JSON text.
-echo Core\Json::encode(['count' => Core\Arr::count($colors)]), "\n";
+// `Core\Arr::count` returns the number of items in an array. This prints `3`.
+echo Core\Arr::count($colors), "\n";

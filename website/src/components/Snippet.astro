@@ -11,12 +11,15 @@
  * --check snippets` checks every one of them against the real binary, and
  * `tools/nv/cmd/site.ts` § *A snippet* says when each one exists:
  *
- * - `.out` alone is what `nvs run` prints, shown as "Output".
- * - `.http.out` alone is the body `nvs serve` sends, shown as "Response from
- *   nvs serve".
+ * - `.out` alone is what `nvs run` prints, and `nvs serve` sends the same, so
+ *   it is shown once, as "Output".
+ * - `.out` with a `.cli` is what `nvs run` prints for a program `nvs serve`
+ *   does not run. It is shown as "nvs run (CLI)", with a line that says so.
+ * - `.http.out` alone is the body `nvs serve` sends, shown as "nvs serve (HTTP
+ *   Server Response)".
  * - Both mean the command line and the server print different things, so both
- *   are shown, the command line first, as "Output of nvs run" and "Response
- *   from nvs serve".
+ *   are shown as two tabs, "nvs serve (HTTP Server Response)" first and open,
+ *   then "nvs run (CLI)".
  * - `.err` is the diagnostic `nvs check` reports for a program that must not
  *   compile, shown as "Compiler error".
  *
@@ -36,7 +39,7 @@
  * components style it as the code block's next sibling; it carries the class
  * `snippet-cli` or `snippet-http` instead.
  */
-import { Code } from '@astrojs/starlight/components'
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components'
 
 interface Props {
   /** The path under website/snippets/. */
@@ -51,6 +54,7 @@ const ROOT = '../../snippets/'
 const sources = import.meta.glob('../../snippets/**/*.nvs', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const outputs = import.meta.glob('../../snippets/**/*.out', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const errors = import.meta.glob('../../snippets/**/*.err', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const notes = import.meta.glob('../../snippets/**/*.cli', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const taints = import.meta.glob('../../snippets/**/*.tainted', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 const { src, output: only } = Astro.props
@@ -63,8 +67,11 @@ const tainted = taints[beside('.tainted')]
 const http = outputs[beside('.http.out')]
 const cli = only === 'http' ? undefined : outputs[beside('.out')]
 if (only === 'http' && http === undefined) throw new Error(`Snippet ${src}: output="http", and there is no .http.out beside it`)
+const cliOnly = notes[beside('.cli')] !== undefined
 const shown = (text: string | undefined): text is string => text !== undefined && text.trim() !== ''
-const cliTitle = http === undefined ? 'Output' : 'Output of nvs run'
+const RUN = 'nvs run (CLI)'
+const SERVE = 'nvs serve (HTTP Server Response)'
+const cliTitle = http === undefined && !cliOnly ? 'Output' : RUN
 ---
 
 {
@@ -75,11 +82,26 @@ const cliTitle = http === undefined ? 'Output' : 'Output of nvs run'
         <Code code={error.trimEnd()} lang="txt" title="Compiler error" />
       </div>
     </div>
+  ) : cli !== undefined && http !== undefined ? (
+    <>
+      <Code code={code.trimEnd()} lang="novis" tainted={tainted} />
+      <div data-snippet-kind="both">
+        <Tabs>
+          <TabItem label={SERVE}>
+            <Code code={shown(http) ? http.trimEnd() : 'The response body is empty.'} lang="txt" class="snippet-http" />
+          </TabItem>
+          <TabItem label={RUN}>
+            <Code code={shown(cli) ? cli.trimEnd() : 'nvs run prints nothing.'} lang="txt" class="snippet-cli" />
+          </TabItem>
+        </Tabs>
+      </div>
+    </>
   ) : (
     <>
       <Code code={code.trimEnd()} lang="novis" tainted={tainted} />
       {shown(cli) && <Code code={cli.trimEnd()} lang="txt" title={cliTitle} class="snippet-cli" />}
-      {shown(http) && <Code code={http.trimEnd()} lang="txt" title="Response from nvs serve" class="snippet-http" />}
+      {cliOnly && <p class="snippet-note">This program runs with <code>nvs run</code>. It does not run under <code>nvs serve</code>.</p>}
+      {shown(http) && <Code code={http.trimEnd()} lang="txt" title={SERVE} class="snippet-http" />}
     </>
   )
 }
