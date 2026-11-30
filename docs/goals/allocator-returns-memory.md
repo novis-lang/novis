@@ -283,32 +283,17 @@ job with its first failure.
 
 ### State
 
-Stage 3 is done. `03c2e4542b` rewrote the allocator docs (`alloc.rs` § *What it spends*, § *Why it
-is registered only in optimized builds*, § *The backing*; `lib.rs`; `budget.rs`'s `backing`; the
-`sanitizer` comment), added the **Memory:** bullet to `memory-priority`, and made `alloc::Pooled`
-`#[cfg(test)]`, so the release build has no warning. `arena-is-an-ownership-root` names only "the
-process allocator" and is unchanged. `deny.toml` already allowed MIT, and stage 2's notice already
-lists `mimalloc` and `libmimalloc-sys`: `gen-attribution` rewrote it byte for byte, and
-`--check-c-deps` records 11 of 11. `flat-reloads` is green: -0.10 MB per reload after round 20, a
-rise of 77.7 MB (104.7 → 171.0 MB of mimalloc at round 60).
+Stages 2 and 3 are done; nothing is on `origin`. Stage 3's `03c2e4542b` rewrote the allocator
+docs (`alloc.rs`, `lib.rs`, `budget.rs`'s `backing`, the `sanitizer` comment) and the
+`memory-priority` **Memory:** bullet, and made `alloc::Pooled` `#[cfg(test)]`: the release build has
+no warning. `arena-is-an-ownership-root` is unchanged. The licence notice already listed mimalloc
+and regenerated unchanged. `flat-reloads` is green: -0.10 MB per reload after round 20, rise 77.7 MB.
 
-The nightly reds the sweep named (`docs`: four absolute links in `CHANGELOG.md`; aarch64:
-`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) ran on `origin`'s `97d8395a9b`.
-Local `main` fixed both before this session: `50d6fc8a09` and `6f007f09c5`. `bun nv links` is green.
+The sweep's nightly reds (`CHANGELOG.md` links; the aarch64 process-read race) ran on `origin`'s
+`97d8395a9b`, and local `50d6fc8a09` and `6f007f09c5` already fix them.
 
-Stage 2 is done: the switch passed every check. Nothing is on `origin`; `main` is 61 commits ahead.
-Its commits: `cf4a028024` the switch, `877edad3a6` `no_thp` and a collect per compile, `9cfccaa8f7`
-every reload's check on one `nvs-reload-check` thread, `b4062e5323`, `3bfdfc85f1` and `2f1f50635c`
-fixes CI and a bench found. The figures stage 3 writes, baseline (glibc at `5bbb6f56a`) against switch:
-
-- **Probe on Linux**, four runs in a row, all passing: method 0.09, 0.12, 0.09 MB per reload after
-  round 20, rise 83.5, 85.1, 149.5 MB; body 0.12 MB, rise 76.0. glibc: rise 264 to 267 MB.
-- **Idle**, 1/2/4/8 workers: Linux `RssAnon` 7.6/7.6/7.7/8.0 MB against 10.7/11.0/11.5/12.7 MB, so
-  +3.1 MB and about 0.23 MB per added worker. Windows private bytes 5.0 and 6.3 MB (1, 8) against 26.3, 32.6.
-- **`perf_guards`** green on both sides on Windows and in WSL, no soft-bound warning. **`bench-load`**
-  req/s at 1/16/256 conns, base, switch, base, switch: 35.3k/33.2k/29.6k/34.6k, 156.9k/205.9k/212.5k/205.9k,
-  209.2k/284.5k/289.7k/302.3k, every answer verified. **CI** run 46516052138: every test, asan, tsan and
-  clippy job green on all four platforms; the branch is deleted.
+Stage 2's figures, glibc at `5bbb6f56a` against the switch, are in `alloc.rs` § *What it spends* and
+§ *The backing*. Windows idle private bytes: 5.0 and 6.3 MB (1 and 8 workers) against 26.3 and 32.6.
 
 Baselines: `/var/tmp/nvs-allocator-baseline/` (`nvs`, and `src` + `target` at `5bbb6f56a`) and
 `.agent-tmp/allocator-baseline/nvs.exe`; the switch's copy is `.agent-tmp/allocator-switch/nvs.exe`.
