@@ -142,7 +142,7 @@ The session's calls, each with its fallback:
   always. Each skips building an array of every key or value.
 - **Only `contains` and `keyOf` use the index.** `difference`, `intersection` and `unique` keep their
   own per-call sets.
-- **Where it is written:** a new fragment `rule:types/a-searched-array-keeps-a-value-index`, the
+- **Where it is written:** a new fragment `docs/rules/types/a-searched-array-keeps-a-value-index.md`, the
   constant arrays in `rule:classes/a-constant-value-is-folded-when-the-program-compiles`, and the two rows
   plus a Declined entry for the warning in the cheaper-forms rule.
 
