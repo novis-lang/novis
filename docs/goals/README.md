@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: []
+chain: [html-from-source]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -32,7 +32,11 @@ floor:
 
 # Goals
 
-The chain is empty.
+The chain holds 1 goal(s). `html-from-source` is live.
+
+| # | Goal | Reached when | Stages |
+|---|---|---|---|
+| 1 | [`html-from-source`](html-from-source.md) **live** | Reached when Core\Html::fromSource(string $source, string $reason) returns a Core\Html\Markup with the source's bytes, a tainted source and a computed reason do not compile, an empty reason throws, E0417's help names the member, the rules say it is the written way into the carrier as toSource is the way out, and the member has its proofs, help and pages. | **1 the rules say Core\Html::fromSource is the written way into Markup** · 2 Core\Html::fromSource is registered, checked and runs · 3 the feature proofs, the help and the website · 4 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
