@@ -37,10 +37,10 @@
 // five rounds, at round `--warm` and at the last round: the private bytes, the change since the sample
 // before, the change since the start, the thread count, and the count and total size of the large
 // mappings. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
-// no file on Linux, a private reservation on Windows. On Linux, at round 0, round `--warm` and the last
-// round, it also prints the threads by name and the resident anonymous memory split into mimalloc's
-// regions, glibc's `[heap]` and the rest, so a step in the figures can be matched to a thread or a
-// heap. At the end it prints the average growth per reload
+// no file on Linux, a private reservation on Windows. On Linux, at round 0, round `--warm`, the last round and
+// every round whose thread count changed, it also prints the threads by name with each thread's CPU
+// seconds, and the resident anonymous memory split into mimalloc's regions, glibc's `[heap]` and the
+// rest, so a step in the figures can be matched to a thread or a heap. At the end it prints the average growth per reload
 // after round `--warm` and the rise from the start to the last round. With `--max-growth` or
 // `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
 // passes a bound on growth alone, so a regression check takes both.
@@ -242,16 +242,24 @@ function threads(pid: number): number {
 /** The server's threads by name on Linux, as `name×count`, so a step in memory can be matched to the threads that came with it. */
 function threadNames(pid: number): string {
   if (process.platform !== "linux") return "";
-  const counts = new Map<string, number>();
+  // Each name's thread count and the CPU seconds of each of its threads, largest first, so a thread
+  // that did a compile's work stands out from its idle siblings.
+  const seen = new Map<string, number[]>();
   for (const tid of readdirSync(`/proc/${pid}/task`)) {
     try {
       const name = readFileSync(`/proc/${pid}/task/${tid}/comm`, "utf8").trim();
-      counts.set(name, (counts.get(name) ?? 0) + 1);
+      // `stat`'s fields after the parenthesised name: utime and stime are the 12th and 13th, in ticks of 1/100 s.
+      const rest = readFileSync(`/proc/${pid}/task/${tid}/stat`, "utf8").split(") ")[1]!.split(" ");
+      const cpu = (Number(rest[11]) + Number(rest[12])) / 100;
+      seen.set(name, [...(seen.get(name) ?? []), cpu]);
     } catch {
       // The thread ended between the listing and the read.
     }
   }
-  return [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([n, c]) => `${n}×${c}`).join(" ");
+  return [...seen]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([n, cpus]) => `${n}×${cpus.length} (${cpus.sort((x, y) => y - x).map((c) => c.toFixed(1)).join(",")}s)`)
+    .join(" ");
 }
 
 /**
@@ -464,6 +472,7 @@ async function reloadPhase(exe: string, dir: string, config: string | null, serv
     if (names) console.log(`  round ${round} threads: ${names}\n  round ${round} resident: ${residentByKind(pid)}`);
   };
   describe(0);
+  let lastThreads = threads(pid);
   for (let n = 1; n <= a.reloads; n++) {
     writeFileSync(file, reloadEdit(app, original, a.edit, n));
     const r = spawnSync(exe, reloadArgv, { cwd: dir, encoding: "utf8", timeout: 300_000 });
@@ -473,7 +482,10 @@ async function reloadPhase(exe: string, dir: string, config: string | null, serv
     }
     for (let i = 0; i < 3; i++) await server.probe(app.ready);
     if (n % 5 === 0 || n === a.warm || n === a.reloads) await sample(n);
-    if (n === a.warm || n === a.reloads) describe(n);
+    // A new thread is described in the round it appears, because a step in memory has followed one.
+    const now = threads(pid);
+    if (n === a.warm || n === a.reloads || now !== lastThreads) describe(n);
+    lastThreads = now;
   }
   const from = samples.get(a.warm)!;
   const to = samples.get(a.reloads)!;
