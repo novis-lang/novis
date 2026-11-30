@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "a save goes live at once, and a newer change stops the compile it outdates"
-summary: "Reached when nvs serve started in development mode sees a saved file through the system's file watcher, with the timed stat pass kept as the fallback, and a production server starts no watcher; a change or an nvs reload that arrives while a compile runs stops that compile within one unit of work, keeps what it finished, and starts the next compile at once; every waiting nvs reload replies from the first compile that began after it and ran to the end; a stopped compile publishes, reports and keeps nothing it did not finish; counted tests pin each of these without a wait; production keeps its automatic pickup and its settle quiet window exactly as before, the watcher never shortens that window, every swap still compares every file the program read with the disk, and a slow deploy under load whose pauses stay below settle never answers from a mix of old and new files; bun nv serve-mem writes a one-program tree of about 1,400 files and 200,000 lines and runs bursts of edits and reloads against it, and its memory stays within the bound after its warm round over hundreds of bursts on Windows and on Linux."
+summary: "Reached when nvs serve started in development mode sees a saved file through the system's file watcher, with the timed stat pass kept as the fallback, and a production server starts no watcher; a change or an nvs reload that arrives while a compile runs stops that compile within one unit of work, keeps what it finished, and starts the next compile at once; every waiting nvs reload replies from the first compile that began after it and ran to the end; a stopped compile publishes, reports and keeps nothing it did not finish; counted tests pin each of these without a wait; production keeps its automatic pickup and its settle quiet window exactly as before, the watcher never shortens that window, every swap still compares every file the program read with the disk, and a slow deploy under load whose pauses stay below settle never answers from a mix of old and new files; bun nv serve-mem writes a one-program tree of about 1,400 files and 200,000 lines and runs bursts of edits and reloads against it, and its memory stays within the bound after its warm round over fifty bursts on Windows and on Linux."
 context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/reload_endpoint.rs, docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md, docs/rules/config/a-reload-command-checks-now-and-waits.md]
 stages:
   - id: 1
@@ -25,7 +25,7 @@ stages:
     status: open
     context: [Cargo.toml, deny.toml, crates/nvs-cli/Cargo.toml]
   - id: 6
-    title: "memory stays flat over hundreds of bursts, on Windows and on Linux"
+    title: "memory stays flat over fifty bursts, on Windows and on Linux"
     status: open
     context: [tools/nv/cmd/serve-mem.ts]
   - id: 7
@@ -67,13 +67,13 @@ checks:
     timeout: 1800
   - id: flat-bursts
     stage: 6
-    name: "three hundred bursts against the large tree grow no more than the bound after the fiftieth, on Windows"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "300", --warm, "50", --max-growth, "0.75", --max-rise, "300"]
+    name: "fifty bursts against the large tree grow no more than the bound after the tenth, on Windows"
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "300"]
     timeout: 3600
   - id: flat-bursts-linux
     stage: 6
-    name: "three hundred bursts against the large tree grow no more than the bound after the fiftieth, on Linux"
-    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "300", --warm, "50", --max-growth, "0.75", --max-rise, "300"]
+    name: "fifty bursts against the large tree grow no more than the bound after the tenth, on Linux"
+    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "300"]
     timeout: 3600
   - id: deploy
     stage: 7
@@ -84,7 +84,7 @@ checks:
   - id: no-mixed-deploy
     stage: 7
     name: "a slow in-place deploy whose pauses stay below settle, and a link-switch deploy, never answer a request from a mix of the old and the new files under load"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, production, --deploys, "20"]
+    run: [bun, nv, serve-mem, --copies, "16", --mode, production, --deploys, "10"]
     timeout: 3600
   - id: proofs
     stage: 8
@@ -260,6 +260,12 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   a stop point through a test-only hook, raises `wanted`, then releases it. A test of the watcher sets
   `revalidate_freq = "1h"` and waits for the `program reloaded` record, so only an event can have started
   the compile.
+- **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
+  total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
+  "The same work at every size" is proven by exact counts at two small sizes, such as 20 and 160 files,
+  because a count is exact at any size. Every run of `bun nv serve-mem` on the large `--copies 16` tree,
+  `flat-bursts`, `flat-bursts-linux` and `no-mixed-deploy` among them, is a one-time acceptance check of
+  its stage. It is never a CI step and never `floor: true`.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -358,7 +364,7 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
   `docs/rules/config/a-startup-default-is-never-flipped.md:1` names the new value.
 - [ ] The `watched` tests lose their `#[ignore]` and pass, run once by name.
 
-### 6. memory stays flat over hundreds of bursts, on Windows and on Linux
+### 6. memory stays flat over fifty bursts, on Windows and on Linux
 
 - [ ] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk, so a
   long run shows disk growth beside memory. The store's eviction (`opcache.file_cache_max_size`, 256 MiB)

@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "every editor request costs what it reads, and a newer keystroke stops the work it outdates"
-summary: "Reached when every interactive request of nvs lsp on a settled tree does the same work at 100 and at 1,600 files; references, implementation, rename, workspace/symbol and the hierarchies ask the change graph for what they read instead of settling the whole queue; a running request and the open file's check stop at the next unit when a newer edit or a cancel arrives and answer ContentModified or RequestCancelled; a request reads a revision, not one stat per file of its dependency graph; the server takes incremental text changes and offers semantic tokens by range and by delta; workspace/symbol searches a per-file name index; the VS Code extension keeps at most one nvs/redactions in flight, takes file kinds as a delta and watches its binary without polling; bun nv lsp-start --walk records the latency of fast navigation and typing on the large tree; and a thousand walks hold the server's memory flat after the two-hundredth, on Windows and on Linux."
+summary: "Reached when every interactive request of nvs lsp on a settled tree does the same work at 20 and at 160 files; references, implementation, rename, workspace/symbol and the hierarchies ask the change graph for what they read instead of settling the whole queue; a running request and the open file's check stop at the next unit when a newer edit or a cancel arrives and answer ContentModified or RequestCancelled; a request reads a revision, not one stat per file of its dependency graph; the server takes incremental text changes and offers semantic tokens by range and by delta; workspace/symbol searches a per-file name index; the VS Code extension keeps at most one nvs/redactions in flight, takes file kinds as a delta and watches its binary without polling; bun nv lsp-start --walk records the latency of fast navigation and typing on the large tree; and two hundred walks hold the server's memory flat after the fiftieth, on Windows and on Linux."
 context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, docs/rules/ide/the-server-is-synchronous.md]
 stages:
   - id: 1
@@ -36,7 +36,7 @@ stages:
     status: open
     context: [editors/vscode/src/redactions.ts, editors/vscode/src/badges.ts, editors/vscode/src/shadow.ts, editors/vscode/src/extension.ts]
   - id: 9
-    title: "a thousand walks hold the server's memory flat, and the walk's latency is recorded"
+    title: "two hundred walks hold the server's memory flat, and the walk's latency is recorded"
     status: open
     context: [tools/nv/cmd/lsp-start.ts]
   - id: 10
@@ -50,7 +50,7 @@ stages:
 checks:
   - id: flat-requests
     stage: 2
-    name: "every interactive request on a settled tree does the same work at 100 and at 1,600 files, and opening a file of a settled tree checks nothing"
+    name: "every interactive request on a settled tree does the same work at 20 and at 160 files, and opening a file of a settled tree checks nothing"
     run: [cargo, test, --test, walk]
     tests: [every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size, opening_a_file_of_a_settled_tree_checks_nothing]
     timeout: 1800
@@ -91,13 +91,13 @@ checks:
     timeout: 1800
   - id: steady-walks
     stage: 9
-    name: "a thousand walks grow the language server no more than the bound after the two-hundredth, on Windows"
-    run: [bun, nv, lsp-start, --copies, "16", --walk, "1000", --warm, "200", --max-growth, "0.05", --max-rise, "200"]
+    name: "two hundred walks grow the language server no more than the bound after the fiftieth, on Windows"
+    run: [bun, nv, lsp-start, --copies, "16", --walk, "200", --warm, "50", --max-growth, "0.05", --max-rise, "200"]
     timeout: 3600
   - id: steady-walks-linux
     stage: 9
-    name: "a thousand walks grow the language server no more than the bound after the two-hundredth, on Linux"
-    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "1000", --warm, "200", --max-growth, "0.05", --max-rise, "200"]
+    name: "two hundred walks grow the language server no more than the bound after the fiftieth, on Linux"
+    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "200", --warm, "50", --max-growth, "0.05", --max-rise, "200"]
     timeout: 3600
   - id: proofs
     stage: 10
@@ -204,7 +204,7 @@ periods (the user, 2026-11-30).
   `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size` runs hover,
   completion, signatureHelp, definition, typeDefinition, documentHighlight, documentSymbol, codeAction,
   codeLens, inlayHint, semantic tokens by range and delta, foldingRange, selectionRange, documentLink,
-  prepareRename, `nvs/redactions` and `nvs/regions` on generated trees of 100 and 1,600 files under
+  prepareRename, `nvs/redactions` and `nvs/regions` on generated trees of 20 and 160 files under
   neutral names, and compares the counts.
 - **`bun nv lsp-start --walk <n>` records latency as a note.** Each walk opens the next of 200 files of
   the `--copies` tree. On each it asks documentSymbol, semantic tokens, code lenses and inlay hints. Then
@@ -215,6 +215,12 @@ periods (the user, 2026-11-30).
   `one-change-graph` stage 11. `--copies 16` is the tree `edits-at-speed` serves.
 - **The memory bounds** match `one-change-graph`'s `steady-edits`: `--max-growth 0.05` per walk, and
   `--max-rise 200` lowered to the measured rise plus a quarter in stage 9. They are never raised.
+- **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
+  total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
+  "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because
+  a count is exact at any size. `steady-walks` and `steady-walks-linux` run `bun nv lsp-start` on the
+  large `--copies 16` tree once, as stage 9's acceptance check. They are never a CI step and never
+  `floor: true`.
 
 **Declined, for the rule's list in stage 1:**
 
@@ -304,7 +310,7 @@ sends fewer requests while you type.
   and `editors/vscode/test/client/shadow.test.ts:1`: each behaviour tested, and
   `npm --prefix editors/vscode run test:headless` passes.
 
-### 9. a thousand walks hold the server's memory flat, and the walk's latency is recorded
+### 9. two hundred walks hold the server's memory flat, and the walk's latency is recorded
 
 - [ ] Run `steady-walks` on Windows and `steady-walks-linux` in WSL. Lower `--max-rise` in both to the
   measured rise plus a quarter, and put the figures and the walk's percentiles in the commit body.

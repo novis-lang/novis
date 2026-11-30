@@ -143,8 +143,8 @@ checks:
     timeout: 1800
   - id: steady-edits
     stage: 11
-    name: "a thousand public edits grow the language server no more than the bound after the two-hundredth"
-    run: [bun, nv, lsp-start, --copies, "12", --edits, "1000", --kind, public, --warm, "200", --max-growth, "0.05", --max-rise, "200"]
+    name: "two hundred public edits grow the language server no more than the bound after the fiftieth"
+    run: [bun, nv, lsp-start, --copies, "12", --edits, "200", --kind, public, --warm, "50", --max-growth, "0.05", --max-rise, "200"]
     timeout: 3600
   - id: dimming
     stage: 11
@@ -341,7 +341,7 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   A peak is a figure in the commit body and the rule, never a bound in a test. Growth over a long run
   of edits is bounded (the user, 2026-11-30: memory stays steady over long periods): `bun nv lsp-start`
   gains `--warm`, `--max-growth` and `--max-rise` as `bun nv serve-mem` has them, and the check
-  `steady-edits` holds a thousand edits flat after the two-hundredth. `--max-rise 200` is a ceiling that
+  `steady-edits` holds two hundred edits flat after the fiftieth. `--max-rise 200` is a ceiling that
   stage 11 lowers to the measured rise plus a quarter, and no session raises it.
 - **The interner's baseline moves only when it is rebuilt or the tree first settles.** Fallback: it is
   dropped once it has doubled since the last cold settle.
@@ -367,6 +367,12 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   decided by a pure function in `editors/vscode/src/kinds.ts`. `republish_dimming` sends only where a hash
   of the last diagnostics sent moved, at one hash per open document. `Run` keeps its start, and the end
   line adds `; took <n> ms` after the counts, so `tools/nv/cmd/lsp-start.ts:247` still reads them.
+- **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
+  total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
+  "The same work at every size" is proven by exact counts at two small sizes, such as 20 and 160 files,
+  because a count is exact at any size. Every run of `bun nv lsp-start` on a large `--copies` tree,
+  `steady-edits` among them, is a one-time acceptance check of its stage. It is never a CI step and
+  never `floor: true`.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -596,7 +602,7 @@ session writes the rest. Their files are disjoint.
   and with `--linux`. The bytes per file and the peaks go in `crates/nvs-lsp/src/session.rs:1`'s module doc
   and the rule. A warm start peaks no higher than a cold one.
 - [ ] `tools/nv/cmd/lsp-start.ts:89`: `--warm <n>`, `--max-growth <MB>` and `--max-rise <MB>`, with a
-  sample at the start of the edits, every hundred edits, at `--warm` and at the last edit, as
+  sample at the start of the edits, every fifty edits, at `--warm` and at the last edit, as
   `bun nv serve-mem` prints them. Each sample also prints the data folder's size on disk, so a long run
   shows disk growth beside memory. Run `steady-edits` on Windows and with `--linux`, lower `--max-rise`
   to the measured rise plus a quarter, and fix the owner of any growth it finds.

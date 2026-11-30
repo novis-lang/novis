@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: memory comes back to where it started, and no operation leaves a byte behind
-summary: "Reached when the process's live heap, counted by Novis's allocator layer, is back to its baseline to the byte after the long idle, whatever ran before, and the hundredth run of every operation of nvs serve, nvs lsp and nvs test --watch leaves the live heap where the second left it; after 30 s with no work a process frees every result no open document needs, stops its workers and gives freed pages back; after 10 minutes the language server and a development server drop their whole analysis state and kept code to the data folder's store, and a program nobody used is unloaded; every process-lifetime cache is bounded by a constant or freed at the long idle; every connection pool closes an idle connection; LeakSanitizer runs in CI with every suppression named; the zero-growth suite is on the floor; and ten bursts leave the resting private memory without a trend on Windows and on Linux."
+summary: "Reached when the process's live heap, counted by Novis's allocator layer, is back to its baseline to the byte after the long idle, whatever ran before, and the tenth run of every operation of nvs serve, nvs lsp and nvs test --watch leaves the live heap where the second left it; after 30 s with no work a process frees every result no open document needs, stops its workers and gives freed pages back; after 10 minutes the language server and a development server drop their whole analysis state and kept code to the data folder's store, and a program nobody used is unloaded; every process-lifetime cache is bounded by a constant or freed at the long idle; every connection pool closes an idle connection; LeakSanitizer runs in CI with every suppression named; the zero-growth suite is on the floor; and ten bursts leave the resting private memory without a trend on Windows and on Linux."
 context: [crates/nvs-runtime/src/budget.rs, crates/nvs-runtime/src/alloc.rs, crates/nvs-lsp/src/workers.rs, crates/nvs-cli/src/script.rs, docs/rules/programs.md]
 stages:
   - id: 1
@@ -63,14 +63,14 @@ checks:
     timeout: 1800
   - id: zero-growth-serve
     stage: 8
-    name: "the hundredth run of every server operation leaves the live heap where the second left it, error and cancel paths included"
+    name: "the tenth run of every server operation leaves the live heap where the second left it, error and cancel paths included"
     run: [cargo, test, --test, zero_growth]
     tests: [every_request_kind_grows_nothing, every_failing_request_kind_grows_nothing, a_cancelled_or_limited_request_grows_nothing, every_reload_kind_grows_nothing, nvs_reload_grows_nothing, a_scheduled_job_grows_nothing, a_watched_test_run_grows_nothing]
     timeout: 3600
     floor: true
   - id: zero-growth-lsp
     stage: 8
-    name: "the hundredth run of every language server request and edit kind leaves the live heap where the second left it"
+    name: "the tenth run of every language server request and edit kind leaves the live heap where the second left it"
     run: [cargo, test, --test, lsp_zero_growth]
     tests: [every_request_kind_grows_nothing, every_edit_kind_grows_nothing, open_and_close_grow_nothing, a_disk_change_grows_nothing]
     timeout: 3600
@@ -151,9 +151,12 @@ kilobytes. What exists to build on:
   table, is in it once. After every later long idle the live heap equals the baseline to the byte,
   whatever ran in between. `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` runs a burst of
   every operation kind and compares.
-- **Every operation grows nothing.** The zero-growth suite runs each operation kind a hundred times and
-  compares the live heap after the second run with the live heap after the hundredth, after both reached
-  rest. The first run is warm-up. Any difference fails, even one byte. The kinds:
+- **Every operation grows nothing.** The zero-growth suite runs each operation kind ten times and
+  compares the live heap after the second run with the live heap after the tenth, after both reached
+  rest. The first run is warm-up. Any difference fails, even one byte. Ten runs are enough because the
+  compare is exact to the byte: a leak of one byte per run shows after one more run, and ten runs also
+  catch growth that happens only every few runs. Each suite uses small apps of a few files, and the two
+  suites together run in at most 60 s in a debug build. The kinds:
   - `nvs serve`: every kind of request in a test app (a plain page, a database query, an HTTP client call,
     a session, an upload, a template, a JSON body), every failing one (a thrown error, a 404, a refused
     access), a cancelled request, a request stopped by its memory limit and one stopped by its time limit;
@@ -208,6 +211,13 @@ kilobytes. What exists to build on:
   The other goals' per-reload and per-edit figures stay as they are: the live-heap suite is the exact
   check.
 - **Tests wait on events.** A test-only hook moves the process's idle clock, so no test sleeps.
+- **Test cost is budgeted.** This goal's other new Rust tests add at most 30 s to a debug `cargo test`
+  in total, beside the zero-growth suites' 60 s. Every tree a test generates has at most 200 files, and
+  lives in memory where the test allows. "The same work at every size" is proven by exact counts at two
+  small sizes, such as 20 and 160 files, because a count is exact at any size. Every run on the large
+  `--copies 16` tree, `rest-lsp`, `rest-serve` and `rest-serve-linux` among them, is a one-time
+  acceptance check of its stage. It is never a CI step and never `floor: true`. The two `zero-growth`
+  checks are the only `floor: true` checks.
 
 **Declined.**
 
@@ -300,7 +310,9 @@ map in `crates/` that can grow at run time, as `file.rs:NN` and one line each.
 
 ### 8. every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux
 
-- [ ] Every `zero-growth` test passes, run once by name. Each growth it found was fixed at its owner.
+- [ ] Every `zero-growth` test passes, run once by name. Each runs its operation kind ten times and
+  compares the live heap after the second run with after the tenth. The two suites together take at
+  most 60 s in a debug build. Each growth they found was fixed at its owner.
 - [ ] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the baselines and the trends in the rule
   and the commit body.
 

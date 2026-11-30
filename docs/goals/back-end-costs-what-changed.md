@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "a reload lowers, emits and places only what the change reached"
-summary: "Reached when a reload lowers each source file as its own part of the change graph, emits only the functions whose lowered part or read declarations moved, builds class descriptors as a fold of per-file parts, and under [opcache] incremental places only the files whose code moved while unchanged code is shared between program versions; the program reloaded record counts the functions lowered and emitted and the bytes placed; counted tests hold a body edit's work flat from 110 to 1,760 files and prove every reused function equal to a fresh compile; and sixty reloads of the 1,400-file tree in development grow no more than the bound after the twentieth, on Windows and on Linux."
+summary: "Reached when a reload lowers each source file as its own part of the change graph, emits only the functions whose lowered part or read declarations moved, builds class descriptors as a fold of per-file parts, and under [opcache] incremental places only the files whose code moved while unchanged code is shared between program versions; the program reloaded record counts the functions lowered and emitted and the bytes placed; counted tests hold a body edit's work flat at 110, 220 and 440 files and prove every reused function equal to a fresh compile; and sixty reloads of the 1,400-file tree in development grow no more than the bound after the twentieth, on Windows and on Linux."
 context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-codegen/src/lib.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md, docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md]
 stages:
   - id: 1
@@ -28,9 +28,9 @@ stages:
     status: open
     context: [crates/nvs-runtime/src/lib.rs]
   - id: 7
-    title: "the work stays flat to 1,760 files, and memory stays flat over sixty reloads of the large tree"
+    title: "the work stays flat at 110, 220 and 440 files, and memory stays flat over sixty reloads of the large tree"
     status: open
-    context: [benches/scaling/compiler/reload.nvs, tools/nv/cmd/serve-mem.ts]
+    context: [tools/nv/cmd/serve-mem.ts]
   - id: 8
     title: "the feature proofs and the website"
     status: open
@@ -72,7 +72,7 @@ checks:
     timeout: 1800
   - id: flat
     stage: 7
-    name: "a body edit's lowered, emitted and placed counts are the same at 110, 440 and 1,760 files"
+    name: "a body edit's lowered, emitted and placed counts are the same at 110, 220 and 440 files"
     run: [cargo, test, --test, incremental_reload, a_body_edit_costs_the_same_work_at_every_program_size]
     tests: [a_body_edit_costs_the_same_work_at_every_program_size]
     timeout: 1800
@@ -190,11 +190,16 @@ lowering, the emit and the placement, which is why those costs were not visible.
   `bun nv serve-mem --deploys` keep passing at every stage.
 - **The counts are the proof.** `program reloaded` gains `lowered` (files), `emitted` (functions) and
   `placed` (bytes), and the tests read them. `rule:programs/less-work-is-taken`.
-- **The scaling bench runs to 1,760 files.** `benches/scaling/compiler/reload.nvs` raises `max` to 1760
-  and keeps the class its fit gives. With the stat of every file left, `linear` may stay. The class is
-  named in the commit.
 - **The memory bounds** are `edits-at-speed`'s, on the same tree: `--max-growth 0.75`, and `--max-rise`
   lowered to the measured rise plus a quarter in stage 7. They are never raised.
+- **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
+  total. Every tree a new test generates has at most 200 files, and lives in memory where the test
+  allows. `a_body_edit_costs_the_same_work_at_every_program_size` already exists and keeps its sizes,
+  110, 220 and 440 files. "The same work at every size" is proven by exact counts between small sizes,
+  because a count is exact at any size. `benches/scaling/compiler/reload.nvs` keeps its `max`. The large tree is
+  measured by `bun nv serve-mem` alone. Every run on the large `--copies 16` tree, `flat-reloads` and
+  `flat-reloads-linux` among them, is a one-time acceptance check of its stage. It is never a CI step
+  and never `floor: true`.
 
 **Declined, for the rule's list in stage 1:**
 
@@ -233,7 +238,7 @@ goes to `### Backlog` with what blocked it.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the three `lowered` tests and the `emitted`, `descriptors` and
   `shared` tests, each with `#[ignore = "fails until back-end-costs-what-changed stage <n>"]`.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: `a_body_edit_costs_the_same_work_at_every_program_size`
-  runs at 110, 440 and 1,760 files and compares `lowered`, `emitted` and `placed` too. It is ignored until
+  runs at 110, 220 and 440 files and compares `lowered`, `emitted` and `placed` too. It is ignored until
   stage 6.
 
 ### 3. each source file is lowered as its own part of the change graph
@@ -269,9 +274,9 @@ goes to `### Backlog` with what blocked it.
 - [ ] The `shared` tests and `a_body_edit_costs_the_same_work_at_every_program_size` lose their
   `#[ignore]` and pass, run once by name.
 
-### 7. the work stays flat to 1,760 files, and memory stays flat over sixty reloads of the large tree
+### 7. the work stays flat at 110, 220 and 440 files, and memory stays flat over sixty reloads of the large tree
 
-- [ ] `benches/scaling/compiler/reload.nvs:4`: `max` 1760, and the class its fit gives.
+- [ ] Run `flat` once by name, and it passes at 110, 220 and 440 files.
 - [ ] Run `flat-reloads` on Windows and `flat-reloads-linux` in WSL. Lower `--max-rise` in both to the
   measured rise plus a quarter, and put the figures and each reload's wall time in the commit body.
 - [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed.

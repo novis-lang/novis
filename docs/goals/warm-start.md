@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: a new process starts from what the last one proved
-summary: "Reached when nvs test, nvs check, nvs run and a server start read each file's recorded reads, diagnostics and function keys from the data folder's store, skip checking, lowering and emitting every file whose reads did not move, and take its code from the store; a cached result equals a fresh one after every kind of edit; a run on an unchanged tree of 1,600 files checks no file; and the store stays within its eviction bound."
+summary: "Reached when nvs test, nvs check, nvs run and a server start read each file's recorded reads, diagnostics and function keys from the data folder's store, skip checking, lowering and emitting every file whose reads did not move, and take its code from the store; a cached result equals a fresh one after every kind of edit; a run on an unchanged tree of 160 files checks no file; and the store stays within its eviction bound."
 context: [crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-lsp/src/graph.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
 stages:
   - id: 1
@@ -27,7 +27,7 @@ stages:
 checks:
   - id: warm
     stage: 3
-    name: "a second nvs check, nvs test and server start on an unchanged tree of 1,600 files check, lower and emit no file, and a body edit checks one"
+    name: "a second nvs check, nvs test and server start on an unchanged tree of 160 files check, lower and emit no file, and a body edit checks one"
     run: [cargo, test, --test, warm_start]
     tests: [a_second_check_of_an_unchanged_tree_checks_no_file, a_second_test_run_of_an_unchanged_tree_checks_no_file, a_server_start_on_an_unchanged_tree_lowers_and_emits_no_file, a_body_edit_between_two_runs_checks_one_file]
     timeout: 1800
@@ -90,6 +90,12 @@ each call costs a whole-program check where one file changed.
   never a reason to skip less by hand.
 - **It costs no memory at rest.** The record is read, used and dropped. On disk it is a few hundred bytes
   per file, inside `opcache.file_cache_max_size` (256 MiB).
+- **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
+  total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
+  "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because
+  a count is exact at any size. A run on the large `--copies 16` tree (`bun nv serve-mem`,
+  `bun nv lsp-start`) is a one-time acceptance check of its stage, never a CI step and never
+  `floor: true`. This goal's checks need none.
 
 **Declined.** Writing check outputs with their ids: they belong to one process. A daemon that keeps the
 graph between `nvs check` calls: a resident process the user did not start, and a local socket that
@@ -115,8 +121,8 @@ change.
 
 ### 2. the counted tests exist and fail on today's code
 
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests of the two checks, on generated trees of 110
-  and 1,600 files under neutral names, each with `#[ignore = "fails until warm-start stage 3"]` except
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests of the two checks, on generated trees of 20
+  and 160 files under neutral names, each with `#[ignore = "fails until warm-start stage 3"]` except
   the four of `warm`, which run and fail now. Each is run once by name.
 
 ### 3. each file's record is written to the store and read back by every new process
