@@ -1836,7 +1836,7 @@
     "Core\\Mail::preview": "34ec930d664e7332"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "08cc9980b95765bb"
+    "Core\\Mail::send": "ead67823b561b120"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -5388,7 +5388,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "70310e1f36dfacd4",
+    "Core\\Mail::send": "cd3cf4035e1992bc",
     "Core\\Mail\\Address::of": "7da50b10c6702d11",
     "Core\\Mail\\Attachment::fromBytes": "2dd19be1a24d3613",
     "Core\\Mail\\Attachment::fromFile": "c39ff3973c744fb3",
@@ -7163,7 +7163,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "f3dd72778e6fd789"
+    "Core\\Mail::send": "0bc256a8e920f3c0"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"

@@ -170,6 +170,10 @@ To try again when the mail server is down, use `Core\Queue`. Write the `send` ca
 [`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database, and a worker runs
 it later. If the job throws, the worker runs it again.
 
+A job cannot contain a `Markup` value, because the job is saved in the database. Give the job the
+data, such as the order number, and build the HTML in the job. The fourth example of
+[`Core\Mail::send`](/reference/core/mail/send/) shows this.
+
 ## Testing
 
 Under `nvs test`, `send` sends no mail and opens no connection. It still checks every address and
