@@ -1,0 +1,287 @@
+---
+looper: 1
+title: "a reload lowers, emits and places only what the change reached"
+summary: "Reached when a reload lowers each source file as its own part of the change graph, emits only the functions whose lowered part or read declarations moved, builds class descriptors as a fold of per-file parts, and under [opcache] incremental places only the files whose code moved while unchanged code is shared between program versions; the program reloaded record counts the functions lowered and emitted and the bytes placed; counted tests hold a body edit's work flat from 110 to 1,760 files and prove every reused function equal to a fresh compile; and sixty reloads of the 1,400-file tree in development grow no more than the bound after the twentieth, on Windows and on Linux."
+context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-codegen/src/lib.rs, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md, docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md]
+stages:
+  - id: 1
+    title: "the rules say a reload lowers, emits and places only what the change reached"
+    status: open
+    context: [docs/rules/config/opcache-revalidation-is-system-class.md]
+  - id: 2
+    title: "the counted tests exist and fail on today's code, and the record counts the back end's work"
+    status: open
+    context: [crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-cli/src/reload.rs]
+  - id: 3
+    title: "each source file is lowered as its own part of the change graph"
+    status: open
+    context: [crates/nvs-ir/src/lower/mod.rs, crates/nvs-ir/src/ownership.rs]
+  - id: 4
+    title: "only the functions whose lowered part or read declarations moved are emitted"
+    status: open
+    context: [crates/nvs-codegen/src/pool.rs]
+  - id: 5
+    title: "class descriptors and declarations are folds of per-file parts"
+    status: open
+  - id: 6
+    title: "under incremental, only changed files are placed, and unchanged code is shared between versions"
+    status: open
+    context: [crates/nvs-runtime/src/lib.rs]
+  - id: 7
+    title: "the work stays flat to 1,760 files, and memory stays flat over sixty reloads of the large tree"
+    status: open
+    context: [benches/scaling/compiler/reload.nvs, tools/nv/cmd/serve-mem.ts]
+  - id: 8
+    title: "the feature proofs and the website"
+    status: open
+    context: [docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
+  - id: 9
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: record
+    stage: 2
+    name: "the program reloaded record counts the functions lowered and emitted and the bytes placed"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [the_reload_record_counts_lowered_emitted_and_placed_work]
+    timeout: 1800
+  - id: lowered
+    stage: 3
+    name: "a body edit lowers its own file alone"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [a_body_edit_lowers_only_its_own_file]
+    timeout: 1800
+  - id: emitted
+    stage: 4
+    name: "a body edit emits one function, a signature edit emits the functions that read it, and every reused function equals a fresh compile"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [a_body_edit_emits_one_function, a_signature_edit_emits_only_the_functions_that_read_it, every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit]
+    timeout: 1800
+  - id: descriptors
+    stage: 5
+    name: "a body edit rebuilds no class descriptor, and a property edit rebuilds only its class's"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [a_body_edit_rebuilds_no_class_descriptor, a_property_edit_rebuilds_only_its_classs_descriptor]
+    timeout: 1800
+  - id: shared
+    stage: 6
+    name: "under incremental a body edit places one file, two versions share every unchanged file's code, and production places as before"
+    run: [cargo, test, --test, incremental_reload]
+    tests: [a_body_edit_places_only_its_own_file, two_versions_share_every_unchanged_files_code, a_shared_file_is_freed_when_its_last_version_ends, a_production_server_places_one_mapping_with_direct_calls]
+    timeout: 1800
+  - id: flat
+    stage: 7
+    name: "a body edit's lowered, emitted and placed counts are the same at 110, 440 and 1,760 files"
+    run: [cargo, test, --test, incremental_reload, a_body_edit_costs_the_same_work_at_every_program_size]
+    tests: [a_body_edit_costs_the_same_work_at_every_program_size]
+    timeout: 1800
+  - id: flat-reloads
+    stage: 7
+    name: "sixty reloads of the large tree grow no more than the bound after the twentieth, on Windows"
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "300"]
+    timeout: 3600
+  - id: flat-reloads-linux
+    stage: 7
+    name: "sixty reloads of the large tree grow no more than the bound after the twentieth, on Linux"
+    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "300"]
+    timeout: 3600
+  - id: proofs
+    stage: 8
+    name: "every feature the goal's work reaches has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, back-end-costs-what-changed]
+    timeout: 600
+  - id: close
+    stage: 9
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, back-end-costs-what-changed]
+    timeout: 900
+---
+
+# a reload lowers, emits and places only what the change reached
+
+## Why
+
+`one-change-graph` makes the front end of a reload cost what a change reaches: a body edit parses and
+checks one file. The back end after it still costs the whole program on every reload, so a save on a
+project of 1,000 files and 200,000 lines cannot be live in under a second, which the user wants.
+
+- **Every reload lowers the whole program.** `compile` (`crates/nvs-cli/src/script.rs:1870`) calls
+  `nvs_ir::lower::lower_program` over every file the program reached (`script.rs:1949`,
+  `crates/nvs-ir/src/lower/mod.rs:897`), then the ownership pass over all of its functions
+  (`crates/nvs-ir/src/ownership.rs:158`).
+- **Every reload emits every function to find which ones changed.** A function's key is a BLAKE3 hash of
+  its printed Cranelift IR (`crates/nvs-codegen/src/lib.rs:3523`), so `compile_some`
+  (`lib.rs:3208`) emits every function, including the ones it reuses: "a function it already holds costs
+  its emit and its key here" (`lib.rs:1526`). Only the Cranelift compile is skipped.
+- **Every reload declares every function and builds every class descriptor** (`lib.rs:3310`,
+  `lib.rs:1571`).
+- **Every reload places the whole program's code again.** `place`
+  (`crates/nvs-cli/src/cache/per_file.rs:454`) maps one region and copies every function into it. The
+  module doc puts it at 29 MB for 440 files and an estimated 1–2 s at 100 times that size, and defers
+  sharing "until a measured program needs it" (`per_file.rs:44`). The rule names both remaining costs
+  (`docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:33`).
+
+The counts in `program reloaded` (`crates/nvs-cli/src/reload.rs:1116`) are flat for checking and
+compiling already: a body edit checks one file and compiles one function. They say nothing about the
+lowering, the emit and the placement, which is why those costs were not visible.
+
+## Standing decisions
+
+**The user's calls.** Reach the best performance for fast code changes and a fast development pace, at
+1,000 files and 200,000 lines and more. Memory stays consistent over long periods and does not leak
+(the user, 2026-11-30). The goal follows `one-change-graph`, whose graph it extends.
+
+**The session's calls, unconfirmed by the user, each with its fallback:**
+
+- **The back end joins the change graph.** A source file's lowered part is a graph query whose recorded
+  reads are the file's check output and the rows its lowering read (layouts, enums, signatures of what it
+  calls). A reload asks for the lowered parts of the program's files, and an unchanged part is not
+  lowered again. Fallback: a lowering step that cannot be split per file in one attempt runs once over the
+  program when the combined row hash of the program moved, and goes to `### Backlog`.
+- **The ownership pass runs per function on the lowered part.** Where it reads another function's
+  summary, that summary is a recorded read with early cutoff, like a row. Fallback: as above.
+- **Emit only what may have moved; the store key stays the emitted code's hash.** A function is emitted
+  and keyed only when its lowered part or a declaration its emit reads moved. Every other function keeps
+  its key and its piece from the last compile. The key in the store is unchanged, so no stored piece is
+  read under a weaker key. The safety net is the equivalence oracle
+  `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`: after each kind of edit, every
+  reused piece's bytes and relocations equal a fresh whole-program compile's. A difference is a missing
+  read, never a reason to widen what is emitted by hand.
+- **Declarations and class descriptors are folds of per-file parts**, as `one-change-graph` stage 5 does
+  for signatures. A body edit rebuilds neither.
+- **Under `[opcache] incremental`, code is placed per source file, and unchanged code is shared.** Each
+  source file's functions go into a mapping of their own. A call to a function in the same file stays
+  direct. A call to a function in another file loads its address from the program version's call table,
+  reached through the runtime context the call already carries, so an unchanged file's bytes are the
+  same in every version and its mapping is shared. A mapping is counted by the versions that use it and
+  freed when the last one ends. A reload places only the files whose code moved, and builds a new table.
+  The stage picks the exact way a call reaches the table, as long as an unchanged file's bytes do not
+  change.
+- **Production keeps one mapping and direct calls.** `incremental` is `false` in production
+  (`rule:config/a-startup-default-is-never-flipped`), and the table's extra load per call between files
+  would be on the request path. A production reload is rare, so its placement stays a copy of the whole
+  program. The cost in development is one load per call between files; requests in development are not
+  the latency the ordering ranks.
+- **What it spends, per process:** one table per program version, one pointer per function, and one
+  mapping per source file, rounded to a page. On Windows a mapping reserves 64 KiB of address space, so
+  1,400 files reserve about 90 MB of address space, of which only the pages written are committed. The
+  module doc and the rule state it. Fallback: if a mapping per file costs more committed memory than the
+  whole-program copy, files are packed into mappings of about 1 MB, each replaced whole when one of its
+  files moves.
+- **The counts are the proof.** `program reloaded` gains `lowered` (files), `emitted` (functions) and
+  `placed` (bytes), and the tests read them. `rule:programs/less-work-is-taken`.
+- **The scaling bench runs to 1,760 files.** `benches/scaling/compiler/reload.nvs` raises `max` to 1760
+  and keeps the class its fit gives. With the stat of every file left, `linear` may stay. The class is
+  named in the commit.
+- **The memory bounds** are `edits-at-speed`'s, on the same tree: `--max-growth 0.75`, and `--max-rise`
+  lowered to the measured rise plus a quarter in stage 7. They are never raised.
+
+**Declined, for the rule's list in stage 1:**
+
+- **A function key computed from the lowered IR in place of the emitted code.** It would key stored code
+  by a hash that might miss a read, and a wrong key serves wrong code. The graph decides what is emitted,
+  and the emitted code stays the key.
+- **The call table in production.** It costs a load per call between files on the request path for a
+  reload that happens a few times a day.
+- **Patching call sites of shared code.** The old version may still run that code.
+
+**What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
+cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
+and the session ends `BLOCKED <the stage> not landed in two sessions`. A part that takes its fallback
+goes to `### Backlog` with what blocked it.
+
+**Lanes.** Stage 1 is docs alone. Stages 3 to 6 share `crates/nvs-cli/src/script.rs` and
+`crates/nvs-codegen/src/lib.rs` and run in order. Stage 3 needs `crates/nvs-lsp/src/graph.rs` from
+`one-change-graph` stage 4. Stage 7 needs `bun nv serve-mem --copies` from `edits-at-speed` stage 1.
+
+**Website.** A `changed` entry: `nvs serve` reloads a large program in the time its change takes.
+
+## Stages
+
+### 1. the rules say a reload lowers, emits and places only what the change reached
+
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:33`: the lowering, the
+  emit and the placement cost what the change reached, and the `stat`s are the one cost left that grows.
+- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: placement per file
+  under `incremental`, the call table, shared mappings, what they spend, and § *Declined* above.
+
+### 2. the counted tests exist and fail on today's code, and the record counts the back end's work
+
+- [ ] `crates/nvs-cli/src/script.rs:240` and `crates/nvs-cli/src/reload.rs:1116`: `Rechecked::Swapped`
+  and the record carry `lowered`, `emitted` and `placed`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:311`: `the_reload_record_counts_lowered_emitted_and_placed_work`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the `lowered`, `emitted`, `descriptors` and
+  `shared` tests, each with `#[ignore = "fails until back-end-costs-what-changed stage <n>"]`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: `a_body_edit_costs_the_same_work_at_every_program_size`
+  runs at 110, 440 and 1,760 files and compares `lowered`, `emitted` and `placed` too. It is ignored until
+  stage 6.
+
+### 3. each source file is lowered as its own part of the change graph
+
+- [ ] `crates/nvs-ir/src/lower/mod.rs:897`: `lower_program` becomes per-file parts and a link step.
+- [ ] `crates/nvs-ir/src/ownership.rs:158`: `run` takes one file's functions, and what it reads of
+  another function is a recorded read.
+- [ ] `crates/nvs-lsp/src/graph.rs:1`: the lowered part is a query, and `script.rs:1949` asks for it.
+- [ ] The `lowered` test loses its `#[ignore]` and passes, run once by name.
+
+### 4. only the functions whose lowered part or read declarations moved are emitted
+
+- [ ] `crates/nvs-codegen/src/lib.rs:3208`: `compile_some` emits only the functions the graph names, and
+  takes every other function's key and piece from the last compile.
+- [ ] `crates/nvs-cli/src/cache.rs:1088`: `unit_for_kept` hands the graph's list to the codegen.
+- [ ] The three `emitted` tests lose their `#[ignore]` and pass, run once by name.
+
+### 5. class descriptors and declarations are folds of per-file parts
+
+- [ ] `crates/nvs-codegen/src/lib.rs:1571` and `lib.rs:3310`: each file's descriptors and declarations
+  are a part with its own hash, and the fold runs again only where a part moved.
+- [ ] The `descriptors` tests lose their `#[ignore]` and pass, run once by name.
+
+### 6. under incremental, only changed files are placed, and unchanged code is shared between versions
+
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:454`: `place` maps per file under `incremental`, writes the
+  version's call table, and shares the mapping of every file whose code did not move. Its module doc says
+  what it spends.
+- [ ] `crates/nvs-codegen/src/lib.rs:3447`: a call to a function in another file goes through the table
+  under `incremental`, and stays direct otherwise.
+- [ ] The `shared` tests and `a_body_edit_costs_the_same_work_at_every_program_size` lose their
+  `#[ignore]` and pass, run once by name.
+
+### 7. the work stays flat to 1,760 files, and memory stays flat over sixty reloads of the large tree
+
+- [ ] `benches/scaling/compiler/reload.nvs:4`: `max` 1760, and the class its fit gives.
+- [ ] Run `flat-reloads` on Windows and `flat-reloads-linux` in WSL. Lower `--max-rise` in both to the
+  measured rise plus a quarter, and put the figures and each reload's wall time in the commit body.
+- [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed.
+
+### 8. the feature proofs and the website
+
+- [ ] `docs/examples/tools/server/nvs-reload/about.md:1`: a reload's cost follows the change.
+- [ ] `website/src/data/changes.json:1`: the entry of § *Standing decisions*.
+- [ ] `bun nv proofs --owed --goal back-end-costs-what-changed` names nothing.
+
+### 9. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+  is green.
+- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Nothing is built. The costs in § *Why* are read from the code and its docs, not measured: the change
+graph this goal builds on does not exist yet.
+
+### Next
+
+Stage 1, the two rules. It needs nothing built. `rule:config/an-edit-reaches-the-next-request-without-a-restart`
+
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:33`: the three back-end
+  costs follow the change.
+- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: placement per file,
+  the table and the shared mappings.
+
+### Backlog

@@ -13,6 +13,14 @@
       ]
     },
     {
+      "title": "Saved code is live at once",
+      "text": "`nvs serve` sees a saved file at once and compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.",
+      "goals": [
+        "edits-at-speed",
+        "back-end-costs-what-changed"
+      ]
+    },
+    {
       "title": "Options checked like arguments",
       "text": "An option, such as `headers` in `Core\\Http\\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.",
       "goals": [
