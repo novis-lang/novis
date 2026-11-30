@@ -1699,7 +1699,7 @@
   },
   "/reference/config/debug/": {
     "feature": "directive:debug.keep_temporary",
-    "hash": "e0e62a39649af5c3",
+    "hash": "c422e0be1d11373b",
     "questions": [
       "Keep temporary files after a script fails so I can inspect them",
       "Show my debug dumps at the bottom of the HTML page",
@@ -20970,7 +20970,7 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "d382661236c676f7",
+    "hash": "1cd5b222167274d9",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
