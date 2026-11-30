@@ -20959,7 +20959,7 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "7b687c9fd0c4a646",
+    "hash": "d382661236c676f7",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
