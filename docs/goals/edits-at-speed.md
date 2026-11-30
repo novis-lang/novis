@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "a save goes live at once, and a newer change stops the compile it outdates"
-summary: "Reached when nvs serve sees a saved file through the system's file watcher in every mode, with the timed stat pass kept as the fallback; a change or an nvs reload that arrives while a compile runs stops that compile within one unit of work, keeps what it finished, and starts the next compile at once; every waiting nvs reload replies from the first compile that began after it and ran to the end; a stopped compile publishes, reports and keeps nothing it did not finish; counted tests pin each of these without a wait; production keeps its automatic pickup and its settle quiet window exactly as before, the watcher never shortens that window, every swap still compares every file the program read with the disk, and a slow deploy under load whose pauses stay below settle never answers from a mix of old and new files; bun nv serve-mem writes a one-program tree of about 1,400 files and 200,000 lines and runs bursts of edits and reloads against it, and its memory stays within the bound after its warm round over hundreds of bursts on Windows and on Linux."
+summary: "Reached when nvs serve started in development mode sees a saved file through the system's file watcher, with the timed stat pass kept as the fallback, and a production server starts no watcher; a change or an nvs reload that arrives while a compile runs stops that compile within one unit of work, keeps what it finished, and starts the next compile at once; every waiting nvs reload replies from the first compile that began after it and ran to the end; a stopped compile publishes, reports and keeps nothing it did not finish; counted tests pin each of these without a wait; production keeps its automatic pickup and its settle quiet window exactly as before, the watcher never shortens that window, every swap still compares every file the program read with the disk, and a slow deploy under load whose pauses stay below settle never answers from a mix of old and new files; bun nv serve-mem writes a one-program tree of about 1,400 files and 200,000 lines and runs bursts of edits and reloads against it, and its memory stays within the bound after its warm round over hundreds of bursts on Windows and on Linux."
 context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/reload_endpoint.rs, docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md, docs/rules/config/a-reload-command-checks-now-and-waits.md]
 stages:
   - id: 1
@@ -79,7 +79,7 @@ checks:
     stage: 7
     name: "a production server still waits for settle's quiet window after the last event, a write during a compile stops it, and every swap compares every file the program read with the disk"
     run: [cargo, test, --test, serve_reload]
-    tests: [a_production_server_waits_the_same_quiet_window_with_the_watcher, a_write_during_a_production_compile_stops_it_and_swaps_nothing, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
+    tests: [a_production_server_starts_no_watcher, a_production_server_waits_the_same_quiet_window_with_the_watcher, a_write_during_a_production_compile_stops_it_and_swaps_nothing, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
     timeout: 1800
   - id: no-mixed-deploy
     stage: 7
@@ -128,8 +128,10 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 
 **The user's calls.**
 
-1. A save reaches a running server at once, in development and in production, through the system's file
-   watcher (the user, 2026-11-30, answering the question about the watcher with "including …").
+1. A save reaches a development server at once through the system's file watcher. A production server
+   has no watcher and keeps today's timed pass: work starts at most about `revalidate_freq` (2 s) after
+   the last write, which is enough there (the user, 2026-11-30, agreeing to "the watcher only for a
+   server started in development mode, production exactly as today").
 2. A reload or a change that arrives while a compile runs stops that compile and starts a fresh one at
    once. "Even fast edits by hand cannot break the system."
 3. Memory stays consistent over long periods: it does not grow with the number of edits, reloads or
@@ -144,11 +146,16 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 - **Production's quiet window does not change.** `settle` stays 1 s in production
   (`crates/nvs-config/src/defaults.rs:318`), and `revalidate_freq` stays 2 s as the fallback's interval.
   The 25 ms value is development's alone. A compile starts only once no file the program reads has moved
-  for `settle`, measured from the later of the last event and the newest stamp, so the watcher makes a
-  change seen sooner and never makes the window shorter.
+  for `settle`, measured from the newest stamp as now (`crates/nvs-cli/src/script.rs:2305`), and in
+  development from the later of the last event and the newest stamp, so an event never makes the window
+  shorter.
+- **A production server starts no watcher.** The watcher depends on the mode the server started in, as
+  `settle` and `incremental` do (`rule:config/a-startup-default-is-never-flipped`), and has no key of its
+  own. Production's pickup is code it already runs, so this goal adds no moving part there.
 - **A write during a compile only helps.** Today the compile runs to its end and the re-check throws it
-  away. With this goal it stops at once, swaps nothing, and the quiet window starts again. A slow deploy
-  that pauses for less than `settle` is never compiled half copied, as before.
+  away. With this goal it stops at the next unit once the next timed pass or a reload sees the write,
+  swaps nothing, and the quiet window starts again. A slow deploy that pauses for less than `settle` is
+  never compiled half copied, as before.
 - **A broken compile behaves as before** (`rule:config/a-broken-edit-fails-the-requests-that-resolve-it`).
   A stopped compile is not a broken one, so it fails nothing.
 - **The swap compares every file with the disk, never with the watcher's events.** Before a swap, every
@@ -197,7 +204,7 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   stops at most N-1, each within one unit. `Rounds` (`reload_endpoint.rs:541`) keeps its one lock and its
   numbering, and gains the stop. A timed pass and a reload share the one counter, so neither waits for
   the other.
-- **The watcher is the `notify` crate 9.x, in every mode.** It is CC0, which `deny.toml` allows, and
+- **The watcher is the `notify` crate 9.x, in development mode only.** It is CC0, which `deny.toml` allows, and
   needs Rust 1.91. It runs ReadDirectoryChangesW on Windows (one handle per tree, a 64 KiB buffer),
   inotify on Linux (one watch per directory) and FSEvents on macOS (latency zero, file events, no
   defer). Never kqueue: it holds one descriptor per file. Each backend reports an overflow as a rescan.
@@ -227,8 +234,8 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   `wanted` and wakes the watch thread (`script.rs:2177`), which then waits `settle` from the last event,
   as it does now. The watch set is replaced after each swap, so it follows the programs and is freed when
   a program is. A watch that cannot be set, an overflow and an error are logged once, and the timed pass
-  goes on at `revalidate_freq`. The timed pass stays the fallback in every mode, because a network file
-  system may send no events. Cost: one OS watch per directory, about a hundred bytes each, and one
+  goes on at `revalidate_freq`. The timed pass stays the fallback in development, because a network file
+  system may send no events, and it is the only pass in production. Cost: one OS watch per directory, about a hundred bytes each, and one
   thread the `notify` crate starts.
 - **`nvs reload` still `stat`s every loaded file.** A watcher can drop events, and the caller says its
   writes are done, so the reload trusts the disk, not the events. It still skips `settle`.
@@ -270,6 +277,8 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   index check or a release manifest). Declined by the user: the quiet window already handles nearly every
   deploy, slow FTP included, and production keeps its automatic pickup.
 - **The development `settle` in production.** The quiet window is production's safety net.
+- **A watcher in production.** A deploy is picked up within about 2 s by the timed pass already, and
+  production gets no new moving part (the user, 2026-11-30).
 
 **What stops it.** One attempt per item and two sessions per stage, counted in `### State`. A stage that
 cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
@@ -280,7 +289,7 @@ leak, and the stage finds its owner through `serve-mem`'s per-thread and per-hea
 share `crates/nvs-cli/src/script.rs` with `one-change-graph` stage 10, so this goal runs before that
 stage starts. Stage 7 shares `script.rs` too and runs after stage 5. Stage 6 needs `allocator-returns-memory` landed: `Cargo.toml` names `mimalloc`.
 
-**Website.** `new` entries: `nvs serve` sees a saved file at once; `nvs serve` stops a compile that a
+**Website.** `new` entries: `nvs serve` in development mode sees a saved file at once; `nvs serve` stops a compile that a
 newer change outdates. `changed`: `nvs reload` during a running check stops it and replies from the next.
 
 ## Stages
@@ -357,10 +366,12 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 ### 7. a production deploy is picked up as safely as before
 
 - [ ] `crates/nvs-cli/src/script.rs:1465`: `unsettled` measures the quiet window from the later of the
-  last event and the newest stamp, in every mode.
+  last event and the newest stamp in development, and from the newest stamp alone in production, as now.
+- [ ] `crates/nvs-cli/src/script.rs:2177`: `watch` starts the watcher only for a server started in
+  development mode.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:38`: § *An atomic deploy
   is atomic* says the watcher keeps the same quiet window and a write during a compile stops it.
-- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the three tests of the `deploy` check, run once by name.
+- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the four tests of the `deploy` check, run once by name.
 - [ ] `tools/nv/cmd/serve-mem.ts:446`: `--deploys <n>` as § *Standing decisions* says. Run the
   `no-mixed-deploy` check once, and put its counts in the commit body.
 
