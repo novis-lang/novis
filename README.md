@@ -131,7 +131,7 @@ This section shows what comes next for Novis. There are no dates. The
 The work is in the order it is planned. The order can change.
 
 1. **Memory goes back to the system.** *Working on it now.* `nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing.
-2. **Saved code is live at once.** `nvs serve` sees a saved file at once and compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.
+2. **Saved code is live at once.** `nvs serve` sees a saved file at once and compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files. In production, a deploy is applied whole when `nvs reload` runs, so a request never sees half of it.
 3. **A fast editor in any project.** The editor answers hover, completion, references and renames in about the same time in a small project and in a large one. If you keep typing or move the cursor before an answer is ready, the language server stops the old work.
 4. **Options checked like arguments.** An option, such as `headers` in `Core\Http\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.
 5. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.

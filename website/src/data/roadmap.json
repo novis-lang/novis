@@ -14,7 +14,7 @@
     },
     {
       "title": "Saved code is live at once",
-      "text": "`nvs serve` sees a saved file at once and compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.",
+      "text": "`nvs serve` sees a saved file at once and compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files. In production, a deploy is applied whole when `nvs reload` runs, so a request never sees half of it.",
       "goals": [
         "edits-at-speed",
         "back-end-costs-what-changed"
