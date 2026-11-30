@@ -131,6 +131,16 @@ The session's calls, unconfirmed by the user, each with its fallback:
   `EOVERFLOW`, which return null and reach Rust's own handling. Cost: one direct dependency and one
   `unsafe` call at start. Fallback: if the handler cannot be registered on a platform, that platform
   keeps mimalloc's default and the gap is recorded.
+- **mimalloc asks for no huge pages, and the server returns freed pages after each compile** (stage 2's
+  finding). The 851 MB first sample was mimalloc's `MADV_HUGEPAGE` on its regions: 874 MB of
+  `AnonHugePages`, held by an idle server, where glibc never madvises. `libmimalloc-sys`'s `no_thp`
+  feature (through `mimalloc`'s) drops it; a kernel set to `always` still uses huge pages, as for glibc.
+  Without them the boot held 330 MB until later activity purged it, because mimalloc v3 purges a freed
+  page after 1 s and only when the freeing thread allocates again. So `Compiler::take`
+  (`crates/nvs-cli/src/script.rs`) calls `budget::return_freed_memory`, a forced `mi_collect`, once per
+  compile. Cost: one pass over the heap and a system call per run of empty pages, per compile, never per
+  request except a path's first compile. A lower `purge_delay` was not taken: it puts a system call on
+  frees of the request path. Result: start 114 MB against glibc's 166, level about 190 against 295.
 - **The baseline for a cargo-built bench is a worktree at the commit before the switch** with its own
   `CARGO_TARGET_DIR` under `.agent-tmp/`. The tree itself is never switched back, because a `--linux`
   run syncs the WSL mirror from it.
@@ -214,7 +224,9 @@ job with its first failure.
 - [ ] What the layer spends: `RssAnon` and Windows private bytes of an idle server right after start, and
   per added worker thread, against the baseline. This is the "say what it spends" figure stage 3 writes.
   - [x] Windows
-  - [ ] Linux, and the 851 MB first sample of the method run explained
+  - [x] the 851 MB first sample explained and fixed (§ *Standing decisions*, `877edad3a6`)
+  - [ ] the late step with a new `nvs-blocking` thread explained, and the probe passes on repeat
+  - [ ] Linux idle figures per worker, and Windows remeasured on the build with `no_thp` and the collect
 - [ ] The listed tests, in release on Windows (`cargo test --release --test <name>`) and in WSL (`bun
   nv linux-test --release --test <name>`), all green.
   - [x] Windows
@@ -262,39 +274,48 @@ job with its first failure.
 
 ### State
 
-Stage 2 is half done, and every check read so far passes. `b19c89d0b3` gives `serve-mem` `--exe`, and
-`cf4a028024` (local, not pushed) puts `alloc::Pooled` on `mimalloc` 0.1.52 with `secure`, adds
-`budget::stop_on_heap_errors` (§ *Standing decisions*), the `libmimalloc-sys` ledger row and the
-regenerated notice. The figures, the secure-mode file and line anchors stage 3's commit body needs, and
-the test results are in the body of the commit `docs(goals): allocator-returns-memory's stage 2 reads
-its probes, the Windows guards and the Windows tests`. In short: every probe on mimalloc passes both
-bounds on Linux and Windows; glibc's body run fails the slope (1.81 MB per reload). Windows
-`perf_guards` match on both binaries. Windows idle cost: about 16 to 50 MB fixed and 1.1 MB per worker,
-against 0.2 MB.
+Stage 2 is past half. `cf4a028024` is the switch (local, not pushed). `877edad3a6` fixes the 851 MB
+first sample: mimalloc built with `no_thp`, and a forced `mi_collect` after each compile in
+`Compiler::take` (§ *Standing decisions*, the commit body has the figures). `7376aa7e26` makes a Linux
+`serve-mem` run print the threads by name and the resident memory split into mimalloc, glibc `[heap]`
+and the rest, at rounds 0, `--warm` and last. Earlier figures and secure-mode anchors are in the body of
+`docs(goals): allocator-returns-memory's stage 2 reads its probes, the Windows guards and the Windows
+tests`.
 
-**Open:** the mimalloc Linux method run's first sample is 851 MB, twice. It falls to about 290 MB by
-round 5, and the body run starts at 166 MB. If an idle server keeps that peak, try a `mi_collect` after
-the boot compile and after each reload; a peak it keeps is worse than the baseline (§ *What stops it*).
+On Linux the switch now starts at 114 MB (glibc 166) and levels at about 185 to 205 MB (glibc 295).
+Runs since the fix: method 0.13, 0.19, 0.21 MB per reload and body 0.07, rise 69 to 92 MB, all pass.
+Two runs failed (2.04 and 2.03 MB per reload): each had a step of 70 to 80 MB at reloads 50 to 60, just
+as a new `nvs-blocking` thread started. Runs that began with 4 or 6 blocking threads stayed flat. The
+step is all in mimalloc's regions; glibc's heap holds 0 MB. Compiles do not run on the blocking pool
+(`crates/nvs-host/src/blocking.rs:246` starts its threads, per worker, never ending them). Until it is
+explained, `flat-reloads` fails about one run in three, which a floor check cannot.
 
 The baseline binaries are `/var/tmp/nvs-allocator-baseline/nvs` and
-`.agent-tmp/allocator-baseline/nvs.exe`, from `5bbb6f56a`. `.agent-tmp/idle-mem.ts label=<exe> ...`
-measures an idle server, and the probe logs are `.agent-tmp/probe-*.log`.
+`.agent-tmp/allocator-baseline/nvs.exe`, from `5bbb6f56a`. In `.agent-tmp/`: `idle-mem.ts label=<exe>
+...` measures an idle `hello` server, `boot-mem.ts <app-src> label=<exe> ...` (WSL, run from the
+mirror `/var/tmp/nvs-target-wsl-src/mnt-e-mwl` with `bash -lc`) samples a registry boot over 60 s,
+`boot-smaps.sh <exe>` lists its largest resident regions, and the probe logs are `probe-*.log`.
 
 ### Next
 
 Stage 2, its open checkpoints in this order. A `--linux` call with a Linux `--exe` path needs
 `MSYS_NO_PATHCONV=1` in front.
 
-1. The 851 MB start sample (§ *State* **Open**), with `.agent-tmp/idle-mem.ts` in WSL on the registry
-   copy and on `hello`. Then the Linux idle figures per worker.
-2. `bun nv linux-test --release -p nvs-abi-probe --test perf_guards` on the switch, and the same on a
-   worktree at `b19c89d0b3` for the baseline.
-3. `bun nv bench-load --concurrency 1,16,256` twice, alternating `--nvs .agent-tmp/allocator-baseline/nvs.exe`
-   with the switch, on a quiet machine.
-4. The listed tests in WSL: `bun nv linux-test --release --test forced_unwind --test tree_budget`, and
+1. The blocking-thread step. What a blocking job allocates in the registry app on a fresh thread, and
+   whether that thread keeps it: a `return_freed_memory` when a blocking job ends on a thread that just
+   started, or at the end of `run_jobs`'s first job, is the candidate if the pages are only waiting for
+   a purge. Then three method runs and one body run in a row, all passing. If the step is real memory
+   per blocking thread, it is a per-thread cost stage 3 states, and `serve-mem` samples after the
+   blocking pool has reached its size (a warm-up of requests before round 0), never a raised bound.
+2. Idle figures per worker on Linux, and Windows again on the new build (`.agent-tmp/idle-mem.ts`).
+3. `bun nv linux-test --release -p nvs-abi-probe --test perf_guards` on the switch, and the same on a
+   worktree at `5bbb6f56a` for the baseline.
+4. `bun nv bench-load --concurrency 1,16,256` twice, alternating `--nvs .agent-tmp/allocator-baseline/nvs.exe`
+   with the switch, on a quiet machine. The collect is per compile, so the request path is unchanged.
+5. The listed tests in WSL: `bun nv linux-test --release --test forced_unwind --test tree_budget`, and
    the lib tests `a_closed_socket_ends_the_watch_and_kills_a_running_child`, `process::tests` and
-   `alloc::tests`, which ran on Windows.
-5. The CI draft pull request from `allocator-candidate`, read by a `reader` subagent.
+   `alloc::tests`.
+6. The CI draft pull request from `allocator-candidate`, read by a `reader` subagent.
 
 No test is expected to go red. The release build warns that `alloc::Pooled` is never constructed, as
 the baseline does.
