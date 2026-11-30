@@ -169,12 +169,12 @@
 //!   pointer comparison, or `nvs_value_identical` for a `mixed` operand — and
 //!   [`identity`]'s docs own that choice too;
 //! * the **allocator itself**. Every optimized binary that links this crate
-//!   runs on [`alloc`]'s per-thread cache of small blocks in front of
+//!   runs on the `alloc` module's per-thread cache of small blocks in front of
 //!   mimalloc in secure mode. A `#[global_allocator]` is chosen once for a
 //!   whole crate graph, so this crate choosing one chooses it for `nvs-cli`
 //!   and for anything embedding the runtime. A debug build, a `sanitizer`
 //!   build and Miri stay on the platform heap, so a memory checker sees every
-//!   free. [`alloc`]'s module doc is the one home for what the layer spends
+//!   free. The `alloc` module's doc is the one home for what the layer spends
 //!   per thread, why mimalloc is under it, and which builds take it.
 //!
 //! **The request arena is refused rather than absent, and a helper suspends

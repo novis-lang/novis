@@ -249,6 +249,10 @@ tuning.
 - **A fresh instance per extension a request calls**, in a store charged to that request, so extension
   state cannot leak between requests
   ([`packaging/an-extension-is-a-sandboxed-wasm-component`](packaging.md#packaging-an-extension-is-a-sandboxed-wasm-component)).
+- **A block cache and a mimalloc heap per thread**, in secure mode under every optimized build. Each
+  added worker cost about 0.23 MB idle on Linux, and the cache is capped at about 1.06 MiB. It buys
+  a heap that returns freed pages, so memory stays O(in-flight) across development-mode reloads:
+  sixty reloads rose 76 to 150 MB where glibc rose 264 to 267 MB (`crates/nvs-runtime/src/alloc.rs`).
 
 **Declined:**
 - **A correctness item in the ordering**, with or without a clause naming PHP. Correctness is not
