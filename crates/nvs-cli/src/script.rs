@@ -1429,6 +1429,9 @@ impl Compiler {
         // the line above never ran at all.
         drop(landing);
         self.settle_pointer(written, observed, generation, since, ready);
+        // The compile's own memory and the unit it replaced are freed by now.
+        // Once per compile, never per request.
+        nvs_runtime::budget::return_freed_memory();
         reply
     }
 

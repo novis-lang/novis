@@ -126,10 +126,14 @@ object = { version = "0.40", default-features = false, features = ["read", "std"
 # incidental: it encodes the free lists and detects a double free, the checks
 # glibc makes today, and adds guard pages and a random allocation order. The pin
 # is exact because the secure level is read from this version's own source.
+# `no_thp` stops mimalloc asking Linux for transparent huge pages on its own
+# memory. With them, a server that just compiled its program kept about 690 MB
+# of 2 MB pages while idle, against 165 MB in all on glibc, which never asks.
+# A kernel set to use huge pages `always` still uses them, as it does for glibc.
 # `crates/nvs-runtime/src/alloc.rs` § *The backing* says which builds take it, and
 # `bun nv gen-attribution`'s `libmimalloc-sys` row answers
 # `rule:packaging/a-c-dependency-answers-two-questions`.
-mimalloc = { version = "=0.1.52", default-features = false, features = ["secure"] }
+mimalloc = { version = "=0.1.52", default-features = false, features = ["secure", "no_thp"] }
 # mimalloc's sys crate, for `mi_register_error` alone, which `extended` declares:
 # `alloc::stop_on_heap_errors` makes a detected double free stop the process.
 libmimalloc-sys = { version = "=0.1.49", default-features = false, features = ["extended"] }

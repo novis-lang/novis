@@ -88,7 +88,9 @@
 //! reloads. mimalloc returns freed pages to the system on every platform.
 //! Secure mode (`MI_SECURE` 4, which the crate's `secure` feature sets) keeps
 //! the checks glibc makes: its free lists are encoded and a double free is
-//! detected. It adds guard pages and a random allocation order.
+//! detected. It adds guard pages and a random allocation order. It is built
+//! with `MI_NO_THP`, so it never asks Linux for transparent huge pages: with
+//! them, an idle server kept about 690 MB of 2 MB pages after its boot compile.
 //! [`stop_on_heap_errors`] makes every such detection stop the process, as
 //! glibc's `free(): double free detected` does. C libraries linked into the
 //! binary, such as SQLite, call `malloc` and stay on the platform heap.
@@ -126,6 +128,27 @@ pub(crate) fn stop_on_heap_errors() {
     )]
     unsafe {
         libmimalloc_sys::mi_register_error(Some(on_heap_error), ptr::null_mut());
+    }
+}
+
+/// Gives every page that freed memory left empty back to the system now.
+///
+/// mimalloc returns a freed page about a second after the free, and only when
+/// the thread that freed it allocates again. A thread that compiled a program
+/// and then waits keeps the compile's memory: a development server held about
+/// 330 MB after its boot compile, and 215 MB once it was returned. So the
+/// server calls this once after each compile. It costs one pass over the heap
+/// and a system call per run of empty pages, and is never on a request's path
+/// except a path's first compile. A build on the platform heap does nothing.
+pub(crate) fn return_freed_memory() {
+    #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+    #[expect(
+        unsafe_code,
+        reason = "`mi_collect` takes no pointer and reads only mimalloc's own \
+                  state, which every thread may collect at any time"
+    )]
+    unsafe {
+        libmimalloc_sys::mi_collect(true);
     }
 }
 

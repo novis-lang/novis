@@ -1418,6 +1418,15 @@ pub fn stop_on_heap_errors() {
     crate::alloc::stop_on_heap_errors();
 }
 
+/// Gives the pages that freed memory left empty back to the system now,
+/// without waiting for later allocations to do it. A build on the platform
+/// heap does nothing here. `crate::alloc`'s `return_freed_memory` says when
+/// to call it.
+pub fn return_freed_memory() {
+    #[cfg(any(test, not(debug_assertions)))]
+    crate::alloc::return_freed_memory();
+}
+
 /// Hands every block this thread's allocator cache keeps back to the platform
 /// heap. A build that has no cache does nothing.
 ///
