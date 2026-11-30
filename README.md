@@ -128,7 +128,10 @@ This section shows what comes next for Novis. There are no dates. The
 [roadmap page](https://novis-lang.org/in-depth/roadmap/) shows the same.
 
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
-Nothing is planned after the current release yet.
+The work is in the order it is planned. The order can change.
+
+1. **Stored HTML.** *Working on it now.* `Core\Html::fromSource` turns HTML that your program stored, such as an email template, into `Core\Html\Markup`. You write the reason in the call.
+2. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
 <!-- roadmap:end -->
 
 ## Contributing

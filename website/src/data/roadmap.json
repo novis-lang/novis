@@ -1,5 +1,16 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
   "internal": [],
-  "themes": []
+  "themes": [
+    {
+      "title": "Stored HTML",
+      "text": "`Core\\Html::fromSource` turns HTML that your program stored, such as an email template, into `Core\\Html\\Markup`. You write the reason in the call.",
+      "goals": ["html-from-source"]
+    },
+    {
+      "title": "Output after the response",
+      "text": "On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.",
+      "goals": ["after-response-output"]
+    }
+  ]
 }

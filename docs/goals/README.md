@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [html-from-source]
+chain: [html-from-source, after-response-output]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -32,11 +32,12 @@ floor:
 
 # Goals
 
-The chain holds 1 goal(s). `html-from-source` is live.
+The chain holds 2 goal(s). `html-from-source` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
 | 1 | [`html-from-source`](html-from-source.md) **live** | Reached when Core\Html::fromSource(string $source, string $reason) returns a Core\Html\Markup with the source's bytes, a tainted source and a computed reason do not compile, an empty reason throws, E0417's help names the member, the rules say it is the written way into the carrier as toSource is the way out, and the member has its proofs, help and pages. | **1 the rules say Core\Html::fromSource is the written way into Markup** · 2 Core\Html::fromSource is registered, checked and runs · 3 the feature proofs, the help and the website · 4 the goal is verified once, and every failure is fixed |
+| 2 | [`after-response-output`](after-response-output.md) | Reached when echo inside Core\Task::runAfterResponse work under nvs serve is one log record per registration on the request's trace id, a joined isolate's after-response output reaches its completion, nvs run still prints it to stdout, the echo-always-has-a-sink table has the row, and the examples, about.md and website say so. | **1 the rules give after-response output a row** · 2 a served request's after-response output is logged, and a joined isolate's crosses · 3 the examples, the feature proofs and the website · 4 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
