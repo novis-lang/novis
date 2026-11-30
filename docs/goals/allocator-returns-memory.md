@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/lib.rs, crates/nvs-runtime/Cargo.toml, deny.toml, docs/rules/security/arena-is-an-ownership-root.md, tools/nv/cmd/gen-attribution.ts]
   - id: 4
     title: "the language server is measured under the new layer, and the website says what changed"
-    status: open
+    status: done
     context: [docs/rules/ide/the-server-is-synchronous.md, tools/nv/cmd/lsp-start.ts, website/src/data/changes.json, docs/agent/prose.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -148,6 +148,20 @@ The session's calls, unconfirmed by the user, each with its fallback:
 - **The baseline for a cargo-built bench is a worktree at the commit before the switch** with its own
   `CARGO_TARGET_DIR` under `.agent-tmp/`. The tree itself is never switched back, because a `--linux`
   run syncs the WSL mirror from it.
+- **An ending thread and the language server's settled run return their freed pages** (stage 4's
+  finding). Under mimalloc the server's workers end and its thread waits, so nothing purged: on Windows
+  a cold index of six copies held 1027 MB private against the platform heap's 272. So
+  `budget::release_pooled_blocks`, which every ending thread calls, also runs `return_freed_memory`, and
+  `progress.rs`'s `end` runs it before each indexing run's `end`. Cost: one heap pass per thread end and
+  per indexing run, never on a request's path. Result: 389 MB. Linux, Windows' remaining gap and the
+  higher peaks are in `the-server-is-synchronous`.
+- **The `changes.json` entry is `highlight: true`** (stage 4). A memory fix moves no covering test, so
+  `site --check changes` refuses a plain `fixed` entry for an unmoved feature, and the rule lets a
+  `highlight` entry name one, as it does a speed-up. The fix reaches every server, so it leads its section
+  on its merits. Fallback: if a later rule adds a resource kind, the entry moves to it.
+- **Secure mode's CPU cost on the language server is accepted** (stage 4). 160 public edits took 90.3 s
+  of CPU against glibc's 81.9 on Linux, and about 5% more on Windows. Security outranks latency, and the
+  editor is not the request path.
 
 **What stops it.** Stage 2 is the stop. If any of its checks is worse than the baseline (the probe is
 not flat, a bench is slower beyond noise, a CI platform fails in the new layer, or a secure-mode claim is
@@ -261,16 +275,16 @@ job with its first failure.
 
 ### 4. the language server is measured under the new layer, and the website says what changed
 
-- [ ] `bun nv lsp-start --copies 6 --cold` and then `bun nv lsp-start .agent-tmp/lsp-start/tree`, each
+- [x] `bun nv lsp-start --copies 6 --cold` and then `bun nv lsp-start .agent-tmp/lsp-start/tree`, each
   on Windows and with `--linux`, and `bun nv lsp-start --copies 6 --edits 160 --kind public` on both.
   Record the memory figures against the same runs on the baseline binaries.
-- [ ] `docs/rules/ide/the-server-is-synchronous.md:45`: the sentence that says the platform heap keeps
+- [x] `docs/rules/ide/the-server-is-synchronous.md:45`: the sentence that says the platform heap keeps
   the freed pages of an edit's run is rewritten from the new figures.
-- [ ] `website/src/data/changes.json:1`: one `fixed` entry, written to AGENTS.md § *Text an end user
+- [x] `website/src/data/changes.json:1`: one `fixed` entry, written to AGENTS.md § *Text an end user
   reads*: memory of a development server and of the language server stays flat across reloads and
   edits. Its features are the ids `bun nv proofs --id` knows for `nvs serve` and `nvs lsp`. No page
   states an allocator figure today; an `Explore` subagent greps `website/src/` for one first.
-- [ ] `bun nv site --check stale`, `changes` and `review` green.
+- [x] `bun nv site --check stale`, `changes` and `review` green.
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -283,34 +297,40 @@ job with its first failure.
 
 ### State
 
-Stages 2 and 3 are done; nothing is on `origin`. Stage 3's `03c2e4542b` rewrote the allocator
-docs (`alloc.rs`, `lib.rs`, `budget.rs`'s `backing`, the `sanitizer` comment) and the
-`memory-priority` **Memory:** bullet, and made `alloc::Pooled` `#[cfg(test)]`: the release build has
-no warning. `arena-is-an-ownership-root` is unchanged. The licence notice already listed mimalloc
-and regenerated unchanged. `flat-reloads` is green: -0.10 MB per reload after round 20, rise 77.7 MB.
+Stages 1 to 4 are done; nothing is on `origin`. The sweep's nightly reds (`CHANGELOG.md` links; the
+aarch64 process-read race) ran on `origin`'s `97d8395a9b`, and local `50d6fc8a09` and `6f007f09c5`
+already fix them.
 
-The sweep's nightly reds (`CHANGELOG.md` links; the aarch64 process-read race) ran on `origin`'s
-`97d8395a9b`, and local `50d6fc8a09` and `6f007f09c5` already fix them.
+Stage 4 found the language server holding a run's freed pages under mimalloc (Windows cold index 1027 MB
+private against 272), and `1fd2bbfc9a` fixed it: `budget::release_pooled_blocks` also collects the
+ending thread's heap, and `crates/nvs-lsp/src/progress.rs`'s `end` collects before each run's `end`
+(Standing decisions). After it, six copies, mimalloc against the platform heap:
 
-Stage 2's figures, glibc at `5bbb6f56a` against the switch, are in `alloc.rs` § *What it spends* and
-§ *The backing*. Windows idle private bytes: 5.0 and 6.3 MB (1 and 8 workers) against 26.3 and 32.6.
+| run | Linux resident | Windows private |
+|---|---|---|
+| cold index, settled (peak) | 333 (770) vs 633 (634) | 389 (1016) vs 272 (526) |
+| warm start | 76 (134) vs 110 (115) | 65 (136) vs 49 (92) |
+| 160 public edits | 234 (338) vs 270 (282) | 265 (343) vs 261 (293) |
+
+Work counts were identical. Edit runs cost more CPU (Linux 90.3 vs 81.9 s), accepted as secure mode's
+cost. `00cae7f96a` lets a `--linux` `lsp-start` keep `.agent-tmp/lsp-start/` across the sync (`git
+clean -e`). `62b69f4d40` rewrote `the-server-is-synchronous.md:44` and added the `changes.json` entry
+(`highlight`, reviewed and stamped); `site --check stale`, `changes` and `review` are green.
 
 Baselines: `/var/tmp/nvs-allocator-baseline/` (`nvs`, and `src` + `target` at `5bbb6f56a`) and
-`.agent-tmp/allocator-baseline/nvs.exe`; the switch's copy is `.agent-tmp/allocator-switch/nvs.exe`.
-Probe logs `.agent-tmp/probe-checker-*.log`. Stage 4 needs the baselines, and stage 5 deletes them.
+`.agent-tmp/allocator-baseline/`; the switch's copy is `.agent-tmp/allocator-switch/`. Probe logs
+`.agent-tmp/probe-checker-*.log`. Stage 5 deletes them all.
 
 ### Next
 
-Stage 4, in item order.
+Stage 5, in item order.
 
-1. `bun nv lsp-start --copies 6 --cold`, then `bun nv lsp-start .agent-tmp/lsp-start/tree`, then
-   `bun nv lsp-start --copies 6 --edits 160 --kind public`, each on Windows and with `--linux`, on the
-   switch and on the baselines above. Do not run them beside another WSL run: `--linux` syncs the mirror.
-2. `docs/rules/ide/the-server-is-synchronous.md:45`: the platform-heap sentence, from those figures.
-3. `website/src/data/changes.json:1`: one `fixed` entry. No page under `website/src/` states an
-   allocator figure (grepped this session: only `docker.mdx:163` names glibc, for its version).
-   Feature ids from `bun nv proofs --id` for `nvs serve` and `nvs lsp`.
-4. `bun nv site --check stale`, `changes` and `review`.
+1. The check the pack names: at a close, `cargo build`, `cargo clippy --all-targets -- -D warnings` and
+   `bun nv close --goal allocator-returns-memory`, every red fixed; at a full gate, `looper verify`.
+   `1fd2bbfc9a` changed `release_pooled_blocks`, which only lowers memory, so `flat-reloads` should stay
+   green; the driver runs it at `DONE`.
+2. Delete the baselines above and `.agent-tmp/probe-checker-*.log` (WSL: `rm -rf
+   /var/tmp/nvs-allocator-baseline`, with `MSYS_NO_PATHCONV=1` from Git Bash).
 
 No test is expected to go red.
 
@@ -326,3 +346,8 @@ No test is expected to go red.
   A gap record, not this goal's.
 - `nvs-host`'s lib tests do not compile under `--release` (`crate::counts` is `debug_assertions` only),
   so its stack-switch tests ran in debug only. A gap record.
+- Every `--linux` sync relinks the Linux `nvs`: `git read-tree` rewrites the copy's `.git/index`, and
+  `crates/nvs-cli/build.rs:252` reruns on it. Each run costs about 2.5 min, and the new build stamp makes
+  the language server's index file cold, so a `--linux` warm start is never warm. This session ran the
+  warm and edit runs inside the copy instead (`wsl.exe -e bash -lc "cd <mirror> && bun tools/nv/main.ts
+  lsp-start ..."`). A gap record naming `tools/nv/accept/mirror.ts`, not this goal's.
