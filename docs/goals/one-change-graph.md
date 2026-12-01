@@ -626,13 +626,13 @@ contributes. The session writes the folds.
 
 ### 8. changes during a run join it, and the index keeps no invalidation of its own
 
-- [ ] `crates/nvs-lsp/src/index.rs:1444`: a returned result is kept when its recorded reads are still
+- [x] `crates/nvs-lsp/src/index.rs:1444`: a returned result is kept when its recorded reads are still
   green, and counted once. `file_parts`'s stale discard goes.
-- [ ] `crates/nvs-lsp/src/progress.rs:154`: a change during a run joins it, and a change that needs
+- [x] `crates/nvs-lsp/src/progress.rs:154`: a change during a run joins it, and a change that needs
   nothing starts no run.
 - [ ] `crates/nvs-lsp/src/index.rs:1597` and `index.rs:1689`: `reached_entries`, `queue_whole` and
   `queue_part` are deleted, and the `Postings` maps stay only where a query (`refs`, `unused`) reads them.
-- [ ] Stage 3's two burst tests lose their `#[ignore]` and pass, run once by name.
+- [x] Stage 3's two burst tests lose their `#[ignore]` and pass, run once by name.
 - [ ] `bun nv lsp-start --copies 12` with the 10 closes, burst and spaced. The figures go in the commit
   body.
 
@@ -725,40 +725,41 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 7 are done. Stage 7 took two sessions (`d03cac1d30`, `497ebd8a90`, `a642f565c0`).
+Stages 1 to 7 are done. Stage 8 has had one session (`e8d7d32983`, `ed56bb6ae6`).
 
-- The server registers `**/*.nvs` with its other watched globs (`watch_files`, `server.rs`). A watched
-  change of a `.nvs` file no document has open goes through `reanalyse`, the path a close takes, which
-  marks it (`changed_closed_sources`). An open file's change is ignored. The idle guard and the
-  `needs_every_file` guard call `index.revalidate(&documents)`, which queues each mark's owner.
-- A warm start (`index.rs`, `loaded`) queues a changed file's owner for that file alone, and the
-  readers its moved rows reach for the files they reach. A graph the server holds no parse of every
-  file of goes to the workers as one part (`send`), so the workers parse it once. 8 body edits at start
-  parse 11 files and check 8. `a_warm_start_parses_each_file_at_most_once` bounds it at `LIBRARY + 3`,
-  as `## Standing decisions` records. The index file's format stays at 7.
-- The `editor` and `watched` checks pass, run by name, and the oracle passes. Only stage 8's two burst
-  tests are still ignored.
+- `file_parts` (`index.rs:1621`) keeps a worker result that read a file changed after its job was sent.
+  `keep_green` (`index.rs:1712`) takes out the changed files' records, and every other record is
+  filed. `requeue_moved` queues the entry again for the changed files alone, and for any file its turn
+  dropped that the result did not record. The rows the result's records had go to `rows_before`, so
+  `reach_moved` reaches the readers after that turn. A result is still sent again whole when nothing
+  but changed records is left, or when it read a changed file of another owner whose reach is over.
+- A change that needs nothing queues nothing. `Indexed::from_buffer` marks a record an open buffer
+  built. `revalidate` reads such a marked file once (`unchanged_on_disk`), and an unchanged one is
+  unmarked with its text kept (`Documents::unmark`, `Graph::unmark`, `ParseCache::keep_text`). A
+  record from the disk is taken as changed without a read. `track` already joined a change during a
+  run, because the run's total grows, so `progress.rs` changed only its doc.
+- Both burst tests are un-ignored and pass, run by name, with the `editor` and `watched` checks, the
+  `stable-errors` tests and the oracle.
 - Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830, on `97d8395a9b`) predate
-  their fixes (`50d6fc8a09`, `7df06f482b`); checked against the run's head commit in the last session.
+  their fixes (`50d6fc8a09`, `7df06f482b`), as the last session checked against the run's head commit.
 
 `refactor.rs:252` passes only because `load_by_content` reads outside any counter (`index.rs:2916`);
 stage 9 must count it.
 
 ### Next
 
-Stage 8. Each slice checks with a build and clippy.
+Stage 8, its second session. Each slice checks with a build and clippy.
 
-- [ ] `crates/nvs-lsp/src/index.rs:1579` (`file_parts`): a returned result whose recorded reads are
-  still green is kept and counted once. The stale discard at `index.rs:1595` goes. Un-ignore
-  `crates/nvs-lsp/tests/incremental.rs:924` and run it once by name.
-- [ ] `crates/nvs-lsp/src/progress.rs:145` (`track`): a change during a run joins it, and a change that
-  needs nothing starts no run. Un-ignore `crates/nvs-lsp/tests/incremental.rs:877` and run it once.
-- [ ] `crates/nvs-lsp/src/index.rs:1739`, `:1831`, `:1838`, `:1851`: `reached_entries`, `queue_whole`,
+- [ ] `crates/nvs-lsp/src/index.rs:1859`, `:1951`, `:1958`, `:1971`: `reached_entries`, `queue_whole`,
   `queue_part` and `queue_reached` are deleted in favour of the graph's revalidation, and the `Postings`
-  maps stay only where a query (`refs`, `unused`) reads them. The warm start's `loaded` and
-  `revalidate` use them today, so they move with it.
-- [ ] `tools/nv/cmd/lsp-start.ts:61`: `bun nv lsp-start --copies 12` with the 10 closes, burst and
-  spaced. The figures go in the commit body.
+  maps stay only where a query (`refs`, `unused`) reads them. `refresh`, `mark_closed`, `revalidate`,
+  `reach_moved`, `requeue_moved`, `after_turn` and the warm start's `loaded` (`index.rs:815`) use them
+  today, so they move with it. If one session cannot land it, take the fallback: keep the functions,
+  say in `## Standing decisions` why, and send the item to `### Backlog`.
+- [ ] `tools/nv/cmd/lsp-start.ts:61`: it has no way to close files yet. Add `--closes <n>` (open and close
+  `n` library files unchanged) and `--burst` (send the `--edits` without waiting for each run's end).
+  Then `bun nv relink --build` and `bun nv lsp-start --copies 12 --closes 10`, once spaced and once
+  with `--burst`. The figures go in the commit body.
 
 Expect no test to go red.
 
