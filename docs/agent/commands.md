@@ -246,15 +246,15 @@ can come back that way, and the next `--record-perf` or `bun nv proofs --compact
 ## A debug cargo command never takes `-p`
 
 `cargo build`, `cargo test` and `cargo clippy --all-targets -- -D warnings` — bare, at the root — are
-the three shapes `nv verify` runs and `bun nv disk`'s `LIVE_QUERIES` keep. Warm, each is a fingerprint
+the three shapes `nv verify` runs. Warm, each is a fingerprint
 scan of a few seconds, so there is nothing to save by narrowing the build. There is a lot to lose:
 cargo resolves features over the packages named on the command line, so `cargo test -p nvs-types`
 gives `serde`, `sha2`, `base64` and their like a feature set the workspace build does not, every
 workspace crate downstream takes a new metadata hash, and cargo writes a second copy of all of them
 beside the first — rlibs, every test binary with its PDB, and one incremental cache per copy.
 `cargo build --bin nvs` does the same to every workspace library through the LTO plan. Nothing
-removes a copy: cargo has no garbage collector on stable, and `bun nv disk` keeps anything younger than
-its grace, so a day of `-p` builds fills the disk.
+removes a copy: cargo has no garbage collector on stable, and `bun nv disk` keeps every shape built in
+the last week, so a day of `-p` builds fills the disk.
 
 So a debug build is one of the three shapes, and a narrowing goes on what *runs*. Under `cargo test`
 the target flags do exactly that — `--lib`, `--bin nvs` and `--test <name>` keep every hash:

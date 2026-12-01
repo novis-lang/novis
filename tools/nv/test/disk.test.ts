@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, utimesSync } from "node:fs";
+import { utimesSync } from "node:fs";
 import { join } from "node:path";
-import { liveKey, liveSet, mintsGeneration, retiredCovwsProof, staleExtensions, staleOptimized, staleScratch, strayProfiles } from "../cmd/disk.ts";
+import { localPackages, retiredCovwsProof, staleCargo, staleExtensions, staleScratch, staleTargets, strayProfiles } from "../cmd/disk.ts";
 import { scratch, type Scratch } from "./scratch.ts";
 
 let tmp: Scratch;
@@ -27,7 +27,7 @@ describe("leftovers", () => {
   });
 });
 
-describe("optimized profiles", () => {
+describe("build directories", () => {
   /** An artifact's files under `deps/`, all written `hoursAgo` hours ago. */
   function artifact(dir: string, files: string[], hoursAgo: number): void {
     const at = Date.now() / 1000 - hoursAgo * 3600;
@@ -67,6 +67,8 @@ describe("optimized profiles", () => {
   }
   const rel = (paths: string[]) => paths.map((p) => p.slice(tmp.root.length + 1).replace(/\\/g, "/"));
   const DAY = 24;
+  /** `staleCargo` over the scratch root as one target directory, judged by the lock at `at`. */
+  const stale = (at: string) => staleCargo(tmp.root, localPackages(at), 2);
 
   test("the newest build of a workspace unit and what it was built against are kept, and the rest goes once idle", () => {
     tmp = scratch();
@@ -80,7 +82,7 @@ describe("optimized profiles", () => {
     unit("release", "serde", 20, 1);
     // A copy cargo has no fingerprint for.
     artifact("release/deps", [`libserde-${hash(99)}.rlib`], 30 * DAY);
-    expect(rel(staleOptimized(tmp.root, 2, at))).toEqual([
+    expect(rel(stale(at))).toEqual([
       `release/deps/libnvs_runtime-${hash(1)}.rlib`,
       `release/deps/libnvs_runtime-${hash(2)}.rlib`,
       `release/deps/libserde-${hash(11)}.rlib`,
@@ -97,7 +99,7 @@ describe("optimized profiles", () => {
     unit("release", "serde", 13, 9 * DAY);
     unit("release", "nvs-cli", 1, 3 * DAY, [["serde", 12]], "bin");
     unit("release", "nvs-abi-probe", 2, 5 * DAY, [["serde", 11]], "lib", '["probe"]');
-    expect(rel(staleOptimized(tmp.root, 2, at))).toEqual([`release/deps/libserde-${hash(13)}.rlib`]);
+    expect(rel(stale(at))).toEqual([`release/deps/libserde-${hash(13)}.rlib`]);
   });
 
   test("a dependency no recorded fingerprint matches keeps every copy of its crate, and without a lock nothing goes", () => {
@@ -107,23 +109,75 @@ describe("optimized profiles", () => {
     unit("release", "serde", 12, 4 * DAY);
     unit("release", "rand", 30, 9 * DAY);
     unit("release", "nvs-runtime", 1, 3 * DAY, [["serde", 77]]);
-    expect(rel(staleOptimized(tmp.root, 2, at))).toEqual([`release/deps/librand-${hash(30)}.rlib`]);
-    expect(staleOptimized(tmp.root, 2, join(tmp.root, "no.lock"))).toEqual([]);
+    expect(rel(stale(at))).toEqual([`release/deps/librand-${hash(30)}.rlib`]);
+    expect(staleCargo(tmp.root, localPackages(join(tmp.root, "no.lock")), 2)).toEqual([]);
   });
 
-  test("the proof profile is judged on its own, and a debug build is never looked at", () => {
+  test("a recorded fingerprint that matches no unit and no crate name stops only that path", () => {
     tmp = scratch();
-    const at = lock("Cargo.lock", ["nvs-types"], []);
-    for (const profile of ["proof", "release"]) for (let i = 1; i <= 2; i++) unit(profile, "nvs-types", i, (10 - i) * DAY);
+    const at = lock("Cargo.lock", ["nvs-runtime"], ["serde"]);
+    unit("release", "serde", 11, 5 * DAY);
+    unit("release", "serde", 12, 4 * DAY);
+    // A build script's run, rebuilt in place since, and a dependency used under another name.
+    unit("release", "nvs-runtime", 1, 3 * DAY, [["build_script_build", 55], ["common", 56], ["serde", 11]]);
+    expect(rel(stale(at))).toEqual([`release/deps/libserde-${hash(12)}.rlib`]);
+  });
+
+  test("a shape no build has written for a week keeps nothing", () => {
+    tmp = scratch();
+    const at = lock("Cargo.lock", ["nvs-runtime"], ["serde"]);
+    unit("release", "serde", 11, 2 * DAY);
+    unit("release", "nvs-runtime", 1, 2 * DAY, [["serde", 11]]);
+    // A feature set one command built ten days ago, and the dependency only it used.
+    unit("release", "serde", 12, 10 * DAY);
+    unit("release", "nvs-runtime", 2, 10 * DAY, [["serde", 12]], "lib", '["old"]');
+    expect(rel(stale(at))).toEqual([`release/deps/libnvs_runtime-${hash(2)}.rlib`, `release/deps/libserde-${hash(12)}.rlib`]);
+  });
+
+  test("every profile and triple of a target directory is one graph", () => {
+    tmp = scratch();
+    const at = lock("Cargo.lock", ["nvs-types", "nvs-cli"], ["serde_derive"]);
+    for (const profile of ["proof", "release"]) for (let i = 1; i <= 2; i++) unit(profile, "nvs-types", i, (5 - i) * DAY);
+    // A build for a triple keeps its proc-macros in the host profile beside it.
+    unit("debug", "serde_derive", 40, 3 * DAY);
+    unit("debug", "serde_derive", 41, 4 * DAY);
+    unit("x86_64-pc-windows-msvc/debug", "nvs-cli", 3, 3 * DAY, [["serde_derive", 40]], "bin");
+    // Copies cargo has no fingerprint for.
     for (let i = 7; i <= 8; i++) artifact("debug/deps", [`libnvs_types-${hash(i)}.rlib`], 30 * DAY);
-    expect(rel(staleOptimized(tmp.root, 2, at))).toEqual([`proof/deps/libnvs_types-${hash(1)}.rlib`, `release/deps/libnvs_types-${hash(1)}.rlib`]);
+    expect(rel(stale(at))).toEqual([
+      `debug/deps/libnvs_types-${hash(7)}.rlib`,
+      `debug/deps/libnvs_types-${hash(8)}.rlib`,
+      `debug/deps/libserde_derive-${hash(41)}.rlib`,
+      `proof/deps/libnvs_types-${hash(1)}.rlib`,
+      `release/deps/libnvs_types-${hash(1)}.rlib`,
+    ]);
+  });
+
+  test("target/covws is judged by the workspace's lock and target/ext by the extensions' locks", () => {
+    tmp = scratch();
+    lock("Cargo.lock", ["nvs-cli"], []);
+    lock("extensions/pdf/Cargo.lock", ["nvs-pdf"], []);
+    tmp.put("extensions/pdf/target/CACHEDIR.TAG", "x");
+    for (let i = 1; i <= 2; i++) {
+      unit("target/release", "nvs-cli", i, (5 - i) * DAY, [], "bin");
+      unit("target/covws/x86_64-pc-windows-msvc/debug", "nvs-cli", 10 + i, (5 - i) * DAY, [], "bin");
+      unit("target/ext/wasm32-wasip2/release", "nvs-pdf", 20 + i, (5 - i) * DAY);
+    }
+    // Generated documentation is not a build, and is never judged.
+    artifact("target/doc/.fingerprint/x", ["y"], 30 * DAY);
+    artifact("target/doc/deps", [`libnvs_cli-${hash(9)}.rlib`], 30 * DAY);
+    expect(rel(staleTargets(tmp.root, 2))).toEqual([
+      `target/release/deps/libnvs_cli-${hash(1)}.rlib`,
+      `target/covws/x86_64-pc-windows-msvc/debug/deps/libnvs_cli-${hash(11)}.rlib`,
+      `target/ext/wasm32-wasip2/release/deps/libnvs_pdf-${hash(21)}.rlib`,
+    ]);
   });
 
   test("an extension's target is judged in every profile by its own lock, and its old incremental caches go", () => {
     tmp = scratch();
     lock("extensions/pdf/Cargo.lock", ["nvs-pdf"], []);
     for (const profile of ["extensions/pdf/target/debug", "extensions/pdf/target/wasm32-wasip2/release"])
-      for (let i = 1; i <= 2; i++) unit(profile, "nvs-pdf", i, (10 - i) * DAY);
+      for (let i = 1; i <= 2; i++) unit(profile, "nvs-pdf", i, (5 - i) * DAY);
     artifact("extensions/pdf/target/debug/incremental/nvs_pdf-old/s-1", ["dep-graph.bin"], 5 * DAY);
     artifact("extensions/pdf/target/debug/incremental/nvs_pdf-mid/s-1", ["dep-graph.bin"], 4 * DAY);
     artifact("extensions/pdf/target/debug/incremental/nvs_pdf-new/s-1", ["dep-graph.bin"], 0);
@@ -154,87 +208,5 @@ describe("scratch", () => {
     for (const d of ["select-rec/verify-1", "select-rec/verify-2", "old-probe"]) utimesSync(join(tmp.root, d), old, old);
     const got = (await staleScratch(tmp.root, 2)).map((p) => p.slice(tmp.root.length + 1).replace(/\\/g, "/"));
     expect(got).toEqual(["old-probe", "select-rec/verify-1"]);
-  });
-});
-
-/** A one-crate cargo workspace of its own, so cargo never attaches it to the repository's. */
-function crate(): Scratch {
-  const s = scratch();
-  s.put("Cargo.toml", '[package]\nname = "probe"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n');
-  s.put("Cargo.lock", "version = 4\n");
-  s.put("src/lib.rs", "pub fn one() -> i32 { 1 }\n");
-  return s;
-}
-
-describe("disk live set", () => {
-  test("the key holds across a source edit and moves with the lock file, a manifest and a new target", async () => {
-    tmp = crate();
-    const first = await liveKey(tmp.root);
-    expect(first).not.toBeNull();
-    expect(await liveKey(tmp.root)).toBe(first);
-
-    tmp.put("src/lib.rs", "pub fn one() -> i32 { 2 }\n");
-    expect(await liveKey(tmp.root)).toBe(first);
-
-    tmp.put("Cargo.lock", "version = 4\n# edited\n");
-    const afterLock = await liveKey(tmp.root);
-    expect(afterLock).not.toBe(first);
-
-    tmp.put("Cargo.toml", '[package]\nname = "probe"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\n\n[profile.dev]\nopt-level = 1\n');
-    const afterManifest = await liveKey(tmp.root);
-    expect(afterManifest).not.toBe(afterLock);
-
-    tmp.put("tests/extra.rs", "#[test]\nfn t() {}\n");
-    expect(await liveKey(tmp.root)).not.toBe(afterManifest);
-  });
-
-  test("cargo is asked once per key, and again after the key moves", async () => {
-    tmp = crate();
-    const file = join(tmp.root, "live.json");
-    let asks = 0;
-    const ask = async () => {
-      asks += 1;
-      return new Set([`artifact-${asks}`]);
-    };
-
-    expect([...(await liveSet({ root: tmp.root, file, ask }))!]).toEqual(["artifact-1"]);
-    expect([...(await liveSet({ root: tmp.root, file, ask }))!]).toEqual(["artifact-1"]);
-    expect(asks).toBe(1);
-
-    tmp.put("Cargo.lock", "version = 4\n# edited\n");
-    expect([...(await liveSet({ root: tmp.root, file, ask }))!]).toEqual(["artifact-2"]);
-    expect(asks).toBe(2);
-  });
-
-  test("a query may rebuild a workspace package, and stops at a dependency or another build", () => {
-    const member = join(process.cwd(), "crates", "nvs-cli");
-    const members = new Set([process.platform === "win32" ? member.toLowerCase() : member]);
-    expect(mintsGeneration(`   Compiling nvs-cli v0.0.1 (${member})`, members)).toBe(false);
-    expect(mintsGeneration(`    Checking nvs-cli v0.0.1 (${member})`, members)).toBe(false);
-    expect(mintsGeneration("   Compiling tokio v1.48.0", members)).toBe(true);
-    expect(mintsGeneration(`   Compiling patched v0.1.0 (${join(process.cwd(), "vendor", "patched")})`, members)).toBe(true);
-    expect(mintsGeneration("    Blocking waiting for file lock on build directory", members)).toBe(true);
-    expect(mintsGeneration("    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.52s", members)).toBe(false);
-  });
-
-  test("an answer cargo could not give is never remembered", async () => {
-    tmp = crate();
-    const file = join(tmp.root, "live.json");
-    let asks = 0;
-    const ask = async () => {
-      asks += 1;
-      return null;
-    };
-    expect(await liveSet({ root: tmp.root, file, ask })).toBeNull();
-    expect(existsSync(file)).toBe(false);
-    expect(await liveSet({ root: tmp.root, file, ask })).toBeNull();
-    expect(asks).toBe(2);
-  });
-
-  test("a budget that is spent asks cargo nothing, and is never remembered", async () => {
-    tmp = crate();
-    const file = join(tmp.root, "live.json");
-    expect(await liveSet({ root: tmp.root, file, budgetMs: 0 })).toBeNull();
-    expect(existsSync(file)).toBe(false);
   });
 });

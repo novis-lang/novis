@@ -17,59 +17,37 @@
 // something deletes from them. An unattended run that fills the disk dies with the tree half-edited, so
 // a run checks free space before it starts (`MIN_FREE_GB`).
 //
-// Age alone never condemns anything in `deps/`. Cargo never rewrites an artifact it has decided is
-// fresh, so a superseded generation and a live one can carry the same date. The live set is asked for
-// instead: the cargo commands in `LIVE_QUERIES` over `target/debug`, which a person builds by hand, and
-// in `COVWS_QUERIES` over `target/covws`, which the pipeline builds, each with
-// `--message-format=json`, name every file those graphs use. A query may rebuild the workspace's own
-// packages, which keep their names, and one that would build a dependency or wait for another build is
-// killed at once (`mintsGeneration`), and `deps/` is left alone until a later sweep finds the
-// dependencies up to date. Age is only ever a reason to keep: nothing
-// written in the last `GRACE_HOURS` is swept whatever the list says, which covers a build still under
-// way and a `--test <name>` run that resolves a dev-dependency its own way. `incremental/` has no
-// artifact list to ask, so there age and the newest `KEEP_INCREMENTAL` per crate are the whole rule,
-// under `target/` and under `target/covws` alike. `release/deps` and `proof/deps` cannot be asked, because
-// their live set can only be named by an optimized build, so it is read from cargo's fingerprints
-// instead (`staleOptimized`): the newest build of each of the workspace's units, and every copy a
-// dependent among them was built against. An extension's target directory is swept by the same rule in
-// every profile, with its incremental caches by the newest-per-crate rule (`staleExtensions`): nothing
-// here builds it the one way a live set could be asked of.
+// What in `deps/` is live is read from cargo's own fingerprints, and no cargo command runs
+// (`staleCargo`). Each cargo target directory is judged as one graph: `target/` with every profile and
+// triple under it, `target/covws`, which the pipeline builds, `target/ext`, which every built-in
+// extension's component builds into, and each `extensions/<name>/target`. One graph per directory,
+// because a build for another triple keeps its build scripts and proc-macros in the host profile beside
+// it. The roots are the newest build of each shape of the workspace's own units, a shape being what the
+// unit was built as: its kind, features, profile and flags. A shape no build has written for
+// `SHAPE_DAYS` keeps nothing, which retires an old profile setting or a feature set a one-off command
+// built. From the roots the sweep follows the fingerprint each dependent recorded for each dependency,
+// which names the very copy it was built against, so superseded generations are reached by nothing.
+// Cargo never rewrites an artifact it has decided is fresh, so a superseded generation and a live one
+// can carry the same date: age alone never condemns anything in `deps/`. Age is only ever a reason to
+// keep: nothing written in the last `GRACE_HOURS` is swept, which covers a build still under way.
+// `incremental/` has no fingerprints to follow, so there age and the newest `KEEP_INCREMENTAL` per crate
+// are the whole rule.
 //
 // `--clean` also deletes what nothing reads any more: a `default_*.profraw` an instrumented binary left
 // at the root or in a package directory (`strayProfiles`), the memo files the selection store replaced
 // (`RETIRED_MEMOS`), the covws build's `proof` profile (`retiredCovwsProof`), and each coverage map whose
 // program is gone (`staleMaps`).
 //
-// Those cargo runs are nearly all of a sweep's time, so their answer is remembered in
-// `.cache/nv-disk-live.json` under `liveKey`, a hash of everything that decides an artifact's name, and
-// cargo is asked again only when that key changes. Editing source never changes it; a manifest, the
-// lock file, a new build target, the toolchain or the build environment does. Deleting the file makes
-// the next sweep ask.
-//
 // Nothing here can produce a wrong build. Cargo re-checks every fingerprint against the files on disk,
 // so the worst a mistake costs is rebuilding something that was still wanted. Everything outside this
 // repository is reported and never touched: it is other tools' state.
 
-import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statfsSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, unlinkSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import { readdir, stat as statAsync } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
-import { covwsCargo } from "../lib/covws.ts";
-import { CACHE, OLD, ROOT } from "../lib/paths.ts";
-import { run as runProgram } from "../lib/proc.ts";
+import { dirname, join, sep } from "node:path";
+import { OLD, ROOT } from "../lib/paths.ts";
 import { pyInt } from "../lib/py.ts";
 import { DISTRO } from "../lib/wsl.ts";
 import { COVMAP_DIR, staleMaps } from "../select/extract.ts";
@@ -83,8 +61,13 @@ const LOGDIR = join(ROOT, ".loop", "logs");
 const SCRATCH = join(ROOT, ".agent-tmp");
 const EXTENSIONS = join(ROOT, "extensions");
 
-/** The live set the last sweep asked cargo for, and the `liveKey` it was asked under. */
-const LIVE_CACHE = join(CACHE, "nv-disk-live.json");
+/**
+ * The cargo target directories under `target/` that are judged as graphs of their own, and `doc`, which
+ * holds no build. `covws` is the pipeline's (`lib/covws.ts`), and `ext` is where `crates/nvs-ext/build.rs`
+ * builds every built-in extension's component.
+ */
+const NESTED_TARGETS = ["covws", "ext"];
+const NOT_BUILDS = [...NESTED_TARGETS, "doc"];
 
 // The retention policy has exactly one home, and this is it.
 /** `.loop/logs`: how many loop runs keep their session logs. */
@@ -104,8 +87,13 @@ const SHARED_SCRATCH: Record<string, string[]> = { "select-rec": ["discard"] };
 export const KEEP_INCREMENTAL = 2;
 /** Below this, a run does not start: `looper.toml`'s `min_free_gb` and `bun nv side --prepare`. */
 export const MIN_FREE_GB = 10;
-/** `target/`: nothing written more recently than this is swept, whatever cargo says. */
+/** `target/`: nothing written more recently than this is swept, whatever the fingerprints say. */
 export const GRACE_HOURS = 2;
+/**
+ * `deps/`: a build shape no build has written for this long is no longer a root. A leaf unit that is
+ * still built but has not changed in that time is rebuilt once after it goes, which is the whole cost.
+ */
+export const SHAPE_DAYS = 7;
 
 // `libnvs_stdlib-2a3f7eaa9f84477e.rlib` -> `libnvs_stdlib`. Cargo's metadata hash is 16 hex digits and
 // always the last dash-separated component of the stem.
@@ -417,35 +405,7 @@ export const RETIRED_MEMOS = [
   ".loop/floor-gate.json",
   ".loop/last-fail.json",
   ".loop/verify-norms.json",
-];
-
-/** A path as a set member: Windows compares paths case-insensitively, so the set must too. */
-function key(path: string): string {
-  const full = resolve(ROOT, path);
-  return WINDOWS ? full.toLowerCase() : full;
-}
-
-/**
- * What `verify` builds, as the cargo commands its `build`, `test` and `clippy` steps run, plus `build
- * --workspace --all-targets` for every target kind. A step whose arguments change there changes here,
- * or what it builds stops counting as live and is kept only by `GRACE_HOURS`.
- */
-const LIVE_QUERIES = [
-  ["build"],
-  ["test", "--no-run"],
-  ["clippy", "--all-targets", "--", "-D", "warnings"],
-  ["build", "--workspace", "--all-targets"],
-];
-
-/**
- * What the pipeline builds in `target/covws` (`lib/covws.ts`): `verify`'s build, test and clippy steps,
- * which go to `<triple>/debug`, with the build scripts and proc-macros in `debug`. `wrapped` is whether
- * the query goes through `covwrap`, as it does in the pipeline: `clippy` shares the directory without it.
- */
-const COVWS_QUERIES: { args: string[]; wrapped: boolean }[] = [
-  { args: ["build"], wrapped: true },
-  { args: ["test", "--no-run"], wrapped: true },
-  { args: ["clippy", "--all-targets", "--", "-D", "warnings"], wrapped: false },
+  ".cache/nv-disk-live.json",
 ];
 
 /**
@@ -458,227 +418,6 @@ export function retiredCovwsProof(target: string = TARGET): string[] {
   const out = [join(cov, PROOF_PROFILE)];
   for (const name of listDir(cov)) if (name !== PROOF_PROFILE && name !== "debug") out.push(join(cov, name, PROOF_PROFILE));
   return out.filter(isDir);
-}
-
-/** The environment and the arguments of one query: `LIVE_QUERIES` as they are, a covws one on covws. */
-function queryArgv(query: string[], covws: { wrapped: boolean } | null): { argv: string[]; env?: Record<string, string> } {
-  // `--message-format` is cargo's, so it goes ahead of the `--` that hands the rest to clippy.
-  const cut = query.indexOf("--");
-  const head = cut < 0 ? query : query.slice(0, cut);
-  const tail = cut < 0 ? [] : query.slice(cut);
-  if (covws === null) return { argv: ["cargo", head[0]!, "--message-format=json", ...head.slice(1), ...tail] };
-  const { env, args } = covwsCargo();
-  const own = covws.wrapped ? env : { CARGO_TARGET_DIR: env.CARGO_TARGET_DIR! };
-  return { argv: ["cargo", head[0]!, "--message-format=json", ...head.slice(1), ...args, ...tail], env: own };
-}
-
-/** A cargo line on stderr that starts a unit, with the package's source in parentheses unless it is a
- * registry crate. */
-const STARTS = /^\s*(?:Compiling|Checking) \S+ v\S+(?: \((.+)\))?\s*$/;
-
-/**
- * Whether a cargo line on stderr means the query would write a new generation or wait: another build
- * holding the target directory, or a unit it starts that is not one of the workspace's own packages,
- * whose directories are `members` as `key` names them. A workspace package is rebuilt under the name it
- * already has, since source and git state are not in the metadata hash, and `nvs-cli`'s build script
- * reruns on every commit, so refusing those would leave the query cold after every session.
- */
-export function mintsGeneration(line: string, members: Set<string>): boolean {
-  if (/^\s*Blocking /.test(line)) return true;
-  const unit = STARTS.exec(line);
-  if (!unit) return false;
-  return unit[1] === undefined || !members.has(key(unit[1]));
-}
-
-/** The directory of each workspace package, as `key` names it, or null when cargo cannot say. */
-async function workspaceMembers(root: string = ROOT): Promise<Set<string> | null> {
-  const meta = await runProgram(["cargo", "metadata", "--no-deps", "--format-version", "1", "--offline"], { cwd: root, timeoutMs: 60_000 }).catch(() => null);
-  if (!meta || meta.code !== 0) return null;
-  try {
-    const parsed = JSON.parse(meta.stdout);
-    return new Set<string>(parsed.packages.map((p: { manifest_path: string }) => key(dirname(p.manifest_path))));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Every file the graph `LIVE_QUERIES` and `COVWS_QUERIES` build uses, as cargo reports it. A warm call
- * is a no-op build that still emits a `compiler-artifact` line per unit. A query may rebuild the
- * workspace's own packages, which costs the time of that build and no new disk, and is killed at the
- * first line `mintsGeneration` names: on a tree the loop edits all the time, a query that rebuilt
- * dependencies would be seven full builds written onto a full disk. Null if any query is stopped or
- * fails, or the clock passes `deadline` (epoch ms), and the caller then leaves `deps/` untouched rather
- * than deleting on a partial answer. A query stopped at the deadline keeps what it built, so the next
- * call starts warmer: after a version bump changes every manifest, the queries rebuild the workspace
- * seven times, which no single hook timeout covers.
- */
-async function liveArtifacts(deadline: number = Number.POSITIVE_INFINITY): Promise<Set<string> | null> {
-  if (Date.now() >= deadline) return null;
-  const live = new Set<string>();
-  const members = await workspaceMembers();
-  if (members === null) return null;
-  const queries = [...LIVE_QUERIES.map((q) => queryArgv(q, null)), ...COVWS_QUERIES.map((q) => queryArgv(q.args, q))];
-  for (const { argv, env } of queries) {
-    const left = Math.min(30 * 60 * 1000, deadline - Date.now());
-    if (left <= 0) return null;
-    const stop = new AbortController();
-    const onLine = (line: string, stream: "stdout" | "stderr") => {
-      if (stream === "stderr" && mintsGeneration(line, members)) stop.abort();
-    };
-    let out;
-    try {
-      out = await runProgram(argv, { timeoutMs: left, onLine, signal: stop.signal, ...(env ? { env } : {}) });
-    } catch {
-      return null;
-    }
-    if (out.code !== 0 || out.aborted) return null;
-    for (const line of out.stdout.split(/\r?\n/)) {
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (msg?.reason !== "compiler-artifact") continue;
-      for (const name of [...(msg.filenames ?? []), msg.executable]) {
-        if (!name) continue;
-        live.add(key(name));
-        // On windows-msvc the debug info, the import library and the dep-info file sit beside the
-        // artifact under the same stem, and cargo lists none of them.
-        const dir = name.slice(0, Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1);
-        const [stem] = splitSuffix(name.slice(dir.length));
-        for (const ext of [".pdb", ".d", ".exp", ".lib"]) live.add(key(dir + stem + ext));
-      }
-    }
-  }
-  return live;
-}
-
-/** The environment variables that change what cargo builds or what it names the result. */
-const BUILD_ENV =
-  /^(RUSTFLAGS|RUSTDOCFLAGS|RUSTC|RUSTC_WRAPPER|RUSTC_WORKSPACE_WRAPPER|CARGO_ENCODED_RUSTFLAGS|CARGO_INCREMENTAL|CARGO_TARGET_DIR|CARGO_BUILD_\w+|CARGO_PROFILE_\w+|CARGO_TARGET_\w+)$/;
-
-/**
- * A hash of everything an artifact's name depends on: `LIVE_QUERIES`, `Cargo.lock`, every manifest in
- * the workspace, the build targets cargo discovers, the compiler, the cargo configuration and the build
- * environment. Source contents are not in it, because cargo's metadata hash does not cover them. Null
- * when cargo or rustc cannot be asked.
- */
-export async function liveKey(root: string = ROOT): Promise<string | null> {
-  const [meta, rustc] = await Promise.all([
-    runProgram(["cargo", "metadata", "--no-deps", "--format-version", "1", "--offline"], { cwd: root, timeoutMs: 60_000 }),
-    runProgram(["rustc", "-vV"], { cwd: root, timeoutMs: 60_000 }),
-  ]).catch(() => [null, null]);
-  if (!meta || !rustc || meta.code !== 0 || rustc.code !== 0) return null;
-  let workspace: string;
-  let manifests: string[];
-  try {
-    const parsed = JSON.parse(meta.stdout);
-    workspace = parsed.workspace_root;
-    manifests = parsed.packages.map((p: { manifest_path: string }) => p.manifest_path);
-  } catch {
-    return null;
-  }
-  const hash = createHash("sha256");
-  const part = (label: string, text: string) => hash.update(`${label}\0${text.length}\0${text}\0`, "utf8");
-  const file = (path: string) => {
-    try {
-      part(path, readFileSync(path, "utf8"));
-    } catch {
-      part(path, "\0missing");
-    }
-  };
-  part("queries", JSON.stringify(LIVE_QUERIES));
-  part("covws queries", JSON.stringify(COVWS_QUERIES));
-  part("metadata", meta.stdout);
-  part("rustc", rustc.stdout);
-  const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
-  const configs = [".cargo/config.toml", ".cargo/config", "rust-toolchain.toml", "rust-toolchain"].map((p) => join(workspace, p));
-  for (const path of [join(workspace, "Cargo.toml"), join(workspace, "Cargo.lock"), ...manifests.sort(), ...configs])
-    file(path);
-  file(join(cargoHome, "config.toml"));
-  for (const name of Object.keys(process.env).filter((n) => BUILD_ENV.test(n)).sort()) part(`env ${name}`, process.env[name]!);
-  return hash.digest("hex");
-}
-
-/** The live set remembered in `file` under `key`, or null when none is. */
-function recall(key: string, file: string): Set<string> | null {
-  try {
-    const saved = JSON.parse(readFileSync(file, "utf8"));
-    if (saved?.key === key && Array.isArray(saved.live)) return new Set<string>(saved.live);
-  } catch {
-    // No file, or one this code did not write: ask cargo.
-  }
-  return null;
-}
-
-/** Remembers `live` under `key`. A failure only means the next sweep asks cargo again. */
-function remember(key: string, live: Set<string>, file: string): void {
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, `${JSON.stringify({ key, live: [...live].sort() })}\n`);
-    renameSync(`${file}.tmp`, file);
-  } catch {
-    // Nothing to do: the sweep itself does not depend on the file.
-  }
-}
-
-export interface LiveSetOptions {
-  root?: string;
-  file?: string;
-  ask?: () => Promise<Set<string> | null>;
-  /** How long cargo may take to answer, from the call; unbounded when absent. Ignored with `ask`. */
-  budgetMs?: number;
-}
-
-/**
- * The live set, from `file` when `liveKey` is what it was the last time cargo was asked, and from
- * `liveArtifacts` otherwise. A new answer is remembered only when the key is the same after the asking
- * as before it, so a manifest edited during a sweep is never stored under the key from before the edit.
- * An answer cargo could not give, or not within `budgetMs`, is never remembered.
- */
-export async function liveSet(opts: LiveSetOptions = {}): Promise<Set<string> | null> {
-  const deadline = Date.now() + (opts.budgetMs ?? Number.POSITIVE_INFINITY);
-  const root = opts.root ?? ROOT;
-  const file = opts.file ?? LIVE_CACHE;
-  const before = await liveKey(root);
-  if (before !== null) {
-    const saved = recall(before, file);
-    if (saved) return saved;
-  }
-  const live = await (opts.ask ?? (() => liveArtifacts(deadline)))();
-  if (live !== null && before !== null && (await liveKey(root)) === before) remember(before, live, file);
-  return live;
-}
-
-/** `target/covws/<triple>`, or null when there is no covws build. */
-function covwsTriple(): string | null {
-  const dir = join(TARGET, "covws");
-  return listDir(dir).map((t) => join(dir, t)).find((d) => isDir(join(d, "debug", "deps"))) ?? null;
-}
-
-/**
- * The files in `target/debug/{deps,examples}`, and in the covws build's debug directories and its host
- * `debug/deps`, that no live unit claims and nothing has written for `graceHours`. Only the
- * profiles the live set is asked of: under any other profile every file would read as dead.
- */
-function deadDeps(live: Set<string>, graceHours: number = GRACE_HOURS): string[] {
-  const cutoff = now() - graceHours * 3600;
-  const doomed: string[] = [];
-  const cov = covwsTriple();
-  const dirs = [join(TARGET, "debug", "deps"), join(TARGET, "debug", "examples"), join(TARGET, "covws", "debug", "deps")];
-  if (cov !== null) dirs.push(join(cov, "debug", "deps"), join(cov, "debug", "examples"));
-  for (const dir of dirs) {
-    if (!isDir(dir)) continue;
-    for (const name of listDir(dir)) {
-      const path = join(dir, name);
-      const st = stat(path);
-      if (!st || !st.isFile() || live.has(key(path))) continue;
-      if (Number(st.mtimeMs) / 1000 < cutoff) doomed.push(path);
-    }
-  }
-  return doomed;
 }
 
 /** Every `target/<profile>/<sub>` directory, and each of the covws build's: `target/covws/<profile>/<sub>`
@@ -738,22 +477,89 @@ function staleIncremental(keep: number = KEEP_INCREMENTAL, graceHours: number = 
 }
 
 /**
- * The files in `target/release/deps` and `target/proof/deps` of every artifact no build reuses, once
- * nothing has written it for `graceHours`. An artifact is every file under one metadata hash, as new as
- * the newest of them. Cargo cannot name the live set of an optimized profile without an optimized build
- * of every shape that uses it, so its fingerprints stand in for the answer (`reachable`). `lock` is the
- * `Cargo.lock` of the workspace that builds into `target`; without one nothing is judged.
+ * The files in every `deps/` and `examples/` of the cargo target directory `target` that belong to a unit
+ * no build reuses (`reachable`), once nothing has written them for `graceHours`. A unit is every file
+ * under one metadata hash, as new as the newest of them. Every profile and triple under `target` is one
+ * graph, because a build for another triple keeps its build scripts and proc-macros in the host profile.
+ * `local` is the packages the workspaces that build there take from a path; without them nothing is
+ * judged. `skip` names the directories directly under `target` that are not part of this graph.
  */
-export function staleOptimized(target: string = TARGET, graceHours: number = GRACE_HOURS, lock: string = join(dirname(target), "Cargo.lock")): string[] {
+export function staleCargo(
+  target: string,
+  local: Set<string> | null,
+  graceHours: number = GRACE_HOURS,
+  shapeDays: number = SHAPE_DAYS,
+  skip: string[] = [],
+): string[] {
+  if (local === null) return [];
+  const profiles = buildDirs(target, skip);
+  const units = new Map<string, Print>();
+  const byPrint = new Map<string, string>();
+  for (const p of profiles) readPrints(join(p, ".fingerprint"), units, byPrint);
+  const live = reachable(units, byPrint, local, now() - shapeDays * 86400);
+  const cutoff = now() - graceHours * 3600;
   const doomed: string[] = [];
-  const local = localPackages(lock);
-  for (const profile of ["release", PROOF_PROFILE]) doomed.push(...rankedOut(join(target, profile, "deps"), graceHours, local));
+  for (const p of profiles) {
+    for (const sub of ["deps", "examples"]) {
+      const dir = join(p, sub);
+      const byHash = new Map<string, { mtime: number; files: string[] }>();
+      for (const file of listDir(dir)) {
+        const m = UNIT_FILE.exec(file);
+        if (!m) continue;
+        if (!byHash.has(m[2]!)) byHash.set(m[2]!, { mtime: 0, files: [] });
+        const unit = byHash.get(m[2]!)!;
+        const path = join(dir, file);
+        unit.mtime = Math.max(unit.mtime, mtime(path));
+        unit.files.push(path);
+      }
+      for (const [hash, unit] of byHash) if (!live.has(hash) && unit.mtime < cutoff) doomed.push(...unit.files);
+    }
+  }
   return doomed.sort();
+}
+
+/** The profile directories of one cargo target directory, each the one with a `.fingerprint`: `<profile>`,
+ * `<triple>/<profile>`, and one level deeper for a target directory nested in a triple's. */
+function buildDirs(target: string, skip: string[] = [], depth = 3): string[] {
+  const out: string[] = [];
+  for (const name of listDir(target)) {
+    if (skip.includes(name)) continue;
+    const at = join(target, name);
+    if (!isDir(at)) continue;
+    if (isDir(join(at, ".fingerprint"))) out.push(at);
+    else if (depth > 1) out.push(...buildDirs(at, [], depth - 1));
+  }
+  return out;
+}
+
+/**
+ * Every cargo target directory under `root`'s `target/`, with the packages that build there from a path:
+ * `target/` itself and `target/covws` by the workspace's `Cargo.lock`, and `target/ext` by every
+ * built-in extension's.
+ */
+function ownTargets(root: string): { target: string; local: Set<string> | null; skip: string[] }[] {
+  const target = join(root, "target");
+  const workspace = localPackages(join(root, "Cargo.lock"));
+  let ext: Set<string> | null = null;
+  for (const at of extensionTargets(root)) {
+    const own = localPackages(join(dirname(at), "Cargo.lock"));
+    if (own !== null) ext = new Set([...(ext ?? []), ...own]);
+  }
+  return [
+    { target, local: workspace, skip: NOT_BUILDS },
+    { target: join(target, "covws"), local: workspace, skip: [] },
+    { target: join(target, "ext"), local: ext, skip: [] },
+  ];
+}
+
+/** `staleCargo` over every target directory `ownTargets` names. */
+export function staleTargets(root: string = ROOT, graceHours: number = GRACE_HOURS, shapeDays: number = SHAPE_DAYS): string[] {
+  return ownTargets(root).flatMap((t) => staleCargo(t.target, t.local, graceHours, shapeDays, t.skip));
 }
 
 /** The packages a `Cargo.lock` builds from a path, the workspace's own among them, or null when there is
  * no lock to read. Every other package has a `source` line. */
-function localPackages(lock: string): Set<string> | null {
+export function localPackages(lock: string): Set<string> | null {
   let text: string;
   try {
     text = readFileSync(lock, "utf8");
@@ -785,13 +591,12 @@ function printHex(decimal: string): string {
 }
 
 /**
- * The fingerprints under one `.fingerprint` directory, by metadata hash, and the metadata hash of each
- * fingerprint value. A unit's directory has one JSON file per thing cargo did for it and, beside each, a
- * file holding that fingerprint's value, which a dependent's JSON names among its `deps`.
+ * The fingerprints under one `.fingerprint` directory, added to `units` by metadata hash, and the
+ * metadata hash of each fingerprint value, added to `byPrint`. A unit's directory has one JSON file per
+ * thing cargo did for it and, beside each, a file holding that fingerprint's value, which a dependent's
+ * JSON names among its `deps`.
  */
-function readPrints(dir: string): { units: Map<string, Print>; byPrint: Map<string, string> } {
-  const units = new Map<string, Print>();
-  const byPrint = new Map<string, string>();
+function readPrints(dir: string, units: Map<string, Print>, byPrint: Map<string, string>): void {
   for (const unitDir of listDir(dir)) {
     const m = /^(.+)-([0-9a-f]{16})$/.exec(unitDir);
     if (!m) continue;
@@ -815,21 +620,22 @@ function readPrints(dir: string): { units: Map<string, Print>; byPrint: Map<stri
     }
     if (shape.length) units.set(m[2]!, { pkg: m[1]!, shape: JSON.stringify([m[1], shape]), mtime: newest, deps });
   }
-  return { units, byPrint };
 }
 
 /**
- * The metadata hashes a build of this profile reuses. The roots are the newest build of each of the
- * local packages' units, told apart by what each was built as: two builds of a unit with the same
- * features, profile and flags are one superseded by the other. From the roots it follows the
- * fingerprint every dependent recorded for each dependency, which names the very copy it was built
- * against, so two builds that turn on different features of one dependency keep a copy each, and
- * superseded versions and generations are reached by nothing. A local dependency rebuilt since a
- * dependent recorded it is reached as a root of its own. A registry dependency whose recorded
- * fingerprint matches no unit keeps every copy of its crate; when none has its name, nothing is judged,
- * and null says so.
+ * The metadata hashes a build reuses. The roots are the newest build of each of the local packages'
+ * units, told apart by what each was built as: two builds of a unit with the same features, profile and
+ * flags are one superseded by the other. A shape whose newest build is older than `since` (epoch
+ * seconds) is no root: no build has used it lately. From the roots it follows the fingerprint every
+ * dependent recorded for each dependency, which names the very copy it was built against, so two builds
+ * that turn on different features of one dependency keep a copy each, and superseded versions and
+ * generations are reached by nothing. A local dependency rebuilt since a dependent recorded it is reached
+ * as a root of its own. A registry dependency whose recorded fingerprint matches no unit keeps every
+ * copy of its crate. A recorded fingerprint that matches no unit and no crate name is followed no
+ * further. That is a build script's run or a renamed dependency, rebuilt in place since the dependent
+ * recorded it, so the dependent is rebuilt on its next build in any case.
  */
-function reachable(units: Map<string, Print>, byPrint: Map<string, string>, local: Set<string>): Set<string> | null {
+function reachable(units: Map<string, Print>, byPrint: Map<string, string>, local: Set<string>, since: number): Set<string> {
   const newest = new Map<string, { hash: string; mtime: number }>();
   for (const [hash, u] of units) {
     if (!local.has(u.pkg)) continue;
@@ -838,8 +644,14 @@ function reachable(units: Map<string, Print>, byPrint: Map<string, string>, loca
   }
   const crate = (pkg: string) => pkg.replace(/-/g, "_");
   const localCrates = new Set([...local].map(crate));
+  const byCrate = new Map<string, string[]>();
+  for (const [hash, u] of units) {
+    const name = crate(u.pkg);
+    if (!byCrate.has(name)) byCrate.set(name, []);
+    byCrate.get(name)!.push(hash);
+  }
   const live = new Set<string>();
-  const stack = [...newest.values()].map((n) => n.hash);
+  const stack = [...newest.values()].filter((n) => n.mtime >= since).map((n) => n.hash);
   while (stack.length) {
     const hash = stack.pop()!;
     if (live.has(hash)) continue;
@@ -851,35 +663,10 @@ function reachable(units: Map<string, Print>, byPrint: Map<string, string>, loca
         continue;
       }
       if (localCrates.has(dep.name)) continue;
-      const copies = [...units].filter(([, u]) => crate(u.pkg) === dep.name).map(([h]) => h);
-      if (copies.length === 0) return null;
-      stack.push(...copies);
+      stack.push(...(byCrate.get(dep.name) ?? []));
     }
   }
   return live;
-}
-
-/** `staleOptimized` over one `deps/` directory, with the fingerprints in the `.fingerprint` beside it. */
-function rankedOut(dir: string, graceHours: number, local: Set<string> | null): string[] {
-  if (local === null || !isDir(dir)) return [];
-  const { units: prints, byPrint } = readPrints(join(dirname(dir), ".fingerprint"));
-  const live = reachable(prints, byPrint, local);
-  if (live === null) return [];
-  const cutoff = now() - graceHours * 3600;
-  const units = new Map<string, { mtime: number; files: string[] }>();
-  for (const file of listDir(dir)) {
-    const m = UNIT_FILE.exec(file);
-    if (!m) continue;
-    const hash = m[2]!;
-    if (!units.has(hash)) units.set(hash, { mtime: 0, files: [] });
-    const unit = units.get(hash)!;
-    const path = join(dir, file);
-    unit.mtime = Math.max(unit.mtime, mtime(path));
-    unit.files.push(path);
-  }
-  const doomed: string[] = [];
-  for (const [hash, unit] of units) if (!live.has(hash) && unit.mtime < cutoff) doomed.push(...unit.files);
-  return doomed;
 }
 
 /**
@@ -905,16 +692,18 @@ function cargoDirs(target: string, sub: string): string[] {
 }
 
 /**
- * What `--clean` deletes under `extensionTargets`: in each profile's `deps/`, every artifact
- * `staleOptimized` would delete there, judged by the extension's own `Cargo.lock`, and the incremental
- * caches past the newest `keepIncremental` per crate. No sweep can ask cargo for the live set, because
- * only a build of each shape somebody ran by hand could name it.
+ * What `--clean` deletes under `extensionTargets`: every artifact `staleCargo` judges dead there by the
+ * extension's own `Cargo.lock`, and the incremental caches past the newest `keepIncremental` per crate.
  */
-export function staleExtensions(root: string = ROOT, keepIncremental: number = KEEP_INCREMENTAL, graceHours: number = GRACE_HOURS): string[] {
+export function staleExtensions(
+  root: string = ROOT,
+  keepIncremental: number = KEEP_INCREMENTAL,
+  graceHours: number = GRACE_HOURS,
+  shapeDays: number = SHAPE_DAYS,
+): string[] {
   const doomed: string[] = [];
   for (const target of extensionTargets(root)) {
-    const local = localPackages(join(dirname(target), "Cargo.lock"));
-    for (const dir of cargoDirs(target, "deps")) doomed.push(...rankedOut(dir, graceHours, local));
+    doomed.push(...staleCargo(target, localPackages(join(dirname(target), "Cargo.lock")), graceHours, shapeDays));
     doomed.push(...staleIncremental(keepIncremental, graceHours, cargoDirs(target, "incremental")));
   }
   return doomed.sort();
@@ -926,69 +715,48 @@ export interface CleanOptions {
   keepIncremental?: number;
   graceHours?: number;
   dryRun?: boolean;
-  /** Whether `target/deps` is swept; true unless named. Without it cargo is not asked for the live set,
-   * and the result has no `target/deps` part. */
-  build?: boolean;
-  /** How long cargo may take to name the live set (`LiveSetOptions.budgetMs`); unbounded when absent.
-   * Past it, `deps/` is left alone for this run. */
-  liveBudgetMs?: number;
 }
 
 /**
- * The whole of `--clean`, as the bytes freed per part. `target/deps` is null when cargo could not name
- * the live set, or not within `liveBudgetMs`, and `deps/` was then left alone. The command a person
- * types and `bun nv sweep` run this one function under the same policy; only the sweep sets a budget.
+ * The whole of `--clean`, as the bytes freed per part. The command a person types and `bun nv sweep`
+ * run this one function under the same policy.
  */
-export async function clean(opts: CleanOptions = {}): Promise<Record<string, number | null>> {
+export async function clean(opts: CleanOptions = {}): Promise<Record<string, number>> {
   const dryRun = opts.dryRun ?? false;
   const grace = opts.graceHours ?? GRACE_HOURS;
-  const build = opts.build ?? true;
   const logs = await pruneLogs(opts.keepRuns ?? KEEP_RUNS, dryRun);
   const scratch = await pruneScratch(opts.scratchDays ?? SCRATCH_DAYS, dryRun);
   let leftovers = 0;
   for (const p of retiredCovwsProof()) leftovers += await rm(p, dryRun);
   let incremental = 0;
   for (const p of staleIncremental(opts.keepIncremental ?? KEEP_INCREMENTAL, grace)) incremental += await rm(p, dryRun);
-  let optimized = 0;
-  for (const p of staleOptimized(TARGET, grace)) optimized += await rm(p, dryRun);
+  let deps = 0;
+  for (const p of staleTargets(ROOT, grace)) deps += await rm(p, dryRun);
   let extensions = 0;
   for (const p of staleExtensions(ROOT, opts.keepIncremental ?? KEEP_INCREMENTAL, grace)) extensions += await rm(p, dryRun);
   let maps = 0;
   for (const p of staleMaps(COVMAP_DIR, grace)) maps += await rm(p, dryRun);
   for (const p of strayProfiles()) leftovers += await rm(p, dryRun);
   for (const p of RETIRED_MEMOS) if (existsSync(join(ROOT, p))) leftovers += await rm(join(ROOT, p), dryRun);
-  // Last, so everything above is freed before cargo is asked anything.
-  const live = build ? await liveSet(opts.liveBudgetMs === undefined ? {} : { budgetMs: opts.liveBudgetMs }) : null;
-  let deps: number | null = null;
-  if (live !== null) {
-    deps = 0;
-    for (const p of deadDeps(live, grace)) deps += await rm(p, dryRun);
-  }
   return {
     ".loop/logs": logs,
     ".agent-tmp": scratch,
-    ...(build && { "target/deps": deps }),
+    "target/deps": deps,
     "target/incremental": incremental,
-    "target/optimized": optimized,
     "extensions/*/target": extensions,
     "coverage maps": maps,
     "leftovers": leftovers,
   };
 }
 
-/** The bytes a `clean` result freed, a part it left alone counting as none. */
-export function total(freed: Record<string, number | null>): number {
-  return Object.values(freed).reduce<number>((sum, n) => sum + (n ?? 0), 0);
+/** The bytes a `clean` result freed. */
+export function total(freed: Record<string, number>): number {
+  return Object.values(freed).reduce<number>((sum, n) => sum + n, 0);
 }
 
-/** One line per part of a `clean` result, printed alike by `--clean` and by `bun nv sweep`. A part the
- * sweep left alone is not in the result, so it has no line. */
-export function freedLines(freed: Record<string, number | null>, verb = "freed"): string[] {
-  return Object.entries(freed).map(([name, n]) =>
-    n === null
-      ? `${name.padEnd(19)} left alone -- cargo could not name the live set: a dependency is not built yet, another build is running, or the tree does not build`
-      : `${name.padEnd(19)} ${verb} ${human(n)}`,
-  );
+/** One line per part of a `clean` result, printed alike by `--clean` and by `bun nv sweep`. */
+export function freedLines(freed: Record<string, number>, verb = "freed"): string[] {
+  return Object.entries(freed).map(([name, n]) => `${name.padEnd(19)} ${verb} ${human(n)}`);
 }
 
 // ------------------------------------------------------------------------------------------- report
@@ -1034,13 +802,13 @@ async function report(deep: boolean): Promise<void> {
     `${blank}incremental/: ${human(inc)}, of which ${human(staleInc)} ` +
       `is past the newest ${KEEP_INCREMENTAL} per crate and idle ${GRACE_HOURS}h`,
   );
-  let staleOpt = 0;
-  for (const p of staleOptimized()) staleOpt += Number(stat(p)?.size ?? 0);
+  let staleDeps = 0;
+  for (const p of staleTargets()) staleDeps += Number(stat(p)?.size ?? 0);
   console.log(
-    `${blank}release/ and proof/ deps: ${human(staleOpt)} is replaced by a newer build of the same shape, ` +
-      `or no build can reuse it`,
+    `${blank}deps/: ${human(staleDeps)} is replaced by a newer build of the same shape, ` +
+      `or no build in ${SHAPE_DAYS}d can reuse it`,
   );
-  console.log(`${blank}\`--clean\` keeps what verify builds and anything written in the last ${GRACE_HOURS}h`);
+  console.log(`${blank}\`--clean\` keeps anything written in the last ${GRACE_HOURS}h`);
   console.log(
     `  target/${PROOF_PROFILE}/ ${human(proof).padStart(8)}   ` +
       `the proof binary's build, which nv proofs runs -- counted in target/ above`,
