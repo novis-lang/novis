@@ -48,8 +48,9 @@
 //!
 //! **Two reloads at once share one check.** A reply only comes from a check that began after the
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
-//! A reload that arrives while a reload's check runs waits for it, then one more check runs, and
-//! every reload that arrived meanwhile shares that check and its reply ([`Rounds`]). A timed
+//! A reload that arrives while a reload's check runs stops it: the compiles of that check stop at
+//! their next unit ([`crate::script::Compiler::want`]), the next check starts at once, and every
+//! reload that arrived meanwhile shares that check and its reply ([`Rounds`]). A timed
 //! check runs beside a reload: the configuration half waits on the one reload lock, and a program
 //! both compile is compiled once and waited behind.
 //!
@@ -239,6 +240,9 @@ fn answer(server: &Server, mut connection: Connection) {
     };
     let reply = if line == REQUEST {
         deadline.set(None);
+        // Raised before the round: a compile running now may have read the files before the
+        // caller wrote them, so it stops at its next unit.
+        server.process.compiler().want();
         server.rounds.shared(|| server.checker.check())
     } else {
         let Some(reply) = capture(&server.process, &line, Instant::now()) else {
@@ -555,36 +559,56 @@ struct Round {
     reply: Arc<str>,
     /// How many reloads wait for a check to end.
     waiting: usize,
+    /// How many reloads have arrived, ever. A check during which it moved is stopped.
+    arrived: u64,
 }
 
 impl Rounds {
-    /// The reply of the first check that begins after this call: `run` on this thread, where no
-    /// check is running and nobody began that one yet, and otherwise the reply of the check this
-    /// call waits for. A later check's reply also began after this call, so it answers too. A
-    /// check that panics replies [`PANICKED`].
-    fn shared(&self, run: impl FnOnce() -> String) -> Arc<str> {
+    /// The reply of the first check that begins after this call and runs to its end: `run` on
+    /// this thread, where no check is running and nobody began that one yet, and otherwise the
+    /// reply of the check this call waits for. A later check's reply also began after this call,
+    /// so it answers too. A check that panics replies [`PANICKED`].
+    ///
+    /// A reload that arrives while a check runs stops it: the check may have read the files
+    /// before the caller wrote them. The caller raises the compiler's `wanted` generation before
+    /// this call, so the check's compiles stop at their next unit, and `run` runs again at once
+    /// as the next check. The stopped check's reply reaches nobody, and every reload waiting,
+    /// the one that started it included, takes the reply of the check that ends.
+    fn shared(&self, run: impl Fn() -> String) -> Arc<str> {
         let mut round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        round.arrived += 1;
         let mine = round.started + 1;
         loop {
             if round.finished >= mine {
                 return round.reply.clone();
             }
             if !round.running && round.started < mine {
-                round.started = mine;
                 round.running = true;
-                drop(round);
-                // A panic in a check is that check's failure, replied as one, and ends no waiter.
-                let reply = Arc::<str>::from(
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
-                        .unwrap_or_else(|_| PANICKED.to_owned()),
-                );
-                let mut round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-                round.running = false;
-                round.finished = mine;
-                round.reply.clone_from(&reply);
-                drop(round);
-                self.finished.notify_all();
-                return reply;
+                let mut number = mine;
+                loop {
+                    round.started = number;
+                    let seen = round.arrived;
+                    drop(round);
+                    // A panic in a check is that check's failure, replied as one, and ends no
+                    // waiter.
+                    let reply = Arc::<str>::from(
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(&run))
+                            .unwrap_or_else(|_| PANICKED.to_owned()),
+                    );
+                    round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    if round.arrived != seen {
+                        // Every reload that arrived meanwhile waits for a number above this
+                        // check's, and the next check takes it.
+                        number = round.started + 1;
+                        continue;
+                    }
+                    round.running = false;
+                    round.finished = number;
+                    round.reply.clone_from(&reply);
+                    drop(round);
+                    self.finished.notify_all();
+                    return reply;
+                }
             }
             round.waiting += 1;
             round = self
@@ -615,7 +639,6 @@ mod tests {
     /// reload replies from it, the one whose check was stopped included. The stopped check's
     /// reply reaches nobody.
     #[test]
-    #[ignore = "fails until edits-at-speed stage 4"]
     fn reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one() {
         let rounds = Arc::new(Rounds::default());
         let (began, first_running) = mpsc::channel();
