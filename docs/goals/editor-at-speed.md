@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/progress.rs]
   - id: 4
     title: "requests that needed every file ask the change graph for what they read"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/calls.rs, crates/nvs-lsp/src/rename.rs]
   - id: 5
     title: "a request reads a revision, not one stat per file it depends on"
@@ -171,11 +171,18 @@ periods (the user, 2026-11-30).
   milliseconds and the graph keeps one output per file, so a per-function stop would need a second unit
   of caching (the rule's Declined list). Stage 4's per-file reads add the stop between the files a
   request reads. Fallback: none needed.
-- **No request waits for the whole queue.** `needs_every_file` (`server.rs:745`) goes. References,
-  implementation and the hierarchies ask the graph for the files whose rows name the symbol, which a
-  parse alone gives, and check only those whose recorded reads moved. Rename asks the same, as
-  `one-change-graph` stage 9 does for `nvs code`. workspace/symbol reads the name index of stage 7.
-  `nvs/checkWorkspace` stays a whole-tree request, because a developer asked for the whole tree.
+- **No request waits for the whole queue.** `needs_every_file` is gone (stage 4). References,
+  implementation, rename and the hierarchies settle only the waiting entries whose files the index
+  posts under the name's last segment, and its class's for a member (`SymbolIndex::settle_names`,
+  `by_short`). The posting is the check's recorded used and missed names, so a waiting file whose text
+  did not change is reached exactly when one of its uses could resolve to the name. Cost: one posting
+  per used or missed name of each indexed file. Three cases still settle the whole queue: a method
+  named with `__`, which can run with no use written; any request while an entry whose own file is not
+  indexed waits, such as a first build, on the workers; and `workspace/executeCommand`, whose engine is
+  `nvs code`'s. workspace/symbol settles nothing, because it reads declarations alone, and stage 7
+  gives it the name index. `nvs/checkWorkspace` stays a whole-tree request, because a developer asked
+  for the whole tree. A request's `count.work` line ends where the loop next settles on an idle turn,
+  and that work is logged as `idle`, so a test's count is the request's own work.
 - **A request reads a revision.** The graph has one revision number, raised by every change it learns
   of: an edit, a watched change from the editor, or the server's own watcher. A kept analysis is reused
   when the revision of every file it read is unchanged, which costs no `stat`. A change on disk reaches
@@ -281,10 +288,10 @@ sends fewer requests while you type.
 
 ### 4. requests that needed every file ask the change graph for what they read
 
-- [ ] `crates/nvs-lsp/src/server.rs:885`: `needs_every_file` goes, and `server.rs:476`'s settle with it.
-- [ ] `crates/nvs-lsp/src/server.rs:1536`, `crates/nvs-lsp/src/calls.rs:1` and
+- [x] `crates/nvs-lsp/src/server.rs:885`: `needs_every_file` goes, and `server.rs:476`'s settle with it.
+- [x] `crates/nvs-lsp/src/server.rs:1536`, `crates/nvs-lsp/src/calls.rs:1` and
   `crates/nvs-lsp/src/rename.rs:1`: references, implementation, the hierarchies and rename ask the graph.
-- [ ] The `no-settle` tests lose their `#[ignore]` and pass, run once by name.
+- [x] The `no-settle` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 5. a request reads a revision, not one stat per file it depends on
 
@@ -341,44 +348,48 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 3 are done, one session each. Stage 3 added the stop points (`server.rs`, `Stopped`,
-`stop_request`, `outdated`, and `SymbolIndex::settle_until` in `index.rs`):
+Stages 1 to 4 are done, one session each. The nightly sweep's two reds (`CHANGELOG.md`'s absolute
+links, the aarch64 `process` read order) were fixed on disk by 50d6fc8a09 and 7df06f482b.
 
-- A whole-tree request's settle asks between two filed results and once after the settle. A cancel
-  naming it answers RequestCancelled, and any queued `didChange` answers ContentModified.
-- An edit's `reanalyse` asks before its refresh and before its publish. A newer edit of the same
-  document queued by then skips it, and the newer edit runs it, as inside the debounce window.
-- The unit of an edit is its whole analysis, not one function. The rule's Declined list and
-  § *Standing decisions* say why. The rule fragment and the module doc say what the code does now.
-- The three `stops` tests run. `a_newer_edit_stops_a_running_request_with_content_modified` now
-  edits `Base` before the request, so the settle has work, and bounds the stopped work.
-  `a_newer_edit_stops_the_open_files_check` reads both edits' lines and asks for at most two checks.
-  With the edit's stop turned off, it fails: versions 2 and 3 are both published.
-- Stage 2's tools: `nvs_diagnostics::work`'s `loaded` and `visited`, the `count.work` log line
-  (`counting.rs`), `tests/walk.rs`'s client on 20- and 160-file trees, and `bun nv lsp-start --walk`.
-  The tests of stages 4 to 7 are ignored first drafts, each sharpened by its own stage.
-- Figures before (`--copies 16 --walk 50`, 10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219,
-  visited 1025; didClose loaded 410. Memory +0.68 MB a walk, against stage 9's 0.05 bound.
+- Stage 4 (9ffad2a540): `server.rs`'s `wants` says which waiting entries a request reads, and
+  `SymbolIndex::settle_names` settles only those, with a stop point after each turn. § *Standing
+  decisions* says what it reads and the three cases that still settle the whole queue.
+- `refactor::checked` looks up only the error counts its result names (`SymbolIndex::error_count`).
+- `Counting::idle` logs an idle turn's settle after a request as `idle`, not as the request's work.
+- `references_check_only_the_files_that_name_the_symbol` bounds the `index` checks at four: the edit's
+  check of `Base`, which the request runs first, and three parts. `Counts::checked` counts a check
+  the index ran on this thread twice.
+- The `no-settle` and `stops` tests pass, run once by name. No other suite ran. Watch
+  `tests/incremental.rs`, `tests/index.rs` and `tests/progress.rs` at stage 11.
+
+- Stage 3's stop points (`Stopped`, `stop_request`, `outdated`) and stage 2's tools (`count.work`,
+  `tests/walk.rs`, `bun nv lsp-start --walk`) stand. Figures before (`--copies 16 --walk 50`,
+  10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219; memory +0.68 MB a walk.
 
 ### Next
 
-Stage 4: requests that needed every file ask the change graph. Stage 8, the extension, stays a side
-lane that may run at any time. Expected red: the two `flat-requests` tests in
-`crates/nvs-lsp/tests/walk.rs` (until stages 4 to 7 flatten completion and the open), and nothing else.
+Stage 5: a request reads a revision, not one stat per file. Stage 8, the extension, stays a side lane
+that may run at any time. Expected red: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs`
+(until stages 5 to 7 flatten completion and the open), and nothing else.
 
-- [ ] `crates/nvs-lsp/src/server.rs:885`: `needs_every_file` goes, and `server.rs:476`'s settle with it.
-  Keep a stop point between the files a request reads, through `stop_request` (`server.rs:781`), so
-  the two stage 3 request tests stay green.
-- [ ] `crates/nvs-lsp/src/server.rs:1710`, `crates/nvs-lsp/src/calls.rs:1` and
-  `crates/nvs-lsp/src/rename.rs:1`: references, implementation, the hierarchies and rename ask the graph.
-- [ ] `crates/nvs-lsp/tests/walk.rs:622`: the `no-settle` tests lose their `#[ignore]` and pass, run
-  once by name, with the three `stops` tests run once beside them.
+- [ ] `crates/nvs-lsp/src/document.rs:654`: `Documents::analysed` reuses a kept analysis by the
+  revision of every file it read, in place of `modified(path)` per file. `Documents::keep` (`:670`)
+  records the revision with it.
+- [ ] `crates/nvs-lsp/src/server.rs:613` and `:4011`: every watched change and every edit raises the
+  revision, the registration gains `**/nvs.toml`, and a client that cannot register watched files gets
+  the server-side watcher.
+- [ ] `crates/nvs-lsp/tests/walk.rs:700`: `a_request_on_a_settled_tree_stats_no_file` loses its
+  `#[ignore]` and passes, run once by name.
 
 ### Backlog
 
 - `textDocument/completion` scans the whole index (`visited` = the index's size) and re-analyses the
-  open document's program (`loaded` 219 a keystroke on `--copies 16`). Its stage is 4 or 7: it reads
-  the name index or the graph.
+  open document's program (`loaded` 219 a keystroke on `--copies 16`). Stage 4 did not reach it. Its
+  stage is 7: it reads the name index.
+- `workspace/willRenameFiles` and a type's rename still read every indexed file
+  (`rename::moved`, `rename::missed_sites`, `rename::types`): a moved file's `require` paths and a
+  type's written name are searched across the tree. `no_request_waits_for_the_whole_queue` renames a
+  method, which reads neither.
 - `didOpen` of an unchanged file checks it again, and `didClose` reads the whole program (410 files
   loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5's revision is
   the likely owner of both.

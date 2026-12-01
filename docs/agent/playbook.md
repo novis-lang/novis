@@ -895,6 +895,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   turned off. Edit a method that a later program calls, and turn the check off once to see the test
   go red. See `crates/nvs-lsp/tests/incremental.rs`. `until: gone crates/nvs-lsp/tests/incremental.rs:an_edit_during_a_parallel_index`
 
+- **A `tests/walk.rs` count of a request after an edit races the idle workers if the test waits for
+  the edit's publish first.** Once the publish is out, the server is idle and its workers settle the
+  queue, so the request finds a different part of it settled on each run. Send the edit and the
+  request back to back, as the `stops` and `no-settle` tests do: the request then runs the edit's
+  check first, the same at every size. See `crates/nvs-lsp/tests/walk.rs`. `until: gone crates/nvs-lsp/tests/walk.rs:fn no_request_waits_for_the_whole_queue`
+
 - **A `.scale.nvs` ramp cannot guard the growth of native code.** It judges interpreted statement
   counts, so a bench that makes one native call per size reads `size flat` whatever the call costs,
   and no CI job runs callgrind. A growth property of a native path is guarded by a step count read
