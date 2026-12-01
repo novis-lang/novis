@@ -639,6 +639,7 @@ fn signature_edit(text: &str) -> String {
 /// Closing a document whose text is the text on disk changes no file. It
 /// parses nothing, checks nothing, queues no entry and reads at most the
 /// closed file.
+// covers: tools:editor/nvs-lsp
 #[test]
 fn an_unchanged_close_parses_and_checks_nothing() {
     let dir = tree(2, 40);
@@ -678,6 +679,7 @@ fn an_unchanged_close_parses_and_checks_nothing() {
 
 /// A body edit written to disk in a closed library file that both programs
 /// read parses and checks that file alone, and reads no other file.
+// covers: tools:editor/nvs-lsp
 #[test]
 fn a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone() {
     let dir = tree(2, 40);
@@ -1698,6 +1700,7 @@ fn warm_start(dir: &TempDir, file: &Path) -> (Vec<String>, Work) {
 /// A start with the index file of an unchanged tree of many programs over one
 /// library parses nothing, checks nothing and plans nothing. The files were
 /// written just before the index was, as a tree that was just checked out.
+// covers: tools:editor/nvs-lsp
 #[test]
 fn a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work() {
     let dir = tree(PROGRAMS, LIBRARY);

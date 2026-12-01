@@ -4815,7 +4815,7 @@
     "tools:cli/nvs-check": "a01272659c024d70"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "566cbdc0d7039b15"
+    "tools:cli/nvs-code": "3c5b7ea30967b45b"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "8647a3f55ddc7c19"
@@ -4866,7 +4866,7 @@
     "tools:cli/one-binary": "e74a09f1076e8f66"
   },
   "docs/examples/tools/cli/profiling/about.md": {
-    "tools:cli/profiling": "52625769cfa1744b"
+    "tools:cli/profiling": "350f79c888d3c5cb"
   },
   "docs/examples/tools/cli/the-compile-cache/about.md": {
     "tools:cli/the-compile-cache": "8e86acee60df5e70"
@@ -4920,7 +4920,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "1dc0446845434a60"
+    "tools:editor/nvs-lsp": "6711f54b6ef1327e"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -5016,7 +5016,7 @@
     "tools:server/mounts-which-file-answers-a-request": "cdb3be28bc91fa9e"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "4cfae0dc454abe0f"
+    "tools:server/nvs-reload": "03222e57efd95f81"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
     "tools:server/nvs-serve": "ad9338ef758a2b80"
@@ -10136,10 +10136,10 @@
     "tools:cli/nvs-cache": "efec4a4299919413"
   },
   "help:tools:cli/nvs-check": {
-    "tools:cli/nvs-check": "ab8ef0701139caef"
+    "tools:cli/nvs-check": "ea52a1422e5c77a3"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "dea6f23cf38cd373"
+    "tools:cli/nvs-code": "172b9b7c214f3e41"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
@@ -10190,7 +10190,7 @@
     "tools:cli/one-binary": "73faefd325541f1d"
   },
   "help:tools:cli/profiling": {
-    "tools:cli/profiling": "af98b86d315f02db"
+    "tools:cli/profiling": "4a82858bf23ed5af"
   },
   "help:tools:cli/the-compile-cache": {
     "tools:cli/the-compile-cache": "49ac635800544c75"
@@ -10244,13 +10244,13 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "e29567315e94902d"
+    "tools:editor/nvs-lsp": "3f108a07203e622c"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
   },
   "help:tools:editor/the-vs-code-extension": {
-    "tools:editor/the-vs-code-extension": "e9e2c0543a15a23d"
+    "tools:editor/the-vs-code-extension": "8f2a18cf7cf45b2b"
   },
   "help:tools:install/linux-and-macos": {
     "tools:install/linux-and-macos": "0c7d48a118ab9f78"
@@ -10340,7 +10340,7 @@
     "tools:server/mounts-which-file-answers-a-request": "641769e3c81982fa"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "c731a3a4569e8c4c"
+    "tools:server/nvs-reload": "04eb6d510f4d9175"
   },
   "help:tools:server/nvs-serve": {
     "tools:server/nvs-serve": "d6e0225e4ff6697e"
@@ -10747,8 +10747,8 @@
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "3b2f83921acf2261",
-    "tools:cli/nvs-check": "86292469633f7dfc",
-    "tools:cli/nvs-code": "6894cb1f8cfe6f4d",
+    "tools:cli/nvs-check": "ffe5b57dc94184d9",
+    "tools:cli/nvs-code": "ddd8de2d8322415c",
     "tools:cli/nvs-telemetry": "7e43ba1c25912f69",
     "tools:cli/nvs-update-check": "78ba415a67550879",
     "tools:cli/one-binary": "b577d68d54c44f3a",
@@ -10764,14 +10764,14 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "128f5576d6d32b45",
-    "tools:editor/the-vs-code-extension": "6d8847c08241bf4c"
+    "tools:editor/nvs-lsp": "165374ba24fe265f",
+    "tools:editor/the-vs-code-extension": "11d339082457fc94"
   },
   "tools/formatter/index.mdx": {
     "tools:cli/nvs-fmt": "f7b8d5fff9019377"
   },
   "tools/profiler/index.mdx": {
-    "tools:cli/profiling": "0650e5fdfd151467"
+    "tools:cli/profiling": "bf79709ee13c03bf"
   },
   "tools/test-runner/coverage.mdx": {
     "tools:cli/nvs-test": "f90a19c00e0df14b"

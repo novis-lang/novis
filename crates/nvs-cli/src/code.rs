@@ -68,8 +68,9 @@ use crate::agent::{SCHEMA_VERSION, pretty};
 ///
 /// The editor and `nvs code` share one index file in the data folder. The
 /// index lists every name in the project and every place it is used. A call
-/// first compares the content of every file with the index. It analyses
-/// only the files that changed, so the result is always current.
+/// first compares the size and the change time of every file with the
+/// index. It reads only the files that changed, and it checks only those
+/// files and the files that use a changed declaration.
 ///
 /// Write a name in full, with its namespace, as `'Shop\Cart::addItem'`.
 /// Put it in single quotes, so that the shell keeps the backslashes. A

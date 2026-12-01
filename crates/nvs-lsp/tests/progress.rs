@@ -131,6 +131,7 @@ fn workspace_symbols() -> Message {
 /// to watch every `.nvs` file, and a surface edit written to disk to a file
 /// nobody has open reaches the index: `workspace/symbol` finds the method it
 /// added. The client answers each request the server sends, as VS Code does.
+// covers: tools:editor/nvs-lsp
 #[test]
 fn a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher() {
     let (dir, mut params) = workspace("watched", true);

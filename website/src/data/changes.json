@@ -1,6 +1,62 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code"
+      ],
+      "text": "`nvs code rename` and the other commands that change files now compare each file with the text they read before they save it. If a file changed while the command ran, the command changes nothing and names that file. Before, it could overwrite your new edit."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "`nvs lsp` now notices when a `.nvs` file changes on disk, for example after `git checkout` or a change by another program. It checks that file again and shows its new errors. Before, it showed the old errors until you opened the file."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "When you close a file in the editor, `nvs lsp` checks the file only if you changed it. Then it also checks the files that use a changed declaration. Before, a close checked every program that loads the file."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "When `nvs lsp` starts on a project that did not change, it checks nothing again. It reads the project index that it saved in the data folder at the last run. Only the files that changed since then are checked."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code"
+      ],
+      "text": "`nvs code rename` checks only the files it changes and the files that use a changed name. On a project that did not change since the last run, a query such as `nvs code refs` reads no file again."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "When several programs load the same files, `nvs serve` checks each changed file once when it loads your changes. Before, it checked the file once for each program."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "In the VS Code file list, a file shows a letter beside its name, such as `C` for a class. This letter now changes as soon as the file changes, also when it changes on disk."
+    },
+    {
       "kind": "new",
       "features": [
         "tools:server/nvs-serve"
@@ -78,6 +134,10 @@
     "Core\\Process\\Handle::readStdout": {
       "hash": "94266ec2c7f2229c",
       "why": "a test now waits for an event before its child writes, and no behaviour moved"
+    },
+    "tools:cli/profiling": {
+      "hash": "9acce439f3b21fbc",
+      "why": "A test of the profiler moved with the watched run's stop flag. The profiler does what it did."
     }
   }
 }

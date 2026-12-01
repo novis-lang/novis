@@ -4,9 +4,17 @@ table, records what each result read by hash, and recomputes on request only the
 The graph lives in `crates/nvs-lsp/src/graph.rs`, and `Session` is its handle. The editor's open, edit,
 close, disk change, start and bursts during a run, `nvs code`, `nvs check`, `nvs serve`'s reload and
 `nvs test --watch` all ask it the same queries, and none of them keeps an invalidation path of its own.
-`ParseCache`, `CheckCache` and `Surfaces` are its tables. The goal `one-change-graph` builds it, and
-until then the caches of `rule:ide/the-index-is-incremental-and-persistent` keep the keys that rule
-gives.
+`ParseCache`, `CheckCache` and `Surfaces` are its tables, and the caches of
+`rule:ide/the-index-is-incremental-and-persistent` are the same tables seen from the editor's index.
+
+The index keeps one reverse edge of the same reads: `reached_entries` and its use postings, the names
+each file's check used and missed. A change looks up only the files a moved row's name is posted under,
+and queues each one's owner for those files alone (`queue_part`). It queues an entry whole
+(`queue_whole`) only for a moved graph row or attribute, a reader with no recorded uses, or a graph that
+read other files. The server's thread holds no surfaces of the programs it does not analyse, so
+comparing every reader's reads on its thread would cost one pass over each reader program's rows per
+change. Cost: one name and one path handle per name a file's check used or missed. Two definitions of
+what a file read then exist, and the oracle test below pins that they agree.
 
 **Six points make the design.**
 
@@ -32,8 +40,12 @@ configuration. A result whose reads are all green is current, whatever else move
 **A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
 graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
 reads. A fold runs again only when a part's hash moved, and the fold has a hash of its own, so a reader
-of the table is touched only when the table moved. A table that cannot be a fold is rebuilt only when
-the combined row hash of its program's files moved, so a body edit still rebuilds nothing.
+of the table is touched only when the table moved. A body edit collects its own file's signature part
+again, because a part's spans are absolute, and a part collected with the same shape takes its old
+place, so the fold does not run. Three tables are not folds yet, because their passes read other
+files' bodies or sites. The codec passes run once when any declaration or site moved
+(`nvs_types::partial`). An entry's copy warnings are computed once after a body edit anywhere in an
+error-free program, and its unused-`use` warnings once after any surface edit (`graph.rs`).
 
 **Revalidation is pulled, never pushed.** A request names the results it needs. The graph computes the
 marked files' rows first, then compares each needed result's reads with the current hashes. A green
@@ -59,10 +71,16 @@ unchanged tree parses nothing. `nvs check` and `nvs serve` never read the file, 
 authoritative paths. Each builds the graph in its own process, parses each file once on every core and
 checks each body once, however many entries read it.
 
-**A rename asks the graph twice and pays once per reached file.** "Before" is the graph's diagnostics
-after the call's revalidation. "After" overlays the rewrites and checks each rewritten file and each file
-whose read rows moved, once each. A list of renames applies every rewrite before one "after" request.
-The refusal is unchanged (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
+**A rename asks the graph twice and pays once per reached file.** "Before" is the error counts each
+indexed file keeps, per code (`Indexed::error_counts`, in the index file too), so it costs nothing on an
+unchanged tree. "After" overlays the rewrites on the caller's thread and checks the rewritten, moved and
+created files, then the files `SymbolIndex::reached_files` names as readers of a moved row, once each
+(`refactor.rs`, `checked_creating`). A moved graph row or attribute, a created file and a reader with no
+recorded uses check every file of every reader. A list of renames applies every rewrite before one
+"after" request. The refusal is unchanged (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
+The counts come from an untrusted file, and a raised count can only let through an edit that adds an
+error, which `nvs check` reports. The workers are declined here: each keeps its own session, so two
+readers of one file would check it twice.
 
 **`nvs serve` keeps one graph per process,** so a library many programs read is checked once per
 reload. A result's reads hold the configuration and the extension set, so two programs with different
@@ -84,10 +102,15 @@ net: a disagreement is a missing read in the graph, never a reason to widen a cu
 
 **Memory is O(project), and the graph keeps only what a later request reads.** Every file keeps its
 compact result: its digest, rows, recorded reads, table parts and diagnostics. Its parse tree and full
-check output are kept only where a later request reads them, for a document open in the editor and for
-a file being compiled until its code is emitted. Every other file's tree and output are freed once its
-compact result exists, and a later need parses and checks that one file again. So `nvs serve` and
-`nvs test --watch` hold no full result at rest. The bytes per file, compact and full, are in
+check output are kept only where a later request reads them. In the editor that is a document open in
+it. Every other file's tree and output are freed once its compact result exists, and a later need
+parses and checks that one file again. Under `nvs serve` and `nvs test --watch` a later request reads
+every file: each reload lowers the whole program, from every file's statements and every kept output.
+Freeing them would parse and check every file on every reload, which spends latency to buy memory. So
+those two keep every file's tree and output, and their parses are lean (`Graph::lean`): without the
+trivia and syntax index that only an open document reads. Freeing the tree and output of a file whose
+code did not move waits for the back end to stop lowering unchanged files. The bytes per file, compact
+and full, are in
 `crates/nvs-lsp/src/session.rs`'s module doc: on 486 files, about 133 KB a file compact and 824 KB
 full on Windows, with the process's fixed part counted in. A warm start peaks no higher than a cold
 one: 136 MB against 1185 MB paged on Windows, and 136 MB against about 960 MB resident on Linux. Two
@@ -95,8 +118,10 @@ hundred public edits after the fiftieth stay within `bun nv lsp-start --max-grow
 and from a cold start the whole run rises no more than `--max-rise 10` (MB).
 
 **Declined:**
-- **A coarse invalidation, dropping every result a changed file is related to.** It is what the index's
-  `queue_whole` does, and it costs the whole tree for a close.
+- **A coarse invalidation, dropping every result a changed file is related to.** It costs the whole
+  tree for a close. `queue_whole` keeps it only for the three cases above.
+- **Parse trees in the index file.** A tree holds `SourceId`s of one process, as a check output does. So
+  a warm start parses the whole graph of an owner whose file changed, once, to check that file.
 - **One cache shared by every worker behind a lock.** A lock on the analysis path costs every analysis
   latency to save memory (`rule:ide/the-server-is-synchronous`).
 - **Check outputs on disk.** Their ids belong to one process, and an untrusted file would then decide

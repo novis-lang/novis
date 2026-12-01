@@ -40,8 +40,15 @@ until the whole workspace was read, which on a first start is minutes. A list as
 is settled is short, and the server sends the notification `nvs/fileKindsChanged`, with no parameters,
 each time its queue empties. The client asks again on it, when a server starts answering, after
 `nvs.checkWorkspace`, and when a Novis document is opened or saved, and several asks close together are
-one, since the server does not watch `.nvs` files on disk. A file changed outside the editor shows its
-old kind until one of those happens, the same staleness every reader of the index has. The badge shares
+one. The server watches every `.nvs` file on disk (`watch_files`, `**/*.nvs`), so a file changed
+outside the editor is marked, its owner's queue runs, and the notification that follows redraws its
+kind. A client that cannot watch files shows the old kind until one of the other asks.
+
+The client redraws only the badges whose answer changed, which `redrawn` in
+`editors/vscode/src/kinds.ts` decides as a pure function. It redraws every badge at once when it knew
+no badge before, such as at start, or when more than `REDRAW_LIMIT` (100) files changed, because one
+redraw of everything is faster than a list of thousands of files. An answer with no change redraws
+nothing. The badge shares
 the decoration slot with source control, so a modified file may show the source-control badge in place
 of its kind. No setting is added.
 

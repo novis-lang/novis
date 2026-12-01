@@ -375,6 +375,10 @@ other files:
 
 No other file is checked again.
 
+The same is true when a file changes on disk, for example after `git checkout`. The server watches
+every `.nvs` file of the project and checks the changed files in the same way. When you start the
+editor again on a project that did not change, the server checks nothing again.
+
 ### A file in a skipped folder
 
 A class file usually has no `autoload` lines. The editor searches for the program that loads it, and

@@ -7,27 +7,25 @@ use std::process::ExitCode;
 
 /// Speak the Language Server Protocol on standard input and output.
 ///
-/// Started by an editor, not by a person: it reads LSP 3.17 frames on
-/// stdin and writes them on stdout, so a terminal that runs it sees
-/// nothing and appears to hang. It is the one implementation of Novis's
-/// language smarts, and every editor client is a shell around it.
+/// Your editor starts this command. It reads LSP 3.17 messages on standard
+/// input and writes the results on standard output. In a terminal it
+/// prints nothing and looks like it has stopped. Every editor extension
+/// for Novis uses this server.
 ///
-/// Configures nothing. Everything configurable arrives in `initialize`
-/// and in `workspace/didChangeConfiguration`, because the editor is what
-/// owns the settings and a flag here would be a second, staler copy.
+/// The server watches the `.nvs` files of the project. When a file
+/// changes, it checks that file and the files that use a changed
+/// declaration.
 ///
-/// `--stdio` is the one exception, and it configures nothing either: it is
-/// the convention a language client appends to say which transport it
-/// chose, and stdio is the only transport this server has. Clients append
-/// it without being asked — `vscode-languageclient` does so for any
-/// `Executable` whose `transport` is set — and a server that rejected it
-/// would exit before reading a frame, which reaches the user as an editor
-/// with no language features rather than as an argument error.
+/// The command has no settings of its own. The editor sends its settings
+/// in `initialize` and in `workspace/didChangeConfiguration`.
+///
+/// Many editors add `--stdio` to say how they talk to the server. The
+/// server accepts it and does nothing with it, because standard input and
+/// output is the only way it talks.
 // `rule:ide/one-server-two-thin-clients`.
 #[derive(clap::Args)]
 pub(crate) struct Args {
-    /// Accepted and ignored, so a client that names its transport is not
-    /// refused for it.
+    /// The server accepts this flag and ignores it.
     #[arg(long)]
     stdio: bool,
 }

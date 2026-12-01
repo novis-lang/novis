@@ -101,7 +101,12 @@ The second line shows what a move of `Cart` to the namespace `Shop\Billing` woul
 
 Each command that changes files takes `--dry-run` and `--json`. `--dry-run` prints each change and
 saves nothing. `--json` prints the changes as one JSON document. Before it saves, the command checks
-the new code. If the new code would not compile, it prints the error and changes nothing.
+the new code. If the new code would not compile, it prints the error and changes nothing. If a
+file changes while the command runs, the command changes nothing and names that file. Run the
+command again.
+
+When files of the project have errors, `nvs code` prints a warning that names the first five of them.
+A use inside such a file may be missing from the result.
 
 [Reference: nvs code](/reference/cli/nvs-code/) has every command and its options.
 

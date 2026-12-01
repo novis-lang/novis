@@ -463,6 +463,7 @@ fn publishes_until_settled(client: &Connection, id: i32) -> (Vec<Uri>, bool) {
 /// file reads, so the index settles that reader. The edited document is sent
 /// once, by its edit. The other open document did not change, so it is not
 /// sent at all.
+// covers: tools:editor/nvs-lsp
 #[test]
 fn a_settle_republishes_only_the_open_documents_whose_diagnostics_changed() {
     let dir = temp("republish");
