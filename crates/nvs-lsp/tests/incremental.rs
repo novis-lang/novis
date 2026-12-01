@@ -640,7 +640,6 @@ fn signature_edit(text: &str) -> String {
 /// parses nothing, checks nothing, queues no entry and reads at most the
 /// closed file.
 #[test]
-#[ignore = "fails until one-change-graph stage 7"]
 fn an_unchanged_close_parses_and_checks_nothing() {
     let dir = tree(2, 40);
     let (mut documents, mut index) = index_of(&dir);
@@ -673,7 +672,6 @@ fn an_unchanged_close_parses_and_checks_nothing() {
 /// A body edit written to disk in a closed library file that both programs
 /// read parses and checks that file alone, and reads no other file.
 #[test]
-#[ignore = "fails until one-change-graph stage 7"]
 fn a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone() {
     let dir = tree(2, 40);
     let (mut documents, mut index) = index_of(&dir);
@@ -696,7 +694,6 @@ fn a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone() {
 /// and `Part4`, whose `next` calls the method, and no other file. Each file it
 /// checks is parsed and read at most once.
 #[test]
-#[ignore = "fails until one-change-graph stage 7"]
 fn a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches() {
     let dir = tree(2, 40);
     let (mut documents, mut index) = index_of(&dir);
@@ -729,21 +726,28 @@ struct Way {
     checked: usize,
 }
 
+impl Way {
+    /// The most files it may read from disk. A file is read to parse or check
+    /// it, and a close reads the closed file once, since only that read shows
+    /// whether the buffer was the text on disk.
+    fn reads(&self) -> usize {
+        let closed = usize::from(self.name == "a close");
+        self.parsed.max(self.checked).max(closed)
+    }
+}
+
 /// Every way a change arrives at the editor, one after another on one index:
 /// an open, the four kinds of edit, a close, a change on disk to a closed
 /// file, a created file and a deleted one. Each costs at most the changed
 /// file once and the files whose read rows moved.
 #[test]
-#[ignore = "fails until one-change-graph stage 7"]
 fn every_way_a_change_arrives_checks_each_changed_file_once_and_the_files_whose_read_rows_moved() {
     let dir = tree(2, 40);
     let (mut documents, mut index) = index_of(&dir);
     let path = dir.at(&part(5));
     let mut over = Vec::new();
-    // A file is read from disk only to parse or check it, so the reads are
-    // bounded by the larger of the two.
     let mut judge = |way: Way, work: Work| {
-        let reads = way.parsed.max(way.checked);
+        let reads = way.reads();
         let read = usize::try_from(work.files.read).unwrap_or(usize::MAX);
         if work.parsed > way.parsed || work.checked > way.checked || read > reads {
             over.push(format!(

@@ -8,16 +8,23 @@
 //! `check_declarations` reported are reported again. So a keystroke parses the
 //! file it edited, and every file it did not edit is a hash of its text.
 //!
-//! The file is still read on every analysis, because the walk loads it to know
-//! its text. That read is not the measured cost.
-//!
-//! # Decision: a path is resolved once, and its file is still read
+//! # Decision: a path is resolved once, and a file is read when it changed
 //!
 //! A path is made canonical when a document opens and when the index records
 //! a file, and [`ParseCache`] keeps each path's key until the file leaves the
 //! tree. A request reads the stored key and resolves no path again.
-//! **Declined:** skipping the read of each graph file per request. A file that
-//! changed outside the editor must still be seen, and only that read sees it.
+//!
+//! The cache keeps each file's text as an analysis last read it from the disk,
+//! with the file's size and modification time just before the read (a
+//! [`Stamp`]). The editor's analyses load through [`ParseCache::map_known`],
+//! which takes a kept text in place of a read while the file still has that
+//! stamp. A change the client's watcher reports marks the file
+//! (`crate::graph`), which forgets its text, so the next analysis reads it.
+//! An unchanged file then costs one `metadata` call per analysis, and no read.
+//! A file written twice in one tick of the file system's clock with the same
+//! size keeps its stamp. Only the mark sees that change, so a client that
+//! cannot watch files misses it until the file changes again. `nvs check` and
+//! `nvs serve` load through [`ParseCache::map`], which reads every file.
 //!
 //! # Decision: an entry is valid for one text and one id
 //!
@@ -56,7 +63,8 @@
 //! document needs both), the diagnostics its parse reported, the 32-byte hash
 //! of its text, the rows of its declaration surface (`crate::surface`: a
 //! symbol and two 32-byte hashes per declaration, and one hash of them all),
-//! and one pinned path. Every map the cache builds holds one empty source file
+//! one pinned path and one copy of the file's text with its stamp. Every map
+//! the cache builds holds one empty source file
 //! per pinned path that analysis does not load, and the whole tree is pinned
 //! once the workers run. [`ParseCache::retain`] frees a file once it leaves
 //! the tree. On the generated tree of `tests/incremental.rs` (100 files of
@@ -76,7 +84,7 @@ use std::sync::Arc;
 
 use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::{
-    Diagnostic, Diagnostics, Pins, SourceFile, SourceId, SourceMap, canonical_key,
+    Diagnostic, Diagnostics, Known, Pins, SourceFile, SourceId, SourceMap, Stamp, canonical_key,
 };
 use nvs_hir::Parses;
 use nvs_syntax::ast::Stmt;
@@ -84,6 +92,33 @@ use nvs_syntax::{SyntaxIndex, Trivia, check_declarations, parse};
 
 /// Each file's parse, keyed by canonical path.
 type Files = HashMap<Arc<Path>, Arc<Entry>>;
+
+/// Each file's text as an analysis last read it from the disk, keyed by
+/// canonical path.
+type Texts = HashMap<Arc<Path>, Kept>;
+
+/// A file's text and the stamp the file had just before it was read.
+#[derive(Debug, Clone)]
+pub(crate) struct Kept {
+    text: Arc<str>,
+    stamp: Stamp,
+}
+
+/// The texts a map takes in place of a read: this cache's own, then the
+/// server's on a worker. A text is used only while its file has the stamp it
+/// was read at.
+#[derive(Debug)]
+struct KnownTexts {
+    own: Arc<Texts>,
+    server: Arc<Texts>,
+}
+
+impl Known for KnownTexts {
+    fn text(&self, key: &Path) -> Option<(String, Stamp)> {
+        let kept = self.own.get(key).or_else(|| self.server.get(key))?;
+        (Stamp::of(key) == Some(kept.stamp)).then(|| (kept.text.to_string(), kept.stamp))
+    }
+}
 
 /// The last parse of every file an analysis loaded, keyed by canonical path.
 #[derive(Debug, Default)]
@@ -114,6 +149,15 @@ pub(crate) struct ParseCache {
     /// Each file's part of the class graph, and the graph the last walk
     /// folded from them (`nvs_hir::KeptLinks` gives what it costs).
     pub(crate) links: nvs_hir::KeptLinks,
+    /// The text of each file an analysis read from the disk, with its stamp.
+    /// Copied on write, as [`files`](Self::files) is. **What it spends:** one
+    /// copy of each file's text.
+    texts: Arc<Texts>,
+    /// On a worker: the server's texts the job carried.
+    server_texts: Arc<Texts>,
+    /// On a worker: the keys of the texts this cache kept since the last
+    /// [`take_made`](Self::take_made).
+    made_texts: Vec<Arc<Path>>,
 }
 
 /// One file's parse, valid while its text hashes to `hash` and it loads at
@@ -135,16 +179,18 @@ pub(crate) struct Entry {
 pub(crate) struct Shared {
     pins: Arc<Pins>,
     files: Arc<Files>,
+    texts: Arc<Texts>,
 }
 
-/// The parses a worker made for one job, for the server to file.
+/// The parses a worker made for one job, and the texts it read, for the
+/// server to file.
 #[derive(Debug, Default)]
-pub(crate) struct Made(Vec<(Arc<Path>, Arc<Entry>)>);
+pub(crate) struct Made(Vec<(Arc<Path>, Arc<Entry>)>, Vec<(Arc<Path>, Kept)>);
 
 impl Made {
-    /// Whether the worker made no parse the server can file.
+    /// Whether the worker made no parse and read no text the server can file.
     pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.0.is_empty() && self.1.is_empty()
     }
 }
 
@@ -167,6 +213,27 @@ impl ParseCache {
     /// Hand it back to [`keep_pins`](Self::keep_pins) once nothing more loads.
     pub(crate) fn map(&mut self) -> SourceMap {
         SourceMap::pinned(std::mem::take(&mut self.pins))
+    }
+
+    /// [`map`](Self::map) for the editor, which also takes each file's text
+    /// from the texts this cache kept, while the file has the stamp it was
+    /// read at and is not marked ([`forget_text`](Self::forget_text)). An
+    /// unchanged file then costs one `metadata` call, and no read.
+    pub(crate) fn map_known(&mut self) -> SourceMap {
+        let mut map = self.map();
+        map.know(Arc::new(KnownTexts {
+            own: Arc::clone(&self.texts),
+            server: Arc::clone(&self.server_texts),
+        }));
+        map
+    }
+
+    /// Forgets the kept text of the file under the canonical `key`, so the
+    /// next analysis reads it from the disk.
+    pub(crate) fn forget_text(&mut self, key: &Path) {
+        if self.texts.contains_key(key) {
+            Arc::make_mut(&mut self.texts).remove(key);
+        }
     }
 
     /// Takes back the pins `map` added to.
@@ -209,13 +276,15 @@ impl ParseCache {
         Shared {
             pins: Arc::clone(pins),
             files: Arc::clone(&self.files),
+            texts: Arc::clone(&self.texts),
         }
     }
 
     /// Reads `shared` before parsing, from now on. The pins are copied only
     /// when they are not the ones adopted last.
     pub(crate) fn adopt(&mut self, shared: Shared) {
-        let Shared { pins, files } = shared;
+        let Shared { pins, files, texts } = shared;
+        self.server_texts = texts;
         if !self
             .adopted
             .as_ref()
@@ -231,6 +300,7 @@ impl ParseCache {
     /// pins give their file. Every other parse stays here.
     pub(crate) fn take_made(&mut self) -> Made {
         let made = std::mem::take(&mut self.made);
+        let made_texts = std::mem::take(&mut self.made_texts);
         let Some(pins) = &self.adopted else {
             return Made::default();
         };
@@ -241,14 +311,32 @@ impl ParseCache {
                     (pins.of_key(&key) == Some(entry.id)).then(|| (key, Arc::clone(entry)))
                 })
                 .collect(),
+            made_texts
+                .into_iter()
+                .filter_map(|key| {
+                    let kept = self.texts.get(&key)?.clone();
+                    Some((key, kept))
+                })
+                .collect(),
         )
     }
 
     /// Files the parses a worker made, where this cache has none for the file
     /// and pins it at the id it was parsed at.
     pub(crate) fn file(&mut self, made: Made) {
-        let fresh: Vec<(Arc<Path>, Arc<Entry>)> = made
-            .0
+        let Made(parses, texts) = made;
+        let texts: Vec<(Arc<Path>, Kept)> = texts
+            .into_iter()
+            .filter(|(key, kept)| {
+                self.texts
+                    .get(key)
+                    .is_none_or(|own| own.stamp != kept.stamp)
+            })
+            .collect();
+        if !texts.is_empty() {
+            Arc::make_mut(&mut self.texts).extend(texts);
+        }
+        let fresh: Vec<(Arc<Path>, Arc<Entry>)> = parses
             .into_iter()
             .filter(|(key, entry)| {
                 !self.files.contains_key(key) && self.pins.of_key(key) == Some(entry.id)
@@ -291,11 +379,17 @@ impl ParseCache {
         self.shared_pins = None;
         let files = Arc::make_mut(&mut self.files);
         let mut ids = Vec::with_capacity(gone.len());
-        for path in gone {
-            if let Some(entry) = files.remove(&path) {
+        for path in &gone {
+            if let Some(entry) = files.remove(path) {
                 ids.push(entry.id);
             }
-            self.pins.forget(&path);
+            self.pins.forget(path);
+        }
+        if gone.iter().any(|path| self.texts.contains_key(path)) {
+            let texts = Arc::make_mut(&mut self.texts);
+            for path in &gone {
+                texts.remove(path);
+            }
         }
         self.links.retain(|id| !ids.contains(&id));
         ids
@@ -327,6 +421,26 @@ impl ParseCache {
             && !self.keys.contains_key(path)
         {
             self.keys.insert(path.to_path_buf(), key.clone());
+        }
+        // A text read from the disk is kept with its stamp, so the next
+        // analysis takes it from here while the file keeps that stamp.
+        if let Some(stamp) = src.stamp()
+            && self
+                .texts
+                .get(key.as_path())
+                .is_none_or(|kept| kept.stamp != stamp)
+        {
+            let at: Arc<Path> = Arc::from(key.as_path());
+            Arc::make_mut(&mut self.texts).insert(
+                Arc::clone(&at),
+                Kept {
+                    text: Arc::from(src.text()),
+                    stamp,
+                },
+            );
+            if self.adopted.is_some() {
+                self.made_texts.push(at);
+            }
         }
         if self.find(&key, src.id(), Some(&hash)).is_none() {
             self.misses += 1;

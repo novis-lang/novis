@@ -245,9 +245,12 @@ pub struct Recomputed {
 
 impl Graph {
     /// Records that the file at `path` may have changed. Nothing is read or
-    /// computed until a request loads the file.
+    /// computed until a request loads the file, and that load reads it from
+    /// the disk.
     pub fn mark(&mut self, path: &Path) {
-        self.marks.insert(canonical_key(path));
+        let key = canonical_key(path);
+        self.parses.forget_text(&key);
+        self.marks.insert(key);
     }
 
     /// The canonical path of every file marked since a request loaded it,

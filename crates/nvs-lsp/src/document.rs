@@ -1265,7 +1265,9 @@ pub(crate) fn analyse_through(
     let before = nvs_diagnostics::work::so_far();
     let parses = &mut session.parses;
     let misses = parses.misses();
-    let mut map = parses.map();
+    // A file not marked since it was read, whose stamp did not move, is taken
+    // from the text the graph kept, and the disk is not read again.
+    let mut map = parses.map_known();
     reads.overlay(&mut map);
     if let Some(text) = entry_text {
         map.overlay_key(key.to_path_buf(), text);

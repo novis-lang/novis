@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use crate::span::{BytePos, SourceId, Span};
 
@@ -33,6 +35,39 @@ impl PositionEncoding {
     }
 }
 
+/// A file's size and modification time, read just before its text.
+///
+/// A text kept with the stamp its file had is that file's text while the file
+/// still has that stamp. A file written twice within one tick of the file
+/// system's clock with the same size keeps its stamp, so a caller that keeps
+/// texts also needs to learn of a change another way, such as a watcher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    len: u64,
+    modified: SystemTime,
+}
+
+impl Stamp {
+    /// The stamp of the file at `path` now, where its metadata has a
+    /// modification time.
+    #[must_use]
+    pub fn of(path: &Path) -> Option<Self> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(Self {
+            len: meta.len(),
+            modified: meta.modified().ok()?,
+        })
+    }
+}
+
+/// The texts a caller already read, which a [`SourceMap`] takes in place of a
+/// read of the disk ([`SourceMap::know`]).
+pub trait Known: Send + Sync + std::fmt::Debug {
+    /// The text of the file whose [`canonical_key`] is `key`, with the stamp
+    /// it was read at, where that text is still the file's.
+    fn text(&self, key: &Path) -> Option<(String, Stamp)>;
+}
+
 /// One source file, with a precomputed line index.
 #[derive(Debug)]
 pub struct SourceFile {
@@ -43,6 +78,9 @@ pub struct SourceFile {
     /// Byte offset of the first character of each line. Always starts with 0,
     /// so `line_starts.len()` is the number of lines.
     line_starts: Vec<BytePos>,
+    /// The file's stamp just before its text was read, in a map that keeps
+    /// texts ([`SourceMap::know`]). `None` for every other file.
+    stamp: Option<Stamp>,
 }
 
 impl SourceFile {
@@ -68,6 +106,7 @@ impl SourceFile {
             path,
             text,
             line_starts,
+            stamp: None,
         }
     }
 
@@ -93,6 +132,12 @@ impl SourceFile {
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// The file's stamp when its text was read, in a map that keeps texts.
+    #[must_use]
+    pub const fn stamp(&self) -> Option<Stamp> {
+        self.stamp
     }
 
     /// Number of lines. A file always has at least one line, even when empty.
@@ -307,6 +352,8 @@ pub struct SourceMap {
     /// The id each path a load read got, keyed by the path as the load was
     /// given it — see [`SourceMap::loading_once`]. `None` for every other map.
     once: Option<HashMap<PathBuf, SourceId>>,
+    /// The texts a caller already read — see [`SourceMap::know`].
+    known: Option<Arc<dyn Known>>,
 }
 
 /// Which [`SourceId`] each file keeps from one [`SourceMap`] to the next.
@@ -479,6 +526,17 @@ impl SourceMap {
         self.pins.take().unwrap_or_default()
     }
 
+    /// Makes each [`load`](Self::load) take a file's text from `known` where
+    /// it has one, and read the disk only where it has none. An open buffer
+    /// ([`overlay`](Self::overlay)) still comes first.
+    ///
+    /// Every file this map reads from the disk then records its [`Stamp`],
+    /// taken just before the read, so the caller can keep the text. That is
+    /// one `metadata` call per read, and a map without `known` makes none.
+    pub fn know(&mut self, known: Arc<dyn Known>) {
+        self.known = Some(known);
+    }
+
     /// Adds the file `path` read as: at its pinned id when this map is pinned
     /// and that slot is still empty, and at the next id otherwise.
     ///
@@ -641,12 +699,22 @@ impl SourceMap {
         // bundled executable has no editor attached to it.
         // The key the overlay is looked up by is the key the file is pinned
         // under, so it is resolved once for both.
-        let key = (!self.overlays.is_empty()).then(|| canonical_key(path));
+        let key = (!self.overlays.is_empty() || self.known.is_some()).then(|| canonical_key(path));
         if let Some(key) = &key
             && let Some(text) = self.overlays.get(key).cloned()
         {
             let name = plain_path(path).display().to_string();
             return Ok(self.place(name, path, Some(key.clone()), text));
+        }
+        // A text the caller kept, while its file still has the stamp it was
+        // read at, is the file's text, and no read of the disk is counted.
+        if let Some(key) = &key
+            && let Some((text, stamp)) = self.known.as_ref().and_then(|known| known.text(key))
+        {
+            let name = plain_path(path).display().to_string();
+            let id = self.place(name, path, Some(key.clone()), text);
+            self.files[id.index()].stamp = Some(stamp);
+            return Ok(id);
         }
         // `rule:packaging/a-bundle-is-found-by-its-footer-before-argv-is-read`: inside a bundled executable the payload is the byte
         // source, and the name a diagnostic prints is the path the *build* saw
@@ -655,6 +723,8 @@ impl SourceMap {
             return Ok(self.place(name.to_owned(), path, key, text.to_owned()));
         }
         crate::work::count(crate::work::Kind::Read);
+        // Taken before the read, so a write after it moves the stamp.
+        let stamp = self.known.as_ref().and_then(|_| Stamp::of(path));
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(error) => {
@@ -670,7 +740,9 @@ impl SourceMap {
             ));
         }
         let name = plain_path(path).display().to_string();
-        Ok(self.place(name, path, key, text))
+        let id = self.place(name, path, key, text);
+        self.files[id.index()].stamp = stamp;
+        Ok(id)
     }
 
     /// Looks up a file.

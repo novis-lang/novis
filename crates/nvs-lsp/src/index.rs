@@ -629,6 +629,14 @@ pub struct SymbolIndex {
     /// of the files they own: the files a refresh's edit reaches. An entry
     /// queued whole is not here. One path per reached file, freed at its turn.
     partial: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// Each file nobody has open that a [`refresh`](Self::refresh) marked
+    /// since the last [`revalidate`](Self::revalidate), with the rows the
+    /// index had for it. One path and one copy of its rows per marked file.
+    marked: BTreeMap<PathBuf, crate::surface::Rows>,
+    /// Each marked file whose owner waits to index it again, with that owner
+    /// and the rows the file had before. Once the owner's turn is over, the
+    /// readers its moved rows reach wait ([`reach_moved`](Self::reach_moved)).
+    rows_before: BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
     /// The work of every analysis [`absorb`](Self::absorb) ran since the last
     /// [`take_work`](Self::take_work): those of [`refresh`](Self::refresh)
     /// and of [`settle_one`](Self::settle_one) alike, because queued work is
@@ -1027,14 +1035,6 @@ impl SymbolIndex {
             .into_iter()
             .filter(|entry| !now.contains(entry))
             .collect();
-        // A file nobody has open is re-indexed only by its readers' analyses,
-        // so they all wait. An open one is re-indexed below, and its readers
-        // wait only if what they can see of it changed.
-        if !reindexed {
-            for entry in &held {
-                self.queue_whole(entry.clone());
-            }
-        }
         let before = self.files.get(&key).map(|indexed| indexed.rows.clone());
         let read_before = self.read_set(&key);
 
@@ -1078,8 +1078,103 @@ impl SymbolIndex {
                     }
                 }
             }
+        } else {
+            self.mark_closed(documents, key, before, &dropped, held);
         }
         Refreshed { dropped, analysed }
+    }
+
+    /// A change to `key`, a file nobody has open, whose rows in the index were
+    /// `before`. An open reader that owns the file indexed it again in this
+    /// refresh, so the readers its moved rows reach wait now. Otherwise the
+    /// file is marked in the change graph, and nothing waits until
+    /// [`revalidate`](Self::revalidate). A file the index does not hold has
+    /// no owner to index it, so every reader in `held` waits.
+    fn mark_closed(
+        &mut self,
+        documents: &Documents,
+        key: PathBuf,
+        before: Option<crate::surface::Rows>,
+        dropped: &[PathBuf],
+        held: Vec<PathBuf>,
+    ) {
+        match before {
+            Some(before) if dropped.contains(&key) => {
+                let after = self.files.get(&key).map(|indexed| &indexed.rows);
+                if Some(before.digest()) != after.map(crate::surface::Rows::digest) {
+                    let reached = self.reached_entries(&key, &before, after, &held);
+                    self.queue_reached(reached);
+                }
+            }
+            Some(before) => {
+                documents.mark(&key);
+                self.marked.entry(key).or_insert(before);
+            }
+            None => {
+                for entry in held {
+                    self.queue_whole(entry);
+                }
+            }
+        }
+    }
+
+    /// Queues, for each file a [`refresh`](Self::refresh) marked, the one
+    /// turn that indexes it again: its owner's, for that file alone. A file
+    /// that is gone sends every entry that read it to the queue, as before
+    /// it had an owner. A file opened since was indexed by its own refresh.
+    /// Once the owner's turn is over, the readers that its moved rows reach
+    /// wait as well ([`reach_moved`](Self::reach_moved)).
+    ///
+    /// The server calls it on an idle turn and before a request that needs
+    /// every file, and every settle calls it first. Returns whether an entry
+    /// waits. It reads no file: each mark costs one `metadata` call.
+    pub fn revalidate(&mut self, documents: &Documents) -> bool {
+        for (key, before) in std::mem::take(&mut self.marked) {
+            if open_document(documents, &key).is_some() {
+                continue;
+            }
+            let owner = self.files.get(&key).map(|indexed| indexed.entry.clone());
+            match owner {
+                Some(owner) if key.exists() => {
+                    self.rows_before
+                        .entry(key.clone())
+                        .or_insert_with(|| (owner.clone(), before));
+                    self.queue_part(owner, BTreeSet::from([key]));
+                }
+                _ => {
+                    for entry in self.readers_of(&key) {
+                        self.queue_whole(entry);
+                    }
+                }
+            }
+        }
+        !self.pending.is_empty()
+    }
+
+    /// For each marked file whose owner's turn is over, queues the readers
+    /// that its moved rows reach, as a refresh of an open file does. A file
+    /// the turn did not index again reaches every reader.
+    fn reach_moved(&mut self) {
+        if self.rows_before.is_empty() {
+            return;
+        }
+        let done: Vec<PathBuf> = self
+            .rows_before
+            .iter()
+            .filter(|(_, (owner, _))| !self.pending.contains(owner))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in done {
+            let Some((_, before)) = self.rows_before.remove(&key) else {
+                continue;
+            };
+            let after = self.files.get(&key).map(|indexed| &indexed.rows);
+            if after.map(crate::surface::Rows::digest) != Some(before.digest()) {
+                let readers = self.readers_of(&key);
+                let reached = self.reached_entries(&key, &before, after, &readers);
+                self.queue_reached(reached);
+            }
+        }
     }
 
     /// The files the last analysis of `entry` read, as a set, where it kept
@@ -1099,6 +1194,7 @@ impl SymbolIndex {
     /// reaches a file. Where a library is shared by many programs, this skips
     /// most of the tree.
     pub fn settle_one(&mut self, documents: &Documents) -> bool {
+        self.revalidate(documents);
         let Some(entry) = self.pending.pop_first() else {
             // A rebuild of the type table a request started is an idle turn's
             // work, after the request was answered.
@@ -1171,6 +1267,7 @@ impl SymbolIndex {
     /// reader that needs every file asks for first. With workers, it waits
     /// for them to drain.
     pub fn settle(&mut self, documents: &Documents) {
+        self.revalidate(documents);
         if let Some(mut pool) = self.workers.take() {
             while self.turns(documents, &mut pool) {
                 pool.wait();
@@ -1213,6 +1310,7 @@ impl SymbolIndex {
     /// workers. Returns whether any entry still waits. Without workers it is
     /// [`settle_one`](Self::settle_one).
     pub fn advance(&mut self, documents: &Documents) -> bool {
+        self.revalidate(documents);
         let Some(mut pool) = self.workers.take() else {
             return self.settle_one(documents);
         };
@@ -2407,6 +2505,7 @@ impl SymbolIndex {
         if owns_a_file {
             self.reads.insert(analysis.entry, analysis.reads);
         }
+        self.reach_moved();
     }
 
     /// Adds what `indexed` declares and uses to the three maps, under `key`.
