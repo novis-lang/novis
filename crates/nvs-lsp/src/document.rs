@@ -205,6 +205,32 @@ impl Documents {
         self.session.borrow().interner_len()
     }
 
+    /// Marks the file at `path` in the change graph ([`crate::graph`]). Nothing
+    /// is read or computed until an analysis loads the file.
+    pub fn mark(&self, path: &Path) {
+        self.session.borrow_mut().mark(path);
+    }
+
+    /// The canonical path of every file marked since an analysis loaded it,
+    /// sorted.
+    #[must_use]
+    pub fn marked(&self) -> Vec<PathBuf> {
+        self.session.borrow().marked()
+    }
+
+    /// The files the last analysis checked again, each with the first of its
+    /// recorded reads that moved.
+    #[must_use]
+    pub fn recomputed(&self) -> Vec<crate::graph::Recomputed> {
+        self.session.borrow().recomputed().to_vec()
+    }
+
+    /// How many files the change graph parsed since the store was made.
+    #[must_use]
+    pub fn parsed(&self) -> usize {
+        self.session.borrow().parsed()
+    }
+
     /// How many times the session dropped its interner, and every checked
     /// output with it, because the interner had doubled since its first
     /// settle.

@@ -120,6 +120,7 @@ mod file_key;
 pub mod file_kinds;
 pub mod folding;
 pub mod generate;
+pub mod graph;
 pub mod grants;
 pub mod hints;
 pub mod hover;

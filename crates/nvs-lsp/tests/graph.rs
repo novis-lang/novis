@@ -1,0 +1,239 @@
+//! The change graph (`rule:ide/one-change-graph-answers-every-caller`): a
+//! change marks its file and computes nothing, and a request checks again only
+//! the files whose recorded reads moved.
+//!
+//! Every test counts, and none times (`rule:testing/perf-two-mechanisms`).
+//! A request is one analysis of the program's entry with no file left out, as
+//! `nvs check` and a compile run it. The tree is generated: a program `Blog`
+//! over a library `lib/Framework/` of four classes, each of whose `next` calls
+//! the following class's `value`. So `Part3` is the one reader of
+//! `Part0::value`, and `Blog/src/Home.nvs` reads `Part0::next`.
+
+use std::path::{Path, PathBuf};
+
+use nvs_lsp::graph::{Read, Recomputed};
+use nvs_lsp::{Documents, analyse_file};
+use nvs_test::temp::TempDir;
+
+/// The library's size.
+const LIBRARY: usize = 4;
+
+/// The text of `Framework\Part{n}`. `signature` is its `value` method's
+/// parameter list, `add` the number its body adds, and `extra` a member
+/// written after the others.
+fn part(n: usize, signature: &str, add: usize, extra: &str) -> String {
+    let next = (n + 1) % LIBRARY;
+    format!(
+        "<?nvs\nnamespace Framework;\n\nclass Part{n}\n{{\n    \
+         public function value({signature}): int\n    {{\n        return $n + {add};\n    }}\n\n    \
+         public function next(int $n): int\n    {{\n        Part{next} $other = new Part{next}();\n        \
+         return $other->value($n) + 1;\n    }}\n{extra}}}\n"
+    )
+}
+
+/// `Part0` as the tree writes it at first.
+fn first() -> String {
+    part(0, "int $n", 0, "")
+}
+
+fn tree(name: &str) -> TempDir {
+    let dir = TempDir::new(nvs_repo::scratch(&format!("lsp-graph-{name}")));
+    for n in 0..LIBRARY {
+        dir.write(&format!("lib/Framework/Part{n}.nvs"), &part(n, "int $n", n, ""));
+    }
+    dir.write(
+        "Blog/main.nvs",
+        "<?nvs\nautoload 'Framework' from '../lib/Framework';\n\
+         autoload 'Blog' from './src';\n\nuse Blog\\Home;\n\n\
+         Home $home = new Home();\necho $home->total(3), \"\\n\";\n",
+    );
+    dir.write(
+        "Blog/src/Home.nvs",
+        "<?nvs\nnamespace Blog;\n\nuse Framework\\Part0;\n\n\
+         class Home\n{\n    public function total(int $n): int\n    {\n        \
+         Part0 $part = new Part0();\n        Helper $helper = new Helper();\n        \
+         return $part->next($n) + $helper->twice($n);\n    }\n}\n",
+    );
+    dir.write(
+        "Blog/src/Helper.nvs",
+        "<?nvs\nnamespace Blog;\n\nuse Framework\\Part1;\n\n\
+         class Helper\n{\n    public function twice(int $n): int\n    {\n        \
+         Part1 $part = new Part1();\n        return $part->value($n) * 2;\n    }\n}\n",
+    );
+    dir
+}
+
+/// A tree, a store, and the first request over the whole program.
+fn settled(name: &str) -> (TempDir, Documents) {
+    let dir = tree(name);
+    let documents = Documents::new();
+    let first = request(&documents, &dir);
+    assert_eq!(
+        first.len(),
+        LIBRARY + 3,
+        "the first request checks every file of the program once: {first:?}"
+    );
+    assert!(
+        first.iter().all(|file| file.why.is_none()),
+        "the first request had no output to keep: {first:?}"
+    );
+    (dir, documents)
+}
+
+/// Analyses `Blog/main.nvs` and gives what the request checked again.
+fn request(documents: &Documents, dir: &TempDir) -> Vec<Recomputed> {
+    let analysed = analyse_file(documents, &dir.at("Blog/main.nvs"), 1)
+        .expect("the program's entry is on disk");
+    let diagnostics: Vec<String> = analysed
+        .diags
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .map(|diagnostic| diagnostic.message.clone())
+        .collect();
+    assert!(diagnostics.is_empty(), "the tree has errors: {diagnostics:?}");
+    documents.recomputed()
+}
+
+/// The file names of `recomputed`, sorted.
+fn names(recomputed: &[Recomputed]) -> Vec<String> {
+    let mut out: Vec<String> = recomputed
+        .iter()
+        .map(|file| {
+            file.path
+                .as_deref()
+                .and_then(Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+/// Writes `text` as `Part0` and marks it, as the editor or a watcher does.
+fn change(documents: &Documents, dir: &TempDir, text: &str) {
+    dir.write("lib/Framework/Part0.nvs", text);
+    documents.mark(&dir.at("lib/Framework/Part0.nvs"));
+}
+
+/// `Part0` checked again for its own text and for nothing else.
+fn only_part0_for_its_text(recomputed: &[Recomputed]) {
+    assert_eq!(
+        recomputed.len(),
+        1,
+        "only the changed file is checked again: {recomputed:?}"
+    );
+    assert_eq!(names(recomputed), ["Part0.nvs"], "{recomputed:?}");
+    assert_eq!(recomputed[0].why, Some(Read::Text), "{recomputed:?}");
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    path.canonicalize().expect("the file is on disk")
+}
+
+#[test]
+fn a_change_marks_its_file_and_computes_nothing() {
+    let (dir, documents) = settled("marks");
+    let parsed = documents.parsed();
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    assert_eq!(
+        documents.marked(),
+        [canonical(&dir.at("lib/Framework/Part0.nvs"))],
+        "the change marks its own file and no other"
+    );
+    assert_eq!(documents.parsed(), parsed, "a mark parses nothing");
+
+    let recomputed = request(&documents, &dir);
+    assert!(
+        documents.marked().is_empty(),
+        "the request that loads the file clears its mark"
+    );
+    assert_eq!(
+        documents.parsed() - parsed,
+        1,
+        "the request parses the marked file once"
+    );
+    only_part0_for_its_text(&recomputed);
+}
+
+#[test]
+fn an_unchanged_read_keeps_its_result() {
+    let (dir, documents) = settled("unchanged");
+    let parsed = documents.parsed();
+    let recomputed = request(&documents, &dir);
+    assert!(
+        recomputed.is_empty(),
+        "a request over an unchanged tree checks nothing: {recomputed:?}"
+    );
+    assert_eq!(documents.parsed(), parsed, "and parses nothing");
+}
+
+#[test]
+fn a_body_edit_recomputes_its_own_file_and_reaches_no_reader() {
+    let (dir, documents) = settled("body");
+    let parsed = documents.parsed();
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    let recomputed = request(&documents, &dir);
+    assert_eq!(documents.parsed() - parsed, 1, "one file is parsed");
+    only_part0_for_its_text(&recomputed);
+}
+
+#[test]
+fn a_surface_edit_recomputes_only_the_files_whose_read_rows_moved() {
+    let (dir, documents) = settled("surface");
+    let parsed = documents.parsed();
+    change(&documents, &dir, &part(0, "int $n, int $m = 0", 0, ""));
+    let recomputed = request(&documents, &dir);
+    assert_eq!(documents.parsed() - parsed, 1, "one file is parsed");
+    assert_eq!(
+        names(&recomputed),
+        ["Part0.nvs", "Part3.nvs"],
+        "the changed file and the one reader of `Part0::value` are checked again: \
+         {recomputed:?}"
+    );
+    for file in &recomputed {
+        match &file.why {
+            Some(Read::Text) => {}
+            Some(Read::Used(name)) => assert!(
+                name.ends_with("Part0::value"),
+                "a reader is checked again for the row that moved: {file:?}"
+            ),
+            other => panic!("a file was checked again for {other:?}: {file:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_row_that_moved_back_keeps_every_reader() {
+    let (dir, documents) = settled("moved-back");
+    let parsed = documents.parsed();
+    change(&documents, &dir, &part(0, "int $n, int $m = 0", 0, ""));
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    assert_eq!(
+        documents.marked().len(),
+        1,
+        "two changes to one file are one mark"
+    );
+    let recomputed = request(&documents, &dir);
+    assert_eq!(documents.parsed() - parsed, 1, "one file is parsed, once");
+    only_part0_for_its_text(&recomputed);
+
+    change(&documents, &dir, &first());
+    only_part0_for_its_text(&request(&documents, &dir));
+}
+
+#[test]
+fn a_new_method_reaches_no_reader_of_the_classs_other_members() {
+    let (dir, documents) = settled("new-method");
+    change(
+        &documents,
+        &dir,
+        &part(
+            0,
+            "int $n",
+            0,
+            "\n    public function extra(): int\n    {\n        return 1;\n    }\n",
+        ),
+    );
+    only_part0_for_its_text(&request(&documents, &dir));
+}

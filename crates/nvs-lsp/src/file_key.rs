@@ -1,11 +1,12 @@
-//! The key a file's checked output is valid for: its own text and the
-//! surface rows of what its check used.
+//! The reads a file's checked output recorded: its own text and the surface
+//! rows of what its check used.
 //!
-//! [`crate::session`] checks a file's bodies again when its key differs from
-//! the key its output was stored under. [`Surfaces`] is what one analysis's
-//! graph declares, cut into the rows `crate::surface` writes, and
-//! [`Surfaces::key`] hashes, for one file, the part of it that the file's
-//! last check read (`rule:ide/the-index-is-incremental-and-persistent`):
+//! [`crate::graph`] checks a file's bodies again when one of its recorded
+//! reads moved (`rule:ide/one-change-graph-answers-every-caller`).
+//! [`Surfaces`] is what one analysis's graph declares, cut into the rows
+//! `crate::surface` writes. [`Surfaces::record`] hashes each read of one file
+//! apart, and [`Surfaces::moved`] gives the first read whose hash is not the
+//! one recorded. The reads are, in this order:
 //!
 //! - **What every file shares**: the extension set and the restrictions the
 //!   caller hashed, and the whole text of each file the parse cache does not
@@ -32,15 +33,24 @@
 //! built again on every analysis from each file's own rows.
 //!
 //! An output that recorded nothing, which only a check outside the server
-//! makes, hashes every row of the graph in place of the last three, so any
-//! surface edit moves its key.
+//! makes, has one read of every row of the graph in place of the last three,
+//! so any surface edit moves it.
+//!
+//! The reads are compared in that order, and the first one that moved decides.
+//! So a file whose own text moved is reported for its text, and a reader is
+//! reported for the first name whose rows moved.
 //!
 //! # What it costs
 //!
 //! [`Surfaces::new`] is one pass over every row of the graph per analysis,
-//! and three maps of borrowed rows that are freed with it. A key is one hash
-//! over a file's uses, and one walk of the class graph per class the file
-//! declares and per member it failed to find.
+//! and three maps of borrowed rows that are freed with it. Recording or
+//! comparing a file's reads is one hash per read, and one walk of the class
+//! graph per class the file declares and per member it failed to find. A
+//! comparison stops at the first read that moved. [`Reads`] keeps 32 bytes
+//! per read, in the order of the names its output's uses list. The names stay
+//! in the uses, so they are not kept twice.
+
+use std::ops::ControlFlow;
 
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_hir::{ClassGraph, QName, Uses};
@@ -48,6 +58,54 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::parse_cache::ParseCache;
 use crate::surface::{Kind, Row};
+
+/// The hash of each read one file's check made, in the order
+/// [`Surfaces::record`] gives them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Reads(Box<[[u8; 32]]>);
+
+/// One read a file's check made, as the change graph names the first one that
+/// moved ([`crate::graph::Recomputed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read {
+    /// The extension set, the restrictions and the files the parse cache does
+    /// not hold, which every file reads.
+    Shared,
+    /// The file's own text.
+    Text,
+    /// Every row of the graph, read by an output that recorded no uses.
+    Every,
+    /// The rows of a name the check used, such as `App\User::greet`.
+    Used(String),
+    /// Whether the graph has a name the check failed to find.
+    Missed(String),
+    /// The rows of every class above a class the file declares, by that class.
+    Above(String),
+}
+
+/// A [`Read`] that borrows its name, while the reads are compared.
+#[derive(Clone, Copy)]
+enum Borrowed<'r> {
+    Shared,
+    Text,
+    Every,
+    Used(&'r str),
+    Missed(&'r str),
+    Above(&'r str),
+}
+
+impl Borrowed<'_> {
+    fn owned(self) -> Read {
+        match self {
+            Self::Shared => Read::Shared,
+            Self::Text => Read::Text,
+            Self::Every => Read::Every,
+            Self::Used(name) => Read::Used(name.to_owned()),
+            Self::Missed(name) => Read::Missed(name.to_owned()),
+            Self::Above(class) => Read::Above(class.to_owned()),
+        }
+    }
+}
 
 /// One row and the file that declares it.
 type Declared<'a> = (SourceId, &'a Row);
@@ -139,43 +197,87 @@ impl<'a> Surfaces<'a> {
         surfaces
     }
 
-    /// The key of the file `id`, whose last check recorded `uses`.
-    pub(crate) fn key(&self, id: SourceId, uses: &Uses) -> blake3::Hash {
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(self.shared.as_bytes());
-        hasher.update(&id.index().to_le_bytes());
-        hasher.update(self.texts.get(&id).unwrap_or(&[0; 32]));
+    /// The hash of each read of the file `id`, whose last check recorded
+    /// `uses`.
+    pub(crate) fn record(&self, id: SourceId, uses: &Uses) -> Reads {
+        let mut hashes = Vec::new();
+        self.each_read(id, uses, |_, hash| {
+            hashes.push(hash);
+            ControlFlow::Continue(())
+        });
+        Reads(hashes.into_boxed_slice())
+    }
+
+    /// The first read of the file `id` whose hash is not the one in
+    /// `recorded`, or `None` when every read is as it was. `uses` is what the
+    /// check that recorded them used.
+    pub(crate) fn moved(&self, id: SourceId, uses: &Uses, recorded: &Reads) -> Option<Read> {
+        let mut at = 0;
+        let mut moved = None;
+        self.each_read(id, uses, |read, hash| {
+            let same = recorded.0.get(at) == Some(&hash);
+            at += 1;
+            if same {
+                ControlFlow::Continue(())
+            } else {
+                moved = Some(read.owned());
+                ControlFlow::Break(())
+            }
+        });
+        // A file that declares fewer classes than it did has fewer reads. Its
+        // text moved too, so this is reached only where the text is the same
+        // and the class graph is not.
+        moved.or_else(|| (at != recorded.0.len()).then_some(Read::Text))
+    }
+
+    /// Calls `each` with every read of the file `id`, in the module's order,
+    /// until it breaks.
+    fn each_read(
+        &self,
+        id: SourceId,
+        uses: &Uses,
+        mut each: impl FnMut(Borrowed<'_>, [u8; 32]) -> ControlFlow<()>,
+    ) {
+        macro_rules! read {
+            ($read:expr, |$hasher:ident| $body:expr) => {{
+                let mut $hasher = blake3::Hasher::new();
+                $body;
+                if each($read, *$hasher.finalize().as_bytes()).is_break() {
+                    return;
+                }
+            }};
+        }
+        read!(Borrowed::Shared, |hasher| hasher.update(self.shared.as_bytes()));
+        read!(Borrowed::Text, |hasher| {
+            hasher.update(&id.index().to_le_bytes());
+            hasher.update(self.texts.get(&id).unwrap_or(&[0; 32]))
+        });
         if !uses.is_on() {
-            hasher.update(self.whole.as_bytes());
-            return hasher.finalize();
+            read!(Borrowed::Every, |hasher| hasher.update(self.whole.as_bytes()));
+            return;
         }
         for name in uses.used_sorted() {
-            hasher.update(name.as_bytes());
-            hasher.update(&[0]);
-            self.used(&mut hasher, name);
+            read!(Borrowed::Used(name), |hasher| self.used(&mut hasher, name));
         }
-        hasher.update(&[1]);
         for name in uses.missed_sorted() {
-            hasher.update(name.as_bytes());
-            hasher.update(&[0]);
-            self.missed(&mut hasher, name);
+            read!(Borrowed::Missed(name), |hasher| self.missed(&mut hasher, name));
         }
-        hasher.update(&[1]);
         for class in self.declares.get(&id).into_iter().flatten() {
-            for ancestor in self.ancestors(class) {
-                hasher.update(ancestor.as_bytes());
-                hasher.update(&[0]);
-                rows(
-                    &mut hasher,
-                    self.by_owner
-                        .get(ancestor.as_str())
-                        .into_iter()
-                        .flatten()
-                        .copied(),
-                );
-            }
+            read!(Borrowed::Above(class), |hasher| {
+                for ancestor in self.ancestors(class) {
+                    hasher.update(ancestor.as_bytes());
+                    hasher.update(&[0]);
+                    rows(
+                        &mut hasher,
+                        self.by_owner
+                            .get(ancestor.as_str())
+                            .into_iter()
+                            .flatten()
+                            .copied(),
+                    );
+                }
+            });
         }
-        hasher.finalize()
     }
 
     /// Hashes the rows a use of `name` read.

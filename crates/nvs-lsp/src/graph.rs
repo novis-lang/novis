@@ -1,0 +1,279 @@
+//! The one change graph: every parse, surface row and per-file check output a
+//! process keeps, with what each output read, by hash
+//! (`rule:ide/one-change-graph-answers-every-caller`).
+//!
+//! [`Graph`] owns three tables. `ParseCache` (`crate::parse_cache`) keeps each
+//! file's parse and its surface rows, keyed by the hash of its text.
+//! [`CheckCache`] keeps each file's checked output. The third table keeps each
+//! output's recorded reads (`crate::file_key`): the hash of every input its
+//! check read, one hash per read. [`Session`](crate::Session) is the graph's
+//! handle, and its module, `crate::session`, says what the tables cost per
+//! file.
+//!
+//! # Decision: a change marks its file, and a request does the work
+//!
+//! [`Graph::mark`] records that a file may have changed, and computes nothing.
+//! A request is an analysis that asks for the outputs of a program's files
+//! ([`Graph::check`]). It takes each marked file's parse and rows first, which
+//! the walk of the program does, since the parse cache parses a file only when
+//! its text hash moved. Then it compares each file's recorded reads with the
+//! current hashes, in `crate::file_key`'s order. An output whose reads are
+//! all as they were is kept. An output with a moved read is checked again, and
+//! its new rows decide whether its own readers are touched at the next
+//! comparison. That is the early cutoff: a body edit keeps every row, so it
+//! moves no read of any other file.
+//!
+//! A mark is cleared by the first request whose program loads the file. Two
+//! changes to one file before a request are one mark, so an edit that is
+//! undone before the request touches no reader.
+//!
+//! Each request reports what it checked again and the first read that moved,
+//! as [`Recomputed`]. The tests count with it, and never with a clock
+//! (`rule:testing/perf-two-mechanisms`).
+//!
+//! # Decision: one interner, dropped once it doubles
+//!
+//! A cached output names its types by id in the graph's one interner, so every
+//! check runs against it. The interner is dropped, with every checked output
+//! and every recorded read, once it has twice the types it had at its first
+//! settle. `crate::session` gives the reasons.
+//!
+//! # What it costs
+//!
+//! Per file whose output is kept: its recorded reads, 32 bytes a read, which
+//! is about one read per name its check used or failed to find. Per marked
+//! file: its canonical path, until a request loads it. A request keeps the
+//! list of the files it checked again, one path and one read each, until the
+//! next request.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use nvs_diagnostics::{Diagnostics, SourceFile, SourceId, SourceMap, canonical_key};
+use nvs_hir::ClassGraph;
+use nvs_syntax::ast::Stmt;
+use nvs_types::{CheckCache, TypeInterner};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+pub use crate::file_key::Read;
+use crate::file_key::{Reads, Surfaces};
+use crate::parse_cache::ParseCache;
+
+/// The parses, the checked outputs, their recorded reads and the interner
+/// one process keeps across analyses.
+///
+/// `nvs serve` keeps one per program under `[opcache] incremental`, through
+/// the public methods below, so a reload parses the files whose text moved
+/// and checks the bodies whose reads moved. Its compile has no file left out.
+#[derive(Debug, Default)]
+pub struct Graph {
+    pub(crate) parses: ParseCache,
+    /// The checked output of each file's bodies, by the file's pinned id.
+    pub(crate) checks: CheckCache,
+    /// The reads each output in [`checks`](Self::checks) recorded.
+    reads: FxHashMap<SourceId, Reads>,
+    /// The canonical path of each file marked since a request loaded it.
+    marks: FxHashSet<PathBuf>,
+    /// What the last request checked again.
+    recomputed: Vec<Recomputed>,
+    /// The interner every output in [`checks`](Self::checks) names its types
+    /// against.
+    interner: Arc<TypeInterner>,
+    /// The interner's own size at its first settle, `0` until then.
+    settled_len: usize,
+    /// How many times the interner was dropped for its size.
+    rebuilds: usize,
+}
+
+/// One file a request checked again, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recomputed {
+    /// The file's path as the program loaded it, or `None` for a file with no
+    /// path, such as one an extension carries.
+    pub path: Option<PathBuf>,
+    /// The first of its recorded reads that moved, or `None` where the graph
+    /// kept no output for it.
+    pub why: Option<Read>,
+}
+
+impl Graph {
+    /// Records that the file at `path` may have changed. Nothing is read or
+    /// computed until a request loads the file.
+    pub fn mark(&mut self, path: &Path) {
+        self.marks.insert(canonical_key(path));
+    }
+
+    /// The canonical path of every file marked since a request loaded it,
+    /// sorted.
+    #[must_use]
+    pub fn marked(&self) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = self.marks.iter().cloned().collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// The files the last request checked again, in the program's order.
+    #[must_use]
+    pub fn recomputed(&self) -> &[Recomputed] {
+        &self.recomputed
+    }
+
+    /// How many files were parsed since the graph was made.
+    #[must_use]
+    pub const fn parsed(&self) -> usize {
+        self.parses.misses()
+    }
+
+    /// Runs `check` with the files of `files` whose recorded reads moved, the
+    /// cache and the interner, and then records the reads of every file it
+    /// walked. `base` and `graph` are what [`Surfaces::new`] takes. A file in
+    /// `left_out` is not walked, so it keeps the reads it had, and the next
+    /// analysis that owns it checks it.
+    ///
+    /// The interner is copied first if a kept analysis still shares it. It is
+    /// dropped, with every checked output, once it has grown to twice its
+    /// size at its first settle.
+    pub(crate) fn check<R>(
+        &mut self,
+        files: &[&SourceFile],
+        base: &blake3::Hash,
+        graph: &ClassGraph,
+        left_out: &FxHashSet<SourceId>,
+        check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
+    ) -> R {
+        let len = self.interner.own_len();
+        if self.settled_len > 0 && len >= 2 * self.settled_len {
+            self.interner = Arc::default();
+            self.checks.clear();
+            self.reads.clear();
+            self.settled_len = 0;
+            self.rebuilds += 1;
+        }
+        if !self.marks.is_empty() {
+            for path in files.iter().filter_map(|src| src.path()) {
+                self.marks.remove(&canonical_key(path));
+            }
+        }
+        let surfaces = Surfaces::new(&self.parses, files.iter().copied(), base, graph);
+        let mut why: FxHashMap<SourceId, Option<Read>> = FxHashMap::default();
+        for src in files {
+            let id = src.id();
+            match (self.reads.get(&id), self.checks.get(id)) {
+                (Some(recorded), Some(output)) => {
+                    if let Some(read) = surfaces.moved(id, output.uses(), recorded) {
+                        why.insert(id, Some(read));
+                    }
+                }
+                _ => {
+                    why.insert(id, None);
+                }
+            }
+        }
+        let bodies: FxHashSet<SourceId> = why.keys().copied().collect();
+        let out = check(&bodies, &mut self.checks, Arc::make_mut(&mut self.interner));
+        self.recomputed.clear();
+        for src in files {
+            let id = src.id();
+            if left_out.contains(&id) {
+                continue;
+            }
+            let Some(read) = why.remove(&id) else {
+                continue;
+            };
+            match self.checks.get(id) {
+                Some(output) => {
+                    self.reads.insert(id, surfaces.record(id, output.uses()));
+                }
+                None => {
+                    self.reads.remove(&id);
+                }
+            }
+            self.recomputed.push(Recomputed {
+                path: src.path().map(Path::to_path_buf),
+                why: read,
+            });
+        }
+        out
+    }
+
+    /// The graph's interner, for an analysis to keep.
+    pub fn shared_interner(&self) -> Arc<TypeInterner> {
+        Arc::clone(&self.interner)
+    }
+
+    /// [`check`](Self::check) with no file left out: a compile owns every
+    /// file of its program.
+    pub fn check_all<R>(
+        &mut self,
+        files: &[&SourceFile],
+        base: &blake3::Hash,
+        graph: &ClassGraph,
+        check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
+    ) -> R {
+        self.check(files, base, graph, &FxHashSet::default(), check)
+    }
+
+    /// How many files' bodies were checked since the graph was made.
+    #[must_use]
+    pub const fn walked(&self) -> usize {
+        self.checks.walked()
+    }
+
+    /// A map that loads every file at the id its last parse had, which a
+    /// kept parse and a kept output are valid for.
+    pub fn map(&mut self) -> SourceMap {
+        self.parses.map()
+    }
+
+    /// Keeps the ids `map` gave the files it loaded, for the next
+    /// [`map`](Self::map).
+    pub fn keep_pins(&mut self, map: &mut SourceMap) {
+        self.parses.keep_pins(map);
+    }
+
+    /// The parse cache, for the walk of the program's graph.
+    pub fn parses(&mut self) -> &mut dyn nvs_hir::Parses {
+        &mut self.parses
+    }
+
+    /// The entry file's statements, parsed only when its text moved, with its
+    /// parse and declaration diagnostics reported into `diags`.
+    pub fn parse_entry(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> Arc<Vec<Stmt>> {
+        self.parses.parse_entry(src, diags).stmts
+    }
+
+    /// How many times the interner was dropped for its size.
+    #[must_use]
+    pub const fn rebuilds(&self) -> usize {
+        self.rebuilds
+    }
+
+    /// The interner's own size.
+    #[must_use]
+    pub fn interner_len(&self) -> usize {
+        self.interner.own_len()
+    }
+
+    /// The interner's own size at its first settle, `0` before it and after a
+    /// rebuild. The interner is dropped once its size
+    /// reaches twice this.
+    #[must_use]
+    pub const fn settled_interner_len(&self) -> usize {
+        self.settled_len
+    }
+
+    /// Frees the parse, the checked output and the recorded reads of every
+    /// file `keep` says has left the tree. The first settle after the
+    /// interner was made takes its size as the settled one, and later settles
+    /// keep it. A settle that moved the size along would let the interner grow
+    /// a little on every compile and never reach twice its size.
+    pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
+        for id in self.parses.retain(keep) {
+            self.checks.remove(id);
+            self.reads.remove(&id);
+        }
+        if self.settled_len == 0 {
+            self.settled_len = self.interner.own_len();
+        }
+    }
+}
