@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-lsp/src/capabilities.rs, crates/nvs-lsp/src/settings.rs]
   - id: 7
     title: "workspace/symbol searches a per-file name index"
-    status: open
+    status: done
   - id: 8
     title: "the VS Code extension sends one request where it sent many, and polls nothing"
     status: open
@@ -347,12 +347,12 @@ sends fewer requests while you type.
 - [x] `crates/nvs-lsp/src/index.rs:2004`: `matching` reads the folded name table, ranks, and loads no
   file. `crates/nvs-lsp/src/server.rs:1736` answers from the rows.
 - [x] The `symbols` test loses its `#[ignore]` and passes, run once by name.
-- [ ] `crates/nvs-lsp/src/completion.rs:4569` `every_type` and `:3179` `under` read the index's type
+- [x] `crates/nvs-lsp/src/completion.rs:4569` `every_type` and `:3179` `under` read the index's type
   table in place of every file's declarations, so a completion visits no index entry.
-  - [ ] `SymbolIndex` keeps one table of type rows (symbol, kind, path), changed where a file is filed
+  - [x] `SymbolIndex` keeps one table of type rows (symbol, kind, path), changed where a file is filed
     or dropped, and `all_declarations` loses its completion callers.
-  - [ ] `Classes::of` (`completion.rs:4188`) looks a symbol up in that table.
-  - [ ] The completion row of `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size`
+  - [x] `Classes::of` (`completion.rs:4188`) looks a symbol up in that table.
+  - [x] The completion row of `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size`
     shows the same `visited` at 20 and 160 files, run once by name.
 
 ### 8. the VS Code extension sends one request where it sent many, and polls nothing
@@ -390,51 +390,51 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 6 are done. Stage 7 has had one session. Nightly run 46422077830's two reds (`docs`,
-`linux-aarch64`) ran on 97d8395a9b, before their fixes 50d6fc8a09 and 7df06f482b, which are on
-`main`. Checked again this session.
+Stages 1 to 7 are done. Nightly run 46422077830's two reds (`docs`, `linux-aarch64`) ran on
+97d8395a9b, before their fixes 50d6fc8a09 and 7df06f482b, which are ancestors of `main`. Checked
+again this session: the sweep reports the same stale run.
 
-- Stage 7, session 1: `index::Named`, `names_of`, `NamePlace`, `rank`, `MATCHES`, `Matched`;
-  `Indexed` gains `places` and `names`, built in `record` and in `disk_index::decode` (format 9).
-  `SymbolIndex::matching(query, limit)` ranks and loads nothing. `server.rs` `workspace_symbols`
-  answers from the places. `nvs code find` passes no limit. `workspace_symbol_loads_no_file_and_ranks_its_matches`
-  passes, run once by name. Build and clippy green. No suite ran.
-- Stage 6: `Documents::change_range`, semantic tokens by range and delta, `refresh_moved_lenses`.
-  The walk test client declares `workspace.codeLens.refreshSupport`.
-- Stage 5: `Documents::raise`, `document::key_of`, `watcher.rs` (`Watched`). Stage 4:
-  `SymbolIndex::settle_names`. Stage 3: `Stopped`, `stop_request`, `outdated`. Stage 2: `count.work`,
-  `tests/walk.rs`, `bun nv lsp-start --walk`. Figures before (`--copies 16 --walk 50`, 10f62bce03):
+- Stage 7, session 2: `SymbolIndex::types` reads a type table (`types: Postings`, kept in `post` and
+  `unpost` for each `DeclKind::is_type` declaration). `every_type`, `under`, `prefixes`,
+  `unloaded_blocks` and `Classes::of` read it, and `all_declarations`'s one caller left is
+  `rename.rs`'s clash check. `types` is in `tests/index.rs`'s `BOOKKEEPING`.
+  `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size` and
+  `every_reader_queries_the_one_index` pass, each run once by name. Build and clippy green.
+- Earlier: `matching` (7), `change_range` (6), `Documents::raise` and `Watched` (5), `settle_names`
+  (4), `Stopped` (3), `tests/walk.rs` and `lsp-start --walk` (2). Figures before (`--copies 16 --walk 50`, 10f62bce03):
   completion p50 34 ms, p99 619 ms, loaded 219; memory +0.68 MB a walk.
 - Risk for stage 11: every test client without the capability now starts the watcher, so a test that
   writes a file and then requests races its event. Make it send `workspace/didChangeWatchedFiles`
   itself. Look in `tests/incremental.rs`, `tests/index.rs`, `tests/completion_files.rs`, `tests/progress.rs`.
 - Watch in stage 11: `tests/lsp/symbols/*.lspt` and `crates/nvs-cli/tests/code.rs`'s `code_find_*`
   now see the ranked order (same name, prefix, contains). Neither was run. A test that counted lens
-  refreshes after a settle may see fewer (`tests/lens*.rs`, `tests/index.rs`).
+  refreshes after a settle may see fewer (`tests/lens*.rs`, `tests/index.rs`). Completion lists
+  that relied on a type's path order across different names now come in name order; each list is
+  keyed by label or symbol, so none should move (`tests/completion*.rs`).
 
 ### Next
 
-Stage 7, its second and last session: completion reads the type table (§ *Standing decisions*).
-Stage 8, the extension, stays a side lane that may run at any time. Expected red: the two
-`flat-requests` tests in `crates/nvs-lsp/tests/walk.rs` (completion scans the index, and an open
-checks again), and nothing else.
+Stage 8, the extension, in one session. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing`
+in `crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else.
 
-- [ ] `crates/nvs-lsp/src/completion.rs:4569` `every_type`, `:3179` `under` and `:4188`
-  `Classes::of` read a type table `SymbolIndex` keeps, changed in `merge` and where a file is dropped
-  (`crates/nvs-lsp/src/index.rs`, beside `all_declarations`).
-- [ ] `crates/nvs-lsp/tests/walk.rs:1`: run
-  `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size` once by name. If completion's `visited` is flat and its `loaded` still grows, that is the open
-  document's program analysed again: name it in the Backlog with the open's check, and stage 7 is done.
+- [ ] `editors/vscode/src/redactions.ts:240`: at most one `nvs/redactions` in flight per document;
+  a keystroke during it marks the document, and the reply's handler asks again with the latest text.
+- [ ] `editors/vscode/src/badges.ts:82` and `crates/nvs-lsp/src/server.rs:1146` (`nvs/fileKinds`):
+  the request takes the revision the extension last applied, and the answer carries only what changed
+  since, with the new revision. Grep `editors/vscode/src` for the method constant before retyping the
+  params (playbook: a refused param reads as an empty answer).
+- [ ] `editors/vscode/src/shadow.ts:366`: a `vscode.workspace.createFileSystemWatcher` on the binary
+  in place of the 1-second poll.
+- [ ] `editors/vscode/test/client/redactions.test.ts:1`, `kinds.test.ts` and `shadow.test.ts`
+  beside it: each behaviour tested, and
+  `npm --prefix editors/vscode run test:headless` passes (the `extension` acceptance check).
 
 ### Backlog
 
-- `textDocument/completion` scans the whole index (`visited` = the index's size) and re-analyses the
-  open document's program (`loaded` 219 a keystroke on `--copies 16`). Stage 4 did not reach it. Its
-  stage is 7: it reads the index's type table.
 - `workspace/willRenameFiles` and a type's rename still read every indexed file
-  (`rename::moved`, `rename::missed_sites`, `rename::types`): a moved file's `require` paths and a
-  type's written name are searched across the tree. `no_request_waits_for_the_whole_queue` renames a
-  method, which reads neither.
+  (`rename::moved`, `rename::missed_sites`, `rename::types`, and `rename.rs:1674`'s clash check over
+  `all_declarations`): a moved file's `require` paths and a type's written name are searched across
+  the tree. `no_request_waits_for_the_whole_queue` renames a method, which reads neither.
 - `didOpen` of an unchanged file checks it again, and `didClose` reads the whole program (410 files
   loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5 did not reach
   either; stage 6's kept answers per document are the next likely owner.
