@@ -18,7 +18,8 @@
 //                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
 //                      [--max-rise <MB>]          exit 1 when the growth from the start to the last round is above it
 //                      [--incremental true|false] set `[opcache] incremental` in the copy, to see what its caches keep
-//                      [--exe <path>]             run the server at <path>, such as a build of an earlier commit
+//                      [--workers <n>]            set `[server] workers` in the copy, to see what each worker keeps
+//                      [--exe <path>]            run the server at <path>, such as a build of an earlier commit
 //                      [--linux]                  run the same command on a Linux build inside WSL
 //
 // It copies the app under `.agent-tmp/serve-mem/<app>/` (`html` is
@@ -91,7 +92,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -226,6 +227,7 @@ interface Args {
   maxRise: number;
   exe: string;
   incremental: string;
+  workers: number;
 }
 
 export function parse(args: string[]): Args | string {
@@ -249,6 +251,7 @@ export function parse(args: string[]): Args | string {
     maxRise: NaN,
     exe: "",
     incremental: "",
+    workers: 0,
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -498,8 +501,7 @@ class Server {
       const units = [...d.toString().matchAll(/"units":(\d+)/g)].pop();
       if (units) this.units = units[1]!;
       const traces = [...d.toString().matchAll(/"traces":(\d+)/g)].pop();
-      if (traces) this.traces = traces[1]!;
-    };
+      if (traces) this.traces = traces[1]!;    };
     this.child.stdout!.on("data", read);
     this.child.stderr!.on("data", read);
     this.base = `http://127.0.0.1:${port}`;
@@ -840,6 +842,14 @@ export async function run(args: string[]): Promise<number> {
   if (a.incremental) {
     config ??= "nvs.toml";
     appendFileSync(join(dir, config), `\n[opcache]\nincremental = ${a.incremental}\n`);
+  }
+  if (a.workers > 0) {
+    config ??= "nvs.toml";
+    // A key goes under the file's own `[server]` table where it has one: TOML has one table per name.
+    const path = join(dir, config);
+    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+    if (/^\[server\]\s*$/m.test(text)) writeFileSync(path, text.replace(/^\[server\]\s*$/m, `[server]\nworkers = ${a.workers}`));
+    else appendFileSync(path, `\n[server]\nworkers = ${a.workers}\n`);
   }
   // The burst phase reads each `program reloaded` record's `mapped` count, which only the JSON log carries.
   if (a.bursts > 0) {
