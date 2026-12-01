@@ -1113,7 +1113,7 @@ fn validate_defaults_to_mtime_in_production_and_development() {
 /// a tenth of one in `development`. A written value wins in either mode, because the mode supplies
 /// a default and nothing more (`rule:config/a-startup-default-is-never-flipped`).
 #[test]
-fn settle_defaults_to_one_second_in_production_and_100ms_in_development() {
+fn settle_defaults_to_one_second_in_production_and_25ms_in_development() {
     let written = |block: &str| {
         let fs = Fake::with(&[("nvs.toml", block), ("srv/www/index.nvs", "")]);
         Revalidation::from_config(&snapshot_of(&fs, "srv/www/index.nvs").config).settle
@@ -1126,12 +1126,12 @@ fn settle_defaults_to_one_second_in_production_and_100ms_in_development() {
     );
     assert_eq!(
         written("[mode]\ndefault = \"development\"\n"),
-        Duration::from_millis(100)
+        Duration::from_millis(25)
     );
     // A block that writes another `[opcache]` key still takes the mode's row for this one.
     assert_eq!(
         written("[mode]\ndefault = \"development\"\n\n[opcache]\nvalidate = \"hash\"\n"),
-        Duration::from_millis(100)
+        Duration::from_millis(25)
     );
     assert_eq!(
         written("[mode]\ndefault = \"development\"\n\n[opcache]\nsettle = \"3s\"\n"),
@@ -1182,6 +1182,6 @@ fn settle_is_not_settable_and_reloadable() {
     assert!(reload.boot.is_empty(), "{:?}", reload.boot);
     assert_eq!(
         Revalidation::from_config(&current.load().config).settle,
-        Duration::from_millis(100)
+        Duration::from_millis(25)
     );
 }

@@ -6,7 +6,7 @@ one capability, because a request could never set a grant for itself:
 |---|---|---|---|
 | `[server] dispatch` | `System` | `"entry"` | `"path"` |
 | `[server] static` | `System` | `false` | `true` |
-| `opcache.settle` | `System` | `"1s"` | `"100ms"` |
+| `opcache.settle` | `System` | `"1s"` | `"25ms"` |
 | `opcache.incremental` | `System` | `false` | `true` |
 | `[capabilities.net] internal`, in server work | capability | `[]` | `["127.0.0.0/8", "::1"]` |
 

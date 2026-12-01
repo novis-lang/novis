@@ -11,7 +11,7 @@ boolean `false` that meant it, does not load, and the error names `mtime` and `h
 pins the code a process started with is the outage
 `rule:config/an-edit-reaches-the-next-request-without-a-restart` exists to end.
 
-`settle`'s **startup default** is selected by the run mode — `"1s"` in `production`, `"100ms"` in
+`settle`'s **startup default** is selected by the run mode — `"1s"` in `production`, `"25ms"` in
 `development` — as one of the startup rows in `rule:config/a-startup-default-is-never-flipped`. The
 row is chosen by root-owned configuration before any request exists, is never re-derived by a runtime
 mode flip, and stays unflippable from code. A `settle` written beside `mode = "development"` still

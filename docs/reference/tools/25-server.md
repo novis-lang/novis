@@ -353,8 +353,10 @@ details.
 A running server takes a change without a restart, except a change to four keys.
 
 **A code change.** The server checks every file a program has loaded once per `[opcache]
-revalidate_freq`, off the request path. When a file changed, the server waits until no file of the
-program has changed for `[opcache] settle`: `1s` in production, `100ms` in development. Then it
+revalidate_freq`, off the request path. A server started in development mode also gets an event
+from the operating system when you save a file, and checks at once. When a file changed, the server
+waits until no file of the program has changed for `[opcache] settle`: `1s` in production, `25ms`
+in development. Then it
 compiles the program again, and the next request runs the new code. Only the functions that changed
 are compiled. With `[opcache] incremental`, which is `true` in development, only the files that
 changed are checked. A request that is already

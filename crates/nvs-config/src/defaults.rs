@@ -314,8 +314,10 @@ pub const TRACE_RESPONSE_HEADER: bool = true;
 pub const OPCACHE_VALIDATE: &str = "mtime";
 /// `[opcache] revalidate_freq`.
 pub const OPCACHE_REVALIDATE_FREQ: Duration = Duration::from_secs(2);
-/// `[opcache] settle` in production and in development.
-pub const OPCACHE_SETTLE: [Duration; 2] = [Duration::from_secs(1), Duration::from_millis(100)];
+/// `[opcache] settle` in production and in development. Development's is short
+/// because a newer change stops the compile it outdates, so the wait only saves
+/// a wasted start.
+pub const OPCACHE_SETTLE: [Duration; 2] = [Duration::from_secs(1), Duration::from_millis(25)];
 /// `[opcache] incremental` in production and in development.
 pub const OPCACHE_INCREMENTAL: [bool; 2] = [false, true];
 /// `[opcache] file_cache`.

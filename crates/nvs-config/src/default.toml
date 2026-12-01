@@ -1396,7 +1396,7 @@
 #revalidate_freq = "2s"               # default
 # How long no file of a changed program may move before it is compiled, so a deploy that is still
 # being copied is compiled once, from the finished files.
-#settle = "1s"                        # default: "1s" in production, "100ms" in development
+#settle = "1s"                        # default: "1s" in production, "25ms" in development
 # Whether the server keeps the result of checking each file for errors, and the compiled code of
 # each function, in memory after a compile. With `true`, a reload after an edit checks only the files that
 # changed and compiles only the functions that changed. This uses more memory.
