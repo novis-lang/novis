@@ -95,7 +95,11 @@ impl Watched {
 
 /// Moves every message of `client` and every burst of `changes` into `into`,
 /// until the client's channel closes or the loop's receiver is gone.
-fn forward(client: &Receiver<Message>, changes: &Receiver<Option<FileEvent>>, into: &Sender<Message>) {
+fn forward(
+    client: &Receiver<Message>,
+    changes: &Receiver<Option<FileEvent>>,
+    into: &Sender<Message>,
+) {
     loop {
         let message = crossbeam_channel::select! {
             recv(client) -> message => match message {

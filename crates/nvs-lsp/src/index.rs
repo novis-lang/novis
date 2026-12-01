@@ -2709,16 +2709,14 @@ impl SymbolIndex {
     /// is never written.
     #[must_use]
     pub fn read_digest(&self, path: &Path) -> Option<Digest> {
-        self.indexed(path)
-            .map(|indexed| indexed.content)
+        self.indexed(path).map(|indexed| indexed.content)
     }
 
     /// Whether the index holds `path` and its text parsed, with no lexer or
     /// parser error in the analysis that indexed it.
     #[must_use]
     pub fn parses(&self, path: &Path) -> bool {
-        self.indexed(path)
-            .is_some_and(|indexed| !indexed.broken)
+        self.indexed(path).is_some_and(|indexed| !indexed.broken)
     }
 
     /// How many files the index holds.
