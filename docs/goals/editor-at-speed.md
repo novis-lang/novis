@@ -397,39 +397,54 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 8 are done. Nightly run 46422077830's reds (`docs`, `linux-aarch64`) ran on 97d8395a9b,
-before their fixes 50d6fc8a09 and 7df06f482b, which are ancestors of `main` (checked again).
+Stages 1 to 8 are done. Stage 9 has had one of its two sessions: both checks red, nothing committed.
+Nightly 46422077830's reds ran before their fixes 50d6fc8a09 and 7df06f482b, which `main` contains.
 
-- Stage 8: `OneInFlight` (`editors/vscode/src/inflight.ts`) keeps one `nvs/redactions` per document
-  and one `nvs/fileKinds`. `file_kinds::delta` answers `{since}` with a delta, and `kinds.ts`'s
-  `apply` applies it. `Watch` in `shadow.ts` uses `fs.watch` on the binary's directory, polling only
-  as a fallback. `test:headless` (the `extension` check), lint, build, clippy and
-  `file_kinds::tests` green.
-- Earlier: `types` (7), `matching` (7), `change_range` (6), `Documents::raise` and `Watched` (5),
-  `settle_names` (4), `Stopped` (3), `tests/walk.rs` and `lsp-start --walk` (2). Figures before
-  (`--copies 16 --walk 50`, 10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219; +0.68 MB a walk.
-- Risk for stage 11: a test client without the watch capability starts the server's watcher, so a
-  test that writes a file and then requests races its event. Make it send
-  `workspace/didChangeWatchedFiles` itself (`tests/incremental.rs`, `tests/index.rs`,
-  `tests/completion_files.rs`, `tests/progress.rs`).
-- Watch in stage 11, none run: `tests/lsp/symbols/*.lspt` and `crates/nvs-cli/tests/code.rs`'s
-  `code_find_*` see the ranked order; lens refresh counts after a settle (`tests/lens*.rs`,
-  `tests/index.rs`) may be fewer; completion lists now come in name order (`tests/completion*.rs`).
+- MB at walks 0/50/100/150/200, five runs on 49c6de64e0: Windows warm 449/677/1042/1041/1036 and
+  466/677/1072/1057/1030; Windows cold 854/895/1156/1158/1122; Linux cold 727/830/1075/1080/1215.
+- Owner of the step: the session's parses and checked outputs (`crate::session`, about 824 KB a
+  file). Each walk loads its program's files, so the server fills to the full session of 1285
+  files, about 1.06 GB, by walk 100. On Windows it stays flat after that. This grows with the
+  project and not with the walks. `key_of`, `tokens`, `sent` and `Sent` are not the owner.
+- Not explained: Linux +135 MB from walk 150 to 200. Possible causes: the interner's second table,
+  programs not loaded yet, or glibc.
+- One hang in 4 Windows runs (`.agent-tmp/hangs/2026-12-01T19-27-44-623Z-nvs.exe.txt`): the server
+  took a completion after a `didChange` and then sat at 0 ms CPU. Two traced runs did not hang.
+- Risk for stage 11: a test client without the watch capability races the server's watcher. Make
+  `tests/incremental.rs`, `index.rs`, `completion_files.rs` and `progress.rs` send
+  `workspace/didChangeWatchedFiles` themselves. Watch the ranked symbol order (`tests/lsp/symbols/`,
+  `code_find_*`), fewer lens refreshes (`tests/lens*.rs`) and completion in name order.
 
 ### Next
 
-Stage 9, the walks, in one session. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing`
-in `crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else.
+Stage 9, its second and last session. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing`
+in `crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else. `target/release/nvs` is current with
+49c6de64e0. Each 200-walk run takes 14 to 19 minutes. Run Windows and Linux side by side, each with
+`run_in_background`, and send the output to a file under `.agent-tmp/`, because `looper check`
+prints only the exit status.
 
-- [ ] `tools/nv/cmd/lsp-start.ts:272` runs `target/release/nvs`, stale since the last full gate:
-  run `bun nv relink --build` first.
-- [ ] `docs/goals/editor-at-speed.md:92` (`steady-walks`) and `:97` (`steady-walks-linux`): run each
-  with `looper check --name`. Record each method's p50/p95/p99 and the work counts against the
-  figures before, lower `--max-rise` in both to the measured rise plus a quarter, and put the figures
-  in the commit body.
-- [ ] `crates/nvs-lsp/src/document.rs:216`: where a bound fails, find the owner among the kept maps
-  that could grow per walk (`key_of`'s cache, `Documents::tokens` and `sent`, and
-  `crates/nvs-lsp/src/file_kinds.rs:157` `Sent`), fix it, and run once more.
+- [ ] Explain Linux's late rise. Make `tools/nv/cmd/lsp-start.ts:538` `sample` take a sample every
+  10 walks under a flag. Append the session's file count and interner size to a file named by an
+  environment variable at each `didOpen` (the playbook's trace method; `lib.rs` is a good place for
+  the helper). Then run Linux once. If the interner rebuild is the cause, the rise falls back after
+  the move to the second table. If the count of files still grows, the walk has not reached the
+  plateau yet.
+- [ ] `docs/goals/editor-at-speed.md:95` and `:100`: decide the bounds and record the decision under
+  `## Standing decisions`, replacing "lowered to the measured rise plus a quarter… never raised".
+  This session recommends `--warm 100` in both checks, and `--max-rise` set to the largest measured
+  rise plus a quarter (Windows 606 MB → 760). Change the summary's "after the fiftieth" and both
+  check names to match. The reason: the rise is the full session (O(project)). The priority ordering
+  accepts that cost, because it means files are not checked again (`crate::session`). Commit body
+  figures, p50/p95/p99 ms, Windows warm (Linux cold): completion 78/724/1257 (50/571/648),
+  documentSymbol 79/1715/1936 (47/1097/1494), codeAction 0.6/9.5/58, hover 0.27/2.0/56, definition
+  0.31/2.3/69, documentHighlight 0.31/1.5/29, inlayHint 0.28/1.3/53, semantic tokens 0.59/1.5/5.0,
+  codeLens 0.60/2.9/11. Per message: completion loads 199.7, checks 2; didOpen loads 187; didClose
+  371. Before (10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219.
+- [ ] `crates/nvs-lsp/src/server.rs:519`: the hang. Its path is `reanalyse` → `SymbolIndex::refresh`
+  → `publish` → `refresh_moved_lenses` → `answer`. The thread's only blocking calls are `Pool::wait`
+  (`workers.rs:566`), `Pool::stop`'s joins, the `select!` at `server.rs:424` and
+  `connection.sender.send`. The server's stdout was empty, so the writer was not blocked on the pipe.
+  Run the Windows check twice more. If it hangs, trace those steps and fix the cause first.
 
 ### Backlog
 
@@ -437,6 +452,10 @@ in `crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else.
   (`rename::moved`, `rename::missed_sites`, `rename::types`, and `rename.rs:1674`'s clash check over
   `all_declarations`): a moved file's `require` paths and a type's written name are searched across
   the tree. `no_request_waits_for_the_whole_queue` renames a method, which reads neither.
+- Completion, after each keystroke, runs the open document's analysis first, and that analysis loads
+  its program's files: 199.7 loaded per completion on the `--copies 16` tree (stage 9's walk). It
+  checks 2 files, so this is the load of kept outputs, not a check. The cost is completion's p95 of
+  0.6 to 0.7 s.
 - `didOpen` of an unchanged file checks it again, and `didClose` reads the whole program (410 files
   loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5 did not reach
   either; stage 6's kept answers per document are the next likely owner.
