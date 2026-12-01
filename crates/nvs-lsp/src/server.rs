@@ -812,13 +812,7 @@ fn start_index(
 ) -> SymbolIndex {
     let root = settings.root.as_deref();
     let mut index = match index_file(settings) {
-        Some(file) => SymbolIndex::load_from_tree(
-            documents,
-            settings.scope,
-            root,
-            &file,
-            tree,
-        ),
+        Some(file) => SymbolIndex::load_from_tree(documents, settings.scope, root, &file, tree),
         None => SymbolIndex::planned_tree(tree),
     };
     index.use_workers(0);

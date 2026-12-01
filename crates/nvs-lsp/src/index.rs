@@ -1644,7 +1644,10 @@ impl SymbolIndex {
             .filter(|key| !recorded.contains(key) && !self.files.contains_key(*key))
             .cloned()
             .collect();
-        if lost.iter().any(|key| !reached.contains(key) && !is_moved(key)) {
+        if lost
+            .iter()
+            .any(|key| !reached.contains(key) && !is_moved(key))
+        {
             self.analyse_here(documents, entry);
             self.after_turn(entry, before);
             return;
