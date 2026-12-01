@@ -212,7 +212,7 @@ impl CoreRoster<'_> {
 /// One class/interface's resolved links to other declarations. Never built
 /// for an enum: `rule:enums/no-class-machinery` already rejects `implements` on an enum at
 /// parse time, and an enum has no `extends` grammar at all.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClassLinks {
     /// The superclass (a class has at most one) or the extended interfaces
     /// (an interface may list several) — both live in the same field, since
@@ -235,7 +235,11 @@ pub struct ClassLinks {
 }
 
 /// Every declaration's resolved [`ClassLinks`], keyed by its [`QName`].
-#[derive(Clone, Debug, Default)]
+///
+/// Two graphs are equal when they hold the same links and blocks. A fold of
+/// signature parts compares the graph it was folded over with the current one
+/// (`nvs_types`'s `partial` module), one compare per declaration.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClassGraph {
     links: FxHashMap<QName, ClassLinks>,
     /// Each `extend` block whose target resolved, keyed by the block's name

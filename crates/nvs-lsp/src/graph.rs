@@ -59,7 +59,10 @@
 //!
 //! Per file whose output is kept: its recorded reads, 32 bytes a read, which
 //! is about one read per name its check used or failed to find, and a 32-byte
-//! stamp. Per marked file: its canonical path, until a request loads it. A
+//! stamp. Per file with a part of the signatures (`nvs_types`'s `partial`
+//! module gives its size): the 32-byte digest of the part's reads. A part is
+//! compared with its reads only where its file's output had a read that
+//! moved, because the part read a subset of what the output read. Per marked file: its canonical path, until a request loads it. A
 //! request keeps the list of the files it checked again, one path and one
 //! read each, until the next request. A job carries one copy of its part's
 //! reads. During a rebuild, two interners and two sets of outputs are kept,
@@ -96,6 +99,10 @@ pub struct Graph {
     /// reads in [`reads`](Self::reads), so reads another thread recorded
     /// replace this graph's output of the file.
     stamps: FxHashMap<SourceId, blake3::Hash>,
+    /// The digest of the reads each file's part of the signatures recorded,
+    /// as [`Surfaces::record`] hashes them. A part is collected again when
+    /// its file's reads no longer give this digest.
+    part_keys: FxHashMap<SourceId, blake3::Hash>,
     /// The files whose reads the last request recorded.
     fresh: Vec<SourceId>,
     /// The canonical path of each file marked since a request loaded it.
@@ -204,7 +211,11 @@ impl Graph {
     ) -> R {
         // The request that finds the interner doubled starts a rebuild and
         // still checks against the current tables, so it waits for nothing.
-        let len = self.interner.own_len();        if !self.in_next && self.next.is_none() && self.settled_len > 0 && len >= 2 * self.settled_len
+        let len = self.interner.own_len();
+        if !self.in_next
+            && self.next.is_none()
+            && self.settled_len > 0
+            && len >= 2 * self.settled_len
         {
             self.next = Some(Next::default());
         }
@@ -243,7 +254,25 @@ impl Graph {
             }
         }
         let bodies: FxHashSet<SourceId> = why.keys().copied().collect();
+        // A file's part of the signatures read a subset of what its check
+        // output read, so a file whose output is kept keeps its part. Each
+        // other file's part is compared with the reads it recorded.
+        let part_keys = &mut self.part_keys;
+        self.checks.retain_parts(|id, uses| {
+            !bodies.contains(&id)
+                || part_keys
+                    .get(&id)
+                    .is_some_and(|key| surfaces.record(id, uses).digest() == *key)
+        });
         let out = check(&bodies, &mut self.checks, Arc::make_mut(&mut self.interner));
+        for src in files {
+            let id = src.id();
+            if (bodies.contains(&id) || !part_keys.contains_key(&id))
+                && let Some(uses) = self.checks.signature_uses(id)
+            {
+                part_keys.insert(id, surfaces.record(id, uses).digest());
+            }
+        }
         self.recomputed.clear();
         self.fresh.clear();
         for src in files {
@@ -442,7 +471,8 @@ impl Graph {
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
         self.move_to_next();
         for id in self.parses.retain(keep) {
-            self.checks.remove(id);
+            self.checks.forget(id);
+            self.part_keys.remove(&id);
             self.reads.remove(&id);
             self.stamps.remove(&id);
         }

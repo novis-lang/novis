@@ -292,6 +292,18 @@ impl Documents {
         self.session.borrow().parsed()
     }
 
+    /// How many files' parts of the signatures the change graph collected,
+    /// and how many times it folded them whole, since its current tables
+    /// were made.
+    #[must_use]
+    pub fn signature_work(&self) -> (usize, usize) {
+        let session = self.session.borrow();
+        (
+            session.checks.signature_parts(),
+            session.checks.signature_folds(),
+        )
+    }
+
     /// How many times the session dropped its interner, and every checked
     /// output with it, because the interner had doubled since its first
     /// settle.

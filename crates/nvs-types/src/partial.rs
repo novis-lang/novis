@@ -3,10 +3,11 @@
 //!
 //! [`crate::check::check_program_partial`] walks the bodies of the files its
 //! caller names, and takes every other file's [`FileOutput`] from a
-//! [`CheckCache`]. Signatures and the whole-program tables are built for
-//! every file each time. Only the walk of a file's bodies is skipped. Every
-//! pass after the walk runs over the folded result, so a route collision or a
-//! link between a checked file and a cached one is still found.
+//! [`CheckCache`]. The signatures are a fold of each file's part, which the
+//! cache keeps too (see below). The other whole-program tables are built for
+//! every file each time. Every pass after the walk runs over the folded
+//! result, so a route collision or a link between a checked file and a cached
+//! one is still found.
 //!
 //! A file's walk writes nothing another file's walk reads: each read it makes
 //! of the expression table is of a record its own file made, or of a record
@@ -32,6 +33,36 @@
 //! before the file. Their labels are numbered across files, so a cached output
 //! whose starting count moved is walked again.
 //!
+//! # Decision: the signatures are a fold of each file's part
+//!
+//! Collecting one file's signatures writes only the classes it declares, and
+//! reads nothing another file's collection wrote. So each file's part is
+//! collected alone into an empty table and kept, with the diagnostics its
+//! collection reported. A part is collected again when the caller marks it
+//! stale ([`CheckCache::retain_parts`]), from the reads the part recorded:
+//! its file's text and the rows of each name its types looked up. A part's
+//! spans are absolute, so a body edit collects its own file's part again,
+//! and no other.
+//!
+//! The fold copies every part into the table of native and extension
+//! declarations and then runs the passes over the whole program: which
+//! methods are overridden, which constants are declared again, and which
+//! calls have one body. The fold is kept. A part collected again with the
+//! same classes, methods, bodies and constants is put in its old part's
+//! place, and each class keeps its marks, because the passes read nothing
+//! else of it. A body edit and a changed parameter list therefore fold
+//! nothing. A new method, a new class, a file added or removed, a moved class
+//! graph or another extension set folds every part again.
+//!
+//! **Declined:** moving each span of a kept part by the length a body edit
+//! added. Every span a part holds would need it, the diagnostics and constant
+//! values among them, and a span missed is a wrong position with no test to
+//! catch it. Collecting one file's signatures is a small part of checking it.
+//!
+//! A part that declares a class another part or the native table also
+//! declares, which does not compile, cannot be folded. Then the signatures
+//! are built in one pass over every file, and that table is not kept.
+//!
 //! # What it costs
 //!
 //! A [`CheckCache`] holds one [`FileOutput`] per file it was given: the
@@ -41,15 +72,25 @@
 //! because the fold moves records into the program's table and the cache
 //! keeps its own.
 //!
+//! The signatures cost two copies of the program's own declarations per
+//! cache: each file's part, and the fold. Per file that is its classes'
+//! signatures, what each member's types looked up, and the diagnostics its
+//! collection reported. A check that folds nothing copies no part. The fold
+//! also keeps the class graph it was folded over, one entry per class, so a
+//! check can compare it.
+//!
 //! A whole check, `nvs check` and every compile, walks each file into its
 //! own part too, and stores nothing. It pays one more insert per record,
 //! when the part is moved into the program's table. A compile runs once per
 //! changed program, never per request.
 
+use std::sync::Arc;
+
 use nvs_diagnostics::{Diagnostic, SourceId};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::expr_table::ExprTypeTable;
+use crate::signatures::SignatureTable;
 
 /// What the walk of one file's bodies wrote: its part of the expression
 /// table, its diagnostics, and its rows of the tables the passes after the
@@ -133,6 +174,15 @@ impl FileOutput {
 #[derive(Clone, Debug, Default)]
 pub struct CheckCache {
     pub(crate) outputs: FxHashMap<SourceId, FileOutput>,
+    /// Each file's part of the signatures, by the file's id.
+    parts: FxHashMap<SourceId, SignaturePart>,
+    /// The signatures the last check folded from the parts, with what they
+    /// were folded over. A check takes it out while it runs.
+    pub(crate) folded: Option<Folded>,
+    /// How many files' parts were collected since the cache was made.
+    collected: usize,
+    /// How many times the parts were folded whole since the cache was made.
+    folds: usize,
     /// How many files' bodies were walked into this cache since it was made,
     /// so a caller can count a check's work.
     pub(crate) walked: usize,
@@ -181,18 +231,240 @@ impl CheckCache {
         self.outputs.get(&id)
     }
 
-    /// Deletes the output of the file `id`, and returns it.
+    /// Deletes the output of the file `id`, and returns it. Its part of the
+    /// signatures stays, because its validity is decided apart
+    /// ([`retain_parts`](Self::retain_parts)).
     pub fn remove(&mut self, id: SourceId) -> Option<FileOutput> {
         self.outputs.remove(&id)
     }
 
-    /// Keeps only the outputs of the files `keep` returns `true` for.
-    pub fn retain(&mut self, mut keep: impl FnMut(SourceId) -> bool) {
-        self.outputs.retain(|id, _| keep(*id));
+    /// Deletes the output and the signature part of the file `id`, which has
+    /// left the program.
+    pub fn forget(&mut self, id: SourceId) {
+        self.outputs.remove(&id);
+        self.parts.remove(&id);
     }
 
-    /// Deletes every output.
+    /// Keeps only the outputs and signature parts of the files `keep` returns
+    /// `true` for.
+    pub fn retain(&mut self, mut keep: impl FnMut(SourceId) -> bool) {
+        self.outputs.retain(|id, _| keep(*id));
+        self.parts.retain(|id, _| keep(*id));
+    }
+
+    /// Deletes every output and every signature part.
     pub fn clear(&mut self) {
         self.outputs.clear();
+        self.parts.clear();
+        self.folded = None;
     }
+
+    /// Marks for collection again the signature part of each file that
+    /// `keep` returns `false` for. `keep` gets the file's id and what its
+    /// declarations looked up, which the caller compares with its record of
+    /// their reads. The next check collects each marked part, and compares it
+    /// with the one it replaces.
+    pub fn retain_parts(&mut self, mut keep: impl FnMut(SourceId, &nvs_hir::Uses) -> bool) {
+        let off = nvs_hir::Uses::off();
+        for (id, part) in &mut self.parts {
+            if !part.stale && !keep(*id, part.table.uses_of(*id).unwrap_or(&off)) {
+                part.stale = true;
+            }
+        }
+    }
+
+    /// What the declarations of the file `id` looked up, when its signature
+    /// part is current.
+    #[must_use]
+    pub fn signature_uses(&self, id: SourceId) -> Option<&nvs_hir::Uses> {
+        self.parts
+            .get(&id)
+            .filter(|part| !part.stale)
+            .and_then(|part| part.table.uses_of(id))
+    }
+
+    /// How many files' signature parts were collected since the cache was
+    /// made.
+    #[must_use]
+    pub const fn signature_parts(&self) -> usize {
+        self.collected
+    }
+
+    /// How many times the signature parts were folded whole since the cache
+    /// was made. A part whose shape held is put in place of the old one, and
+    /// that is no fold.
+    #[must_use]
+    pub const fn signature_folds(&self) -> usize {
+        self.folds
+    }
+}
+
+/// One file's part of the signatures: what collecting the file alone wrote,
+/// and the diagnostics the collection reported.
+#[derive(Clone, Debug)]
+struct SignaturePart {
+    table: SignatureTable,
+    diags: Vec<Diagnostic>,
+    /// Whether the caller found a read of the part moved.
+    stale: bool,
+}
+
+/// The signatures a check folded from the parts, and what the fold read
+/// besides them: the files in order, the class graph and the extension set.
+#[derive(Clone, Debug)]
+pub(crate) struct Folded {
+    files: Vec<SourceId>,
+    graph: nvs_hir::ClassGraph,
+    extensions: Vec<Arc<nvs_ext::manifest::Manifest>>,
+    pub(crate) table: SignatureTable,
+}
+
+impl Folded {
+    /// Whether this fold was made over `files`, `graph` and `extensions`.
+    fn over(
+        &self,
+        files: &[crate::ProgramFile<'_>],
+        graph: &nvs_hir::ClassGraph,
+        extensions: &[Arc<nvs_ext::manifest::Manifest>],
+    ) -> bool {
+        self.files.len() == files.len()
+            && self
+                .files
+                .iter()
+                .zip(files)
+                .all(|(id, file)| *id == file.src.id())
+            && self.extensions.len() == extensions.len()
+            && self
+                .extensions
+                .iter()
+                .zip(extensions)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
+            && self.graph == *graph
+    }
+}
+
+/// The signatures of a partial check, folded from each file's part.
+///
+/// A file whose part is current is not collected. A file collected again
+/// whose part has the shape it had (`SignatureTable::same_shape`) is put in
+/// place of its old part in the last fold, and nothing else runs. Any other
+/// change folds every part again: the parts are copied into a seeded table
+/// and the passes over the whole program run. The parts' diagnostics are
+/// reported in file order, as one pass over the files reports them.
+///
+/// Two parts that declare one class, or a part that declares a class the
+/// native and extension declarations have, cannot be folded, because one
+/// pass would have written both into one entry. Then the signatures are
+/// built in one pass over every file, as a whole check builds them.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "build_signatures's inputs, and the cache that keeps the parts"
+)]
+pub(crate) fn fold_signatures(
+    files: &[crate::ProgramFile<'_>],
+    module: &nvs_hir::Module,
+    enums: &crate::enums::EnumTable,
+    consts: &crate::consts::ConstTable,
+    extensions: &[Arc<nvs_ext::manifest::Manifest>],
+    cache: &mut CheckCache,
+    interner: &mut crate::ty::TypeInterner,
+    diags: &mut nvs_diagnostics::Diagnostics,
+) -> (SignatureTable, bool) {
+    // The seed layers a fresh interner over the native one, which every
+    // part's types are interned after.
+    let seed = crate::signatures::seeded(extensions, interner);
+    let mut folded = cache
+        .folded
+        .take()
+        .filter(|folded| folded.over(files, &module.graph, extensions));
+    let mut replaced = Vec::new();
+    for file in files {
+        let id = file.src.id();
+        if cache.parts.get(&id).is_some_and(|part| !part.stale) {
+            continue;
+        }
+        let mut table = SignatureTable::default();
+        let mut scratch = nvs_diagnostics::Diagnostics::new();
+        if let Some(uses) = crate::signatures::collect_file(
+            file,
+            files,
+            module,
+            enums,
+            consts,
+            true,
+            &mut table,
+            interner,
+            &mut scratch,
+        ) {
+            table.uses.insert(id, uses);
+        }
+        cache.collected += 1;
+        let part = SignaturePart {
+            table,
+            diags: scratch.take(),
+            stale: false,
+        };
+        match cache.parts.insert(id, part) {
+            Some(old) if old.table.same_shape(&cache.parts[&id].table) => replaced.push(id),
+            _ => folded = None,
+        }
+    }
+    for file in files {
+        diags.extend(cache.parts[&file.src.id()].diags.iter().cloned());
+    }
+    if let Some(mut folded) = folded {
+        for id in replaced {
+            folded.table.replace(id, &cache.parts[&id].table);
+        }
+        return (folded.table, true);
+    }
+    let mut table = seed;
+    let mut declared: FxHashSet<&nvs_hir::QName> = FxHashSet::default();
+    let foldable = files.iter().all(|file| {
+        cache.parts[&file.src.id()]
+            .table
+            .own_classes()
+            .all(|qname| table.get(qname).is_none() && declared.insert(qname))
+    });
+    cache.folds += 1;
+    if !foldable {
+        // One pass writes every file into one table. Its diagnostics are the
+        // parts' again, so they go to a scratch list.
+        let mut scratch = nvs_diagnostics::Diagnostics::new();
+        let table = crate::signatures::build_signatures(
+            files,
+            module,
+            enums,
+            consts,
+            extensions,
+            true,
+            interner,
+            &mut scratch,
+        );
+        return (table, false);
+    }
+    for file in files {
+        table.absorb(&cache.parts[&file.src.id()].table);
+    }
+    crate::signatures::mark_program(&mut table, &module.graph);
+    (table, true)
+}
+
+/// Keeps `table`, the signatures `fold_signatures` folded for a check over
+/// `files`, for the next check to start from. A table built in one pass is
+/// never kept, because a part put in place of another cannot be taken out of
+/// an entry two files wrote.
+pub(crate) fn keep_fold(
+    cache: &mut CheckCache,
+    files: &[crate::ProgramFile<'_>],
+    module: &nvs_hir::Module,
+    extensions: &[Arc<nvs_ext::manifest::Manifest>],
+    table: SignatureTable,
+) {
+    cache.folded = Some(Folded {
+        files: files.iter().map(|file| file.src.id()).collect(),
+        graph: module.graph.clone(),
+        extensions: extensions.to_vec(),
+        table,
+    });
 }

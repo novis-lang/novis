@@ -804,7 +804,7 @@ pub struct ConstSig {
 /// `by_class`. A base entry that a check has to change, such as an overridden
 /// method mark, is copied into `by_class` first, and from then on that copy
 /// is the one the check reads.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SignatureTable {
     base: Option<&'static crate::core_lib::Natives>,
     /// What each file's declarations looked up while their types were
@@ -979,6 +979,97 @@ impl SignatureTable {
     /// `covariant`.
     pub(crate) fn record_narrowed(&mut self, property: String) {
         self.narrowed_properties.insert(property);
+    }
+
+    /// The classes this table declares itself, with no native one. For a
+    /// file's part (`crate::partial`), the classes the file declares.
+    pub(crate) fn own_classes(&self) -> impl Iterator<Item = &QName> {
+        self.by_class.keys()
+    }
+
+    /// What `id`'s declarations looked up while their types were lowered.
+    pub(crate) fn uses_of(&self, id: nvs_diagnostics::SourceId) -> Option<&nvs_hir::Uses> {
+        self.uses.get(&id)
+    }
+
+    /// Copies one file's part into this table, as collecting the file into it
+    /// would have written it. The fold's caller has checked that no class of
+    /// the part is in this table already.
+    pub(crate) fn absorb(&mut self, part: &Self) {
+        for (qname, sig) in &part.by_class {
+            self.by_class.insert(qname.clone(), sig.clone());
+        }
+        for (symbol, uses) in &part.member_reads {
+            self.member_reads.insert(symbol.clone(), uses.clone());
+        }
+        self.property_default_types
+            .extend_from_slice(&part.property_default_types);
+        self.narrowed_properties
+            .extend(part.narrowed_properties.iter().cloned());
+        for (id, uses) in &part.uses {
+            self.uses.insert(*id, uses.clone());
+        }
+    }
+
+    /// Whether two parts of one file give the passes after the collection
+    /// ([`mark_program`]) the same input: the same classes, each with the same
+    /// methods and whether each has a body, and the same constants, and the
+    /// same members and `covariant` properties.
+    pub(crate) fn same_shape(&self, other: &Self) -> bool {
+        self.by_class.len() == other.by_class.len()
+            && self.by_class.iter().all(|(qname, sig)| {
+                other.by_class.get(qname).is_some_and(|theirs| {
+                    sig.methods.len() == theirs.methods.len()
+                        && sig.methods.iter().all(|(name, method)| {
+                            theirs
+                                .methods
+                                .get(name)
+                                .is_some_and(|other| other.has_body == method.has_body)
+                        })
+                        && sig.constants.len() == theirs.constants.len()
+                        && sig
+                            .constants
+                            .keys()
+                            .all(|name| theirs.constants.contains_key(name))
+                })
+            })
+            && self.member_reads.len() == other.member_reads.len()
+            && self
+                .member_reads
+                .keys()
+                .all(|symbol| other.member_reads.contains_key(symbol))
+            && self.narrowed_properties == other.narrowed_properties
+    }
+
+    /// Puts the part of the file `id` in place of the part this table was
+    /// folded with, which [`same_shape`](Self::same_shape) found has the same
+    /// shape. Each class keeps the marks [`mark_program`] gave it, since their
+    /// input did not move.
+    pub(crate) fn replace(&mut self, id: nvs_diagnostics::SourceId, part: &Self) {
+        for (qname, sig) in &part.by_class {
+            let mut sig = sig.clone();
+            if let Some(old) = self.by_class.get_mut(qname) {
+                sig.overridden_methods = std::mem::take(&mut old.overridden_methods);
+                sig.redeclared_constants = std::mem::take(&mut old.redeclared_constants);
+                sig.sole_bodies = std::mem::take(&mut old.sole_bodies);
+            }
+            self.by_class.insert(qname.clone(), sig);
+        }
+        for (symbol, uses) in &part.member_reads {
+            self.member_reads.insert(symbol.clone(), uses.clone());
+        }
+        self.property_default_types
+            .retain(|(span, _)| span.file != id);
+        self.property_default_types
+            .extend_from_slice(&part.property_default_types);
+        match part.uses.get(&id) {
+            Some(uses) => {
+                self.uses.insert(id, uses.clone());
+            }
+            None => {
+                self.uses.remove(&id);
+            }
+        }
     }
 
     /// Whether `owner`'s own declaration of `method` can be reached by a
@@ -1166,7 +1257,26 @@ pub fn build_signatures(
     interner: &mut crate::ty::TypeInterner,
     diags: &mut Diagnostics,
 ) -> SignatureTable {
-    let (symbols, aliases, graph) = (&module.symbols, &module.aliases, &module.graph);
+    let mut table = seeded(extensions, interner);
+    for file in files {
+        let uses = collect_file(
+            file, files, module, enums, consts, record, &mut table, interner, diags,
+        );
+        if let Some(uses) = uses {
+            table.uses.insert(file.src.id(), uses);
+        }
+    }
+    mark_program(&mut table, &module.graph);
+    table
+}
+
+/// A table with the native declarations and the loaded extension set in it,
+/// and none of the program's own. It is where [`build_signatures`] starts, and
+/// the table a fold of the files' parts starts from (`crate::partial`).
+pub(crate) fn seeded(
+    extensions: &[std::sync::Arc<nvs_ext::manifest::Manifest>],
+    interner: &mut crate::ty::TypeInterner,
+) -> SignatureTable {
     // `Core` first, so a user declaration can never be collected under a name
     // the stdlib already owns without the later insertion being visible. A
     // fresh interner reads the process's frozen copy, and so does one an
@@ -1188,6 +1298,32 @@ pub fn build_signatures(
     // is the configuration's and not the binary's, so it is a layer over the
     // frozen base rather than part of it — see `crate::ext_lib`.
     crate::ext_lib::seed(&mut table, interner, extensions);
+    table
+}
+
+/// Collects the signatures `file` declares into `table`, and returns what
+/// their types looked up when `record` is set.
+///
+/// What it writes depends on the file's own declarations, on the names they
+/// look up, and on the interner. It reads nothing `table` already holds, so a
+/// file collected into an empty table gives what it gives in one pass over
+/// the whole program (`crate::partial`).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "build_signatures's inputs, for one file"
+)]
+pub(crate) fn collect_file(
+    file: &crate::ProgramFile<'_>,
+    files: &[crate::ProgramFile<'_>],
+    module: &nvs_hir::Module,
+    enums: &crate::enums::EnumTable,
+    consts: &crate::consts::ConstTable,
+    record: bool,
+    table: &mut SignatureTable,
+    interner: &mut crate::ty::TypeInterner,
+    diags: &mut Diagnostics,
+) -> Option<nvs_hir::Uses> {
+    let (symbols, aliases, graph) = (&module.symbols, &module.aliases, &module.graph);
     let placeholder = SignatureTable::default();
     // Same placeholder idea as `signatures` above: signature collection only
     // ever lowers property/parameter/return *type annotations*, never a call
@@ -1211,80 +1347,81 @@ pub fn build_signatures(
     let empty_attributes = crate::retrieval::AttributeTable::default();
     let empty_deprecations = crate::deprecated::Deprecations::default();
     let empty_test_code = crate::test_code::TestCode::default();
-    for file in files {
-        let mut file_uses = if record {
-            nvs_hir::Uses::recording()
-        } else {
-            nvs_hir::Uses::off()
-        };
-        let mut env = Env {
-            symbols,
-            aliases,
-            graph,
-            signatures: &placeholder,
-            enums,
-            consts,
-            attributes: &empty_attributes,
-            deprecations: &empty_deprecations,
-            test_code: &empty_test_code,
-            // This pass checks no expression, so nothing in it can ask a
-            // capability question — the placeholder tables beside it are here
-            // for the same reason.
-            grants: None,
-            backtracking: nvs_config::regex::Backtracking::Allow,
-            namespace_grants: &nvs_config::grants::EMPTY,
-            packages: None,
-            restricted: None,
-            src: file.src,
-            stmts: file.stmts,
-            files,
-            interner: &mut *interner,
-            exprs: &mut placeholder_exprs,
-            routes: &mut placeholder_routes,
-            commands: &mut placeholder_commands,
-            links: &mut placeholder_links,
-            codec_sites: &mut placeholder_codec_sites,
-            row_sites: &mut placeholder_row_sites,
-            json_sites: &mut placeholder_json_sites,
-            decode_sites: &mut placeholder_decode_sites,
-            encode_sites: &mut placeholder_encode_sites,
-            uses: &mut file_uses,
-            diags: &mut *diags,
-            anon_fn_seq: 0,
-            refused_exprs: 0,
-            fn_self: None,
-            exit_targets: Vec::new(),
-            write_target_levels: FxHashMap::default(),
-            unset_target: false,
-            coalesce_guarded: FxHashSet::default(),
-            method_name_args: FxHashSet::default(),
-            method_ref_args: FxHashSet::default(),
-            link_target_args: FxHashSet::default(),
-            argument_element_types: rustc_hash::FxHashMap::default(),
-            spawn_entry_args: FxHashSet::default(),
-            extend_block: None,
-            extend_type_params: Vec::new(),
-            body_writers: crate::response::BodyWriters::default(),
-            in_call_argument: false,
-            secret_in_arguments: false,
-            widened_element: None,
-            secret_argument_calls: FxHashSet::default(),
-            dispatched_literal: false,
-            key_options: Vec::new(),
-            secret_options: FxHashSet::default(),
-            deprecated_uses: None,
-            in_production_body: false,
-            attribute_static: crate::lower::AttributeStatic::Declaration,
-            in_attribute_body: false,
-        };
-        collect_stmts(file.stmts, &[], &FxHashMap::default(), &mut table, &mut env);
-        if record {
-            table.uses.insert(file.src.id(), file_uses);
-        }
-    }
-    mark_overridden_methods(&mut table, graph);
-    mark_sole_bodies(&mut table, graph);
-    table
+    let mut file_uses = if record {
+        nvs_hir::Uses::recording()
+    } else {
+        nvs_hir::Uses::off()
+    };
+    let mut env = Env {
+        symbols,
+        aliases,
+        graph,
+        signatures: &placeholder,
+        enums,
+        consts,
+        attributes: &empty_attributes,
+        deprecations: &empty_deprecations,
+        test_code: &empty_test_code,
+        // This pass checks no expression, so nothing in it can ask a
+        // capability question — the placeholder tables beside it are here
+        // for the same reason.
+        grants: None,
+        backtracking: nvs_config::regex::Backtracking::Allow,
+        namespace_grants: &nvs_config::grants::EMPTY,
+        packages: None,
+        restricted: None,
+        src: file.src,
+        stmts: file.stmts,
+        files,
+        interner: &mut *interner,
+        exprs: &mut placeholder_exprs,
+        routes: &mut placeholder_routes,
+        commands: &mut placeholder_commands,
+        links: &mut placeholder_links,
+        codec_sites: &mut placeholder_codec_sites,
+        row_sites: &mut placeholder_row_sites,
+        json_sites: &mut placeholder_json_sites,
+        decode_sites: &mut placeholder_decode_sites,
+        encode_sites: &mut placeholder_encode_sites,
+        uses: &mut file_uses,
+        diags: &mut *diags,
+        anon_fn_seq: 0,
+        refused_exprs: 0,
+        fn_self: None,
+        exit_targets: Vec::new(),
+        write_target_levels: FxHashMap::default(),
+        unset_target: false,
+        coalesce_guarded: FxHashSet::default(),
+        method_name_args: FxHashSet::default(),
+        method_ref_args: FxHashSet::default(),
+        link_target_args: FxHashSet::default(),
+        argument_element_types: rustc_hash::FxHashMap::default(),
+        spawn_entry_args: FxHashSet::default(),
+        extend_block: None,
+        extend_type_params: Vec::new(),
+        body_writers: crate::response::BodyWriters::default(),
+        in_call_argument: false,
+        secret_in_arguments: false,
+        widened_element: None,
+        secret_argument_calls: FxHashSet::default(),
+        dispatched_literal: false,
+        key_options: Vec::new(),
+        secret_options: FxHashSet::default(),
+        deprecated_uses: None,
+        in_production_body: false,
+        attribute_static: crate::lower::AttributeStatic::Declaration,
+        in_attribute_body: false,
+    };
+    collect_stmts(file.stmts, &[], &FxHashMap::default(), table, &mut env);
+    record.then_some(file_uses)
+}
+
+/// The passes over the whole collected table: which methods and constants a
+/// subclass declares again, and which calls have one body. They run once the
+/// program's last file is collected.
+pub(crate) fn mark_program(table: &mut SignatureTable, graph: &ClassGraph) {
+    mark_overridden_methods(table, graph);
+    mark_sole_bodies(table, graph);
 }
 
 /// Fills every [`ClassSignature::sole_bodies`] map, once the whole table is

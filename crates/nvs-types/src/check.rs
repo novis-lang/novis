@@ -287,16 +287,20 @@ fn check_files(
     // enum table one line above: `build_signatures` interns every declared
     // annotation, and one of them may be a `Foo::CONST` type.
     let consts = crate::consts::build_const_table(files);
-    let signatures = build_signatures(
-        files,
-        module,
-        &enums,
-        &consts,
-        extensions,
-        partial.is_some(),
-        interner,
-        diags,
-    );
+    // A partial check folds each file's part of the signatures, which the
+    // cache keeps (`crate::partial`), and a whole check builds them in one
+    // pass and keeps nothing.
+    let (signatures, foldable) = match partial.as_mut() {
+        Some((_, _, cache)) => crate::partial::fold_signatures(
+            files, module, &enums, &consts, extensions, cache, interner, diags,
+        ),
+        None => (
+            build_signatures(
+                files, module, &enums, &consts, extensions, false, interner, diags,
+            ),
+            false,
+        ),
+    };
     // `rule:packaging/a-restriction-limits-where-a-declaration-is-used`'s index, built once the
     // signatures are known, since an entry's target is checked against them. `None` when the
     // program has no `[[restrict]]` entry, and then no body checks a restriction.
@@ -493,6 +497,11 @@ fn check_files(
     // A class under an `autoload links` root is undeclared to this pass too,
     // so `new` and a type annotation report it as `E0303`. Name hir's reason.
     module.link_targets.mark_links_only(diags);
+    if let Some((_, _, cache)) = partial
+        && foldable
+    {
+        crate::partial::keep_fold(cache, files, module, extensions, signatures);
+    }
     enums
 }
 

@@ -297,3 +297,72 @@ fn a_new_method_reaches_no_reader_of_the_classs_other_members() {
     );
     only_part0_for_its_text(&request(&documents, &dir));
 }
+
+/// The signature parts collected and the folds made since `before`.
+fn signature_work(documents: &Documents, before: (usize, usize)) -> (usize, usize) {
+    let (parts, folds) = documents.signature_work();
+    (parts - before.0, folds - before.1)
+}
+
+#[test]
+fn a_body_edit_collects_only_its_own_files_signature_part_and_folds_nothing() {
+    let (dir, documents) = settled("signature-body");
+    assert_eq!(
+        documents.signature_work(),
+        (LIBRARY + 3, 1),
+        "the first request collects every file's part once and folds them once"
+    );
+    let before = documents.signature_work();
+    assert!(request(&documents, &dir).is_empty());
+    assert_eq!(
+        signature_work(&documents, before),
+        (0, 0),
+        "an unchanged tree collects and folds nothing"
+    );
+
+    // The body edit moves the offsets of the members below it, so the
+    // edited file's own part is collected again. No other part is, and the
+    // part has the shape it had, so nothing is folded.
+    let before = documents.signature_work();
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    only_part0_for_its_text(&request(&documents, &dir));
+    assert_eq!(signature_work(&documents, before), (1, 0));
+}
+
+#[test]
+fn a_member_edit_rebuilds_only_its_own_files_signature_part() {
+    let (dir, documents) = settled("signature-member");
+
+    // `Part3` reads `Part0::value` in a body, and its own signatures read
+    // nothing of `Part0`, so its part is kept.
+    let before = documents.signature_work();
+    change(&documents, &dir, &part(0, "int $n, int $m = 0", 0, ""));
+    let recomputed = request(&documents, &dir);
+    assert_eq!(
+        names(&recomputed),
+        ["Part0.nvs", "Part3.nvs"],
+        "{recomputed:?}"
+    );
+    assert_eq!(
+        signature_work(&documents, before),
+        (1, 0),
+        "a changed parameter list keeps every method's name and body, so the part is put in \
+         place of the old one"
+    );
+
+    // A new method changes which methods a class declares, which the passes
+    // over the whole program read, so the parts are folded once.
+    let before = documents.signature_work();
+    change(
+        &documents,
+        &dir,
+        &part(
+            0,
+            "int $n, int $m = 0",
+            0,
+            "\n    public function extra(): int\n    {\n        return 1;\n    }\n",
+        ),
+    );
+    only_part0_for_its_text(&request(&documents, &dir));
+    assert_eq!(signature_work(&documents, before), (1, 1));
+}
