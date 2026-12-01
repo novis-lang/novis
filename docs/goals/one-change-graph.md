@@ -314,9 +314,26 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
 - **Serve keeps one graph per process.** `fronts` (`script.rs:664`) goes, and every program's compile
   asks one graph, so a library many programs read is checked once per reload. A result's key already holds
   the configuration and the extension set, so two programs with different settings never share a result.
-  `kept` (`script.rs:653`) stays per program, keyed by the graph's digests. With `opcache.incremental` false,
+  `kept` (`script.rs:653`) stays per program. With `opcache.incremental` false,
   the graph is freed when a compile ends, as `Session` is now
   (`rule:config/opcache-revalidation-is-system-class`).
+- **As built (stage 10): the front ends of two programs run one after the other.** A compile borrows
+  the one graph for its front end (`Compiler::front_for`), and a second compile of any path waits for
+  it; the backends still run at once. Two front ends at once would check a shared file twice and hold
+  two copies of its parse. `Fronts::read` keeps the canonical files each path's last compile read, and
+  a compile's settle keeps every file another program read (`Looked::others`), so one program's
+  compile never frees another's. The interner's baseline is taken again when a settle keeps more files
+  than it held at the last baseline (`Graph::settled`), so a second program is not counted as growth;
+  edits alone still never move it. Cost: one canonical path per file per program. Fallback: none
+  needed; the wait costs latency only on a cold start of many programs at once, off the request path
+  of every program already compiled.
+- **`kept`'s pieces stay keyed by their function keys, not by the graph's file digests** (stage 10).
+  A piece's key already covers everything its code reads, the layouts and callees in other files
+  included. A file's text digest does not, so keying by it could place stale code, which is a
+  correctness failure the priority ordering never trades for speed. `entry_key` stays as it is. Sharing
+  pieces across programs was declined for now: `kept` is replaced whole per program at each compile,
+  and a process-wide store would need the same union retention `Fronts::read` does, for code the disk
+  cache already shares between programs.
 - **The tests count, never time** (`rule:testing/perf-two-mechanisms`, `rule:programs/less-work-is-taken`).
   Every way a change arrives has its count, with one bound: each changed file is parsed once, and checked
   are the changed files and the files whose read rows moved, nothing else. The ways are an open, an edit
@@ -693,16 +710,17 @@ contributes. The session writes the folds.
 
 ### 10. nvs serve's reload and nvs test --watch ask the graph
 
-- [ ] `crates/nvs-cli/src/script.rs:664`: `fronts` goes, and every program's compile asks one graph. Every
+- [x] `crates/nvs-cli/src/script.rs:664`: `fronts` goes, and every program's compile asks one graph. Every
   stop point calls `edits-at-speed`'s `Compiler::outdated`, and none is written again.
   `front_for` and `keep_front` (`script.rs:865`, `script.rs:880`) go with it.
   `rule:config/opcache-revalidation-is-system-class`
-- [ ] `crates/nvs-cli/src/script.rs:1620`: before a swap, every file the program read is compared with
+- [x] `crates/nvs-cli/src/script.rs:1620`: before a swap, every file the program read is compared with
   the disk, including each file whose result the graph kept. The graph's revision never replaces that
   compare in `nvs serve`, so a production deploy is exactly as safe as before. `edits-at-speed`'s
   `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results` keeps passing.
-- [ ] `crates/nvs-cli/src/script.rs:653` and `crates/nvs-cli/src/cache/per_file.rs:165`: `kept` keys its
-  pieces by the graph's digests.
+- [x] `crates/nvs-cli/src/script.rs:653` and `crates/nvs-cli/src/cache/per_file.rs:165`: `kept` keys its
+  pieces by the graph's digests. Decided against: § *Standing decisions*, "`kept`'s pieces stay keyed by
+  their function keys".
 - [ ] `crates/nvs-lsp/src/graph.rs:1`: the compact result, and the freeing of a tree and check output no
   later request reads. `crates/nvs-cli/tests/incremental_reload.rs:352`:
   `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file`.
@@ -765,36 +783,43 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 9 are done. Stage 10 has not started.
+Stages 1 to 9 are done. Stage 10 is in progress: its first session ended, and three of its six items
+are ticked.
 
-- Stage 9 ended in its second session. `nvs check <dir>` was already one analysis over every entry
-  under the directory, so it needed no change (§ *Standing decisions*, "nvs check of a whole tree is
-  one analysis"). Five programs and `Blog` over the library, measured by hand, read 10 files once
-  each. `a_whole_tree_check_of_many_entries_checks_each_body_once` (`tests/graph.rs`) pins the graph
-  side, six entries through one graph, and passes, run once by name.
-- A refactoring's "before" is the index's error counts (`13dba397f9`), and `nvs code` loads the
-  index by stamp (`0b7180a550`). The index file's format is 8.
+- Serve's reload asks one graph per process (`3e4728cfe5`). `Compiler::fronts` is a `Fronts`: the one
+  graph and the files each path's last compile read. `Looked::others` makes a compile's settle keep
+  every other program's files. `Graph::settled` takes the interner's baseline again when a settle keeps
+  more files (§ *Standing decisions*, "the front ends of two programs run one after the other").
+- `two_programs_over_one_library_check_each_changed_library_file_once_per_reload` lost its ignore and
+  passes, with `a_body_edit_reload_checks_one_file_and_compiles_one_function` and
+  `a_signature_edit_rechecks_the_files_that_use_it`, run once by name. `script.rs`'s
+  `a_second_compile_of_a_path_waits_for_its_session_and_checks_only_what_moved` and
+  `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results` pass, run
+  once by name. Build and clippy are green.
+- `kept` keeps its function keys (§ *Standing decisions*, "`kept`'s pieces stay keyed by their
+  function keys").
 - Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830) are on `97d8395a9b`,
-  which predates both fixes (`50d6fc8a09`, `7df06f482b`). Checked a fourth time this session with
-  `gh run view`.
+  which predates both fixes (`50d6fc8a09`, `7df06f482b`). Checked a fifth time this session with
+  `gh run view`. The sweep reports the same run each time; a newer nightly run settles it.
 
 ### Next
 
-Stage 10, its first session: serve's reload. It checks with a build and clippy, and the tests it
-names run once by name.
+Stage 10, its second session. It checks with a build and clippy, and the tests it names run once by
+name. Its last item ticks once the compact result's test exists and passes.
 
-- [ ] `crates/nvs-cli/src/script.rs:742` (`fronts`), `script.rs:1050` (`front_for`) and
-  `script.rs:1099` (`keep_front`): one graph per process, and every program's compile asks it. Every
-  stop point calls `Compiler::outdated` (`script.rs:953`). The stage's own anchors predate these lines.
-- [ ] `crates/nvs-cli/src/script.rs:2888` (`describes_the_disk`) and `script.rs:1882` (`moved`): the
-  swap still compares every file the program read with the disk, kept results included.
-  `script.rs:3969` pins it.
-- [ ] `crates/nvs-cli/src/script.rs:730` (`kept`) and `crates/nvs-cli/src/cache/per_file.rs:171`
-  (`entry_key`): `kept` keys by the graph's digests.
-- [ ] Stage 3's reload test loses its `#[ignore]`. Then `incremental_reload.rs:267`, `:283` and `:352`
-  run once by name.
-
-The compact result (`graph.rs`) and `nvs test --watch` (`runner.rs:231`) are the second session.
+- [ ] The compact result. `crates/nvs-lsp/src/parse_cache.rs:166` (`Entry`) keeps a file's parse tree,
+  trivia and index for every file; `crates/nvs-lsp/src/graph.rs:111` (`Graph`) keeps every check
+  output. Under `nvs serve`, a settle (`graph.rs`, `settled`) frees the tree and the check output of
+  every file once its rows, reads and diagnostics are kept, and a later need parses and checks that
+  file again. The editor keeps an open document's whole. Write
+  `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file` in
+  `crates/nvs-cli/tests/incremental_reload.rs`, counted through the `program reloaded` record or a
+  count the graph exposes, never a clock.
+- [ ] `nvs test --watch`: `crates/nvs-cli/src/main.rs:3476` runs the tests, then waits on
+  `script.rs:2749`'s change signal. It asks one graph across runs, reruns only the tests whose program
+  read a moved file, and stops a run at the next test when a change arrives
+  (`rule:testing/watch-reruns-on-an-edit`). `crates/nvs-cli/tests/test_watch.rs` does not exist yet:
+  write the three tests of the `test-watch` check there.
 
 Tests that may go red at the gate: a test that counts an index load's `work.files.read` (the load
 now counts the files it reads), a test that decodes an index file of format 7, and a rename or move
