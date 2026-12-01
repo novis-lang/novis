@@ -5065,6 +5065,7 @@ dependencies = [
  "crossbeam-channel",
  "lsp-server",
  "lsp-types",
+ "notify",
  "nvs-config",
  "nvs-diagnostics",
  "nvs-ext",

@@ -107,7 +107,9 @@ A client that cannot register watched files gets a watcher in the server over th
 `notify` crate, with the event rules of `rule:config/an-edit-reaches-the-next-request-without-a-restart`.
 The sizes and modification times above are read at a start's load, and on a file system that sends no
 events, where that rule's list names it. They are never read once per request. It costs one number per
-path for the session, and the watcher's thread where the client cannot watch.
+path for the session. Where the client cannot watch, it also costs one recursive watch of the root and
+two threads: the watcher's, and one that moves the client's messages and the watcher's events into the
+one channel the server reads, in the order they arrive (`crates/nvs-lsp/src/watcher.rs`).
 
 **`workspace/symbol` searches a name index.** Each file's part of the index holds its declarations, each
 with its name case-folded once. The folded names are one sorted table. A query is matched against it with

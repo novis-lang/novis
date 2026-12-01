@@ -715,6 +715,49 @@ fn a_request_on_a_settled_tree_stats_no_file() {
     );
 }
 
+/// The diagnostics of a `publishDiagnostics` about `uri`.
+fn diagnostics_of<'a>(message: &'a Message, uri: &str) -> Option<&'a Vec<Value>> {
+    match message {
+        Message::Notification(n)
+            if n.method == "textDocument/publishDiagnostics" && n.params["uri"] == uri =>
+        {
+            n.params["diagnostics"].as_array()
+        }
+        _ => None,
+    }
+}
+
+/// A client that cannot register watched files, as this one cannot, still has
+/// a change on disk reach the open file: the server watches the root itself,
+/// and the change arrives as `workspace/didChangeWatchedFiles`. Renaming the
+/// method the open file calls, on disk, publishes an error for the open file.
+#[test]
+fn a_client_without_watched_files_sees_a_change_on_disk() {
+    let dir = tree(6);
+    let mut client = Client::start(dir.root());
+    let path = dir.root().join("src/Part1.nvs");
+    let uri = uri(&path);
+    client.notify(
+        "textDocument/didOpen",
+        json!({ "textDocument": {
+            "uri": uri, "languageId": "nvs", "version": 1, "text": part(1),
+        } }),
+    );
+    let first = client.wait_for(|message| diagnostics_of(message, uri.as_str()).is_some());
+    let before = diagnostics_of(&first, uri.as_str())
+        .cloned()
+        .unwrap_or_default();
+    dir.write("src/Helper.nvs", &HELPER.replace("twice", "thrice"));
+    let after = client.wait_for(|message| {
+        diagnostics_of(message, uri.as_str()).is_some_and(|diagnostics| *diagnostics != before)
+    });
+    let text = serde_json::to_string(&after).expect("a message serialises");
+    assert!(
+        text.contains("twice"),
+        "the new diagnostics name the method that is gone: {text}"
+    );
+}
+
 /// A small generator of edits, so the test is the same on every run.
 fn next(seed: &mut u64) -> usize {
     *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);

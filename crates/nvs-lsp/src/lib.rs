@@ -163,6 +163,7 @@ mod taint;
 mod tree_cache;
 pub mod typed_parameter;
 mod walk;
+mod watcher;
 mod workers;
 
 pub use capabilities::{

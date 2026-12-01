@@ -83,8 +83,8 @@
 //! [`CompletionFiles::refresh`] path by path and is never a document-sync
 //! notification. A `.nvs` file in it that no document has open is marked in
 //! the index, as a close marks it, and an open one is left to its buffer. The registration's response carries nothing, so it is read
-//! and ignored. A client that cannot register a watcher sees the files as they
-//! were when the server started.
+//! and ignored. A client that cannot register a watcher gets the server's own
+//! ([`Watched`]), whose events arrive as the same notification.
 //!
 //! **What is wrong with a completion file is published on that file's own
 //! URI**, with no version, because the file is not an open document. Every
@@ -100,6 +100,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::counting::Counting;
+use crate::watcher::Watched;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
 use lsp_types::notification::{
@@ -291,9 +292,21 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     // index walks. No root, at open scope, is no workspace and no files.
     let mut completion_files =
         CompletionFiles::load(&settings.root.iter().cloned().collect::<Vec<_>>());
-    if can_watch(&params) {
+    // A client that cannot register watched files gets the server's own
+    // watcher over the root, whose events arrive as the same notification on
+    // the one channel the loop reads ([`Watched`]).
+    let watched = if can_watch(&params) {
         connection.sender.send(watch_files().into())?;
-    }
+        None
+    } else {
+        settings
+            .root
+            .as_deref()
+            .and_then(|root| Watched::start(connection, root))
+    };
+    let connection = watched
+        .as_ref()
+        .map_or(connection, |watched| &watched.connection);
     completion_files.check(&index);
     publish_completion_files(connection, &completion_files, encoding)?;
 

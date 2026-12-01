@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/calls.rs, crates/nvs-lsp/src/rename.rs]
   - id: 5
     title: "a request reads a revision, not one stat per file it depends on"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/capabilities.rs]
   - id: 6
     title: "incremental text changes, semantic tokens by range and delta, and code lenses only where they moved"
@@ -192,7 +192,12 @@ periods (the user, 2026-11-30).
   kept configuration tree read it and a revision must cover every path a kept result read (stage 1's
   rule says so). Cost: one more watcher pattern. Fallback: none needed. Stage 5 made the number the
   store's (`Documents::raise`), one for every file, because every edit, open and close already empties
-  the kept analyses. A per-file revision would only matter if a watched change kept them, and none does.
+  the kept analyses. A per-file revision would only matter if a watched change kept them, and none does. Stage 5's watcher
+(`crate::watcher::Watched`) is one recursive `notify` watch of the root plus a forwarding thread that
+moves the client's messages and the watcher's bursts into one channel, which the loop reads in place of
+the client's. So the loop and every stop point stay one receiver. A rescan or a watch error sends a
+notification with no changes, which still raises the revision. Cost, only where the client cannot
+watch: two threads and one recursive watch. Fallback: a `select!` on a second receiver at each read.
 - **A path is resolved once per revision** (stage 5). A request names its document by the path its URI
   spells, and the index keys files by canonical path, so each lookup was one `canonicalize`. The
   server thread keeps each resolved path's key until the next raise (`document::key_of`), and the index's
@@ -307,11 +312,11 @@ sends fewer requests while you type.
   - [x] `Kept` records the store's revision, and `modified` is gone.
   - [x] Every store change, `mark` and every watched event raise the revision.
   - [x] The registration gains `**/nvs.toml`.
-- [ ] `crates/nvs-lsp/src/server.rs:3738`: a client without watched-file registration gets the
+- [x] `crates/nvs-lsp/src/server.rs:3738`: a client without watched-file registration gets the
   server-side watcher.
-  - [ ] A `notify` watcher over the four globs' paths, started only when `can_watch` is false.
-  - [ ] Its events reach the loop as `workspace/didChangeWatchedFiles`, in the client's order.
-  - [ ] A test opens a server without the capability, writes a required file and sees the new analysis.
+  - [x] A `notify` watcher over the four globs' paths, started only when `can_watch` is false.
+  - [x] Its events reach the loop as `workspace/didChangeWatchedFiles`, in the client's order.
+  - [x] A test opens a server without the capability, writes a required file and sees the new analysis.
 - [x] The `revision` test loses its `#[ignore]` and passes, run once by name.
   - [x] The index's per-file readers and the request paths read `key_of`, so no request resolves a path.
 
@@ -363,44 +368,37 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 4 are done. Stage 5 has had one session and landed two of its three items. Nightly run
-46422077830's two reds ran on 97d8395a9b, before their fixes 50d6fc8a09 and 7df06f482b.
+Stages 1 to 5 are done. Nightly run 46422077830's two reds (`docs`, `test / linux-aarch64`) ran on
+97d8395a9b, before their fixes 50d6fc8a09 and 7df06f482b, which are on `main`.
 
-- Stage 5, slice 1: one store revision (`Documents::raise`), raised by every store change, `mark` and
-  every watched event. `Kept` is reused only at its revision. `document::key_of` resolves a path once
-  per revision. `SymbolIndex::indexed` looks a key up as it is first. `code_lens` takes the open
-  buffer's text. The registration gains `**/nvs.toml`. § *Standing decisions* has the key cache.
-- `a_request_on_a_settled_tree_stats_no_file` (lists every request that touches a file), the kept
-  analysis unit test and the watcher-glob test pass, run once by name. No other suite ran.
-- Risk for stage 11: a test that writes a file and then requests with no watched event between no
-  longer sees the write. Make it send `workspace/didChangeWatchedFiles`, as an editor does. Look in
-  `tests/incremental.rs`, `tests/index.rs`, `tests/completion_files.rs` and `tests/progress.rs`.
-- Stage 4 (9ffad2a540): `SymbolIndex::settle_names` settles only what a request reads.
-  `Counting::idle` logs an idle turn's settle as `idle`.
-
-- Stage 3's stop points (`Stopped`, `stop_request`, `outdated`) and stage 2's tools (`count.work`,
-  `tests/walk.rs`, `bun nv lsp-start --walk`) stand. Figures before (`--copies 16 --walk 50`,
+- Stage 5: one store revision (`Documents::raise`) and `document::key_of`; and `watcher.rs`
+  (`Watched`), the server's own watcher for a client that cannot register one, forwarded into the one
+  channel the loop reads (§ *Standing decisions*). Its test, `a_client_without_watched_files_sees_a_change_on_disk`,
+  passes on Windows and in WSL; `a_request_on_a_settled_tree_stats_no_file` passes. No suite ran.
+- Stage 4: `SymbolIndex::settle_names`. Stage 3: `Stopped`, `stop_request`, `outdated`. Stage 2:
+  `count.work`, `tests/walk.rs`, `bun nv lsp-start --walk`. Figures before (`--copies 16 --walk 50`,
   10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219; memory +0.68 MB a walk.
+- Risk for stage 11: every test client without the capability now starts the watcher, so a test that
+  writes a file and then requests races its event. Make it send `workspace/didChangeWatchedFiles`
+  itself. Look in `tests/incremental.rs`, `tests/index.rs`, `tests/completion_files.rs`, `tests/progress.rs`.
 
 ### Next
 
-Stage 5, slice 2, which is its last item: the server-side watcher. Then stage 5 is done. Stage 8, the
-extension, stays a side lane that may run at any time. Expected red: the two `flat-requests` tests in
-`crates/nvs-lsp/tests/walk.rs` (until stages 6 and 7 flatten completion and the open), and nothing
-else.
+Stage 6, its first session. Stage 8, the extension, stays a side lane that may run at any time.
+Expected red: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs` (until stages 6 and 7
+flatten completion and the open), and nothing else.
 
-- [ ] `crates/nvs-lsp/src/server.rs:291` (`if can_watch(&params)`): otherwise start a `notify`
-  watcher (workspace `notify = "9"`, `Cargo.toml:584`; add it to `crates/nvs-lsp/Cargo.toml`) over the
-  root, filtered to the four globs `watch_files` (`:4014`) registers. `crates/nvs-cli/src/script.rs:2554`
-  `watch` and `reload_endpoint.rs:310` are `edits-at-speed`'s event rules to reuse.
-- [ ] `crates/nvs-lsp/src/server.rs:386`: its events reach the loop as a
-  `workspace/didChangeWatchedFiles` notification. The loop reads `connection.receiver` at `:334`,
-  `:364`, `:386`, `:407` and the stop points (`:725`, `:806`, `:839`).
-  So either forward the client's receiver and the watcher into one channel, only when the client
-  cannot watch, or add the watcher's receiver to the `select!` at `:386` and the stop points.
-- [ ] `crates/nvs-lsp/tests/walk.rs:698`: a new test opens a server whose client has no
-  `didChangeWatchedFiles` capability, writes a required file and sees the new text in the next
-  request's answer. It waits on the publish, never on time.
+- [ ] `crates/nvs-lsp/src/capabilities.rs:185`: `TextDocumentSyncKind::INCREMENTAL`.
+  `crates/nvs-lsp/src/server.rs:4200` `apply` applies each range to the stored text, in the
+  negotiated position encoding. `an_incremental_change_matches_the_full_text` (`tests/walk.rs:779`)
+  loses its `#[ignore]`.
+- [ ] `crates/nvs-lsp/src/capabilities.rs:336`: `range: Some(true)` and `full: Delta { delta: true }`.
+  `crates/nvs-lsp/src/server.rs:1444` gains the range and delta arms; `:1744` is the full answer.
+  One previous answer per open document, freed on close. `semantic_tokens_by_delta_match_a_full_answer`
+  (`tests/walk.rs:825`) loses its `#[ignore]`.
+- [ ] `crates/nvs-lsp/src/server.rs:2635` `code_lens`, and the two `CodeLensRefresh` sends at `:1117`
+  and `:1335`: lenses kept per document under the hash of what they read, refresh sent only when one
+  moved. `code_lenses_are_refreshed_only_where_they_moved` (`tests/walk.rs:869`) loses its `#[ignore]`.
 
 ### Backlog
 
@@ -412,5 +410,5 @@ else.
   type's written name are searched across the tree. `no_request_waits_for_the_whole_queue` renames a
   method, which reads neither.
 - `didOpen` of an unchanged file checks it again, and `didClose` reads the whole program (410 files
-  loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5's revision is
-  the likely owner of both.
+  loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5 did not reach
+  either; stage 6's kept answers per document are the next likely owner.
