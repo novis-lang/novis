@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/file_key.rs, crates/
 stages:
   - id: 1
     title: "a rename refuses a file that changed after its analysis read it, and nvs code names the files with errors"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, crates/nvs-lsp/tests/index.rs]
   - id: 2
     title: "the change graph is written as a rule, with what it declines"
@@ -430,7 +430,7 @@ stage 12.
   § *Standing decisions* says. `crates/nvs-cli/src/code.rs:2856`:
   `the_error_warning_names_the_files_that_have_errors`, run once by name.
   `rule:tooling/nvs-code-answers-about-the-project`
-- [ ] `crates/nvs-lsp/tests/index.rs:834`: `a_plain_test_file_beside_its_bootstrap_has_no_errors_in_the_workspace_index`
+- [x] `crates/nvs-lsp/tests/index.rs:834`: `a_plain_test_file_beside_its_bootstrap_has_no_errors_in_the_workspace_index`
   on a generated module whose tests folder holds a bootstrap and plain test files, and
   `two_loads_of_an_unchanged_tree_flag_the_same_files_with_errors`, which loads the tree twice through
   `workspace_from` (`crates/nvs-lsp/src/server.rs:2962`) and compares the flagged paths. Run once by name.
@@ -645,21 +645,38 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Nothing is built. § *Why*'s figures are from the release `nvs.exe` on Windows, on the trees `bun nv
-lsp-start` writes, and the heap profile is from Linux under jemalloc (`LD_PRELOAD` of the distro's
-`libjemalloc.so.2`, `MALLOC_CONF=prof:true,lg_prof_sample:16,lg_prof_interval:27`). The warm start's cause
-is not known yet.
+Stage 1 is done, in one session, and its three checks (`stale-write`, `named-errors`, `stable-errors`)
+ran green by name. `nvs code`'s `snapshot` holds each file it rewrites to `SymbolIndex::read_digest`,
+the digest the analysis read, so a file changed after the analysis is refused. `committed` keeps
+comparing those bytes with the disk. The digest lives in the index, not in `refactor::checked`'s plan,
+because every write verb goes through `planned` and only some through `checked`. Each indexed file keeps
+its `FirstError` (code and offset), and the index file's format is now 7. The warning names five files
+with line and code, and every success JSON carries `filesWithErrors`. Both index tests passed on first
+run, so the one-off drift of the count on a real tree is not reproduced (see `### Backlog`).
+
+The two nightly CI failures of run 46422077830 were already fixed in the tree: the `docs` link check
+by 50d6fc8a09 (green locally), and the aarch64 `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`
+by 7df06f482b, which landed after the nightly's commit.
+
+§ *Why*'s figures are from the release `nvs.exe` on Windows, on the trees `bun nv lsp-start` writes,
+and the heap profile is from Linux under jemalloc (`LD_PRELOAD` of the distro's `libjemalloc.so.2`,
+`MALLOC_CONF=prof:true,lg_prof_sample:16,lg_prof_interval:27`). The warm start's cause is not known yet.
 
 ### Next
 
-Stage 1, `crates/nvs-cli/src/code.rs` and `crates/nvs-lsp/src/refactor.rs`: the stale-offset test, then
-the digest in the plan and the check in `committed`. It does not wait for `allocator-returns-memory`.
-`rule:ide/a-refactoring-checks-its-edit-before-it-writes`
+Stage 2, docs only: the new rule `docs/rules/ide/one-change-graph-answers-every-caller.md` and the four
+fragments it changes, as stage 2's items list. No test goes red. `bun nv rules --check` must be green.
 
-- [ ] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`.
-- [ ] `crates/nvs-lsp/src/refactor.rs:122`: the plan carries each rewritten file's digest.
-- [ ] `crates/nvs-cli/src/code.rs:2554`: `committed` compares every digest before it writes any.
-- [ ] `crates/nvs-cli/src/code.rs:632`: the warning names the files with errors, and `--json` lists them.
-- [ ] `crates/nvs-lsp/tests/index.rs:834`: the two tests of a flagged file, and the cause where one fails.
+- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:1`: the rule, from § *Standing decisions*.
+- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:18`: *Five caches* cites the new rule.
+- [ ] `docs/rules/ide/the-server-is-synchronous.md:18`: the workers compute the graph's results.
+- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:20`: one graph per server.
+- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1`: the cost of a call and a rename's check.
 
 ### Backlog
+
+- The `nvs code` error count that moved by one between two runs on a real tree is not reproduced. A
+  bootstrap with plain test files, and a cold, a writing and a reading load, all flag only the broken
+  file (`crates/nvs-lsp/tests/index.rs`, `mod flagged`). The warning now names the files, so the next
+  occurrence names the file to reproduce from. A flagged file `nvs check` reports clean is still a bug
+  in the index.

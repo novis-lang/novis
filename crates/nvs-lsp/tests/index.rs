@@ -922,6 +922,98 @@ mod work_per_file {
     }
 }
 
+/// The files a workspace index flags with an error are the files `nvs check`
+/// reports one in, however the index was built
+/// (`rule:ide/an-autoloaded-file-borrows-its-programs-map`).
+mod flagged {
+    use nvs_diagnostics::canonical_key;
+
+    use super::*;
+
+    /// How many plain test files the tests folder holds.
+    const TESTS: usize = 6;
+
+    /// A module with an empty `nvs.toml`, two classes under `src/` and one
+    /// class whose method returns a string where it declares an int. Its
+    /// `tests/` folder holds a bootstrap that autoloads `src/`, `main.nvs`
+    /// that requires the bootstrap, and [`TESTS`] plain test files that use
+    /// the classes.
+    fn module(name: &str) -> TempDir {
+        let dir = temp(name);
+        dir.write("nvs.toml", "");
+        dir.write(
+            "src/Cart.nvs",
+            "<?nvs\nnamespace Shop;\n\nclass Cart\n{\n    public function total(): int\n    \
+             {\n        return 3;\n    }\n}\n",
+        );
+        dir.write(
+            "src/Price.nvs",
+            "<?nvs\nnamespace Shop;\n\nclass Price\n{\n    public function of(Cart $cart): int\n    \
+             {\n        return $cart->total() * 2;\n    }\n}\n",
+        );
+        dir.write(
+            "src/Broken.nvs",
+            "<?nvs\nnamespace Shop;\n\nclass Broken\n{\n    public function total(): int\n    \
+             {\n        return 'none';\n    }\n}\n",
+        );
+        dir.write(
+            "tests/bootstrap.nvs",
+            "<?nvs\nautoload 'Shop' from '../src';\n",
+        );
+        dir.write("tests/main.nvs", "<?nvs\nrequire 'bootstrap.nvs';\n");
+        for n in 0..TESTS {
+            dir.write(
+                &format!("tests/Case{n}Test.nvs"),
+                &format!(
+                    "<?nvs\nuse Shop\\Cart;\nuse Shop\\Price;\n\nfinal class Case{n}Test\n{{\n    \
+                     public function run(): int\n    {{\n        Cart $cart = new Cart();\n        \
+                     return (new Price())->of($cart) + {n};\n    }}\n}}\n"
+                ),
+            );
+        }
+        dir
+    }
+
+    /// The paths the workspace's index flags with an error.
+    fn flagged(workspace: &nvs_lsp::Workspace) -> Vec<PathBuf> {
+        workspace
+            .index()
+            .erring_files()
+            .into_iter()
+            .map(|(path, _)| path.to_path_buf())
+            .collect()
+    }
+
+    /// A plain test file is analysed through the map its bootstrap lends it,
+    /// so its `use` lines resolve and it has no error. Only the file with a
+    /// real error is flagged.
+    #[test]
+    fn a_plain_test_file_beside_its_bootstrap_has_no_errors_in_the_workspace_index() {
+        let dir = module("plain-test");
+        let workspace = nvs_lsp::workspace_from(dir.root(), None);
+        assert_eq!(
+            flagged(&workspace),
+            [canonical_key(&dir.at("src/Broken.nvs"))],
+            "only the file with an error is flagged"
+        );
+    }
+
+    /// A cold load, a load that writes the index file and a load that reads
+    /// it back flag the same files.
+    #[test]
+    fn two_loads_of_an_unchanged_tree_flag_the_same_files_with_errors() {
+        let dir = module("two-loads");
+        let file = dir.at("index/root.idx");
+        let cold = flagged(&nvs_lsp::workspace_from(dir.root(), None));
+        let written = flagged(&nvs_lsp::workspace_from(dir.root(), Some(&file)));
+        assert!(file.is_file(), "the first load with a file wrote it");
+        let read = flagged(&nvs_lsp::workspace_from(dir.root(), Some(&file)));
+        assert_eq!(cold, [canonical_key(&dir.at("src/Broken.nvs"))]);
+        assert_eq!(written, cold, "the load that wrote the index file");
+        assert_eq!(read, cold, "the load that read the index file back");
+    }
+}
+
 /// `nvs code`'s load: every indexed file and every configuration input is
 /// checked by its content, so a loaded index answers as a cold build does
 /// after every kind of edit (`rule:ide/the-index-is-incremental-and-persistent`).
