@@ -1495,14 +1495,14 @@
   },
   "/reference/cli/nvs-reload/": {
     "feature": "tools:server/nvs-reload",
-    "hash": "c406f722de596de7",
+    "hash": "a16796b1f553e2f5",
     "questions": [
       "Make my running server use the new code at once",
-      "How do I know if a deploy has a compile error?",
       "What do the exit codes of nvs reload mean?",
       "How many functions did a reload compile?",
       "Can a web request start a reload of the server?",
-      "My coding agent edits many files. How do I stop half-edited compiles?"
+      "My coding agent edits many files. How do I stop half-edited compiles?",
+      "What happens when I run nvs reload while the server still compiles?"
     ]
   },
   "/reference/cli/nvs-run/": {

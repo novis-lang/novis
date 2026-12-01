@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "In development mode, `nvs serve` sees a saved file at once. The operating system tells the server about the save, and the server compiles the change without waiting for `[opcache] revalidate_freq`. A production server, and a network drive, work as before."
+    },
+    {
+      "kind": "new",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "`nvs serve` stops a compile when a newer change makes it out of date, and starts the next compile at once. The next compile uses the work that the stopped one finished. A stopped compile does not replace the running program, and no request fails because of it."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-reload"
+      ],
+      "text": "When `nvs reload` arrives while the server compiles, the server stops that compile and starts a new one at once. Every waiting `nvs reload` returns when the new compile ends. Before, the server finished the old compile first."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "highlight": true,
@@ -46,11 +68,11 @@
   ],
   "unseen": {
     "Core\\Process::spawn": {
-      "hash": "6f8ba83c28c1ce40",
+      "hash": "c791ba2a16e83c33",
       "why": "a test now waits for an event before its child writes, and no behaviour moved"
     },
     "Core\\Process\\Handle::readStderr": {
-      "hash": "69d7872c453612d6",
+      "hash": "6af55e3650d6d945",
       "why": "a test now waits for an event before its child writes, and no behaviour moved"
     },
     "Core\\Process\\Handle::readStdout": {

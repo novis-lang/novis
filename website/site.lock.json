@@ -2331,13 +2331,13 @@
     "Core\\Process::run": "9afb101c73aecb20"
   },
   "docs/examples/core/Process/spawn/about.md": {
-    "Core\\Process::spawn": "dfe49d38c09be509"
+    "Core\\Process::spawn": "1ac115a2e0e49d4f"
   },
   "docs/examples/core/Process-Handle/kill/about.md": {
     "Core\\Process\\Handle::kill": "62a17bf052b5dedc"
   },
   "docs/examples/core/Process-Handle/readStderr/about.md": {
-    "Core\\Process\\Handle::readStderr": "6fd78b86c792e180"
+    "Core\\Process\\Handle::readStderr": "ddb7f2967a567170"
   },
   "docs/examples/core/Process-Handle/readStdout/about.md": {
     "Core\\Process\\Handle::readStdout": "f64ca8be1494f371"
@@ -5016,10 +5016,10 @@
     "tools:server/mounts-which-file-answers-a-request": "cdb3be28bc91fa9e"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "fa00df49d0149946"
+    "tools:server/nvs-reload": "4cfae0dc454abe0f"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "e77bad0426c52981"
+    "tools:server/nvs-serve": "ad9338ef758a2b80"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -5034,7 +5034,7 @@
     "tools:server/what-a-program-reads-about-its-door": "99cf760c505b7da3"
   },
   "docs/examples/tools/server/what-reaches-a-running-server/about.md": {
-    "tools:server/what-reaches-a-running-server": "80002b8980ba567c"
+    "tools:server/what-reaches-a-running-server": "1a3287b552acbc62"
   },
   "docs/examples/tools/server/when-the-client-goes-away/about.md": {
     "tools:server/when-the-client-goes-away": "ed57ac7201346c6e"
@@ -7673,13 +7673,13 @@
     "Core\\Process::run": "e69a0232b0db6af5"
   },
   "help:Core\\Process::spawn": {
-    "Core\\Process::spawn": "14beefd1909c9cd8"
+    "Core\\Process::spawn": "95518063e06e493d"
   },
   "help:Core\\Process\\Handle::kill": {
     "Core\\Process\\Handle::kill": "5defe87069f3e29b"
   },
   "help:Core\\Process\\Handle::readStderr": {
-    "Core\\Process\\Handle::readStderr": "52afcc867b2153e6"
+    "Core\\Process\\Handle::readStderr": "2f3fcf63dda6c2d2"
   },
   "help:Core\\Process\\Handle::readStdout": {
     "Core\\Process\\Handle::readStdout": "24400e8e2f1fd3fb"
@@ -10340,10 +10340,10 @@
     "tools:server/mounts-which-file-answers-a-request": "641769e3c81982fa"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "00baf4049c188237"
+    "tools:server/nvs-reload": "c731a3a4569e8c4c"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "3082ff8d2a7a7d02"
+    "tools:server/nvs-serve": "d6e0225e4ff6697e"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"
@@ -10358,7 +10358,7 @@
     "tools:server/what-a-program-reads-about-its-door": "d5a3beab0e36a12d"
   },
   "help:tools:server/what-reaches-a-running-server": {
-    "tools:server/what-reaches-a-running-server": "14ff1acb6568cd93"
+    "tools:server/what-reaches-a-running-server": "b7c611c3816c63af"
   },
   "help:tools:server/when-the-client-goes-away": {
     "tools:server/when-the-client-goes-away": "0f7101d1cea59208"

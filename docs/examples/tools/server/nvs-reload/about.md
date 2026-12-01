@@ -12,7 +12,10 @@ Only the account that runs the server, or an administrator, can run `nvs reload`
 start a reload.
 
 The server compiles only the functions that changed. In development it also checks only the files
-that changed (see `[opcache] incremental`). The `program reloaded` record in the log has the counts.
+that changed (see `[opcache] incremental`).
+
+A reload during a compile stops that compile and starts a new one at once. In development mode, a
+saved file reaches the server without a reload.
 
 **Good to know:** a program with an error does not run, and neither does its older version. Its
 requests fail until the file is fixed.

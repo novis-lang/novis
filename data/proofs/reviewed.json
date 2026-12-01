@@ -1759,11 +1759,11 @@
   "docs/examples/tools/server/behind-a-proxy-trusted-proxies/about.md": "4001bedab0aa0881",
   "docs/examples/tools/server/nvs-reload/01-a-deploy-script-checks-the-exit-code.nvs": "e4983e25f272f54f",
   "docs/examples/tools/server/nvs-reload/02-an-edit-is-live-at-once.nvs": "68dca5a940aac0a8",
-  "docs/examples/tools/server/nvs-reload/about.md": "9030d69e6b8a8cef",
+  "docs/examples/tools/server/nvs-reload/about.md": "1d67cce43859b0ee",
   "docs/examples/tools/server/nvs-service/01-the-settings-a-service-reads.nvs": "d75d3b0cb95fc8ff",
   "docs/examples/tools/server/the-server-block/01-the-settings-of-this-server.nvs": "1f81d64e4fd6a0ac",
   "docs/examples/tools/server/what-reaches-a-running-server/01-the-settings-a-change-waits-for.nvs": "c6fc7e1071998d25",
-  "docs/examples/tools/server/what-reaches-a-running-server/about.md": "a77faa3f81518d7f",
+  "docs/examples/tools/server/what-reaches-a-running-server/about.md": "123909f84eec1536",
   "docs/examples/tools/server/when-the-client-goes-away/about.md": "ec72c86fc057e3d1",
   "docs/examples/types/Arr-SetOn/02-what-only-one-list-has.nvs": "dea484195a21a2a1",
   "docs/examples/types/Arr-SetOn/about.md": "cbdb723111cf1dcd",
@@ -2401,9 +2401,9 @@
   "help:tools:php-differences/the-tools-you-do-not-install": "d9d772c2f18126ea",
   "help:tools:server/behind-a-proxy-trusted-proxies": "674ae2b0c88289a1",
   "help:tools:server/mounts-which-file-answers-a-request": "2335896b9fe70433",
-  "help:tools:server/nvs-reload": "91a1a7f8b880c487",
+  "help:tools:server/nvs-reload": "2247199df6952638",
   "help:tools:server/stopping-and-reloading-the-drain": "8226326579097663",
-  "help:tools:server/what-reaches-a-running-server": "edb40e4df26d6ec1",
+  "help:tools:server/what-reaches-a-running-server": "20052c55cb31f4ca",
   "help:tools:server/when-the-client-goes-away": "0b58aed8a8b7d55e",
   "tests/hostile/config/cache-shared/01-moving-the-store-a-fleet-shares.nvs": "3b689e117c8fada2",
   "tests/hostile/config/capabilities/01-granting-yourself-a-right-nobody-gave-you.nvs": "5972e1389ce5c6ac",
@@ -2860,5 +2860,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "05b19bbe836ad017",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "45d778040ee466bb",
-  "website/src/data/changes.json": "64264a615b20ce1c"
+  "website/src/data/changes.json": "3cc6f1c3ca3f66fa"
 }
