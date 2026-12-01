@@ -244,6 +244,19 @@ impl ParseCache {
         }
     }
 
+    /// Keeps `text` as the text of the file under the canonical `key`, read
+    /// from the disk at `stamp`, so the next analysis takes it from here while
+    /// the file keeps that stamp.
+    pub(crate) fn keep_text(&mut self, key: &Path, text: &str, stamp: Stamp) {
+        Arc::make_mut(&mut self.texts).insert(
+            Arc::from(key),
+            Kept {
+                text: Arc::from(text),
+                stamp,
+            },
+        );
+    }
+
     /// Takes back the pins `map` added to.
     pub(crate) fn keep_pins(&mut self, map: &mut SourceMap) {
         self.pins = map.take_pins();

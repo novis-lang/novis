@@ -272,6 +272,13 @@ impl Documents {
         self.session.borrow_mut().mark(path);
     }
 
+    /// Takes back the mark of the file at `path`, whose text read from the
+    /// disk at `stamp` is `text`, the text the change graph has
+    /// ([`crate::graph::Graph::unmark`]).
+    pub fn unmark(&self, path: &Path, text: &str, stamp: nvs_diagnostics::Stamp) {
+        self.session.borrow_mut().unmark(path, text, stamp);
+    }
+
     /// The canonical path of every file marked since an analysis loaded it,
     /// sorted.
     #[must_use]

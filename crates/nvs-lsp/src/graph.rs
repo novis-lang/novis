@@ -253,6 +253,15 @@ impl Graph {
         self.marks.insert(key);
     }
 
+    /// Takes back the mark of the file at `path`, whose text on disk the
+    /// caller read at `stamp` and found to be the text the graph has: `text`
+    /// is kept, so the next request reads no file for it.
+    pub fn unmark(&mut self, path: &Path, text: &str, stamp: nvs_diagnostics::Stamp) {
+        let key = canonical_key(path);
+        self.parses.keep_text(&key, text, stamp);
+        self.marks.remove(&key);
+    }
+
     /// The canonical path of every file marked since a request loaded it,
     /// sorted.
     #[must_use]

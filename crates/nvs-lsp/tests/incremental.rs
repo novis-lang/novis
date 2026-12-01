@@ -655,6 +655,13 @@ fn an_unchanged_close_parses_and_checks_nothing() {
         "an unchanged close queued entries: {:?}",
         waiting(&index)
     );
+    // The idle turn's revalidation finds the text on disk unchanged, so no
+    // entry waits and no progress run begins.
+    assert!(
+        !index.revalidate(&documents),
+        "an unchanged close queued entries at its revalidation: {:?}",
+        waiting(&index)
+    );
     index.settle(&documents);
     let work = index.take_work();
     assert_eq!(

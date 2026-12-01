@@ -28,8 +28,12 @@
 //!
 //! An edit that queues entries once the start's run has ended begins a run of
 //! its own at the next turn, so a client sees the index catch up after an edit
-//! read by many programs, and its `end` logs the work line below. A client
-//! with no start run, at a scope other than `Workspace`, is sent none.
+//! read by many programs, and its `end` logs the work line below. An edit
+//! during a run joins it: the run's total grows to the entries it queued. A
+//! change that needs nothing, such as closing a document whose text is the
+//! file's, queues no entry (`crate::SymbolIndex::revalidate`), so it begins
+//! no run. A client with no start run, at a scope other than `Workspace`, is
+//! sent none.
 //!
 //! A run's `end` is followed by one `window/logMessage` at the `Log` level: the
 //! index's [`Work`](crate::Work) since the session started, and the file-system

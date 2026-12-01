@@ -474,6 +474,11 @@ pub(crate) struct Indexed {
     /// `None` for an open buffer, whose text is not the file's, and for a
     /// file that changed too close to the analysis to tell.
     pub(crate) stamp: Option<Stamp>,
+    /// Whether the text was an open buffer's. A mark of the file reads it
+    /// from the disk to learn whether it changed
+    /// ([`SymbolIndex::unchanged_on_disk`]). One byte per file, and `false`
+    /// for a record the index file restored.
+    pub(crate) from_buffer: bool,
     /// The entry point that analysis started from, which is what re-indexing
     /// this file costs, and whose reads in [`SymbolIndex::reads`] are the edge
     /// [`SymbolIndex::refresh`] follows.
@@ -1133,13 +1138,18 @@ impl SymbolIndex {
     ///
     /// The server calls it on an idle turn and before a request that needs
     /// every file, and every settle calls it first. Returns whether an entry
-    /// waits. It reads no file: each mark costs one `metadata` call.
+    /// waits. A file an open buffer indexed whose text on disk is the buffer's
+    /// queues nothing ([`unchanged_on_disk`](Self::unchanged_on_disk)), and
+    /// costs one read and one hash. Any other mark costs one `metadata` call.
     pub fn revalidate(&mut self, documents: &Documents) -> bool {
         for (key, before) in std::mem::take(&mut self.marked) {
             if open_document(documents, &key).is_some() {
                 continue;
             }
             let owner = self.files.get(&key).map(|indexed| indexed.entry.clone());
+            if self.unchanged_on_disk(documents, &key) {
+                continue;
+            }
             match owner {
                 Some(owner) if key.exists() => {
                     self.rows_before
@@ -1155,6 +1165,35 @@ impl SymbolIndex {
             }
         }
         !self.pending.is_empty()
+    }
+
+    /// Whether the file at `key` has the text its record was built from: a
+    /// mark that changed nothing, such as the close of a document that was
+    /// never edited, queues no turn and starts no progress run.
+    ///
+    /// Only a record an open buffer built is compared. Its file is read and
+    /// hashed once, counted in [`work`](Self::work), and the owner's turn it
+    /// saves would read it too. A record built from the disk is taken to be
+    /// changed: its file's watcher reported a change, and a read here would be
+    /// a second read of every file that changed. An unchanged file's mark is
+    /// taken back and the text it read is kept, so no later analysis reads it.
+    fn unchanged_on_disk(&mut self, documents: &Documents, key: &Path) -> bool {
+        let Some(indexed) = self.files.get(key).filter(|indexed| indexed.from_buffer) else {
+            return false;
+        };
+        let content = indexed.content;
+        let before = nvs_diagnostics::work::so_far();
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Read);
+        let stamp = nvs_diagnostics::Stamp::of(key);
+        let text = std::fs::read_to_string(key).ok();
+        self.work.files += nvs_diagnostics::work::so_far() - before;
+        let Some(text) = text.filter(|text| content_hash(text.as_bytes()) == content) else {
+            return false;
+        };
+        if let Some(stamp) = stamp {
+            documents.unmark(key, &text, stamp);
+        }
+        true
     }
 
     /// For each marked file whose owner's turn is over, queues the readers
@@ -2812,7 +2851,8 @@ pub(crate) fn analyse_entry(
             .checks
             .get(loaded.id)
             .and_then(|output| LookedUp::of(output.uses()));
-        let indexed = record(&analysed, loaded, &key, stamp, (rows, uses), entry.key);
+        let mut indexed = record(&analysed, loaded, &key, stamp, (rows, uses), entry.key);
+        indexed.from_buffer = open.contains(&key);
         records.push((key, indexed));
     }
     let reads = analysed
@@ -2928,6 +2968,7 @@ fn record(
         uses: looked_up,
         content: content_hash(text.as_bytes()),
         stamp,
+        from_buffer: false,
         entry: entry.to_path_buf(),
     }
 }

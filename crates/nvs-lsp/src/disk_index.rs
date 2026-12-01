@@ -896,6 +896,7 @@ impl<'a> Reader<'a> {
             uses,
             content,
             stamp,
+            from_buffer: false,
             entry,
         })
     }
