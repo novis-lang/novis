@@ -599,8 +599,12 @@ contributes. The session writes the folds.
   `rule:ide/one-server-two-thin-clients`
 - [ ] `crates/nvs-lsp/src/server.rs:557` and `server.rs:588`: a watched `.nvs` change of a closed file and
   a `didClose` mark the file in the graph. An open file's watched change is ignored.
-- [ ] `crates/nvs-lsp/src/index.rs:984`: `refresh` marks and queues nothing itself. The idle turn's
+- [x] `crates/nvs-lsp/src/index.rs:984`: `refresh` marks and queues nothing itself. The idle turn's
   request settles the scope through the graph.
+  - [x] the parse cache keeps each read file's text and stamp, and the editor's map takes it
+  - [x] a mark forgets the text, so the next analysis reads the file
+  - [x] a closed file's refresh marks it, and `revalidate` queues its owner for that file alone
+  - [x] the readers its moved rows reach wait once the owner's turn is over
 - [ ] `crates/nvs-lsp/src/index.rs:787` and `crates/nvs-lsp/src/disk_index.rs:238`: a start loads digests,
   rows and recorded reads, and a warm start revalidates them. The index file's format version goes up.
 - [ ] Stage 3's warm start, close and disk tests, the table test and the watcher test lose their
@@ -707,40 +711,53 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 6 are done; stage 7 has had no session. `crates/nvs-lsp/src/graph.rs` holds `Graph`
-(`Session` is its alias). Signatures and the class graph are kept folds (`partial.rs`,
-`hierarchy.rs:534`), and every whole-program table is kept: routes, commands and links as folds, the
-codec passes under `Surfaces::whole` (`partial.rs`'s module doc). An entry's unused-`use` warnings
-are kept under its text and every row, and its copy warnings under every file's text and every row
-(`graph.rs`, "an entry's warnings over the whole program are kept by key"). `Documents::table_work`
-and `Documents::warning_work` count them. The stage 6 tests and the oracle pass.
+Stages 1 to 6 are done. Stage 7 has had one session (`d03cac1d30`), and its third item landed.
 
-Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830, on `97d8395a9b`) predate
-their fixes (`50d6fc8a09`, `7df06f482b`). Stage 3's tests stay ignored with their stages 7 to 10
-(`incremental.rs:644`-`:921`, `:1651`, `progress.rs:136`, `refactor.rs:196`, `:214`,
-`incremental_reload.rs:400`). `refactor.rs:252` passes only because `load_by_content` reads outside
-any counter (`index.rs:2916`); stage 9 must count it.
+- The parse cache keeps each file's text as an analysis last read it, with its `nvs_diagnostics::Stamp`
+  (size and modification time, taken just before the read). The editor's analysis loads through
+  `ParseCache::map_known` (`document.rs`, `analyse_through`), so an unchanged, unmarked file costs a
+  `metadata` call and no read. `Graph::mark` forgets the text. `nvs check` and `nvs serve` still load
+  through `ParseCache::map`, which reads every file.
+- `refresh` of a file nobody has open now calls `mark_closed` (`index.rs:1093`): it marks the file and
+  queues nothing. `revalidate` (`index.rs:1131`) queues the file's owner for that file alone, and
+  `reach_moved` (called from `merge`) queues the readers its moved rows reach after that turn. A gone
+  file, or one the index does not hold, still queues every reader. Every settle, `settle_one` and
+  `advance` call `revalidate` first. The server does not call it yet: the next item does.
+- `an_unchanged_close_parses_and_checks_nothing`, both disk tests and `every_way_…` pass and are
+  un-ignored. `Way::reads` (`incremental.rs`) gives a close one read: only that read shows whether the
+  buffer was the text on disk, as `an_unchanged_close_parses_and_checks_nothing` already allowed.
+- Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830, on `97d8395a9b`) predate
+  their fixes (`50d6fc8a09`, `7df06f482b`); checked against the run's head commit.
+
+`refactor.rs:252` passes only because `load_by_content` reads outside any counter (`index.rs:2916`);
+stage 9 must count it.
 
 ### Next
 
-Stage 7, in its items' order. Each slice checks with a build and clippy; the tests it un-ignores run
-once by name at the end.
+Stage 7's other items. Each slice checks with a build and clippy.
 
-- [ ] `crates/nvs-lsp/src/server.rs:3738` (`watch_completion_files`): the registration adds
-  `**/*.nvs`, and the function is renamed to say so. `crates/nvs-lsp/tests/completion_files.rs:768`
-  asserts the glob is among the watchers.
-- [ ] `crates/nvs-lsp/src/server.rs:557` (the `DidChangeWatchedFiles` arm) and the `didClose` arm: a
-  watched change of a closed `.nvs` file and a close both call `Documents::mark`. An open file's
-  watched change is ignored.
-- [ ] `crates/nvs-lsp/src/index.rs:999` (`refresh`) and `:1720` (`queue_whole`): `refresh` marks and
-  queues nothing itself; the idle turn's request settles the scope through the graph.
-- [ ] `crates/nvs-lsp/src/disk_index.rs:81` (`FORMAT`, now 7) and `:273`: the index file carries each
-  file's recorded reads, a start loads them, and a warm start revalidates them. `FORMAT` goes to 8.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:644`: un-ignore stage 3's warm start, close and disk tests,
-  and the watcher test in `crates/nvs-lsp/tests/progress.rs:136`; run each once by name, and the
-  oracle once.
+- [ ] `crates/nvs-lsp/src/server.rs:345` and `:452`: the idle guard `None if !index.pending().is_empty()`
+  becomes `None if index.revalidate(&documents)`, and the `needs_every_file` guard calls
+  `index.revalidate(&documents)` in place of `!index.pending().is_empty()`. Without this, a watched
+  change waits until some other entry is queued.
+- [ ] `crates/nvs-lsp/src/server.rs:3738` (`watch_completion_files`): the registration adds `**/*.nvs`,
+  and the function is renamed. `crates/nvs-lsp/tests/completion_files.rs:787` lists the three globs.
+- [ ] `crates/nvs-lsp/src/server.rs:557` (the `DidChangeWatchedFiles` arm): each `.nvs` change of a
+  file that is not open calls `documents.resurvey(path)` and `index.refresh(&documents, path)`, which
+  marks it. An open file's change is ignored. The `didClose` arm already reaches `refresh` through
+  `reanalyse`. Then un-ignore `crates/nvs-lsp/tests/progress.rs:135` and run it once by name.
+- [ ] `a_warm_start_parses_each_file_at_most_once` (`incremental.rs:1655`) fails: 8 body edits give
+  `parsed: 44, checked: 11` and `App10/main.nvs` waits. The load (`index.rs`, `loaded`, the
+  `Freshness::Changed` arm) queues each changed file's entry whole, and that turn reads and parses its
+  whole graph, because a fresh store has no kept texts. Queue the owner for the changed file alone
+  (`queue_part`, as `revalidate` does), and let the rows decide the readers, as `reach_moved` does.
+  If the graph's parses are still read, `disk_index.rs:81` (`FORMAT` 7 to 8) carries each file's text
+  digest and recorded reads, so a start revalidates them without a parse.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:1331`: run the oracle once by name, then mark stage 7 done.
 
-Expect the ignored stage 7 tests to pass only once the last item lands. No other test should go red.
+Expect no test to go red. A test in `crates/nvs-lsp/tests/index.rs` that asserts `pending()` right
+after a `refresh` of a closed file, without a settle, now sees nothing queued: it calls
+`index.revalidate(&documents)` first, which is what the server does.
 
 ### Backlog
 
