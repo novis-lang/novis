@@ -184,7 +184,15 @@ impl<J, R> Lanes<J, R> {
 ///
 /// Each thread lowers its own priority first, where the platform shares a core
 /// by weight ([`lower_current_thread_priority`]). A job that panics resumes the
-/// panic on the calling thread. When `drive` returns early, the jobs still in
+/// panic on the calling thread.
+///
+/// **Each thread hands its heap back before it ends**, as every thread that
+/// ends does (`nvs_runtime::budget::run_then_release_pooled_blocks`). The scope
+/// returns once each thread's closure has returned, and the allocator's own
+/// end of the thread runs after that, so the caller's collect cannot count on
+/// it. Cost: one collect per thread per compile, off the request path.
+///
+/// When `drive` returns early, the jobs still in
 /// flight finish and their results are dropped. Once `stop` says stop,
 /// [`Lanes::submit`] hands out no job, and `drive` reads that from
 /// [`Lanes::stopped`].
@@ -207,18 +215,22 @@ where
         for _ in 0..threads {
             let result_tx = result_tx.clone();
             let (job_rx, work) = (&job_rx, &work);
+            // The thread gives its heap back before its closure ends, which is
+            // when the scope may return.
             scope.spawn(move || {
-                lower_current_thread_priority();
-                loop {
-                    let next = job_rx.lock().unwrap_or_else(PoisonError::into_inner).recv();
-                    let Ok((index, job)) = next else {
-                        return;
-                    };
-                    let result = panic::catch_unwind(AssertUnwindSafe(|| work(job)));
-                    if result_tx.send((index, result)).is_err() {
-                        return;
+                nvs_runtime::budget::run_then_release_pooled_blocks(|| {
+                    lower_current_thread_priority();
+                    loop {
+                        let next = job_rx.lock().unwrap_or_else(PoisonError::into_inner).recv();
+                        let Ok((index, job)) = next else {
+                            return;
+                        };
+                        let result = panic::catch_unwind(AssertUnwindSafe(|| work(job)));
+                        if result_tx.send((index, result)).is_err() {
+                            return;
+                        }
                     }
-                }
+                });
             });
         }
         drop(result_tx);

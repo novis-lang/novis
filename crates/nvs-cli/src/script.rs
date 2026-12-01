@@ -519,6 +519,21 @@ fn outdated_at(wanted: &AtomicU64, started: Option<u64>) -> bool {
 /// checked result in the path's front-end session.
 struct Stopped;
 
+/// Gives the pages a compile freed back to the system when it is dropped, on
+/// every way out of [`Compiler::take`] once a compile ran: a finished one, a
+/// stopped one, one whose files moved while it ran, and a panic.
+///
+/// A background compile is stopped or thrown away more often than it ends in a
+/// burst, and each of those freed as much as a finished one. Cost: one collect
+/// per compile, never on a request's path except a path's first compile.
+struct ReturnFreed;
+
+impl Drop for ReturnFreed {
+    fn drop(&mut self) {
+        nvs_runtime::budget::return_freed_memory();
+    }
+}
+
 /// One compile in flight, as the two things a caller waiting on it needs: a
 /// flag it can read and a signal it can sleep on.
 ///
@@ -1615,6 +1630,9 @@ impl Compiler {
         // and is how it is answered rather than recompiled.
         // Cleared first, so a failure names only an error of this compile.
         drop(crate::take_first_error());
+        // Dropped on every way out below, after the compile's memory, and on
+        // the finished path the unit it replaced, are freed.
+        let _return_freed = ReturnFreed;
         // The last stop point is here, before the pointer may move.
         let compiled = self
             .compile(path, written, observed.content_hash, started)
@@ -1674,9 +1692,6 @@ impl Compiler {
         // the line above never ran at all.
         drop(landing);
         self.settle_pointer(written, observed, generation, since, ready);
-        // The compile's own memory and the unit it replaced are freed by now.
-        // Once per compile, never per request.
-        nvs_runtime::budget::return_freed_memory();
         reply
     }
 
