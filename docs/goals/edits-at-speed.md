@@ -77,9 +77,15 @@ checks:
     timeout: 3600
   - id: deploy
     stage: 7
-    name: "a production server still waits for settle's quiet window after the last event, a write during a compile stops it, and every swap compares every file the program read with the disk"
+    name: "a production server starts no file watcher, and an edit still reaches it through the timed pass"
     run: [cargo, test, --test, serve_reload]
-    tests: [a_production_server_starts_no_watcher, a_production_server_waits_the_same_quiet_window_with_the_watcher, a_write_during_a_production_compile_stops_it_and_swaps_nothing, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
+    tests: [a_production_server_starts_no_watcher]
+    timeout: 1800
+  - id: deploy-compile
+    stage: 7
+    name: "a production server still waits for settle's quiet window after the last event, a write during a compile stops it, and every swap compares every file the program read with the disk"
+    run: [cargo, test, --bin, nvs, --, a_production_server_waits_the_same_quiet_window_with_the_watcher, a_write_during_a_production_compile_stops_it_and_swaps_nothing, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
+    tests: [a_production_server_waits_the_same_quiet_window_with_the_watcher, a_write_during_a_production_compile_stops_it_and_swaps_nothing, the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results]
     timeout: 1800
   - id: no-mixed-deploy
     stage: 7
@@ -164,9 +170,18 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   `settle` and `incremental` do (`rule:config/a-startup-default-is-never-flipped`), and has no key of its
   own. Production's pickup is code it already runs, so this goal adds no moving part there.
 - **A write during a compile only helps.** Today the compile runs to its end and the re-check throws it
-  away. With this goal it stops at the next unit once the next timed pass or a reload sees the write,
-  swaps nothing, and the quiet window starts again. A slow deploy that pauses for less than `settle` is
-  never compiled half copied, as before.
+  away. With this goal it stops at the next unit once an event or a reload sees the write, swaps
+  nothing, and the quiet window starts again. A slow deploy that pauses for less than `settle` is
+  never compiled half copied, as before. **Stage 7 found:** production's timed pass runs its compile
+  on its own thread, so no second timed pass sees a write during that compile. There the compare
+  before the swap discards the compile, as before, and only a reload stops it early. Raising
+  `wanted` for a change still inside `settle` was declined: it would stop a reload's compile of the
+  same content, and production has no second pass to raise it.
+- **The `deploy` check is two.** Holding a compile at a stop point needs the in-process
+  `stop_point` hook, so the quiet window, the write during a compile and the compare are
+  `--bin nvs` tests beside the `stop` cases (`deploy-compile`). Only the watcher's absence needs the
+  built server, in `serve_reload` (`deploy`). The quiet-window test ages stamps with
+  `File::set_modified` instead of waiting.
 - **A broken compile behaves as before** (`rule:config/a-broken-edit-fails-the-requests-that-resolve-it`).
   A stopped compile is not a broken one, so it fails nothing.
 - **The swap compares every file with the disk, never with the watcher's events.** Before a swap, every
@@ -551,13 +566,17 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 7. a production deploy is picked up as safely as before
 
-- [ ] `crates/nvs-cli/src/script.rs:1465`: `unsettled` measures the quiet window from the later of the
+- [x] `crates/nvs-cli/src/script.rs:1465`: `unsettled` measures the quiet window from the later of the
   last event and the newest stamp in development, and from the newest stamp alone in production, as now.
-- [ ] `crates/nvs-cli/src/script.rs:2177`: `watch` starts the watcher only for a server started in
-  development mode.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:38`: § *An atomic deploy
+  It already held: only the watcher's hit sets `evented`.
+- [x] `crates/nvs-cli/src/script.rs:2177`: `watch` starts the watcher only for a server started in
+  development mode. It already held (`crates/nvs-cli/src/serve.rs:673`).
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:38`: § *An atomic deploy
   is atomic* says the watcher keeps the same quiet window and a write during a compile stops it.
-- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the four tests of the `deploy` check, run once by name.
+- [x] `crates/nvs-cli/tests/serve_reload.rs:1`: the four tests of the `deploy` check, run once by name.
+    - [x] `a_production_server_starts_no_watcher` in `serve_reload.rs`, green.
+    - [x] the other three in `script.rs`'s tests, green; the check is split into `deploy` and
+      `deploy-compile`.
 - [ ] `tools/nv/cmd/serve-mem.ts:446`: `--deploys <n>` as § *Standing decisions* says. Run the
   `no-mixed-deploy` check once, and put its counts in the commit body.
 

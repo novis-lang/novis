@@ -217,3 +217,66 @@ fn a_busy_keep_alive_connection_serves_the_newest_version_after_many_reloads() {
         );
     }
 }
+
+/// A production server with the test hook that makes every watch fail, and a
+/// check every 100 milliseconds. A development server logs one line naming the
+/// timed check when its watch fails (`incremental_reload`'s
+/// `a_watch_that_cannot_be_set_falls_back_to_the_timed_pass`).
+const PRODUCTION: &str = "[mode]\ndefault = \"production\"\n\n[log]\nformat = \"json\"\n\n\
+     [opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"100ms\"\nsettle = \"0s\"\n";
+
+/// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: a server
+/// started in `production` starts no file watcher, and its timed check is the
+/// only one. It logs no fallback line, and an edit still reaches it. The
+/// edit's `program reloaded` record comes after any line the start wrote, so
+/// once the record is read, a fallback line would be read too.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_production_server_starts_no_watcher() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("serve-reload-production-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the case's directory is created");
+    let app = dir.join("app.nvs");
+    write(&dir.join("nvs.toml"), PRODUCTION);
+    write(&app, &entry(0));
+    let data = nvs_repo::scratch_private("nvsdata-production");
+    let server = Served::spawn(
+        Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(&*data)
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .env("NVS_TEST_WATCH_FAILS", "1")
+            .current_dir(&dir),
+        dir.clone(),
+    );
+    let get = || {
+        let stream = TcpStream::connect(server.addr).expect("the server takes a connection");
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        let mut writer = stream.try_clone().expect("the socket is cloned");
+        write!(writer, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").expect("the request is sent");
+        answer(&mut BufReader::new(stream))
+    };
+    assert_eq!(get(), (200, "v0;".to_owned()), "{}", server.said());
+
+    replace(&app, &entry(1));
+    let started = Instant::now();
+    while !server.said().contains("program reloaded") {
+        assert!(
+            started.elapsed() < BOUND,
+            "the edit did not reach the server within {BOUND:?}\n{}",
+            server.said()
+        );
+        std::thread::sleep(nvs_test::serve::POLL);
+    }
+    assert_eq!(get(), (200, "v1;".to_owned()), "{}", server.said());
+    let said = server.said();
+    assert!(
+        !said
+            .lines()
+            .any(|line| line.contains("watch") && line.contains("revalidate_freq")),
+        "a production server started a watcher: {said}"
+    );
+}

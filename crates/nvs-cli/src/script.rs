@@ -3829,6 +3829,188 @@ mod tests {
         assert_eq!(said(now), "2", "the edit is not served");
     }
 
+    /// A production server's compiler: `incremental` off, as production's
+    /// startup default is, and a `settle` of ten minutes. A test ages a file's
+    /// stamp instead of waiting, so a stamp an hour old is quiet and a stamp of
+    /// now is not.
+    fn production() -> Compiler {
+        let mut config = checking_config("hash", "2s");
+        if let Some(opcache) = config.opcache.as_mut() {
+            opcache.settle = Some(nvs_config::tree::Setting::Text("10m".to_owned()));
+            opcache.incremental = Some(false);
+            opcache.file_cache = Some(false);
+        }
+        Compiler::new(&config)
+    }
+
+    /// Writes `text` to `path` and moves its stamp `age` into the past.
+    fn write_aged(path: &std::path::Path, text: &str, age: std::time::Duration) {
+        std::fs::write(path, text).expect("the case's file");
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_modified(std::time::SystemTime::now() - age))
+            .expect("the case's file takes a stamp");
+    }
+
+    /// An hour: older than [`production`]'s `settle` of ten minutes.
+    const HOUR: std::time::Duration = std::time::Duration::from_secs(3600);
+
+    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s
+    /// quiet window, unchanged by the watcher. A timed pass compiles a change
+    /// only once no file of the program moved for `settle`, measured from the
+    /// newest stamp. An event only moves the window's start later: an event
+    /// just now holds back a change whose stamp is an hour old, and an event an
+    /// hour old does not let a stamp of now through. A production server has no
+    /// watcher, so its window is the stamps' alone, as before.
+    #[test]
+    fn a_production_server_waits_the_same_quiet_window_with_the_watcher() {
+        use std::time::{Duration, SystemTime};
+        let dir = nvs_repo::scratch("quiet-window");
+        let entry = dir.join("entry.nvs");
+        write_aged(&entry, "<?nvs\necho 1;\n", HOUR * 2);
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = production();
+        let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(first), "1");
+        let evented = |at: Option<SystemTime>| {
+            *compiler
+                .evented
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = at;
+        };
+
+        write_aged(&entry, "<?nvs\necho 2;\n", Duration::ZERO);
+        let fresh = compiler.revalidate();
+        evented(Some(SystemTime::now() - HOUR));
+        let old_event = compiler.revalidate();
+        write_aged(&entry, "<?nvs\necho 2;\n", HOUR);
+        evented(Some(SystemTime::now()));
+        let new_event = compiler.revalidate();
+        let (held, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        let held = said(held);
+        evented(None);
+        let quiet = compiler.revalidate();
+        let (now, _routes) = compiler.compiled(&written).expect("the edit compiles");
+
+        let window = Duration::from_secs(600);
+        for (case, wait) in [
+            ("a stamp of now", fresh),
+            ("an old event and a stamp of now", old_event),
+            ("an event of now and an old stamp", new_event),
+        ] {
+            assert!(
+                wait.is_some_and(|wait| !wait.is_zero() && wait <= window),
+                "{case} did not wait for the quiet window: {wait:?}"
+            );
+        }
+        assert_eq!(held, "1", "a change was compiled inside the quiet window");
+        assert_eq!(quiet, None, "a quiet change still waits");
+        assert_eq!(said(now), "2", "the quiet change is not served");
+    }
+
+    /// A write that lands while a production compile runs: the compile is of
+    /// an older disk, so it never swaps. The timed pass runs its compiles on
+    /// its own thread, so the write is seen by an `nvs reload` that arrives,
+    /// which stops the compile at its next stop point, or else by the compare
+    /// before the swap. Here a reload arrives, the held compile stops before
+    /// its swap, and the newest write is served.
+    #[test]
+    fn a_write_during_a_production_compile_stops_it_and_swaps_nothing() {
+        use super::stop_point::{self, Point};
+        use std::time::Duration;
+        const MARKER: &str = "production-stops";
+        let dir = nvs_repo::scratch("production-stops");
+        let entry = dir.join("entry.nvs");
+        write_aged(&entry, "<?nvs\necho 1;\n", HOUR * 2);
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(production());
+        let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(first), "1");
+
+        let outdated = format!("<?nvs\n// {MARKER}\necho 2;\n");
+        let held = stop_point::hold(MARKER, Point::Lower);
+        write_aged(&entry, &outdated, HOUR);
+        let pass = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate())
+        };
+        held.reached();
+        write_aged(&entry, "<?nvs\necho 3;\n", Duration::ZERO);
+        compiler.want();
+        let found = compiler.revalidate_now();
+        held.release();
+        let _ = pass.join().expect("the timed pass does not panic");
+
+        let finished = stop_point::passed(MARKER, Point::Swap);
+        let published = compiler
+            .answer(&entry, super::content_hash(outdated.as_bytes()))
+            .is_some();
+        let (now, _routes) = compiler.compiled(&written).expect("the write compiles");
+        assert_eq!(finished, 0, "the outdated compile ran to its end");
+        assert!(!published, "the outdated compile published a unit");
+        assert_eq!(said(now), "3", "the newest write is not served");
+        assert!(
+            !found
+                .iter()
+                .any(|found| matches!(found, super::Rechecked::Failed { .. })),
+            "the reload reported a failure"
+        );
+    }
+
+    /// The compare before a swap reads every file the program read, the ones
+    /// whose checked result the compile reused included. `b.nvs` is unchanged
+    /// when the reload's compile checks, so its check is reused. It changes
+    /// while the compile is held after the check. The compile then ends, and
+    /// the compare finds `b.nvs` moved, so it publishes nothing and the
+    /// reload compiles again. The program serves both edits, never the new
+    /// `a.nvs` with the old `b.nvs`.
+    #[test]
+    fn the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "compares-reused";
+        let dir = nvs_repo::scratch("compares-reused");
+        let entry = dir.join("entry.nvs");
+        let class = |name: &str, value: u32| {
+            format!(
+                "<?nvs\nclass {name} {{\n    public static function value(): int {{\n        return {value};\n    }}\n}}\n"
+            )
+        };
+        let app = |note: &str| {
+            format!(
+                "<?nvs\n// {note}\nrequire './a.nvs';\nrequire './b.nvs';\necho A::value() + B::value();\n"
+            )
+        };
+        std::fs::write(dir.join("a.nvs"), class("A", 1)).expect("a library file");
+        std::fs::write(dir.join("b.nvs"), class("B", 2)).expect("a library file");
+        std::fs::write(&entry, app("edit 1")).expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the program compiles");
+        assert_eq!(said(first), "3");
+
+        let held = stop_point::hold(MARKER, Point::Lower);
+        std::fs::write(dir.join("a.nvs"), class("A", 10)).expect("the edit of `a.nvs`");
+        std::fs::write(&entry, app(MARKER)).expect("the entry of the edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        std::fs::write(dir.join("b.nvs"), class("B", 20)).expect("the edit of `b.nvs`");
+        held.release();
+        let found = reload.join().expect("the reload does not panic");
+
+        let (now, _routes) = compiler.compiled(&written).expect("both edits compile");
+        assert_eq!(said(now), "30", "the program does not serve both edits");
+        assert!(
+            !found
+                .iter()
+                .any(|found| matches!(found, super::Rechecked::Failed { .. })),
+            "the reload reported a failure"
+        );
+    }
+
     /// Two compiles of one path at once share its front-end session. The
     /// second waits until the first gives the session back, then checks only
     /// the files that moved since the first checked them. A new session would

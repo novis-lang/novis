@@ -76,11 +76,13 @@ server's memory between deploys is its units alone.
 through every symlink and junction once, and the program is read through the real directory that
 gives. After the compile the path is resolved again, and a different answer discards the compile, so
 switching a `current` link between two releases never builds a program from both. A write during a
-compile stops it once the next timed pass or a reload sees the write, so it swaps nothing and the
-quiet window starts again. A slow copy into
-the directory being served can still be seen half done if it pauses for longer than `settle`,
-because no compiler can tell a pause from the end; switching a link to a finished directory is the
-deploy that is always safe.
+compile stops it once an event or a reload sees the write. Where nothing does, as on a production
+server whose timed pass runs the compile itself, the compare before the swap finds the write. Either
+way the compile swaps nothing and the quiet window starts again. The watcher keeps the same quiet window: an event only moves the
+window's start later, and a production server, which has no watcher, measures it from the newest
+stamp alone. A slow copy into the directory being served can still be seen half done if it pauses
+for longer than `settle`, because no compiler can tell a pause from the end; switching a link to a
+finished directory is the deploy that is always safe.
 
 Where a design choice makes this rule harder to keep, the rule wins over latency, simplicity and
 memory, and never over security.
