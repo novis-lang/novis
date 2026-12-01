@@ -774,15 +774,15 @@ session writes the rest. Their files are disjoint.
   `bun nv serve-mem` prints them. Each sample also prints the data folder's size on disk, so a long run
   shows disk growth beside memory. Run `steady-edits` on Windows and with `--linux`, lower `--max-rise`
   to the measured rise plus a quarter, and fix the owner of any growth it finds.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:1067`: `the_session_interner_stays_bounded_across_settled_edits`,
+- [x] `crates/nvs-lsp/tests/incremental.rs:1067`: `the_session_interner_stays_bounded_across_settled_edits`,
   run once by name. If it fails, `session.rs:233` and the drop at `session.rs:149` change as
   § *Standing decisions* says.
-- [ ] `editors/vscode/src/kinds.ts:85`: the pure function that decides when a redraw fires `undefined`.
+- [x] `editors/vscode/src/kinds.ts:85`: the pure function that decides when a redraw fires `undefined`.
   `editors/vscode/test/client/kinds.test.ts:90` tests it, and `editors/vscode/src/badges.ts:105` calls it.
-- [ ] `crates/nvs-lsp/src/server.rs:904`: `republish_dimming` sends only where the hash moved.
+- [x] `crates/nvs-lsp/src/server.rs:904`: `republish_dimming` sends only where the hash moved.
   `crates/nvs-lsp/tests/publish.rs:159`: `a_settle_republishes_only_the_open_documents_whose_diagnostics_changed`,
   run once by name.
-- [ ] `crates/nvs-lsp/src/progress.rs:77`: `Run` keeps its start, and `progress.rs:203` adds `; took <n>
+- [x] `crates/nvs-lsp/src/progress.rs:77`: `Run` keeps its start, and `progress.rs:203` adds `; took <n>
   ms`. `crates/nvs-lsp/tests/progress.rs:317`: `the_index_work_line_names_the_runs_duration_after_its_counts`,
   run once by name. `tools/nv/cmd/lsp-start.ts:247` still reads the counts.
 
@@ -812,40 +812,44 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 10 are done. Stage 11 has not started, and its gate holds: `Cargo.toml` names `mimalloc`.
+Stages 1 to 10 are done. Stage 11 is in its first session's state: four of its six items are done, and
+the tool of the second exists.
 
-- `nvs test --watch` asks one change graph (`45b821e070`): `watch_program_tests`
-  (`crates/nvs-cli/src/main.rs`) keeps a `nvs_lsp::Session::lean()` across passes, each pass prints
-  `Checked <n> of <m> files.`, and `script::Rerun::arm` returns the stop flag the runner's
-  `Queue::stopped` reads. `run_checked_pass` is the pass after its compile.
-  `docs/rules/testing/watch-reruns-on-an-edit.md` says a change stops a run at the next test.
-- The `test-watch` check's three tests (`crates/nvs-cli/tests/test_watch.rs`) and the `reload`
-  check's two pass, each run once by name. Clippy over all targets is clean.
-- `crates/nvs-lsp/src/index.rs` and `server.rs` were not rustfmt-clean on `main`; `117642916b` fixes
-  them, so `cargo fmt --check` is clean.
-- Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830) are on `97d8395a9b`,
-  which predates both fixes (`50d6fc8a09`, `7df06f482b`). No newer scheduled run exists yet; the
-  next nightly settles it.
+- The badges redraw every file at once when none were known or more than 100 changed
+  (`0e4ed15434`): `redrawn` in `editors/vscode/src/kinds.ts`, tested in `kinds.test.ts`, called by
+  `badges.ts`. The headless tier passes (416). The session wrote it itself: it was smaller than a brief.
+- A settle republishes only the open documents whose diagnostics changed (`70d692a91a`):
+  `Documents::sent_moved` keeps one hash per open document, `republish_dimming` skips an unchanged
+  one, and an edit's own publish is always sent. The `dimming` check passes, and it goes red with
+  the hash turned off.
+- The work line ends `; took <n> ms` (`f817187210`). The `duration` check passes.
+- `the_session_interner_stays_bounded_across_settled_edits` passes (`5a205ccbc1`) with no change to
+  `session.rs`. The interner settles at 269 types, doubles to 538 after 30 edits and falls back to 285.
+- `bun nv lsp-start` samples memory and the data folder across edits, with `--warm`, `--max-growth`
+  and `--max-rise` (`43288a8c19`). `privateBytes` and `folderBytes` now live in
+  `tools/nv/lib/memory.ts`.
+- Windows figures, release build of `43288a8c19`, `--copies 6` (486 files): cold, peak paged 1185 MB,
+  private 400.5 MB after indexing, parsed and checked 486. Warm, peak paged 136 MB, private 64.8 MB,
+  parsed and checked 0. So a warm start peaks far below a cold one. `--edits 160 --kind public`:
+  private 166.4 MB at edit 0, 264.4 at 50, 269.8 at 100, 264.9 at 150, 270.1 at 160 (+103.7 MB rise,
+  nearly all of it in the first 50 edits); data folder 6.4 MB throughout; checked 321.
 
 ### Next
 
-Stage 11, its first session. It checks with a build and clippy, and the tests it names run once by
-name. Follow its `**Split:**` line: the editor half goes to one writing subagent.
+Stage 11, its second session: the memory runs, then the figures. The release binary is current
+(`bun nv relink --build` ran on `43288a8c19`). Every run here is a one-time acceptance check.
 
-- [ ] Editor half (subagent): `editors/vscode/src/kinds.ts:85`, the pure function that decides when a
-  redraw fires `undefined` (no badges known, or more than 100 files changed);
-  `editors/vscode/test/client/kinds.test.ts:90` tests it; `editors/vscode/src/badges.ts:105` calls it.
-- [ ] `crates/nvs-lsp/src/server.rs:904`: `republish_dimming` sends only where a hash of the last
-  diagnostics sent moved, one hash per open document. `crates/nvs-lsp/tests/publish.rs:159`:
-  `a_settle_republishes_only_the_open_documents_whose_diagnostics_changed`, run once by name.
-- [ ] `crates/nvs-lsp/src/progress.rs:77`: `Run` keeps its start, and `progress.rs:203` adds
-  `; took <n> ms` after the counts. `crates/nvs-lsp/tests/progress.rs:317`:
-  `the_index_work_line_names_the_runs_duration_after_its_counts`, run once by name.
-  `tools/nv/cmd/lsp-start.ts:247` still reads the counts.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:1067`: `the_session_interner_stays_bounded_across_settled_edits`,
-  run once by name.
-- [ ] Then the memory items: `tools/nv/cmd/lsp-start.ts:89` gains `--warm`, `--max-growth` and
-  `--max-rise`; the `lsp-start` runs the stage names, and the figures in `session.rs`'s module doc.
+- [ ] `tools/nv/cmd/lsp-start.ts:1`: `bun nv lsp-start --copies 6 --cold`, then
+  `bun nv lsp-start --copies 6`, then `--copies 6 --edits 160 --kind public`, each with `--linux`.
+  Windows is in § *State*.
+- [ ] `docs/goals/one-change-graph.md:144`: `steady-edits` on Windows and with `--linux`:
+  `bun nv lsp-start --copies 12 --edits 200 --kind public --warm 50 --max-growth 0.05 --max-rise 200`.
+  Then lower `--max-rise` in that check to the measured rise plus a quarter. Windows' 160 edits on 6
+  copies rose 104 MB, all of it before edit 50, so 200 should hold.
+- [ ] `crates/nvs-lsp/src/session.rs:1`: the bytes per file (compact: warm private over files; full:
+  cold) and the peaks in its § *What it costs* and in
+  `docs/rules/ide/one-change-graph-answers-every-caller.md:4`. Tick the stage's first two items, set
+  stage 11 done, then stage 12 (`docs/goals/one-change-graph.md:789`).
 
 Tests that may go red at the gate: a test that counts an index load's `work.files.read` (the load
 now counts the files it reads), a test that decodes an index file of format 7, a rename or move
