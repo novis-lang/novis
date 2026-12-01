@@ -276,7 +276,9 @@ mod pool;
 mod ty;
 
 #[doc(hidden)]
-pub use pool::{compile_thread_priorities, current_thread_priority, with_compile_threads};
+pub use pool::{
+    Stop, compile_thread_priorities, current_thread_priority, stopping, with_compile_threads,
+};
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -346,6 +348,11 @@ pub enum CodegenError {
     /// The host machine cannot run a Cranelift JIT at all.
     #[error("this host is not a supported cranelift target: {0}")]
     UnsupportedHost(String),
+    /// A newer change outdated the compile, and its stop test
+    /// ([`pool::stopping`]) stopped it before its next function. It is not a
+    /// failure of the program, and nothing reports it.
+    #[error("the compile was stopped by a newer change")]
+    Stopped,
 }
 
 /// One compiled compilation unit: the addresses of its native code, and the
@@ -3216,8 +3223,12 @@ impl<M: Backend> UnitBuilder<M> {
             .unwrap_or_else(PoisonError::into_inner)
             .extend(base_symbols(program)?);
         let threads = pool::threads(program.functions.len());
+        let stop = pool::current_stop();
         if threads == 1 {
             for (index, function) in program.functions.iter().enumerate() {
+                if pool::says_stop(stop.as_ref()) {
+                    return Err(CodegenError::Stopped);
+                }
                 self.compile_function(function, reuse)?;
                 #[cfg(test)]
                 if index == 0 {
@@ -3226,11 +3237,15 @@ impl<M: Backend> UnitBuilder<M> {
                 #[cfg(not(test))]
                 let _ = index;
             }
+            if pool::says_stop(stop.as_ref()) {
+                return Err(CodegenError::Stopped);
+            }
             return Ok(());
         }
         let isa = self.isa.clone();
         pool::run(
             threads,
+            stop,
             |mut job: Emitted<'_>| {
                 let compiled = compile_body(&*isa, &mut job.ctx, job.name);
                 (job, compiled)
@@ -3242,6 +3257,12 @@ impl<M: Backend> UnitBuilder<M> {
                 let mut submitted = 0;
                 let mut stopped = None;
                 for function in &program.functions {
+                    // A newer change outdated this compile. The functions in
+                    // flight finish on their threads and are dropped with
+                    // the pool, and nothing more is defined.
+                    if lanes.stopped() {
+                        return Err(CodegenError::Stopped);
+                    }
                     while lanes.full() {
                         self.define_next(lanes, &mut defined)?;
                     }
@@ -3276,6 +3297,10 @@ impl<M: Backend> UnitBuilder<M> {
                 }
                 while defined < submitted {
                     self.define_next(lanes, &mut defined)?;
+                }
+                // The last stop point before the code is placed.
+                if stopped.is_none() && lanes.stopped() {
+                    return Err(CodegenError::Stopped);
                 }
                 stopped.map_or(Ok(()), Err)
             },

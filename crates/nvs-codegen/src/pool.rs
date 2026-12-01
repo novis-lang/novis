@@ -33,16 +33,49 @@
 //! no setting: [`std::thread::available_parallelism`] already respects a
 //! container's CPU quota. [`with_compile_threads`] fixes the count for a test.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// The test a compile asks before each function whether a newer change
+/// outdated it. `true` means stop.
+pub type Stop = Arc<dyn Fn() -> bool + Send + Sync>;
 
 thread_local! {
     /// The thread count [`with_compile_threads`] fixed for this thread's
     /// compiles, or `None` for every core.
     static FIXED_THREADS: Cell<Option<usize>> = const { Cell::new(None) };
+    /// The stop test [`stopping`] set for this thread's compiles.
+    static STOP: RefCell<Option<Stop>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with every compile it starts on this thread asking `stop` before
+/// each function. Once `stop` returns `true`, the compile hands out no more
+/// functions and fails with [`crate::CodegenError::Stopped`]. The functions
+/// already handed out finish, at most two per thread, and are freed.
+///
+/// **Cost:** one call of `stop` per function, on the compiling thread.
+pub fn stopping<R>(stop: Stop, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<Stop>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            STOP.with(|current| *current.borrow_mut() = self.0.take());
+        }
+    }
+    let _restore = Restore(STOP.with(|current| current.borrow_mut().replace(stop)));
+    f()
+}
+
+/// The stop test [`stopping`] set for this thread, or `None`.
+pub(crate) fn current_stop() -> Option<Stop> {
+    STOP.with(|current| current.borrow().clone())
+}
+
+/// Whether `stop` says the compile is outdated. `None` never stops.
+pub(crate) fn says_stop(stop: Option<&Stop>) -> bool {
+    stop.is_some_and(|stop| stop())
 }
 
 /// Runs `f` with every compile it starts on this thread using `threads`
@@ -77,9 +110,21 @@ pub(crate) struct Lanes<J, R> {
     in_flight: usize,
     cap: usize,
     early: BTreeMap<usize, R>,
+    /// The stop test [`run`] was given, and whether it already said stop.
+    stop: Option<Stop>,
+    stopped: bool,
 }
 
 impl<J, R> Lanes<J, R> {
+    /// Whether the stop test says the compile is outdated. Once it says so,
+    /// it stays so, and [`Self::submit`] hands out nothing more.
+    pub(crate) fn stopped(&mut self) -> bool {
+        if !self.stopped {
+            self.stopped = says_stop(self.stop.as_ref());
+        }
+        self.stopped
+    }
+
     /// Whether the pool has its bound of jobs that are running, or done and not
     /// yet taken. The caller takes the oldest one before it submits another,
     /// so the contexts in flight never grow with the program.
@@ -89,6 +134,9 @@ impl<J, R> Lanes<J, R> {
 
     /// Hands job `index` to a thread.
     pub(crate) fn submit(&mut self, index: usize, job: J) {
+        if self.stopped {
+            return;
+        }
         if let Some(jobs) = &self.jobs {
             // A send fails only when every thread has ended, and a thread ends
             // only when this sender is dropped.
@@ -137,9 +185,12 @@ impl<J, R> Lanes<J, R> {
 /// Each thread lowers its own priority first, where the platform shares a core
 /// by weight ([`lower_current_thread_priority`]). A job that panics resumes the
 /// panic on the calling thread. When `drive` returns early, the jobs still in
-/// flight finish and their results are dropped.
+/// flight finish and their results are dropped. Once `stop` says stop,
+/// [`Lanes::submit`] hands out no job, and `drive` reads that from
+/// [`Lanes::stopped`].
 pub(crate) fn run<J, R, T>(
     threads: usize,
+    stop: Option<Stop>,
     work: impl Fn(J) -> R + Sync,
     drive: impl FnOnce(&mut Lanes<J, R>) -> T,
 ) -> T
@@ -177,6 +228,8 @@ where
             in_flight: 0,
             cap,
             early: BTreeMap::new(),
+            stop,
+            stopped: false,
         };
         let out = drive(&mut lanes);
         // Ends every thread once it finishes the job it is on.
@@ -194,6 +247,7 @@ where
 pub fn compile_thread_priorities(threads: usize) -> Vec<i32> {
     run(
         threads,
+        None,
         |()| current_thread_priority(),
         |lanes| {
             for index in 0..threads {
