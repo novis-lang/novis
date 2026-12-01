@@ -7,6 +7,8 @@
 //     bun nv lsp-start --copies <n>            write a tree of <n> copies of `apps/registry/src` and measure it
 //     bun nv lsp-start --copies <n> --edits <m>  then make <m> edits to one library file and measure again
 //     ... --edits <m> --kind <kind>             make each edit of <kind>: member, private, public or comment
+//     bun nv lsp-start --copies <n> --closes <c>  then open and close <c> library files, each unchanged
+//     ... --burst                              send the edits, then the closes, without waiting for each run
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -43,6 +45,13 @@
 // Each kind is one row of the reach table in `rule:ide/the-index-is-incremental-and-persistent`, and the
 // `checked` count of its work line is the figure that rule records.
 //
+// `--closes <c>` needs that tree too. After the edits, if any, it opens and closes the first <c> files of
+// `src/C<k>/` in path order, `Publish.nvs` left out, each with the text it has on disk, and waits for the
+// same two answers and any run after each close. A close of an unchanged file needs nothing, so the
+// figure to read is `checked by the closes' runs`, which should be 0. `--burst` sends every edit, and then
+// every open and close, with no wait between them, and waits once after each of the two. A change during
+// a run joins it, so a burst's `checked` should be no higher than the spaced run's.
+//
 // The server runs with a data folder of its own, `.agent-tmp/lsp-start/data/`, so a measurement never
 // reads or writes the data folder an editor uses, and its index file lasts from one run to the next:
 // a run without `--cold` is a warm start. `--cold` deletes that folder's `cache/lsp-index/`. The
@@ -58,7 +67,7 @@ import { run as runProc } from "../lib/proc.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -77,6 +86,8 @@ interface Args {
   copies: number | null;
   edits: number;
   kind: Kind;
+  closes: number;
+  burst: boolean;
   exe: string | null;
 }
 
@@ -93,10 +104,13 @@ function parse(args: string[]): Args | string {
   let copies: number | null = null;
   let edits = 0;
   let kind: Kind | null = null;
+  let closes = 0;
+  let burst = false;
   let exe: string | null = null;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--cold") cold = true;
+    else if (arg === "--burst") burst = true;
     else if (arg === "--kind") {
       const next = args[++i];
       if (!KINDS.includes(next as Kind)) return `--kind needs one of ${KINDS.join(", ")}`;
@@ -110,19 +124,22 @@ function parse(args: string[]): Args | string {
       const next = args[++i];
       if (next === undefined) return "--open needs a file";
       open = resolve(next);
-    } else if (arg === "--copies" || arg === "--edits") {
+    } else if (arg === "--copies" || arg === "--edits" || arg === "--closes") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       if (arg === "--copies") copies = n;
-      else edits = n;
+      else if (arg === "--edits") edits = n;
+      else closes = n;
     } else if (arg.startsWith("-")) return `unknown argument ${arg}`;
     else if (root === null) root = resolve(arg);
     else return `a second root ${arg}`;
   }
   if (root === null && copies === null) return "a root directory or --copies is needed";
   if (edits > 0 && (copies === null || root !== null)) return "--edits needs the tree --copies writes, and no root";
+  if (closes > 0 && (copies === null || root !== null)) return "--closes needs the tree --copies writes, and no root";
   if (kind !== null && edits === 0) return "--kind needs --edits";
-  return { root: root ?? TREE, open, cold, copies, edits, kind: kind ?? "member", exe };
+  if (burst && edits === 0 && closes === 0) return "--burst needs --edits or --closes";
+  return { root: root ?? TREE, open, cold, copies, edits, kind: kind ?? "member", closes, burst, exe };
 }
 
 /** Writes the tree of `copies` copies of the registry's library under `TREE`, replacing any earlier one. */
@@ -248,7 +265,19 @@ const EDIT_ID = 1000;
  * The id of the second `documentSymbol` request after edit `n`. The server begins an edit's indexing run
  * in the turn after it answers the first, so a run that has not begun by the second answer never will.
  */
-const PROBE_ID = 2000;
+const PROBE_ID = 1_000_000;
+
+/** The first `n` library files of `root` in path order, `src/C1/Publish.nvs` left out, or fewer if it has fewer. */
+function closedFiles(root: string, n: number): string[] {
+  const files: string[] = [];
+  for (let k = 1; files.length < n; k++) {
+    const dir = join(root, "src", `C${k}`);
+    if (!existsSync(dir)) break;
+    const names = readdirSync(dir).filter((f) => f.endsWith(".nvs") && !(k === 1 && f === "Publish.nvs")).sort();
+    for (const name of names) if (files.length < n) files.push(join(dir, name));
+  }
+  return files;
+}
 
 /** The `checked=` count of an `index work:` line. */
 const checkedOf = (line: string) => Number(/ checked=(\d+)/.exec(line)?.[1]);
@@ -269,6 +298,11 @@ async function measure(exe: string, args: Args): Promise<number> {
       return 2;
     }
   }
+  const closeFiles = closedFiles(args.root, args.closes);
+  if (closeFiles.length < args.closes) {
+    console.error(`nv lsp-start: the tree has ${closeFiles.length} library files to close, not ${args.closes}`);
+    return 2;
+  }
   let pending = Buffer.alloc(0);
   let stdin: { write(text: string): void; end(): void; pid: number } | null = null;
   const report: string[] = [];
@@ -276,16 +310,24 @@ async function measure(exe: string, args: Args): Promise<number> {
   let symbolsDone = openUri === null;
   let indexed = false;
   let closing = false;
-  // The edit being waited on, from 1, and 0 before the first. Each is done once its probe is answered and,
-  // when it began an indexing run, once that run's work line has come. An edit that reaches no other file
-  // queues no entry, so it begins no run and logs no line.
+  // The round being waited on, from 1, and 0 before the first. A round is one change, or a burst of them,
+  // and then two `documentSymbol` requests. It is done once its probe is answered and, when it began an
+  // indexing run, once that run's work line has come. A change that reaches no other file queues no entry,
+  // so it begins no run and logs no line.
+  let round = 0;
+  let roundUri = "";
+  let probed = false;
+  let begun = false;
+  let roundWork: string | null = null;
+  // How many edits and closes were sent.
   let edit = 0;
-  let editProbed = false;
-  let editBegun = false;
-  let editWork: string | null = null;
-  // The last `index work:` line. Its counts run from the start, so it stays current through an edit that
+  let closed = 0;
+  let editsReported = false;
+  // The last `index work:` line. Its counts run from the start, so it stays current through a change that
   // began no run.
   let lastWork: string | null = null;
+  // The last work line before the first close, which the closes' count is taken from.
+  let beforeCloses: string | null = null;
 
   const send = (message: Json) => {
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -297,38 +339,78 @@ async function measure(exe: string, args: Args): Promise<number> {
   };
   /** The edited file's text after `n` edits of `args.kind`. */
   const edited = (n: number) => editedText(editText, args.kind, n);
-  const nextEdit = () => {
+  /** Starts the round that waits for what the changes just sent did. */
+  const startRound = (uri: string) => {
+    round += 1;
+    roundUri = uri;
+    probed = false;
+    begun = false;
+    roundWork = null;
+    send({ id: EDIT_ID + round, method: "textDocument/documentSymbol", params: { textDocument: { uri } } });
+  };
+  const sendEdit = () => {
     edit += 1;
-    editProbed = false;
-    editBegun = false;
-    editWork = null;
     send({
       method: "textDocument/didChange",
       params: { textDocument: { uri: editUri, version: edit + 1 }, contentChanges: [{ text: edited(edit) }] },
     });
-    send({ id: EDIT_ID + edit, method: "textDocument/documentSymbol", params: { textDocument: { uri: editUri } } });
+  };
+  /** Opens and closes the next file of `closeFiles` with its text on disk, and gives its URI. */
+  const sendClose = () => {
+    const path = closeFiles[closed]!;
+    closed += 1;
+    const uri = pathToFileURL(path).href;
+    send({
+      method: "textDocument/didOpen",
+      params: { textDocument: { uri, languageId: "nvs", version: 1, text: readFileSync(path, "utf8") } },
+    });
+    send({ method: "textDocument/didClose", params: { textDocument: { uri } } });
+    return uri;
+  };
+  const figures = (what: string, from: string) => {
+    report.push(`after ${what}: ${at()}`);
+    report.push(lastWork!);
+    report.push(`checked by the ${what.replace(/^\d+ /, "")}' runs: ${checkedOf(lastWork!) - checkedOf(from)}`);
+    report.push(`memory after ${what}: ${memory(stdin!.pid)}`);
+    report.push(`cpu time after ${what}: ${cpu(stdin!.pid)}`);
+  };
+  /** Sends the next change, or the next burst of them, or reports and shuts down once all were sent. */
+  const next = () => {
+    if (edit < args.edits) {
+      do sendEdit();
+      while (args.burst && edit < args.edits);
+      return startRound(editUri);
+    }
+    if (args.edits > 0 && !editsReported) {
+      editsReported = true;
+      figures(`${edit} ${args.kind} edits`, work!);
+    }
+    if (closed < args.closes) {
+      if (closed === 0) beforeCloses = lastWork;
+      let uri: string;
+      do uri = sendClose();
+      while (args.burst && closed < args.closes);
+      return startRound(uri);
+    }
+    if (args.closes > 0) figures(`${closed} closes`, beforeCloses!);
+    close();
   };
   const step = () => {
     if (closing) return;
-    if (edit === 0) {
+    if (round === 0) {
       if (!indexed || !symbolsDone || work === null) return;
       report.push(`memory after indexing: ${memory(stdin!.pid)}`);
       report.push(`cpu time after indexing: ${cpu(stdin!.pid)}`);
-      if (args.edits === 0) return close();
-      send({
-        method: "textDocument/didOpen",
-        params: { textDocument: { uri: editUri, languageId: "nvs", version: 1, text: editText } },
-      });
-      return nextEdit();
+      if (args.edits > 0) {
+        send({
+          method: "textDocument/didOpen",
+          params: { textDocument: { uri: editUri, languageId: "nvs", version: 1, text: editText } },
+        });
+      }
+      return next();
     }
-    if (!editProbed || (editBegun && editWork === null)) return;
-    if (edit < args.edits) return nextEdit();
-    report.push(`after ${edit} ${args.kind} edits: ${at()}`);
-    report.push(lastWork!);
-    report.push(`checked by the edits' runs: ${checkedOf(lastWork!) - checkedOf(work!)}`);
-    report.push(`memory after ${edit} edits: ${memory(stdin!.pid)}`);
-    report.push(`cpu time after ${edit} edits: ${cpu(stdin!.pid)}`);
-    close();
+    if (!probed || (begun && roundWork === null)) return;
+    next();
   };
 
   const handle = (message: Json) => {
@@ -346,19 +428,22 @@ async function measure(exe: string, args: Args): Promise<number> {
         report.push(`indexing ended:        ${at()}`);
         indexed = true;
         step();
-      } else if (value.kind === "begin" && edit > 0) editBegun = true;
+      } else if (value.kind === "begin" && round > 0) {
+        begun = true;
+        roundWork = null;
+      }
       return;
     }
     if (method === "window/logMessage") {
       const text = (message.params as Json).message as string;
       if (!text.startsWith("index work:")) return;
       lastWork = text;
-      if (edit === 0) {
+      if (round === 0) {
         if (work === null) {
           work = text;
           report.push(text);
         }
-      } else editWork = text;
+      } else roundWork = text;
       step();
       return;
     }
@@ -377,10 +462,10 @@ async function measure(exe: string, args: Args): Promise<number> {
       report.push(`documentSymbol answer: ${at()}`);
       symbolsDone = true;
       step();
-    } else if (message.id === EDIT_ID + edit) {
-      send({ id: PROBE_ID + edit, method: "textDocument/documentSymbol", params: { textDocument: { uri: editUri } } });
-    } else if (message.id === PROBE_ID + edit) {
-      editProbed = true;
+    } else if (message.id === EDIT_ID + round) {
+      send({ id: PROBE_ID + round, method: "textDocument/documentSymbol", params: { textDocument: { uri: roundUri } } });
+    } else if (message.id === PROBE_ID + round) {
+      probed = true;
       step();
     } else if (message.id === 99) {
       send({ method: "exit" });
@@ -424,7 +509,10 @@ async function measure(exe: string, args: Args): Promise<number> {
   for (const line of report) console.log(line);
   if (!closing) {
     const why = result.hung ? "it hung" : result.timedOut ? "it timed out" : `it exited ${result.code}`;
-    const waited = edit === 0 ? "an indexing end and work line" : `the answer and work line of edit ${edit}`;
+    const waited =
+      round === 0
+        ? "an indexing end and work line"
+        : `the answer and work line of round ${round} (${edit} edits and ${closed} closes sent)`;
     console.error(`nv lsp-start: the server sent no ${waited} before ${why}`);
     const tail = result.stderr.trimEnd().split("\n").slice(-10).join("\n");
     if (tail) console.error(tail);
