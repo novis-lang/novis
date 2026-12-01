@@ -37,11 +37,12 @@
 //!
 //! A run's `end` is followed by one `window/logMessage` at the `Log` level: the
 //! index's [`Work`](crate::Work) since the session started, and the file-system
-//! work the server's thread did, the survey of the tree included. `bun nv
-//! lsp-start` reads it, and a client shows it in its log.
+//! work the server's thread did, the survey of the tree included. It ends with
+//! `; took <n> ms`, the run's time from its `begin`, after every count. `bun nv
+//! lsp-start` reads the counts, and a client shows the line in its log.
 //!
-//! What it spends is one counter and, during a run, one token and two numbers,
-//! for the whole session. The check at each turn is one length read.
+//! What it spends is one counter and, during a run, one token, two numbers and
+//! its start time, for the whole session. The check at each turn is one length read.
 
 use lsp_server::{Connection, Notification, Request, RequestId};
 use lsp_types::notification::{LogMessage, Notification as _, Progress};
@@ -51,6 +52,8 @@ use lsp_types::{
     WorkDoneProgress, WorkDoneProgressBegin, WorkDoneProgressCreateParams, WorkDoneProgressEnd,
     WorkDoneProgressReport,
 };
+
+use std::time::Instant;
 
 use crate::server::ServerError;
 
@@ -85,6 +88,8 @@ struct Run {
     total: usize,
     /// The percentage the last `report` sent, and `None` before the first.
     percent: Option<u32>,
+    /// When the run began, which the work line's `took` is measured from.
+    start: Instant,
 }
 
 impl Indexing {
@@ -135,6 +140,7 @@ impl Indexing {
             token,
             total: 0,
             percent: None,
+            start: Instant::now(),
         });
         Ok(())
     }
@@ -208,13 +214,16 @@ impl Indexing {
         let Some(work) = work else {
             return Ok(());
         };
+        // The duration is a note for a person reading the log, after the
+        // counts a tool compares (`rule:testing/bench-counters`).
         let message = format!(
-            "index work: parsed={} checked={} planned={} {}; server work: {}",
+            "index work: parsed={} checked={} planned={} {}; server work: {}; took {} ms",
             work.parsed,
             work.checked,
             work.planned,
             work.files,
-            nvs_diagnostics::work::so_far()
+            nvs_diagnostics::work::so_far(),
+            run.start.elapsed().as_millis()
         );
         connection.sender.send(
             Notification::new(

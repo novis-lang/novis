@@ -342,6 +342,40 @@ fn a_whole_tree_request_ends_the_indexing_run_it_settles() {
 }
 
 /// `nvs/fileKinds`, which a client asks the moment the server starts.
+/// The work line a run's `end` logs names the run's duration last, after every
+/// count a tool reads, so `bun nv lsp-start` reads the counts as before.
+#[test]
+fn the_index_work_line_names_the_runs_duration_after_its_counts() {
+    let (_dir, params) = workspace("took", true);
+    let sent = serve_queued(params, vec![workspace_symbols()]);
+    let line = sent
+        .iter()
+        .find_map(|message| match message {
+            Message::Notification(n) if n.method == "window/logMessage" => n.params["message"]
+                .as_str()
+                .filter(|line| line.starts_with("index work:"))
+                .map(str::to_owned),
+            _ => None,
+        })
+        .expect("the run's end logs its work line");
+    let (counts, took) = line
+        .rsplit_once("; took ")
+        .unwrap_or_else(|| panic!("the work line names the run's duration: {line}"));
+    let millis = took
+        .strip_suffix(" ms")
+        .unwrap_or_else(|| panic!("the duration is in milliseconds: {line}"));
+    assert!(
+        millis.parse::<u64>().is_ok(),
+        "the duration is a whole number of milliseconds: {line}"
+    );
+    for count in [" parsed=", " checked=", " planned=", "; server work: "] {
+        assert!(
+            counts.contains(count),
+            "every count comes before the duration: {line}"
+        );
+    }
+}
+
 fn file_kinds() -> Message {
     Message::Request(Request::new(
         RequestId::from(3),
