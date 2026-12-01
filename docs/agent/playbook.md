@@ -462,6 +462,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   each took the step from 1,300 to 240 MB without a rebuild. Run the built Linux copy directly with
   `wsl.exe -e bash -lc "cd /var/tmp/nvs-target-wsl-src/mnt-e-mwl && MIMALLOC_... bun
   tools/nv/main.ts serve-mem ..."`. See `tools/nv/cmd/serve-mem.ts`.
+- **Sample memory again after a quiet wait before you hunt freed memory that stays.** In
+  `edits-at-speed` stage 6, two sessions looked for whatever kept Linux's 1,300 MB step. A second
+  sample three seconds later showed 240 MB, with no change to the server: the step was memory that
+  was freed and not yet given back. `serve-mem`'s burst phase now prints both samples. See
+  `tools/nv/cmd/serve-mem.ts`.
 - **`looper check` prints a measuring check's verdict and none of its figures.** In
   `edits-at-speed` stage 6, `looper check --name flat-bursts` ran for 25 minutes and printed only
   `exited 1`, so the run was repeated to see why. Run a `bun nv serve-mem` check's command

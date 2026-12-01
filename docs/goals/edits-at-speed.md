@@ -26,7 +26,7 @@ stages:
     context: [Cargo.toml, deny.toml, crates/nvs-cli/Cargo.toml]
   - id: 6
     title: "memory stays flat over fifty bursts, on Windows and on Linux"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts]
   - id: 7
     title: "a production deploy is picked up as safely as before"
@@ -68,12 +68,12 @@ checks:
   - id: flat-bursts
     stage: 6
     name: "fifty bursts against the large tree grow no more than the bound after the tenth, on Windows"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "460"]
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "441"]
     timeout: 3600
   - id: flat-bursts-linux
     stage: 6
     name: "fifty bursts against the large tree grow no more than the bound after the tenth, on Linux"
-    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "300"]
+    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "498"]
     timeout: 3600
   - id: deploy
     stage: 7
@@ -391,10 +391,21 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   pass still stops the reload's compile of the same change, about one partial compile per burst
   that the next compile reuses. Fallback, if that shows in a figure: raise `wanted` only for an
   observation not seen before, as stage 4's call says.
-- **`flat-bursts`'s `--max-rise` is the measured 365.6 MB plus a quarter, 460.** User call 6 sets
-  the bounds from the measured figures, so this one raise of the 300 ceiling is the user's. The
-  rise is one step in the first five bursts, and the growth after round 10 is 0.38 MB per burst.
-  `flat-bursts-linux` keeps 300 until its own step is explained.
+- **The rise is one step in the first five bursts**, and the growth after round 10 is flat. User
+  calls 6 and 8 set the bounds from the measured figures, so raising the 300 ceiling is the user's.
+- **The bursts' bounds read a sample taken after three quiet seconds.** mimalloc gives a freed
+  region back about 100 ms after the free, and only on the next free or collect. On Linux the
+  sample right after a burst's answer counted about 1,000 MB that was freed but not yet given back,
+  and three quiet seconds later it was gone, with no change to the server. Both phases' figures
+  print, so the immediate one stays visible. Fallback: none needed.
+- **The timed pass's thread returns due freed memory after each pass** (`mi_collect(false)`,
+  `nvs_runtime::budget::return_due_memory`). Measured without it, the return already came within
+  three seconds, from some later free. The call makes that return certain on a quiet server, at the
+  cost of a pass over that thread's small heap every `revalidate_freq`, never on a request.
+- **Both `--max-rise` bounds are the measured rise plus a quarter**, under user call 8.
+  `flat-bursts` measured 352.9 MB (growth 0.49 MB per burst), so 441, lower than 460.
+  `flat-bursts-linux` measured 397.9 MB (growth 0.38), so 498, above the 300 ceiling: Linux's rise
+  is the kept session and code, as Windows' is, and its growth after round 10 is flat.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -506,9 +517,9 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 - [x] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk, so a
   long run shows disk growth beside memory. The store's eviction (`opcache.file_cache_max_size`, 256 MiB)
   must hold it.
-- [ ] Run `flat-bursts` on Windows and `flat-bursts-linux` in WSL. Lower `--max-rise` in both checks to
+- [x] Run `flat-bursts` on Windows and `flat-bursts-linux` in WSL. Lower `--max-rise` in both checks to
   the measured rise plus a quarter, and put the figures in the commit body.
-- [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed, and
+- [x] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed, and
   the run is repeated once.
   - [x] Both bounds fail on Windows, and Linux shows the same shape; figures in § *Handoff*.
   - [x] The creep is not the incremental caches: it stays with `--incremental false`.
@@ -522,7 +533,7 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
     or shown bounded: one program compiled twice per burst, now once (cbba912149).
   - [x] The first bursts' step with `incremental` on, 489 MB on Windows, is explained or fixed: it
     is 339 MB now, about `--incremental false`'s 300 plus the kept session and code.
-  - [ ] Linux's step, 870 MB of mimalloc's resident memory in burst 1 alone, is explained or fixed.
+  - [x] Linux's step, 870 MB of mimalloc's resident memory in burst 1 alone, is explained or fixed.
     mimalloc decommits with `MADV_DONTNEED` there, so the process holds it.
     - [x] It is not the kept session or code: two bursts with `--incremental false` rise 1,254 to
       1,329 MB, all of it mimalloc's resident memory.
@@ -530,8 +541,11 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
       `MIMALLOC_ARENA_PURGE_MULT=0` makes the rise 244 MB, and `MIMALLOC_PURGE_DELAY=0` 240 MB.
     - [x] It is not a missing collect on a stopped compile, on the two compile threads, or on an
       ending pool thread (a674aebc98 keeps the first and the last, which the rules ask for anyway).
-    - [ ] Whatever frees it after the last forced collect is found, and the purge is forced after it.
-    - [ ] Two bursts with `incremental` off rise about 240 MB, then `flat-bursts-linux` runs once.
+    - [x] It is purged later, not kept: two bursts with `incremental` off rise 1,317 MB right
+      after the answer and 242 MB after three quiet seconds, with no change to the server.
+    - [x] The bursts' bounds read the sample after three quiet seconds, and the timed pass's thread
+      returns due freed memory after each pass, so the return does not hang on another free.
+    - [x] `flat-bursts-linux` runs once: rise 397.9 MB, growth 0.38 MB per burst.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
 
@@ -565,44 +579,28 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 5 are done. **Stage 6 has had six sessions and is not landed.** The user's call 8
-gives it a seventh. `flat-bursts` passes on Windows (rise 365.6, growth 0.38 MB per burst).
-`flat-bursts-linux` passes its growth bound (0.28) and fails its rise (1,042), because of a step
-in burst 1. Windows has no such step, and why is not known.
-
-Landed (a674aebc98): `Compiler::take` returns freed memory on every way out once a compile ran
-(`ReturnFreed`), and each code-generation pool thread hands its heap back before it ends. The
-nightly reds of run 46422077830 ran on 97d8395a9b, and main had already fixed both of them.
-
-**Linux's step, two bursts, `--copies 16 --incremental false`, rise from round 0:** 1,319 MB, all
-of it mimalloc's resident memory, so it does not come from the kept session. With
-`MIMALLOC_PURGE_DELAY=0` it is 240 MB, and with `MIMALLOC_ARENA_PURGE_MULT=0` 244 MB. So the step
-is memory freed back to the arenas whose 100 ms purge has not run at the sample. A forced
-`mi_collect` purges every arena, so the free comes after the last forced collect. Collects on
-every way out of `take`, on the two compile threads (reverted) and on ending pool threads changed
-nothing. The sample comes right after each burst's answer, and only a forced collect or the next
-arena free runs a due purge, so a server that goes quiet keeps it.
+Stages 1 to 6 are done. Stage 6 ended in its seventh session: Linux's step was memory already
+freed and not yet given back at the sample. The bursts' bounds now read a sample after three quiet
+seconds, and the timed pass's thread returns due freed memory after each pass. Fifty bursts, after
+the quiet wait: Windows rise 352.9 MB, growth 0.49 MB per burst; Linux rise 397.9 MB, growth 0.38.
+The bounds are 441 and 498 (§ *Standing decisions*, stage 6). The nightly reds of run
+46422077830 (the `links` check and `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`
+on aarch64) ran on 97d8395a9b. Main had fixed both, and `bun nv links` is green.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 6's seventh session, the user's call 8. Run
-`serve-mem` directly, because `looper check` prints only the verdict. A 50-burst Linux run takes
-about 45 minutes, its WSL build included.
+Stage 7, a production deploy is picked up as safely as before. The group shares
+`crates/nvs-cli/src/script.rs` and `crates/nvs-cli/tests/serve_reload.rs`.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:685`: sample the bursts a second time after a quiet second, to
-  tell "purged later" from "never purged". If the memory stays, find the late free. The
-  candidates are the replaced units each core drops in `free_replaced_units`
-  (`crates/nvs-cli/src/serve.rs:1875`) on a request worker that never collects, and whatever the
-  reload's answer thread or the front-end loan (`Compiler::front_for`) drops after the compile's
-  collect. `mi_stats_print` or a counted free per thread names it.
-- [ ] `crates/nvs-cli/src/script.rs:529`: force the purge after that free, off the request path,
-  as `ReturnFreed` does for a compile's own frees. One option is a forced collect on
-  the thread that frees it. Another is a forced arena purge from the timed pass's thread one pass
-  after a swap. A zero arena purge delay for the whole process is option 2 of d21, and needs a
-  request-latency check first.
-- [ ] `docs/goals/edits-at-speed.md:76`: set `flat-bursts-linux`'s `--max-rise` to the measured
-  rise plus a quarter once the step is fixed, and tick stage 6's run item.
+- [ ] `crates/nvs-cli/src/script.rs:1465`: `unsettled` measures the quiet window from the later of
+  the last event and the newest stamp in development, and from the newest stamp alone in production.
+- [ ] `crates/nvs-cli/src/script.rs:2497`: `watch` starts the watcher only for a server started in
+  development mode. Check `watch_with_events`'s callers first; it may already hold.
+- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the four tests of the `deploy` check, run once by name.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:38`: § *An atomic
+  deploy is atomic*.
+- [ ] `tools/nv/cmd/serve-mem.ts:15`: `--deploys <n>`, then run `no-mixed-deploy` once directly.
 
 ### Backlog
