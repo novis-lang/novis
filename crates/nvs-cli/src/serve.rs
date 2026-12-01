@@ -666,8 +666,15 @@ pub(crate) fn run(
     let mounts = shared;
     // From here an edit reaches the server through this thread and no request:
     // a request resolves a path to the unit its pointer names, and this check
-    // is what moves the pointer (`crate::script::watch`). Held for the run.
-    let _watching = crate::script::watch(&compiler, Some(rescan));
+    // is what moves the pointer (`crate::script::watch`). Held for the run. A
+    // server started in development mode also watches the files its programs
+    // read, so a save starts the check at once; production keeps the timed pass
+    // alone, as `settle` and `incremental` follow the start mode too.
+    let _watching = if started_in == nvs_config::mode::DEVELOPMENT {
+        crate::script::watch_with_events(&compiler, Some(rescan))
+    } else {
+        crate::script::watch(&compiler, Some(rescan))
+    };
 
     // A server that records checks its spool now and writes what is wrong with it to the log, the
     // one place a service's operator reads. The first request would only print it to standard

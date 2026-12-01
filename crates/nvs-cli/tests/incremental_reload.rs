@@ -528,7 +528,6 @@ fn a_stopped_compile_leaves_no_mapped_code_behind() {
 /// `nvs reload`, so only the file system's event can have started the compile.
 // covers: tools:server/nvs-serve
 #[test]
-#[ignore = "fails until edits-at-speed stage 5"]
 fn a_saved_file_is_compiled_without_waiting_for_the_interval() {
     let served = Served::start_over("watched", &watching("1h"), &generated_program(SIZE));
     assert_eq!(served.get(), sum_with(7));
@@ -544,7 +543,6 @@ fn a_saved_file_is_compiled_without_waiting_for_the_interval() {
 /// watch fail, in a debug build alone.
 // covers: tools:server/nvs-serve
 #[test]
-#[ignore = "fails until edits-at-speed stage 5"]
 fn a_watch_that_cannot_be_set_falls_back_to_the_timed_pass() {
     let served = Served::start_with(
         "unwatched",

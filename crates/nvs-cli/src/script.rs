@@ -750,6 +750,13 @@ pub(crate) struct Compiler {
     /// **What it spends:** one word per cache, and one relaxed load per stop
     /// point of a background compile. A request's compile never reads it.
     wanted: Arc<AtomicU64>,
+    /// A development server's file watcher ([`watch_with_events`]), and
+    /// empty for every other host. [`Self::rewatch`] replaces its watch set.
+    events: OnceLock<crate::watcher::Events>,
+    /// When the watcher last saw an event that counts. A check waits `settle`
+    /// from the later of this and the newest stamp, so an event never makes the
+    /// quiet window shorter. One word behind a lock per cache.
+    evented: Arc<Mutex<Option<SystemTime>>>,
 }
 
 impl Default for Compiler {
@@ -799,7 +806,47 @@ impl Compiler {
             counts: false,
             reports: OnceLock::new(),
             wanted: Arc::new(AtomicU64::new(0)),
+            events: OnceLock::new(),
+            evented: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Sets the file watcher's watches to the directories of every file the
+    /// loaded programs read and every directory they listed, which is how the
+    /// watch set follows the programs. A compiler with no watcher does nothing.
+    ///
+    /// **What it costs:** one walk of the traces of every loaded program, and a
+    /// `canonicalize` per file, on the check's thread after each pass and at the
+    /// end of each reload. Nothing on a request's path.
+    fn rewatch(&self) {
+        let Some(events) = self.events.get() else {
+            return;
+        };
+        let held: Vec<(PathBuf, Digest)> = shared(&self.paths)
+            .iter()
+            .map(|(path, entry)| (path.clone(), entry.unit.content))
+            .collect();
+        let mut files: Vec<PathBuf> = Vec::new();
+        let mut listed: Vec<PathBuf> = Vec::new();
+        {
+            let traces = shared(&self.traces);
+            for (written, content) in held {
+                for trace in traces
+                    .get(&(written.clone(), content))
+                    .into_iter()
+                    .flat_map(|traced| &traced.traces)
+                {
+                    files.extend(trace.files.iter().map(|read| read.path.clone()));
+                    listed.extend(trace.listed.iter().map(|listing| listing.dir.clone()));
+                }
+                files.push(written);
+            }
+        }
+        files.sort();
+        files.dedup();
+        listed.sort();
+        listed.dedup();
+        events.set(&files, &listed, self.revalidation().freq);
     }
 
     /// Raises the `wanted` generation: every background compile running now
@@ -1315,6 +1362,8 @@ impl Compiler {
                 });
             }
         }
+        // A swap may have moved what the programs read.
+        self.rewatch();
         found
     }
 
@@ -1541,11 +1590,13 @@ impl Compiler {
                 .collect()
         };
         let now = SystemTime::now();
+        let evented = *self.evented.lock().unwrap_or_else(PoisonError::into_inner);
         let newest = watched
             .iter()
             .filter_map(|path| stamp_of(path))
             .chain(observed.stamp)
             .map(|stamp| stamp.modified)
+            .chain(evented)
             .filter(|modified| *modified <= now)
             .max()?;
         (newest + self.revalidation().settle)
@@ -1815,6 +1866,9 @@ impl Compiler {
         drop(paths);
         if known.is_none() {
             self.first_pointer();
+            // A program loaded after the watch began is watched from its
+            // first compile on, which is already a cold compile's cost.
+            self.rewatch();
         }
         true
     }
@@ -2214,6 +2268,9 @@ struct Wake {
     /// [`Compiler::reconfigure`] moved the policy, and the thread runs a pass
     /// now and then waits the new interval.
     retimed: bool,
+    /// The file watcher saw an event that counts, and the thread runs a pass
+    /// now ([`watch_with_events`]).
+    evented: bool,
     /// The compiler of a [`watch`] with no `also`, whose thread has not
     /// started: [`Compiler::first_pointer`] starts it, and takes this.
     waiting: Option<Weak<Compiler>>,
@@ -2290,6 +2347,40 @@ pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
     Watch { stop }
 }
 
+/// [`watch`], with the system's file watcher in front of the timed pass: the
+/// check of a development server
+/// (`rule:config/an-edit-reaches-the-next-request-without-a-restart`). An
+/// event that counts ([`crate::watcher`]) raises `wanted`, so a compile it
+/// outdates stops, and wakes the thread, which runs a pass at once. The timed
+/// pass goes on at `revalidate_freq` as the fallback. A watcher that cannot
+/// start is one log line, and the check is then [`watch`]'s alone.
+///
+/// A production server never calls this: its timed pass is its only one.
+///
+/// **What it spends:** [`watch`]'s thread, and [`crate::watcher::Events`]'s
+/// watches and thread, for the compiler's life.
+pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
+    let watching = watch(compiler, also);
+    let signal = Arc::downgrade(&watching.stop);
+    let wanted = Arc::clone(&compiler.wanted);
+    let evented = Arc::clone(&compiler.evented);
+    let hit: crate::watcher::Hit = Box::new(move || {
+        *evented.lock().unwrap_or_else(PoisonError::into_inner) = Some(SystemTime::now());
+        wanted.fetch_add(1, Ordering::Relaxed);
+        if let Some(signal) = signal.upgrade() {
+            let (state, wakes) = &*signal;
+            state.lock().unwrap_or_else(PoisonError::into_inner).evented = true;
+            wakes.notify_all();
+        }
+    });
+    if let Some(events) = crate::watcher::Events::start(hit, compiler.revalidation().freq)
+        && compiler.events.set(events).is_ok()
+    {
+        compiler.rewatch();
+    }
+    watching
+}
+
 /// Spawns [`watch`]'s thread over `signal`, waiting `next` before its first
 /// pass, and puts its handle in `wake`, which is `signal`'s state held locked.
 fn start(
@@ -2310,12 +2401,15 @@ fn start(
             loop {
                 let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
                 let (mut guard, _) = wakes
-                    .wait_timeout_while(guard, next, |wake| !wake.stopped && !wake.retimed)
+                    .wait_timeout_while(guard, next, |wake| {
+                        !wake.stopped && !wake.retimed && !wake.evented
+                    })
                     .unwrap_or_else(PoisonError::into_inner);
                 if guard.stopped {
                     return;
                 }
                 guard.retimed = false;
+                guard.evented = false;
                 drop(guard);
                 let Some(compiler) = weak.upgrade() else {
                     return;
@@ -2328,6 +2422,10 @@ fn start(
                         .ok()
                         .flatten()
                 });
+                // A swap may have moved what the programs read.
+                drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    || compiler.rewatch(),
+                )));
                 // Read again each pass, so a reload's interval is the one this
                 // thread waits next.
                 let tick = compiler.revalidation().freq.max(FLOOR);

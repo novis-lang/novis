@@ -291,6 +291,7 @@ mod tmp;
 mod update_check;
 mod viewer;
 mod wall;
+mod watcher;
 mod worker;
 
 /// The two lines every `nvs --help` opens with: what this program is, then
