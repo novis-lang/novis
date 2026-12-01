@@ -428,6 +428,23 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   definitions of what a file read, and the oracle test pins that they agree. Measured with `bun nv
   lsp-start --copies 12 --edits 5 --kind public --closes 10`: spaced, the edits check 11 files and the
   closes 0; in one burst, the edits check 3 and the closes 0.
+- **A refactoring's "before" is the index's error counts, and "after" runs on the caller's thread**
+  (stage 9). Each indexed file keeps how many errors of each code its analysis reported
+  (`Indexed::error_counts`, on disk too, so the index file's format is 8). "After" checks the
+  rewritten, moved and created files, then the files `SymbolIndex::reached_files` says read a moved
+  row, and leaves every other file out (`refactor.rs`, `checked_creating`). Each output is filed in the
+  server's session, so the second reader of a file reuses it. The workers were declined: a worker
+  keeps its own session, so two readers of one file would check it twice, and the count bound is one
+  check per reached file. Cost: one key and one count per distinct error of a file that has any. The
+  counts come from an untrusted file, and a raised count can only let through an edit that adds an
+  error, which `nvs check` reports. Fallback: a moved graph row or attribute, a created file and a
+  reader with unrecorded uses check every file of every reader.
+- **`nvs code` trusts the stamp, as the editor does** (stage 9). `load_by_content` and `Check` are
+  gone. A stamp is recorded only for a file more than two seconds older than the read, so a write in
+  the same clock tick is always hashed. A file given new content at its old size and then an old time
+  by hand is trusted until it changes again, which `rule:tooling/nvs-code-answers-about-the-project`
+  states. The load parses no file: a changed file's old rows wait in `rows_before`, its owner's turn
+  parses it once, and `reach_moved` queues the readers after that turn.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -654,16 +671,16 @@ contributes. The session writes the folds.
 
 **Split:** none. `refactor.rs` and `code.rs` go first, then `main.rs`.
 
-- [ ] `crates/nvs-lsp/src/refactor.rs:122`: `checked_creating` asks the graph for "before" and "after" as
+- [x] `crates/nvs-lsp/src/refactor.rs:122`: `checked_creating` asks the graph for "before" and "after" as
   § *Standing decisions* says, on the workers. `rule:ide/a-refactoring-checks-its-edit-before-it-writes`
-- [ ] `crates/nvs-cli/src/code.rs:630`: a list of renames applies every rewrite before one check.
-- [ ] `crates/nvs-lsp/src/server.rs:2962`: `workspace_from` parses only the files whose stamp or
+- [x] `crates/nvs-cli/src/code.rs:630`: a list of renames applies every rewrite before one check.
+- [x] `crates/nvs-lsp/src/server.rs:2962`: `workspace_from` parses only the files whose stamp or
   digest moved, on every core, takes the other files' rows from the index file, and revalidates the
   loaded reads. `crates/nvs-lsp/tests/refactor.rs:149`:
   `a_query_parses_only_the_files_whose_stamp_or_digest_moved`.
 - [ ] `crates/nvs-cli/src/main.rs:1127`: `front_end` builds the graph once for every entry it checks.
   `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`.
-- [ ] Stage 3's three refactor tests lose their `#[ignore]` and pass, with the new test, run once by name.
+- [x] Stage 3's three refactor tests lose their `#[ignore]` and pass, with the new test, run once by name.
 
 ### 10. nvs serve's reload and nvs test --watch ask the graph
 
@@ -739,37 +756,34 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 8 are done. Stage 8 took two sessions, and its deletion item took its fallback (§
-*Standing decisions*, "The index keeps its reach"; `### Backlog`).
+Stages 1 to 8 are done. Stage 9 had its first session, and four of its five items are ticked.
 
-- `bun nv lsp-start` gains `--closes <c>` and `--burst` (`tools/nv/cmd/lsp-start.ts`, `next`). On 12
-  copies, warm: 10 closes check 0 files, spaced or burst. 5 public edits check 11 spaced and 3 in one
-  burst. A warm start after a run that left edited buffers parses 91 files and checks 2, which is the
-  stage 7 decision "a warm start parses the graph that checks a changed file".
-- A worker result keeps every record whose reads did not move (`index.rs`, `keep_green`), and a change
-  that needs nothing queues nothing (`revalidate`, `unchanged_on_disk`). The `burst` check passes.
-- Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830, on `97d8395a9b`) predate
-  their fixes (`50d6fc8a09`, `7df06f482b`). Two sessions checked the run's head commit; the sweep
-  still names that same run, so a third session needs only `gh run view <id> --json headSha`.
-
-`refactor.rs:252` passes only because `load_by_content` (`index.rs:786`) reads outside any counter;
-stage 9 must count it.
+- A refactoring's check takes "before" from the index's error counts and checks only the files its
+  edit reaches (`13dba397f9`; § *Standing decisions*, "A refactoring's before is the index's error
+  counts"). The index file's format is 8. The two counted refactor tests run and pass.
+- `nvs code` loads the index by stamp and parses no file to load it (`0b7180a550`; § *Standing
+  decisions*, "nvs code trusts the stamp"). `a_query_parses_only_the_files_whose_stamp_or_digest_moved`
+  counts reads and parses. The rules of `nvs code`, the index and the refactoring check say so.
+- A list of renames already applied every rewrite before one check (`rename::renamed_all`), so that
+  item needed no change. `query::located` still analyses each target's file whole, uncounted.
+- Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830) are on `97d8395a9b`,
+  which predates both fixes (`50d6fc8a09`, `7df06f482b`). Checked a third time this session.
 
 ### Next
 
-Stage 9, its first session. Each slice checks with a build and clippy; the three refactor tests and
-the new graph test run once by name.
+Stage 9, its second session: one item. It checks with a build and clippy, and the new graph test runs
+once by name.
 
-- [ ] `crates/nvs-lsp/src/refactor.rs:122`: `checked_creating` asks the graph for "before" and "after"
-  on the workers, and `load_by_content` (`index.rs:786`) reads through a counter.
-- [ ] `crates/nvs-cli/src/code.rs:1974`: a `--from` list applies every rewrite before one check.
-- [ ] `crates/nvs-lsp/src/server.rs:2986`: `workspace_from` parses only the files whose stamp or digest
-  moved, on every core, and takes the other files' rows from the index file.
-- [ ] `crates/nvs-cli/src/main.rs:1130`: `front_end` builds the graph once for every entry it checks,
-  and `a_whole_tree_check_of_many_entries_checks_each_body_once` is written in `tests/graph.rs`.
-- [ ] `crates/nvs-lsp/tests/refactor.rs:195`: stage 3's three refactor tests lose their `#[ignore]`.
+- [ ] `crates/nvs-cli/src/main.rs:1192` (`front_end_granted`) and `main.rs:1803` (`check`'s directory
+  branch): `nvs check` builds the graph once for every entry it checks. Find first how a whole-tree
+  check reaches several entries; a directory check today checks one entry that `Program::entry` makes.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`,
+  on the module's generated tree with several programs over the library. Then stage 9's status is
+  done in the front matter.
 
-Expect no test to go red but the ignored ones it un-ignores.
+Tests that may go red at the gate: a test that counts an index load's `work.files.read` (the load
+now counts the files it reads), a test that decodes an index file of format 7, and a rename or move
+test whose edit an error in a left-out file used to refuse.
 
 ### Backlog
 
