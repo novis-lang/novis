@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/disk_index.rs, crates/nvs-lsp/tests/incremental.rs, crates/nvs-lsp/tests/completion_files.rs, docs/rules/ide/a-file-shows-what-it-declares.md]
   - id: 8
     title: "changes during a run join it, and the index keeps no invalidation of its own"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/src/workers.rs]
   - id: 9
     title: "nvs code and nvs check ask the graph"
@@ -415,6 +415,19 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   one program's graph per changed owner, parsed once.
 - **A watched change of a closed `.nvs` file takes the path a close takes** (stage 7): `reanalyse`
   with no closed document, which resurveys and refreshes, and the idle turn's `revalidate` queues it.
+- **The index keeps its reach: `reached_entries`, `queue_whole`, `queue_part` and the use postings**
+  (stage 8, its fallback). The graph's revalidation (`Surfaces::moved`, `file_key.rs`) compares a
+  file's reads with surfaces one analysis builds from its class graph and parses, at that analysis's
+  `SourceId`s. The server's thread holds no such surfaces for the programs it does not analyse. So
+  revalidating every reader on a change would build each reader program's surfaces, one pass over all
+  its rows, per change, on the thread that answers the editor. `reached_entries` is the reverse edge of
+  the same reads: `by_used` and `by_missed` hold the names the reads hash, so a change touches only the
+  files a moved row reaches. `queue_whole` now queues an entry whole only for a moved graph row or
+  attribute, a reader with no recorded uses, or a graph that read other files. Cost: the four use
+  postings, one name and one path handle per name a file's check used or missed. The risk is two
+  definitions of what a file read, and the oracle test pins that they agree. Measured with `bun nv
+  lsp-start --copies 12 --edits 5 --kind public --closes 10`: spaced, the edits check 11 files and the
+  closes 0; in one burst, the edits check 3 and the closes 0.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -630,10 +643,11 @@ contributes. The session writes the folds.
   green, and counted once. `file_parts`'s stale discard goes.
 - [x] `crates/nvs-lsp/src/progress.rs:154`: a change during a run joins it, and a change that needs
   nothing starts no run.
-- [ ] `crates/nvs-lsp/src/index.rs:1597` and `index.rs:1689`: `reached_entries`, `queue_whole` and
+- [x] `crates/nvs-lsp/src/index.rs:1597` and `index.rs:1689`: `reached_entries`, `queue_whole` and
   `queue_part` are deleted, and the `Postings` maps stay only where a query (`refs`, `unused`) reads them.
+  Took its fallback: § *Standing decisions*, "The index keeps its reach", and `### Backlog`.
 - [x] Stage 3's two burst tests lose their `#[ignore]` and pass, run once by name.
-- [ ] `bun nv lsp-start --copies 12` with the 10 closes, burst and spaced. The figures go in the commit
+- [x] `bun nv lsp-start --copies 12` with the 10 closes, burst and spaced. The figures go in the commit
   body.
 
 ### 9. nvs code and nvs check ask the graph
@@ -725,45 +739,45 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 7 are done. Stage 8 has had one session (`e8d7d32983`, `ed56bb6ae6`).
+Stages 1 to 8 are done. Stage 8 took two sessions, and its deletion item took its fallback (§
+*Standing decisions*, "The index keeps its reach"; `### Backlog`).
 
-- `file_parts` (`index.rs:1621`) keeps a worker result that read a file changed after its job was sent.
-  `keep_green` (`index.rs:1712`) takes out the changed files' records, and every other record is
-  filed. `requeue_moved` queues the entry again for the changed files alone, and for any file its turn
-  dropped that the result did not record. The rows the result's records had go to `rows_before`, so
-  `reach_moved` reaches the readers after that turn. A result is still sent again whole when nothing
-  but changed records is left, or when it read a changed file of another owner whose reach is over.
-- A change that needs nothing queues nothing. `Indexed::from_buffer` marks a record an open buffer
-  built. `revalidate` reads such a marked file once (`unchanged_on_disk`), and an unchanged one is
-  unmarked with its text kept (`Documents::unmark`, `Graph::unmark`, `ParseCache::keep_text`). A
-  record from the disk is taken as changed without a read. `track` already joined a change during a
-  run, because the run's total grows, so `progress.rs` changed only its doc.
-- Both burst tests are un-ignored and pass, run by name, with the `editor` and `watched` checks, the
-  `stable-errors` tests and the oracle.
+- `bun nv lsp-start` gains `--closes <c>` and `--burst` (`tools/nv/cmd/lsp-start.ts`, `next`). On 12
+  copies, warm: 10 closes check 0 files, spaced or burst. 5 public edits check 11 spaced and 3 in one
+  burst. A warm start after a run that left edited buffers parses 91 files and checks 2, which is the
+  stage 7 decision "a warm start parses the graph that checks a changed file".
+- A worker result keeps every record whose reads did not move (`index.rs`, `keep_green`), and a change
+  that needs nothing queues nothing (`revalidate`, `unchanged_on_disk`). The `burst` check passes.
 - Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830, on `97d8395a9b`) predate
-  their fixes (`50d6fc8a09`, `7df06f482b`), as the last session checked against the run's head commit.
+  their fixes (`50d6fc8a09`, `7df06f482b`). Two sessions checked the run's head commit; the sweep
+  still names that same run, so a third session needs only `gh run view <id> --json headSha`.
 
-`refactor.rs:252` passes only because `load_by_content` reads outside any counter (`index.rs:2916`);
+`refactor.rs:252` passes only because `load_by_content` (`index.rs:786`) reads outside any counter;
 stage 9 must count it.
 
 ### Next
 
-Stage 8, its second session. Each slice checks with a build and clippy.
+Stage 9, its first session. Each slice checks with a build and clippy; the three refactor tests and
+the new graph test run once by name.
 
-- [ ] `crates/nvs-lsp/src/index.rs:1859`, `:1951`, `:1958`, `:1971`: `reached_entries`, `queue_whole`,
-  `queue_part` and `queue_reached` are deleted in favour of the graph's revalidation, and the `Postings`
-  maps stay only where a query (`refs`, `unused`) reads them. `refresh`, `mark_closed`, `revalidate`,
-  `reach_moved`, `requeue_moved`, `after_turn` and the warm start's `loaded` (`index.rs:815`) use them
-  today, so they move with it. If one session cannot land it, take the fallback: keep the functions,
-  say in `## Standing decisions` why, and send the item to `### Backlog`.
-- [ ] `tools/nv/cmd/lsp-start.ts:61`: it has no way to close files yet. Add `--closes <n>` (open and close
-  `n` library files unchanged) and `--burst` (send the `--edits` without waiting for each run's end).
-  Then `bun nv relink --build` and `bun nv lsp-start --copies 12 --closes 10`, once spaced and once
-  with `--burst`. The figures go in the commit body.
+- [ ] `crates/nvs-lsp/src/refactor.rs:122`: `checked_creating` asks the graph for "before" and "after"
+  on the workers, and `load_by_content` (`index.rs:786`) reads through a counter.
+- [ ] `crates/nvs-cli/src/code.rs:1974`: a `--from` list applies every rewrite before one check.
+- [ ] `crates/nvs-lsp/src/server.rs:2986`: `workspace_from` parses only the files whose stamp or digest
+  moved, on every core, and takes the other files' rows from the index file.
+- [ ] `crates/nvs-cli/src/main.rs:1130`: `front_end` builds the graph once for every entry it checks,
+  and `a_whole_tree_check_of_many_entries_checks_each_body_once` is written in `tests/graph.rs`.
+- [ ] `crates/nvs-lsp/tests/refactor.rs:195`: stage 3's three refactor tests lose their `#[ignore]`.
 
-Expect no test to go red.
+Expect no test to go red but the ignored ones it un-ignores.
 
 ### Backlog
+
+- The index's reach took the fallback (§ *Standing decisions*, "The index keeps its reach"). To
+  delete `reached_entries` and the use postings, the server's thread needs surfaces built from the
+  index entries' own rows and keyed by path, not by an analysis's `SourceId`, so `Surfaces::moved`
+  runs there. Then a change compares the reads of only the files posted under a moved row's name,
+  and one definition of a file's reads serves both the workers and the index.
 
 - The codec passes took the fallback (`partial.rs`, "the codec passes run when a declaration or a site
   moved"). Each pass reads every file's field sites for each call it checks, so a per-file fold needs
