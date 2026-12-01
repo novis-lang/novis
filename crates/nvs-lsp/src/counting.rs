@@ -1,0 +1,133 @@
+//! What each message cost the server, logged when the client asks for it.
+//!
+//! A client that sends `initializationOptions.count.work = true` gets one
+//! `window/logMessage` at the `Log` level after each message the server took
+//! off the channel, once the next message is taken:
+//!
+//! ```text
+//! message work: textDocument/hover; index parsed=0 checked=0 resolved=0 … visited=0; thread parsed=0 checked=0 resolved=0 … visited=0
+//! ```
+//!
+//! The `index` part is what [`SymbolIndex::work`] grew by, which counts the
+//! analyses the index filed, whichever thread ran them. The `thread` part is
+//! every analysis this thread ran, the index's included, with the files it
+//! parsed and checked ([`analysed`]) and what [`nvs_diagnostics::work`]
+//! counted. So an open document's own check is in the `thread` part, and so is
+//! every scan of the index a reader made.
+//! A message's work runs until the next message is taken, so the work an edit
+//! queued and the loop settled while the server was idle is the edit's.
+//!
+//! `crates/nvs-lsp/tests/walk.rs` compares these lines at two project sizes,
+//! and `bun nv lsp-start --walk` prints them per method
+//! (`rule:testing/bench-counters`). They are counts, the same on every machine,
+//! and carry no time.
+//!
+//! Cost: two thread-local adds per analysis, beside an analysis's parse and
+//! check. Nothing else when the client did not ask, which is every editor.
+//! When it asked, one log message per message, and two readings of the
+//! counters.
+
+use std::cell::Cell;
+
+use lsp_server::{Connection, Message, Notification};
+use lsp_types::notification::{LogMessage, Notification as _};
+use lsp_types::{LogMessageParams, MessageType};
+
+use crate::{SymbolIndex, Work};
+
+/// The prefix of every line this module logs.
+pub const PREFIX: &str = "message work: ";
+
+thread_local! {
+    /// The files every analysis on this thread parsed, and checked.
+    static ANALYSED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+}
+
+/// Counts one analysis's parsed and checked files on this thread.
+pub(crate) fn analysed(work: Work) {
+    ANALYSED.with(|counts| {
+        let (parsed, checked) = counts.get();
+        counts.set((
+            parsed.wrapping_add(work.parsed),
+            checked.wrapping_add(work.checked),
+        ));
+    });
+}
+
+/// What this thread counted so far: its analyses' parsed and checked files,
+/// and its file and index work.
+fn thread() -> Work {
+    let (parsed, checked) = ANALYSED.with(Cell::get);
+    Work {
+        parsed,
+        checked,
+        planned: 0,
+        files: nvs_diagnostics::work::so_far(),
+    }
+}
+
+/// The message being counted, and the index's and this thread's readings
+/// when it was taken.
+#[derive(Debug, Default)]
+pub(crate) struct Counting {
+    open: Option<(String, Work, Work)>,
+}
+
+impl Counting {
+    /// Logs the work of the message taken before `message`, and starts
+    /// counting `message`'s.
+    pub(crate) fn next(
+        &mut self,
+        connection: &Connection,
+        index: &SymbolIndex,
+        message: &Message,
+    ) -> Result<(), crate::ServerError> {
+        let now = (index.work(), thread());
+        if let Some((method, index_before, thread_before)) = self.open.take() {
+            let line = format!(
+                "{PREFIX}{method}; index {}; thread {}",
+                grown(index_before, now.0),
+                grown(thread_before, now.1)
+            );
+            connection.sender.send(
+                Notification::new(
+                    LogMessage::METHOD.to_owned(),
+                    LogMessageParams {
+                        typ: MessageType::LOG,
+                        message: line,
+                    },
+                )
+                .into(),
+            )?;
+        }
+        let method = match message {
+            Message::Request(request) => request.method.clone(),
+            Message::Notification(notification) => notification.method.clone(),
+            Message::Response(_) => "response".to_owned(),
+        };
+        self.open = Some((method, now.0, now.1));
+        Ok(())
+    }
+}
+
+/// What the work grew by from `before` to `after`, spelled
+/// `parsed=… checked=… <the file counts>`. A count of the index that went down
+/// belongs to an index built again since `before`, and its whole value is the
+/// growth. This thread's counts never go down.
+fn grown(before: Work, after: Work) -> String {
+    let parsed = after
+        .parsed
+        .checked_sub(before.parsed)
+        .unwrap_or(after.parsed);
+    let checked = after
+        .checked
+        .checked_sub(before.checked)
+        .unwrap_or(after.checked);
+    let files =
+        if after.files.loaded >= before.files.loaded && after.files.read >= before.files.read {
+            after.files - before.files
+        } else {
+            after.files
+        };
+    format!("parsed={parsed} checked={checked} {files}")
+}

@@ -113,6 +113,10 @@ pub struct Settings {
     /// `nvs_config::data::Folder::debug_index` of the data folder, and `None`
     /// where the process has none. Not a setting a client writes.
     pub debug_index: Option<PathBuf>,
+    /// `count.work`: whether each message's work is logged
+    /// ([`crate::counting`]). Not a setting a user writes: a client that
+    /// measures the server sends it, and the VS Code client never does.
+    pub count_work: bool,
 }
 
 /// What a client does with a completion item beyond inserting its text, and
@@ -281,6 +285,7 @@ impl Default for Settings {
             stubs: None,
             coverage: None,
             debug_index: None,
+            count_work: false,
         }
     }
 }
@@ -303,6 +308,9 @@ impl Settings {
                 .filter(|dir| !dir.trim().is_empty())
                 .map(PathBuf::from),
             debug_index: nvs_config::data::current().map(|folder| folder.debug_index()),
+            count_work: at(options, &["count", "work"])
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             ..Self::default()
         };
         settings.read(options);

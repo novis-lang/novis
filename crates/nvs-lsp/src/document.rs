@@ -1517,6 +1517,7 @@ pub(crate) fn analyse_through(
     // and `E0306`.
     nvs_types::moved::note_moves(&mut diags, &map);
     work.files = nvs_diagnostics::work::so_far() - before;
+    crate::counting::analysed(work);
 
     Some(Analysed {
         map,

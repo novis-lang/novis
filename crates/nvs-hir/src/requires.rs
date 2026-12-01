@@ -577,6 +577,7 @@ fn walk(
                 }
             }
 
+            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Loaded);
             loaded.push(Loaded {
                 id,
                 stmts,

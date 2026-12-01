@@ -1786,7 +1786,7 @@ impl SymbolIndex {
     /// How many errors of each code each indexed file has, by the code or, for
     /// an error without one, by its message, with the file's path.
     pub(crate) fn error_counts(&self) -> impl Iterator<Item = (&Path, &str, u32)> {
-        self.files.iter().flat_map(|(path, indexed)| {
+        self.entries().flat_map(|(path, indexed)| {
             indexed
                 .error_counts
                 .iter()
@@ -2306,9 +2306,8 @@ impl SymbolIndex {
     pub fn matching(&self, query: &str) -> Vec<&Declaration> {
         let query = query.to_lowercase();
         let mut found: Vec<&Declaration> = self
-            .files
-            .values()
-            .flat_map(|indexed| &indexed.decls)
+            .entries()
+            .flat_map(|(_, indexed)| &indexed.decls)
             .filter(|declared| own_name(&declared.symbol).to_lowercase().contains(&query))
             .collect();
         found.sort_by(|left, right| (&left.symbol, &left.site).cmp(&(&right.symbol, &right.site)));
@@ -2515,7 +2514,7 @@ impl SymbolIndex {
     /// Every doc comment tag argument of every file that names a file, in
     /// path and then source order.
     pub fn linked(&self) -> impl Iterator<Item = &Linked> {
-        self.files.values().flat_map(|indexed| &indexed.linked)
+        self.entries().flat_map(|(_, indexed)| &indexed.linked)
     }
 
     /// Every name `path` declares, in source order, or nothing for a file the
@@ -2530,7 +2529,7 @@ impl SymbolIndex {
     /// Every name every file declares, in path and then source order. A walk
     /// of the stored entries, so no path is resolved again.
     pub fn all_declarations(&self) -> impl Iterator<Item = &Declaration> {
-        self.files.values().flat_map(|indexed| &indexed.decls)
+        self.entries().flat_map(|(_, indexed)| &indexed.decls)
     }
 
     /// Every use `path` writes, in source order, or nothing for a file the
@@ -2562,14 +2561,25 @@ impl SymbolIndex {
 
     /// Every file the index holds, in path order.
     pub fn files(&self) -> impl Iterator<Item = &Path> {
-        self.files.keys().map(PathBuf::as_path)
+        self.entries().map(|(path, _)| path.as_path())
+    }
+
+    /// Every entry, in path order, each counted as one
+    /// [`Visited`](nvs_diagnostics::work::Kind::Visited) when the scan reaches
+    /// it. Every reader that scans the whole index scans it through this, so
+    /// `crates/nvs-lsp/tests/walk.rs` sees a request that reads the whole
+    /// tree. The index's own upkeep reads `files` directly, because it is not a
+    /// request's reading.
+    fn entries(&self) -> impl Iterator<Item = (&PathBuf, &Indexed)> {
+        self.files.iter().inspect(|_| {
+            nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Visited);
+        })
     }
 
     /// Every file that declares exactly one type and nothing else, with that
     /// type's kind, in path order. `nvs/fileKinds` is this list.
     pub fn sole_kinds(&self) -> impl Iterator<Item = (&Path, DeclKind)> {
-        self.files
-            .iter()
+        self.entries()
             .filter_map(|(path, indexed)| Some((path.as_path(), indexed.sole?)))
     }
 
@@ -2610,7 +2620,7 @@ impl SymbolIndex {
     /// a file may not have resolved.
     #[must_use]
     pub fn files_with_errors(&self) -> usize {
-        self.files.values().filter(|indexed| indexed.errors).count()
+        self.entries().filter(|(_, indexed)| indexed.errors).count()
     }
 
     /// Each file [`Self::files_with_errors`] counts, in path order, with the
@@ -2618,8 +2628,7 @@ impl SymbolIndex {
     /// names them in its warning and lists them in its JSON.
     #[must_use]
     pub fn erring_files(&self) -> Vec<(&Path, Option<&FirstError>)> {
-        self.files
-            .iter()
+        self.entries()
             .filter(|(_, indexed)| indexed.errors)
             .map(|(path, indexed)| (path.as_path(), indexed.first_error.as_ref()))
             .collect()

@@ -86,6 +86,8 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::counting::Counting;
+
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
 use lsp_types::notification::{
     Cancel, DidChangeConfiguration, DidChangeTextDocument, DidChangeWatchedFiles,
@@ -302,6 +304,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     // channel, so the client's order is kept.
     let mut backlog: VecDeque<Message> = VecDeque::new();
 
+    // Each message's work, logged when the client asked (`count.work`).
+    let mut counting = settings.count_work.then(Counting::default);
+
     loop {
         // Every way the queue shrinks or empties ends in a turn of this loop,
         // so this one call reports each of them, and ends the run once no
@@ -392,6 +397,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 }
             }
         };
+        if let Some(counting) = counting.as_mut() {
+            counting.next(connection, &index, &message)?;
+        }
 
         match message {
             Message::Request(request) => {

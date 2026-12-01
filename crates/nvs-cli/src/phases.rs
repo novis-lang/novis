@@ -89,13 +89,7 @@ mod counted {
         pub(super) static TOTALS: Cell<[Work; 6]> = const { Cell::new([Work {
             allocations: 0,
             bytes: 0,
-            files: FileWork {
-                resolved: 0,
-                read: 0,
-                listed: 0,
-                settings: 0,
-                programs: 0,
-            },
+            files: FileWork::ZERO,
         }; 6]) };
     }
 }
