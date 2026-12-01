@@ -62,6 +62,9 @@ nvs-render.workspace = true
 # stack, because `rule:concurrency/a-child-belongs-to-the-calling-task` makes
 # every child a child *of the calling task* and there has to be one. `main.rs`'s § *What `run` executes* owns the rest.
 nvs-host.workspace = true
+# A development server's file watcher (`src/watcher.rs`): an event starts the
+# check of the program that read the file, and the timed pass is its fallback.
+notify.workspace = true
 # `nvs serve` is the accept loop with a socket and a handler bound to it, and
 # this binary is the only crate that can supply the second: turning a path into
 # an isolate's program is `script.rs`'s compiler, which lives here because the

@@ -90,6 +90,9 @@ const PREFERENCE = [
   // Last among the code licences, so that `Unlicense OR MIT` — how the `regex` family is offered — always
   // takes MIT and the notice stays one license shorter.
   "Unlicense",
+  // The Boost Software License, which `xxhash-rust` is offered under. No notice is owed in a binary;
+  // it is reproduced anyway.
+  "BSL-1.0",
   // The SIL Open Font License, for the Liberation fonts the PDF component embeds
   // (`rule:core-classes/pdf-default-fonts`). Font data only: it is in `FONT_DATA`, so a crate offering it
   // is still refused by `deny.toml`, which does not allow it.
@@ -120,6 +123,7 @@ const FINGERPRINTS: [string, string[]][] = [
   ["Zlib", ["altered source versions must be plainly marked as such"]],
   ["MPL-2.0", ["mozilla public license version 2.0"]],
   ["CC0-1.0", ["creative commons legal code", "cc0 1.0 universal"]],
+  ["BSL-1.0", ["boost software license", "version 1.0"]],
   ["OFL-1.1", ["sil open font license", "version 1.1"]],
   ["BlueOak-1.0.0", ["blue oak model license", "version 1.0.0"]],
   ["CDLA-Permissive-2.0", ["community data license agreement", "permissive"]],

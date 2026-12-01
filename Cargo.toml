@@ -575,6 +575,14 @@ num-integer = "0.1"
 # § *Pure-Rust dependencies by default* has nothing to spend here.
 memmap2 = "0.9"
 
+# --- The system's file watcher (`nvs serve` in development mode) ---
+# `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s watcher:
+# ReadDirectoryChangesW on Windows, inotify on Linux and FSEvents on macOS, each
+# a pure-Rust binding over the system's own call. CC0. Its build script only
+# reads the FreeBSD version, which no release target is. A production server
+# never starts it.
+notify = "9"
+
 # --- Instruction-cache maintenance for freshly written code ---
 # The aarch64 half of `nvs_codegen::make_executable`: invalidating the cache
 # lines under bytes that were data a moment ago, and serializing the fetch

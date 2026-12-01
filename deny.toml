@@ -80,6 +80,9 @@ allow = [
     # `cssparser-macros`, `dtoa-short` and `selectors` take it.
     "MPL-2.0",
     "Unlicense",        # public-domain dedication; the `regex` family's other half
+    # The Boost licence: MIT's terms, with no notice owed in a binary. `xxhash-rust`, which the
+    # file watcher `notify` hashes with, takes it.
+    "BSL-1.0",
 ]
 confidence-threshold = 0.93
 # Copyleft that would infect Novis's own licensing is simply absent from `allow`,
