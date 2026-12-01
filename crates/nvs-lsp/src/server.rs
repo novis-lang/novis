@@ -911,9 +911,12 @@ fn settled(
 /// index has settled. The dimming greys a public declaration only over a
 /// settled index ([`SymbolIndex::dimmed`]), so without this a hint would wait
 /// for the next edit. Nothing is analysed: a document with no kept analysis of
-/// its version is skipped, and its next publish covers it. **Cost:** one pass
-/// over the kept diagnostics and one [`SymbolIndex::dimmed`] per open
-/// document, per settle.
+/// its version is skipped, and its next publish covers it. A document whose
+/// version and diagnostics hash as the last ones sent for it is not sent again
+/// ([`Documents::sent_moved`]), so a settle sends only what changed. **Cost:**
+/// one pass over the kept diagnostics, one [`SymbolIndex::dimmed`] and one
+/// hash of the diagnostics per open document, per settle, and 32 bytes per
+/// open document.
 ///
 /// # Errors
 ///
@@ -945,9 +948,22 @@ fn republish_dimming(
         };
         let mut diagnostics = for_document(&analysed, completion_files, Phases::Gated, encoding);
         diagnostics.extend(dimming(&index.dimmed(&path), scope, &analysed, encoding));
-        send(connection, &uri, Some(analysed.version), diagnostics)?;
+        let version = Some(analysed.version);
+        if documents.sent_moved(&uri, sent_digest(version, &diagnostics)) {
+            send(connection, &uri, version, diagnostics)?;
+        }
     }
     Ok(())
+}
+
+/// The hash of one publish: its version and its diagnostics as the wire
+/// carries them. Two publishes with one hash show the client the same thing.
+fn sent_digest(version: Option<i32>, diagnostics: &[lsp_types::Diagnostic]) -> blake3::Hash {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&version.unwrap_or(-1).to_le_bytes());
+    // Writing into a hasher cannot fail, and a diagnostic always serializes.
+    let _ = serde_json::to_writer(&mut hasher, diagnostics);
+    hasher.finalize()
 }
 
 /// Analyses what `changed` made stale and publishes for every open document on
@@ -4073,7 +4089,11 @@ fn publish(
         // other end of the same claim, for one that was overtaken while it ran
         // (`rule:ide/the-server-is-synchronous`).
         if documents.is_current(&uri, analysed.version) {
-            send(connection, &uri, Some(analysed.version), diagnostics)?;
+            let version = Some(analysed.version);
+            // Recorded, so a settle that changes nothing sends nothing again.
+            // An edit's publish is always sent: it is what the client waits on.
+            documents.sent_moved(&uri, sent_digest(version, &diagnostics));
+            send(connection, &uri, version, diagnostics)?;
         }
         // Kept for the requests that follow, which read this version too.
         documents.keep(&uri, analysed);

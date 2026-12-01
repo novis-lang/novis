@@ -423,6 +423,83 @@ fn editing_a_required_file_publishes_for_the_requiring_document_too() {
     });
 }
 
+/// Sends `workspace/symbol` as request `id`, which settles the index first, and
+/// returns the URI of every publish the server sent before its answer, and
+/// whether a settle told the client the file kinds may have changed.
+fn publishes_until_settled(client: &Connection, id: i32) -> (Vec<Uri>, bool) {
+    client
+        .sender
+        .send(Message::Request(Request::new(
+            RequestId::from(id),
+            "workspace/symbol".to_owned(),
+            serde_json::json!({ "query": "" }),
+        )))
+        .expect("the server is still reading");
+    let mut uris = Vec::new();
+    let mut settled = false;
+    loop {
+        match client.receiver.recv_timeout(Duration::from_secs(30)) {
+            Ok(Message::Response(response)) if response.id == RequestId::from(id) => {
+                return (uris, settled);
+            }
+            Ok(Message::Notification(notification))
+                if notification.method == PublishDiagnostics::METHOD =>
+            {
+                let params: PublishDiagnosticsParams = serde_json::from_value(notification.params)
+                    .expect("the params deserialize as a `PublishDiagnosticsParams`");
+                uris.push(params.uri);
+            }
+            Ok(Message::Notification(notification)) => {
+                settled |= notification.method == "nvs/fileKindsChanged";
+            }
+            Ok(_) => {}
+            Err(error) => panic!("the server sent no answer to `workspace/symbol`: {error}"),
+        }
+    }
+}
+
+/// A settle after an edit sends an open document again only where what the
+/// client shows for it changed. The edit moves a public signature a closed
+/// file reads, so the index settles that reader. The edited document is sent
+/// once, by its edit. The other open document did not change, so it is not
+/// sent at all.
+#[test]
+fn a_settle_republishes_only_the_open_documents_whose_diagnostics_changed() {
+    let dir = temp("republish");
+    let lib = "<?nvs\nclass Counter {\n    public function count(): int {\n        \
+               return 1;\n    }\n}\n";
+    let edited = "<?nvs\nclass Counter {\n    public function count(): string {\n        \
+                  return \"one\";\n    }\n}\n";
+    let other = "<?nvs\nclass Other {\n    public function name(): string {\n        \
+                 return \"other\";\n    }\n}\n\necho (new Other())->name();\n";
+    dir.write("lib.nvs", lib);
+    dir.write(
+        "reader.nvs",
+        "<?nvs\nrequire 'lib.nvs';\necho (new Counter())->count();\n",
+    );
+    dir.write("other.nvs", other);
+
+    served_with(workspace_scope(&dir), |client| {
+        open(client, &dir.uri("lib.nvs"), 1, lib);
+        open(client, &dir.uri("other.nvs"), 1, other);
+        publishes_until_settled(client, 10);
+
+        change(client, &dir.uri("lib.nvs"), 2, edited);
+        let (sent, settled) = publishes_until_settled(client, 11);
+        assert!(
+            settled,
+            "the edit queued its reader, so the index settled after it; without a \
+             settle this case tests nothing"
+        );
+        assert_eq!(
+            sent,
+            vec![dir.uri("lib.nvs")],
+            "the edit sends the edited document once, and the settle sends neither \
+             document again, because neither one's diagnostics changed"
+        );
+    });
+}
+
 /// Closing a document retracts what it was published, and stops it being
 /// analysed at all.
 #[test]

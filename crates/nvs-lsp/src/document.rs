@@ -150,6 +150,11 @@ pub struct Documents {
     /// [`Analysed`] per open document. Every change to the store empties it,
     /// because an open buffer is overlaid on every other document's graph.
     kept: RefCell<HashMap<Uri, Kept>>,
+    /// The hash of the last diagnostics sent for each open document, with the
+    /// version they were about ([`sent_moved`](Self::sent_moved)). A settle
+    /// sends a document again only where it moved. It spends 32 bytes per
+    /// open document, freed when the document closes.
+    sent: RefCell<HashMap<Uri, blake3::Hash>>,
     /// The last parse and checked output of every file an analysis loaded,
     /// and the interner they name types against, so a file whose inputs did
     /// not change is neither parsed nor checked again. [`Session`] says what
@@ -446,7 +451,18 @@ impl Documents {
     pub fn close(&mut self, uri: &Uri) -> bool {
         self.kept.get_mut().clear();
         self.graphs.remove(uri);
+        self.sent.get_mut().remove(uri);
         self.buffers.remove(uri).is_some()
+    }
+
+    /// Whether `sent` is not the hash last recorded for `uri`. It is then
+    /// recorded, so the caller sends the diagnostics it hashed. A document that
+    /// is not open records nothing, and is reported as moved.
+    pub(crate) fn sent_moved(&self, uri: &Uri, sent: blake3::Hash) -> bool {
+        if !self.buffers.contains_key(uri) {
+            return true;
+        }
+        self.sent.borrow_mut().insert(uri.clone(), sent) != Some(sent)
     }
 
     /// The buffer for `uri`, if it is open.
