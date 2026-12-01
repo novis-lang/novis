@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-codegen/src/pool.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/reload.rs]
   - id: 5
     title: "the system's file watcher starts a compile, and the timed pass is its fallback"
-    status: open
+    status: done
     context: [Cargo.toml, deny.toml, crates/nvs-cli/Cargo.toml]
   - id: 6
     title: "memory stays flat over fifty bursts, on Windows and on Linux"
@@ -329,6 +329,17 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 - **The mount table's own directories are not watched.** A page added under a `[[server.mount]]`
   directory reaches the server through `also`'s timed rescan, as before. Fallback, if stage 8's
   newcomer review finds that slow: watch `Rescan`'s directories too.
+- **A directory without events is left out, not the whole watcher.** `nvs_host::fs_events::
+  without_events` is tested once per new watched directory (one `statfs` or two Windows calls). A
+  hit logs `fallback`'s one line and that directory stays unwatched, while directories on a local
+  disk keep their watches. A failed watch still ends every watch, as before.
+- **A configuration file's event nudges the configuration check, and a program's file does not.**
+  The filter has a third set, the paths `Process::watched` gives (what `Process::stamps` stamps),
+  and `Hit` takes a `Woke` that names which check to wake. A configuration event raises no
+  `wanted`. The nudged pass runs at once, and the pass that confirms a moved stamp follows after
+  `NUDGED`, 100 ms, in place of `CHECK`'s 2 s; a further event restarts it. The configuration
+  watch set is refreshed by `Compiler::rewatch`, so a file a new `include` adds is watched from the
+  next program pass. Production sends no nudge, so its check is unchanged.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -419,18 +430,18 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 - [x] `Cargo.toml:55`: `notify` in `[workspace.dependencies]`, and `crates/nvs-cli/Cargo.toml` takes it.
   `cargo deny check` passes, or the fallback of § *Standing decisions* is taken.
-- [ ] `crates/nvs-cli/src/script.rs:2177`: `watch` sets the watches on the loaded programs' directories
+- [x] `crates/nvs-cli/src/script.rs:2177`: `watch` sets the watches on the loaded programs' directories
   and the loaded configuration files, replaces them after each swap, filters each event to the paths of
   § *Standing decisions*, raises `wanted` and wakes its thread, and treats a rescan as every program.
   - [x] the programs' directories and listed directories, filtered, `wanted` raised, thread woken
   - [x] the set replaced after each pass, each reload and each program's first compile
   - [x] a rescan or a watch error checks every program
-  - [ ] the loaded configuration files wake the configuration check
-- [ ] `crates/nvs-host/src/lib.rs:1`: the file-system test of § *Standing decisions*, and the one log
+  - [x] the loaded configuration files wake the configuration check
+- [x] `crates/nvs-host/src/lib.rs:1`: the file-system test of § *Standing decisions*, and the one log
   line for a file system without events, a failed watch and a reached limit.
   `a_watch_that_cannot_be_set_falls_back_to_the_timed_pass` covers the line.
   - [x] the one line for a watcher that cannot start and a watch that fails (`watcher.rs`'s `fallback`)
-  - [ ] the file-system test in `nvs-host`, and `Events::start` refuses such a tree with the same line
+  - [x] the file-system test in `nvs-host`, and `Events::set` leaves such a directory unwatched with the same line
 - [x] `crates/nvs-config/src/defaults.rs:318`: `settle` in development is 25 ms, or 50 ms by the fallback.
   `docs/rules/config/a-startup-default-is-never-flipped.md:1` names the new value.
 - [x] The `watched` tests lose their `#[ignore]` and pass, run once by name.
@@ -477,38 +488,38 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 4 are done, each in one session. Stage 5 has had one session.
+Stages 1 to 5 are done. Stage 5 took two sessions.
 
-Stage 5's first session landed three commits: `notify` 9 with `BSL-1.0` allowed (0b80dc9c5c), the
-watcher (5ce6a9dc85) and development's `settle` of 25 ms (f05f710435). Both `watched` tests run
-unignored and passed, each run once by name, and so did `watcher::tests` and the renamed
-`settle_defaults_to_one_second_in_production_and_25ms_in_development`. Its calls are in
-§ *Standing decisions*. Two sub-items of stage 5 are open, listed in § *Next*.
+Stage 5's second session landed two commits. `nvs_host::fs_events::without_events` names a file
+system that sends no events, and the watcher leaves such a directory unwatched (5dcc1e1908). Its
+test `a_local_directory_sends_events` passed on Windows and on Linux in WSL. The macOS branch is
+compiled by CI alone: no local cross build links `ring`. The configuration files the server read
+wake the configuration check (fbf4407f8a). `watcher::tests` and both `watched` tests passed, run
+once by name. Its calls are in § *Standing decisions* under stage 5.
+
+`allocator-returns-memory` has landed: `Cargo.toml` names `mimalloc`. Stage 6 can start.
 
 Stage 1's figure on today's code: `--copies 16 --mode development --bursts 20` rose 759 MB on
 Windows. **`flat-bursts`' `--max-rise 300` fails on today's code**; a rise above it is a leak.
 
 The nightly reds of run 46422077830 were on 97d8395a9b, before their fixes: `docs` (50d6fc8a09) and
-the aarch64 stdlib child test (7df06f482b). Nothing more is owed for them.
+the aarch64 stdlib child test (7df06f482b). Both fixes come after that commit. Nothing more is owed
+for them.
 
-No test is expected to go red. A test that asserts development's `settle` is `100ms` would, and the
-one in `crates/nvs-config/tests/snapshot.rs` was updated.
+No test is expected to go red.
 
 ### Next
 
-Stage 5's two open sub-items. Build and clippy check each slice; nothing else runs.
+Stage 6, memory over fifty bursts, in its item order. Its runs are one-time acceptance checks.
 
-- [ ] `crates/nvs-host/src/lib.rs:1`: a function that names why a directory's file system sends no
-  events, or `None`: `statfs`'s `f_type` on Linux (NFS, CIFS, SMB, 9p, FUSE), `statfs`'s
-  `f_fstypename` on macOS (`nfs`, `smbfs`, `webdav`), `GetDriveTypeW` `DRIVE_REMOTE` on Windows.
-  `nvs-host` is on `UNSAFE_CRATES`, so each block gets an audited `allow` with a reason. Call it in
-  `crates/nvs-cli/src/watcher.rs:130`'s `Events::set` for each new directory, and on a hit call
-  `fallback` with the cause and leave that directory unwatched (the timed pass covers it).
-- [ ] The loaded configuration files wake the configuration check. `crates/nvs-cli/src/reload.rs:871`
-  (`check`) sleeps `CHECK` (2 s) per pass: make it wait on a condition variable with that timeout,
-  which `watcher.rs` signals for an event on a path of `Process::stamps` (`:718`). Pass those paths to
-  `Events::set` beside the programs' files, from `Compiler::rewatch` (`script.rs`, after `new`) through
-  `crate::reload::installed()`. Then tick stage 5 and set its status to done.
-- Then stage 6, memory over fifty bursts, needs `allocator-returns-memory` landed.
+- [ ] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk.
+- [ ] `docs/goals/edits-at-speed.md:68`: run `looper check --name flat-bursts` on Windows, then
+  `flat-bursts-linux` in WSL. Lower `--max-rise` in both checks to the measured rise plus a quarter,
+  with the figures in the commit body. Never raise it.
+- [ ] `tools/nv/cmd/serve-mem.ts:356`: a bound that fails is a leak. Find its owner through
+  `serve-mem`'s thread and heap lines, fix it, and run once more.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:91` and `crates/nvs-cli/src/script.rs`'s `watch`
+  (`fn watch_with_events`): the module docs say what a stopped compile frees and what one watch
+  costs.
 
 ### Backlog
