@@ -423,10 +423,19 @@ fn a_project_with_errors_still_answers_and_counts_them_on_stderr() {
     let (out, err, ok) = code(&dir, &["refs", r"Shop\Cart::addItem"]);
     assert!(ok, "{err}");
     assert_eq!(out.lines().count(), 2, "{out}");
+    let lines: Vec<&str> = err.lines().collect();
     assert_eq!(
-        err.trim(),
-        "warning: 1 file in this project has errors. A use inside it may be missing."
+        lines.first().copied(),
+        Some("warning: 1 file in this project has errors. A use inside it may be missing:"),
+        "{err}"
     );
+    assert!(
+        lines
+            .get(1)
+            .is_some_and(|line| line.starts_with("  src/Broken.nvs:6  E")),
+        "{err}"
+    );
+    assert_eq!(lines.len(), 2, "{err}");
     let (out, _, ok) = code(&dir, &["outline", "src/Broken.nvs"]);
     assert!(ok);
     assert!(out.contains(r"Shop\Broken::total"), "{out}");

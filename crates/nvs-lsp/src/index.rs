@@ -393,6 +393,16 @@ pub struct Linked {
     pub site: Site,
 }
 
+/// The first error the analysis that indexed a file reported in it, by its
+/// start. `nvs code` names it beside the file in its warning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FirstError {
+    /// The error's code, such as `E0405`, where it has one.
+    pub code: Option<String>,
+    /// Where it starts, as a byte offset into the text the analysis read.
+    pub start: BytePos,
+}
+
 /// One file, as the analysis that reached it read it.
 ///
 /// Built by [`analyse_entry`] and filed by [`SymbolIndex::merge`], and read
@@ -443,6 +453,10 @@ pub(crate) struct Indexed {
     /// Whether one of those errors is the lexer's or the parser's, so this
     /// file's text did not parse and its declarations may be missing.
     pub(crate) broken: bool,
+    /// The first error the analysis reported in this file, where `errors`
+    /// is set and the analysis's diagnostics still name one here. One code
+    /// and one offset per erring file.
+    pub(crate) first_error: Option<FirstError>,
     /// What other files can see of this file, one row per declaration
     /// ([`crate::surface`]). [`SymbolIndex::refresh`] diffs an edited file's
     /// old and new rows, and queues only the entries that own a file the
@@ -2305,6 +2319,18 @@ impl SymbolIndex {
         self.files.values().filter(|indexed| indexed.errors).count()
     }
 
+    /// Each file [`Self::files_with_errors`] counts, in path order, with the
+    /// first error its analysis reported there where one is known. `nvs code`
+    /// names them in its warning and lists them in its JSON.
+    #[must_use]
+    pub fn erring_files(&self) -> Vec<(&Path, Option<&FirstError>)> {
+        self.files
+            .iter()
+            .filter(|(_, indexed)| indexed.errors)
+            .map(|(path, indexed)| (path.as_path(), indexed.first_error.as_ref()))
+            .collect()
+    }
+
     /// Whether the index holds nothing at all.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -2648,6 +2674,24 @@ fn record(
         diag.primary_span()
             .is_some_and(|span| span.file == loaded.id)
     };
+    let errors = analysed.erring.contains(&loaded.id);
+    let first_error = if errors {
+        analysed
+            .diags
+            .iter()
+            .filter(|diag| diag.is_error())
+            .filter_map(|diag| {
+                let span = diag.primary_span().filter(|span| span.file == loaded.id)?;
+                Some((span.start, diag))
+            })
+            .min_by_key(|(start, _)| *start)
+            .map(|(start, diag)| FirstError {
+                code: diag.code.map(|code| code.as_str().to_owned()),
+                start,
+            })
+    } else {
+        None
+    };
     Indexed {
         decls: declarations(analysed, &scope, loaded, key),
         occurrences: uses.occurrences,
@@ -2660,11 +2704,12 @@ fn record(
         queries: uses.queries,
         sole: sole_declaration(&loaded.stmts, analysed.map.file(loaded.id))
             .map(|(_, kind)| DeclKind::of_symbol(kind)),
-        errors: analysed.erring.contains(&loaded.id),
+        errors,
         broken: analysed
             .diags
             .iter()
             .any(|diag| crate::diagnostics::breaks_the_tree(diag) && in_file(diag)),
+        first_error,
         rows,
         uses: looked_up,
         content: content_hash(text.as_bytes()),

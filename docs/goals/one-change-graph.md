@@ -426,7 +426,7 @@ stage 12.
   The test passes, run once by name.
 - [x] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:1`: one sentence that a write is
   refused when a file changed after the analysis read it.
-- [ ] `crates/nvs-cli/src/code.rs:632`: the warning names the files and `--json` lists them, as
+- [x] `crates/nvs-cli/src/code.rs:632`: the warning names the files and `--json` lists them, as
   § *Standing decisions* says. `crates/nvs-cli/src/code.rs:2856`:
   `the_error_warning_names_the_files_that_have_errors`, run once by name.
   `rule:tooling/nvs-code-answers-about-the-project`

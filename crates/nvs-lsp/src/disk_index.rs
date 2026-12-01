@@ -68,8 +68,8 @@ use nvs_diagnostics::BytePos;
 use rustc_hash::FxHashMap;
 
 use crate::index::{
-    Construction, DeclKind, Declaration, Import, Indexed, Linked, LookedUp, Mention, Occurrence,
-    Parameter, Site, Visibility,
+    Construction, DeclKind, Declaration, FirstError, Import, Indexed, Linked, LookedUp, Mention,
+    Occurrence, Parameter, Site, Visibility,
 };
 use crate::surface::{Kind, Row, Rows};
 
@@ -78,7 +78,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 6;
+pub(crate) const FORMAT: u32 = 7;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -544,6 +544,14 @@ impl Writer {
         self.u8(indexed.sole.map_or(0, |kind| kind_tag(kind) + 1));
         self.bool(indexed.errors);
         self.bool(indexed.broken);
+        match &indexed.first_error {
+            Some(first) => {
+                self.u8(1);
+                self.opt_str(first.code.as_deref())?;
+                self.u32(first.start);
+            }
+            None => self.u8(0),
+        }
         Some(())
     }
 }
@@ -674,6 +682,23 @@ impl<'a> Reader<'a> {
 
     fn string(&mut self) -> Option<String> {
         self.str().map(str::to_owned)
+    }
+
+    /// An erring file's first error, or `None` inside `Some` where none was
+    /// written.
+    fn first_error(&mut self) -> Option<Option<FirstError>> {
+        if !self.present()? {
+            return Some(None);
+        }
+        let code = if self.present()? {
+            Some(self.string()?)
+        } else {
+            None
+        };
+        Some(Some(FirstError {
+            code,
+            start: self.u32()?,
+        }))
     }
 
     fn strings(&mut self) -> Option<Vec<String>> {
@@ -866,6 +891,7 @@ impl<'a> Reader<'a> {
             sole,
             errors: self.bool()?,
             broken: self.bool()?,
+            first_error: self.first_error()?,
             rows,
             uses,
             content,

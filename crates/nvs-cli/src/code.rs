@@ -615,6 +615,80 @@ struct Project {
     cwd: PathBuf,
     workspace: Workspace,
     texts: HashMap<PathBuf, String>,
+    /// Each file the index flags with an error, in path order.
+    erring: Vec<Erring>,
+}
+
+/// How many files with errors the warning names before it gives the count of
+/// the rest.
+const NAMED_ERRING: usize = 5;
+
+/// One file with an error, as the warning and the JSON name it.
+struct Erring {
+    /// The path as a position prints it.
+    path: String,
+    /// The line of its first error, from 1, where the index knows the error.
+    line: Option<usize>,
+    /// The code of its first error, where it has one.
+    code: Option<String>,
+}
+
+impl Erring {
+    /// The file at `path`, with the line of `first` counted in its text now.
+    fn of(path: &Path, first: Option<&nvs_lsp::FirstError>, cwd: &Path) -> Self {
+        let line = first.map(|first| {
+            let text = std::fs::read(path).unwrap_or_default();
+            let end = (first.start as usize).min(text.len());
+            text[..end].iter().filter(|&&byte| byte == b'\n').count() + 1
+        });
+        Self {
+            path: escaped(&relative(path, cwd)),
+            line,
+            code: first.and_then(|first| first.code.clone()),
+        }
+    }
+
+    /// `path:line` and the code, as the warning prints it.
+    fn shown(&self) -> String {
+        let mut out = self.path.clone();
+        if let Some(line) = self.line {
+            let _ = write!(out, ":{line}");
+        }
+        if let Some(code) = &self.code {
+            let _ = write!(out, "  {code}");
+        }
+        out
+    }
+
+    fn json(&self) -> Value {
+        json!({ "path": self.path, "line": self.line, "code": self.code })
+    }
+}
+
+/// The lines of the warning `nvs code` prints on standard error when files
+/// have errors: the count, then the first [`NAMED_ERRING`] files, then how
+/// many more there are. No line when no file has an error.
+fn warning(erring: &[Erring]) -> Vec<String> {
+    let mut lines = match erring.len() {
+        0 => return Vec::new(),
+        1 => vec![
+            "warning: 1 file in this project has errors. A use inside it may be missing:"
+                .to_owned(),
+        ],
+        n => vec![format!(
+            "warning: {n} files in this project have errors. A use inside them may be missing:"
+        )],
+    };
+    lines.extend(
+        erring
+            .iter()
+            .take(NAMED_ERRING)
+            .map(|file| format!("  {}", file.shown())),
+    );
+    if erring.len() > NAMED_ERRING {
+        lines.push(format!("  and {} more", erring.len() - NAMED_ERRING));
+    }
+    lines
 }
 
 impl Project {
@@ -637,20 +711,32 @@ impl Project {
     /// prints.
     fn indexed(cwd: PathBuf, root: &Path, file: Option<&Path>) -> Self {
         let workspace = nvs_lsp::workspace_from(root, file);
-        match workspace.index().files_with_errors() {
-            0 => {}
-            1 => eprintln!(
-                "warning: 1 file in this project has errors. A use inside it may be missing."
-            ),
-            n => eprintln!(
-                "warning: {n} files in this project have errors. A use inside them may be missing."
-            ),
-        }
-        Self {
+        let erring = workspace
+            .index()
+            .erring_files()
+            .into_iter()
+            .map(|(path, first)| Erring::of(path, first, &cwd))
+            .collect();
+        let project = Self {
             cwd,
             workspace,
             texts: HashMap::new(),
+            erring,
+        };
+        for line in warning(&project.erring) {
+            eprintln!("{line}");
         }
+        project
+    }
+
+    /// `document` with the key `filesWithErrors` added at its root, written
+    /// out as every answer's JSON is.
+    fn answered(&self, mut document: Value) -> String {
+        if let Value::Object(map) = &mut document {
+            let erring = self.erring.iter().map(Erring::json).collect();
+            map.insert("filesWithErrors".into(), Value::Array(erring));
+        }
+        pretty(document)
     }
 
     /// The text of `path`, read once, and empty for a file that cannot be read.
@@ -703,11 +789,12 @@ impl Project {
                     escaped(&relative(path, &self.cwd))
                 )
             })?;
-            let read = self.workspace.index().read_digest(path);
-            if read.is_some_and(|read| read != content_hash(text.as_bytes())) {
-                return Err(changed_while_running(self, path));
-            }
             self.texts.insert(path.to_owned(), text);
+        }
+        // A text [`Self::text`] read for a position is held to the digest too.
+        let read = self.workspace.index().read_digest(path);
+        if read.is_some_and(|read| read != content_hash(self.text(path).as_bytes())) {
+            return Err(changed_while_running(self, path));
         }
         Ok(self.text(path))
     }
@@ -808,7 +895,7 @@ pub(crate) fn show(symbol: &str, json: bool) -> ExitCode {
             signature.map_or(Value::Null, Value::from),
         );
         out.insert("doc".into(), doc.map_or(Value::Null, Value::from));
-        print!("{}", pretty(Value::Object(out)));
+        print!("{}", project.answered(Value::Object(out)));
         return ExitCode::SUCCESS;
     }
     println!(
@@ -862,7 +949,7 @@ pub(crate) fn refs(symbol: &str, json: bool) -> ExitCode {
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "symbol": escaped(symbol),
                 "references": references,
@@ -927,7 +1014,7 @@ pub(crate) fn impls(symbol: &str, json: bool) -> ExitCode {
         };
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "symbol": escaped(symbol),
                 "below": side("below"),
@@ -974,7 +1061,7 @@ pub(crate) fn outline(file: &str, json: bool) -> ExitCode {
     if json {
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "path": escaped(&relative(&path, &project.cwd)),
                 "declarations": nested_json(&rows, 0, &mut 0),
@@ -1076,7 +1163,7 @@ pub(crate) fn types(spec: &str, json: bool) -> ExitCode {
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "path": escaped(&relative(&path, &project.cwd)),
                 "types": records,
@@ -1125,7 +1212,7 @@ pub(crate) fn find(text: &str, json: bool) -> ExitCode {
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "query": escaped(text),
                 "declarations": records,
@@ -1183,7 +1270,7 @@ pub(crate) fn unused(paths: &[String], json: bool) -> ExitCode {
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "declarations": records,
             }))
@@ -1616,7 +1703,7 @@ fn per_method(
             let mut out = Map::new();
             out.insert("schemaVersion".into(), Value::from(SCHEMA_VERSION));
             out.extend(document);
-            print!("{}", pretty(Value::Object(out)));
+            print!("{}", project.answered(Value::Object(out)));
         } else {
             for line in lines {
                 println!("{line}");
@@ -1643,7 +1730,7 @@ fn per_method(
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "methods": methods,
             }))
@@ -2171,7 +2258,7 @@ pub(crate) fn order(paths: &[String], check: bool, dry_run: bool, json: bool) ->
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "files": files,
                 "notes": notes,
@@ -2438,7 +2525,7 @@ fn write_out(
             .collect();
         print!(
             "{}",
-            pretty(json!({
+            project.answered(json!({
                 "schemaVersion": SCHEMA_VERSION,
                 "edits": edits,
                 "moved": moved,
@@ -2934,6 +3021,71 @@ mod tests {
         let read = |path: &str| std::fs::read_to_string(root.join(path)).expect("a readable file");
         assert_eq!(read("src/Cart.nvs"), changed);
         assert_eq!(read("public/index.nvs"), PAGE);
+    }
+
+    /// A class whose method returns a string where it declares an int.
+    fn broken(name: &str) -> String {
+        format!(
+            "<?nvs\nnamespace Shop;\n\nclass {name} {{\n    \
+             public function total(): int {{\n        return 'none';\n    }}\n}}\n"
+        )
+    }
+
+    /// The warning names each file with an error, with the line and code of
+    /// its first error, up to five, then the count of the rest. The JSON
+    /// lists every one.
+    #[test]
+    fn the_error_warning_names_the_files_that_have_errors() {
+        let names = [
+            "Broken1", "Broken2", "Broken3", "Broken4", "Broken5", "Broken6", "Broken7",
+        ];
+        let texts: Vec<(String, String)> = names
+            .iter()
+            .map(|name| (format!("src/{name}.nvs"), broken(name)))
+            .collect();
+        let extra: Vec<(&str, &str)> = texts
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_str()))
+            .collect();
+        let (_dir, root) = shop("erring", &extra);
+        let project = Project::indexed(root.clone(), &root, None);
+
+        let lines = warning(&project.erring);
+        assert_eq!(
+            lines.first().map(String::as_str),
+            Some("warning: 7 files in this project have errors. A use inside them may be missing:"),
+            "{lines:#?}"
+        );
+        for (line, name) in lines[1..6].iter().zip(names) {
+            assert!(
+                line.starts_with(&format!("  src/{name}.nvs:6  E")),
+                "{lines:#?}"
+            );
+        }
+        assert_eq!(
+            lines.get(6).map(String::as_str),
+            Some("  and 2 more"),
+            "{lines:#?}"
+        );
+        assert_eq!(lines.len(), 7, "{lines:#?}");
+
+        let document: Value = serde_json::from_str(&project.answered(json!({}))).expect("JSON");
+        let listed = document["filesWithErrors"].as_array().expect("a list");
+        assert_eq!(listed.len(), names.len(), "{document}");
+        for (record, name) in listed.iter().zip(names) {
+            assert_eq!(record["path"], format!("src/{name}.nvs"), "{document}");
+            assert_eq!(record["line"], 6, "{document}");
+            assert!(
+                record["code"]
+                    .as_str()
+                    .is_some_and(|code| code.starts_with('E')),
+                "{document}"
+            );
+        }
+
+        let (_clean, root) = shop("clean", &[]);
+        let project = Project::indexed(root.clone(), &root, None);
+        assert!(warning(&project.erring).is_empty());
     }
 
     #[test]

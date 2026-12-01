@@ -174,8 +174,8 @@ pub use document::{
     Analysed, Document, Documents, Work, analyse, analyse_current, analyse_file, path_of, uri_of,
 };
 pub use index::{
-    CheckScope, Construction, DeclKind, Declaration, Import, Linked, Mention, Occurrence,
-    Parameter, Refreshed, Site, SymbolIndex, Unused, Visibility, symbol_at,
+    CheckScope, Construction, DeclKind, Declaration, FirstError, Import, Linked, Mention,
+    Occurrence, Parameter, Refreshed, Site, SymbolIndex, Unused, Visibility, symbol_at,
 };
 pub use position::{encoding_of, offset_at, position_at, range_at, range_of};
 pub use render::{Action, Change, Edit, Lens, Link, Place, Redaction, Region, Renamable, Response};
