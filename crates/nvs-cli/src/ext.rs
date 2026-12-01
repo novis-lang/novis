@@ -286,6 +286,7 @@ fn test(dir: &Path, config: &[PathBuf]) -> Result<ExitCode, String> {
             reached_map: None,
             profile: None,
             debug: None,
+            stop: None,
         },
         &crate::coverage::Requested::default(),
     ))

@@ -778,6 +778,7 @@ fn test(
             reached_map: None,
             profile: None,
             debug: Some(debugger.clone()),
+            stop: None,
         },
         &crate::coverage::Requested::default(),
         None,

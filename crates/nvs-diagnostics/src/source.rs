@@ -636,10 +636,22 @@ impl SourceMap {
     /// dropped.
     #[must_use]
     pub fn loading_once() -> Self {
-        Self {
-            once: Some(HashMap::new()),
-            ..Self::default()
-        }
+        Self::default().reading_once()
+    }
+
+    /// This map, from now on reading each path once, as a
+    /// [`loading_once`](Self::loading_once) map does. A [`pinned`](Self::pinned)
+    /// map keeps its pins, so a kept session's ids hold too.
+    #[must_use]
+    pub fn reading_once(mut self) -> Self {
+        self.once = Some(HashMap::new());
+        self
+    }
+
+    /// Whether this map loads each path at a pinned id ([`pinned`](Self::pinned)).
+    #[must_use]
+    pub const fn is_pinned(&self) -> bool {
+        self.pins.is_some()
     }
 
     /// Adds a file another map already read, with its name, its path and its

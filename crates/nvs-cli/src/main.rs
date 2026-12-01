@@ -1365,8 +1365,11 @@ fn front_end_in(
 ) -> Result<Checked, ExitCode> {
     let mut looked = looked;
     // A kept session's map loads each file at the id its kept parse and
-    // checked output name.
-    if let Some(session) = looked.as_deref_mut().and_then(|l| l.session.as_mut()) {
+    // checked output name. A caller that started from the session's map
+    // already, as a directory of programs does, keeps what it put in it.
+    if !map.is_pinned()
+        && let Some(session) = looked.as_deref_mut().and_then(|l| l.session.as_mut())
+    {
         map = session.map();
     }
     let mut id = match map.load(path) {
@@ -3478,10 +3481,17 @@ fn run_test(
 /// interrupted.
 ///
 /// Each pass names the program again, so a file added to a folder of programs is in the next
-/// one. The change is [`script::Rerun`]'s, which is the background check `nvs run` has.
+/// one. The change is [`script::Rerun`]'s, which is the background check `nvs run` has. It is
+/// armed once the compile ends, so a change while the tests run stops the run at the next test
+/// (`runner::Flags::stop`), and the next pass starts once the tests already started finish.
 ///
-/// **What it spends:** that check's one thread, and between passes the trace of the last
-/// compile. Each pass's program and tests are freed when the pass is reported.
+/// Every pass compiles through one change graph (`nvs_lsp::Session::lean`, the graph `nvs serve`
+/// keeps), so a pass parses the files whose text moved and checks those and the files whose
+/// read rows moved. Each pass prints how many files it checked.
+///
+/// **What it spends:** that check's one thread, between passes the trace of the last compile,
+/// and the graph: each file's parse, without trivia or syntax index, and its checked output, as
+/// `nvs serve` keeps them. Each pass's program and tests are freed when the pass is reported.
 fn watch_program_tests(
     path: &std::path::Path,
     tree: &config::Tree,
@@ -3494,6 +3504,7 @@ fn watch_program_tests(
         Err(code) => return code,
     };
     let rerun = script::Rerun::start(&tree.snapshot.config);
+    let mut session = Some(nvs_lsp::Session::lean());
     loop {
         let program = match Program::named_by(path) {
             Ok(Some(program)) => program,
@@ -3507,27 +3518,61 @@ fn watch_program_tests(
             }
         };
         let started = std::time::SystemTime::now();
-        let mut looked = Looked::default();
-        let code = run_program_pass(
-            &program,
-            tree,
-            &setup,
-            runner::Format::Human,
-            select,
-            flags.clone(),
-            coverage,
+        let mut looked = Looked::with_session(session.take(), std::collections::HashSet::new());
+        let checked = program.front_end(
+            setup.manifests.clone(),
+            setup.backtracking,
             Some(&mut looked),
         );
+        session = looked.session.take();
         // A pass whose compile read nothing has nothing to watch.
         if looked.read.is_empty() && looked.missed.is_empty() {
-            return code;
+            return match checked {
+                Ok(checked) => run_checked_pass(
+                    checked,
+                    &program,
+                    tree,
+                    &setup,
+                    runner::Format::Human,
+                    select,
+                    flags.clone(),
+                    coverage,
+                ),
+                Err(code) => code,
+            };
         }
-        rerun.arm(program.watched(looked, started));
+        let files = looked.program.len();
+        println!(
+            "Checked {} of {files} {}.",
+            looked.checked,
+            match files {
+                1 => "file",
+                _ => "files",
+            }
+        );
+        let stop = rerun.arm(program.watched(looked, started));
+        let code = match checked {
+            Ok(checked) => {
+                let mut flags = flags.clone();
+                flags.stop = Some(stop);
+                run_checked_pass(
+                    checked,
+                    &program,
+                    tree,
+                    &setup,
+                    runner::Format::Human,
+                    select,
+                    flags,
+                    coverage,
+                )
+            }
+            Err(code) => code,
+        };
         println!("\nWaiting for a file to change. Press Ctrl+C to stop.");
         if !rerun.wait() {
             return code;
         }
-        println!("\nA file changed, so the tests run again.\n");
+        println!();
     }
 }
 
@@ -3542,7 +3587,7 @@ fn run_program_tests(
     coverage: &coverage::Requested,
 ) -> ExitCode {
     match TestSetup::of(tree) {
-        Ok(setup) => run_program_pass(program, tree, &setup, format, select, flags, coverage, None),
+        Ok(setup) => run_program_pass(program, tree, &setup, format, select, flags, coverage),
         Err(code) => code,
     }
 }
@@ -3591,13 +3636,6 @@ impl TestSetup {
 }
 
 /// One run of `program`'s `#[Test]` methods under `setup`: the compile, the tests and the report.
-///
-/// `looked`, where there is one, is filled with every path the compile looked at
-/// ([`front_end_looking`]), which is what `--watch` checks.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "run_program_tests' six, with the setup its caller made once and the paths --watch reads"
-)]
 fn run_program_pass(
     program: &Program,
     tree: &config::Tree,
@@ -3606,12 +3644,30 @@ fn run_program_pass(
     select: &runner::Selection,
     flags: runner::Flags,
     coverage: &coverage::Requested,
-    looked: Option<&mut Looked>,
 ) -> ExitCode {
-    let checked = match program.front_end(setup.manifests.clone(), setup.backtracking, looked) {
-        Ok(checked) => checked,
-        Err(code) => return code,
-    };
+    match program.front_end(setup.manifests.clone(), setup.backtracking, None) {
+        Ok(checked) => run_checked_pass(
+            checked, program, tree, setup, format, select, flags, coverage,
+        ),
+        Err(code) => code,
+    }
+}
+
+/// [`run_program_pass`] after its compile: the tests of `checked` and the report.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "run_program_pass' seven, with the compile it made"
+)]
+fn run_checked_pass(
+    checked: Checked,
+    program: &Program,
+    tree: &config::Tree,
+    setup: &TestSetup,
+    format: runner::Format,
+    select: &runner::Selection,
+    flags: runner::Flags,
+    coverage: &coverage::Requested,
+) -> ExitCode {
     let set = std::sync::Arc::clone(&setup.set);
     // Each test's calls run in its own request tree, so its budget and its
     // instances are its own and end with it. The host is this thread's, so
@@ -3732,10 +3788,16 @@ impl Program {
         backtracking: nvs_types::Backtracking,
         looked: Option<&mut Looked>,
     ) -> Result<Checked, ExitCode> {
+        let mut looked = looked;
+        // A kept session's map loads each file at the id its kept parse has.
+        let start = looked
+            .as_deref_mut()
+            .and_then(|looked| looked.session.as_mut())
+            .map_or_else(SourceMap::new, nvs_lsp::Session::map);
         let (map, entry) = match self {
-            Self::File(path) => (SourceMap::new(), path.clone()),
+            Self::File(path) => (start, path.clone()),
             Self::Directory { dir, files } => {
-                let (entry, text, mut map) = Self::entry(dir, files);
+                let (entry, text, mut map) = Self::entry_in(dir, files, start);
                 map.overlay(&entry, &text);
                 (map, entry)
             }
@@ -3815,8 +3877,18 @@ impl Program {
     /// `files` that loaded, under the path the compile loads it by, so the
     /// compile reads none of them again.
     fn entry(dir: &std::path::Path, files: &[PathBuf]) -> (PathBuf, String, SourceMap) {
+        Self::entry_in(dir, files, SourceMap::new())
+    }
+
+    /// [`entry`](Self::entry), loading the files into `start`, which a kept
+    /// session pinned.
+    fn entry_in(
+        dir: &std::path::Path,
+        files: &[PathBuf],
+        start: SourceMap,
+    ) -> (PathBuf, String, SourceMap) {
         let entry = Self::entry_path(dir, files);
-        let mut map = SourceMap::loading_once();
+        let mut map = start.reading_once();
         let roots = unrequired(&entry, dir, files, &mut map);
         let text = directory_entry(dir, &roots);
         (entry, text, map)

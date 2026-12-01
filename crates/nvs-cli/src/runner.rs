@@ -225,11 +225,11 @@ pub(crate) struct Args {
     /// program changes. Press Ctrl+C to stop.
     ///
     /// The files checked are the files the program reads: the file you name
-    /// and every file it requires or autoloads. A change while the tests
-    /// run starts the next run after this one ends. When the program does
-    /// not compile, the errors are printed, and the tests run again at the
-    /// next change. `--watch` needs the human format, and does not run
-    /// `.nvst` cases.
+    /// and every file it requires or autoloads. If a file changes while the
+    /// tests run, no new test starts. The tests that are running finish, and
+    /// the next run starts. When the program does not compile, the errors are
+    /// printed, and the tests run again at the next change. `--watch` needs
+    /// the human format, and does not run `.nvst` cases.
     // `rule:testing/watch-reruns-on-an-edit`.
     #[arg(long, conflicts_with_all = ["list", "update"])]
     watch: bool,
@@ -529,6 +529,7 @@ impl Args {
                 reached_map: None,
                 profile: self.profile.map(|format| (format, self.profile_out)),
                 debug: None,
+                stop: None,
             },
             &crate::coverage::Requested {
                 lcov: self.coverage_lcov,
@@ -929,6 +930,7 @@ pub(crate) fn run(
         reached_map,
         profile,
         debug,
+        stop,
     } = flags;
     let mutate_targets = mutate;
     let mutate = mutate_targets.is_some();
@@ -1170,6 +1172,7 @@ pub(crate) fn run(
         },
         select,
         debug,
+        stop,
     ) {
         Ok(both) => both,
         Err(error) => {
@@ -1458,7 +1461,7 @@ fn record_failed_tests(file: &std::path::Path, cases: &[Case]) {
 /// `debug` is the session every test's context is attached to, and the unit it loaded.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the suite's unit, context and program, the tree it reads, and the run's shape, selection and debug session"
+    reason = "the suite's unit, context and program, the tree it reads, and the run's shape, selection, debug session and stop"
 )]
 fn run_suite_in_a_task(
     unit: &Arc<nvs_codegen::Unit>,
@@ -1470,6 +1473,7 @@ fn run_suite_in_a_task(
     shape: Shape,
     select: &Selection,
     debug: Option<Attached>,
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<(Suite, nvs_runtime::Ctx), String> {
     let mut sched = nvs_host::Scheduler::new();
     // `rule:testing/in-process-request`'s unit under test, built before
@@ -1519,6 +1523,7 @@ fn run_suite_in_a_task(
         shape,
         cores: Arc::clone(&cores),
         debug,
+        stop,
     };
     // Owned for the same reason `checked` is: the body outlives this call as
     // far as the scheduler's signature is concerned.
@@ -2085,6 +2090,9 @@ pub(crate) struct Flags {
     /// the suite's context and each test's are attached to it
     /// (`rule:testing/a-debugged-program-is-compiled-with-a-debug-switch`).
     pub(crate) debug: Option<nvs_host::debug::Debugger>,
+    /// `--watch`'s change signal (`crate::script::Rerun`): once it is set, no test starts, and
+    /// the tests that did not start are counted as not run (`rule:testing/watch-reruns-on-an-edit`).
+    pub(crate) stop: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 /// A debug session, and the unit of the run it is attached to.
@@ -2124,6 +2132,8 @@ struct Seams {
     cores: Arc<nvs_host::worker::Cores>,
     /// [`Shared::debug`].
     debug: Option<Attached>,
+    /// [`Flags::stop`].
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 /// A whole run's verdict, before any of `rule:testing/report-formats`'s renderings has been chosen —
@@ -2134,7 +2144,8 @@ struct Suite {
     counts: Counts,
     /// How many tests the selection left out, which no field of [`Self::counts`] counts.
     left_out: usize,
-    /// How many selected tests did not start because `--fail-fast` stopped the run.
+    /// How many selected tests did not start because `--fail-fast` or a watched change
+    /// stopped the run.
     not_run: usize,
     /// The code an `exit(n)` in a test or a fixture ended the run with.
     exited: Option<i64>,
@@ -2181,6 +2192,7 @@ fn run_suite(
         shape,
         cores,
         debug,
+        stop,
     } = seams;
     // Counted before anything runs, so an `exit(n)` that ends the run early does not change it.
     let left_out = checked
@@ -2241,6 +2253,7 @@ fn run_suite(
         ctx.set_routes(Arc::clone(&shared.routes));
     }
     let mut queue = Queue::new(unit, ctx, shape, hits, cores);
+    queue.interrupt = stop;
     let mut order = shape.shuffle.map(Order);
     let mut not_run = 0;
     for class in checked.exprs.test_classes() {
@@ -2841,6 +2854,8 @@ struct Queue<'a> {
     cores: Arc<nvs_host::worker::Cores>,
     /// `--fail-fast`, which [`Self::stopped`] reads.
     fail_fast: bool,
+    /// [`Flags::stop`], which [`Self::stopped`] reads.
+    interrupt: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl<'a> Queue<'a> {
@@ -2856,6 +2871,7 @@ impl<'a> Queue<'a> {
             ctx,
             format: shape.format,
             fail_fast: shape.fail_fast,
+            interrupt: None,
             hits,
             cores,
             entries: VecDeque::new(),
@@ -2882,8 +2898,15 @@ impl<'a> Queue<'a> {
     /// Whether `--fail-fast` starts no more tests: a failed test has been reported. A failure
     /// still running or waiting behind an earlier test does not count yet, so under `--jobs 1`
     /// the run stops right after the first failure, and with more jobs a few tests later at most.
+    ///
+    /// Under `--watch`, also whether a file the compile read changed since it ended: the tests
+    /// already started finish, and the next pass starts after them.
     fn stopped(&self) -> bool {
         self.fail_fast && self.counts.failed > 0
+            || self
+                .interrupt
+                .as_ref()
+                .is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Acquire))
     }
 
     /// Starts `job`: posted to one of the run's cores once fewer than `jobs`
@@ -5938,6 +5961,7 @@ mod tests {
             shape,
             &Selection::by_name(filter),
             None,
+            None,
         )
         .expect("the suite's own task runs");
         assert_eq!(
@@ -5989,6 +6013,7 @@ mod tests {
             None,
             shape,
             select,
+            None,
             None,
         )
         .expect("the suite's own task runs");
@@ -7105,6 +7130,7 @@ mod tests {
                     reached_map: None,
                     profile: Some((format, Some(out.clone()))),
                     debug: None,
+                    stop: None,
                 },
                 &crate::coverage::Requested::default(),
             );
@@ -7321,6 +7347,7 @@ mod tests {
                 reached_map: None,
                 profile: None,
                 debug: None,
+                stop: None,
             },
             &crate::coverage::Requested::default(),
         );
@@ -7353,6 +7380,7 @@ mod tests {
                 reached_map: None,
                 profile: None,
                 debug: None,
+                stop: None,
             },
             &crate::coverage::Requested::default(),
         );
@@ -7422,6 +7450,7 @@ mod tests {
                 None,
                 shape,
                 &Selection::default(),
+                None,
                 None,
             )
             .expect("the suite's own task runs");

@@ -676,6 +676,7 @@ fn run_one(
         shape,
         &select,
         None,
+        None,
     ) {
         Ok((suite, _)) => verdict_of(
             &suite.cases,
@@ -890,6 +891,7 @@ mod tests {
             None,
             shape,
             &select,
+            None,
             None,
         )
         .expect("the suite's own task runs");

@@ -2758,13 +2758,17 @@ impl Watched {
 /// The check is [`describes_the_disk`], the one a served program's trace gets,
 /// under the same `[opcache]` policy. A change is held back until the files
 /// have been quiet for `settle`, and is then reported once. The trace is
-/// disarmed when it is reported, so a change made while a pass runs is found
-/// when the next pass arms its own trace: that trace holds what its compile
-/// read.
+/// disarmed when it is reported. A pass arms it once its compile ends, so a
+/// change made while the tests run is reported then: the check prints one
+/// line and sets the flag [`arm`](Self::arm) returned, and the runner starts
+/// no later test.
 ///
-/// **What it spends:** [`watch`]'s one thread, and one trace between passes.
+/// **What it spends:** [`watch`]'s one thread, one trace between passes, and
+/// one flag the runner reads once per test.
 pub(crate) struct Rerun {
     armed: Arc<Mutex<Option<Watched>>>,
+    /// Set when the armed trace moved, and cleared by [`arm`](Self::arm).
+    stop: Arc<std::sync::atomic::AtomicBool>,
     changed: mpsc::Receiver<()>,
     _watch: Watch,
     _compiler: Arc<Compiler>,
@@ -2778,6 +2782,8 @@ impl Rerun {
         let armed: Arc<Mutex<Option<Watched>>> = Arc::new(Mutex::new(None));
         let (sender, changed) = mpsc::channel();
         let checked = Arc::clone(&armed);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopping = Arc::clone(&stop);
         let also: Also = Box::new(move |compiler: &Compiler| {
             let mut armed = checked.lock().unwrap_or_else(PoisonError::into_inner);
             let watched = armed.as_mut()?;
@@ -2800,21 +2806,28 @@ impl Rerun {
                 return Some(wait);
             }
             *armed = None;
+            stopping.store(true, Ordering::Release);
+            println!("\nA file changed, so the tests run again.");
             let _ = sender.send(());
             None
         });
         let watch = watch(&compiler, Some(also));
         Self {
             armed,
+            stop,
             changed,
             _watch: watch,
             _compiler: compiler,
         }
     }
 
-    /// Checks `watched` from now on, in place of what was armed before.
-    pub(crate) fn arm(&self, watched: Watched) {
-        *self.armed.lock().unwrap_or_else(PoisonError::into_inner) = Some(watched);
+    /// Checks `watched` from now on, in place of what was armed before, and
+    /// returns the flag the check sets when `watched` moves.
+    pub(crate) fn arm(&self, watched: Watched) -> Arc<std::sync::atomic::AtomicBool> {
+        let mut armed = self.armed.lock().unwrap_or_else(PoisonError::into_inner);
+        self.stop.store(false, Ordering::Release);
+        *armed = Some(watched);
+        Arc::clone(&self.stop)
     }
 
     /// Blocks until the armed trace moves. `false` where no check is running,
