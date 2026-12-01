@@ -199,6 +199,21 @@ impl DeclKind {
         }
     }
 
+    /// Whether this kind declares a type-level name, which a namespace holds
+    /// and a member does not: the six above [`DeclKind::Method`].
+    #[must_use]
+    pub const fn is_type(self) -> bool {
+        matches!(
+            self,
+            Self::Class
+                | Self::Interface
+                | Self::Enum
+                | Self::TypeAlias
+                | Self::Attribute
+                | Self::Extend
+        )
+    }
+
     /// A lower-case noun for this kind, on `nvs_hir::SymbolKind::describe`'s
     /// terms.
     #[must_use]
@@ -746,6 +761,11 @@ pub struct SymbolIndex {
     /// files a request about one name reads. One posting per used or missed
     /// name, beside the two maps it shortens.
     by_short: Postings,
+    /// Every type-level declaration in `files` ([`DeclKind::is_type`]), by
+    /// the name it declares. Completion lists every type for a bare name, and
+    /// [`types`](Self::types) reads this table, so a keystroke visits the
+    /// project's types and no file's members. One posting per declared type.
+    types: Postings,
     /// The entry points whose analysis is waiting, in path order: the tree of
     /// a [`planned`](Self::planned) index, and each entry a
     /// [`refresh`](Self::refresh) found reading the changed file and did not
@@ -2769,6 +2789,16 @@ impl SymbolIndex {
         self.entries().flat_map(|(_, indexed)| &indexed.decls)
     }
 
+    /// Every type-level declaration ([`DeclKind::is_type`]), each name's in
+    /// path and then source order. It reads the index's type table, so it
+    /// visits no file entry and costs what it returns.
+    pub fn types(&self) -> impl Iterator<Item = &Declaration> {
+        self.types
+            .values()
+            .flatten()
+            .filter_map(|(path, at)| self.files.get(&**path)?.decls.get(*at))
+    }
+
     /// Every use `path` writes, in source order, or nothing for a file the
     /// index does not hold.
     #[must_use]
@@ -2945,6 +2975,9 @@ impl SymbolIndex {
             for above in &declared.supertypes {
                 add(&mut self.by_supertype, above, posting.clone());
             }
+            if declared.kind.is_type() {
+                add(&mut self.types, &declared.symbol, posting.clone());
+            }
             add(&mut self.by_symbol, &declared.symbol, posting);
         }
         for (at, used) in indexed.occurrences.iter().enumerate() {
@@ -2990,6 +3023,9 @@ impl SymbolIndex {
             let posting = (Arc::clone(&key), at);
             for above in &declared.supertypes {
                 remove(&mut self.by_supertype, above, &posting);
+            }
+            if declared.kind.is_type() {
+                remove(&mut self.types, &declared.symbol, &posting);
             }
             remove(&mut self.by_symbol, &declared.symbol, &posting);
         }

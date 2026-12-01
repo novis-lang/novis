@@ -203,16 +203,17 @@ fn the_crate_has_exactly_one_symbol_index_construction_site() {
 /// asked by `tests/incremental.rs` alone, `generation` and `save_to` by the
 /// server's idle write and that suite, and `workers_running` by that suite's
 /// test that a settled index runs no worker. `all_declarations` is the walk of
-/// the stored entries that completion lists types from, which `files` and
-/// `declarations_in` gave it before. `read_digest` is asked by `nvs code`
+/// the stored entries that a type's rename reads for a clash, and `types` is
+/// the type table completion lists every type from. `read_digest` is asked by `nvs code`
 /// before it writes, to refuse a file that changed after its analysis read
 /// it, and `erring_files` by its warning, to name the files with errors.
 /// None of them looks a name up.
-const BOOKKEEPING: [&str; 15] = [
+const BOOKKEEPING: [&str; 16] = [
     "files",
     "read_digest",
     "erring_files",
     "all_declarations",
+    "types",
     "holds",
     "len",
     "is_empty",

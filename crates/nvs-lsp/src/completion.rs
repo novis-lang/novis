@@ -821,7 +821,7 @@ fn unloaded_blocks(
     let analysed = cursor.analysed;
     let mut declared: Vec<&Declaration> = cursor
         .symbols
-        .all_declarations()
+        .types()
         .filter(|declared| declared.kind == DeclKind::Extend)
         .filter(|declared| {
             analysed
@@ -1457,8 +1457,7 @@ fn prefixes(cursor: &Cursor<'_>, text_start: BytePos) -> Vec<CompletionItem> {
     };
     let indexed = cursor
         .symbols
-        .files()
-        .flat_map(|path| cursor.symbols.declarations_in(path))
+        .types()
         .filter(|declared| namespace_kind(declared.kind).is_some())
         .map(|declared| declared.symbol.clone());
     let loaded = cursor
@@ -3167,9 +3166,8 @@ fn is_name(ch: char) -> bool {
 ///
 /// Three rosters and no fourth: `nvs_stdlib::registry`'s classes and enums,
 /// which are the same two [`members_of`] reads a member list off, and the
-/// declarations the one workspace index holds — reached through
-/// [`SymbolIndex::files`] and [`SymbolIndex::declarations_in`], which are the
-/// queries it already answers `textDocument/codeLens` with. Nothing here walks
+/// types the one workspace index holds, read off its type table
+/// ([`SymbolIndex::types`]), so no file entry is visited. Nothing here walks
 /// a directory or asks anything off this machine
 /// (`rule:ide/completion-offers-only-what-the-compiler-derived`).
 ///
@@ -3198,22 +3196,20 @@ fn under(
             found.insert(rest.clone(), named_type(rest, kind, name.to_owned()));
         }
     }
-    for path in symbols.files() {
-        for declared in symbols.declarations_in(path) {
-            let Some(kind) = namespace_kind(declared.kind) else {
-                continue;
-            };
-            if !loadable(analysed, declared)
-                || (!in_tests && analysed.exprs.is_test_only_type(&declared.symbol))
-            {
-                continue;
-            }
-            if let Some(rest) = under_prefix(&declared.symbol, prefix) {
-                found.insert(
-                    rest.clone(),
-                    named_type(rest, kind, declared.symbol.clone()),
-                );
-            }
+    for declared in symbols.types() {
+        let Some(kind) = namespace_kind(declared.kind) else {
+            continue;
+        };
+        if !loadable(analysed, declared)
+            || (!in_tests && analysed.exprs.is_test_only_type(&declared.symbol))
+        {
+            continue;
+        }
+        if let Some(rest) = under_prefix(&declared.symbol, prefix) {
+            found.insert(
+                rest.clone(),
+                named_type(rest, kind, declared.symbol.clone()),
+            );
         }
     }
     found.into_values().collect()
@@ -4180,16 +4176,15 @@ enum Takes {
     Arguments,
 }
 
-/// Every declaration the index holds, by the name it declares.
+/// Every type the index holds, by the name it declares.
 struct Classes<'a>(FxHashMap<&'a str, &'a Declaration>);
 
 impl<'a> Classes<'a> {
-    /// The index's declarations, keyed once for a list that asks about each.
+    /// The index's type table, keyed once for a list that asks about each.
     fn of(symbols: &'a SymbolIndex) -> Self {
         Self(
             symbols
-                .files()
-                .flat_map(|path| symbols.declarations_in(path))
+                .types()
                 .map(|declared| (declared.symbol.as_str(), declared))
                 .collect(),
         )
@@ -4577,7 +4572,7 @@ fn every_type(symbols: &SymbolIndex, from: Option<&Analysed>) -> Vec<TypeRow> {
                 .map(|core| (core.name.to_owned(), CompletionItemKind::ENUM)),
         )
         .map(|(symbol, kind)| (symbol, kind, Tier::Core, true));
-    let declared = symbols.all_declarations().filter_map(|declared| {
+    let declared = symbols.types().filter_map(|declared| {
         let kind = namespace_kind(declared.kind)?;
         let offered = from.is_none_or(|analysed| loadable(analysed, declared));
         Some((declared.symbol.clone(), kind, Tier::Workspace, offered))
