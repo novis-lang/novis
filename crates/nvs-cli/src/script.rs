@@ -2361,7 +2361,12 @@ pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
 /// A production server never calls this: its timed pass is its only one.
 ///
 /// **What it spends:** [`watch`]'s thread, and [`crate::watcher::Events`]'s
-/// watches and thread, for the compiler's life.
+/// watches and thread, for the compiler's life. One watch is one OS watch on a
+/// directory, about a hundred bytes, and the watched set is the directories
+/// the loaded programs read or list, never their files: `bun nv serve-mem
+/// --copies 16`'s program of about 1,360 files is under twenty watches. The
+/// set is replaced after each check, so neither edits nor stopped compiles
+/// add a watch.
 pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
     let watching = watch(compiler, also);
     let signal = Arc::downgrade(&watching.stop);

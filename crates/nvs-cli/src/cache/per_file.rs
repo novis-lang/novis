@@ -91,6 +91,12 @@ pub(crate) struct Work {
 /// **Memory:** one copy of the program's machine code, its relocations and one name per function,
 /// per loaded program, and never per request or per edit. Freed when the program's next compile
 /// replaces it, or when `incremental` is `false`.
+///
+/// **A stopped compile leaves this as it was.** Only a compile that ran to its end replaces it, so
+/// the pieces a stopped compile built are freed with its half-built unit, and none of its code
+/// stays mapped. The next compile reuses what the last finished one
+/// kept, and the check results the stopped one finished, which the program's front-end session
+/// keeps. A burst of stopped compiles therefore holds one copy, never one per stop.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashMap<[u8; 32], Piece>,
