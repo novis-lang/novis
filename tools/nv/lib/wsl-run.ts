@@ -26,9 +26,21 @@ export const WSL_TARGET = "/var/tmp/nvs-target-wsl";
 /** A cold release build, and a measuring run after it that may take an hour. */
 const TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
-/** The `bash` line that builds the release `nvs` in the copy at `mirror`: `relink`'s own cargo line. */
+/**
+ * The `bash` line that builds the release `nvs` in the copy at `mirror`: `relink`'s own cargo line.
+ *
+ * It supplies the commit and its date, read from the copy's `git`, as `NVS_BUILD_COMMIT` and
+ * `NVS_BUILD_COMMIT_DATE`. Without them `nvs-cli`'s build script watches `.git/index`, which every sync
+ * writes, so every run relinked `nvs`. A relinked binary has a new build stamp, and the language server
+ * discards an index file of another build stamp, so `lsp-start --linux` could never measure a warm start.
+ * With them, an unchanged tree builds nothing. `-dirty` is added when the synced tree is not `HEAD`'s.
+ */
 export function releaseBuildLine(mirror: string): string {
-  return `cd ${q(mirror)} && CARGO_TARGET_DIR=${q(WSL_TARGET)} ${RELEASE_ARGV.map(q).join(" ")}`;
+  const commit =
+    `NVS_BUILD_COMMIT="$(git rev-parse --short=9 HEAD 2>/dev/null || echo unknown)` +
+    `$(git diff --quiet --cached HEAD 2>/dev/null || echo -dirty)"`;
+  const date = `NVS_BUILD_COMMIT_DATE="$(git log -1 --format=%cs HEAD 2>/dev/null || echo unknown)"`;
+  return `cd ${q(mirror)} && ${commit} ${date} CARGO_TARGET_DIR=${q(WSL_TARGET)} ${RELEASE_ARGV.map(q).join(" ")}`;
 }
 
 /** The `bash` line that runs `bun nv <command> <args>` in the copy at `mirror`. */
