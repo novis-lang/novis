@@ -38,7 +38,7 @@ stages:
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/src/workers.rs]
   - id: 9
     title: "nvs code and nvs check ask the graph"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/refactor.rs, crates/nvs-cli/src/code.rs, crates/nvs-cli/src/main.rs, crates/nvs-lsp/tests/refactor.rs]
   - id: 10
     title: "nvs serve's reload and nvs test --watch ask the graph"
@@ -445,6 +445,15 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   by hand is trusted until it changes again, which `rule:tooling/nvs-code-answers-about-the-project`
   states. The load parses no file: a changed file's old rows wait in `rows_before`, its owner's turn
   parses it once, and `reach_moved` queues the readers after that turn.
+- **`nvs check` of a whole tree is one analysis, and keeps no `Session`** (stage 9). `nvs check <dir>`
+  checks the directory as one program: its generated entry requires every file no other file requires
+  (`Program::entry`, `rule:testing/a-directory-of-programs-is-one-test-program`). So every entry under
+  the directory is in one graph, each file is read and parsed once, and each body is checked once.
+  `check_command.rs`'s directory test pins one read per file. A `Session` would also record each
+  file's reads, and a one-shot check never asks for them again, so it was declined as more work for
+  the same result. `nvs check <file>` is one entry and one analysis too. The graph side of the count,
+  several entries over one library asked through one graph, is
+  `a_whole_tree_check_of_many_entries_checks_each_body_once`. Fallback: none needed.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -678,7 +687,7 @@ contributes. The session writes the folds.
   digest moved, on every core, takes the other files' rows from the index file, and revalidates the
   loaded reads. `crates/nvs-lsp/tests/refactor.rs:149`:
   `a_query_parses_only_the_files_whose_stamp_or_digest_moved`.
-- [ ] `crates/nvs-cli/src/main.rs:1127`: `front_end` builds the graph once for every entry it checks.
+- [x] `crates/nvs-cli/src/main.rs:1127`: `front_end` builds the graph once for every entry it checks.
   `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`.
 - [x] Stage 3's three refactor tests lose their `#[ignore]` and pass, with the new test, run once by name.
 
@@ -756,30 +765,36 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9 had its first session, and four of its five items are ticked.
+Stages 1 to 9 are done. Stage 10 has not started.
 
-- A refactoring's check takes "before" from the index's error counts and checks only the files its
-  edit reaches (`13dba397f9`; § *Standing decisions*, "A refactoring's before is the index's error
-  counts"). The index file's format is 8. The two counted refactor tests run and pass.
-- `nvs code` loads the index by stamp and parses no file to load it (`0b7180a550`; § *Standing
-  decisions*, "nvs code trusts the stamp"). `a_query_parses_only_the_files_whose_stamp_or_digest_moved`
-  counts reads and parses. The rules of `nvs code`, the index and the refactoring check say so.
-- A list of renames already applied every rewrite before one check (`rename::renamed_all`), so that
-  item needed no change. `query::located` still analyses each target's file whole, uncounted.
+- Stage 9 ended in its second session. `nvs check <dir>` was already one analysis over every entry
+  under the directory, so it needed no change (§ *Standing decisions*, "nvs check of a whole tree is
+  one analysis"). Five programs and `Blog` over the library, measured by hand, read 10 files once
+  each. `a_whole_tree_check_of_many_entries_checks_each_body_once` (`tests/graph.rs`) pins the graph
+  side, six entries through one graph, and passes, run once by name.
+- A refactoring's "before" is the index's error counts (`13dba397f9`), and `nvs code` loads the
+  index by stamp (`0b7180a550`). The index file's format is 8.
 - Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830) are on `97d8395a9b`,
-  which predates both fixes (`50d6fc8a09`, `7df06f482b`). Checked a third time this session.
+  which predates both fixes (`50d6fc8a09`, `7df06f482b`). Checked a fourth time this session with
+  `gh run view`.
 
 ### Next
 
-Stage 9, its second session: one item. It checks with a build and clippy, and the new graph test runs
-once by name.
+Stage 10, its first session: serve's reload. It checks with a build and clippy, and the tests it
+names run once by name.
 
-- [ ] `crates/nvs-cli/src/main.rs:1192` (`front_end_granted`) and `main.rs:1803` (`check`'s directory
-  branch): `nvs check` builds the graph once for every entry it checks. Find first how a whole-tree
-  check reaches several entries; a directory check today checks one entry that `Program::entry` makes.
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_whole_tree_check_of_many_entries_checks_each_body_once`,
-  on the module's generated tree with several programs over the library. Then stage 9's status is
-  done in the front matter.
+- [ ] `crates/nvs-cli/src/script.rs:742` (`fronts`), `script.rs:1050` (`front_for`) and
+  `script.rs:1099` (`keep_front`): one graph per process, and every program's compile asks it. Every
+  stop point calls `Compiler::outdated` (`script.rs:953`). The stage's own anchors predate these lines.
+- [ ] `crates/nvs-cli/src/script.rs:2888` (`describes_the_disk`) and `script.rs:1882` (`moved`): the
+  swap still compares every file the program read with the disk, kept results included.
+  `script.rs:3969` pins it.
+- [ ] `crates/nvs-cli/src/script.rs:730` (`kept`) and `crates/nvs-cli/src/cache/per_file.rs:171`
+  (`entry_key`): `kept` keys by the graph's digests.
+- [ ] Stage 3's reload test loses its `#[ignore]`. Then `incremental_reload.rs:267`, `:283` and `:352`
+  run once by name.
+
+The compact result (`graph.rs`) and `nvs test --watch` (`runner.rs:231`) are the second session.
 
 Tests that may go red at the gate: a test that counts an index load's `work.files.read` (the load
 now counts the files it reads), a test that decodes an index file of format 7, and a rename or move
