@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-cli/tests/serve_reload.rs]
   - id: 8
     title: "the feature proofs and the website"
-    status: open
+    status: done
     context: [docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
@@ -585,10 +585,10 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 8. the feature proofs and the website
 
-- [ ] `docs/examples/tools/server/nvs-reload/about.md:1`: what happens to a reload during a running
+- [x] `docs/examples/tools/server/nvs-reload/about.md:1`: what happens to a reload during a running
   check, and that a save reaches the server without one.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Standing decisions*.
-- [ ] `bun nv proofs --owed --goal edits-at-speed` names nothing.
+- [x] `website/src/data/changes.json:1`: the entries of § *Standing decisions*.
+- [x] `bun nv proofs --owed --goal edits-at-speed` names nothing.
 
 ### 9. the goal is verified once, and every failure is fixed
 
@@ -601,31 +601,30 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 7 are done. Stage 7's two code items already held: only the watcher's hit sets
-`evented`, and `serve.rs:673` starts the watcher for development alone. The `deploy` check is now
-two (§ *Standing decisions*, "The `deploy` check is two"): `a_production_server_starts_no_watcher`
-in `serve_reload.rs`, and three `--bin nvs` tests beside the `stop` cases. All four are green.
-Stage 7 found that production's timed pass runs its compile on its own thread, so only a reload or
-the compare before the swap catches a write during it. The rule and the decision now say so.
-`no-mixed-deploy` ran once: 10 deploys, 4,731,107 answers, none mixed, none not a `200`. The nightly
-reds of run 46422077830 ran on 97d8395a9b and were fixed on main before this session.
+Stages 1 to 8 are done. Stage 8 owed one proof, the review of
+`help:tools:server/what-reaches-a-running-server`. The help card `docs/reference/tools/25-server.md`
+now says a development save during a compile stops it, and its *Deploying* part says a compile a
+write outdates is not used. `nvs reload`'s help and `about.md` say a reload during a compile stops it
+and a development save needs no reload, and `what-reaches`'s `about.md` names the watcher. The
+`nvs-reload` page has a question on it. `changes.json` has the two `new` entries on
+`tools:server/nvs-serve` and the `changed` entry on `tools:server/nvs-reload`, and its `unseen`
+hashes of `Core\Process::spawn` and `readStderr` follow the test-only fix `7df06f482b`. `site
+--check stale changes questions review` and `proofs --gate --goal edits-at-speed` are green. The
+nightly reds of run 46422077830 ran on 97d8395a9b, before `7df06f482b` and the docs fixes.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 8, the feature proofs and the website. The group shares
-`docs/examples/tools/server/` and `website/src/data/changes.json`.
+Stage 9, the close. The pack says this goal is not a full gate, so the close is a build, clippy,
+the goal's tests by name and `bun nv close --goal edits-at-speed`.
 
-- [ ] `tools/nv/cmd/proofs.ts:1`: run `bun nv proofs --owed --goal edits-at-speed` first, for the
-  list of what the goal owes.
-- [ ] `docs/examples/tools/server/nvs-reload/about.md:1`: a reload during a running check, and a
-  save that reaches a development server without one. Held to AGENTS.md § *Text an end user reads*.
-- [ ] `docs/examples/tools/server/nvs-serve/about.md:1`: the development watcher and its fallback,
-  if `--owed` names `nvs-serve`.
-- [ ] `website/src/data/changes.json:1`: the two `new` entries and the `changed` entry of
-  § *Standing decisions*, "Website".
-- [ ] `tools/nv/cmd/site.ts:1`: `bun nv site --check stale` and `changes`, then
-  `bun nv proofs --gate --goal edits-at-speed`.
+- [ ] `docs/goals/edits-at-speed.md:595`: `site --check review` is green already; tick it.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1`: `cargo build`, `cargo clippy --all-targets
+  -- -D warnings`, then the `stop`, `rounds`, `burst`, `watched`, `deploy` and `deploy-compile`
+  tests by name.
+- [ ] `tools/nv/cmd/close.ts:1`: `bun nv close --goal edits-at-speed`, every red fixed.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:1`: before the file
+  is deleted, move each decision only its prose holds into a rule or a module doc.
 
 ### Backlog
