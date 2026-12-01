@@ -1772,6 +1772,15 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         move |_ctx| seal_the_spool(&draining)
     });
 
+    // This core frees the unit a swap replaced while it serves nothing.
+    sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, {
+        let draining = draining.clone();
+        let tables = Rc::clone(&tables);
+        let compiler = Arc::clone(&compiler);
+        let current = Arc::clone(&current);
+        move |_ctx| free_replaced_units(&tables, &compiler, &current, &draining)
+    });
+
     // This core offers itself as a placement destination, beside the accept
     // loops above and on the same scheduler. The guard is held to the end of
     // this function because withdrawing is not optional: an inbox left in the
@@ -1845,6 +1854,44 @@ fn seal_the_spool(draining: &nvs_server::Draining) {
             }
             continue;
         }
+        let resumed = nvs_host::suspend_current(nvs_host::Waiting::ParkedPast(
+            nvs_host::PastWallTime::ServerTask,
+        ));
+        if resumed.cancelled() || !resumed.suspended() {
+            break;
+        }
+    }
+}
+
+/// Reads this core's slots again each time the compiler swaps a unit, until the
+/// server drains (`mounts::Local::refresh`).
+///
+/// A slot is otherwise read again only by the core's next request for its row.
+/// So without this task, a core that serves nothing after an edit keeps the unit
+/// it last ran. The task reads [`Compiler::swaps`]' count before it refreshes,
+/// so a swap between the two refuses its registration and it refreshes again.
+///
+/// What it spends is one parked task per core, and one refresh per swap.
+fn free_replaced_units(
+    tables: &mounts::Local,
+    compiler: &Compiler,
+    current: &nvs_config::Current,
+    draining: &nvs_server::Draining,
+) {
+    let bell = compiler.swaps();
+    let _woken_at_drain = nvs_host::wake_at_drain(draining.bit());
+    while !draining.is_draining() {
+        let heard = bell.rings();
+        {
+            let (generation, published) = current.published_at();
+            tables.refresh(generation, &published);
+        }
+        let Some(wake) = nvs_host::wake_this_task() else {
+            return;
+        };
+        let Some(_rung) = bell.wake_at_ring(heard, move || drop(wake.wake())) else {
+            continue;
+        };
         let resumed = nvs_host::suspend_current(nvs_host::Waiting::ParkedPast(
             nvs_host::PastWallTime::ServerTask,
         ));

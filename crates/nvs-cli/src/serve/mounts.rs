@@ -80,15 +80,21 @@
 //! slot per row: three references and a copy of the folder path, so
 //! O(cores × rows) for the life of the rows.
 //!
-//! **A slot keeps its unit until its core serves again.** A recompile does not
-//! empty the slots: a core reads its slot again only on its next request for the
-//! row. So after an edit, a core that serves nothing still holds the unit it
-//! last ran. The units alive for one row are at most the compile cache's three
-//! plus one per core, and every edit after that replaces one and frees another.
-//! On `apps/registry` a unit is about 10 MB of private memory, so 16 cores can
-//! keep about 190 MB. Clearing every slot on a swap was declined: a core would
-//! then pay a locked lookup on the first request after each edit, on the
-//! request path, to free memory the next request needs again.
+//! **An idle core frees the unit a swap replaced.** The compiler rings a bell
+//! each time a path's pointer moves to another unit
+//! ([`Compiler::swaps`]). One parked task per core waits on it, and reads again
+//! every slot that is not current ([`Local::refresh`]). So a core that serves
+//! nothing after an edit drops the unit it last ran, and the units alive for
+//! one row are the compile cache's three. Before this, each core kept its last
+//! unit until it served the row again. On a program of 1,400 files a unit is
+//! about 30 MB, so 16 cores kept about 500 MB that grew with the edits.
+//!
+//! The slot is filled with the unit the cache serves, so the next request on
+//! that core finds it current and takes no lock. Emptying every slot on a swap
+//! was declined: the first request after each edit would then pay a locked
+//! lookup on the request path. **What it spends:** one parked task and one
+//! registered wake per core, and on each swap one lookup per row on every core,
+//! run as a task of that core and never inside a request.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -388,6 +394,42 @@ impl Local {
             *slot = Slot::read(&self.compiler, &mount.entry, generation, epoch, published);
         }
         slot.entry.clone()
+    }
+
+    /// Reads again every slot that is not current under `published` and the
+    /// compile cache's epoch, after the table is rebuilt where the rows or
+    /// the switches moved. A slot that held a unit the cache no longer serves
+    /// then holds the one it serves, and the old unit is freed once no other
+    /// core and no request holds it.
+    ///
+    /// A core calls this while it serves nothing, when [`Compiler::swaps`]
+    /// rings (`crate::serve`'s `free_replaced_units`).
+    pub(super) fn refresh(&self, generation: u64, published: &Arc<nvs_config::Published>) {
+        drop(self.table(generation, published));
+        let epoch = self.compiler.epoch();
+        let mut built = self.built.borrow_mut();
+        let Built { table, slots, .. } = &mut *built;
+        for (row, slot) in table.mounts().iter().zip(slots.iter_mut()) {
+            if slot.read != (generation, epoch) {
+                *slot = Slot::read(&self.compiler, &row.entry, generation, epoch, published);
+            }
+        }
+    }
+
+    /// The unit each slot holds, in the table's order, for a test that checks
+    /// what a core keeps.
+    #[cfg(test)]
+    fn held(&self) -> Vec<Option<Arc<Compiled>>> {
+        self.built
+            .borrow()
+            .slots
+            .iter()
+            .map(|slot| {
+                slot.entry
+                    .as_ref()
+                    .and_then(|entry| entry.unit.as_ref().ok().cloned())
+            })
+            .collect()
     }
 }
 
@@ -900,5 +942,85 @@ mod tests {
             "a snapshot that moved only its database file kept the old table"
         );
         assert_eq!(what(&after, "/new.sqlite"), nvs_server::What::Run(entry));
+    }
+
+    /// Two cores over one compiler. An edit swaps the unit and rings the
+    /// compiler's bell once, which is what wakes a core that serves nothing.
+    /// The core that serves runs the new unit. The idle core keeps the old
+    /// unit until it refreshes, and then holds only the new one.
+    #[test]
+    fn an_idle_core_drops_the_unit_a_swap_replaced() {
+        use nvs_config::tree::{Config, Opcache, Setting};
+        let dir = nvs_repo::scratch("mounts-idle-core");
+        let root = nvs_config::trust::canonical(&dir).expect("the scratch folder");
+        let entry = root.join("index.nvs");
+        std::fs::write(&entry, "<?nvs\necho \"one\\n\";\n").expect("the entry");
+        let compiler = Arc::new(Compiler::new(&Config {
+            opcache: Some(Opcache {
+                validate: Some(Setting::Text("hash".to_owned())),
+                revalidate_freq: Some(Setting::Text("0s".to_owned())),
+                settle: Some(Setting::Text("0s".to_owned())),
+                ..Opcache::default()
+            }),
+            ..Config::default()
+        }));
+        let written = entry.to_string_lossy().into_owned();
+        drop(compiler.compiled(&written).expect("the entry compiles"));
+        let first = compiler.standing_unit(&entry).expect("the first unit");
+        let mounts = Arc::new(Mounts::new(vec![Mounted {
+            prefix: "/".to_owned(),
+            host: None,
+            root: root.clone(),
+            entry: entry.clone(),
+            origin: None,
+            captures: Vec::new(),
+            block: 0,
+            canonical: false,
+            links: None,
+        }]));
+        let publish = published(snapshot(""));
+        let serving = Local::new(Arc::clone(&mounts), Arc::clone(&compiler), 0, &publish);
+        let idle = Local::new(mounts, Arc::clone(&compiler), 0, &publish);
+        let holds = |local: &Local, unit: &Arc<Compiled>| {
+            local
+                .held()
+                .iter()
+                .flatten()
+                .any(|held| Arc::ptr_eq(held, unit))
+        };
+        assert!(
+            holds(&serving, &first) && holds(&idle, &first),
+            "a core's slot was not filled from the first compile"
+        );
+
+        let rung = compiler.swaps().rings();
+        std::fs::write(&entry, "<?nvs\necho \"two\\n\";\n").expect("the edit");
+        compiler.revalidate();
+        assert_eq!(
+            compiler.swaps().rings(),
+            rung + 1,
+            "the swap did not ring the compiler's bell exactly once"
+        );
+        let second = compiler.standing_unit(&entry).expect("the edited unit");
+        assert!(!Arc::ptr_eq(&first, &second), "the edit swapped nothing");
+
+        let table = serving.table(0, &publish);
+        let ran = serving
+            .entry(&table, &table.mounts()[0], 0, &publish)
+            .expect("the serving core's slot");
+        assert!(
+            matches!(&ran.unit, Ok(unit) if Arc::ptr_eq(unit, &second)),
+            "the serving core did not run the edited unit"
+        );
+        assert!(
+            holds(&idle, &first),
+            "the idle core let its unit go before it refreshed"
+        );
+        idle.refresh(0, &publish);
+        assert!(
+            !holds(&idle, &first) && holds(&idle, &second),
+            "the idle core still held the replaced unit after it refreshed"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

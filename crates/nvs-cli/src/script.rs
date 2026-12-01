@@ -47,9 +47,10 @@
 //! of heap the compile thread allocated for it. The JIT module's own heap, 5.9 MB
 //! on that app, is freed when the unit is finished (`nvs_codegen`'s `JitPages`).
 //! A compile also allocates about 22 MB for the front end and frees it when the
-//! compile ends. Under `nvs serve` the units alive are at most these three plus
-//! one per core (`crate::serve::mounts`), and none is kept per edit or per
-//! request: 30 edits in a row kept 15 units on 16 cores.
+//! compile ends. Under `nvs serve` the units alive are these three, and none is
+//! kept per edit or per request: each swap rings [`Compiler::swaps`], and every
+//! core then reads its slots again and lets the replaced unit go
+//! (`crate::serve::mounts`).
 //!
 //! A compile that fails keeps about 22 KB on that app: its message and its
 //! [`Trace`], which the next failure of the path replaces. A compile that
@@ -761,6 +762,14 @@ pub(crate) struct Compiler {
     /// from the later of this and the newest stamp, so an event never makes the
     /// quiet window shorter. One word behind a lock per cache.
     evented: Arc<Mutex<Option<SystemTime>>>,
+    /// Rung each time a path's pointer moves to another unit, and when a
+    /// new environment empties the cache ([`Self::swaps`]). Each core of
+    /// `nvs serve` waits on it, so a core that serves nothing still frees
+    /// the unit its slot held (`crate::serve::mounts`).
+    ///
+    /// **What it spends:** one lock per swap, and one boxed wake per
+    /// waiting core.
+    swapped: nvs_stdlib::queue::Bell,
 }
 
 impl Default for Compiler {
@@ -812,6 +821,7 @@ impl Compiler {
             wanted: Arc::new(AtomicU64::new(0)),
             events: OnceLock::new(),
             evented: Arc::new(Mutex::new(None)),
+            swapped: nvs_stdlib::queue::Bell::detached(),
         }
     }
 
@@ -1173,6 +1183,8 @@ impl Compiler {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
+        drop(units);
+        self.swapped.ring();
         dropped
     }
 
@@ -1873,6 +1885,9 @@ impl Compiler {
             },
         );
         drop(paths);
+        if known.is_some_and(|entry| entry.unit != generation) {
+            self.swapped.ring();
+        }
         if known.is_none() {
             self.first_pointer();
             // A program loaded after the watch began is watched from its
@@ -2798,6 +2813,14 @@ impl Compiler {
     /// slot it fills is current while this number has not moved.
     pub(crate) fn epoch(&self) -> u64 {
         self.epoch.load(Ordering::Acquire)
+    }
+
+    /// The bell rung each time a path's pointer moves to another unit, and
+    /// each time a new environment empties the cache. A waiter reads
+    /// [`nvs_stdlib::queue::Bell::rings`] before it reads the pointers, so
+    /// a swap between the two refuses its registration.
+    pub(crate) fn swaps(&self) -> &nvs_stdlib::queue::Bell {
+        &self.swapped
     }
 }
 
