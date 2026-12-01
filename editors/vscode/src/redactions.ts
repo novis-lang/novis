@@ -45,6 +45,7 @@ import {
 import { LanguageClient } from "vscode-languageclient/node";
 
 import { Concealment, Position as Where, Range as Wire, Redaction } from "./concealment";
+import { OneInFlight } from "./inflight";
 import { Drawn } from "./surface";
 
 // The server's own request, spelled where `crates/nvs-lsp/src/redactions.rs` spells it. Its params
@@ -81,6 +82,8 @@ const REVEAL = "nvs.revealSecret";
 const BLUR = "10px";
 
 const held = new Concealment();
+// The `nvs/redactions` request running for each document, by URI.
+const asking = new OneInFlight<string>();
 // What the last draw handed each visible Novis editor, which is `surface.ts`'s reading of this file.
 // A decoration cannot be read back off an editor, so this is the only record of what is on screen.
 // It is rebuilt whole by every draw rather than amended, because `draw` recomputes every range it
@@ -106,7 +109,7 @@ export function install(context: ExtensionContext): void {
   context.subscriptions.push(
     concealing,
     marking,
-    workspace.onDidChangeTextDocument((event) => void ask(event.document)),
+    workspace.onDidChangeTextDocument((event) => request(event.document)),
     workspace.onDidCloseTextDocument((document) => held.forget(document.uri.toString())),
     window.onDidChangeVisibleTextEditors((editors) => shown(editors)),
     // Becoming the active editor changes no document and makes no editor newly visible, so neither
@@ -139,7 +142,7 @@ export function install(context: ExtensionContext): void {
 export function serve(client: LanguageClient | undefined): void {
   serving = client;
   for (const editor of window.visibleTextEditors) {
-    void ask(editor.document);
+    request(editor.document);
   }
 }
 
@@ -160,7 +163,7 @@ export function serve(client: LanguageClient | undefined): void {
  * before it sends any request, so the ask the change listener makes is already behind them.
  */
 export function opened(document: TextDocument): void {
-  void ask(document);
+  request(document);
 }
 
 /**
@@ -229,15 +232,29 @@ function shown(editors: readonly TextEditor[]): void {
   draw();
   for (const editor of editors) {
     if (novis(editor.document) && !held.knows(editor.document.uri.toString())) {
-      void ask(editor.document);
+      request(editor.document);
     }
   }
+}
+
+/**
+ * Ask about `document` now, or once the request already running for it ends.
+ *
+ * At most one `nvs/redactions` request is in flight per document. A keystroke during it only marks
+ * the document, and the reply's end asks once more with the newest text. Typing a line is then a
+ * few requests, and never one per character waiting in the server's queue.
+ */
+function request(document: TextDocument): void {
+  if (serving === undefined || !novis(document)) {
+    return;
+  }
+  asking.run(document.uri.toString(), () => ask(document));
 }
 
 /** Ask the server what `document` conceals, and draw the answer. */
 async function ask(document: TextDocument): Promise<void> {
   const client = serving;
-  if (client === undefined || !novis(document)) {
+  if (client === undefined || !novis(document) || document.isClosed) {
     return;
   }
   const asked = document.version;
@@ -249,8 +266,9 @@ async function ask(document: TextDocument): Promise<void> {
     return;
   }
   if (document.isClosed || document.version !== asked) {
-    // A later edit has an ask of its own in flight, or the editor has gone. Either way this answer
-    // describes text that is no longer on screen, and drawing it would conceal the wrong columns.
+    // A later edit marked the document, and `request` asks again once this returns. Or the editor
+    // has gone. Either way this answer describes text that is no longer on screen, and drawing it
+    // would conceal the wrong columns.
     return;
   }
   held.hold(document.uri.toString(), answered);
