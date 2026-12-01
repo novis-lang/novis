@@ -67399,12 +67399,15 @@ details.
 A running server takes a change without a restart, except a change to four keys.
 
 **A code change.** The server checks every file a program has loaded once per `[opcache]
-revalidate_freq`, off the request path. When a file changed, the server waits until no file of the
-program has changed for `[opcache] settle`: `1s` in production, `100ms` in development. Then it
-compiles the program again, and the next request runs the new code. Only the functions that changed
-are compiled. With `[opcache] incremental`, which is `true` in development, only the files that
-changed are checked. A request that is already
-running finishes on the code it started with. A file added where the program looks for one, or a
+revalidate_freq`, off the request path. A server started in development mode also gets an event
+from the operating system when you save a file, and checks at once. When a file changed, the server
+waits until no file of the program has changed for `[opcache] settle`: `1s` in production, `25ms`
+in development. Then it compiles the program again, and the next request runs the new code. Only
+the functions that changed are compiled. With `[opcache] incremental`, which is `true` in
+development, only the files that changed are checked. If you save again while the server compiles
+in development mode, the server stops that compile and starts a new one. The new compile uses the
+work that the stopped compile finished. A request that is already running finishes on the code it
+started with. A file added where the program looks for one, or a
 file removed, is a change too. This works in every mode, so a deploy needs no step after it.
 `nvs reload` makes the change take effect at once.
 
@@ -67448,7 +67451,7 @@ key, the running value and the new one. The shipped `nvs.toml` ends each of thes
 
 Copying files into place is safe, even when the copy takes a few seconds. The server compiles only
 after the program's files have stopped changing for `settle`. If a file changes while it compiles,
-it throws that compile away and starts again.
+the server does not use that compile. It compiles again once the files stop changing.
 
 An upload that can pause for longer than `settle`, over a slow link or with a large archive, goes
 into a new directory. When the upload is complete, switch a link such as `current` to it. The server
@@ -67507,6 +67510,10 @@ it. Only the account that runs the server, or an administrator, can reload it. A
 
 A program with an error is not replaced. Its requests fail with the error until it is fixed. A
 program that no request has loaded yet is compiled by its first request.
+
+A reload that arrives while the server compiles stops that compile, and a new compile starts at
+once. Every `nvs reload` that waits returns when the new compile ends. In development mode, a saved
+file reaches the server without `nvs reload`.
 
 The server still checks the files by itself every `revalidate_freq`. When you or a coding agent run
 `nvs reload` after each batch of edits, set a long interval. A forgotten reload then still takes
