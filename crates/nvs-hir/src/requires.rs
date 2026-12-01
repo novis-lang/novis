@@ -192,6 +192,13 @@ pub trait Parses {
     /// The statements of `src`, with its parse and declaration diagnostics
     /// reported into `diags`.
     fn parse(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> Arc<Vec<Stmt>>;
+
+    /// Each file's part of the class graph, kept from the last walk, so a
+    /// part that holds is not resolved again. A cache that keeps none returns
+    /// `None`, and the walk resolves every part.
+    fn kept_links(&mut self) -> Option<&mut crate::hierarchy::KeptLinks> {
+        None
+    }
 }
 
 /// One file waiting on the walk's stack: its id, its statements, its depth in
@@ -692,7 +699,8 @@ fn walk(
             crate::doc_targets::DocTargets::off(),
         )
     };
-    module.graph = hierarchy.resolve_recording(&module.symbols, diags, &mut uses);
+    let kept = parses.as_mut().and_then(|parses| parses.kept_links());
+    module.graph = hierarchy.resolve_kept(&module.symbols, diags, &mut uses, kept);
 
     members.link_to(&link_targets);
     for file in &loaded {

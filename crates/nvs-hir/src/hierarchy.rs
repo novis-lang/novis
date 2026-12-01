@@ -45,7 +45,9 @@
 //! a caller with no stdlib in hand passes [`CoreRoster::Trusted`], never an
 //! empty slice.
 
-use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, Span, code};
+use std::ops::Range;
+
+use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, Span, code};
 use nvs_syntax::ast::{Modifier, Name, NamespaceDecl, Stmt, StmtKind};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -363,7 +365,21 @@ pub struct HierarchyResolver<'a> {
     /// name, namespace and imports in [`PendingLinks`]' shape. Its `extends`
     /// holds the one target and its `implements` is empty.
     blocks: Vec<PendingLinks>,
+    /// Each file that declared a class, an interface or a block, in the order
+    /// it was collected, with its declarations in `pending` and `blocks`.
+    files: Vec<FilePart>,
     core: CoreRoster<'a>,
+}
+
+/// One file's part of what [`HierarchyResolver`] collected.
+#[derive(Debug)]
+struct FilePart {
+    file: SourceId,
+    classes: Range<usize>,
+    blocks: Range<usize>,
+    /// Whether any declaration of the file names a parent, an interface or a
+    /// block target. Only such a file records what it looked up.
+    refs: bool,
 }
 
 impl<'a> HierarchyResolver<'a> {
@@ -375,6 +391,7 @@ impl<'a> HierarchyResolver<'a> {
         Self {
             pending: Vec::new(),
             blocks: Vec::new(),
+            files: Vec::new(),
             core,
         }
     }
@@ -385,7 +402,23 @@ impl<'a> HierarchyResolver<'a> {
     /// resets the tracked imports for the rest of this call's statement
     /// sequence, matching [`crate::resolve::Resolver::collect_declarations`].
     pub fn collect_links(&mut self, stmts: &[Stmt], src: &SourceFile) {
+        let (classes, blocks) = (self.pending.len(), self.blocks.len());
         self.collect_in(stmts, src, &[], false);
+        let classes = classes..self.pending.len();
+        let blocks = blocks..self.blocks.len();
+        if classes.is_empty() && blocks.is_empty() {
+            return;
+        }
+        let refs = self.pending[classes.clone()]
+            .iter()
+            .chain(&self.blocks[blocks.clone()])
+            .any(|links| !links.extends.is_empty() || !links.implements.is_empty());
+        self.files.push(FilePart {
+            file: src.id(),
+            classes,
+            blocks,
+            refs,
+        });
     }
 
     /// `bracketed` says whether `stmts` is the block of a `namespace Name {}`
@@ -489,79 +522,146 @@ impl<'a> HierarchyResolver<'a> {
         diags: &mut Diagnostics,
         uses: &mut crate::uses::FileUses,
     ) -> ClassGraph {
+        self.resolve_kept(symbols, diags, uses, None)
+    }
+
+    /// [`Self::resolve_recording`], keeping each file's part of the graph in
+    /// `kept` for the next call. A file whose part still holds is not
+    /// resolved again ([`KeptLinks`] says when a part holds), and when every
+    /// part holds and the files are the ones the kept graph was folded from,
+    /// that graph is the result.
+    #[must_use]
+    pub fn resolve_kept(
+        self,
+        symbols: &SymbolTable,
+        diags: &mut Diagnostics,
+        uses: &mut crate::uses::FileUses,
+        mut kept: Option<&mut KeptLinks>,
+    ) -> ClassGraph {
+        let core = self.core;
+        let order: Vec<SourceId> = self.files.iter().map(|part| part.file).collect();
+        let mut fresh: Vec<Option<Fresh>> = Vec::with_capacity(self.files.len());
+        for part in &self.files {
+            let classes = &self.pending[part.classes.clone()];
+            let blocks = &self.blocks[part.blocks.clone()];
+            let holds = kept
+                .as_deref()
+                .and_then(|kept| kept.parts.get(&part.file))
+                .is_some_and(|held| held.holds(classes, blocks, symbols, core));
+            if holds {
+                fresh.push(None);
+                continue;
+            }
+            if let Some(kept) = kept.as_deref_mut() {
+                kept.resolved += 1;
+            }
+            fresh.push(Some(Fresh::classes(
+                classes,
+                symbols,
+                core,
+                uses.is_on(),
+                diags,
+            )));
+        }
+
+        if let Some(kept) = kept.as_deref()
+            && fresh.iter().all(Option::is_none)
+            && let Some((folded_from, graph)) = &kept.fold
+            && *folded_from == order
+        {
+            let recording = uses.is_on();
+            for part in self.files.iter().filter(|part| part.refs && recording) {
+                if let Some(held) = kept.parts.get(&part.file) {
+                    uses.at(part.file).absorb(held.uses.clone());
+                }
+            }
+            return graph.clone();
+        }
+
         let mut graph = ClassGraph::default();
         seed_exception_tree(&mut graph);
-        let revocable = QName::parse(crate::interfaces::REVOCABLE);
-        let mut below_root: Vec<(QName, Span)> = Vec::new();
-
-        for pending in &self.pending {
-            let mut links = ClassLinks {
-                concrete: pending.concrete,
-                ..ClassLinks::default()
-            };
-
-            let extends_kinds = [pending.own_kind];
-            for raw in &pending.extends {
-                if let Some(qname) = resolve_supertype(
-                    raw,
-                    pending,
-                    symbols,
-                    self.core,
-                    ("extend", &extends_kinds),
-                    uses.at(raw.span.file),
-                    diags,
-                ) {
-                    if qname == revocable {
-                        report_revocable_interface(raw.span, diags);
-                        continue;
+        for (part, made) in self.files.iter().zip(&fresh) {
+            match made {
+                Some(made) => {
+                    for (qname, links) in &made.links {
+                        graph.links.insert(qname.clone(), links.clone());
                     }
-                    links.extends.push(qname);
+                }
+                None => {
+                    if let Some(held) = kept.as_deref().and_then(|kept| kept.parts.get(&part.file))
+                    {
+                        for decl in &held.classes {
+                            graph.links.insert(decl.qname.clone(), decl.links());
+                        }
+                    }
                 }
             }
-
-            let implements_kinds = [SymbolKind::Interface];
-            for raw in &pending.implements {
-                if let Some(qname) = resolve_supertype(
-                    raw,
-                    pending,
-                    symbols,
-                    self.core,
-                    ("implement", &implements_kinds),
-                    uses.at(raw.span.file),
-                    diags,
-                ) {
-                    if qname == revocable && !pending.extends.is_empty() {
-                        below_root.push((pending.qname.clone(), raw.span));
-                        continue;
-                    }
-                    links.implements.push(qname);
-                }
-            }
-
-            graph.links.insert(pending.qname.clone(), links);
         }
 
-        for (class, span) in below_root {
-            report_revocable_below_root(&class, span, &graph, diags);
+        let before = diags.len();
+        for made in fresh.iter().flatten() {
+            for (class, span) in &made.below_root {
+                report_revocable_below_root(class, *span, &graph, diags);
+            }
         }
         detect_cycles(&graph, symbols, diags);
+        let mut clean = diags.len() == before;
 
-        for block in &self.blocks {
-            let Some(raw) = block.extends.first() else {
-                continue;
-            };
-            if let Some(target) = resolve_extend_target(
-                raw,
-                block,
-                symbols,
-                self.core,
-                uses.at(raw.span.file),
-                diags,
-            ) {
-                graph.blocks.insert(block.qname.clone(), target);
+        for (part, made) in self.files.iter().zip(&mut fresh) {
+            match made {
+                Some(made) => {
+                    made.blocks(&self.blocks[part.blocks.clone()], symbols, core, diags);
+                    for (block, target) in &made.kept_blocks {
+                        graph.blocks.insert(block.clone(), target.0.clone());
+                    }
+                    clean &= made.clean;
+                }
+                None => {
+                    if let Some(held) = kept.as_deref().and_then(|kept| kept.parts.get(&part.file))
+                    {
+                        for (block, target) in &held.blocks {
+                            graph.blocks.insert(block.clone(), target.0.clone());
+                        }
+                    }
+                }
             }
         }
 
+        for (part, made) in self.files.iter().zip(&fresh) {
+            if !part.refs || !uses.is_on() {
+                continue;
+            }
+            let own = match made {
+                Some(made) => made.uses.clone(),
+                None => match kept.as_deref().and_then(|kept| kept.parts.get(&part.file)) {
+                    Some(held) => held.uses.clone(),
+                    None => continue,
+                },
+            };
+            uses.at(part.file).absorb(own);
+        }
+
+        if let Some(kept) = kept {
+            kept.folds += 1;
+            for (part, made) in self.files.iter().zip(fresh) {
+                let Some(made) = made else {
+                    continue;
+                };
+                if made.clean {
+                    kept.parts.insert(
+                        part.file,
+                        LinkPart {
+                            classes: made.decls,
+                            blocks: made.kept_blocks,
+                            uses: made.uses,
+                        },
+                    );
+                } else {
+                    kept.parts.remove(&part.file);
+                }
+            }
+            kept.fold = clean.then(|| (order, graph.clone()));
+        }
         graph
     }
 
@@ -609,6 +709,322 @@ impl<'a> HierarchyResolver<'a> {
                 Some((block.qname.clone(), target))
             })
             .collect()
+    }
+}
+
+/// Each file's part of the class graph, kept from one walk to the next, and
+/// the graph the last walk folded from the parts.
+///
+/// A file's part is the links of the classes, interfaces and `extend` blocks
+/// it declares. Its reads are what each link's name resolved to and what the
+/// symbol table or the `Core` roster says of that name: whether it is
+/// declared, and as which kind. The next walk collects the file's links
+/// again, because a link's span moves with any edit above it. The part holds
+/// when every declaration has the same name, kind and modifiers, and each of
+/// its links resolves to the same name with the same answer. Then the part
+/// is not resolved again. A body edit and an edit to another member keep
+/// every part.
+///
+/// When every part holds and the walk collected the files the kept graph was
+/// folded from, in the same order, the kept graph is the result, and nothing
+/// is folded. Otherwise the parts are folded again in file order, and the
+/// passes over the whole graph run again: the cycle check and the check of a
+/// revocable interface below a root class.
+///
+/// A part that reported a diagnostic is not kept, and neither is a fold
+/// that did, because a diagnostic holds a span. Both are resolved again by
+/// the next walk.
+///
+/// # What it costs
+///
+/// Per file that declares a class: each declaration's name and links, one
+/// small answer per link, and the names its links looked up. One graph of
+/// the last program's links. A walk compares each part with one lookup per
+/// link, where resolving it costs the same lookup and the diagnostics.
+#[derive(Debug, Default)]
+pub struct KeptLinks {
+    parts: FxHashMap<SourceId, LinkPart>,
+    fold: Option<(Vec<SourceId>, ClassGraph)>,
+    resolved: usize,
+    folds: usize,
+}
+
+impl KeptLinks {
+    /// Nothing kept yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How many files' parts were resolved since this was made.
+    #[must_use]
+    pub const fn resolved(&self) -> usize {
+        self.resolved
+    }
+
+    /// How many times the parts were folded into a graph since this was made.
+    #[must_use]
+    pub const fn folds(&self) -> usize {
+        self.folds
+    }
+
+    /// Keeps only the parts of the files `keep` returns `true` for. A fold
+    /// that read a deleted part is deleted too.
+    pub fn retain(&mut self, mut keep: impl FnMut(SourceId) -> bool) {
+        self.parts.retain(|id, _| keep(*id));
+        let parts = &self.parts;
+        if self
+            .fold
+            .as_ref()
+            .is_some_and(|(order, _)| order.iter().any(|id| !parts.contains_key(id)))
+        {
+            self.fold = None;
+        }
+    }
+}
+
+/// One file's kept part of the class graph.
+#[derive(Debug)]
+struct LinkPart {
+    classes: Vec<KeptDecl>,
+    /// Each `extend` block's name, its target and the target's answer.
+    blocks: Vec<(QName, (QName, Answer))>,
+    /// What the part's links looked up.
+    uses: crate::uses::Uses,
+}
+
+impl LinkPart {
+    /// Whether `classes` and `blocks`, as one walk collected them, resolve to
+    /// this part.
+    fn holds(
+        &self,
+        classes: &[PendingLinks],
+        blocks: &[PendingLinks],
+        symbols: &SymbolTable,
+        core: CoreRoster<'_>,
+    ) -> bool {
+        let same = |raw: &RawRef, at: &PendingLinks, (qname, answer): (&QName, &Answer)| {
+            let now = resolve_ref(&raw.text, &at.namespace, &at.imports);
+            now == *qname && Answer::of(&now, symbols, core) == *answer
+        };
+        let decls_hold = self.classes.len() == classes.len()
+            && self.classes.iter().zip(classes).all(|(decl, pending)| {
+                decl.qname == pending.qname
+                    && decl.own_kind == pending.own_kind
+                    && decl.links.concrete == pending.concrete
+                    && decl.links.extends.len() == pending.extends.len()
+                    && decl.links.implements.len() == pending.implements.len()
+                    && pending
+                        .extends
+                        .iter()
+                        .chain(&pending.implements)
+                        .zip(decl.links.extends.iter().chain(&decl.links.implements))
+                        .zip(&decl.answers)
+                        .all(|((raw, qname), answer)| same(raw, pending, (qname, answer)))
+            });
+        if !decls_hold {
+            return false;
+        }
+        let mut written = blocks
+            .iter()
+            .filter_map(|block| Some((block, block.extends.first()?)));
+        let mut held = self.blocks.iter();
+        loop {
+            match (written.next(), held.next()) {
+                (None, None) => return true,
+                (Some((block, raw)), Some((name, (target, answer)))) => {
+                    if block.qname != *name || !same(raw, block, (target, answer)) {
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
+        }
+    }
+}
+
+/// One kept class or interface: its name, kind, links, and the answer each
+/// link's name had, `extends` first.
+#[derive(Debug)]
+struct KeptDecl {
+    qname: QName,
+    own_kind: SymbolKind,
+    links: ClassLinks,
+    answers: Vec<Answer>,
+}
+
+impl KeptDecl {
+    fn links(&self) -> ClassLinks {
+        self.links.clone()
+    }
+}
+
+/// What resolving a link read of the name it resolved to. Two equal answers
+/// for one name resolve the link the same way and record the same uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    /// A `Core` name, as the roster lists it.
+    Core {
+        seals: bool,
+        holds: bool,
+        closes: bool,
+        imports: bool,
+    },
+    /// A reserved global class or interface, the same in every program.
+    Reserved,
+    /// Any other name, as the symbol table has it.
+    Declared {
+        kind: Option<SymbolKind>,
+        present: bool,
+    },
+}
+
+impl Answer {
+    fn of(qname: &QName, symbols: &SymbolTable, core: CoreRoster<'_>) -> Self {
+        if qname.is_core() {
+            Self::Core {
+                seals: core.seals(qname),
+                holds: core.holds(qname),
+                closes: core.closes(qname),
+                imports: core.imports_exactly(qname),
+            }
+        } else if qname.is_reserved_global_interface() || qname.is_reserved_global_class() {
+            Self::Reserved
+        } else {
+            Self::Declared {
+                kind: symbols.get(qname).map(|sym| sym.kind),
+                present: symbols.contains(qname),
+            }
+        }
+    }
+}
+
+/// What resolving one file's part made in one walk.
+struct Fresh {
+    links: Vec<(QName, ClassLinks)>,
+    decls: Vec<KeptDecl>,
+    below_root: Vec<(QName, Span)>,
+    kept_blocks: Vec<(QName, (QName, Answer))>,
+    uses: crate::uses::Uses,
+    /// Whether the part reported no diagnostic and dropped no link.
+    clean: bool,
+}
+
+impl Fresh {
+    /// Resolves the links of the classes and interfaces of one file.
+    fn classes(
+        classes: &[PendingLinks],
+        symbols: &SymbolTable,
+        core: CoreRoster<'_>,
+        recording: bool,
+        diags: &mut Diagnostics,
+    ) -> Self {
+        let before = diags.len();
+        let revocable = QName::parse(crate::interfaces::REVOCABLE);
+        let mut uses = if recording {
+            crate::uses::Uses::recording()
+        } else {
+            crate::uses::Uses::off()
+        };
+        let mut links_out = Vec::with_capacity(classes.len());
+        let mut decls = Vec::with_capacity(classes.len());
+        let mut below_root: Vec<(QName, Span)> = Vec::new();
+        let mut dropped = false;
+
+        for pending in classes {
+            let mut links = ClassLinks {
+                concrete: pending.concrete,
+                ..ClassLinks::default()
+            };
+            let mut answers = Vec::new();
+
+            let extends_kinds = [pending.own_kind];
+            for raw in &pending.extends {
+                let Some(qname) = resolve_supertype(
+                    raw,
+                    pending,
+                    symbols,
+                    core,
+                    ("extend", &extends_kinds),
+                    &mut uses,
+                    diags,
+                ) else {
+                    dropped = true;
+                    continue;
+                };
+                if qname == revocable {
+                    report_revocable_interface(raw.span, diags);
+                    continue;
+                }
+                answers.push(Answer::of(&qname, symbols, core));
+                links.extends.push(qname);
+            }
+
+            let implements_kinds = [SymbolKind::Interface];
+            for raw in &pending.implements {
+                let Some(qname) = resolve_supertype(
+                    raw,
+                    pending,
+                    symbols,
+                    core,
+                    ("implement", &implements_kinds),
+                    &mut uses,
+                    diags,
+                ) else {
+                    dropped = true;
+                    continue;
+                };
+                if qname == revocable && !pending.extends.is_empty() {
+                    below_root.push((pending.qname.clone(), raw.span));
+                    continue;
+                }
+                answers.push(Answer::of(&qname, symbols, core));
+                links.implements.push(qname);
+            }
+
+            links_out.push((pending.qname.clone(), links.clone()));
+            decls.push(KeptDecl {
+                qname: pending.qname.clone(),
+                own_kind: pending.own_kind,
+                links,
+                answers,
+            });
+        }
+
+        let clean = !dropped && below_root.is_empty() && diags.len() == before;
+        Self {
+            links: links_out,
+            decls,
+            below_root,
+            kept_blocks: Vec::new(),
+            uses,
+            clean,
+        }
+    }
+
+    /// Resolves the targets of the `extend` blocks of the same file.
+    fn blocks(
+        &mut self,
+        blocks: &[PendingLinks],
+        symbols: &SymbolTable,
+        core: CoreRoster<'_>,
+        diags: &mut Diagnostics,
+    ) {
+        let before = diags.len();
+        for block in blocks {
+            let Some(raw) = block.extends.first() else {
+                continue;
+            };
+            match resolve_extend_target(raw, block, symbols, core, &mut self.uses, diags) {
+                Some(target) => {
+                    let answer = Answer::of(&target, symbols, core);
+                    self.kept_blocks
+                        .push((block.qname.clone(), (target, answer)));
+                }
+                None => self.clean = false,
+            }
+        }
+        self.clean &= diags.len() == before;
     }
 }
 

@@ -304,6 +304,18 @@ impl Documents {
         )
     }
 
+    /// How many files' parts of the class graph the server's own analyses
+    /// resolved, and how many times they folded the parts into a graph,
+    /// since the store was made.
+    #[must_use]
+    pub fn class_graph_work(&self) -> (usize, usize) {
+        let session = self.session.borrow();
+        (
+            session.parses.links.resolved(),
+            session.parses.links.folds(),
+        )
+    }
+
     /// How many times the session dropped its interner, and every checked
     /// output with it, because the interner had doubled since its first
     /// settle.

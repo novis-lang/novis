@@ -39,7 +39,10 @@ fn first() -> String {
 fn tree(name: &str) -> TempDir {
     let dir = TempDir::new(nvs_repo::scratch(&format!("lsp-graph-{name}")));
     for n in 0..LIBRARY {
-        dir.write(&format!("lib/Framework/Part{n}.nvs"), &part(n, "int $n", n, ""));
+        dir.write(
+            &format!("lib/Framework/Part{n}.nvs"),
+            &part(n, "int $n", n, ""),
+        );
     }
     dir.write(
         "Blog/main.nvs",
@@ -90,7 +93,10 @@ fn request(documents: &Documents, dir: &TempDir) -> Vec<Recomputed> {
         .filter(|diagnostic| diagnostic.is_error())
         .map(|diagnostic| diagnostic.message.clone())
         .collect();
-    assert!(diagnostics.is_empty(), "the tree has errors: {diagnostics:?}");
+    assert!(
+        diagnostics.is_empty(),
+        "the tree has errors: {diagnostics:?}"
+    );
     documents.recomputed()
 }
 
@@ -327,6 +333,50 @@ fn a_body_edit_collects_only_its_own_files_signature_part_and_folds_nothing() {
     change(&documents, &dir, &part(0, "int $n", 100, ""));
     only_part0_for_its_text(&request(&documents, &dir));
     assert_eq!(signature_work(&documents, before), (1, 0));
+}
+
+/// The class-graph parts resolved and the folds made since `before`.
+fn class_graph_work(documents: &Documents, before: (usize, usize)) -> (usize, usize) {
+    let (parts, folds) = documents.class_graph_work();
+    (parts - before.0, folds - before.1)
+}
+
+#[test]
+fn a_body_edit_resolves_no_class_graph_part() {
+    let (dir, documents) = settled("class-graph-body");
+    // Every library file and both of the program's classes declare a class.
+    // The entry declares none, so it has no part.
+    assert_eq!(
+        documents.class_graph_work(),
+        (LIBRARY + 2, 1),
+        "the first request resolves every file's part once and folds them once"
+    );
+    let before = documents.class_graph_work();
+    assert!(request(&documents, &dir).is_empty());
+    assert_eq!(
+        class_graph_work(&documents, before),
+        (0, 0),
+        "an unchanged tree resolves and folds nothing"
+    );
+
+    // The body edit moves the spans of the links below it, so the file's
+    // links are collected again. They resolve to what the kept part has, so
+    // no part is resolved and the kept graph is the result.
+    let before = documents.class_graph_work();
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    only_part0_for_its_text(&request(&documents, &dir));
+    assert_eq!(class_graph_work(&documents, before), (0, 0));
+
+    // A new parent is a link, so the file's part is resolved again and the
+    // parts are folded once.
+    let before = documents.class_graph_work();
+    change(
+        &documents,
+        &dir,
+        &part(0, "int $n", 100, "").replace("class Part0", "class Part0 extends Part1"),
+    );
+    request(&documents, &dir);
+    assert_eq!(class_graph_work(&documents, before), (1, 1));
 }
 
 #[test]

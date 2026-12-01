@@ -111,6 +111,9 @@ pub(crate) struct ParseCache {
     /// On a worker: the keys of the files this cache parsed since the last
     /// [`take_made`](Self::take_made).
     made: Vec<Arc<Path>>,
+    /// Each file's part of the class graph, and the graph the last walk
+    /// folded from them (`nvs_hir::KeptLinks` gives what it costs).
+    pub(crate) links: nvs_hir::KeptLinks,
 }
 
 /// One file's parse, valid while its text hashes to `hash` and it loads at
@@ -294,6 +297,7 @@ impl ParseCache {
             }
             self.pins.forget(&path);
         }
+        self.links.retain(|id| !ids.contains(&id));
         ids
     }
 
@@ -380,5 +384,9 @@ impl ParseCache {
 impl Parses for ParseCache {
     fn parse(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> Arc<Vec<Stmt>> {
         Arc::clone(&self.entry(src, diags).stmts)
+    }
+
+    fn kept_links(&mut self) -> Option<&mut nvs_hir::KeptLinks> {
+        Some(&mut self.links)
     }
 }
