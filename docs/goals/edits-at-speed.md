@@ -366,6 +366,14 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   one parked task and one wake per core, and one lookup per row per core on each swap, never inside
   a request. This replaced the handoff's "drop every slot on an idle wake": a worker has no idle
   hook, because it parks in the reactor's blocking poll.
+- **A path has one front-end session, and a second compile waits for it.** Two compiles of one path
+  ran at once under different keys, and the second built a new session: a check of all 1,281 files
+  on every burst, and a second copy of the parses. `Compiler::front_for` now waits on `fronts_back`
+  while the session is lent (`Front::Lent`). The wait is at most the other compile's front end,
+  which checks only what moved, and a loan dropped on a panic frees the entry. Fallback: none needed.
+- **The interner's cap is twice its size at its first settle.** `nvs serve` settles after every
+  compile, so a cap taken at the last settle moved with each compile and never triggered. The first
+  settle after the interner is made now fixes it, in the editor too.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -486,9 +494,12 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
   - [x] The owner of the per-compile creep, about 4 MB per edit, is named: the per-core mount slots.
   - [x] An idle core frees its stale slots, as § *Standing decisions* says.
   - [x] It is fixed, and `flat-bursts` runs once more.
-  - [ ] The creep left with `incremental` on, about 2.3 to 2.5 MB per burst after round 10 and
-    slowing, is named and fixed or shown bounded.
-  - [ ] The first bursts' step with `incremental` on, about 960 MB, is explained or fixed.
+  - [x] The interner is counted in the `program reloaded` record, and it is not the creep: 1,911
+    types over fifty bursts. Its cap now holds from its first settle.
+  - [x] A second compile of a path waits for the path's session, and no burst checks every file.
+  - [ ] The creep left with `incremental` on, 1.35 MB per burst after round 10, is named and fixed
+    or shown bounded.
+  - [ ] The first bursts' step with `incremental` on, 489 MB on Windows, is explained or fixed.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
 
@@ -522,42 +533,43 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 5 are done. **Stage 6 has had three sessions and is not landed**, so the loop is
-`BLOCKED` under § *What stops it*. The user decides whether it gets a fourth session.
+Stages 1 to 5 are done. **Stage 6 has had four sessions and is not landed** (the fourth was the
+user's call 5). Both checks still fail on Windows, at about half the earlier figures, so the loop
+is `BLOCKED` under § *What stops it* again, and the user decides how stage 6 goes on.
 
-Landed: an idle core frees the unit a swap replaced (a313fdc0a5, `mounts.rs:83`, test
-`an_idle_core_drops_the_unit_a_swap_replaced`). `--incremental false --bursts 15 --warm 5` went
-from 176 / 531 / 697 / 857 MB to 178 / 476 / 512 / 469 at rounds 0 / 5 / 10 / 15: -0.69 per burst.
+Landed: the record counts the interner (1b4a2d7bca), and a second compile of a path waits for its
+session (f1b4defe1c, test `a_second_compile_of_a_path_waits_for_its_session_and_checks_only_what_moved`).
 
-With `incremental` on, both checks still fail. MB at rounds 0 / 5 / 10 / 30 / 50, then growth per
-burst after round 10 and rise: Windows 1074 / 1970 / 2005 / 2073 / 2095, 2.27, 1,022; Linux
-1083 / 2075 / 2104 / 2180 / 2205, 2.52, 1,122. `units` 4, `traces` 3, `mapped` 0 throughout.
+`flat-bursts` on Windows, MB at rounds 0 / 5 / 10 / 30 / 50, then growth per burst after round 10
+and rise. Before f1b4defe1c: 1075 / 1985 / 1997 / 2072 / 2107, 2.75, 1,032. After: 1074 / 1563 /
+1588 / 1619 / 1642, 1.35, 568. `units` 4, `traces` 3, `mapped` 0 throughout.
 
-- **The rise is mostly the warm step**, 896 and 992 MB in five bursts, about 600 MB more than
-  without `incremental`, and unexplained. Rounds 10 to 50 add only 91 and 101 MB.
-- **The creep after round 10 is `incremental`'s, and it slows** (Windows: 34, 31, 21, 8, 9, 9, -1,
-  2, 11 MB per five bursts). Suspected, not measured: the session's type interner, kept until it
-  doubles its size at the last settle (`crates/nvs-lsp/src/session.rs:148`). That is a bounded
-  sawtooth, and a 40-burst window sees only its rising half.
-
-The nightly reds of run 46422077830 were already fixed on HEAD (7df06f482b and the links fix).
+- **The interner is not the creep.** It stays at 1,911 types with 0 rebuilds over fifty bursts,
+  because the burst edits add no new type.
+- **Half the warm step and half the creep was the second session.** Before the fix, every burst
+  swapped twice to the same program, once with `checked` 0 and once with `checked` 1,281. After it,
+  every swap checks 0 files.
+- **What is left:** a warm step of 489 MB in five bursts, against about 300 MB with
+  `--incremental false`, and a creep of 1.35 MB per burst that does not slow (per five bursts: 25,
+  -6, 16, 6, 15, 7, 13, -5, 8). Every burst still swaps twice to one program under two unit keys.
+  That is the likely next owner: two units, two kept code copies and two compiles per burst.
+- `flat-bursts-linux` was not run this session. `--max-rise 300` is below the warm step of `--incremental false` alone (176 to 476 MB). It
+  cannot pass while it counts the warm rounds.
 
 No test is expected to go red.
 
 ### Next
 
-If the user gives stage 6 a fourth session: confirm the interner, then decide the bound. Run
-`serve-mem` directly; `looper check` prints only the verdict. A 50-burst run takes about 40 minutes.
+If the user gives stage 6 another session. Run `serve-mem` directly; `looper check` prints only
+the verdict. A 50-burst run takes about 40 minutes.
 
-- [ ] `crates/nvs-lsp/src/session.rs:148`: give the `program reloaded` record (`reload.rs`, as
-  `units` was added in af3eaef1bd) the kept session's interner length and `rebuilds`. Run
-  `flat-bursts` once. If the interner rises to its cap and resets, the creep is bounded, and
-  the check measures it wrongly over 40 bursts. Then record a standing decision that the bounds
-  are measured from round `--warm`, with the cap as the bound, and say what the interner costs in
-  `session.rs`'s module doc. If it does not reset, it is a leak to fix.
-- [ ] `crates/nvs-cli/src/script.rs:976`: explain the 600 to 700 MB the incremental warm step adds
-  over `--incremental false`, using `serve-mem --linux`'s per-heap lines at rounds 0 and 5.
-- [ ] `docs/goals/edits-at-speed.md:71`: once both are settled, lower `--max-rise` in
-  `flat-bursts` and `flat-bursts-linux` to the measured rise plus a quarter, never raising it.
+- [ ] `crates/nvs-cli/src/script.rs:1573`: find why one program is compiled twice per burst under
+  two keys (`take`'s `self.key(written, observed.content_hash)`, a recorded trace's key and
+  `ProbeHash::unrecorded`'s). Read both records' keys in `server.log`. Compile it once per change.
+- [ ] `tools/nv/cmd/serve-mem.ts:667`: run `flat-bursts-linux`, and read the per-heap lines at
+  rounds 0, 5 and 50 to explain the warm step and the creep.
+- [ ] `docs/goals/edits-at-speed.md:71`: once both are settled, set `--max-rise` in `flat-bursts`
+  and `flat-bursts-linux` to the measured rise plus a quarter, never raising it. That needs a
+  standing decision first: it is a raise, or the rise is measured from round `--warm`.
 
 ### Backlog
