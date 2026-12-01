@@ -14,7 +14,7 @@ stages:
     context: [tools/nv/cmd/lsp-start.ts, crates/nvs-lsp/tests/incremental.rs]
   - id: 3
     title: "a running request and the open file's check stop when a newer edit or a cancel arrives"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/progress.rs]
   - id: 4
     title: "requests that needed every file ask the change graph for what they read"
@@ -161,12 +161,16 @@ periods (the user, 2026-11-30).
   analysis path. Speed comes from doing less on that thread and stopping early, never from a second
   thread that answers.
 - **A newer message stops running work at the next unit.** The one thread checks for a newer message at
-  each stop point: between the files a request reads, between the functions of the open file's check,
-  and between the results it files from workers. It peeks the message channel without taking anything
-  off it. A newer `didChange` of a document the work read stops it with ContentModified (-32801), and a
-  `$/cancelRequest` for it stops it with RequestCancelled (-32800). VS Code asks again for what it still
-  needs. A stopped check keeps every function result it finished, as the graph files results by their
-  recorded reads. Cost: one non-blocking channel peek per unit. Fallback: none needed.
+  each stop point: between two results a request's settle files, after that settle, before an edit's
+  analysis and between that analysis and its publish. It moves what the channel holds into the backlog,
+  keeping the client's order. A newer `didChange` stops a whole-tree request with ContentModified
+  (-32801), and a `$/cancelRequest` for it stops it with RequestCancelled (-32800). A newer edit of the
+  same document stops an edit's analysis, and the newer edit runs it. VS Code asks again for what it
+  still needs. A stopped settle keeps every result it filed. Cost: one non-blocking channel read per stop
+  point. Stage 3 decided the unit of an edit is its whole analysis, not one function: a file checks in
+  milliseconds and the graph keeps one output per file, so a per-function stop would need a second unit
+  of caching (the rule's Declined list). Stage 4's per-file reads add the stop between the files a
+  request reads. Fallback: none needed.
 - **No request waits for the whole queue.** `needs_every_file` (`server.rs:745`) goes. References,
   implementation and the hierarchies ask the graph for the files whose rows name the symbol, which a
   parse alone gives, and check only those whose recorded reads moved. Rename asks the same, as
@@ -270,13 +274,14 @@ sends fewer requests while you type.
 
 ### 3. a running request and the open file's check stop when a newer edit or a cancel arrives
 
-- [ ] `crates/nvs-lsp/src/server.rs:299`: the peek and the stop points, and the two answers.
-- [ ] `crates/nvs-lsp/src/server.rs:956`: `reanalyse` stops between functions and keeps what it finished.
-- [ ] The `stops` tests lose their `#[ignore]` and pass, run once by name.
+- [x] `crates/nvs-lsp/src/server.rs:299`: the peek and the stop points, and the two answers.
+- [x] `crates/nvs-lsp/src/server.rs:956`: `reanalyse` stops before its analysis and before its publish
+  (the unit is the edit's analysis, as § *Standing decisions* records).
+- [x] The `stops` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 4. requests that needed every file ask the change graph for what they read
 
-- [ ] `crates/nvs-lsp/src/server.rs:745`: `needs_every_file` goes, and `server.rs:450`'s settle with it.
+- [ ] `crates/nvs-lsp/src/server.rs:885`: `needs_every_file` goes, and `server.rs:476`'s settle with it.
 - [ ] `crates/nvs-lsp/src/server.rs:1536`, `crates/nvs-lsp/src/calls.rs:1` and
   `crates/nvs-lsp/src/rename.rs:1`: references, implementation, the hierarchies and rename ask the graph.
 - [ ] The `no-settle` tests lose their `#[ignore]` and pass, run once by name.
@@ -336,39 +341,38 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 and 2 are done, one session each. Stage 2 added the measuring tools:
+Stages 1 to 3 are done, one session each. Stage 3 added the stop points (`server.rs`, `Stopped`,
+`stop_request`, `outdated`, and `SymbolIndex::settle_until` in `index.rs`):
 
-- `nvs_diagnostics::work` counts `loaded` (a file brought into an analysis, in `nvs_hir::requires`'s
-  walk) and `visited` (an index entry read by a scan, `SymbolIndex::entries`).
-- `crates/nvs-lsp/src/counting.rs`: with `initializationOptions.count.work`, the server logs one
-  `message work:` line per message, made of the index's growth and the thread's parsed, checked and
-  file counts, sent when the next message is taken.
-- `crates/nvs-lsp/tests/walk.rs` drives a server thread like an editor, on trees of 20 and 160 files.
-  `flat-requests` runs and fails as intended. `completion` visits every index entry (20 at 20, 160 at
-  160). Opening an unchanged file of a settled tree checks it again (checked=1, loaded=3). The tests
-  of stages 3 to 7 are written and ignored. They are first drafts: each stage sharpens its own tests
-  where its counter or stop point exists. Stage 3's `a_cancel_stops_a_running_request` cannot order a
-  cancel after the request starts, so it accepts either order and bounds the work.
-- `bun nv lsp-start --walk <w>` prints per method the percentiles, the errors and the counts per message.
-  `--copies` writes `serve-mem`'s one-program tree (`writeCopies`, now exported). The two rule
-  sentences that cited the old tree's figures now name the tree they measured.
-
-Figures before, from `--copies 16 --walk 50` on 10f62bce03 (median / p95 / p99, then per message: checked,
-loaded, visited, read, resolved): completion 34 / 551 / 619 ms, 2 / 219 / 1025 / 218 / 673;
-documentSymbol 35 / 988 / 1482 ms; codeAction 0.5 / 6 / 42 ms, visited 28; codeLens visited 103;
-didOpen loaded 206 and read 205; didClose loaded 410 and read 414. Memory 851 MB after indexing and
-+34 MB over 50 walks (0.68 MB a walk, against stage 9's 0.05 bound).
+- A whole-tree request's settle asks between two filed results and once after the settle. A cancel
+  naming it answers RequestCancelled, and any queued `didChange` answers ContentModified.
+- An edit's `reanalyse` asks before its refresh and before its publish. A newer edit of the same
+  document queued by then skips it, and the newer edit runs it, as inside the debounce window.
+- The unit of an edit is its whole analysis, not one function. The rule's Declined list and
+  § *Standing decisions* say why. The rule fragment and the module doc say what the code does now.
+- The three `stops` tests run. `a_newer_edit_stops_a_running_request_with_content_modified` now
+  edits `Base` before the request, so the settle has work, and bounds the stopped work.
+  `a_newer_edit_stops_the_open_files_check` reads both edits' lines and asks for at most two checks.
+  With the edit's stop turned off, it fails: versions 2 and 3 are both published.
+- Stage 2's tools: `nvs_diagnostics::work`'s `loaded` and `visited`, the `count.work` log line
+  (`counting.rs`), `tests/walk.rs`'s client on 20- and 160-file trees, and `bun nv lsp-start --walk`.
+  The tests of stages 4 to 7 are ignored first drafts, each sharpened by its own stage.
+- Figures before (`--copies 16 --walk 50`, 10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219,
+  visited 1025; didClose loaded 410. Memory +0.68 MB a walk, against stage 9's 0.05 bound.
 
 ### Next
 
-Stage 3: the stop points. Stage 8, the extension, stays a side lane that may run at any time.
-Expected red: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs` (until stages 4 to 7
-flatten completion and the open), and nothing else.
+Stage 4: requests that needed every file ask the change graph. Stage 8, the extension, stays a side
+lane that may run at any time. Expected red: the two `flat-requests` tests in
+`crates/nvs-lsp/tests/walk.rs` (until stages 4 to 7 flatten completion and the open), and nothing else.
 
-- [ ] `crates/nvs-lsp/src/server.rs:299`: the peek and the stop points, and the two answers.
-- [ ] `crates/nvs-lsp/src/server.rs:956`: `reanalyse` stops between functions and keeps what it finished.
-- [ ] `crates/nvs-lsp/tests/walk.rs:509`: the `stops` tests lose their `#[ignore]`, are sharpened where the
-  stop points give a count, and pass, run once by name.
+- [ ] `crates/nvs-lsp/src/server.rs:885`: `needs_every_file` goes, and `server.rs:476`'s settle with it.
+  Keep a stop point between the files a request reads, through `stop_request` (`server.rs:781`), so
+  the two stage 3 request tests stay green.
+- [ ] `crates/nvs-lsp/src/server.rs:1710`, `crates/nvs-lsp/src/calls.rs:1` and
+  `crates/nvs-lsp/src/rename.rs:1`: references, implementation, the hierarchies and rename ask the graph.
+- [ ] `crates/nvs-lsp/tests/walk.rs:622`: the `no-settle` tests lose their `#[ignore]` and pass, run
+  once by name, with the three `stops` tests run once beside them.
 
 ### Backlog
 
