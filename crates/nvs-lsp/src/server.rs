@@ -1658,7 +1658,6 @@ fn answer(
                 Ok(params) => Response::new_ok(
                     id,
                     WorkspaceSymbolResponse::Nested(workspace_symbols(
-                        documents,
                         index,
                         encoding,
                         &params.query,
@@ -2222,29 +2221,23 @@ fn site_location(
     })
 }
 
-/// `workspace/symbol` — every declaration in the index whose own name contains
-/// `query`, in [`SymbolIndex::matching`]'s order.
+/// `workspace/symbol` — the best [`crate::index::MATCHES`] declarations
+/// [`SymbolIndex::matching`] finds for `query`, best match first.
 ///
-/// A declaration in a file this process cannot load drops out, on
-/// [`locations`]' terms. The name is the member as its source writes it, a
-/// property's `$` included, or the type's last segment. The container is the
-/// member's class, or the type's namespace.
+/// Each range is the one the index keeps for the name, so no file is loaded.
+/// The name is the member as its source writes it, a property's `$`
+/// included, or the type's last segment. The container is the member's class,
+/// or the type's namespace.
 fn workspace_symbols(
-    documents: &Documents,
     index: &SymbolIndex,
     encoding: PositionEncoding,
     query: &str,
 ) -> Vec<WorkspaceSymbol> {
-    let found = index.matching(query);
-    let (map, loaded) = overlaid(
-        documents,
-        found.iter().map(|declared| declared.site.path.as_path()),
-    );
-    found
+    index
+        .matching(query, crate::index::MATCHES)
         .iter()
-        .filter_map(|declared| {
-            let site = &declared.site;
-            let id = (*loaded.get(&site.path)?)?;
+        .filter_map(|found| {
+            let declared = found.declared;
             let (container, name) = match declared.symbol.rsplit_once("::") {
                 Some((class, member)) => (Some(class), member),
                 None => match declared.symbol.rsplit_once('\\') {
@@ -2258,8 +2251,11 @@ fn workspace_symbols(
                 tags: None,
                 container_name: container.map(str::to_owned),
                 location: OneOf::Left(Location {
-                    uri: uri_of(&site.path)?,
-                    range: range_of(map.file(id), site.start, site.end, encoding),
+                    uri: uri_of(&declared.site.path)?,
+                    range: Range {
+                        start: found.place[0].position(encoding),
+                        end: found.place[1].position(encoding),
+                    },
                 }),
                 data: None,
             })
@@ -2277,7 +2273,7 @@ pub(crate) fn workspace_symbols_of_case(
 ) -> Vec<WorkspaceSymbol> {
     let settings = case_settings(root);
     let index = SymbolIndex::build(documents, settings.scope, settings.root.as_deref());
-    workspace_symbols(documents, &index, encoding, query)
+    workspace_symbols(&index, encoding, query)
 }
 
 /// One source map with the open buffers overlaid, holding each of `paths`

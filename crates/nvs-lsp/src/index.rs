@@ -111,7 +111,7 @@ use std::time::SystemTime;
 
 use lsp_types::Uri;
 use nvs_config::cache::{Digest, content_hash};
-use nvs_diagnostics::{BytePos, Diagnostics, SourceFile, Span, canonical_key};
+use nvs_diagnostics::{BytePos, Diagnostics, PositionEncoding, SourceFile, Span, canonical_key};
 use nvs_hir::autoload::sole_declaration;
 use nvs_hir::{Loaded, QName, SymbolKind};
 use nvs_syntax::ast::{
@@ -405,6 +405,106 @@ pub struct FirstError {
     pub start: BytePos,
 }
 
+/// One end of a declared name, as the wire counts it in each encoding the
+/// server can negotiate: the 0-based line, then the column in UTF-8 bytes,
+/// UTF-16 code units and `char`s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamePlace {
+    /// The 0-based line.
+    pub line: u32,
+    /// The column in UTF-8 bytes.
+    pub utf8: u32,
+    /// The column in UTF-16 code units.
+    pub utf16: u32,
+    /// The column in `char`s.
+    pub utf32: u32,
+}
+
+impl NamePlace {
+    /// Where `offset` is in `file`, in every encoding.
+    fn of(file: &SourceFile, offset: BytePos) -> Self {
+        let narrow = |units: usize| u32::try_from(units).unwrap_or(u32::MAX);
+        let column = |encoding| narrow(file.line_col_in(offset, encoding).1);
+        Self {
+            line: narrow(file.line_col_in(offset, PositionEncoding::Utf8).0),
+            utf8: column(PositionEncoding::Utf8),
+            utf16: column(PositionEncoding::Utf16),
+            utf32: column(PositionEncoding::Utf32),
+        }
+    }
+
+    /// The position the wire carries in `encoding`.
+    #[must_use]
+    pub fn position(self, encoding: PositionEncoding) -> lsp_types::Position {
+        lsp_types::Position {
+            line: self.line,
+            character: match encoding {
+                PositionEncoding::Utf8 => self.utf8,
+                PositionEncoding::Utf16 => self.utf16,
+                PositionEncoding::Utf32 => self.utf32,
+            },
+        }
+    }
+}
+
+/// One row of a file's name table: a declaration's own name ([`own_name`]),
+/// folded to lower case once, and the declaration's row in `decls`.
+#[derive(Debug)]
+pub(crate) struct Named {
+    pub(crate) folded: Box<str>,
+    pub(crate) at: u32,
+}
+
+/// The name table of `decls`, sorted by folded name and then by row. One
+/// string per declaration, for as long as the file is indexed.
+pub(crate) fn names_of(decls: &[Declaration]) -> Vec<Named> {
+    let mut names: Vec<Named> = decls
+        .iter()
+        .enumerate()
+        .filter_map(|(at, declared)| {
+            Some(Named {
+                folded: own_name(&declared.symbol).to_lowercase().into_boxed_str(),
+                at: u32::try_from(at).ok()?,
+            })
+        })
+        .collect();
+    names.sort_by(|left, right| (&left.folded, left.at).cmp(&(&right.folded, right.at)));
+    names
+}
+
+/// How well `folded` matches `query`, best first: the same name, a name that
+/// starts with it, and one that contains it. `None` for no match. It
+/// allocates nothing.
+///
+/// A name with the query's characters in order and others between them is
+/// not a match: VS Code matches the list it gets that way itself, and
+/// `nvs code find` lists the names that contain the text.
+fn rank(folded: &str, query: &str) -> Option<u8> {
+    if folded == query {
+        Some(0)
+    } else if folded.starts_with(query) {
+        Some(1)
+    } else if folded.contains(query) {
+        Some(2)
+    } else {
+        None
+    }
+}
+
+/// How many matches `workspace/symbol` gives at most: the default of
+/// rust-analyzer, because the picker shows a short list and asks again on
+/// every keystroke.
+pub const MATCHES: usize = 256;
+
+/// One declaration [`SymbolIndex::matching`] found, with where its name is.
+#[derive(Debug)]
+pub struct Matched<'a> {
+    /// The declaration.
+    pub declared: &'a Declaration,
+    /// Where its name starts and ends.
+    pub place: [NamePlace; 2],
+}
+
 /// One file, as the analysis that reached it read it.
 ///
 /// Built by [`analyse_entry`] and filed by [`SymbolIndex::merge`], and read
@@ -414,6 +514,12 @@ pub struct FirstError {
 pub(crate) struct Indexed {
     /// Every name declared here, in source order.
     pub(crate) decls: Vec<Declaration>,
+    /// Where each declared name starts and ends as the wire counts it, one
+    /// pair per row of `decls` and in its order, so `workspace/symbol` gives
+    /// a range without loading the file. 32 bytes per declaration.
+    pub(crate) places: Vec<[NamePlace; 2]>,
+    /// The file's name table ([`names_of`]): one row per declaration, sorted.
+    pub(crate) names: Vec<Named>,
     /// Every resolved use written here, in source order.
     pub(crate) occurrences: Vec<Occurrence>,
     /// Every `use` import written here, in source order.
@@ -2405,22 +2511,46 @@ impl SymbolIndex {
         false
     }
 
-    /// Every declaration in the index whose own name contains `query`, upper
-    /// and lower case alike, sorted by symbol and then by where it was written.
+    /// The best `limit` declarations whose own name contains `query`, upper
+    /// and lower case alike, ranked as [`rank`] ranks them and then sorted by
+    /// symbol and by where it was written.
     ///
     /// The own name is the last segment of a type and the member of a member,
     /// without a property's `$`, which is the name a person types to find one.
-    /// An empty `query` matches every declaration.
+    /// An empty `query` matches every declaration. It reads each file's name
+    /// table and its places, and loads no file.
     #[must_use]
-    pub fn matching(&self, query: &str) -> Vec<&Declaration> {
+    pub fn matching(&self, query: &str, limit: usize) -> Vec<Matched<'_>> {
         let query = query.to_lowercase();
-        let mut found: Vec<&Declaration> = self
-            .entries()
-            .flat_map(|(_, indexed)| &indexed.decls)
-            .filter(|declared| own_name(&declared.symbol).to_lowercase().contains(&query))
-            .collect();
-        found.sort_by(|left, right| (&left.symbol, &left.site).cmp(&(&right.symbol, &right.site)));
-        found
+        let mut found: Vec<(u8, Matched<'_>)> = Vec::new();
+        for (_, indexed) in self.entries() {
+            for named in &indexed.names {
+                let Some(rank) = rank(&named.folded, &query) else {
+                    continue;
+                };
+                let at = named.at as usize;
+                if let (Some(declared), Some(place)) =
+                    (indexed.decls.get(at), indexed.places.get(at))
+                {
+                    found.push((
+                        rank,
+                        Matched {
+                            declared,
+                            place: *place,
+                        },
+                    ));
+                }
+            }
+        }
+        found.sort_by(|(left_rank, left), (right_rank, right)| {
+            (left_rank, &left.declared.symbol, &left.declared.site).cmp(&(
+                right_rank,
+                &right.declared.symbol,
+                &right.declared.site,
+            ))
+        });
+        found.truncate(limit);
+        found.into_iter().map(|(_, matched)| matched).collect()
     }
 
     /// What `symbol` directly extends or implements, in the order it was
@@ -3155,8 +3285,22 @@ fn record(
             *error_counts.entry(kind).or_insert(0) += 1;
         }
     }
+    let decls = declarations(analysed, &scope, loaded, key);
+    let file = analysed.map.file(loaded.id);
+    let places = decls
+        .iter()
+        .map(|declared| {
+            [
+                NamePlace::of(file, declared.site.start),
+                NamePlace::of(file, declared.site.end),
+            ]
+        })
+        .collect();
+    let names = names_of(&decls);
     Indexed {
-        decls: declarations(analysed, &scope, loaded, key),
+        decls,
+        places,
+        names,
         occurrences: uses.occurrences,
         imports: imports(analysed, loaded, key),
         mentions,

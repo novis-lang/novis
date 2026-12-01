@@ -1186,7 +1186,8 @@ pub(crate) fn types(spec: &str, json: bool) -> ExitCode {
 }
 
 /// `nvs code find`: every declaration whose own name contains `text`, as the
-/// editor's workspace symbol search matches it.
+/// editor's workspace symbol search matches it, the same name first, then the
+/// names that start with it.
 pub(crate) fn find(text: &str, json: bool) -> ExitCode {
     let mut project = match Project::open() {
         Ok(project) => project,
@@ -1195,9 +1196,9 @@ pub(crate) fn find(text: &str, json: bool) -> ExitCode {
     let found: Vec<Declaration> = project
         .workspace
         .index()
-        .matching(text)
+        .matching(text, usize::MAX)
         .into_iter()
-        .cloned()
+        .map(|found| found.declared.clone())
         .collect();
     let rows: Vec<(&Declaration, Place)> = found
         .iter()

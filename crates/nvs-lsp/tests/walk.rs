@@ -899,7 +899,6 @@ fn code_lenses_are_refreshed_only_where_they_moved() {
 /// `workspace/symbol` reads the name index: it loads no file and reads none
 /// from disk, its exact match comes first, and it gives at most 256 matches.
 #[test]
-#[ignore = "fails until editor-at-speed stage 7"]
 fn workspace_symbol_loads_no_file_and_ranks_its_matches() {
     let dir = tree(160);
     let mut client = Client::start(dir.root());

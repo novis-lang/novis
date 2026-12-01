@@ -69,7 +69,7 @@ use rustc_hash::FxHashMap;
 
 use crate::index::{
     Construction, DeclKind, Declaration, FirstError, Import, Indexed, Linked, LookedUp, Mention,
-    Occurrence, Parameter, Site, Visibility,
+    NamePlace, Occurrence, Parameter, Site, Visibility, names_of,
 };
 use crate::surface::{Kind, Row, Rows};
 
@@ -78,7 +78,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 8;
+pub(crate) const FORMAT: u32 = 9;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -518,6 +518,17 @@ impl Writer {
         for declared in &indexed.decls {
             self.declaration(declared)?;
         }
+        if indexed.places.len() != indexed.decls.len() {
+            return None;
+        }
+        for place in &indexed.places {
+            for at in place {
+                self.u32(at.line);
+                self.u32(at.utf8);
+                self.u32(at.utf16);
+                self.u32(at.utf32);
+            }
+        }
         self.occurrences(&indexed.occurrences)?;
         self.len(indexed.imports.len())?;
         for import in &indexed.imports {
@@ -736,6 +747,15 @@ impl<'a> Reader<'a> {
         (start <= end).then_some((start, end))
     }
 
+    fn at(&mut self) -> Option<NamePlace> {
+        Some(NamePlace {
+            line: self.u32()?,
+            utf8: self.u32()?,
+            utf16: self.u32()?,
+            utf32: self.u32()?,
+        })
+    }
+
     fn site(&mut self) -> Option<Site> {
         let path = self.path()?;
         let (start, end) = self.span()?;
@@ -856,6 +876,11 @@ impl<'a> Reader<'a> {
         for _ in 0..n {
             decls.push(self.declaration()?);
         }
+        let mut places = Vec::with_capacity(n);
+        for _ in 0..n {
+            places.push([self.at()?, self.at()?]);
+        }
+        let names = names_of(&decls);
         let occurrences = self.occurrences()?;
         let n = self.count()?;
         let mut imports = Vec::with_capacity(n);
@@ -895,6 +920,8 @@ impl<'a> Reader<'a> {
         };
         Some(Indexed {
             decls,
+            places,
+            names,
             occurrences,
             imports,
             mentions,
