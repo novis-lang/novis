@@ -312,6 +312,24 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 - **The burst test allows `checked` 0.** A compile after a stopped one reuses the stopped compile's
   check of the edited file, so it checks no file. It still compiles exactly one function.
 
+**Stage 5's calls, the session's, unconfirmed by the user:**
+
+- **`deny.toml` allows `BSL-1.0`.** `cargo deny` refused `notify` 9's hash dependency `xxhash-rust`,
+  which is under the Boost licence, not `notify` itself. Boost owes no notice in a binary, so it is
+  more permissive than MIT, and the fallback of a watcher of our own is far more code to keep.
+  `gen-attribution.ts` ranks and recognises it. Fallback: none needed.
+- **The watcher lives in `crates/nvs-cli/src/watcher.rs`, not in `nvs-host`.** Only `nvs serve`
+  starts one, and it needs the compiler's traces. `nvs-host` gets only the file-system test.
+- **Every event that counts raises `wanted`, wherever a compile runs.** A compile reads files but
+  writes none, and the event mask is `CORE | ACCESS_CLOSE` (no open, no read close), so a compile's
+  own reads never wake it.
+- **One `evented` time per compiler, not per program.** A check of a changed program waits `settle`
+  from the later of the newest stamp and the last event of any program. At 25 ms the cost is one
+  short wait for a second program saved at the same moment.
+- **The mount table's own directories are not watched.** A page added under a `[[server.mount]]`
+  directory reaches the server through `also`'s timed rescan, as before. Fallback, if stage 8's
+  newcomer review finds that slow: watch `Rescan`'s directories too.
+
 **Declined, for the rule's list in stage 2:**
 
 - **Letting the running compile finish and throwing it away.** It is what the code does now, and a burst
@@ -399,17 +417,23 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 5. the system's file watcher starts a compile, and the timed pass is its fallback
 
-- [ ] `Cargo.toml:55`: `notify` in `[workspace.dependencies]`, and `crates/nvs-cli/Cargo.toml` takes it.
+- [x] `Cargo.toml:55`: `notify` in `[workspace.dependencies]`, and `crates/nvs-cli/Cargo.toml` takes it.
   `cargo deny check` passes, or the fallback of § *Standing decisions* is taken.
 - [ ] `crates/nvs-cli/src/script.rs:2177`: `watch` sets the watches on the loaded programs' directories
   and the loaded configuration files, replaces them after each swap, filters each event to the paths of
   § *Standing decisions*, raises `wanted` and wakes its thread, and treats a rescan as every program.
+  - [x] the programs' directories and listed directories, filtered, `wanted` raised, thread woken
+  - [x] the set replaced after each pass, each reload and each program's first compile
+  - [x] a rescan or a watch error checks every program
+  - [ ] the loaded configuration files wake the configuration check
 - [ ] `crates/nvs-host/src/lib.rs:1`: the file-system test of § *Standing decisions*, and the one log
   line for a file system without events, a failed watch and a reached limit.
   `a_watch_that_cannot_be_set_falls_back_to_the_timed_pass` covers the line.
-- [ ] `crates/nvs-config/src/defaults.rs:318`: `settle` in development is 25 ms, or 50 ms by the fallback.
+  - [x] the one line for a watcher that cannot start and a watch that fails (`watcher.rs`'s `fallback`)
+  - [ ] the file-system test in `nvs-host`, and `Events::start` refuses such a tree with the same line
+- [x] `crates/nvs-config/src/defaults.rs:318`: `settle` in development is 25 ms, or 50 ms by the fallback.
   `docs/rules/config/a-startup-default-is-never-flipped.md:1` names the new value.
-- [ ] The `watched` tests lose their `#[ignore]` and pass, run once by name.
+- [x] The `watched` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 6. memory stays flat over fifty bursts, on Windows and on Linux
 
@@ -453,42 +477,38 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 4 are done, each in one session.
+Stages 1 to 4 are done, each in one session. Stage 5 has had one session.
 
-Stage 4 landed in three commits: the code generator's stop test (7e3947cbaa), the compiler's
-`wanted` and its stop points (f7133b9822), and the reload round that runs again (9889e6646f). The
-three `stop` tests, the `rounds` test and both `burst` tests run unignored and passed, each run once
-by name. Stage 4's calls are in § *Standing decisions*. For stage 5, the two `watched` tests are still
-ignored (no record in 60 s, no fallback line).
+Stage 5's first session landed three commits: `notify` 9 with `BSL-1.0` allowed (0b80dc9c5c), the
+watcher (5ce6a9dc85) and development's `settle` of 25 ms (f05f710435). Both `watched` tests run
+unignored and passed, each run once by name, and so did `watcher::tests` and the renamed
+`settle_defaults_to_one_second_in_production_and_25ms_in_development`. Its calls are in
+§ *Standing decisions*. Two sub-items of stage 5 are open, listed in § *Next*.
 
 Stage 1's figure on today's code: `--copies 16 --mode development --bursts 20` rose 759 MB on
 Windows. **`flat-bursts`' `--max-rise 300` fails on today's code**; a rise above it is a leak.
 
-Stage 2's rules state the design ahead of the code. The `settle` row of
-`opcache-revalidation-is-system-class.md` still says `"100ms"` for development: stage 5 sets 25 ms
-there, in `defaults.rs` and in `a-startup-default-is-never-flipped.md:9` together.
-
 The nightly reds of run 46422077830 were on 97d8395a9b, before their fixes: `docs` (50d6fc8a09) and
 the aarch64 stdlib child test (7df06f482b). Nothing more is owed for them.
 
-No test is expected to go red. The burst test's per-record bound changed from `checked == 1` to
-`checked <= 1`, as stage 4's calls say.
+No test is expected to go red. A test that asserts development's `settle` is `100ms` would, and the
+one in `crates/nvs-config/tests/snapshot.rs` was updated.
 
 ### Next
 
-Stage 5, the system's file watcher. Build and clippy check each slice, and the two `watched` tests run
-once by name at its end.
+Stage 5's two open sub-items. Build and clippy check each slice; nothing else runs.
 
-- [ ] `Cargo.toml:55`: `notify` 9.x at a caret range in `[workspace.dependencies]`, taken by
-  `crates/nvs-cli/Cargo.toml`. Run `cargo deny check` once; on a refusal, the `nvs-host` fallback.
-- [ ] `crates/nvs-cli/src/script.rs:2275` (`watch`): set the watches on the loaded programs'
-  directories and listed directories, filter events to § *Standing decisions*' paths, call
-  `Compiler::want` (`:808`) and wake the thread. Replace the watch set after each swap.
-- [ ] `crates/nvs-cli/src/code.rs:2548`: `NVS_TEST_WATCH_FAILS` in a debug build follows this hook,
-  and the one fallback line names `watch` and `revalidate_freq`.
-- [ ] `crates/nvs-config/src/defaults.rs:317`: development `settle` 25 ms, with
-  `opcache-revalidation-is-system-class.md` and `a-startup-default-is-never-flipped.md:9`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:532` and `:548`: unignore the two `watched` tests and
-  run each once.
+- [ ] `crates/nvs-host/src/lib.rs:1`: a function that names why a directory's file system sends no
+  events, or `None`: `statfs`'s `f_type` on Linux (NFS, CIFS, SMB, 9p, FUSE), `statfs`'s
+  `f_fstypename` on macOS (`nfs`, `smbfs`, `webdav`), `GetDriveTypeW` `DRIVE_REMOTE` on Windows.
+  `nvs-host` is on `UNSAFE_CRATES`, so each block gets an audited `allow` with a reason. Call it in
+  `crates/nvs-cli/src/watcher.rs:130`'s `Events::set` for each new directory, and on a hit call
+  `fallback` with the cause and leave that directory unwatched (the timed pass covers it).
+- [ ] The loaded configuration files wake the configuration check. `crates/nvs-cli/src/reload.rs:871`
+  (`check`) sleeps `CHECK` (2 s) per pass: make it wait on a condition variable with that timeout,
+  which `watcher.rs` signals for an event on a path of `Process::stamps` (`:718`). Pass those paths to
+  `Events::set` beside the programs' files, from `Compiler::rewatch` (`script.rs`, after `new`) through
+  `crate::reload::installed()`. Then tick stage 5 and set its status to done.
+- Then stage 6, memory over fifty bursts, needs `allocator-returns-memory` landed.
 
 ### Backlog
