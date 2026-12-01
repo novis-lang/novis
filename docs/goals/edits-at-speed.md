@@ -14,7 +14,7 @@ stages:
     context: [docs/rules/config/opcache-revalidation-is-system-class.md, docs/rules/config/a-broken-edit-fails-the-requests-that-resolve-it.md]
   - id: 3
     title: "the counted tests of a stop, a burst and a watched save exist and fail on today's code"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-cli/tests/reload_command.rs]
   - id: 4
     title: "a newer change stops a running compile, and the next one starts at once"
@@ -267,6 +267,31 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
   `flat-bursts`, `flat-bursts-linux` and `no-mixed-deploy` among them, is a one-time acceptance check of
   its stage. It is never a CI step and never `floor: true`.
 
+**Stage 3's calls, the session's, unconfirmed by the user:**
+
+- **The test hook is `script::stop_point`, test builds only.** A compile is marked by the counted markers
+  its entry file's text contains at `Point::Check`, and keeps them until `Point::Swap`. `hold(marker,
+  point)` holds the next marked compile at `point` until the test releases it, and `passed(marker,
+  point)` counts the stop points marked compiles passed. `Check` is before the front end, `Lower`
+  after it, and `Swap` in `take` once `compile` returned. **Stage 4 keeps the three calls where they
+  are and calls `Compiler::outdated` right after each, and a stopped compile never calls
+  `at(.., Swap)`**: the `stop` tests read "ran to its end" as having passed `Swap`.
+- **`Rounds::shared` runs its check again when a reload arrived during it.** The `rounds` test passes
+  one closure that `shared` may call twice, so stage 4 changes `run` from `FnOnce` to `Fn` or
+  `FnMut`. A check during which `waiting` rose is the stopped one: its reply reaches nobody, and the
+  check that ends replies to every reload, the first included.
+- **The `program reloaded` record gains `mapped`**, `nvs_codegen::mapped_jit_units()` read when the
+  record is written. It is the only count of mapped code a test outside the process can read. Cost:
+  one relaxed load per record, off the request path. Stage 4 adds it at `reload.rs:1131`.
+- **`NVS_TEST_WATCH_FAILS` makes every watch fail, in a debug build alone**, as
+  `NVS_TEST_CODE_CHANGE_BEFORE_WRITE` does (`crates/nvs-cli/src/code.rs:2548`). A release binary has
+  no such hook. The fallback line contains `watch` and `revalidate_freq`, once per process.
+- **The burst test runs without `#[ignore]`.** Today's `Rounds` already makes each reload reply from a
+  check that began after it, so the burst ends serving its last edit on today's code. Which compiles
+  of a burst stop depends on when each `nvs reload` process connects, so no count from outside the
+  process tells today's code from stage 4's. The test guards the end state and the per-record counts,
+  and `a_stopped_compile_leaves_no_mapped_code_behind` is the burst case that fails today.
+
 **Declined, for the rule's list in stage 2:**
 
 - **Letting the running compile finish and throwing it away.** It is what the code does now, and a burst
@@ -326,15 +351,16 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 3. the counted tests of a stop, a burst and a watched save exist and fail on today's code
 
-- [ ] `crates/nvs-cli/src/script.rs:3074`: the three tests of the `stop` check, beside
+- [x] `crates/nvs-cli/src/script.rs:3074`: the three tests of the `stop` check, beside
   `an_edit_to_a_watched_file_starts_the_next_pass_and_only_one`, with the test-only hook that holds a
   compile at a stop point.
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:614`: `reloads_that_arrive_during_a_check_share_the_next_one`
+- [x] `crates/nvs-cli/src/reload_endpoint.rs:614`: `reloads_that_arrive_during_a_check_share_the_next_one`
   becomes `reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: the two `burst` tests and the two `watched`
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:352`: the two `burst` tests and the two `watched`
   tests. The burst test counts compiled functions and the served version, never a time.
-- [ ] Each test carries `#[ignore = "fails until edits-at-speed stage <n>"]`, and each is run once by name
-  and fails for the reason its name gives.
+- [x] Each test carries `#[ignore = "fails until edits-at-speed stage <n>"]`, and each is run once by name
+  and fails for the reason its name gives. The one exception is the burst test, which passes on today's
+  code and runs unignored (§ *Standing decisions*, stage 3's calls).
 
 ### 4. a newer change stops a running compile, and the next one starts at once
 
@@ -347,7 +373,8 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
   `RECHECKS` (`script.rs:500`) is deleted.
 - [ ] `crates/nvs-cli/src/reload_endpoint.rs:565`: `Rounds::shared` raises `wanted` for every arrival, and
   every waiter takes the reply of the check that ends.
-- [ ] `crates/nvs-cli/src/reload.rs:1095`: a stopped compile writes no record.
+- [ ] `crates/nvs-cli/src/reload.rs:1095`: a stopped compile writes no record, and the `program
+  reloaded` record carries `mapped` (§ *Standing decisions*, stage 3's calls).
 - [ ] The `stop`, `rounds` and `burst` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 5. the system's file watcher starts a compile, and the timed pass is its fallback
@@ -406,40 +433,41 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 and 2 are done, each in one session.
+Stages 1, 2 and 3 are done, each in one session.
 
-Stage 1's figure on today's code (`--copies 16 --mode development --bursts 20`, Windows): every
-round served its last edit, and private memory rose 759 MB. **`flat-bursts`' `--max-rise 300`
-fails on today's code**; a rise above 300 at stage 6 is a leak to find, never a bound to raise.
+Stage 3: six new tests are ignored and fail today for their names' reason, each run once. For stage
+4: the three `stop` tests (`script.rs:3298`, the held compile passed `Swap`), the `rounds` test (the
+first reload replied `"stopped"`) and `a_stopped_compile_leaves_no_mapped_code_behind` (no `mapped`
+count). For stage 5: the two `watched` tests (no record in 60 s, no fallback line). The burst test
+passes today and runs unignored (stage 3's calls in § *Standing decisions*).
 
-Stage 2: the three rules now state the design, ahead of the code.
-`an-edit-reaches-the-next-request-without-a-restart.md` names the development watcher with the timed
-pass as fallback, the event as a hint, `wanted`, `Compiler::outdated` and the stop points, what a
-stopped compile keeps, the watch set and the file systems without events, and every Declined item of
-§ *Standing decisions*. It also says, under § *An atomic deploy is atomic*, that a write during a
-compile stops it; stage 7's item for that paragraph only checks the words still match.
-`a-reload-command-checks-now-and-waits.md` says a reload during a check stops it and every waiting
-reload shares one reply, and a program whose files keep moving is not reported as failed.
-`opcache-revalidation-is-system-class.md` makes `revalidate_freq` the fallback's interval and
-declines an `[opcache] watch` key. Its `settle` row still says `"100ms"` for development: stage 5
-changes it to 25 ms in `defaults.rs`, this rule and `a-startup-default-is-never-flipped.md:9`
-together.
+Stage 1's figure on today's code: `--copies 16 --mode development --bursts 20` rose 759 MB on
+Windows. **`flat-bursts`' `--max-rise 300` fails on today's code**; a rise above it is a leak.
 
-No test is expected to go red.
+Stage 2's rules state the design ahead of the code. The `settle` row of
+`opcache-revalidation-is-system-class.md` still says `"100ms"` for development: stage 5 sets 25 ms
+there, in `defaults.rs` and in `a-startup-default-is-never-flipped.md:9` together.
+
+The nightly reds are fixed: `docs` was green on disk (50d6fc8a09), and the aarch64 stdlib child test
+now reads until `gate-open` (7df06f482b).
+
+No test is expected to go red: every new failing test is ignored.
 
 ### Next
 
-Stage 3, the counted tests, each `#[ignore = "fails until edits-at-speed stage <n>"]` and run once
-by name to see it fail for the reason its name gives. Build and clippy check the stage.
+Stage 4, a newer change stops a running compile. Build and clippy check each slice, and the stage's
+tests run once by name at its end.
 
-- [ ] `crates/nvs-cli/src/script.rs:3074`: the three `stop` tests beside
-  `an_edit_to_a_watched_file_starts_the_next_pass_and_only_one`, and the test-only hook that holds a
-  compile at a stop point.
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:614`: `reloads_that_arrive_during_a_check_share_the_next_one`
-  becomes `reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: the two `burst` tests and the two `watched`
-  tests, counting compiled functions and the served version, never a time.
-
-Then stage 4 (`crates/nvs-cli/src/script.rs:1870`, `wanted`).
+- [ ] `crates/nvs-cli/src/script.rs:1872`: `wanted`, the generation each compile records, and
+  `Compiler::outdated`, called right after each `stop_point::at` (`:1892` `Check`, `:1945` `Lower`,
+  and `:1389` `Swap` in `take`). A stopped compile returns before `at(.., Swap)`.
+- [ ] `crates/nvs-codegen/src/pool.rs:141`: `run` takes the stop test.
+- [ ] `crates/nvs-cli/src/script.rs:1211`: `revalidate_now` loops on `wanted`, and `RECHECKS` (`:500`)
+  goes.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:565`: `Rounds::shared` takes `Fn`, raises `wanted` per
+  arrival, and runs again after a check during which a reload arrived.
+- [ ] `crates/nvs-cli/src/reload.rs:1095`: no record for a stopped compile, and `mapped` in the record.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:510` and `crates/nvs-cli/src/script.rs:3298`:
+  unignore the five stage-4 tests and run each once by name.
 
 ### Backlog
