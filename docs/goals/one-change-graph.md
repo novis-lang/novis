@@ -14,7 +14,7 @@ stages:
     context: [docs/rules/ide/the-server-is-synchronous.md, docs/rules/config/opcache-revalidation-is-system-class.md, docs/rules/tooling/nvs-code-answers-about-the-project.md, crates/nvs-types/src/partial.rs]
   - id: 3
     title: "the counted tests of every way a change arrives exist and fail on today's code"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/tests/incremental.rs, crates/nvs-lsp/tests/progress.rs, crates/nvs-lsp/tests/refactor.rs, crates/nvs-cli/tests/incremental_reload.rs, tools/nv/cmd/lsp-start.ts]
   - id: 4
     title: "the graph owns parses, rows and check outputs, and revalidates recorded reads"
@@ -462,29 +462,29 @@ stage 12.
 **Split:** the reading of stage 3's first item goes to a `reader` subagent: why a warm start's waiting
 entries are dispatched at `index.rs:1280` with `planned=0`. The session writes the tests.
 
-- [ ] Reproduce once: `bun nv lsp-start --copies 6 --cold`, then `bun nv lsp-start
+- [x] Reproduce once: `bun nv lsp-start --copies 6 --cold`, then `bun nv lsp-start
   .agent-tmp/lsp-start/tree`, then `bun nv lsp-start --copies 12` with 10 closes. `bun nv relink --build`
   first if the release binary is older than `crates/`. The `index work:` lines and the warm start's cause,
   in two or three sentences, go in `### State`. `rule:ide/the-index-is-incremental-and-persistent`
-- [ ] `crates/nvs-lsp/tests/incremental.rs:1183`: `a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work`
+- [x] `crates/nvs-lsp/tests/incremental.rs:1183`: `a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work`
   and `a_warm_start_parses_each_file_at_most_once`, through the server's start path with its workers.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:528`: `an_unchanged_close_parses_and_checks_nothing`,
+- [x] `crates/nvs-lsp/tests/incremental.rs:528`: `an_unchanged_close_parses_and_checks_nothing`,
   `a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone` and
   `a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches`.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:578`:
+- [x] `crates/nvs-lsp/tests/incremental.rs:578`:
   `every_way_a_change_arrives_checks_each_changed_file_once_and_the_files_whose_read_rows_moved`, one
   table of the ways § *Standing decisions* lists for the editor, and
   `changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one` and
   `an_in_flight_result_whose_reads_did_not_move_is_kept`.
-- [ ] `crates/nvs-lsp/tests/progress.rs:122`: `a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher`.
-- [ ] `crates/nvs-lsp/tests/refactor.rs:149`: `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`,
+- [x] `crates/nvs-lsp/tests/progress.rs:122`: `a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher`.
+- [x] `crates/nvs-lsp/tests/refactor.rs:149`: `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`,
   `a_list_of_renames_checks_each_reached_file_once` and
   `a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing`, reading the `Work` counts of the
   call's index.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`:
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:352`:
   `two_programs_over_one_library_check_each_changed_library_file_once_per_reload`, reading the `program
   reloaded` record's counts.
-- [ ] Each test carries `#[ignore = "fails until one-change-graph stage <n>"]` with the stage its check
+- [x] Each test carries `#[ignore = "fails until one-change-graph stage <n>"]` with the stage its check
   names. `cargo test --test incremental -- --ignored`, `--test progress`, `--test refactor` and `--test
   incremental_reload` with `-- --ignored` run once each and show every new test fails.
 
@@ -645,35 +645,37 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 and 2 are done. Stage 2 added `rule:ide/one-change-graph-answers-every-caller`, a `designed`
-rule owned by this goal (`data/rules/ide/one-change-graph-answers-every-caller.json`), with the six
-points, the unit, the reads, the folds, pull and cutoff, the threads, the disk, the bound, the memory and
-the Declined list. The four shipped fragments cite it in a sentence each, and still describe today's
-code. Stage 12 rereads the rule against the code, flips it to `shipped`, and rewrites the shipped
-fragments' bodies as true then: the index rule's *Five caches*, `nvs code`'s guarantee 1 and its
-Declined item on stamps (the graph hashes only files whose stamp moved, plus any written after the
-index file), and the refactoring rule's *Memory* paragraph. `bun nv rules --check` and `--render
---check` are green.
+Stages 1 to 3 are done. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed`; stage 12
+flips it to `shipped` and rewrites the shipped fragments that cite it.
 
-The two nightly CI failures of run 46422077830 were already fixed in the tree: the `docs` link check
-by 50d6fc8a09, and the aarch64 `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by
-7df06f482b, both after the nightly's commit.
+The warm start does no work on today's binary: 486 and 972 files cold, `parsed=0 checked=0 planned=0`
+warm. An unchanged tree leaves `pending` empty (`index.rs:801`). The dispatch *Why* records came from
+an index file of an older build, which a new build discards whole (`index.rs:810`).
 
-Section *Why*'s figures are from the release `nvs.exe` on Windows, on the trees `bun nv lsp-start`
-writes, and the heap profile is from Linux under jemalloc. The warm start's cause is not known yet.
+Stage 3's tests are ignored with their stage, and each failed once: stage 7's close, disk, table,
+warm-start and watcher tests (`incremental.rs:644`-`:738`, `:1651`, `progress.rs:136`) read 41 to 128
+files where at most 2 are reached; stage 8's burst tests (`:874`, `:921`) check 132 and 55 files where
+5 and 4 are reached; stage 9's rename tests (`refactor.rs:196`, `:214`) read a `(0, 0)` delta, because
+`refactor::checked` adds nothing to the index's `Work` yet; stage 10's reload test
+(`incremental_reload.rs:400`) checks `a.nvs` once per program.
+
+Two pins pass today and are not ignored: `incremental.rs:1635` and `refactor.rs:252`. The second
+passes because `load_by_content` reads files outside any counter (`index.rs:2916`), so stage 9's
+`a_query_parses_only_the_files_whose_stamp_or_digest_moved` must count those reads. The editor tests'
+read bounds assume other files' rows come from the graph, never from disk.
 
 ### Next
 
-Stage 3: the counted tests, each ignored with the stage that makes it pass. Every new test fails on
-today's code; nothing else goes red. Its `**Split:**` sends the warm-start reading to a `reader`.
+Stage 4: the graph in `crates/nvs-lsp/src/graph.rs`. No split. Its tests go in a new
+`crates/nvs-lsp/tests/graph.rs`, run once by name, and the equivalence test runs once.
 
-- [ ] `crates/nvs-lsp/src/index.rs:1280`: reproduce the warm start once and write its cause in `### State`.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:1183`: the two warm-start tests.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:528`: the close and the two disk-change tests.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:578`: every way a change arrives, the burst and the in-flight test.
-- [ ] `crates/nvs-lsp/tests/progress.rs:122`: the watcher reaches `workspace/symbol`.
-- [ ] `crates/nvs-lsp/tests/refactor.rs:149`: the rename, the list of renames and the unchanged query.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: two programs over one library, once per reload.
+- [ ] `crates/nvs-lsp/src/graph.rs:1`: the queries, marks, recorded reads and pulled revalidation with
+  early cutoff. `ParseCache`, `CheckCache` and `Surfaces` become its tables.
+- [ ] `crates/nvs-lsp/src/session.rs:185`: `Session::check` and `check_all` ask the graph, and
+  `crates/nvs-lsp/src/file_key.rs:73`'s key is the recorded reads.
+- [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns them.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: the seven tests of the `graph` check.
+- [ ] `crates/nvs-lsp/src/session.rs:118`: the type table's rebuild on the workers, and the one-step move.
 
 ### Backlog
 
