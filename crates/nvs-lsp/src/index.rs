@@ -845,6 +845,10 @@ impl SymbolIndex {
             ..Self::default()
         };
         let mut stale = BTreeSet::new();
+        // The entries that index again only some of the files they own: a
+        // changed file's owner for that file, and the readers its moved rows
+        // reach for the files they reach. `None` is a whole turn.
+        let mut parts: Vec<(PathBuf, Option<BTreeSet<PathBuf>>)> = Vec::new();
         let mut moved = Vec::new();
         let mut gone = Vec::new();
         let mut restamped = false;
@@ -857,7 +861,7 @@ impl SymbolIndex {
                     restamped = true;
                 }
                 Freshness::Changed(surface) => {
-                    stale.insert(indexed.entry.clone());
+                    parts.push((indexed.entry.clone(), Some(BTreeSet::from([key.clone()]))));
                     if surface.as_ref().map(crate::surface::Rows::digest)
                         != Some(indexed.rows.digest())
                     {
@@ -880,8 +884,7 @@ impl SymbolIndex {
         // the reach sees the whole saved tree.
         for (key, old, new) in &moved {
             let readers = index.readers_of(key);
-            let reached = index.reached_entries(key, old, new.as_ref(), &readers);
-            stale.extend(reached.into_iter().map(|(entry, _)| entry));
+            parts.extend(index.reached_entries(key, old, new.as_ref(), &readers));
         }
         for key in &gone {
             stale.extend(index.readers_of(key));
@@ -916,6 +919,9 @@ impl SymbolIndex {
             stale.remove(entry);
         }
         index.pending = stale;
+        let left: BTreeSet<&PathBuf> = gone.iter().chain(&unselected).collect();
+        parts.retain(|(entry, _)| !left.contains(entry));
+        index.queue_reached(parts);
         for (entry, _) in tree {
             if !index.files.contains_key(entry) {
                 index.pending.insert(entry.clone());
@@ -1472,7 +1478,7 @@ impl SymbolIndex {
     /// Sends `entry` to the workers. An entry whose graph is unknown is sent
     /// as a plan. Otherwise the graph's files that no other entry indexed and
     /// no entry in flight claims are split into one part per worker, in path
-    /// order.
+    /// order. A graph with a file the server holds no parse of is one part.
     ///
     /// The graph is the one the index kept for the entry's last analysis, else
     /// the one its plan returned. A graph that moved since leaves a file out
@@ -1537,7 +1543,14 @@ impl SymbolIndex {
         if free.is_empty() {
             return Sent::Nothing;
         }
-        let size = free.len().div_ceil(pool.size().min(free.len()));
+        // A graph the server has not parsed all of, as on a warm start, goes
+        // as one part: every part loads the whole graph, so two parts would
+        // parse each missing file twice.
+        let size = if graph.iter().all(|file| parses.holds(file)) {
+            free.len().div_ceil(pool.size().min(free.len()))
+        } else {
+            free.len()
+        };
         let jobs = free
             .chunks(size)
             .enumerate()

@@ -1647,11 +1647,12 @@ fn a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work() {
     );
 }
 
-/// A start after a body edit to every library file parses each changed file
-/// once and checks each changed file once, however many programs read the
-/// library and however many workers run.
+/// A start after a body edit to every library file checks each changed file
+/// once, however many programs read the library and however many workers run.
+/// It parses the graph of the one program that checks them once: the changed
+/// files and that program's three files. Each worker parsing that graph
+/// again would be four times as many.
 #[test]
-#[ignore = "fails until one-change-graph stage 7"]
 fn a_warm_start_parses_each_file_at_most_once() {
     let dir = tree(PROGRAMS, LIBRARY);
     age(&dir);
@@ -1663,7 +1664,7 @@ fn a_warm_start_parses_each_file_at_most_once() {
     }
     let (queued, work) = warm_start(&dir, &file);
     assert!(
-        work.parsed <= LIBRARY && work.checked <= LIBRARY,
+        work.parsed <= LIBRARY + 3 && work.checked <= LIBRARY,
         "a warm start after {LIBRARY} body edits did {work:?}, with {queued:?} waiting"
     );
 }

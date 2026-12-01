@@ -182,6 +182,14 @@ pub(crate) struct Shared {
     texts: Arc<Texts>,
 }
 
+impl Shared {
+    /// Whether the server holds a parse of the file under the canonical
+    /// `key`, so a worker that loads it parses nothing.
+    pub(crate) fn holds(&self, key: &Path) -> bool {
+        self.files.contains_key(key)
+    }
+}
+
 /// The parses a worker made for one job, and the texts it read, for the
 /// server to file.
 #[derive(Debug, Default)]
