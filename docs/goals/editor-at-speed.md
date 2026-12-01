@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/capabilities.rs]
   - id: 6
     title: "incremental text changes, semantic tokens by range and delta, and code lenses only where they moved"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/capabilities.rs, crates/nvs-lsp/src/settings.rs]
   - id: 7
     title: "workspace/symbol searches a per-file name index"
@@ -211,8 +211,12 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
 - **Semantic tokens by range and by delta.** VS Code asks for the visible range first and then the full
   file by delta. The server keeps one previous answer per open document to compute the delta. Cost: one
   token array per open document.
-- **Code lenses only where they moved.** A lens answer is kept per document under the hash of what it
-  read, and `workspace/codeLens/refresh` is sent only when one of those hashes moved.
+- **Code lenses only where they moved.** The hash of the last lens answer sent is kept per open
+  document, and `workspace/codeLens/refresh` is sent only when one of those hashes moved. Stage 6
+  hashes the answer, not what it read: the answer is what the client shows, and a hash of the inputs
+  would need every reader to name them. The check runs after an edit's analysis, once no keystroke
+  waits out the debounce, and on a turn at rest after a settle (`refresh_moved_lenses`). Cost: one
+  lens answer per open document with lenses, at each of those turns. Fallback: none needed.
 - **workspace/symbol searches a name index.** Each file's part holds its declarations with the name
   folded once. The fold is one sorted table. A query is matched against it without allocation, and its
   ranges come from the rows, so no file is loaded. It answers the best 256 matches by rank, the limit
@@ -322,10 +326,10 @@ sends fewer requests while you type.
 
 ### 6. incremental text changes, semantic tokens by range and delta, and code lenses only where they moved
 
-- [ ] `crates/nvs-lsp/src/capabilities.rs:185` and `crates/nvs-lsp/src/server.rs:585`: incremental sync.
-- [ ] `crates/nvs-lsp/src/capabilities.rs:317` and `crates/nvs-lsp/src/server.rs:1482`: range and delta.
-- [ ] `crates/nvs-lsp/src/server.rs:2655`: lenses kept by hash, refreshed only where one moved.
-- [ ] The `sync` tests lose their `#[ignore]` and pass, run once by name.
+- [x] `crates/nvs-lsp/src/capabilities.rs:185` and `crates/nvs-lsp/src/server.rs:585`: incremental sync.
+- [x] `crates/nvs-lsp/src/capabilities.rs:317` and `crates/nvs-lsp/src/server.rs:1482`: range and delta.
+- [x] `crates/nvs-lsp/src/server.rs:2655`: lenses kept by hash, refreshed only where one moved.
+- [x] The `sync` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 7. workspace/symbol searches a per-file name index
 
@@ -368,9 +372,17 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 5 are done. Nightly run 46422077830's two reds (`docs`, `test / linux-aarch64`) ran on
-97d8395a9b, before their fixes 50d6fc8a09 and 7df06f482b, which are on `main`.
+Stages 1 to 6 are done. Nightly run 46422077830's two reds (`docs`: CHANGELOG.md's absolute link;
+`linux-aarch64`: `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) ran on 97d8395a9b,
+before their fixes 50d6fc8a09 and 7df06f482b, which are on `main`. Checked again this session.
 
+- Stage 6, one session: `Documents::change_range` with `SourceFile::offset_in` (nvs-diagnostics);
+  `Documents::keep_tokens`/`tokens_since` and `semantic_tokens_delta`, `semantic_tokens_range`,
+  `token_edits` in `server.rs`; `LensRows::sent_moved` and `refresh_moved_lenses`, called at the top
+  of a turn once no edit waits, after a request flushes a waiting edit, and at rest after a settle.
+  `settled` no longer sends a lens refresh. The walk test client now declares
+  `workspace.codeLens.refreshSupport`, without which no refresh is ever sent. The three `sync` tests
+  pass, run once by name. No suite ran.
 - Stage 5: one store revision (`Documents::raise`) and `document::key_of`; and `watcher.rs`
   (`Watched`), the server's own watcher for a client that cannot register one, forwarded into the one
   channel the loop reads (§ *Standing decisions*). Its test, `a_client_without_watched_files_sees_a_change_on_disk`,
@@ -384,21 +396,21 @@ Stages 1 to 5 are done. Nightly run 46422077830's two reds (`docs`, `test / linu
 
 ### Next
 
-Stage 6, its first session. Stage 8, the extension, stays a side lane that may run at any time.
-Expected red: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs` (until stages 6 and 7
-flatten completion and the open), and nothing else.
+Stage 7, its first session. Stage 8, the extension, stays a side lane that may run at any time.
+Expected red: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs` (completion still scans
+the index, and an open checks again), and nothing else. Watch in stage 11: a test whose client declares
+`workspace.codeLens.refreshSupport` now sees a refresh only when a lens moved, so one that counted
+refreshes after a settle may see fewer (`tests/lens*.rs`, `tests/index.rs`).
 
-- [ ] `crates/nvs-lsp/src/capabilities.rs:185`: `TextDocumentSyncKind::INCREMENTAL`.
-  `crates/nvs-lsp/src/server.rs:4200` `apply` applies each range to the stored text, in the
-  negotiated position encoding. `an_incremental_change_matches_the_full_text` (`tests/walk.rs:779`)
-  loses its `#[ignore]`.
-- [ ] `crates/nvs-lsp/src/capabilities.rs:336`: `range: Some(true)` and `full: Delta { delta: true }`.
-  `crates/nvs-lsp/src/server.rs:1444` gains the range and delta arms; `:1744` is the full answer.
-  One previous answer per open document, freed on close. `semantic_tokens_by_delta_match_a_full_answer`
-  (`tests/walk.rs:825`) loses its `#[ignore]`.
-- [ ] `crates/nvs-lsp/src/server.rs:2635` `code_lens`, and the two `CodeLensRefresh` sends at `:1117`
-  and `:1335`: lenses kept per document under the hash of what they read, refresh sent only when one
-  moved. `code_lenses_are_refreshed_only_where_they_moved` (`tests/walk.rs:869`) loses its `#[ignore]`.
+- [ ] `crates/nvs-lsp/src/index.rs:2415` `matching`: reads a folded name table kept per file part,
+  ranks (exact, prefix, then subsequence), stops at 256, and loads no file. The ranges come from the
+  rows.
+- [ ] `crates/nvs-lsp/src/server.rs:2232` `workspace_symbols` answers from the rows; `:994` keeps
+  settling nothing.
+- [ ] `textDocument/completion` (`server.rs:3779`) reads the name index in place of scanning every
+  declaration, which is the Backlog's first item.
+- [ ] `workspace_symbol_loads_no_file_and_ranks_its_matches` (`tests/walk.rs:903`) loses its
+  `#[ignore]` and passes, run once by name.
 
 ### Backlog
 
