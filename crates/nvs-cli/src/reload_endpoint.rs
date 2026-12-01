@@ -610,23 +610,33 @@ mod tests {
         assert_eq!(read(&[b'x'; LINE + 10]), None, "longer than the line");
     }
 
+    /// A reload that arrives while a check runs stops that check, because the check may have
+    /// read the files before the caller wrote them. The next check starts at once, and every
+    /// reload replies from it, the one whose check was stopped included. The stopped check's
+    /// reply reaches nobody.
     #[test]
-    fn reloads_that_arrive_during_a_check_share_the_next_one() {
+    #[ignore = "fails until edits-at-speed stage 4"]
+    fn reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one() {
         let rounds = Arc::new(Rounds::default());
         let (began, first_running) = mpsc::channel();
         let (release, hold) = mpsc::channel::<()>();
+        let checks = Arc::new(AtomicUsize::new(0));
         let first = {
             let rounds = Arc::clone(&rounds);
+            let checks = Arc::clone(&checks);
             std::thread::spawn(move || {
                 rounds.shared(|| {
-                    began.send(()).expect("the test waits");
-                    hold.recv().expect("the test releases the check");
-                    "first".to_owned()
+                    if checks.fetch_add(1, Ordering::SeqCst) == 0 {
+                        began.send(()).expect("the test waits");
+                        hold.recv().expect("the test releases the check");
+                        "stopped".to_owned()
+                    } else {
+                        "next".to_owned()
+                    }
                 })
             })
         };
         first_running.recv().expect("the first check began");
-        let checks = Arc::new(AtomicUsize::new(0));
         let waiters: Vec<_> = (0..3)
             .map(|_| {
                 let rounds = Arc::clone(&rounds);
@@ -634,7 +644,7 @@ mod tests {
                 std::thread::spawn(move || {
                     rounds.shared(|| {
                         checks.fetch_add(1, Ordering::SeqCst);
-                        "second".to_owned()
+                        "next".to_owned()
                     })
                 })
             })
@@ -645,14 +655,18 @@ mod tests {
             std::thread::yield_now();
         }
         release.send(()).expect("the first check waits");
-        assert_eq!(&*first.join().expect("no panic"), "first");
-        for waiter in waiters {
-            assert_eq!(&*waiter.join().expect("no panic"), "second");
-        }
+        let replies: Vec<String> = std::iter::once(first)
+            .chain(waiters)
+            .map(|reload| reload.join().expect("no panic").to_string())
+            .collect();
+        assert_eq!(
+            replies, ["next"; 4],
+            "a reload replied from the check it stopped"
+        );
         assert_eq!(
             checks.load(Ordering::SeqCst),
-            1,
-            "the three shared one check"
+            2,
+            "one check stopped and the four reloads shared the next one"
         );
     }
 

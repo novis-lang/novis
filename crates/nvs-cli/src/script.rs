@@ -1385,6 +1385,8 @@ impl Compiler {
         drop(crate::take_first_error());
         let (outcome, trace) = self.compile(path, written, observed.content_hash);
         let first = crate::take_first_error();
+        #[cfg(test)]
+        stop_point::at(written, stop_point::Point::Swap);
         // A tree that moved while the compile ran may have been read half old
         // and half new, which is a program nobody wrote. The background check
         // throws such a compile away and records nothing, so its next pass
@@ -1886,6 +1888,8 @@ impl Compiler {
         // not older than this may have changed after it was read ([`vouching`]).
         let started = SystemTime::now();
         // Under `incremental`, the front end parses and checks only what moved.
+        #[cfg(test)]
+        stop_point::at(written, stop_point::Point::Check);
         let mut looked = crate::Looked::with_session(self.front_for(written));
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
@@ -1937,6 +1941,8 @@ impl Compiler {
                 );
             }
         };
+        #[cfg(test)]
+        stop_point::at(written, stop_point::Point::Lower);
         // Held across the lowering and the key alike: the digest of
         // `rule:packaging/an-artifact-is-one-immutable-content-addressed-file` is over
         // every file the `require`/`autoload` graph reached, which is the same
@@ -2900,6 +2906,146 @@ mod panic_failpoint {
     }
 }
 
+/// A test's way to hold a compile at one of its stop points, and to count the stop points a
+/// compile passed. A compile is marked by its entry file's text at [`Point::Check`]: it is
+/// marked by every counted marker that text contains, until it reaches [`Point::Swap`]. A
+/// marker is counted for the whole process, so each test uses one of its own.
+///
+/// A held compile signals [`Held::reached`] and waits for [`Held::release`], so a test can make
+/// a change arrive while the compile runs without waiting on time.
+#[cfg(test)]
+pub(crate) mod stop_point {
+    use std::cell::RefCell;
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::{Mutex, PoisonError};
+
+    /// Where a compile can be held. A compile that ran to its end passes all three, and
+    /// [`Point::Swap`] last.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum Point {
+        /// Before the front end reads the program.
+        Check,
+        /// After the front end checked it, before the lowering.
+        Lower,
+        /// After the compile, before the pointer may move.
+        Swap,
+    }
+
+    /// One armed hold: the next compile marked `marker` that reaches `point` waits there.
+    struct Hold {
+        marker: String,
+        point: Point,
+        reached: Sender<()>,
+        release: Receiver<()>,
+    }
+
+    static HOLDS: Mutex<Vec<Hold>> = Mutex::new(Vec::new());
+    static COUNTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    static PASSES: Mutex<Vec<(String, Point)>> = Mutex::new(Vec::new());
+
+    thread_local! {
+        /// The markers of the compile this thread runs.
+        static MARKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// The test's half of one hold.
+    pub(crate) struct Held {
+        reached: Receiver<()>,
+        release: Sender<()>,
+    }
+
+    impl Held {
+        /// Blocks until the held compile has reached its stop point.
+        pub(crate) fn reached(&self) {
+            self.reached
+                .recv()
+                .expect("the held compile reached its stop point");
+        }
+
+        /// Lets the held compile go on.
+        pub(crate) fn release(&self) {
+            let _ = self.release.send(());
+        }
+    }
+
+    /// Counts the stop points every compile marked `marker` passes.
+    pub(crate) fn count(marker: &str) {
+        let mut counted = COUNTED.lock().unwrap_or_else(PoisonError::into_inner);
+        if !counted.iter().any(|known| known == marker) {
+            counted.push(marker.to_owned());
+        }
+    }
+
+    /// Holds the next compile marked `marker` at `point`, and counts it.
+    pub(crate) fn hold(marker: &str, point: Point) -> Held {
+        count(marker);
+        let (reached_to, reached) = mpsc::channel();
+        let (release, release_from) = mpsc::channel();
+        HOLDS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Hold {
+                marker: marker.to_owned(),
+                point,
+                reached: reached_to,
+                release: release_from,
+            });
+        Held { reached, release }
+    }
+
+    /// How many times a compile marked `marker` passed `point`.
+    pub(crate) fn passed(marker: &str, point: Point) -> usize {
+        PASSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(known, at)| known == marker && *at == point)
+            .count()
+    }
+
+    /// The compile of `written` on this thread is at `point`.
+    pub(crate) fn at(written: &std::path::Path, point: Point) {
+        if point == Point::Check {
+            let counted = COUNTED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            let text = if counted.is_empty() {
+                String::new()
+            } else {
+                std::fs::read_to_string(written).unwrap_or_default()
+            };
+            let marked: Vec<String> = counted
+                .into_iter()
+                .filter(|marker| text.contains(marker.as_str()))
+                .collect();
+            MARKED.with(|current| *current.borrow_mut() = marked);
+        }
+        let marked = MARKED.with(|current| current.borrow().clone());
+        if point == Point::Swap {
+            MARKED.with(|current| current.borrow_mut().clear());
+        }
+        if marked.is_empty() {
+            return;
+        }
+        PASSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(marked.iter().map(|marker| (marker.clone(), point)));
+        let hold = {
+            let mut holds = HOLDS.lock().unwrap_or_else(PoisonError::into_inner);
+            holds
+                .iter()
+                .position(|hold| hold.point == point && marked.contains(&hold.marker))
+                .map(|at| holds.remove(at))
+        };
+        if let Some(hold) = hold {
+            let _ = hold.reached.send(());
+            let _ = hold.release.recv();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CompileState, Compiler, ProbeHash, granting_ctx as granting, shared};
@@ -3129,6 +3275,178 @@ mod tests {
             after.is_ok(),
             "the edit made during the pass did not start the pass after it"
         );
+    }
+
+    /// The compiler of the `stop` cases below: [`revalidating`]'s, with
+    /// `incremental` on, so a compile keeps each file's checked result.
+    fn incremental() -> Compiler {
+        let mut config = checking_config("hash", "0s");
+        if let Some(opcache) = config.opcache.as_mut() {
+            opcache.incremental = Some(true);
+            opcache.file_cache = Some(false);
+        }
+        Compiler::new(&config)
+    }
+
+    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s
+    /// "a newer change stops the compile it outdates": a reload's compile is
+    /// held before its check, a newer edit arrives and a timed pass finds it,
+    /// and the held compile stops at its next stop point. It never reaches
+    /// the swap, publishes no unit, and the program serves the newer edit.
+    #[test]
+    #[ignore = "fails until edits-at-speed stage 4"]
+    fn a_change_during_a_compile_stops_it_and_publishes_nothing() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "stop-publishes-2";
+        let dir = nvs_repo::scratch("stop-publishes");
+        let entry = dir.join("entry.nvs");
+        std::fs::write(&entry, "<?nvs\necho 1;\n").expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(first), "1");
+
+        let outdated = format!("<?nvs\n// {MARKER}\necho 2;\n");
+        let held = stop_point::hold(MARKER, Point::Check);
+        std::fs::write(&entry, &outdated).expect("the edit the reload compiles");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        std::fs::write(&entry, "<?nvs\necho 3;\n").expect("the newer edit");
+        compiler.revalidate();
+        held.release();
+        let found = reload.join().expect("the reload does not panic");
+
+        let finished = stop_point::passed(MARKER, Point::Swap);
+        let published = compiler
+            .answer(&entry, super::content_hash(outdated.as_bytes()))
+            .is_some();
+        let (now, _routes) = compiler
+            .compiled(&written)
+            .expect("the newer edit compiles");
+        assert_eq!(finished, 0, "the outdated compile ran to its end");
+        assert!(!published, "the outdated compile published a unit");
+        assert_eq!(said(now), "3", "the newer edit is not served");
+        assert!(
+            !found
+                .iter()
+                .any(|found| matches!(found, super::Rechecked::Failed { .. })),
+            "the reload reported a failure"
+        );
+    }
+
+    /// The compile after a stop starts while the stopped one is still held,
+    /// and it checks only what the stopped one did not: the stopped compile
+    /// checked `a.nvs` before it stopped, so the next compile checks the entry
+    /// and `b.nvs` alone, two files of four.
+    #[test]
+    #[ignore = "fails until edits-at-speed stage 4"]
+    fn a_change_during_a_compile_starts_the_next_one_at_once_and_reuses_what_it_finished() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "stop-reuses-2";
+        let dir = nvs_repo::scratch("stop-reuses");
+        let entry = dir.join("entry.nvs");
+        let class = |name: &str, value: u32| {
+            format!(
+                "<?nvs\nclass {name} {{\n    public static function value(): int {{\n        return {value};\n    }}\n}}\n"
+            )
+        };
+        let app = |note: &str| {
+            format!(
+                "<?nvs\n// {note}\nrequire './a.nvs';\nrequire './b.nvs';\nrequire './c.nvs';\necho A::value() + B::value() + C::value();\n"
+            )
+        };
+        for (name, value) in [("A", 1), ("B", 2), ("C", 3)] {
+            std::fs::write(
+                dir.join(format!("{}.nvs", name.to_lowercase())),
+                class(name, value),
+            )
+            .expect("a library file");
+        }
+        std::fs::write(&entry, app("edit 1")).expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the program compiles");
+        assert_eq!(said(first), "6");
+
+        let held = stop_point::hold(MARKER, Point::Lower);
+        std::fs::write(dir.join("a.nvs"), class("A", 10)).expect("the first edit");
+        std::fs::write(&entry, app(MARKER)).expect("the entry of the first edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        std::fs::write(dir.join("b.nvs"), class("B", 20)).expect("the newer edit");
+        std::fs::write(&entry, app("edit 3")).expect("the entry of the newer edit");
+        compiler.revalidate();
+        let next = compiler
+            .pointer(&entry)
+            .and_then(|now| compiler.work_at(&entry, now.unit))
+            .map(|(_, checked)| checked);
+        held.release();
+        drop(reload.join().expect("the reload does not panic"));
+
+        let finished = stop_point::passed(MARKER, Point::Swap);
+        let (now, _routes) = compiler
+            .compiled(&written)
+            .expect("the newer edit compiles");
+        assert_eq!(finished, 0, "the outdated compile ran to its end");
+        assert_eq!(
+            next,
+            Some(2),
+            "the next compile did not check the entry and `b.nvs` alone"
+        );
+        assert_eq!(said(now), "33", "the newer edit is not served");
+    }
+
+    /// A program whose files move during every compile of a reload is not
+    /// broken. Each compile the tree moved under is stopped, and the reload
+    /// compiles again until one ends with the disk unchanged. It writes no
+    /// failure record, fails no request, and serves the last edit.
+    #[test]
+    #[ignore = "fails until edits-at-speed stage 4"]
+    fn a_stopped_compile_writes_no_record_and_fails_no_request() {
+        use super::stop_point::{self, Point};
+        let dir = nvs_repo::scratch("keeps-moving");
+        let entry = dir.join("entry.nvs");
+        std::fs::write(&entry, "<?nvs\necho 1;\n").expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(first), "1");
+
+        let version = |n: u32| format!("<?nvs\n// keeps-moving-{n}\necho {n};\n");
+        let holds: Vec<_> = (2..=4)
+            .map(|n| stop_point::hold(&format!("keeps-moving-{n}"), Point::Check))
+            .collect();
+        std::fs::write(&entry, version(2)).expect("the first edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        for (held, next) in holds.iter().zip(3..) {
+            held.reached();
+            let text = if next == 5 {
+                "<?nvs\necho 5;\n".to_owned()
+            } else {
+                version(next)
+            };
+            std::fs::write(&entry, text).expect("an edit during the compile");
+            held.release();
+        }
+        let found = reload.join().expect("the reload does not panic");
+
+        let failed: Vec<_> = found
+            .iter()
+            .filter(|found| matches!(found, super::Rechecked::Failed { .. }))
+            .collect();
+        assert!(failed.is_empty(), "the reload reported {failed:?}");
+        assert_eq!(compiler.failing(), 0, "a request of the path fails");
+        let (now, _routes) = compiler.compiled(&written).expect("the last edit compiles");
+        assert_eq!(said(now), "5", "the last edit is not served");
     }
 
     /// What a resolved program prints — which is how a test reads *which* unit
