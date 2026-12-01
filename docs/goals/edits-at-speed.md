@@ -448,14 +448,19 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 6. memory stays flat over fifty bursts, on Windows and on Linux
 
-- [ ] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk, so a
+- [x] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk, so a
   long run shows disk growth beside memory. The store's eviction (`opcache.file_cache_max_size`, 256 MiB)
   must hold it.
 - [ ] Run `flat-bursts` on Windows and `flat-bursts-linux` in WSL. Lower `--max-rise` in both checks to
   the measured rise plus a quarter, and put the figures in the commit body.
 - [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed, and
   the run is repeated once.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
+  - [x] Both bounds fail on Windows, and Linux shows the same shape; figures in § *Handoff*.
+  - [x] The creep is not the incremental caches: it stays with `--incremental false`.
+  - [ ] The owner of the per-compile creep, about 4 MB per edit, is named.
+  - [ ] It is fixed, and `flat-bursts` runs once more.
+  - [ ] The first bursts' step with `incremental` on, about 960 MB, is explained or fixed.
+- [x] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
 
 ### 7. a production deploy is picked up as safely as before
@@ -488,38 +493,43 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 took two sessions.
+Stages 1 to 5 are done. **Stage 6 has had one session**, and its leak hunt is open.
 
-Stage 5's second session landed two commits. `nvs_host::fs_events::without_events` names a file
-system that sends no events, and the watcher leaves such a directory unwatched (5dcc1e1908). Its
-test `a_local_directory_sends_events` passed on Windows and on Linux in WSL. The macOS branch is
-compiled by CI alone: no local cross build links `ring`. The configuration files the server read
-wake the configuration check (fbf4407f8a). `watcher::tests` and both `watched` tests passed, run
-once by name. Its calls are in § *Standing decisions* under stage 5.
+Session 1 landed `serve-mem`'s data-folder and `mapped` columns and `--incremental` (808191488c),
+and the module docs of item 4 (fe61b3c0f6). The nightly reds' fixes postdate run 46422077830.
 
-`allocator-returns-memory` has landed: `Cargo.toml` names `mimalloc`. Stage 6 can start.
+**Both bounds fail; every burst served its last edit.** `--copies 16 --mode development`, private
+MB at rounds 0 / 5 / 10 / last, and growth per burst after round 10:
 
-Stage 1's figure on today's code: `--copies 16 --mode development --bursts 20` rose 759 MB on
-Windows. **`flat-bursts`' `--max-rise 300` fails on today's code**; a rise above it is a leak.
+- Windows, 50 bursts: 1,075 / 2,067 / 2,209 / 2,600 (rise 1,525), 9.8.
+- Linux, 20 bursts: 1,084 / 2,251 / 2,215 / 2,328 (rise 1,244), 11.3; all in mimalloc's regions.
+- Windows, 20 bursts, `--incremental false`: 175 / 518 / 710 / 919 (rise 744), 20.9.
 
-The nightly reds of run 46422077830 were on 97d8395a9b, before their fixes: `docs` (50d6fc8a09) and
-the aarch64 stdlib child test (7df06f482b). Both fixes come after that commit. Nothing more is owed
-for them.
+The creep, about 4 MB per edit, stays with `incremental` off, so it is per compile. The caches
+cost about 900 MB at round 0, set by the program's size. The first five bursts add 960 MB with them
+and 340 MB without; the two compiling threads (`nvs-reload-chec`, `nvs-revalidate`) are a lead.
+Two CPUs of affinity changed nothing, but the thread count fell only from 36 to 33. `mapped`
+stays 0, because units built from pieces are not JIT units. The data folder grows 0.94 MB per burst.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 6, memory over fifty bursts, in its item order. Its runs are one-time acceptance checks.
+Stage 6's second and last session: the leak hunt. Run `serve-mem` directly; `looper check` prints
+only the verdict. A 20-burst run takes about 15 minutes.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:446`: each sample also prints the data folder's size on disk.
-- [ ] `docs/goals/edits-at-speed.md:68`: run `looper check --name flat-bursts` on Windows, then
-  `flat-bursts-linux` in WSL. Lower `--max-rise` in both checks to the measured rise plus a quarter,
-  with the figures in the commit body. Never raise it.
-- [ ] `tools/nv/cmd/serve-mem.ts:356`: a bound that fails is a leak. Find its owner through
-  `serve-mem`'s thread and heap lines, fix it, and run once more.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:91` and `crates/nvs-cli/src/script.rs`'s `watch`
-  (`fn watch_with_events`): the module docs say what a stopped compile frees and what one watch
-  costs.
+- [ ] `crates/nvs-cli/src/script.rs:1253` (`Compiler::revalidate` and `fn compile`): name the owner of
+  the 4 MB per edit with `--incremental false`. Suspects, cheapest first: the `units` table and
+  `traces` (`script.rs:603`, `:631`), which must hold at most three units per path; the reload
+  endpoint's two short threads per connection (`reload_endpoint.rs`); the units built from stored
+  pieces (`crates/nvs-cli/src/cache/per_file.rs`), which `mapped` does not count. A count of
+  `units`' and `traces`' entries in the `program reloaded` record settles the first in one run.
+- [ ] `crates/nvs-cli/src/serve/mounts.rs:83`: rule per-core units in or out with a server that
+  really has two workers (on Linux, `taskset -c 0-1` around the WSL command).
+- [ ] `docs/goals/edits-at-speed.md:71`: fix the owner, then run `flat-bursts` and
+  `flat-bursts-linux` once each, and lower `--max-rise` in both to the measured rise plus a quarter,
+  never raising it. If the first bursts' step is the incremental caches built on a second thread,
+  measure the rise from round 1 and record that call under § *Standing decisions*. A stage not
+  landed in this session ends `BLOCKED`, as § *What stops it* says.
 
 ### Backlog

@@ -456,6 +456,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **`looper check` prints a measuring check's verdict and none of its figures.** In
+  `edits-at-speed` stage 6, `looper check --name flat-bursts` ran for 25 minutes and printed only
+  `exited 1`, so the run was repeated to see why. Run a `bun nv serve-mem` check's command
+  directly with `run_in_background`, and filter its per-round lines with `grep -v`. See
+  `tools/nv/cmd/serve-mem.ts`.
 - **`rustls` resumes a session only under the same verifier and client-certificate resolver
   `Arc` that stored it.** In `tls-failure-messages`, `upgraded` copied the configuration with a
   new resolver per connection. Every outbound handshake became a full one, and the FTPS tests
