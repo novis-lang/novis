@@ -165,6 +165,10 @@ pub struct Documents {
     /// ([`tokens_since`](Self::tokens_since)). It spends one token array per
     /// open document, freed when the document closes.
     tokens: RefCell<HashMap<Uri, (String, Vec<lsp_types::SemanticToken>)>>,
+    /// The last `nvs/fileKinds` list sent, under its revision, so the next
+    /// answer sends only what changed ([`crate::file_kinds::Sent`] says what
+    /// it spends).
+    file_kinds: RefCell<crate::file_kinds::Sent>,
     /// The last parse and checked output of every file an analysis loaded,
     /// and the interner they name types against, so a file whose inputs did
     /// not change is neither parsed nor checked again. [`Session`] says what
@@ -592,6 +596,12 @@ impl Documents {
             return None;
         }
         tokens.remove(uri).map(|(_, data)| data)
+    }
+
+    /// The `nvs/fileKinds` list last sent, which [`crate::file_kinds::delta`]
+    /// compares the current list with and then replaces.
+    pub(crate) fn file_kinds_sent(&self) -> std::cell::RefMut<'_, crate::file_kinds::Sent> {
+        self.file_kinds.borrow_mut()
     }
 
     /// Whether `sent` is not the hash last recorded for `uri`. It is then

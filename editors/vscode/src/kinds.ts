@@ -5,7 +5,9 @@
 // enum, `type` alias, attribute or `extend` block and nothing else, which is the shape an autoloaded file must have, and with
 // every file that has a route handler, with its routes. A file with routes shows `R` whatever else
 // it declares, because serving requests is the more useful thing to see in a list of files. This
-// file turns one answer into badges and says which files changed between two answers. `badges.ts`
+// file turns one answer into badges and says which files changed between two answers. The client
+// sends the revision of the last answer it applied, and the server answers only the files that
+// changed since (`apply`). `badges.ts`
 // asks the server and hands the result to the editor. Nothing here imports `vscode`, which is what
 // lets the headless tier hold it without an editor.
 //
@@ -104,4 +106,101 @@ export function redrawn(before: ReadonlyMap<string, Badge>, after: ReadonlyMap<s
     return [];
   }
   return before.size === 0 || keys.length > REDRAW_LIMIT ? "all" : keys;
+}
+
+/**
+ * The server's answer when the client sends `since`: the revision it brings the client to, and
+ * each file that changed or went away. `full` means `changed` is the whole list.
+ */
+export interface Delta {
+  readonly revision: number;
+  readonly full: boolean;
+  readonly changed: readonly FileKind[];
+  readonly removed: readonly string[];
+}
+
+/**
+ * One answer as a `Delta`. An older server answers the whole list as an array, which is a full
+ * answer at revision `0`, so the next ask gets the whole list again. Anything else is `undefined`.
+ */
+export function asDelta(answer: unknown): Delta | undefined {
+  if (Array.isArray(answer)) {
+    return { revision: 0, full: true, changed: answer as FileKind[], removed: [] };
+  }
+  if (typeof answer !== "object" || answer === null) {
+    return undefined;
+  }
+  const found = answer as Partial<Delta>;
+  if (typeof found.revision !== "number" || !Array.isArray(found.changed)) {
+    return undefined;
+  }
+  return {
+    revision: found.revision,
+    full: found.full === true,
+    changed: found.changed,
+    removed: Array.isArray(found.removed) ? found.removed : [],
+  };
+}
+
+/** One file the client shows a badge for: the URI the server spelled, and the badge. */
+export interface Held {
+  readonly uri: string;
+  readonly badge: Badge;
+}
+
+/**
+ * Applies `delta` to `held`, which is keyed by `keyOf(uri)`, and returns the URIs whose badge
+ * changed, or `"all"` as `redrawn` decides. A delta that is not `full` touches only the files it
+ * names, so its cost is the size of the delta and not of the project.
+ */
+export function apply(
+  held: Map<string, Held>,
+  delta: Delta,
+  keyOf: (uri: string) => string,
+): string[] | "all" {
+  if (delta.full) {
+    const before = new Map(held);
+    held.clear();
+    for (const file of delta.changed) {
+      const badge = badgeOf(file);
+      if (badge !== undefined) {
+        held.set(keyOf(file.uri), { uri: file.uri, badge });
+      }
+    }
+    const keys = redrawn(badgesOf(before), badgesOf(held));
+    if (keys === "all") {
+      return "all";
+    }
+    return keys.flatMap((file) => {
+      const uri = (held.get(file) ?? before.get(file))?.uri;
+      return uri === undefined ? [] : [uri];
+    });
+  }
+  const uris: string[] = [];
+  for (const uri of delta.removed) {
+    const file = held.get(keyOf(uri));
+    if (file !== undefined) {
+      held.delete(keyOf(uri));
+      uris.push(file.uri);
+    }
+  }
+  for (const file of delta.changed) {
+    const at = keyOf(file.uri);
+    const before = held.get(at)?.badge;
+    const badge = badgeOf(file);
+    if (badge === undefined) {
+      if (held.delete(at)) {
+        uris.push(file.uri);
+      }
+    } else if (before?.letter !== badge.letter || before?.tooltip !== badge.tooltip) {
+      held.set(at, { uri: file.uri, badge });
+      uris.push(file.uri);
+    }
+  }
+  return uris.length > REDRAW_LIMIT ? "all" : uris;
+}
+
+/** The badge of each held file, by key. */
+function badgesOf(held: ReadonlyMap<string, Held>): Map<string, Badge> {
+  return new Map([...held].map(([file, { badge }]) => [file, badge]));
 }

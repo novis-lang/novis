@@ -4035,14 +4035,22 @@ arrives, and it is still a class, so `R` says the more useful of the two. A file
 because a route in a script with other statements serves requests just as one in an autoloaded class
 does.
 
-The server answers `nvs/fileKinds` with every such file its index holds. The request takes no
-parameters and answers `[{uri, kind?, routes?}]`, `kind` being `class`, `interface`, `enum`, `type`,
+The server answers `nvs/fileKinds` with every such file its index holds. A request with no
+parameters answers `[{uri, kind?, routes?}]`, `kind` being `class`, `interface`, `enum`, `type`,
 `attribute` or `extend` and absent for a file of another shape, and `routes` every route a method in the file handles, in
 source order, as `GET /users/{id}`, and absent when there is none. Both fields are optional so that a
 client which knows only `kind` draws what it drew before, and nothing for a file with routes alone. A
 client draws nothing for a `kind` word it does not know, so a new kind needs no version check. The
 index records the kind as it reads the file, and each method's routes off the route table of the
-analysis that indexed it, so an answer is one pass over its file map and no analysis. The client never finds the kind itself by matching `class` or `enum` in the text, because
+analysis that indexed it, so an answer is one pass over its file map and no analysis.
+**A client sends the revision it last applied, and receives only what changed since.** A request
+with `{since}` answers `{revision, full, changed, removed}`: `changed` lists each entry that is new or
+different, `removed` the URI of each file whose entry went away, and `revision` is what the client
+sends next. The server keeps the list it last sent under its revision. A `since` that is not that
+revision, such as `0` at start or after a restart, gets the whole list in `changed` with `full: true`.
+So a settle that moved one badge sends one entry, and a client in a large tree parses and redraws only
+that. The VS Code client keeps at most one request in flight, and an ask during it runs once it ends.
+**Cost:** one entry per file with a badge, kept in the server for its life. The client never finds the kind itself by matching `class` or `enum` in the text, because
 every judgement about the language stays in the server ([`ide/one-server-two-thin-clients`](ide.md#ide-one-server-two-thin-clients)). The
 VS Code client draws the answer as a file decoration, the editor's own surface for a badge on a file
 ([`ide/the-extension-builds-no-ui-the-editor-already-has`](ide.md#ide-the-extension-builds-no-ui-the-editor-already-has)). The icon is unchanged: an editor picks
@@ -4402,11 +4410,14 @@ process starts. A Task is the one thing that carries a path for longer than a sp
 keeps Task objects of its own; one started over the copy of an earlier build is stopped and run again
 over the current one.
 
-**A changed binary takes over the server within seconds.** The extension reads
-the binary's size and modification time once a second, and acts when a reading differs from the running
-build and equals the reading before it; the second equal reading keeps it off a half-written file. It
-polls rather than subscribing because the file is replaced, not edited, and one `stat` a second behaves
-the same on every platform, network mount and WSL path. The new copy is made and verified while the old
+**A changed binary takes over the server within seconds.** The extension watches the binary's
+directory, not the file, because a build replaces the file and a watch on a file ends with it. Each
+event for the binary's name starts a 300 ms wait. When it ends with no newer event, the extension reads
+the binary's size and modification time, and acts when a reading differs from the running build and
+equals the reading before it, taken one wait earlier; the second equal reading keeps it off a
+half-written file. An idle window reads nothing. Where the directory cannot be watched, such as some
+network mounts and WSL paths, creating the watch throws or the watch reports an error, and the
+extension falls back to one reading a second. The new copy is made and verified while the old
 server is still answering, because that is the slow half. Then the old server is stopped, and the new one
 is started and its version compared ([`ide/the-extension-refuses-a-binary-it-does-not-understand`](ide.md#ide-the-extension-refuses-a-binary-it-does-not-understand)).
 **One server runs at a time**: the client registers the server's refactoring commands with VS Code, and

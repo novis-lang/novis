@@ -4,7 +4,8 @@
 // (`rule:ide/headless-gates-the-loop-the-host-run-gates-the-milestone`). What is pinned is that each
 // of the five kinds has its own letter and no colour, that a word a newer server might send is not a
 // kind, that a file with routes shows `R` and names its routes, that one file is one key however its
-// URI was spelled, and that only the files whose badge changed between two answers are redrawn.
+// URI was spelled, that only the files whose badge changed between two answers are redrawn, and
+// that an answer naming only what changed since the last revision touches only those files.
 
 import * as assert from "node:assert/strict";
 
@@ -13,8 +14,11 @@ import {
   Badge,
   METHOD,
   NAMED,
+  Held,
   REDRAW_LIMIT,
   ROUTES,
+  apply,
+  asDelta,
   badgeOf,
   changed,
   isKind,
@@ -148,5 +152,60 @@ describe("one redraw of every badge", () => {
   it("is not taken when nothing changed, and nothing is redrawn", () => {
     assert.deepEqual(redrawn(new Map(), new Map()), []);
     assert.deepEqual(redrawn(many(2, BADGES.class), many(2, BADGES.class)), []);
+  });
+});
+
+describe("an answer that names only what changed", () => {
+  const same = (uri: string): string => uri;
+  const start = (): Map<string, Held> => {
+    const held = new Map<string, Held>();
+    apply(held, {
+      revision: 1,
+      full: true,
+      changed: [
+        { uri: "file:///a", kind: "class" },
+        { uri: "file:///b", kind: "enum" },
+        { uri: "file:///c", kind: "type" },
+      ],
+      removed: [],
+    }, same);
+    return held;
+  };
+
+  it("changes and redraws only the files it names", () => {
+    const held = start();
+    const uris = apply(held, {
+      revision: 2,
+      full: false,
+      changed: [{ uri: "file:///b", kind: "interface" }, { uri: "file:///d", kind: "enum" }],
+      removed: ["file:///c"],
+    }, same);
+    assert.deepEqual(uris, ["file:///c", "file:///b", "file:///d"]);
+    assert.deepEqual([...held.keys()].sort(), ["file:///a", "file:///b", "file:///d"]);
+    assert.equal(held.get("file:///b")?.badge, BADGES.interface);
+  });
+
+  it("redraws nothing when it names nothing", () => {
+    const held = start();
+    assert.deepEqual(apply(held, { revision: 1, full: false, changed: [], removed: [] }, same), []);
+    assert.equal(held.size, 3);
+  });
+
+  it("replaces every badge when it is full", () => {
+    const held = start();
+    const uris = apply(held, { revision: 5, full: true, changed: [{ uri: "file:///a", kind: "class" }], removed: [] }, same);
+    assert.deepEqual(uris, ["file:///b", "file:///c"]);
+    assert.deepEqual([...held.keys()], ["file:///a"]);
+  });
+
+  it("reads an older server's bare list as a full answer at revision 0", () => {
+    assert.deepEqual(asDelta([{ uri: "file:///a", kind: "class" }]), {
+      revision: 0,
+      full: true,
+      changed: [{ uri: "file:///a", kind: "class" }],
+      removed: [],
+    });
+    assert.equal(asDelta(null), undefined);
+    assert.equal(asDelta({ changed: [] }), undefined);
   });
 });

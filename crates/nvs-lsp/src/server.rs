@@ -1784,7 +1784,14 @@ fn answer(
             Ok(params) => Response::new_ok(id, import_edits(documents, index, encoding, &params)),
             Err(error) => unreadable(id, &method, &error),
         },
-        file_kinds::METHOD => Response::new_ok(id, file_kinds::answer(index)),
+        file_kinds::METHOD => match file_kinds::Params::from_value(params) {
+            Ok(Some(params)) => Response::new_ok(
+                id,
+                file_kinds::delta(index, &mut documents.file_kinds_sent(), params.since),
+            ),
+            Ok(None) => Response::new_ok(id, file_kinds::answer(index)),
+            Err(error) => unreadable(id, &method, &error),
+        },
         debug_viewer::METHOD => match debug_viewer::Params::from_value(params) {
             Ok(params) => match debug_viewer::answer_here(&params, settings.root.as_deref()) {
                 Ok(answer) => Response::new_ok(id, answer),
