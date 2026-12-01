@@ -110,7 +110,8 @@
 /// outputs, their recorded reads and the interner one server keeps across
 /// analyses.
 ///
-/// `nvs serve` keeps one per program under `[opcache] incremental`, through
-/// the graph's public methods, so a reload parses the files whose text moved
+/// `nvs serve` keeps one per process under `[opcache] incremental`, made by
+/// [`Graph::lean`](crate::graph::Graph::lean) and used through the graph's
+/// public methods, so a reload parses the files whose text moved
 /// and checks the bodies whose reads moved. Its compile has no file left out.
 pub type Session = crate::graph::Graph;

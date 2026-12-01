@@ -369,6 +369,18 @@ fn a_signature_edit_rechecks_the_files_that_use_it() {
     );
 }
 
+/// The kept graph holds what the next reload reads, and nothing an editor alone reads: no file
+/// keeps its trivia or syntax index. Every reload lowers every file, so each file's statements
+/// and checked output stay, and an unchanged file is not checked again.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_server_keeps_no_trivia_or_syntax_index_of_any_file() {
+    let served = Served::start("lean", &development());
+    let record = served.edit_and_reload("a.nvs", A_BODY);
+    assert_eq!(count(&record, "editing"), 0, "the record: {record}");
+    assert_eq!(count(&record, "checked"), 1, "the record: {record}");
+}
+
 /// Two programs, each mounted with its own entry, that require one library of [`A`] and [`B`].
 fn two_programs() -> (String, Vec<(String, String)>) {
     let entry =

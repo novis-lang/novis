@@ -60,7 +60,8 @@
 //!
 //! Per file of the tree, for as long as the file is in it: the file's
 //! statements, its trivia and syntax index (an analysis of the file as an open
-//! document needs both), the diagnostics its parse reported, the 32-byte hash
+//! document needs both, so a lean cache, which no editor reads, keeps
+//! neither), the diagnostics its parse reported, the 32-byte hash
 //! of its text, the rows of its declaration surface (`crate::surface`: a
 //! symbol and two 32-byte hashes per declaration, and one hash of them all),
 //! one pinned path and one copy of the file's text with its stamp. Every map
@@ -158,6 +159,9 @@ pub(crate) struct ParseCache {
     /// On a worker: the keys of the texts this cache kept since the last
     /// [`take_made`](Self::take_made).
     made_texts: Vec<Arc<Path>>,
+    /// Whether an entry is made without its trivia and syntax index, which
+    /// only an open document's analysis reads. `nvs serve`'s graph is lean.
+    lean: bool,
 }
 
 /// One file's parse, valid while its text hashes to `hash` and it loads at
@@ -169,8 +173,9 @@ pub(crate) struct Entry {
     /// [`crate::surface::rows`] of the statements, computed once per text.
     rows: Arc<crate::surface::Rows>,
     stmts: Arc<Vec<Stmt>>,
-    trivia: Vec<Trivia>,
-    index: SyntaxIndex,
+    /// The trivia and syntax index an open document's analysis reads, or
+    /// `None` in a lean cache.
+    editing: Option<Box<(Vec<Trivia>, SyntaxIndex)>>,
     diags: Vec<Diagnostic>,
 }
 
@@ -375,18 +380,44 @@ impl ParseCache {
 
     /// `src` parsed with its trivia and index, which an open document's
     /// analysis reads, and its diagnostics reported into `diags`.
+    /// A lean cache keeps no trivia or index, so it parses `src` again for them.
     pub(crate) fn parse_entry(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> Parsed {
         let entry = self.entry(src, diags);
-        Parsed {
-            stmts: Arc::clone(&entry.stmts),
-            trivia: entry.trivia.clone(),
-            index: entry.index.clone(),
+        let stmts = Arc::clone(&entry.stmts);
+        if let Some(editing) = &entry.editing {
+            let (trivia, index) = &**editing;
+            return Parsed {
+                stmts,
+                trivia: trivia.clone(),
+                index: index.clone(),
+            };
         }
+        self.misses += 1;
+        let parsed = parse(src, &mut Diagnostics::new());
+        Parsed {
+            stmts,
+            trivia: parsed.trivia,
+            index: parsed.index,
+        }
+    }
+
+    /// Makes every later entry without its trivia and syntax index.
+    pub(crate) const fn make_lean(&mut self) {
+        self.lean = true;
     }
 
     /// How many files the cache holds a parse of.
     pub(crate) fn len(&self) -> usize {
         self.files.len()
+    }
+
+    /// How many of the files the cache holds a parse of keep their trivia and
+    /// syntax index.
+    pub(crate) fn editing(&self) -> usize {
+        self.files
+            .values()
+            .filter(|entry| entry.editing.is_some())
+            .count()
     }
 
     /// Frees every file `keep` says is no longer in the tree, and returns the
@@ -487,8 +518,7 @@ impl ParseCache {
                     hash,
                     rows,
                     stmts: Arc::new(stmts),
-                    trivia,
-                    index,
+                    editing: (!self.lean).then(|| Box::new((trivia, index))),
                     diags: own.iter().cloned().collect(),
                 }),
             );

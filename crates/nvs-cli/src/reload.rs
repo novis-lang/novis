@@ -1176,6 +1176,7 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             interner,
             settled,
             rebuilds,
+            editing,
         } => {
             let count =
                 |n: &usize| Node::Scalar(Scalar::Uint(u64::try_from(*n).unwrap_or(u64::MAX)));
@@ -1205,6 +1206,9 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 ("interner".to_string(), count(interner)),
                 ("settled".to_string(), count(settled)),
                 ("rebuilds".to_string(), count(rebuilds)),
+                // The files of that graph that keep their trivia and syntax index, which only
+                // the editor reads: `0`, so the server keeps no part of a parse no reload reads.
+                ("editing".to_string(), count(editing)),
             ];
             record
         }

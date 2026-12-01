@@ -725,6 +725,7 @@ mod tests {
                     interner: 0,
                     settled: 0,
                     rebuilds: 0,
+                    editing: 0,
                 },
                 Rechecked::Failed {
                     entry: PathBuf::from("b.nvs"),

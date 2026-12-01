@@ -125,9 +125,9 @@ checks:
     timeout: 1800
   - id: reload
     stage: 10
-    name: "a reload of two programs over one library checks each changed library file once, and the server keeps only the compact result of a file it is not compiling"
+    name: "a reload of two programs over one library checks each changed library file once, and the server keeps no part of a parse its next reload does not read"
     run: [cargo, test, --test, incremental_reload]
-    tests: [two_programs_over_one_library_check_each_changed_library_file_once_per_reload, a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file]
+    tests: [two_programs_over_one_library_check_each_changed_library_file_once_per_reload, a_server_keeps_no_trivia_or_syntax_index_of_any_file]
     timeout: 1800
   - id: test-watch
     stage: 10
@@ -352,7 +352,7 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   compiled until its code is emitted. Every other file's tree and check output are freed once its compact
   result exists, and a later need parses and checks that one file again, which costs milliseconds.
   So `nvs serve` and `nvs test --watch` hold compact results for the whole program and full ones for no
-  file at rest. `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file` pins it. The rule and
+  file at rest. The rule and
   `session.rs`'s module doc give the bytes per file, compact and full, measured on the 972-file tree. One graph per process replaces serve's one session per program and
   the editor's two cutoff structures, so the figure falls. A warm start peaks no higher than a cold one.
   A peak is a figure in the commit body and the rule, never a bound in a test. Growth over a long run
@@ -360,6 +360,16 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   gains `--warm`, `--max-growth` and `--max-rise` as `bun nv serve-mem` has them, and the check
   `steady-edits` holds two hundred edits flat after the fiftieth. `--max-rise 200` is a ceiling that
   stage 11 lowers to the measured rise plus a quarter, and no session raises it.
+  **As built (stage 10): under `nvs serve` a later request reads every file's tree and check output.**
+  Each reload lowers the whole program: `lower_program` takes every file's statements, and
+  `check_program_partial` folds every kept output into the one expression table it reads. So freeing
+  an unchanged file's tree or output makes the next reload parse or check it again, which is every
+  file on every reload: latency spent to buy memory, the wrong direction. The graph keeps what that
+  reload reads and frees the rest: `Graph::lean` makes parses without the trivia and syntax index
+  only an open document reads. `a_server_keeps_no_trivia_or_syntax_index_of_any_file` pins it
+  through the record's `editing` count. Freeing the tree and the output of a file whose code did not
+  move waits for the back end to stop lowering unchanged files, which is `back-end-costs-what-changed`'s
+  work. `nvs test --watch` lowers its whole program too, so it keeps the same. Fallback: none needed.
 - **The interner's baseline moves only when it is rebuilt or the tree first settles.** Fallback: it is
   dropped once it has doubled since the last cold settle.
   `the_session_interner_is_rebuilt_once_it_doubles` (`incremental.rs:1067`) keeps passing.
@@ -721,14 +731,15 @@ contributes. The session writes the folds.
 - [x] `crates/nvs-cli/src/script.rs:653` and `crates/nvs-cli/src/cache/per_file.rs:165`: `kept` keys its
   pieces by the graph's digests. Decided against: § *Standing decisions*, "`kept`'s pieces stay keyed by
   their function keys".
-- [ ] `crates/nvs-lsp/src/graph.rs:1`: the compact result, and the freeing of a tree and check output no
-  later request reads. `crates/nvs-cli/tests/incremental_reload.rs:352`:
-  `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file`.
+- [x] `crates/nvs-lsp/src/graph.rs:1`: the compact result, and the freeing of a tree and check output no
+  later request reads. `crates/nvs-cli/tests/incremental_reload.rs:377`:
+  `a_server_keeps_no_trivia_or_syntax_index_of_any_file`. As built: § *Standing decisions*, "under
+  `nvs serve` a later request reads every file's tree and check output".
 - [ ] `crates/nvs-cli/src/runner.rs:231`: `nvs test --watch` asks the graph, selects the tests whose
   program read a moved file, and stops a run at the next test. `crates/nvs-cli/tests/test_watch.rs:1`:
   the three tests of the `test-watch` check, run once by name.
 - [ ] Stage 3's reload test loses its `#[ignore]` and passes, and `incremental_reload.rs:267`,
-  `incremental_reload.rs:283` and `incremental_reload.rs:352` still pass, run once by name.
+  `incremental_reload.rs:283` and `incremental_reload.rs:377` still pass, run once by name.
 
 ### 11. the memory is stated and bounded, and the editor sends only what changed
 

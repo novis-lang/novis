@@ -252,6 +252,24 @@ pub struct Recomputed {
 }
 
 impl Graph {
+    /// A graph whose parses keep no trivia and no syntax index, which only an
+    /// open document's analysis reads. `nvs serve` keeps one: every reload
+    /// lowers every file from its statements and its checked output, so those
+    /// stay, and the rest of the parse is freed as it is made.
+    #[must_use]
+    pub fn lean() -> Self {
+        let mut graph = Self::default();
+        graph.parses.make_lean();
+        graph
+    }
+
+    /// How many files keep their trivia and syntax index. `0` in a lean
+    /// graph.
+    #[must_use]
+    pub fn editing(&self) -> usize {
+        self.parses.editing()
+    }
+
     /// Records that the file at `path` may have changed. Nothing is read or
     /// computed until a request loads the file, and that load reads it from
     /// the disk.

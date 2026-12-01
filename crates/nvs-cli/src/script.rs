@@ -483,10 +483,13 @@ pub(crate) enum Rechecked {
     /// `interner`, `settled` and `rebuilds` are the kept front-end session's
     /// type interner size, its size at its first settle, and how many times it
     /// was dropped for reaching twice that, all `0` without `incremental`.
+    /// `editing` is how many files of that graph keep their trivia and syntax
+    /// index, which no reload reads, so it is `0`.
     Swapped {
         interner: usize,
         settled: usize,
         rebuilds: usize,
+        editing: usize,
         entry: PathBuf,
         program: Digest,
         checked: usize,
@@ -1030,11 +1033,12 @@ impl Compiler {
             Some(_) => None,
             None => (now.serving() != before.serving()).then(|| {
                 let (work, checked) = self.work_at(written, now.unit).unwrap_or_default();
-                let (interner, settled, rebuilds) = self.front_counts();
+                let (interner, settled, rebuilds, editing) = self.front_counts();
                 Rechecked::Swapped {
                     interner,
                     settled,
                     rebuilds,
+                    editing,
                     entry: written.to_path_buf(),
                     program: now.unit.program,
                     checked,
@@ -1093,7 +1097,7 @@ impl Compiler {
                         .unwrap_or_else(PoisonError::into_inner);
                 }
                 Some(Front::Kept(session)) => break *session,
-                None => break nvs_lsp::Session::default(),
+                None => break nvs_lsp::Session::lean(),
             }
         };
         let others = fronts
@@ -1111,9 +1115,10 @@ impl Compiler {
     }
 
     /// The interner's size of the kept front-end graph, its size at its last
-    /// baseline, and how many times it was rebuilt for its size. All three
-    /// are `0` where no graph is kept, as without `incremental`.
-    fn front_counts(&self) -> (usize, usize, usize) {
+    /// baseline, how many times it was rebuilt for its size, and how many of
+    /// its files keep their trivia and syntax index. All four are `0` where
+    /// no graph is kept, as without `incremental`.
+    fn front_counts(&self) -> (usize, usize, usize, usize) {
         match &self
             .fronts
             .lock()
@@ -1124,8 +1129,9 @@ impl Compiler {
                 session.interner_len(),
                 session.settled_interner_len(),
                 session.rebuilds(),
+                session.editing(),
             ),
-            Some(Front::Lent) | None => (0, 0, 0),
+            Some(Front::Lent) | None => (0, 0, 0, 0),
         }
     }
 
