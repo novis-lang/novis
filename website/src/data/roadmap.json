@@ -6,18 +6,17 @@
   ],
   "themes": [
     {
-      "title": "Saved code is live at once",
-      "text": "In development mode, `nvs serve` sees a saved file at once. It compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.",
-      "goals": [
-        "edits-at-speed",
-        "back-end-costs-what-changed"
-      ]
-    },
-    {
       "title": "A fast editor in any project",
       "text": "The editor answers hover, completion, references and renames in about the same time in a small project and in a large one. If you keep typing or move the cursor before an answer is ready, the language server stops the old work.",
       "goals": [
         "editor-at-speed"
+      ]
+    },
+    {
+      "title": "Saved code is live at once",
+      "text": "In development mode, `nvs serve` sees a saved file at once. It compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.",
+      "goals": [
+        "back-end-costs-what-changed"
       ]
     },
     {
