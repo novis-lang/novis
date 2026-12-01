@@ -94,7 +94,7 @@ pub fn at(
     }
 
     let file = analysed.map.file(analysed.entry);
-    let here = canonical_key(file.path()?);
+    let here = crate::document::key_of(file.path()?);
     let mut others: FxHashMap<PathBuf, Option<Analysed>> = FxHashMap::default();
     let mut passed: Option<String> = None;
     for call in calls {

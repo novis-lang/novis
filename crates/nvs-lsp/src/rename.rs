@@ -907,7 +907,7 @@ enum What {
 /// What the cursor at `offset` would rename, or why nothing there can be.
 fn subject(index: &SymbolIndex, analysed: &Analysed, offset: BytePos) -> Result<Subject, String> {
     let file = analysed.map.file(analysed.entry);
-    let entry = file.path().map(canonical_key).ok_or(NOTHING)?;
+    let entry = file.path().map(crate::document::key_of).ok_or(NOTHING)?;
     let tokens = tokenize(file, &mut Diagnostics::new());
     // A `@see` target or an `@throws` name is in a comment, so no token
     // covers it either. Its site is the one the index holds for it.

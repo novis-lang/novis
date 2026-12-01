@@ -2615,8 +2615,7 @@ impl SymbolIndex {
     /// in source order, or nothing for a file the index does not hold.
     #[must_use]
     pub fn mentions_in(&self, path: &Path) -> &[Mention] {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .map_or(&[], |indexed| indexed.mentions.as_slice())
     }
 
@@ -2630,8 +2629,7 @@ impl SymbolIndex {
     /// index does not hold.
     #[must_use]
     pub fn declarations_in(&self, path: &Path) -> &[Declaration] {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .map_or(&[], |indexed| indexed.decls.as_slice())
     }
 
@@ -2645,8 +2643,7 @@ impl SymbolIndex {
     /// index does not hold.
     #[must_use]
     pub fn occurrences_in(&self, path: &Path) -> &[Occurrence] {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .map_or(&[], |indexed| indexed.occurrences.as_slice())
     }
 
@@ -2654,8 +2651,7 @@ impl SymbolIndex {
     /// the call, in source order, or nothing for a file the index does not hold.
     #[must_use]
     pub fn queries_in(&self, path: &Path) -> &[(BytePos, BytePos)] {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .map_or(&[], |indexed| indexed.queries.as_slice())
     }
 
@@ -2663,8 +2659,7 @@ impl SymbolIndex {
     /// in source order, or nothing for a file the index does not hold.
     #[must_use]
     pub fn requests_in(&self, path: &Path) -> &[Occurrence] {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .map_or(&[], |indexed| indexed.requests.as_slice())
     }
 
@@ -2685,6 +2680,16 @@ impl SymbolIndex {
         })
     }
 
+    /// The entry of `path`, which is a key already or the path a document's
+    /// URI spells. A key is found as it is, and any other path through the key
+    /// resolved at the store's revision ([`crate::document::key_of`]), so a
+    /// lookup on a settled tree touches no file.
+    fn indexed(&self, path: &Path) -> Option<&Indexed> {
+        self.files
+            .get(path)
+            .or_else(|| self.files.get(&crate::document::key_of(path)))
+    }
+
     /// Every file that declares exactly one type and nothing else, with that
     /// type's kind, in path order. `nvs/fileKinds` is this list.
     pub fn sole_kinds(&self) -> impl Iterator<Item = (&Path, DeclKind)> {
@@ -2695,7 +2700,7 @@ impl SymbolIndex {
     /// Whether the index holds an entry for `path`.
     #[must_use]
     pub fn holds(&self, path: &Path) -> bool {
-        self.files.contains_key(&canonical_key(path))
+        self.indexed(path).is_some()
     }
 
     /// The BLAKE3 digest of the text the analysis that indexed `path` read,
@@ -2704,8 +2709,7 @@ impl SymbolIndex {
     /// is never written.
     #[must_use]
     pub fn read_digest(&self, path: &Path) -> Option<Digest> {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .map(|indexed| indexed.content)
     }
 
@@ -2713,8 +2717,7 @@ impl SymbolIndex {
     /// parser error in the analysis that indexed it.
     #[must_use]
     pub fn parses(&self, path: &Path) -> bool {
-        self.files
-            .get(&canonical_key(path))
+        self.indexed(path)
             .is_some_and(|indexed| !indexed.broken)
     }
 

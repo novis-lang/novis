@@ -75,7 +75,10 @@
 //! by the client's watcher** (`rule:ide/completion-files-offer-values-at-named-parameters`
 //! § *How it stays current*). When the client can register a watcher at run
 //! time, [`serve`] asks it to watch [`completion_files::WATCHED`], every
-//! `package.toml` and every `.nvs` file right after the handshake. A
+//! `package.toml`, every `.nvs` file and every `nvs.toml` right after the
+//! handshake. Every event raises the store's revision
+//! ([`Documents::raise`]), which is how a request learns that nothing changed
+//! without a `stat` per file it depends on. A
 //! `workspace/didChangeWatchedFiles` event is handed to
 //! [`CompletionFiles::refresh`] path by path and is never a document-sync
 //! notification. A `.nvs` file in it that no document has open is marked in
@@ -611,6 +614,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                     continue;
                 }
                 if notification.method == DidChangeWatchedFiles::METHOD {
+                    // Every watched path may be one a kept analysis or a
+                    // resolved key read, so the store's revision rises.
+                    documents.raise();
                     let manifests = changed_manifests(&notification.params);
                     let sources = changed_closed_sources(&notification.params, &documents);
                     refresh_completion_files(
@@ -1928,7 +1934,7 @@ fn local_sites(analysed: &Analysed, here: Option<&Path>, offset: BytePos) -> Opt
     let local = crate::locals::at(analysed, offset)?;
     let path = match here {
         Some(here) => here.to_path_buf(),
-        None => canonical_key(analysed.map.file(analysed.entry).path()?),
+        None => crate::document::key_of(analysed.map.file(analysed.entry).path()?),
     };
     Some(
         local
@@ -2625,17 +2631,22 @@ fn code_lens(
         return None;
     }
     let path = path_of(uri)?;
-    // One file loaded and no graph: a site is two byte offsets into the text of
-    // the file it is in, and the open buffer is what the client counts its own
-    // positions in.
+    // One file and no graph: a site is two byte offsets into the text of the
+    // file it is in, and the open buffer is what the client counts its own
+    // positions in. The buffer is taken as it is, so no path is resolved to
+    // find it.
     let mut map = SourceMap::new();
-    documents.overlay(&mut map);
-    let id = map.load(&path).ok()?;
+    let id = match documents.get(uri) {
+        Some(document) if document.text().len() <= nvs_diagnostics::MAX_SOURCE_LEN => {
+            map.add(path.display().to_string(), document.text())
+        }
+        _ => map.load(&path).ok()?,
+    };
     let file = map.file(id);
 
     // A report names a file by its canonical path, and a URI's path is not one.
-    let key = nvs_diagnostics::canonical_key(&path);
-    let declarations = index.declarations_in(&path);
+    let key = crate::document::key_of(&path);
+    let declarations = index.declarations_in(&key);
     // The classes that declare a `#[Test]` method: the runner finds them, so
     // nothing in the code refers to one.
     let test_classes: Vec<&str> = declarations
@@ -3992,12 +4003,12 @@ fn can_watch(params: &InitializeParams) -> bool {
 }
 
 /// The `client/registerCapability` request that asks the client to watch
-/// [`completion_files::WATCHED`], every [`MANIFESTS`] and every [`SOURCES`].
-/// A glob alone, with no kind, is a watcher for a file created, changed or
+/// [`completion_files::WATCHED`], every [`MANIFESTS`], every [`SOURCES`] and
+/// every [`SETTINGS`]. A glob alone, with no kind, is a watcher for a file created, changed or
 /// deleted.
 fn watch_files() -> Request {
     let options = DidChangeWatchedFilesRegistrationOptions {
-        watchers: [completion_files::WATCHED, MANIFESTS, SOURCES]
+        watchers: [completion_files::WATCHED, MANIFESTS, SOURCES, SETTINGS]
             .into_iter()
             .map(|glob| FileSystemWatcher {
                 glob_pattern: GlobPattern::String(glob.to_owned()),
@@ -4025,6 +4036,11 @@ const MANIFESTS: &str = "**/package.toml";
 
 /// Every source file, which the index reads whether or not it is open.
 const SOURCES: &str = "**/*.nvs";
+
+/// Every `nvs.toml`, which an analysis's configuration tree reads. A change to
+/// one raises the store's revision, so no kept analysis outlives the settings
+/// it was typed against.
+const SETTINGS: &str = "**/nvs.toml";
 
 /// The path of each `.nvs` file a watcher event names that no document has
 /// open. An open file's buffer is what the index reads, so a change on disk

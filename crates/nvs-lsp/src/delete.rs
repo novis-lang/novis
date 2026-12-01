@@ -180,7 +180,7 @@ pub fn at(
     encoding: PositionEncoding,
 ) -> Option<Action> {
     let file = analysed.map.file(analysed.entry);
-    let path = canonical_key(file.path()?);
+    let path = crate::document::key_of(file.path()?);
     let declared = index
         .dimmed(&path)
         .into_iter()

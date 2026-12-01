@@ -53,7 +53,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use nvs_diagnostics::{BytePos, PositionEncoding, Span, canonical_key};
+use nvs_diagnostics::{BytePos, PositionEncoding, Span};
 use nvs_syntax::ast::{ClassMember, ClassMemberKind, MethodMember, Modifier, Stmt, StmtKind};
 use nvs_syntax::walk::{self, Node};
 
@@ -974,7 +974,7 @@ pub fn at(
             encoding,
         ));
     }
-    let (Some(index), Some(path)) = (index, file.path().map(canonical_key)) else {
+    let (Some(index), Some(path)) = (index, file.path().map(crate::document::key_of)) else {
         return offered;
     };
     let source = file.text();

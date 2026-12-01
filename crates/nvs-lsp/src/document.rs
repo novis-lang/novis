@@ -55,13 +55,12 @@
 //! [`Documents::overlay`] copies the text of every open buffer into the source
 //! map on each call, so one analysis costs the size of all open buffers.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use lsp_types::Uri;
 use nvs_diagnostics::{BytePos, Diagnostics, SourceId, SourceMap, Span, canonical_key};
@@ -150,6 +149,11 @@ pub struct Documents {
     /// [`Analysed`] per open document. Every change to the store empties it,
     /// because an open buffer is overlaid on every other document's graph.
     kept: RefCell<HashMap<Uri, Kept>>,
+    /// The store's revision. Every change the server learns of raises it: an
+    /// edit, an open, a close, and a file changed on disk ([`raise`](Self::raise)).
+    /// A kept analysis is used again only at the revision it was kept at, so a
+    /// request stats no file to learn that nothing changed.
+    revision: Cell<u64>,
     /// The hash of the last diagnostics sent for each open document, with the
     /// version they were about ([`sent_moved`](Self::sent_moved)). A settle
     /// sends a document again only where it moved. It spends 32 bytes per
@@ -174,19 +178,47 @@ pub struct Documents {
     entries: RefCell<std::collections::BTreeMap<PathBuf, bool>>,
 }
 
-/// One kept analysis, and the modification time of each file it read when it
-/// was kept.
+/// One kept analysis, and the revision of the store it was kept at.
 #[derive(Debug)]
 struct Kept {
     analysed: Rc<Analysed>,
-    read: Vec<(PathBuf, Option<SystemTime>)>,
+    revision: u64,
 }
 
-/// When `path` was last written, or `None` when it cannot be read.
-fn modified(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
+thread_local! {
+    /// Each path [`key_of`] resolved on this thread since the store's revision
+    /// last rose, with its `canonical_key`. It spends one pair of paths per
+    /// distinct path a request names, at most one per file of the tree, and
+    /// every [`Documents::raise`] frees it.
+    static KEYS: RefCell<HashMap<PathBuf, PathBuf>> = RefCell::new(HashMap::new());
+}
+
+/// `path` under `canonical_key`, resolved once per revision of the store
+/// where the key differs from the path.
+///
+/// A request names the open document by the path its URI spells, and the
+/// index keys every file under `canonical_key`. Resolving that path is one
+/// `canonicalize` call per lookup, so a request reads the key resolved at this
+/// revision and touches no file. A path's key changes only when a file or a
+/// folder on its way is created, moved or deleted, and each of those reaches
+/// the store as a watched change, which raises the revision.
+#[must_use]
+pub(crate) fn key_of(path: &Path) -> PathBuf {
+    KEYS.with_borrow_mut(|keys| {
+        if let Some(key) = keys.get(path) {
+            return key.clone();
+        }
+        let key = canonical_key(path);
+        // A path that is its own key is not kept: it may be a file that does
+        // not exist yet, whose key changes when it is created. A key resolved
+        // from another path names a file that exists, so it is kept as its
+        // own key.
+        if key != path {
+            keys.insert(path.to_path_buf(), key.clone());
+            keys.insert(key.clone(), key.clone());
+        }
+        key
+    })
 }
 
 /// One search for lenders, with the open buffers in front of the files under
@@ -274,7 +306,20 @@ impl Documents {
     /// Marks the file at `path` in the change graph ([`crate::graph`]). Nothing
     /// is read or computed until an analysis loads the file.
     pub fn mark(&self, path: &Path) {
+        self.raise();
         self.session.borrow_mut().mark(path);
+    }
+
+    /// Raises the store's revision, because a change the server learned of may
+    /// have moved what a kept analysis or a resolved key read.
+    ///
+    /// Every edit, open and close raises it, and so does every file a watcher
+    /// reports changed on disk, whoever watches. Nothing else does, so a
+    /// request on a settled tree reads one number in place of one `stat` per
+    /// file it depends on.
+    pub fn raise(&self) {
+        self.revision.set(self.revision.get() + 1);
+        KEYS.with_borrow_mut(HashMap::clear);
     }
 
     /// Takes back the mark of the file at `path`, whose text read from the
@@ -354,6 +399,7 @@ impl Documents {
     /// jumps from.
     pub fn set_stubs(&mut self, stubs: Option<Stubs>) {
         self.kept.get_mut().clear();
+        self.raise();
         self.stubs = stubs;
     }
 
@@ -373,6 +419,7 @@ impl Documents {
     /// ([`nvs_hir::lenders::around`]).
     pub fn open(&mut self, uri: Uri, version: i32, text: String) {
         self.kept.get_mut().clear();
+        self.raise();
         let path = path_of(&uri);
         let key = path.as_deref().map(canonical_key);
         if let Some(key) = &key {
@@ -414,6 +461,7 @@ impl Documents {
             .collect();
         self.around.extend(fresh);
         self.kept.get_mut().clear();
+        self.raise();
         let lenders = Arc::make_mut(&mut self.lenders);
         lenders.retain(|lender| !found.iter().any(|new| new.entry() == lender.entry()));
         lenders.extend(found);
@@ -431,10 +479,14 @@ impl Documents {
     ///
     /// Returns whether a buffer was there to change.
     pub fn change(&mut self, uri: &Uri, version: i32, text: String) -> bool {
+        if !self.buffers.contains_key(uri) {
+            return false;
+        }
+        self.kept.get_mut().clear();
+        self.raise();
         let Some(document) = self.buffers.get_mut(uri) else {
             return false;
         };
-        self.kept.get_mut().clear();
         document.version = version;
         document.text = text;
         true
@@ -450,6 +502,7 @@ impl Documents {
     /// Returns whether a buffer was there to close.
     pub fn close(&mut self, uri: &Uri) -> bool {
         self.kept.get_mut().clear();
+        self.raise();
         self.graphs.remove(uri);
         self.sent.get_mut().remove(uri);
         self.buffers.remove(uri).is_some()
@@ -528,6 +581,7 @@ impl Documents {
             .filter_map(|(path, _)| Lender::walk(&mut survey, path))
             .collect();
         self.kept.get_mut().clear();
+        self.raise();
         self.lenders = Arc::new(lenders);
         self.walked = walked.map(canonical_key);
         self.around.clear();
@@ -553,6 +607,7 @@ impl Documents {
     /// map to a file no longer required and nothing else.
     pub fn resurvey(&mut self, changed: &Path) {
         self.kept.get_mut().clear();
+        self.raise();
         let key = canonical_key(changed);
         let requires = self.holds(&key, "require");
         let mut entries: Vec<PathBuf> = self
@@ -646,16 +701,16 @@ impl Documents {
     /// [`analyse`] of `uri`, or the analysis already kept for the version on
     /// screen.
     ///
-    /// A kept analysis is used again only while every file it read still has
-    /// the modification time it had when it was kept. A file another program
-    /// writes is then read again, as it is for [`analyse`]. A file created on
-    /// disk that the walk did not read is seen at the next change to the store.
+    /// A kept analysis is used again only at the revision it was kept at, so
+    /// the check reads one number and no file. A file another program writes
+    /// reaches the store as a watched change, which raises the revision
+    /// ([`raise`](Self::raise)), and the next request analyses again.
     #[must_use]
     pub fn analysed(&self, uri: &Uri) -> Option<Rc<Analysed>> {
         let version = self.get(uri)?.version;
         if let Some(kept) = self.kept.borrow().get(uri)
             && kept.analysed.version == version
-            && kept.read.iter().all(|(path, when)| modified(path) == *when)
+            && kept.revision == self.revision.get()
         {
             return Some(Rc::clone(&kept.analysed));
         }
@@ -668,20 +723,14 @@ impl Documents {
     /// The server keeps each analysis it published diagnostics from, so the
     /// request that follows an edit does not walk the same version again.
     pub fn keep(&self, uri: &Uri, analysed: Analysed) -> Rc<Analysed> {
-        let read = analysed
-            .files()
-            .map(|path| {
-                let when = modified(&path);
-                (path, when)
-            })
-            .collect();
+        let revision = self.revision.get();
         let analysed = Rc::new(analysed);
         if self.is_current(uri, analysed.version) {
             self.kept.borrow_mut().insert(
                 uri.clone(),
                 Kept {
                     analysed: Rc::clone(&analysed),
-                    read,
+                    revision,
                 },
             );
         }
@@ -2257,8 +2306,9 @@ mod tests {
     }
 
     /// A second request about an unchanged document reads the analysis the
-    /// first one kept. A required file written on disk, an edit, and another
-    /// document opening each make the next request walk the graph again.
+    /// first one kept. A required file written on disk is not seen until a
+    /// watcher reports it. That report, an edit, and another document opening
+    /// each make the next request walk the graph again.
     #[test]
     fn a_request_reads_the_kept_analysis_until_something_it_read_changes() {
         let dir = TempDir::new("kept");
@@ -2281,8 +2331,18 @@ mod tests {
         fs::File::options()
             .write(true)
             .open(dir.path.join("lib.nvs"))
-            .and_then(|file| file.set_modified(SystemTime::now() + Duration::from_secs(60)))
+            .and_then(|file| {
+                file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60))
+            })
             .expect("move the required file's modification time");
+        let unseen = documents.analysed(&main).expect("main.nvs is open");
+        assert!(
+            Rc::ptr_eq(&again, &unseen),
+            "a request read the disk before a watcher reported the change"
+        );
+
+        // The watcher's event marks the file, which raises the revision.
+        documents.mark(&dir.path.join("lib.nvs"));
         let rewritten = documents.analysed(&main).expect("main.nvs is open");
         assert!(
             !Rc::ptr_eq(&again, &rewritten),

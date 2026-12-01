@@ -696,20 +696,23 @@ fn no_request_waits_for_the_whole_queue() {
 }
 
 #[test]
-#[ignore = "fails until editor-at-speed stage 5"]
 fn a_request_on_a_settled_tree_stats_no_file() {
     let (_dir, mut client, path, text) = settled(20);
-    for (method, counts) in interactive(&mut client, &path, &text) {
-        assert_eq!(
+    let touched: Vec<String> = interactive(&mut client, &path, &text)
+        .into_iter()
+        .filter(|(_, counts)| {
             (
                 counts.get("thread", "resolved"),
-                counts.get("thread", "read")
-            ),
-            (0, 0),
-            "`{method}` on a settled tree reads a revision and touches no file: {}",
-            counts.0
-        );
-    }
+                counts.get("thread", "read"),
+            ) != (0, 0)
+        })
+        .map(|(method, counts)| format!("`{method}`: {}", counts.0))
+        .collect();
+    assert!(
+        touched.is_empty(),
+        "a request on a settled tree reads a revision and touches no file:\n{}",
+        touched.join("\n")
+    );
 }
 
 /// A small generator of edits, so the test is the same on every run.
