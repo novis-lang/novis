@@ -68,7 +68,7 @@ checks:
   - id: flat-bursts
     stage: 6
     name: "fifty bursts against the large tree grow no more than the bound after the tenth, on Windows"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "300"]
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "50", --warm, "10", --max-growth, "0.75", --max-rise, "460"]
     timeout: 3600
   - id: flat-bursts-linux
     stage: 6
@@ -376,6 +376,19 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 - **The interner's cap is twice its size at its first settle.** `nvs serve` settles after every
   compile, so a cap taken at the last settle moved with each compile and never triggered. The first
   settle after the interner is made now fixes it, in the editor too.
+- **A caller behind a compile that published nothing claims the key again.** A timed pass that
+  found a burst's change raised `wanted`, stopped the reload's compile of that change and waited
+  behind its flight. Woken with nothing published, it compiled without a claim, while the reload's
+  next try claimed and compiled too: one program published twice per burst. Now the woken caller
+  claims again, and `Compiler::claim` treats a placeholder whose flight landed as free, so a panic
+  cannot leave a waiter waiting. Cost: one more claim, a write lock, per woken waiter. The timed
+  pass still stops the reload's compile of the same change, about one partial compile per burst
+  that the next compile reuses. Fallback, if that shows in a figure: raise `wanted` only for an
+  observation not seen before, as stage 4's call says.
+- **`flat-bursts`'s `--max-rise` is the measured 365.6 MB plus a quarter, 460.** User call 6 sets
+  the bounds from the measured figures, so this one raise of the 300 ceiling is the user's. The
+  rise is one step in the first five bursts, and the growth after round 10 is 0.38 MB per burst.
+  `flat-bursts-linux` keeps 300 until its own step is explained.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -499,9 +512,12 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
   - [x] The interner is counted in the `program reloaded` record, and it is not the creep: 1,911
     types over fifty bursts. Its cap now holds from its first settle.
   - [x] A second compile of a path waits for the path's session, and no burst checks every file.
-  - [ ] The creep left with `incremental` on, 1.35 MB per burst after round 10, is named and fixed
-    or shown bounded.
-  - [ ] The first bursts' step with `incremental` on, 489 MB on Windows, is explained or fixed.
+  - [x] The creep left with `incremental` on, 1.35 MB per burst after round 10, is named and fixed
+    or shown bounded: one program compiled twice per burst, now once (cbba912149).
+  - [x] The first bursts' step with `incremental` on, 489 MB on Windows, is explained or fixed: it
+    is 339 MB now, about `--incremental false`'s 300 plus the kept session and code.
+  - [ ] Linux's step, 870 MB of mimalloc's resident memory in burst 1 alone, is explained or fixed.
+    mimalloc decommits with `MADV_DONTNEED` there, so the process holds it.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
 
@@ -535,43 +551,44 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 5 are done. **Stage 6 has had four sessions and is not landed** (the fourth was the
-user's call 5). Both checks still fail on Windows, at about half the earlier figures. The user's
-call 6 gives it a fifth session, which takes § *Next* below.
+Stages 1 to 5 are done. **Stage 6 has had five sessions and is not landed** (the fifth was the
+user's call 6). `flat-bursts` now passes on Windows. `flat-bursts-linux` passes its growth bound
+and fails its rise, because of one step in burst 1. A sixth session needs the user's call, asked
+with `looper decision ask`.
 
-Landed: the record counts the interner (1b4a2d7bca), and a second compile of a path waits for its
-session (f1b4defe1c, test `a_second_compile_of_a_path_waits_for_its_session_and_checks_only_what_moved`).
+Landed this session: a caller behind a stopped compile claims the key again (cbba912149, test
+`a_change_whose_compile_was_stopped_is_compiled_once_by_the_callers_behind_it`, which counted 2
+finished compiles on the old code). `reload.rs` and `watcher.rs` are in rustfmt's shape
+(a0460d091a). The nightly CI reds (`docs`, `linux-aarch64`) ran on 97d8395a9b and were already
+fixed on main by 50d6fc8a09 and 6f007f09c5.
 
-`flat-bursts` on Windows, MB at rounds 0 / 5 / 10 / 30 / 50, then growth per burst after round 10
-and rise. Before f1b4defe1c: 1075 / 1985 / 1997 / 2072 / 2107, 2.75, 1,032. After: 1074 / 1563 /
-1588 / 1619 / 1642, 1.35, 568. `units` 4, `traces` 3, `mapped` 0 throughout.
+Both runs at cbba912149, MB at rounds 0 / 5 / 10 / 30 / 50, growth per burst after round 10, rise:
 
-- **The interner is not the creep.** It stays at 1,911 types with 0 rebuilds over fifty bursts,
-  because the burst edits add no new type.
-- **Half the warm step and half the creep was the second session.** Before the fix, every burst
-  swapped twice to the same program, once with `checked` 0 and once with `checked` 1,281. After it,
-  every swap checks 0 files.
-- **What is left:** a warm step of 489 MB in five bursts, against about 300 MB with
-  `--incremental false`, and a creep of 1.35 MB per burst that does not slow (per five bursts: 25,
-  -6, 16, 6, 15, 7, 13, -5, 8). Every burst still swaps twice to one program under two unit keys.
-  That is the likely next owner: two units, two kept code copies and two compiles per burst.
-- `flat-bursts-linux` was not run this session. `--max-rise 300` is below the warm step of `--incremental false` alone (176 to 476 MB). It
-  cannot pass while it counts the warm rounds.
+- **Windows:** 1075 / 1414 / 1426 / 1442 / 1441, 0.38, 365.6. It was 1.35 and 568. `--max-rise`
+  is now 460, as § *Standing decisions* says, so `flat-bursts` passes.
+- **Linux (WSL):** 1085 / 2089 / 2116 / 1894 / 2127, 0.28, 1,042. The per-heap lines put the whole
+  step in burst 1: mimalloc's resident memory goes from 1,024 MB at round 0 to 1,896 MB at round 1,
+  and stays at about 1,900 MB. Other anonymous memory goes from 56 to 112 MB.
+- `units` 4, `traces` 3, `mapped` 0 and the interner at 1,911 throughout, on both.
+- **Linux's step is not explained.** mimalloc 0.1.49 decommits with `MADV_DONTNEED`
+  (`purge_decommits` 1), so it is memory the process holds, not lazily freed pages. Windows has no
+  such step (+339 MB in five bursts). The earlier `--incremental false` Linux step was 176 to 476 MB.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 6's fifth session, as the user's call 6 says. Run `serve-mem` directly; `looper check` prints only
-the verdict. A 50-burst run takes about 40 minutes.
+Stage 6's sixth session, if the user's call gives it one. Run `serve-mem` directly; `looper check`
+prints only the verdict. A 50-burst Linux run takes about 45 minutes, its WSL build included.
 
-- [ ] `crates/nvs-cli/src/script.rs:1573`: find why one program is compiled twice per burst under
-  two keys (`take`'s `self.key(written, observed.content_hash)`, a recorded trace's key and
-  `ProbeHash::unrecorded`'s). Read both records' keys in `server.log`. Compile it once per change.
-- [ ] `tools/nv/cmd/serve-mem.ts:667`: run `flat-bursts-linux`, and read the per-heap lines at
-  rounds 0, 5 and 50 to explain the warm step and the creep.
-- [ ] `docs/goals/edits-at-speed.md:71`: once both are settled, set `--max-rise` in `flat-bursts`
-  and `flat-bursts-linux` to the measured rise plus a quarter, never raising it. That needs a
-  standing decision first: it is a raise, or the rise is measured from round `--warm`.
+- [ ] `tools/nv/cmd/serve-mem.ts:667`: run `flat-bursts-linux` with `--bursts 2` and
+  `--incremental false`, then with `incremental` on, and compare mimalloc's resident memory at round 1.
+  That says whether the 870 MB step belongs to the kept session and code or to the first compile's
+  peak on a thread whose pages are not collected.
+- [ ] `crates/nvs-runtime/src/alloc.rs:156`: `return_freed_memory` collects only the calling
+  thread's heap. If the step is a compile thread's freed pages, collect on that thread
+  (the reload's `Checker` or the watch thread) after each compile.
+- [ ] `docs/goals/edits-at-speed.md:76`: set `flat-bursts-linux`'s `--max-rise` to the measured rise
+  plus a quarter once the step is explained or fixed, and tick stage 6's run item.
 
 ### Backlog
