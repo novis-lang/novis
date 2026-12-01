@@ -510,3 +510,73 @@ fn a_member_edit_rebuilds_only_its_own_files_signature_part() {
     only_part0_for_its_text(&request(&documents, &dir));
     assert_eq!(signature_work(&documents, before), (1, 1));
 }
+
+/// Writes `programs` more programs beside `Blog`, each an entry and one class
+/// over the same library, and gives their entries' paths, `Blog`'s first.
+fn more_programs(dir: &TempDir, programs: usize) -> Vec<PathBuf> {
+    let mut entries = vec![dir.at("Blog/main.nvs")];
+    for n in 0..programs {
+        let part = n % LIBRARY;
+        dir.write(
+            &format!("Shop{n}/main.nvs"),
+            &format!(
+                "<?nvs\nautoload 'Framework' from '../lib/Framework';\n\
+                 autoload 'Shop{n}' from './src';\n\nuse Shop{n}\\Cart;\n\n\
+                 Cart $cart = new Cart();\necho $cart->total(2), \"\\n\";\n"
+            ),
+        );
+        dir.write(
+            &format!("Shop{n}/src/Cart.nvs"),
+            &format!(
+                "<?nvs\nnamespace Shop{n};\n\nuse Framework\\Part{part};\n\n\
+                 class Cart\n{{\n    public function total(int $n): int\n    {{\n        \
+                 Part{part} $part = new Part{part}();\n        return $part->next($n);\n    }}\n}}\n"
+            ),
+        );
+        entries.push(dir.at(&format!("Shop{n}/main.nvs")));
+    }
+    entries
+}
+
+#[test]
+fn a_whole_tree_check_of_many_entries_checks_each_body_once() {
+    const PROGRAMS: usize = 5;
+    let dir = tree("many-entries");
+    let entries = more_programs(&dir, PROGRAMS);
+    let documents = Documents::new();
+    let mut checked: Vec<PathBuf> = Vec::new();
+    for entry in &entries {
+        let analysed = analyse_file(&documents, entry, 1).expect("the entry is on disk");
+        let errors: Vec<&str> = analysed
+            .diags
+            .iter()
+            .filter(|diagnostic| diagnostic.is_error())
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect();
+        assert!(errors.is_empty(), "{}: {errors:?}", entry.display());
+        checked.extend(
+            documents
+                .recomputed()
+                .into_iter()
+                .filter_map(|file| file.path)
+                .map(|path| canonical(&path)),
+        );
+    }
+    let files = LIBRARY + 3 + 2 * PROGRAMS;
+    let distinct: std::collections::BTreeSet<&PathBuf> = checked.iter().collect();
+    assert_eq!(
+        distinct.len(),
+        files,
+        "every file of every program is checked: {checked:?}"
+    );
+    assert_eq!(
+        checked.len(),
+        files,
+        "each body is checked once, however many entries read it: {checked:?}"
+    );
+    assert_eq!(
+        documents.parsed(),
+        files,
+        "each file is parsed once, however many entries read it"
+    );
+}
