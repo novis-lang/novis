@@ -458,6 +458,13 @@ pub(crate) struct Indexed {
     /// is set and the analysis's diagnostics still name one here. One code
     /// and one offset per erring file.
     pub(crate) first_error: Option<FirstError>,
+    /// How many errors of each code the analysis reported in this file, keyed
+    /// by the code or, for an error without one, by its message, in key
+    /// order. Every error whose position is in the file counts, one of a pass
+    /// over several files included. `crate::refactor` compares an edit's
+    /// errors with these, so the state before the edit costs no analysis. One
+    /// key and one count per distinct error of a file that has any.
+    pub(crate) error_counts: Vec<(String, u32)>,
     /// What other files can see of this file, one row per declaration
     /// ([`crate::surface`]). [`SymbolIndex::refresh`] diffs an edited file's
     /// old and new rows, and queues only the entries that own a file the
@@ -647,6 +654,12 @@ pub struct SymbolIndex {
     /// and of [`settle_one`](Self::settle_one) alike, because queued work is
     /// still work a keystroke caused.
     work: Work,
+    /// The work of every analysis a reader of a shared index ran, such as a
+    /// refactoring's check of its edit ([`count`](Self::count)). It is added
+    /// to [`work`](Self::work) when that is read. A mutex and not a cell,
+    /// so the index stays `Sync`; it is taken once per such analysis, never
+    /// while one runs.
+    counted: std::sync::Mutex<Work>,
     /// How many times `files` gained or lost an entry or an entry's stamp
     /// moved. The server writes the index to disk when this differs from
     /// what it was at the last write ([`generation`](Self::generation)).
@@ -1778,12 +1791,69 @@ impl SymbolIndex {
     /// parsed, and the files whose bodies it checked, summed.
     #[must_use]
     pub fn work(&self) -> Work {
-        self.work
+        let mut work = self.work;
+        work += *self
+            .counted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        work
     }
 
     /// [`work`](Self::work), and the count starts again from zero.
     pub fn take_work(&mut self) -> Work {
-        std::mem::take(&mut self.work)
+        let mut work = std::mem::take(&mut self.work);
+        work += std::mem::take(
+            self.counted
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        work
+    }
+
+    /// Adds `work` to [`work`](Self::work), for an analysis a reader of this
+    /// index ran over its files without changing it.
+    pub(crate) fn count(&self, work: Work) {
+        *self
+            .counted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) += work;
+    }
+
+    /// How many errors of each code each indexed file has, by the code or, for
+    /// an error without one, by its message, with the file's path.
+    pub(crate) fn error_counts(&self) -> impl Iterator<Item = (&Path, &str, u32)> {
+        self.files.iter().flat_map(|(path, indexed)| {
+            indexed
+                .error_counts
+                .iter()
+                .map(move |(kind, count)| (path.as_path(), kind.as_str(), *count))
+        })
+    }
+
+    /// The indexed files whose check read a row that moves when the file under
+    /// `key` gets the rows `new`, `key` left out, or `None` where every file of
+    /// every entry that read `key` must be checked again. It is `None` for a
+    /// file the index does not hold, for a moved graph row or attribute, and
+    /// where a reader owns a file whose uses were not recorded.
+    pub(crate) fn reached_files(
+        &self,
+        key: &Path,
+        new: &crate::surface::Rows,
+    ) -> Option<BTreeSet<PathBuf>> {
+        let old = &self.files.get(key)?.rows;
+        let files = self.reached_by(key, old, new)?;
+        let readers = self.readers_of(key);
+        let unrecorded = readers.iter().any(|reader| {
+            self.owned_by(reader).iter().any(|file| {
+                self.files
+                    .get(file)
+                    .is_some_and(|indexed| indexed.uses.is_none())
+            })
+        });
+        if unrecorded {
+            return None;
+        }
+        Some(files.into_iter().map(Path::to_path_buf).collect())
     }
 
     /// Drops every file the entries in `entries` indexed, and their reads, and
@@ -1863,17 +1933,55 @@ impl SymbolIndex {
         new: Option<&crate::surface::Rows>,
         readers: &[PathBuf],
     ) -> Vec<(PathBuf, Option<BTreeSet<PathBuf>>)> {
-        use crate::surface::{How, Kind};
         let every = || readers.iter().map(|entry| (entry.clone(), None)).collect();
-        let Some(new) = new else {
+        let Some(files) = new.and_then(|new| self.reached_by(key, old, new)) else {
             return every();
         };
+        let mut entries: BTreeMap<&Path, Option<BTreeSet<PathBuf>>> = BTreeMap::new();
+        for file in files {
+            if let Some(indexed) = self.files.get(file) {
+                let reached = entries
+                    .entry(indexed.entry.as_path())
+                    .or_insert_with(|| Some(BTreeSet::new()));
+                if let Some(reached) = reached {
+                    reached.insert(file.to_path_buf());
+                }
+            }
+        }
+        for reader in readers {
+            if self.owned_by(reader).iter().any(|file| {
+                self.files
+                    .get(file)
+                    .is_some_and(|indexed| indexed.uses.is_none())
+            }) {
+                entries.insert(reader, None);
+            }
+        }
+        readers
+            .iter()
+            .filter_map(|reader| {
+                let reached = entries.remove(reader.as_path())?;
+                Some((reader.clone(), reached))
+            })
+            .collect()
+    }
+
+    /// The files whose check output read a row the edit of `key` from `old`
+    /// to `new` rows moved, `key` left out, or `None` for a moved graph row
+    /// or attribute, which every reader reads.
+    fn reached_by<'s>(
+        &'s self,
+        key: &Path,
+        old: &crate::surface::Rows,
+        new: &crate::surface::Rows,
+    ) -> Option<BTreeSet<&'s Path>> {
+        use crate::surface::{How, Kind};
         let changes = crate::surface::diff(old, new);
         if changes
             .iter()
             .any(|change| matches!(change.kind, Kind::Graph | Kind::Attributes))
         {
-            return every();
+            return None;
         }
         let mut files: BTreeSet<&Path> = BTreeSet::new();
         for change in &changes {
@@ -1918,33 +2026,7 @@ impl SymbolIndex {
             }
         }
         files.remove(key);
-        let mut entries: BTreeMap<&Path, Option<BTreeSet<PathBuf>>> = BTreeMap::new();
-        for file in files {
-            if let Some(indexed) = self.files.get(file) {
-                let reached = entries
-                    .entry(indexed.entry.as_path())
-                    .or_insert_with(|| Some(BTreeSet::new()));
-                if let Some(reached) = reached {
-                    reached.insert(file.to_path_buf());
-                }
-            }
-        }
-        for reader in readers {
-            if self.owned_by(reader).iter().any(|file| {
-                self.files
-                    .get(file)
-                    .is_some_and(|indexed| indexed.uses.is_none())
-            }) {
-                entries.insert(reader, None);
-            }
-        }
-        readers
-            .iter()
-            .filter_map(|reader| {
-                let reached = entries.remove(reader.as_path())?;
-                Some((reader.clone(), reached))
-            })
-            .collect()
+        Some(files)
     }
 
     /// Queues `entry` for a whole analysis.
@@ -2946,6 +3028,15 @@ fn record(
     } else {
         None
     };
+    let mut error_counts: BTreeMap<String, u32> = BTreeMap::new();
+    for diag in analysed.diags.iter().filter(|diag| diag.is_error()) {
+        if in_file(diag) {
+            let kind = diag
+                .code
+                .map_or_else(|| diag.message.clone(), |code| code.as_str().to_owned());
+            *error_counts.entry(kind).or_insert(0) += 1;
+        }
+    }
     Indexed {
         decls: declarations(analysed, &scope, loaded, key),
         occurrences: uses.occurrences,
@@ -2964,6 +3055,7 @@ fn record(
             .iter()
             .any(|diag| crate::diagnostics::breaks_the_tree(diag) && in_file(diag)),
         first_error,
+        error_counts: error_counts.into_iter().collect(),
         rows,
         uses: looked_up,
         content: content_hash(text.as_bytes()),

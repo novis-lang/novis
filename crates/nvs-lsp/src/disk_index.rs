@@ -78,7 +78,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 7;
+pub(crate) const FORMAT: u32 = 8;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -552,6 +552,11 @@ impl Writer {
             }
             None => self.u8(0),
         }
+        self.len(indexed.error_counts.len())?;
+        for (kind, count) in &indexed.error_counts {
+            self.str(kind)?;
+            self.u32(*count);
+        }
         Some(())
     }
 }
@@ -699,6 +704,16 @@ impl<'a> Reader<'a> {
             code,
             start: self.u32()?,
         }))
+    }
+
+    /// A file's error counts, each a key and its count.
+    fn error_counts(&mut self) -> Option<Vec<(String, u32)>> {
+        let n = self.count()?;
+        let mut counts = Vec::with_capacity(n);
+        for _ in 0..n {
+            counts.push((self.string()?, self.u32()?));
+        }
+        Some(counts)
     }
 
     fn strings(&mut self) -> Option<Vec<String>> {
@@ -892,6 +907,7 @@ impl<'a> Reader<'a> {
             errors: self.bool()?,
             broken: self.bool()?,
             first_error: self.first_error()?,
+            error_counts: self.error_counts()?,
             rows,
             uses,
             content,

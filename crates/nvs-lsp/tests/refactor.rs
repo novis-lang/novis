@@ -2,10 +2,11 @@
 //! (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
 //!
 //! `nvs_lsp::refactor::checked` applies rewrites in memory and analyses each
-//! entry point that reads a changed file, before the edit and after it. These
-//! tests hold it to its three answers: an added error refuses the edit and
-//! names that error, an edit that adds none comes back unchanged, and a
-//! warning never refuses it. The last test counts the entries it analysed.
+//! entry point that reads a changed file after the edit, against the errors
+//! the index recorded before it. These tests hold it to its three answers: an
+//! added error refuses the edit and names that error, an edit that adds none
+//! comes back unchanged, and a warning never refuses it. The others count the
+//! entries it analysed and the files it parsed and checked.
 //!
 //! The project is on disk, because a workspace is a directory walked for
 //! `.nvs` files and an autoload root is a directory too.
@@ -192,7 +193,6 @@ fn work_of(project: &Project, rewrites: Vec<Rewrite>) -> (usize, usize) {
 /// the edit is the settled index's, so it costs nothing, and no other file
 /// reads the method.
 #[test]
-#[ignore = "fails until one-change-graph stage 9"]
 fn a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches() {
     let project = Project::new("rename-counted");
     let rewrites = vec![
@@ -210,7 +210,6 @@ fn a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches() {
 /// `Wishlist::count`, which nothing calls. Every rewrite is applied before
 /// one check, so each of the three files is parsed and checked once.
 #[test]
-#[ignore = "fails until one-change-graph stage 9"]
 fn a_list_of_renames_checks_each_reached_file_once() {
     let project = Project::new("renames-counted");
     let rewrites = vec![

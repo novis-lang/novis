@@ -4,11 +4,11 @@
 //! A refactoring computes [`Rewrite`]s and file moves and hands them to
 //! [`checked`]. It applies them in memory, over the open buffers, and analyses
 //! every entry point whose analysis read a file the edit changes or moves
-//! ([`SymbolIndex::readers`]). The same entries are analysed as they are now.
-//! An error the edit adds refuses it with that error's message and position.
-//! A warning never refuses it, and neither does an error the program already
-//! had. Both clients call it, `nvs code` before it writes and the server
-//! before it answers, so the two give one answer.
+//! ([`SymbolIndex::readers`]), after the edit. An error the edit adds refuses
+//! it with that error's message and position. A warning never refuses it, and
+//! neither does an error the program already had. Both clients call it,
+//! `nvs code` before it writes and the server before it answers, so the two
+//! give one answer.
 //!
 //! # Decision: an error is new when its file has more errors of its code
 //!
@@ -17,6 +17,25 @@
 //! compared: an error that names a renamed symbol changes its text without
 //! being new. A position is not compared either, since the edit moves the
 //! text. A moved file is compared at its new path.
+//!
+//! # Decision: the state before the edit is the index's
+//!
+//! The counts before the edit are the ones the index recorded for each file
+//! when its analysis indexed it, so they cost no analysis. The analyses after
+//! the edit check the bodies of the files the edit writes, moves or creates
+//! first. A file whose check read a row the edit moved
+//! ([`SymbolIndex::reached_files`]) is checked in a second pass. Every other
+//! file keeps the checked output the session has for it, or is left out, as
+//! an open document's analysis leaves out the files it does not own
+//! (`crate::session`). A file left out reports no body error, so it adds
+//! none. A moved graph row or attribute, a created file and a reader with no
+//! recorded uses check every file of every reader, as before. Each file's
+//! output is filed in the session, so the second reader of a file reuses it,
+//! and each reached file is parsed and checked once per refactoring.
+//!
+//! The counts come from the index file too, which is untrusted. A count
+//! raised there can only let an edit through that adds an error, and
+//! `nvs check` reports that error. It never changes what is compiled.
 //!
 //! # Decision: the old path of a moved file stays readable
 //!
@@ -30,18 +49,18 @@
 //!
 //! # What it spends
 //!
-//! Nothing at runtime, since it only edits source. Per refactoring, two
-//! analyses of each entry point that reads a changed file, one before the edit
-//! and one after, on the caller's thread. A rename in a large project is slower
-//! by those analyses. That is accepted: a wrong edit is worse than a slow one.
-//! Everything is dropped with the answer.
+//! Nothing at runtime, since it only edits source. Per refactoring, one parse
+//! and one check of each file the edit writes and each file whose read rows it
+//! moved, and one or two walks of each entry point that reads a changed file,
+//! on the caller's thread. Per file the index holds, one key and one count per
+//! distinct error it has. Everything else is dropped with the answer.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use nvs_diagnostics::{SourceMap, canonical_key};
 
-use crate::document::{Analysed, Entry, Reads, analyse_file, analyse_through};
+use crate::document::{Analysed, Entry, Reads, analyse_through};
 use crate::rename::Rewrite;
 use crate::stubs::Stubs;
 use crate::{Documents, Site, SymbolIndex};
@@ -52,7 +71,7 @@ pub struct Checked {
     /// The rewrites, unchanged.
     pub rewrites: Vec<Rewrite>,
     /// Every entry point the check analysed, at its path after the edit, in
-    /// path order. Each was analysed twice: before the edit and after it.
+    /// path order, each analysed after the edit.
     pub analysed: Vec<PathBuf>,
 }
 
@@ -163,38 +182,130 @@ pub fn checked_creating(
     for (path, text) in created {
         overlaid.push((crate::rename::new_key(path), text.clone()));
     }
+    // The files the edit writes, at their keys after it, each with its key
+    // before it where the index may hold it.
+    let mut changed: BTreeMap<PathBuf, Option<PathBuf>> = BTreeMap::new();
+    for (path, _) in &overlaid {
+        changed.insert(path.clone(), None);
+    }
+    for path in texts.keys() {
+        changed.insert(now(path), Some(path.clone()));
+    }
+    for (old, new) in &places {
+        changed.insert(new.clone(), Some(old.clone()));
+    }
     let after_reads = Overlaid {
         base: documents,
         texts: overlaid,
     };
+    let planned: Vec<PathBuf> = places
+        .values()
+        .cloned()
+        .chain(created.iter().map(|(path, _)| crate::rename::new_key(path)))
+        .collect();
 
-    let mut analysed = Vec::new();
-    let mut first: Option<Broken> = None;
-    for entry in &readers {
-        let before = analyse_file(documents, entry, 0)
-            .map(|analysed| errors(&analysed, &now))
-            .unwrap_or_default();
-        let at = now(entry);
-        let planned: Vec<PathBuf> = places
-            .values()
-            .cloned()
-            .chain(created.iter().map(|(path, _)| crate::rename::new_key(path)))
-            .collect();
-        let after =
-            nvs_hir::requires::with_planned(planned, || analyse_with(documents, &after_reads, &at));
-        let Some(after) = after else {
-            continue;
-        };
-        analysed.push(at);
-        if first.is_none() {
-            first = added(&after, &before, &now);
+    // The state before the edit is the index's: what each file's analysis
+    // reported there, by the file's path after the edit.
+    let mut before: BTreeMap<(PathBuf, String), usize> = BTreeMap::new();
+    for (path, kind, count) in index.error_counts() {
+        *before.entry((now(path), kind.to_owned())).or_insert(0) += count as usize;
+    }
+
+    // The first pass checks the files the edit writes. A file whose check read
+    // a row the edit moved is checked in a second pass, and every other file
+    // keeps the output it has, or is left out.
+    let mut checks: Option<BTreeSet<PathBuf>> = Some(changed.keys().cloned().collect());
+    let mut rows: BTreeMap<PathBuf, crate::surface::Rows> = BTreeMap::new();
+    loop {
+        let mut analysed = BTreeSet::new();
+        let mut first: Option<Broken> = None;
+        for entry in &readers {
+            let at = now(entry);
+            let after = nvs_hir::requires::with_planned(planned.clone(), || {
+                analyse_with(documents, &after_reads, &at, checks.as_ref())
+            });
+            let Some(after) = after else {
+                continue;
+            };
+            index.count(after.work);
+            if rows.len() < changed.len() {
+                let (session, _) = documents.caches();
+                for loaded in &after.loaded {
+                    let src = after.map.file(loaded.id);
+                    let Some(key) = src.path().map(Path::to_path_buf) else {
+                        continue;
+                    };
+                    if changed.contains_key(&key)
+                        && !rows.contains_key(&key)
+                        && let Some((_, file_rows)) = session.parses.hashes(src)
+                    {
+                        rows.insert(key, file_rows.clone());
+                    }
+                }
+            }
+            analysed.insert(at);
+            if first.is_none() {
+                first = added(&after, &before, &now);
+            }
+        }
+        let reached = checks
+            .as_ref()
+            .and_then(|checks| reached(index, (&changed, &rows), checks, &now));
+        match reached {
+            Some(more) if !more.is_empty() => {
+                if let Some(checks) = &mut checks {
+                    checks.extend(more);
+                }
+            }
+            Some(_) => {
+                return match first {
+                    Some(broken) => Err(broken),
+                    None => Ok(Checked {
+                        rewrites,
+                        analysed: analysed.into_iter().collect(),
+                    }),
+                };
+            }
+            None if checks.is_none() => {
+                return match first {
+                    Some(broken) => Err(broken),
+                    None => Ok(Checked {
+                        rewrites,
+                        analysed: analysed.into_iter().collect(),
+                    }),
+                };
+            }
+            None => checks = None,
         }
     }
-    analysed.sort();
-    match first {
-        Some(broken) => Err(broken),
-        None => Ok(Checked { rewrites, analysed }),
+}
+
+/// The files outside `checks` whose check read a row of a file in `changed`
+/// that the edit moved, by their keys after the edit (`now`), or `None` where every
+/// file of every reader must be checked. Each changed file is compared at its
+/// key before the edit with the rows it has after it, in `rows`. A file the
+/// edit creates, and one whose rows are not known, reach every file.
+fn reached(
+    index: &SymbolIndex,
+    (changed, rows): (
+        &BTreeMap<PathBuf, Option<PathBuf>>,
+        &BTreeMap<PathBuf, crate::surface::Rows>,
+    ),
+    checks: &BTreeSet<PathBuf>,
+    now: &impl Fn(&Path) -> PathBuf,
+) -> Option<BTreeSet<PathBuf>> {
+    let mut more = BTreeSet::new();
+    for (key, old) in changed {
+        let new = rows.get(key)?;
+        let files = index.reached_files(old.as_ref()?, new)?;
+        more.extend(
+            files
+                .iter()
+                .map(|file| now(file))
+                .filter(|file| !checks.contains(file)),
+        );
     }
+    Some(more)
 }
 
 /// Whether the entry document of `analysed`, with each `(start, end, text)`
@@ -310,7 +421,15 @@ fn places(
 }
 
 /// `entry` analysed through `reads`, with the caches `documents` keeps.
-fn analyse_with(documents: &Documents, reads: &Overlaid<'_>, entry: &Path) -> Option<Analysed> {
+/// Only the bodies of the files in `checks` are checked, or of every file
+/// where it is `None`. Every other file keeps its current output, or is left
+/// out.
+fn analyse_with(
+    documents: &Documents,
+    reads: &Overlaid<'_>,
+    entry: &Path,
+    checks: Option<&BTreeSet<PathBuf>>,
+) -> Option<Analysed> {
     let (mut session, mut trees) = documents.caches();
     analyse_through(
         reads,
@@ -322,7 +441,7 @@ fn analyse_with(documents: &Documents, reads: &Overlaid<'_>, entry: &Path) -> Op
         },
         0,
         None,
-        &|_| false,
+        &|key| checks.is_some_and(|checks| !checks.contains(key)),
         true,
     )
 }
