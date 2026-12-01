@@ -84,6 +84,12 @@
 // took the next message, so the analysis a keystroke waits for is the next request's. The memory is
 // sampled before the first walk, every fifty walks or `--every`, at walk `--warm` and at the last, and `--warm`,
 // `--max-growth` and `--max-rise` take walks where `--edits` takes edits.
+//
+// A walk's sample waits for the answer to one `workspace/symbol`, sent after the close. The server reads its
+// messages in order, so the answer comes once it has handled the close and the edit the close flushes.
+// Without the wait, a sample could fall inside that edit's analysis, which holds about 175 MB on
+// `--copies 16` while it runs, and a walk read as that much higher than the walks around it. The request
+// searches the name index and loads no file, and its time is not in the report.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -608,6 +614,14 @@ async function measure(exe: string, args: Args): Promise<number> {
       send({ id, method, params });
     });
   };
+  /** Waits until the server has handled every message sent so far, by one answer whose time is not recorded. */
+  const handled = (): Promise<void> => {
+    const id = nextId++;
+    return new Promise((done) => {
+      waiters.set(id, () => done());
+      send({ id, method: "workspace/symbol", params: { query: "Publish" } });
+    });
+  };
   /** One walk: open `path`, ask what an editor asks of a file it shows, type into a method, and close it. */
   const walkOnce = async (path: string) => {
     const text = readFileSync(path, "utf8");
@@ -652,6 +666,7 @@ async function measure(exe: string, args: Args): Promise<number> {
     for (let done = 0; done < args.walk; done++) {
       sample(done);
       await walkOnce(files[done % files.length]!);
+      await handled();
     }
     // One more answer, so the last walk's close is taken and its work line sent.
     await ask("textDocument/documentSymbol", { textDocument: { uri: pathToFileURL(files[0]!).href } });
