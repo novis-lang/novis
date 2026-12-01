@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/tests/incremental.rs, crates/nvs-lsp/tests/progress.rs, crates/nvs-lsp/tests/refactor.rs, crates/nvs-cli/tests/incremental_reload.rs, tools/nv/cmd/lsp-start.ts]
   - id: 4
     title: "the graph owns parses, rows and check outputs, and revalidates recorded reads"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/workers.rs, crates/nvs-types/src/partial.rs]
   - id: 5
     title: "signatures and the class graph are folds of per-file parts the graph keeps"
@@ -353,6 +353,16 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   more. `a_rebuild_of_the_type_table_never_blocks_a_request` counts the checks a request waited for.
   Fallback: if the old table cannot keep answering in one attempt, type ids become content-derived, so no
   rebuild is needed, and the attempt goes to `### Backlog`.
+  As built (stage 4): each worker has an interner of its own, so the server's rebuild runs on the
+  server's idle turn, not on the workers. The index's `settle_one` with nothing queued calls
+  `Documents::rebuild`, which checks every entry the session analysed into the second table, an open
+  document's alone and every other entry's whole program, then moves. A caller that never checks into
+  it, `nvs serve` and `nvs check`, moves to it empty at its next `settled`.
+- **A worker's outputs are stamped with the digest of the reads they recorded** (stage 4). The server's
+  graph keeps the reads of every file whichever thread checked it, and an output whose file's reads
+  another thread recorded since is checked again before it is used. Cost: a 32-byte stamp per output
+  and one copy of a part's reads per job. Fallback: none needed; a mismatch costs a check, never a
+  wrong answer.
 - **A change is as fine as a member.** A row is one member's signature, never a whole class, so adding
   a method moves no row that another member's reader read.
   `a_new_method_reaches_no_reader_of_the_classs_other_members` pins it.
@@ -502,21 +512,21 @@ entries are dispatched at `index.rs:1280` with `planned=0`. The session writes t
   `crates/nvs-lsp/src/file_key.rs:73`'s key is the recorded reads.
   - [x] `Session` is `pub type Session = crate::graph::Graph`.
   - [x] `Surfaces::key` became `record` and `moved`, one 32-byte hash per read.
-- [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns them.
-  - [ ] A job carries the reads the server's graph recorded for the files its part names.
-  - [ ] A worker returns each output's reads with its `Found`, and the server files them.
-  - [ ] A worker's session keeps no reads past its job.
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_change_marks_its_file_and_computes_nothing`,
+- [x] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns them.
+  - [x] A job carries the reads the server's graph recorded for the files its part names.
+  - [x] A worker returns each output's reads with its `Found`, and the server files them.
+  - [x] A worker's session keeps no reads past its job.
+- [x] `crates/nvs-lsp/tests/graph.rs:1`: `a_change_marks_its_file_and_computes_nothing`,
   `an_unchanged_read_keeps_its_result`, `a_body_edit_recomputes_its_own_file_and_reaches_no_reader`,
   `a_surface_edit_recomputes_only_the_files_whose_read_rows_moved` and
   `a_row_that_moved_back_keeps_every_reader`, `a_new_method_reaches_no_reader_of_the_classs_other_members`
   and `a_rebuild_of_the_type_table_never_blocks_a_request`, run once by name.
   - [x] The first six, run once by name: all pass.
-  - [ ] `a_rebuild_of_the_type_table_never_blocks_a_request`, run once by name.
-- [ ] `crates/nvs-lsp/src/session.rs:118`: the rebuild into a new table on the workers, and the one-step
+  - [x] `a_rebuild_of_the_type_table_never_blocks_a_request`, run once by name.
+- [x] `crates/nvs-lsp/src/session.rs:118`: the rebuild into a new table on the workers, and the one-step
   move.
-  - [ ] The graph keeps a second interner while a rebuild settles, and requests read the first.
-  - [ ] The move to the new table is one assignment once every file of the scope is checked into it.
+  - [x] The graph keeps a second interner while a rebuild settles, and requests read the first.
+  - [x] The move to the new table is one assignment once every file of the scope is checked into it.
 - [x] `cargo test --test incremental a_cached_analysis_reports_what_a_fresh_one_does` runs once and passes.
 
 ### 5. signatures and the class graph are folds of per-file parts the graph keeps
@@ -657,17 +667,18 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 3 are done. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed`; stage 12
-flips it to `shipped` and rewrites the shipped fragments that cite it.
+Stages 1 to 4 are done. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed` until stage 12.
 
-Stage 4 is in its first of two sessions, which landed the graph (d4b77ef2ea). `crates/nvs-lsp/src/graph.rs`
-holds `Graph`, and `Session` is an alias of it. Each output keeps one hash per read
-(`file_key.rs` `Surfaces::record` and `moved`), and `Graph::check` (`graph.rs:136`) checks again the
-files whose first moved read it reports in `Graph::recomputed`. `Graph::mark` computes nothing, and the
-request that loads a marked file clears its mark. `Documents` exposes `mark`, `marked`, `recomputed` and
-`parsed`. Six of the seven `graph` tests pass (`tests/graph.rs`), and the oracle passes. A request still
-reads every file of its program from disk, and marks decide nothing yet; stages 7 and 9 make a request
-read only marked files.
+`crates/nvs-lsp/src/graph.rs` holds `Graph`, and `Session` is an alias of it. Each output keeps one
+hash per read and a stamp, the digest of those reads. `Graph::check` (`graph.rs:197`) drops an output whose stamp is not its file's reads, then
+checks again the files whose first moved read it reports in `Graph::recomputed`. A part's job carries
+the server graph's reads of its files (`Graph::carry`, `graph.rs:279`), and the worker returns the reads
+it recorded, which `SymbolIndex::turns` files with `Documents::file_reads`. A rebuild of the interner
+starts beside the current one: the request that finds it doubled checks only what moved, the idle turn
+(`index.rs:1101` `settle_one` with nothing queued) calls `Documents::rebuild` (`document.rs:214`), and
+`Graph::move_to_next` (`graph.rs:351`) moves in one step. All seven `graph` tests and the incremental
+suite pass, the oracle among them. A request still reads every file of its program from disk, and marks
+decide nothing yet; stages 7 and 9 make a request read only marked files.
 
 Stage 3's tests are ignored with their stage, and each failed once: stage 7's close, disk, table,
 warm-start and watcher tests (`incremental.rs:644`-`:738`, `:1651`, `progress.rs:136`) read 41 to 128
@@ -676,26 +687,25 @@ files where at most 2 are reached; stage 8's burst tests (`:874`, `:921`) check 
 `refactor::checked` adds nothing to the index's `Work` yet; stage 10's reload test
 (`incremental_reload.rs:400`) checks `a.nvs` once per program.
 
-Two pins pass today and are not ignored: `incremental.rs:1635` and `refactor.rs:252`. The second
-passes because `load_by_content` reads files outside any counter (`index.rs:2916`), so stage 9's
-`a_query_parses_only_the_files_whose_stamp_or_digest_moved` must count those reads. The editor tests'
-read bounds assume other files' rows come from the graph, never from disk.
+`refactor.rs:252` passes only because `load_by_content` reads files outside any counter
+(`index.rs:2916`), so stage 9's `a_query_parses_only_the_files_whose_stamp_or_digest_moved` must count
+those reads.
 
 ### Next
 
-Stage 4's second session: the workers and the type table's rebuild. No split. After it, run
-`cargo test --test graph` once and the oracle once, and set stage 4 to `done`.
+Stage 5: signatures and the class graph as folds of per-file parts. Its **Split:** line comes first: a
+`reader` subagent lists every table `check_program_partial` (`crates/nvs-types/src/check.rs:214`) builds
+over all files, with its anchor and what one file contributes. Then the session writes the folds.
 
-- [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns
-  them. Today each worker's `Session::default()` (`workers.rs:593`, `:634`) records its own reads,
-  which the server's graph never sees.
-- [ ] `crates/nvs-lsp/src/graph.rs:146`: the rebuild into a second interner while requests read the
-  first, and the one-step move. `a_rebuild_of_the_type_table_never_blocks_a_request` goes in
-  `crates/nvs-lsp/tests/graph.rs:226`'s file, and counts the checks a request waited for, with
-  `request` (`tests/graph.rs:84`) as its driver. The fallback, content-derived type ids, is in
-  § *Standing decisions*.
+- [ ] `crates/nvs-types/src/partial.rs:1`: a file's part of the signatures and of the class graph is a
+  query with its recorded reads, and the fold runs again only when a part's hash moved.
+- [ ] `crates/nvs-types/src/check.rs:214`: `check_program_partial` takes the folded signatures and class
+  graph from the graph.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_rebuilds_no_signature_or_class_graph_part` and
+  `a_member_edit_rebuilds_only_its_own_files_signature_part`, counted like the stage 4 tests with
+  `request` (`tests/graph.rs:84`) as the driver, run once by name, and the oracle once.
 
-No test is expected to go red: the six new ones pass, and every caller of `Session` kept its methods.
+No test is expected to go red. Stage 3's ignored tests stay ignored until their stages.
 
 ### Backlog
 
