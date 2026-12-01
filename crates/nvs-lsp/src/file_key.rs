@@ -217,6 +217,11 @@ impl<'a> Surfaces<'a> {
         &self.whole
     }
 
+    /// The hash of each file's text, kept once every read is recorded.
+    pub(crate) fn into_texts(self) -> FxHashMap<SourceId, [u8; 32]> {
+        self.texts
+    }
+
     /// The hash of each read of the file `id`, whose last check recorded
     /// `uses`.
     pub(crate) fn record(&self, id: SourceId, uses: &Uses) -> Reads {

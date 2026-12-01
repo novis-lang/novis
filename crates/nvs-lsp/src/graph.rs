@@ -55,9 +55,29 @@
 //! recorded. An output whose file's reads another thread recorded since does
 //! not match its stamp, and is checked again before it is used.
 //!
+//! # Decision: an entry's warnings over the whole program are kept by key
+//!
+//! Two of an entry's warnings are computed after its check, over the whole
+//! program. Each request records what its program read ([`Digests`]): the
+//! hash of every row with what every file shares, and each file's text hash.
+//! The unused-`use` warnings (`crate::diagnostics::unused_uses`) read the
+//! entry's text, which imports resolve, and the members each `extend` block
+//! adds, so they are kept under the entry's text and every row. A body edit
+//! in another file keeps them. The copy and form warnings read the lowering
+//! of the whole program, so they are kept under every file's text and every
+//! row: a body edit anywhere computes them once, and a request on an
+//! unchanged tree computes neither. [`Graph::warning_work`] counts each.
+//!
+//! **Declined, for now:** the copy warnings as a fold of per-file parts. The
+//! ownership pass reads the callees' bodies across files, so a part would
+//! need the bodies each function's warnings read recorded per function.
+//!
 //! # What it costs
 //!
-//! Per file whose output is kept: its recorded reads, 32 bytes a read, which
+//! Per entry analysed: the warnings of each kind and a 32-byte key each,
+//! until the entry leaves the tree. Per request: one text hash per file of
+//! its program, until the analysis takes them. Per file whose output is
+//! kept: its recorded reads, 32 bytes a read, which
 //! is about one read per name its check used or failed to find, and a 32-byte
 //! stamp. Per file with a part of the signatures (`nvs_types`'s `partial`
 //! module gives its size): the 32-byte digest of the part's reads. A part is
@@ -71,7 +91,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use nvs_diagnostics::{Diagnostics, SourceFile, SourceId, SourceMap, canonical_key};
+use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, canonical_key};
 use nvs_hir::ClassGraph;
 use nvs_syntax::ast::Stmt;
 use nvs_types::{CheckCache, TypeInterner};
@@ -123,6 +143,65 @@ pub struct Graph {
     /// Whether the current tables are the rebuild's, swapped in by
     /// [`enter_next`](Self::enter_next).
     in_next: bool,
+    /// What the last request's program read, until its caller takes it.
+    digests: Option<Digests>,
+    /// The warnings of each entry that are computed over the whole program
+    /// after its check, with the key they were computed under.
+    warnings: Warnings,
+}
+
+/// What one request's program read: the hash of every row with what every
+/// file shares, that hash with every file's text, and each file's text hash.
+#[derive(Debug)]
+pub(crate) struct Digests {
+    whole: blake3::Hash,
+    program: blake3::Hash,
+    texts: FxHashMap<SourceId, [u8; 32]>,
+}
+
+/// The unused-`use` warnings and the copy warnings of each entry.
+#[derive(Debug, Default)]
+struct Warnings {
+    uses: Kept,
+    copies: Kept,
+}
+
+/// One kind of warning per entry, each with the key it was computed under.
+#[derive(Debug, Default)]
+struct Kept {
+    by_entry: FxHashMap<SourceId, (blake3::Hash, Vec<Diagnostic>)>,
+    /// How many times a warning of this kind was computed.
+    computed: usize,
+}
+
+impl Kept {
+    /// The kept warnings of `entry` when `key` is the key they were computed
+    /// under, else the ones `compute` gives, kept under `key`. Without a key
+    /// they are computed and not kept.
+    fn get_or(
+        &mut self,
+        entry: SourceId,
+        key: Option<blake3::Hash>,
+        compute: impl FnOnce() -> Vec<Diagnostic>,
+    ) -> Vec<Diagnostic> {
+        if let Some(key) = key
+            && let Some((kept, warnings)) = self.by_entry.get(&entry)
+            && *kept == key
+        {
+            return warnings.clone();
+        }
+        self.computed += 1;
+        let warnings = compute();
+        match key {
+            Some(key) => {
+                self.by_entry.insert(entry, (key, warnings.clone()));
+            }
+            None => {
+                self.by_entry.remove(&entry);
+            }
+        }
+        warnings
+    }
 }
 
 /// The interner, the checked outputs and their stamps a rebuild fills.
@@ -303,7 +382,77 @@ impl Graph {
                 why: read,
             });
         }
+        let whole = *surfaces.whole();
+        let texts = surfaces.into_texts();
+        let mut program = blake3::Hasher::new();
+        program.update(whole.as_bytes());
+        for src in files {
+            let id = src.id();
+            program.update(&id.index().to_le_bytes());
+            program.update(texts.get(&id).unwrap_or(&[0; 32]));
+        }
+        self.digests = Some(Digests {
+            whole,
+            program: program.finalize(),
+            texts,
+        });
         out
+    }
+
+    /// What the last request's program read, for the warnings kept per entry
+    /// ([`warnings`](Self::warnings)). `None` once taken, and before the
+    /// first request.
+    pub(crate) fn take_digests(&mut self) -> Option<Digests> {
+        self.digests.take()
+    }
+
+    /// The `W1026` warnings of `entry`, kept while its text and every row of
+    /// its program are what they were (`crate::diagnostics::unused_uses`
+    /// reads nothing else), or computed by `compute` and kept.
+    pub(crate) fn unused_uses(
+        &mut self,
+        digests: Option<&Digests>,
+        entry: SourceId,
+        compute: impl FnOnce() -> Vec<Diagnostic>,
+    ) -> Vec<Diagnostic> {
+        // An entry the request did not load has no text hash, so its
+        // warnings are computed and not kept.
+        let key = digests.and_then(|digests| {
+            let text = digests.texts.get(&entry)?;
+            let mut hasher = blake3::Hasher::new();
+            hasher.update(digests.whole.as_bytes());
+            hasher.update(&entry.index().to_le_bytes());
+            hasher.update(text);
+            Some(hasher.finalize())
+        });
+        self.warnings.uses.get_or(entry, key, compute)
+    }
+
+    /// The copy and form warnings of `entry`, kept while the text of every
+    /// file of its program and every row are what they were. Every check
+    /// output, and so the lowering, is a function of those.
+    pub(crate) fn copy_warnings(
+        &mut self,
+        digests: Option<&Digests>,
+        entry: SourceId,
+        compute: impl FnOnce() -> Vec<Diagnostic>,
+    ) -> Vec<Diagnostic> {
+        let key = digests
+            .filter(|digests| digests.texts.contains_key(&entry))
+            .map(|digests| {
+                let mut hasher = blake3::Hasher::new();
+                hasher.update(digests.program.as_bytes());
+                hasher.update(&entry.index().to_le_bytes());
+                hasher.finalize()
+            });
+        self.warnings.copies.get_or(entry, key, compute)
+    }
+
+    /// How many times the unused-`use` warnings and the copy warnings of an
+    /// entry were computed, since the graph was made.
+    #[must_use]
+    pub const fn warning_work(&self) -> (usize, usize) {
+        (self.warnings.uses.computed, self.warnings.copies.computed)
     }
 
     /// The reads this graph recorded for the files under the canonical
@@ -478,6 +627,8 @@ impl Graph {
             self.part_keys.remove(&id);
             self.reads.remove(&id);
             self.stamps.remove(&id);
+            self.warnings.uses.by_entry.remove(&id);
+            self.warnings.copies.by_entry.remove(&id);
         }
         if self.settled_len == 0 {
             self.settled_len = self.interner.own_len();

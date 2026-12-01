@@ -311,6 +311,13 @@ impl Documents {
         self.session.borrow().checks.table_folds()
     }
 
+    /// How many times the server's own analyses computed an entry's
+    /// unused-`use` warnings and its copy warnings, since the store was made.
+    #[must_use]
+    pub fn warning_work(&self) -> (usize, usize) {
+        self.session.borrow().warning_work()
+    }
+
     /// How many files' parts of the class graph the server's own analyses
     /// resolved, and how many times they folded the parts into a graph,
     /// since the store was made.
@@ -1373,6 +1380,9 @@ pub(crate) fn analyse_through(
         ..Work::default()
     };
     let deprecated;
+    // What the check's program read, for the warnings the graph keeps per
+    // entry, set by the check below.
+    let digests;
     {
         // The type phase, continued into exactly the way `nvs-cli`'s
         // `front_end_granted` continues into it: `E0301` and every
@@ -1441,6 +1451,7 @@ pub(crate) fn analyse_through(
             },
         );
         work.checked = session.checks.walked() - walked;
+        digests = session.take_digests();
         // A file's own bodies' errors are in its output, which the check
         // stored for every file it walked or folded.
         erring.extend(files.iter().map(|file| file.src.id()).filter(|id| {
@@ -1457,21 +1468,24 @@ pub(crate) fn analyse_through(
         // gate and more.
         if erring.is_empty() && !diags.has_errors() && session.checks.left_out() == 0 {
             let interner = session.shared_interner();
-            diags.extend(copy_warnings(
-                &files, &module, &exprs, &interner, &enums, &map, entry,
-            ));
+            diags.extend(session.copy_warnings(digests.as_ref(), entry, || {
+                copy_warnings(&files, &module, &exprs, &interner, &enums, &map, entry)
+            }));
         }
         deprecated = nvs_types::deprecated::notices(&files);
     }
     let interner = session.shared_interner();
     // The entry's alone: a diagnostic is published for the document it points
     // into, and every other file of the graph is published as its own entry.
-    diags.extend(crate::diagnostics::unused_uses(
-        &map,
-        loaded.iter().filter(|file| file.id == entry),
-        &loaded,
-        &module,
-    ));
+    // The graph keeps them while the entry's text and every row hold.
+    diags.extend(session.unused_uses(digests.as_ref(), entry, || {
+        crate::diagnostics::unused_uses(
+            &map,
+            loaded.iter().filter(|file| file.id == entry),
+            &loaded,
+            &module,
+        )
+    }));
     // `nvs check` adds the same note on its failed compile
     // (`rule:core-api/a-moved-name-says-where-it-went`). A diagnostic about any
     // other name is left as it is, so this costs one comparison per `E0303`

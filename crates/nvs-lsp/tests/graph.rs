@@ -399,18 +399,27 @@ fn change_helper(documents: &Documents, dir: &TempDir, text: &str) {
     documents.mark(&dir.at("Blog/src/Helper.nvs"));
 }
 
+/// The kept tables' folds, and the entry's unused-`use` and copy warnings
+/// computed, so far.
+type Tables = (nvs_types::partial::TableFolds, (usize, usize));
+
+fn tables(documents: &Documents) -> Tables {
+    (documents.table_work(), documents.warning_work())
+}
+
 /// The kept tables' folds since `before`: the route and command tables'
-/// passes, the files whose links were resolved, and the codec passes.
-fn table_work(
-    documents: &Documents,
-    before: nvs_types::partial::TableFolds,
-) -> (usize, usize, usize, usize) {
-    let now = documents.table_work();
+/// passes, the files whose links were resolved, the codec passes, and the
+/// times the entry's unused-`use` and copy warnings were computed.
+fn table_work(documents: &Documents, before: Tables) -> (usize, usize, usize, usize, usize, usize) {
+    let (now, (uses, copies)) = tables(documents);
+    let (then, (uses_then, copies_then)) = before;
     (
-        now.routes - before.routes,
-        now.commands - before.commands,
-        now.links - before.links,
-        now.codecs - before.codecs,
+        now.routes - then.routes,
+        now.commands - then.commands,
+        now.links - then.links,
+        now.codecs - then.codecs,
+        uses - uses_then,
+        copies - copies_then,
     )
 }
 
@@ -419,22 +428,24 @@ fn a_body_edit_folds_no_whole_program_table() {
     let (dir, documents) = settled("tables-body");
     change_helper(&documents, &dir, &routed_helper("/twice"));
     request(&documents, &dir);
-    let before = documents.table_work();
+    let before = tables(&documents);
     assert!(request(&documents, &dir).is_empty());
     assert_eq!(
         table_work(&documents, before),
-        (0, 0, 0, 0),
-        "an unchanged tree folds no table and resolves no link"
+        (0, 0, 0, 0, 0, 0),
+        "an unchanged tree folds no table, resolves no link and computes no warning"
     );
 
     // The body edit walks `Part0` again. Its rows of every table are the
     // rows it had, so no table's passes run. `Helper`'s link reads nothing
     // the edit moved, so it is not resolved again. The edit moves no
-    // declaration and no codec call, so the codec passes do not run.
-    let before = documents.table_work();
+    // declaration and no codec call, so the codec passes do not run. The
+    // entry's text and every row hold, so its unused-`use` warnings are
+    // kept. Its copy warnings read every body, so they are computed once.
+    let before = tables(&documents);
     change(&documents, &dir, &part(0, "int $n", 100, ""));
     only_part0_for_its_text(&request(&documents, &dir));
-    assert_eq!(table_work(&documents, before), (0, 0, 0, 0));
+    assert_eq!(table_work(&documents, before), (0, 0, 0, 0, 0, 1));
 }
 
 #[test]
@@ -445,19 +456,21 @@ fn a_route_edit_folds_only_the_route_table() {
     // one file with a link, and its link is new. The link's reference also
     // moves the order the program loads its files in, which every table's
     // key has, so the command table is not counted here.
-    let before = documents.table_work();
+    let before = tables(&documents);
     change_helper(&documents, &dir, &routed_helper("/twice"));
     request(&documents, &dir);
-    let (routes, _, links, _) = table_work(&documents, before);
+    let (routes, _, links, _, _, _) = table_work(&documents, before);
     assert_eq!((routes, links), (1, 1));
 
     // A route's new path moves the route table, and the one link that
     // reads the route is resolved again. The codec passes run again on any
-    // moved declaration, and a route's attribute is part of one.
-    let before = documents.table_work();
+    // moved declaration, and a route's attribute is part of one. A moved
+    // row computes the entry's unused-`use` warnings once, and a moved
+    // text its copy warnings once.
+    let before = tables(&documents);
     change_helper(&documents, &dir, &routed_helper("/double"));
     request(&documents, &dir);
-    assert_eq!(table_work(&documents, before), (1, 0, 1, 1));
+    assert_eq!(table_work(&documents, before), (1, 0, 1, 1, 1, 1));
 }
 
 #[test]
