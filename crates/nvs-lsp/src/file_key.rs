@@ -259,20 +259,23 @@ impl<'a> Surfaces<'a> {
                 }
             }};
         }
-        read!(Borrowed::Shared, |hasher| hasher.update(self.shared.as_bytes()));
+        read!(Borrowed::Shared, |hasher| hasher
+            .update(self.shared.as_bytes()));
         read!(Borrowed::Text, |hasher| {
             hasher.update(&id.index().to_le_bytes());
             hasher.update(self.texts.get(&id).unwrap_or(&[0; 32]))
         });
         if !uses.is_on() {
-            read!(Borrowed::Every, |hasher| hasher.update(self.whole.as_bytes()));
+            read!(Borrowed::Every, |hasher| hasher
+                .update(self.whole.as_bytes()));
             return;
         }
         for name in uses.used_sorted() {
             read!(Borrowed::Used(name), |hasher| self.used(&mut hasher, name));
         }
         for name in uses.missed_sorted() {
-            read!(Borrowed::Missed(name), |hasher| self.missed(&mut hasher, name));
+            read!(Borrowed::Missed(name), |hasher| self
+                .missed(&mut hasher, name));
         }
         for class in self.declares.get(&id).into_iter().flatten() {
             read!(Borrowed::Above(class), |hasher| {
