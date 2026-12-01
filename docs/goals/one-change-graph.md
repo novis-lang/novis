@@ -416,6 +416,21 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   moved, counted by the graph's recorded reads. A change during a run stops it at the next test, as
   `edits-at-speed` stops a compile, and the next run starts at once. Cost: per test, the list of files
   its program read.
+  **As decided (stage 10): the unit of selection is the program, never the test.** One watch is one
+  program, since a folder of programs is one test program
+  (`rule:testing/a-directory-of-programs-is-one-test-program`). So "the tests whose program read a
+  moved file" is the whole selection when a read file moved, and no pass when a file the program did
+  not read moved. Selecting tests inside a program stays declined, as
+  `rule:testing/watch-reruns-on-an-edit` declines it: a wrong map skips a test that should have
+  failed, and a test reaches files through dispatch, routes and attributes that no file's reads name.
+  The graph's part is the compile: the watch keeps one `nvs_lsp::Session::lean()` in its `Looked`
+  across passes and settles it after each, so a pass checks the changed files and the files whose read
+  rows moved. **The stop:** the background check is armed with the trace right after a pass's
+  compile, not after its report, and sets a flag the runner's queue reads before it posts each test.
+  Tests already started finish, every later test is reported as not run, and the next pass starts at
+  once. The rule's "never in the middle of it" changes with it. The check prints one line when it
+  first sees the change, so a test waits on that line, never on a clock. Cost: one atomic load per
+  test. Fallback: none needed.
 - **The editor-side calls of `index-follows-disk` stand.** The server registers `**/*.nvs` itself in the
   registration `watch_completion_files` sends (`server.rs:3738`), renamed to say so, and ignores a watched
   change of an open file. A close and a watched change of a closed file are one path: a mark of the file.
@@ -794,43 +809,42 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 9 are done. Stage 10 is in progress: its first session ended, and three of its six items
-are ticked.
+Stages 1 to 9 are done. Stage 10 is in progress: two sessions ended, and four of its six items are
+ticked. Stage 10's third session is over the two-session limit of § *Standing decisions*, "What stops
+it", only if its last item fails; the test-watch item is one attempt that has not started.
 
-- Serve's reload asks one graph per process (`3e4728cfe5`). `Compiler::fronts` is a `Fronts`: the one
-  graph and the files each path's last compile read. `Looked::others` makes a compile's settle keep
-  every other program's files. `Graph::settled` takes the interner's baseline again when a settle keeps
-  more files (§ *Standing decisions*, "the front ends of two programs run one after the other").
-- `two_programs_over_one_library_check_each_changed_library_file_once_per_reload` lost its ignore and
-  passes, with `a_body_edit_reload_checks_one_file_and_compiles_one_function` and
-  `a_signature_edit_rechecks_the_files_that_use_it`, run once by name. `script.rs`'s
-  `a_second_compile_of_a_path_waits_for_its_session_and_checks_only_what_moved` and
-  `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results` pass, run
-  once by name. Build and clippy are green.
-- `kept` keeps its function keys (§ *Standing decisions*, "`kept`'s pieces stay keyed by their
-  function keys").
+- Serve's reload asks one graph per process (`3e4728cfe5`), and `kept` keeps its function keys.
+- The compact result landed as `Graph::lean` (`64a6b192d3`): serve's parses keep no trivia or syntax
+  index, the `program reloaded` record's `editing` count is `0`, and
+  `a_server_keeps_no_trivia_or_syntax_index_of_any_file` passes, run once by name. Freeing a file's
+  tree and check output was decided against for now (§ *Standing decisions*, "under `nvs serve` a
+  later request reads every file's tree and check output"), and the `reload` check names the new test.
+- `nvs test --watch`'s design is decided (§ *Standing decisions*, "the unit of selection is the
+  program, never the test"). Nothing of it is built.
 - Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830) are on `97d8395a9b`,
-  which predates both fixes (`50d6fc8a09`, `7df06f482b`). Checked a fifth time this session with
-  `gh run view`. The sweep reports the same run each time; a newer nightly run settles it.
+  which predates both fixes (`50d6fc8a09`, `7df06f482b`). `gh run list` this session shows no newer
+  scheduled run; the next nightly settles it.
 
 ### Next
 
-Stage 10, its second session. It checks with a build and clippy, and the tests it names run once by
-name. Its last item ticks once the compact result's test exists and passes.
+Stage 10, its third session. It checks with a build and clippy, and the tests it names run once by
+name. Its last item ticks once the three `test-watch` tests exist and pass.
 
-- [ ] The compact result. `crates/nvs-lsp/src/parse_cache.rs:166` (`Entry`) keeps a file's parse tree,
-  trivia and index for every file; `crates/nvs-lsp/src/graph.rs:111` (`Graph`) keeps every check
-  output. Under `nvs serve`, a settle (`graph.rs`, `settled`) frees the tree and the check output of
-  every file once its rows, reads and diagnostics are kept, and a later need parses and checks that
-  file again. The editor keeps an open document's whole. Write
-  `a_server_keeps_no_parse_tree_or_check_output_of_an_unchanged_file` in
-  `crates/nvs-cli/tests/incremental_reload.rs`, counted through the `program reloaded` record or a
-  count the graph exposes, never a clock.
-- [ ] `nvs test --watch`: `crates/nvs-cli/src/main.rs:3476` runs the tests, then waits on
-  `script.rs:2749`'s change signal. It asks one graph across runs, reruns only the tests whose program
-  read a moved file, and stops a run at the next test when a change arrives
-  (`rule:testing/watch-reruns-on-an-edit`). `crates/nvs-cli/tests/test_watch.rs` does not exist yet:
-  write the three tests of the `test-watch` check there.
+- [ ] `nvs test --watch` keeps one graph: `crates/nvs-cli/src/main.rs:3485` (`watch_program_tests`)
+  keeps a `nvs_lsp::Session::lean()` across passes in each pass's `Looked`, and settles it as
+  `main.rs:1309` does. Find the count a pass can print of the files it checked (`count_line`).
+- [ ] The stop: split `crates/nvs-cli/src/main.rs:3601` (`run_program_pass`) so `script::Rerun` is
+  armed after the compile and before the tests; `Rerun` sets an atomic flag and prints one line when
+  it sees a change; the runner's queue (`crates/nvs-cli/src/runner.rs:2173`, `run_suite`) reads it
+  before it posts each test.
+  Rewrite `docs/rules/testing/watch-reruns-on-an-edit.md`'s "never in the middle of it" to say so.
+- [ ] `crates/nvs-cli/tests/test_watch.rs:1`, new, with the three tests the `test-watch` check names.
+  The stop test runs with `--jobs 1`: its first Novis test writes a "started" file, then loops until
+  a sentinel file exists; the Rust test waits for "started", edits a program file, waits for the
+  check's line, then writes the sentinel, and asserts the later tests did not run and the next pass
+  started. The selection test writes a file the program does not read before the read file, and
+  asserts one pass, naming only the read file. Neutral names only.
+- [ ] Stage 10's last item: run `incremental_reload.rs:267`, `:283` and `:377` once by name.
 
 Tests that may go red at the gate: a test that counts an index load's `work.files.read` (the load
 now counts the files it reads), a test that decodes an index file of format 7, and a rename or move
