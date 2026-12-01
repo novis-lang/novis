@@ -25,6 +25,15 @@ freed when a compile ends. A request that could turn it on would make the server
 operator chose, and one that could turn it off would slow every later reload of a developer's
 program. A written value beside either mode wins, as `settle`'s does.
 
+`revalidate_freq` is the interval of the timed pass. A server started in `development` mode also
+watches the files its programs read, and a watcher event starts a pass at once, so there
+`revalidate_freq` is the fallback for an event that never arrives. A server started in `production`
+starts no watcher, and the timed pass is its only one
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). Watching has no key: it follows
+the mode the server started in, as `settle`'s row does, and it only adds speed, because the timed
+pass runs as before. `settle` is the quiet wait after the newest stamp or the last event, whichever is
+later, so an event never shortens it.
+
 `revalidate_freq` is deliberately not a mode row: no value of it a developer's machine needs differs
 from an operator's, so it keeps its own default under either mode.
 
@@ -37,6 +46,8 @@ forgotten reload still goes live within the hour.
 - **Keeping `never` for operators who want it.** It is the outage a restart-free deploy removes, and
   the cost it saved is one background `stat` per file per window. A value kept for compatibility
   would keep that outage.
+- **An `[opcache] watch` key.** The timed pass already covers a file system whose events are lost,
+  and a watch that fails falls back by itself, so no setup is slower than without a watcher.
 - **One `incremental` default for both modes.** A developer's machine reloads after every save and
   wants each reload small. A server is updated a few times a day and wants its memory back after
   each compile. No one value serves both.

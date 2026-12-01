@@ -10,7 +10,7 @@ stages:
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts]
   - id: 2
     title: "the rules say a newer change stops the compile it outdates, and a watcher starts it"
-    status: open
+    status: done
     context: [docs/rules/config/opcache-revalidation-is-system-class.md, docs/rules/config/a-broken-edit-fails-the-requests-that-resolve-it.md]
   - id: 3
     title: "the counted tests of a stop, a burst and a watched save exist and fail on today's code"
@@ -316,12 +316,12 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 2. the rules say a newer change stops the compile it outdates, and a watcher starts it
 
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:17`: the watcher, the
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:17`: the watcher, the
   timed pass as its fallback, the `wanted` counter, the stop points and what a stopped compile keeps.
   Line 54's "There is no file-system watcher" goes, and § *Declined* above joins its Declined list.
-- [ ] `docs/rules/config/a-reload-command-checks-now-and-waits.md:52`: a reload during a check stops it,
+- [x] `docs/rules/config/a-reload-command-checks-now-and-waits.md:52`: a reload during a check stops it,
   and every waiting reload shares the reply of the check that ends. `RECHECKS`' failure goes.
-- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:1`: `revalidate_freq` is the fallback's
+- [x] `docs/rules/config/opcache-revalidation-is-system-class.md:1`: `revalidate_freq` is the fallback's
   interval, and a watcher event starts a pass at once.
 
 ### 3. the counted tests of a stop, a burst and a watched save exist and fail on today's code
@@ -406,37 +406,40 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stage 1 is done in one session. `bun nv serve-mem --copies <n>` writes the one-program tree
-(`writeCopies`: 80 files per copy, route paths under `/c<k>/`, `thisDirectory('..` climbs one more),
-and `--bursts <n> --burst-edits <k>` runs the bursts (`burstRound`, sampled by `roundsPhase`, which
-the reload phase shares). Each burst adds a route `/c1/burst` to `src/C1/App.nvs` that answers
-`{"edit":<n>}`. `--bursts` needs `--copies` and excludes `--reloads`.
+Stages 1 and 2 are done, each in one session.
 
-The figure before, on today's code (Windows, release, `--copies 16 --mode development --bursts 20`):
-all 20 rounds served their last edit. Each round's last reload took 3.7 to 3.9 s. Private memory went
-from 1,071 MB to 1,830 MB: +463 MB by round 5, +182 by 10, +91 by 15, +23 by 20, so 38 MB per burst
-on average and a rise of 759 MB. **The `flat-bursts` checks' `--max-rise 300` fails on today's code**;
-stage 6 measures again once stages 4 and 5 stop the outdated compiles, and if the rise is still above
-300 it is a leak for stage 6 to find, never a bound to raise.
+Stage 1's figure on today's code (`--copies 16 --mode development --bursts 20`, Windows): every
+round served its last edit, and private memory rose 759 MB. **`flat-bursts`' `--max-rise 300`
+fails on today's code**; a rise above 300 at stage 6 is a leak to find, never a bound to raise.
 
-The nightly sweep's two failures (`docs`, `linux-aarch64`) were fixed on `main` before this session:
-`50d6fc8a09` and `6f007f09c5`.
+Stage 2: the three rules now state the design, ahead of the code.
+`an-edit-reaches-the-next-request-without-a-restart.md` names the development watcher with the timed
+pass as fallback, the event as a hint, `wanted`, `Compiler::outdated` and the stop points, what a
+stopped compile keeps, the watch set and the file systems without events, and every Declined item of
+§ *Standing decisions*. It also says, under § *An atomic deploy is atomic*, that a write during a
+compile stops it; stage 7's item for that paragraph only checks the words still match.
+`a-reload-command-checks-now-and-waits.md` says a reload during a check stops it and every waiting
+reload shares one reply, and a program whose files keep moving is not reported as failed.
+`opcache-revalidation-is-system-class.md` makes `revalidate_freq` the fallback's interval and
+declines an `[opcache] watch` key. Its `settle` row still says `"100ms"` for development: stage 5
+changes it to 25 ms in `defaults.rs`, this rule and `a-startup-default-is-never-flipped.md:9`
+together.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 2, the rules. Docs alone, no build.
+Stage 3, the counted tests, each `#[ignore = "fails until edits-at-speed stage <n>"]` and run once
+by name to see it fail for the reason its name gives. Build and clippy check the stage.
 
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:17`: the watcher, the
-  timed pass as its fallback, `wanted`, the stop points and what a stopped compile keeps; line 54's
-  "There is no file-system watcher" goes, and § *Declined* joins the rule's Declined list.
-- [ ] `docs/rules/config/a-reload-command-checks-now-and-waits.md:52`: a reload during a check stops it,
-  and every waiting reload shares the reply of the check that ends. `RECHECKS`' failure goes.
-- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:1`: `revalidate_freq` is the fallback's
-  interval, and a watcher event starts a pass at once.
+- [ ] `crates/nvs-cli/src/script.rs:3074`: the three `stop` tests beside
+  `an_edit_to_a_watched_file_starts_the_next_pass_and_only_one`, and the test-only hook that holds a
+  compile at a stop point.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:614`: `reloads_that_arrive_during_a_check_share_the_next_one`
+  becomes `reloads_that_arrive_during_a_check_stop_it_and_share_the_next_one`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: the two `burst` tests and the two `watched`
+  tests, counting compiled functions and the served version, never a time.
 
-Then stage 3, the ignored tests (`crates/nvs-cli/src/script.rs:3074`,
-`crates/nvs-cli/src/reload_endpoint.rs:614`, `crates/nvs-cli/tests/incremental_reload.rs:352`).
+Then stage 4 (`crates/nvs-cli/src/script.rs:1870`, `wanted`).
 
 ### Backlog

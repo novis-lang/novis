@@ -13,12 +13,49 @@ move is not read; under `hash` every file is re-hashed. `mtime` is only a pre-fi
 digest is the key, so a coarse clock cannot serve stale code.
 
 **No request makes a file-system call to revalidate.** A request resolves a path to the unit its
-pointer names, which is a map lookup; a path nothing has resolved yet is an ordinary cold compile. A
-task on the compile pool checks every loaded program once per `revalidate_freq`. On a change it waits
-until no file of the program has moved for `[opcache] settle`, compiles the program through the same
-single-flight machinery a cold compile uses, checks every file again, and throws the compile away and
-retries if anything moved while it ran. Only then does it swap the pointer, publishing only if nobody
-moved it since. An idle server takes a change within `revalidate_freq` plus `settle`.
+pointer names, which is a map lookup; a path nothing has resolved yet is an ordinary cold compile.
+Off the request path, a task on the compile pool checks every loaded program once per
+`revalidate_freq`. A server started in `development` mode also watches, through the system's file
+watcher, each directory that holds a file a loaded program read and each directory a discovery query
+listed. An event that names a file a loaded program read, a new `.nvs` or `package.toml` in a listed
+directory, or a configuration file the server loaded starts a check at once, and the timed pass is
+its fallback. A server started in `production` starts no watcher, and the timed pass is its only one.
+
+**An event is a hint, never a fact.** It says only "check these paths now". Its kind is never read,
+because backends merge kinds and editors save through temporary files and renames. What changed is
+decided by the stamps and digests the check compares, so a late, merged or lost event costs a delay,
+never stale code, and an overflow checks every loaded program. The server's own cache writes, editor
+temporary files and `.git` never start a check.
+
+On a change the check waits until no file of the program has moved for `[opcache] settle`, measured
+from the newest stamp, and in development from the later of that stamp and the last event, so an
+event never makes the window shorter. It then compiles the program through the same single-flight
+machinery a cold compile uses, and compares every file the program read with the disk again, by
+stamp and digest and never by the events, including the files whose checked result or code it
+reused. Only then does it swap the pointer, publishing only if nobody moved it since. An idle
+production server takes a change within `revalidate_freq` plus `settle`, and a watched development
+server within `settle` plus the compile.
+
+**A newer change stops the compile it outdates.** The compiler keeps one `wanted` generation. A
+watcher event, a timed pass that finds a moved stamp, and every `nvs reload` that arrives raise it.
+A compile records the generation it started under, and `Compiler::outdated` is the one test of
+whether it must stop. Each stop point calls it: before each file's check, before and after the
+lowering, at each job the code generator's pool hands out, before the placement and before the swap.
+One function's machine-code compile is not interrupted, so a stop costs at most one function per pool
+thread, and the next compile starts at once. Cost: one relaxed atomic load per stop point, off the
+request path.
+
+**A stopped compile keeps exactly what it finished, and nothing else.** A file's checked result
+enters the per-file cache only once its check ended, and a compiled function enters the kept code
+under its key. Both are keyed by what they read, so the next compile reuses whatever the newer change
+did not reach. Every half-built unit, mapping and descriptor is freed before the next compile starts.
+A stopped compile is not a failure: it publishes nothing, writes no `program reloaded` or
+`program reload failed` record, fails no request
+(`rule:config/a-broken-edit-fails-the-requests-that-resolve-it` reaches only a compile that ended),
+and the server keeps serving what it served. A program whose files never hold still keeps its last
+good version live and never swaps, because no server can match a disk that keeps moving. Each
+restart costs only what moved since the last one, so the swap comes with the first gap as long as
+one incremental compile.
 
 **A recompile does the work the edit reached, not the program's.** Machine code is reused function
 by function from the store (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`):
@@ -38,7 +75,9 @@ server's memory between deploys is its units alone.
 **An atomic deploy is atomic.** At the start of each compile the entry file's path is resolved
 through every symlink and junction once, and the program is read through the real directory that
 gives. After the compile the path is resolved again, and a different answer discards the compile, so
-switching a `current` link between two releases never builds a program from both. A slow copy into
+switching a `current` link between two releases never builds a program from both. A write during a
+compile stops it once the next timed pass or a reload sees the write, so it swaps nothing and the
+quiet window starts again. A slow copy into
 the directory being served can still be seen half done if it pauses for longer than `settle`,
 because no compiler can tell a pause from the end; switching a link to a finished directory is the
 deploy that is always safe.
@@ -51,18 +90,29 @@ A compile that fails leaves the pointer where it was
 reaches is that case. The table keeps, per path, the unit in force and the one it replaced, so a
 reverted edit is a pointer swap and not a compile.
 
-There is no file-system watcher, no stop-the-world phase and no second process, and a client cannot
-trigger a recompile — only the program's own files changing do. The one local exception is
+There is no stop-the-world phase and no second process, and a client cannot trigger a recompile —
+only the program's own files changing do. The one local exception is
 `nvs reload` (`rule:config/a-reload-command-checks-now-and-waits`): the serving account or an
 administrator runs the same check at once, through a private endpoint no request can reach, and it
-compiles only what that check finds moved. It is also the only thing that skips `settle`, because
-its caller says the writes are done. The cost is one `stat` per loaded
+compiles only what that check finds moved. It still `stat`s every loaded file, because a watcher can
+drop events and the caller says its writes are done. It is also the only thing that skips `settle`.
+The cost is one `stat` per loaded
 file, and one per listed directory, per `revalidate_freq`, off the request path. Only a program some
 request has loaded is checked, so a deploy that touches many files recompiles only the programs in
 use. The table is the one structure every core shares, so a swap made by the check is what every
 core's next lookup reads, with no broadcast and no second cache to keep in step. A warm start in
 production reads source too: every file a program reached is `stat`ed at the first check, which is
 the price of seeing a change at all.
+
+**The watch set follows the loaded programs.** It is replaced after each swap and freed with the
+program, and it never covers the whole project tree. A file system that sends no events is named
+once: on Linux, `statfs` reports NFS, CIFS, SMB, 9p (WSL's `/mnt/<drive>`) or FUSE; on Windows,
+`GetDriveTypeW` reports a network drive; on macOS, `statfs` reports `nfs`, `smbfs` or `webdav`. On
+those, and where a watch cannot be set, the watch limit is reached or the watcher reports an error,
+the server logs one line that names the cause and says changes are found every `revalidate_freq`.
+The watcher is the `notify` crate: ReadDirectoryChangesW on Windows, one handle per tree; inotify on
+Linux, one watch per directory; FSEvents on macOS, with no latency. Never kqueue, which holds one
+descriptor per file.
 
 - **Memory:** each unit keeps the list of files its compile read, with a stamp and a digest per
   file. The path pointer is a second map beside the content-keyed table, one entry per entry
@@ -71,7 +121,10 @@ the price of seeing a change at all.
   entry path also keeps its files' checked results and its functions' code for the unit in force
   only: about what `nvs check` peaks at for the program plus its machine code, about 200 MiB at
   440 files. It is per program, never per
-  request or per edit.
+  request or per edit. A stopped compile leaves only the checked results and function code it
+  finished, which the next compile reuses, so memory grows neither with edits nor with reloads nor
+  with stops. In development the watcher costs one OS watch per watched directory, about a hundred
+  bytes each, and the one thread the `notify` crate starts. A production server pays neither.
 
 **What is on disk.** All of it for the program. The quiet time is measured from the newest
 modification time among the files the program's last compile read. `nvs serve <file>` keeps its
@@ -80,14 +133,32 @@ release it started with. A `[[server.mount]]` table resolves every entry and roo
 switch does not reach a server that mounts one.
 
 **Declined:**
-- **A file-system watcher pushing invalidation.** It is four platform APIs, its watch descriptors are
-  a finite OS resource, and it degrades silently on network file systems. It also misses a replace
-  by rename, so the stamp check would still be needed beside it.
+- **Trusting the watcher alone.** Its watches are a finite OS resource, it sends nothing on many
+  network file systems, and a backend can drop or merge events. So the timed pass and `nvs reload`'s
+  `stat`s stay, and decide what changed.
+- **A watcher in production.** The timed pass picks a deploy up within about 2 s already, and
+  production gets no new moving part.
+- **A watcher of the whole project tree.** It costs watches for files no program reads, and inotify's
+  per-user watch count is limited.
+- **A shorter `revalidate_freq` in development in place of a watcher.** It moves the cost to every
+  idle second, and the delay never reaches zero.
+- **An `[opcache] watch` switch.** The timed pass already covers a file system whose events are lost,
+  and a watch that fails falls back by itself, so nobody needs to turn watching off.
+- **Reading an event's kind.** Backends merge and reorder kinds, and the digests already decide.
+- **Letting the running compile finish and throwing it away.** A burst of saves then pays a whole
+  compile per save that nobody is served.
+- **A bound on how many times a compile may be stopped.** It would report a healthy program as
+  failed while somebody types.
+- **A deploy signal in production**: an `[opcache] apply` key, `nvs reload` as the only trigger, a
+  git index check or a release manifest. The quiet window already handles nearly every deploy, a
+  slow FTP upload included, and production keeps its automatic pickup.
+- **The development `settle` in production.** The quiet window is production's safety net.
 - **A restart, or a supervisor that respawns the process, on a change.** It drops every in-flight
   request, not only the ones that touch the changed file.
 - **One global generation counter compared on every lookup.** It serialises unrelated files'
   updates against one another's readers. Swapping each path's pointer only if it still names the key
   the check started from needs no counter, and a slower compile of an older edit loses that compare.
+  The `wanted` generation is read by a compile at its stop points only, never by a lookup.
 - **Mutating a `Ready` entry in place instead of the path pointer.** A `Ready` entry is read
   without synchronisation because its content never changes. Collapsing the two maps into one
   `path → state` map gives that up, and every guarantee above rests on it.

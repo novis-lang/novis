@@ -7,8 +7,12 @@ front of live traffic.
 **What a reload does, in order.** The configuration check runs at once, without the extra quiet
 check a timed pass waits for, and publishes or refuses exactly as a timed pass does
 (`rule:config/the-config-is-an-immutable-snapshot`). Then every loaded program is checked at once,
-with `[opcache] settle` skipped: the caller says the writes are done. The re-check after a compile
-stays, so a file that moved during the compile still discards it and the compile is retried. The
+with `[opcache] settle` skipped: the caller says the writes are done. Every loaded file is still
+`stat`ed, because a watcher can drop events, so the reload trusts the disk. The re-check after a
+compile stays: a file that moved during the compile discards it, and the program is compiled again
+until a compile ends with the disk unchanged. A program whose files keep moving is not reported as
+failed, and it keeps serving its last good version
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). The
 reply is sent when every compile the reload started has ended. A program no request has loaded is
 not compiled; its first request compiles it, as it always does.
 
@@ -49,11 +53,15 @@ Windows. An accept that fails is logged and the endpoint accepts again. The comm
 64 KiB of a reply, and a longer one is a failed server. It prints every text a server sent with its
 control characters escaped, so a reply cannot drive the terminal.
 
-**Two reloads at once share one check.** A reply only ever comes from a check that began after the
-reload arrived, because a check that began earlier may have read the files before the caller's
-writes. So a reload that arrives while a check runs, a timed pass or another reload, waits for it to
-end, and then one more check runs. Every reload that arrived during the running check shares that
-next check and its reply, so a burst of reloads costs at most two checks.
+**A reload during a check stops it, and every waiting reload shares one reply.** A reply only ever
+comes from the first check that began after the reload arrived and ran to its end, because a check
+that began earlier may have read the files before the caller's writes. A reload that arrives while a
+check runs, a timed pass or another reload's, raises the compiler's `wanted` generation
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). The running check stops within
+one unit of work, keeps what it finished, and the next check starts at once. Every reload waiting
+replies from the check that ends. So a burst of N reloads finishes one check and stops at most N-1,
+each within one unit of work. A stopped check sends no reply, and a timed pass and a reload never
+wait for each other.
 
 **The command.** `nvs reload [--config <path>]... [--data <dir>] [--json]` resolves the data folder
 as `nvs serve` does and reaches every endpoint in it, so several servers that share one data folder
@@ -107,6 +115,10 @@ that does not compile now, so a program that stays broken keeps the outcome `ref
 - **A systemd `ExecReload` or a Windows service control.** The command would then differ per
   platform, and the manager learns nothing it can report
   (`rule:packaging/a-service-answers-its-manager`).
+- **Letting the running check end before the next one starts.** A burst of reloads then pays a
+  whole check per reload that no reply comes from.
+- **Reporting a program whose files keep moving as failed.** It is not broken, and a bound on the
+  retries would fail a healthy program while somebody types.
 - **A `--timeout`.** Every compile is bounded by its own limits, and a server that stops during a
   reload replies that it stops or closes the connection.
 - **A `never` value for `revalidate_freq` or `validate`.** A forgotten reload would then pin the old
