@@ -89,7 +89,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use nvs_config::reload::Report;
@@ -716,6 +716,18 @@ impl Process {
     /// per pass, so the `stat` calls grow with the passes and never with the
     /// requests.
     fn stamps(&self) -> Vec<(PathBuf, Stamp)> {
+        self.watched()
+            .into_iter()
+            .map(|path| {
+                let stamp = stamp(&path);
+                (path, stamp)
+            })
+            .collect()
+    }
+
+    /// Every path the serving tree read or probed, the root files first: what [`check`] stamps,
+    /// and what a development server's file watcher watches for it.
+    pub(crate) fn watched(&self) -> Vec<PathBuf> {
         let serving = self.current.load();
         let roots = match &self.roots {
             nvs_config::Roots::Defaults => &[][..],
@@ -725,7 +737,7 @@ impl Process {
             .iter()
             .chain(&serving.files)
             .chain(&serving.probed)
-            .map(|path| (path.clone(), stamp(path)))
+            .cloned()
             .collect()
     }
 
@@ -790,6 +802,33 @@ impl crate::service::hosted::Running for Process {
 /// How often the configuration check takes every stamp. Fixed and not a
 /// directive: no operator needs to tune how quickly a saved file is noticed.
 pub(crate) const CHECK: Duration = Duration::from_secs(2);
+
+/// How long the configuration check waits after a file watcher's event before it takes the
+/// stamps a second time. A save that is still being written moves a stamp again within it, and
+/// its own event starts the wait again. Only a development server sends such events.
+const NUDGED: Duration = Duration::from_millis(100);
+
+/// The configuration check's wake: set by [`nudge`], and taken by [`check`]'s thread.
+static NUDGE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+
+/// Runs the configuration check's next pass now. A development server's file watcher calls it
+/// for an event on a configuration file the server read or probed. Without a running check, it
+/// does nothing.
+pub(crate) fn nudge() {
+    let (nudged, wakes) = &NUDGE;
+    *nudged.lock().unwrap_or_else(PoisonError::into_inner) = true;
+    wakes.notify_all();
+}
+
+/// Waits `wait`, or less when [`nudge`] runs first. Gives whether it did.
+fn rest(wait: Duration) -> bool {
+    let (nudged, wakes) = &NUDGE;
+    let held = nudged.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut held, _) = wakes
+        .wait_timeout_while(held, wait, |nudged| !*nudged)
+        .unwrap_or_else(PoisonError::into_inner);
+    std::mem::take(&mut *held)
+}
 
 /// A path's modification time, size and file identity, or `None` where it is
 /// absent. The identity is what moves when a link is swapped to a file with the
@@ -862,7 +901,9 @@ pub(crate) fn file_identity(_file: &std::fs::File) -> Option<(u64, u64)> {
 
 /// Starts the configuration check: one thread that, every [`CHECK`], takes
 /// the stamp of every path the serving tree read or probed, and hands a change
-/// that held for one more check to [`Process::noticed`].
+/// that held for one more check to [`Process::noticed`]. A [`nudge`] runs the
+/// next pass at once, and the pass that confirms a change then follows after
+/// [`NUDGED`].
 ///
 /// The thread is detached: it has no end of its own, and the process ending is
 /// what stops it. A pass that panics is caught, and the next pass runs as
@@ -878,8 +919,14 @@ pub(crate) fn check(process: &Arc<Process>) {
         .name("nvs-config-check".to_owned())
         .spawn(move || {
             let mut moved: Option<Vec<(PathBuf, Stamp)>> = None;
+            let mut nudged = false;
             loop {
-                std::thread::sleep(CHECK);
+                let wait = if nudged && moved.is_some() {
+                    NUDGED
+                } else {
+                    CHECK
+                };
+                nudged = rest(wait) || (nudged && moved.is_some());
                 let now = process.stamps();
                 if now == seen {
                     moved = None;

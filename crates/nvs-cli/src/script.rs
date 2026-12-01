@@ -846,7 +846,10 @@ impl Compiler {
         files.dedup();
         listed.sort();
         listed.dedup();
-        events.set(&files, &listed, self.revalidation().freq);
+        let config = crate::reload::installed()
+            .map(|process| process.watched())
+            .unwrap_or_default();
+        events.set(&files, &listed, &config, self.revalidation().freq);
     }
 
     /// Raises the `wanted` generation: every background compile running now
@@ -2364,7 +2367,13 @@ pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) ->
     let signal = Arc::downgrade(&watching.stop);
     let wanted = Arc::clone(&compiler.wanted);
     let evented = Arc::clone(&compiler.evented);
-    let hit: crate::watcher::Hit = Box::new(move || {
+    let hit: crate::watcher::Hit = Box::new(move |woke| {
+        if woke.config {
+            crate::reload::nudge();
+        }
+        if !woke.programs {
+            return;
+        }
         *evented.lock().unwrap_or_else(PoisonError::into_inner) = Some(SystemTime::now());
         wanted.fetch_add(1, Ordering::Relaxed);
         if let Some(signal) = signal.upgrade() {

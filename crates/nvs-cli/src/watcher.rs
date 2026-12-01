@@ -31,9 +31,27 @@ use std::time::Duration;
 
 use notify::{EventKindMask, RecursiveMode, Watcher as _};
 
-/// What an event that counts does: raises `wanted` and wakes the check's thread. Called on the
-/// thread `notify` starts.
-pub(crate) type Hit = Box<dyn Fn() + Send + Sync>;
+/// What an event that counts does: for a program's file, raises `wanted` and wakes the check's
+/// thread, and for a configuration file, wakes the configuration check. Called on the thread
+/// `notify` starts.
+pub(crate) type Hit = Box<dyn Fn(Woke) + Send + Sync>;
+
+/// Which checks an event wakes. A rescan or an error of the watch wakes both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Woke {
+    /// The check of the loaded programs.
+    pub(crate) programs: bool,
+    /// The configuration check (`crate::reload::check`).
+    pub(crate) config: bool,
+}
+
+impl Woke {
+    /// Both checks.
+    const BOTH: Self = Self {
+        programs: true,
+        config: true,
+    };
+}
 
 /// The paths an event counts for, compared as [`key`] spells them.
 #[derive(Debug, Default)]
@@ -42,9 +60,19 @@ struct Filter {
     files: HashSet<PathBuf>,
     /// Every directory a loaded program listed.
     listed: HashSet<PathBuf>,
+    /// Every configuration file the server read or probed.
+    config: HashSet<PathBuf>,
 }
 
 impl Filter {
+    /// The checks an event at `path` wakes.
+    fn wakes(&self, path: &Path) -> Woke {
+        Woke {
+            programs: self.counts(path),
+            config: self.config.contains(&key(path)),
+        }
+    }
+
     /// Whether an event at `path` counts: a file a program read, or a new `.nvs` or
     /// `package.toml` in a listed directory.
     fn counts(&self, path: &Path) -> bool {
@@ -100,15 +128,23 @@ impl Events {
             let Ok(event) = event else {
                 // An error of the watch itself: the events after it may be lost, so every
                 // program is checked, which a rescan does too.
-                hit();
+                hit(Woke::BOTH);
                 return;
             };
-            let counts = event.need_rescan() || {
+            let woke = if event.need_rescan() {
+                Woke::BOTH
+            } else {
                 let filter = reading.read().unwrap_or_else(PoisonError::into_inner);
-                event.paths.iter().any(|path| filter.counts(path))
+                event.paths.iter().fold(Woke::default(), |woke, path| {
+                    let this = filter.wakes(path);
+                    Woke {
+                        programs: woke.programs || this.programs,
+                        config: woke.config || this.config,
+                    }
+                })
             };
-            if counts {
-                hit();
+            if woke != Woke::default() {
+                hit(woke);
             }
         };
         let config = notify::Config::default()
@@ -130,14 +166,22 @@ impl Events {
         }
     }
 
-    /// Replaces the watch set with the directories of `files` and with `listed`, and the filter
-    /// with both. A directory already watched keeps its watch. A watch that fails for any reason
-    /// but a missing directory ends every watch and is [`fallback`]'s line.
-    pub(crate) fn set(&self, files: &[PathBuf], listed: &[PathBuf], freq: Duration) {
+    /// Replaces the watch set with the directories of `files` and of `config`, and with `listed`,
+    /// and the filter with all three. A directory already watched keeps its watch. A watch that
+    /// fails for any reason but a missing directory ends every watch and is [`fallback`]'s line.
+    pub(crate) fn set(
+        &self,
+        files: &[PathBuf],
+        listed: &[PathBuf],
+        config: &[PathBuf],
+        freq: Duration,
+    ) {
         let files: HashSet<PathBuf> = files.iter().map(|path| key(path)).collect();
         let listed: HashSet<PathBuf> = listed.iter().map(|dir| key_of_dir(dir)).collect();
+        let config: HashSet<PathBuf> = config.iter().map(|path| key(path)).collect();
         let mut wanted: HashSet<PathBuf> = files
             .iter()
+            .chain(&config)
             .filter_map(|file| file.parent().map(Path::to_path_buf))
             .collect();
         wanted.extend(listed.iter().cloned());
@@ -183,7 +227,11 @@ impl Events {
                 }
             }
         }
-        *self.filter.write().unwrap_or_else(PoisonError::into_inner) = Filter { files, listed };
+        *self.filter.write().unwrap_or_else(PoisonError::into_inner) = Filter {
+            files,
+            listed,
+            config,
+        };
     }
 }
 
@@ -280,11 +328,18 @@ mod tests {
         let filter = Filter {
             files: [key(&dir.join("read.nvs"))].into_iter().collect(),
             listed: [key_of_dir(&dir)].into_iter().collect(),
+            config: [key(&dir.join("nvs.toml"))].into_iter().collect(),
         };
         assert!(filter.counts(&dir.join("read.nvs")));
         assert!(filter.counts(&dir.join("new.nvs")));
         assert!(filter.counts(&dir.join("package.toml")));
         assert!(!filter.counts(&dir.join(".new.nvs.tmp")));
         assert!(!filter.counts(&dir.join("other").join("x.nvs")));
+        let config = Woke {
+            programs: false,
+            config: true,
+        };
+        assert_eq!(filter.wakes(&dir.join("nvs.toml")), config);
+        assert_eq!(filter.wakes(&dir.join("other.toml")), Woke::default());
     }
 }
