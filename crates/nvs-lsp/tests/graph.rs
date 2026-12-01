@@ -400,16 +400,17 @@ fn change_helper(documents: &Documents, dir: &TempDir, text: &str) {
 }
 
 /// The kept tables' folds since `before`: the route and command tables'
-/// passes, and the files whose links were resolved.
+/// passes, the files whose links were resolved, and the codec passes.
 fn table_work(
     documents: &Documents,
     before: nvs_types::partial::TableFolds,
-) -> (usize, usize, usize) {
+) -> (usize, usize, usize, usize) {
     let now = documents.table_work();
     (
         now.routes - before.routes,
         now.commands - before.commands,
         now.links - before.links,
+        now.codecs - before.codecs,
     )
 }
 
@@ -422,17 +423,18 @@ fn a_body_edit_folds_no_whole_program_table() {
     assert!(request(&documents, &dir).is_empty());
     assert_eq!(
         table_work(&documents, before),
-        (0, 0, 0),
+        (0, 0, 0, 0),
         "an unchanged tree folds no table and resolves no link"
     );
 
     // The body edit walks `Part0` again. Its rows of every table are the
     // rows it had, so no table's passes run. `Helper`'s link reads nothing
-    // the edit moved, so it is not resolved again.
+    // the edit moved, so it is not resolved again. The edit moves no
+    // declaration and no codec call, so the codec passes do not run.
     let before = documents.table_work();
     change(&documents, &dir, &part(0, "int $n", 100, ""));
     only_part0_for_its_text(&request(&documents, &dir));
-    assert_eq!(table_work(&documents, before), (0, 0, 0));
+    assert_eq!(table_work(&documents, before), (0, 0, 0, 0));
 }
 
 #[test]
@@ -446,15 +448,16 @@ fn a_route_edit_folds_only_the_route_table() {
     let before = documents.table_work();
     change_helper(&documents, &dir, &routed_helper("/twice"));
     request(&documents, &dir);
-    let (routes, _, links) = table_work(&documents, before);
+    let (routes, _, links, _) = table_work(&documents, before);
     assert_eq!((routes, links), (1, 1));
 
     // A route's new path moves the route table, and the one link that
-    // reads the route is resolved again.
+    // reads the route is resolved again. The codec passes run again on any
+    // moved declaration, and a route's attribute is part of one.
     let before = documents.table_work();
     change_helper(&documents, &dir, &routed_helper("/double"));
     request(&documents, &dir);
-    assert_eq!(table_work(&documents, before), (1, 0, 1));
+    assert_eq!(table_work(&documents, before), (1, 0, 1, 1));
 }
 
 #[test]

@@ -211,6 +211,12 @@ impl<'a> Surfaces<'a> {
         surfaces
     }
 
+    /// The hash of every row of every file and of what every file shares,
+    /// which moves when any declaration of the program moved.
+    pub(crate) const fn whole(&self) -> &blake3::Hash {
+        &self.whole
+    }
+
     /// The hash of each read of the file `id`, whose last check recorded
     /// `uses`.
     pub(crate) fn record(&self, id: SourceId, uses: &Uses) -> Reads {

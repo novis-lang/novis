@@ -99,8 +99,19 @@
 //! shape, because the shape decides whether the parts fold, and a link reads
 //! only the handler's.
 //!
-//! The codec call sites are not kept yet. Their passes write records into
-//! the walked files' expression tables, and they read every file's sites.
+//! # Decision: the codec passes run when a declaration or a site moved
+//!
+//! The five passes over the codec call sites report diagnostics and write
+//! nothing. They read the sites, the signatures, and the codecs each
+//! deriving class's walk recorded. The last two follow from declarations
+//! alone. So the passes are kept ([`Tables::codecs`]) under the hash of
+//! every surface row of the program, which the caller gives
+//! ([`CheckCache::set_surface`]), and a hash of the five site lists and the
+//! files left out. A body edit that moves no codec call runs no pass. Any
+//! moved declaration runs them once, a route's attribute among them: this
+//! is the fallback the change graph's rule names for a table that is not a
+//! fold of per-file parts. A per-file fold was not taken because a pass
+//! reads every file's field sites for each call it checks.
 //!
 //! # What it costs
 //!
@@ -128,7 +139,9 @@
 //! Each check hashes the debug text of every link site, of the call and the
 //! route row it reads, and of the handler's signature, and once the class
 //! graph's. That is one formatting pass over each site, in place of
-//! resolving it.
+//! resolving it. The kept codec passes cost one 48-byte key and their
+//! diagnostics per cache, and one formatting pass over every codec site per
+//! check.
 //!
 //! A whole check, `nvs check` and every compile, walks each file into its
 //! own part too, and stores nothing. It pays one more insert per record,
@@ -329,6 +342,7 @@ impl CheckCache {
         self.folded = None;
         self.tables.routes.forget();
         self.tables.commands.forget();
+        self.tables.codecs.forget();
         self.links.files.clear();
     }
 
@@ -379,7 +393,16 @@ impl CheckCache {
             routes: self.tables.routes.folds,
             commands: self.tables.commands.folds,
             links: self.links.resolved,
+            codecs: self.tables.codecs.folds,
         }
+    }
+
+    /// Gives the next check the hash of every surface row of its program,
+    /// with what every file shares. The codec call sites' passes read only
+    /// declarations and the sites, so they run again only when this or the
+    /// sites moved. A check without it runs them.
+    pub fn set_surface(&mut self, digest: [u8; 32]) {
+        self.tables.surface = Some(digest);
     }
 
     /// Stamps the rows of `output`, the walk of the file `id` that is about
@@ -420,6 +443,43 @@ pub struct TableFolds {
     /// The files whose links were resolved, each counted once per check
     /// that resolved it.
     pub links: usize,
+    /// The codec call sites' passes.
+    pub codecs: usize,
+}
+
+/// Two hashers fed the same debug text, for a 128-bit key. A key that
+/// matched by chance would replay a wrong result, so 64 bits are not enough.
+pub(crate) struct KeyHasher([std::collections::hash_map::DefaultHasher; 2]);
+
+impl KeyHasher {
+    pub(crate) fn new() -> Self {
+        use std::hash::Hasher as _;
+        let mut second = std::collections::hash_map::DefaultHasher::new();
+        second.write_u8(1);
+        Self([std::collections::hash_map::DefaultHasher::new(), second])
+    }
+
+    /// Hashes `text`, and a separator after it.
+    pub(crate) fn write(&mut self, text: std::fmt::Arguments<'_>) {
+        use std::fmt::Write as _;
+        let _ = std::fmt::write(self, text);
+        let _ = self.write_char('\u{0}');
+    }
+
+    pub(crate) fn finish(&self) -> [u64; 2] {
+        use std::hash::Hasher as _;
+        [self.0[0].finish(), self.0[1].finish()]
+    }
+}
+
+impl std::fmt::Write for KeyHasher {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        use std::hash::Hasher as _;
+        for hasher in &mut self.0 {
+            hasher.write(text.as_bytes());
+        }
+        Ok(())
+    }
 }
 
 /// Each file's result of the link pass ([`crate::links::resolve_files`]),
@@ -477,27 +537,34 @@ impl KeptLinks {
 pub(crate) struct Tables {
     pub(crate) routes: KeptTable,
     pub(crate) commands: KeptTable,
+    /// The codec call sites' passes, kept with the program's surface and a
+    /// hash of the sites.
+    pub(crate) codecs: KeptTable<([u8; 32], [u64; 2])>,
+    /// The hash of every surface row of the program the next check runs
+    /// over, which its caller gives ([`CheckCache::set_surface`]). A check
+    /// takes it, so a check whose caller gave none runs the codec passes.
+    pub(crate) surface: Option<[u8; 32]>,
     /// The last stamp given out. It never goes back, so a stamp is never
     /// given to two different sets of rows.
     next: u64,
 }
 
-/// The diagnostics a table's passes reported, kept with the stamps of the
-/// rows they ran over: one per file, in file order.
+/// The diagnostics a table's passes reported, kept with the key of what
+/// they ran over. For the route and command tables the key is the stamps
+/// of the rows: one per file, in file order.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct KeptTable {
-    key: Option<Vec<(SourceId, u64)>>,
+pub(crate) struct KeptTable<K = Vec<(SourceId, u64)>> {
+    key: Option<K>,
     diags: Vec<Diagnostic>,
     folds: usize,
 }
 
-impl KeptTable {
-    /// Runs `passes` over the table whose rows have the stamps `key`, unless
-    /// the passes already ran over the same rows, and reports what they
-    /// reported.
+impl<K: PartialEq> KeptTable<K> {
+    /// Runs `passes` over the table whose key is `key`, unless the passes
+    /// already ran under the same key, and reports what they reported.
     pub(crate) fn fold(
         &mut self,
-        key: Vec<(SourceId, u64)>,
+        key: K,
         diags: &mut nvs_diagnostics::Diagnostics,
         passes: impl FnOnce(&mut nvs_diagnostics::Diagnostics),
     ) {

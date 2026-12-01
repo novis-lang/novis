@@ -695,16 +695,20 @@ fn after_walk(
     // `rule:tooling/commands-are-compiled`'s duplicate command name, over the same enumeration and for
     // the same reason — see `crate::commands::check_table`.
     let command_passes = |diags: &mut Diagnostics| crate::commands::check_table(&commands, diags);
-    let kept_links = match kept {
+    let (kept_links, kept_codecs) = match kept {
         Some((tables, links, keys)) => {
             tables.routes.fold(keys.routes, diags, route_passes);
             tables.commands.fold(keys.commands, diags, command_passes);
-            Some(links)
+            let codecs = tables
+                .surface
+                .take()
+                .map(|surface| (&mut tables.codecs, surface));
+            (Some(links), codecs)
         }
         None => {
             route_passes(diags);
             command_passes(diags);
-            None
+            (None, None)
         }
     };
     // `rule:testing/hook-inheritance`'s tables are built once every class has
@@ -741,26 +745,53 @@ fn after_walk(
         exprs,
         diags,
     );
-    // `rule:core-classes/derive-property-list`'s second pass over the same table, after every deriving
-    // class has recorded its codec: a field naming one of them is reachable
-    // whichever file declared it.
-    crate::derive::resolve_field_types(codec_sites, signatures, interner, exprs, diags);
-    // The call-site half of the same deferral: `rule:core-classes/db-column-types`'s
-    // map asked of the class a `queryAs<T>` wrote, after every deriving class
-    // has recorded its mapping.
-    crate::derive::check_row_sites(row_sites, signatures, exprs, diags);
-    // The same deferral at the document door: whether the written class
-    // participates in the format at all, and a constructor the contract fills
-    // less than all of, asked of it and of every deriving class its fields
-    // reach.
-    crate::derive::check_json_sites(json_sites, codec_sites, signatures, interner, exprs, diags);
-    // The same deferral for the other member that writes a class: the body a
-    // `jsonAs<T>` decodes is a peer's, so `rule:security/derived-codec-qualifiers`
-    // asks the fields receiving it to declare the qualifier they receive.
-    crate::derive::check_decode_sites(decode_sites, codec_sites, interner, diags);
-    // And the call that writes such a class back out, which does not compile
-    // once its decoder fills a `secret` property.
-    crate::derive::check_encode_sites(encode_sites, codec_sites, signatures, interner, diags);
+    let codec_passes = |diags: &mut Diagnostics| {
+        // `rule:core-classes/derive-property-list`'s second pass over the same table, after every deriving
+        // class has recorded its codec: a field naming one of them is reachable
+        // whichever file declared it.
+        crate::derive::resolve_field_types(codec_sites, signatures, interner, exprs, diags);
+        // The call-site half of the same deferral: `rule:core-classes/db-column-types`'s
+        // map asked of the class a `queryAs<T>` wrote, after every deriving class
+        // has recorded its mapping.
+        crate::derive::check_row_sites(row_sites, signatures, exprs, diags);
+        // The same deferral at the document door: whether the written class
+        // participates in the format at all, and a constructor the contract fills
+        // less than all of, asked of it and of every deriving class its fields
+        // reach.
+        crate::derive::check_json_sites(
+            json_sites,
+            codec_sites,
+            signatures,
+            interner,
+            exprs,
+            diags,
+        );
+        // The same deferral for the other member that writes a class: the body a
+        // `jsonAs<T>` decodes is a peer's, so `rule:security/derived-codec-qualifiers`
+        // asks the fields receiving it to declare the qualifier they receive.
+        crate::derive::check_decode_sites(decode_sites, codec_sites, interner, diags);
+        // And the call that writes such a class back out, which does not compile
+        // once its decoder fills a `secret` property.
+        crate::derive::check_encode_sites(encode_sites, codec_sites, signatures, interner, diags);
+    };
+    // The passes read the declarations, which the surface covers, the
+    // codecs the walks recorded from them, and the sites. A file left out
+    // has no codec in the table, so the set left out is read too.
+    match kept_codecs {
+        Some((kept, surface)) => {
+            let mut key = crate::partial::KeyHasher::new();
+            let mut out: Vec<_> = left_out.iter().map(|id| id.index()).collect();
+            out.sort_unstable();
+            key.write(format_args!("{out:?}"));
+            key.write(format_args!("{codec_sites:?}"));
+            key.write(format_args!("{row_sites:?}"));
+            key.write(format_args!("{json_sites:?}"));
+            key.write(format_args!("{decode_sites:?}"));
+            key.write(format_args!("{encode_sites:?}"));
+            kept.fold((surface, key.finish()), diags, codec_passes);
+        }
+        None => codec_passes(diags),
+    }
     // `rule:types/type-test`'s `is callable(int): string` asks which of the
     // program's anonymous functions satisfy a written signature, which is the same
     // deferral one more time: the `is` and the literal it answers about need

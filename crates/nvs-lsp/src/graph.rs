@@ -264,6 +264,9 @@ impl Graph {
                     .get(&id)
                     .is_some_and(|key| surfaces.record(id, uses).digest() == *key)
         });
+        // The codec passes read declarations and their own sites, so they
+        // run again only when a row of the program or a site moved.
+        self.checks.set_surface(*surfaces.whole().as_bytes());
         let out = check(&bodies, &mut self.checks, Arc::make_mut(&mut self.interner));
         for src in files {
             let id = src.id();

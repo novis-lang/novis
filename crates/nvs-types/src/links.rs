@@ -795,7 +795,7 @@ fn read_key(
     if !covered {
         return None;
     }
-    let mut key = KeyHasher::new();
+    let mut key = crate::partial::KeyHasher::new();
     key.write(format_args!("{graph:?}"));
     for site in sites {
         key.write(format_args!("{site:?}"));
@@ -821,7 +821,7 @@ fn read_key(
 
 /// A hash of the class graph, taken once per check for [`read_key`].
 fn graph_key(graph: &nvs_hir::ClassGraph) -> [u64; 2] {
-    let mut key = KeyHasher::new();
+    let mut key = crate::partial::KeyHasher::new();
     key.write(format_args!("{graph:?}"));
     key.finish()
 }
@@ -853,40 +853,6 @@ fn is_scalar(ty: crate::TypeId, interner: &crate::TypeInterner) -> bool {
         | Ty::Enum(..)
         | Ty::EnumCase(..) => true,
         _ => false,
-    }
-}
-
-/// Two hashers fed the same debug text, for a 128-bit key. A key that
-/// matched by chance would replay a wrong result, so 64 bits are not enough.
-struct KeyHasher([std::collections::hash_map::DefaultHasher; 2]);
-
-impl KeyHasher {
-    fn new() -> Self {
-        use std::hash::Hasher as _;
-        let mut second = std::collections::hash_map::DefaultHasher::new();
-        second.write_u8(1);
-        Self([std::collections::hash_map::DefaultHasher::new(), second])
-    }
-
-    fn write(&mut self, text: std::fmt::Arguments<'_>) {
-        use std::fmt::Write as _;
-        let _ = std::fmt::write(self, text);
-        let _ = self.write_char('\u{0}');
-    }
-
-    fn finish(&self) -> [u64; 2] {
-        use std::hash::Hasher as _;
-        [self.0[0].finish(), self.0[1].finish()]
-    }
-}
-
-impl std::fmt::Write for KeyHasher {
-    fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        use std::hash::Hasher as _;
-        for hasher in &mut self.0 {
-            hasher.write(text.as_bytes());
-        }
-        Ok(())
     }
 }
 
