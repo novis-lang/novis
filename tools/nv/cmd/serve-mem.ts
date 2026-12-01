@@ -105,11 +105,12 @@
 // `.agent-tmp/serve-mem/<app>.log` once it ends; whoever reads it deletes it.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
+import { folderBytes, privateBytes } from "../lib/memory.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
@@ -460,19 +461,6 @@ async function freePort(): Promise<number> {
   });
 }
 
-/** The server's private bytes: the memory it allocated, with no file mapping counted. */
-function privateBytes(pid: number): number {
-  if (process.platform === "win32") {
-    const r = spawnSync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).PrivateMemorySize64`], { encoding: "utf8" });
-    return Number(r.stdout.trim());
-  }
-  if (process.platform === "linux") {
-    const status = readFileSync(`/proc/${pid}/status`, "utf8");
-    return Number(status.match(/RssAnon:\s+(\d+)/)?.[1] ?? NaN) * 1024;
-  }
-  return NaN;
-}
-
 /** The server's thread count, which falls when a thread ends. */
 function threads(pid: number): number {
   if (process.platform === "win32") {
@@ -597,29 +585,6 @@ function largeMappings(pid: number): { count: number; bytes: number } {
 }
 
 const mb = (b: number) => (Number.isNaN(b) ? "?" : (b / 1048576).toFixed(1));
-
-/** The bytes of every file under `dir`, followed into every folder. A file removed while it is walked counts as nothing. */
-function folderBytes(dir: string): number {
-  let total = 0;
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return 0;
-  }
-  for (const e of entries) {
-    const path = join(dir, e.name);
-    if (e.isDirectory()) total += folderBytes(path);
-    else if (e.isFile()) {
-      try {
-        total += statSync(path).size;
-      } catch {
-        // The store evicted the file between the listing and the stat.
-      }
-    }
-  }
-  return total;
-}
 
 class Server {
   readonly child: ChildProcess;

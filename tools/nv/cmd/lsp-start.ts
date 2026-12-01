@@ -57,17 +57,26 @@
 // a run without `--cold` is a warm start. `--cold` deletes that folder's `cache/lsp-index/`. The
 // binary is the release build an editor runs, so `bun nv relink --build` first when the tree changed.
 // `--exe` runs another binary, so one tree measures a build of an earlier commit and the current one.
+//
+// With `--edits`, it prints a memory sample before the first edit, every fifty edits, at edit `--warm` and
+// at the last edit: the server's private bytes, the change since the sample before, the change since the
+// start, and the size of the data folder on disk, so a long run shows disk growth beside memory. Private
+// bytes are `PrivateMemorySize64` on Windows and `RssAnon` on Linux, as `bun nv serve-mem` reads them.
+// Then it prints the growth per edit after edit `--warm` (0 by default) and the rise from the start to the
+// last edit. With `--max-growth <MB>` or `--max-rise <MB>` it exits 1 when that figure is above the bound.
+// `--burst` sends every edit in one round, so it takes neither.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { folderBytes, privateBytes } from "../lib/memory.ts";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
 import { run as runProc } from "../lib/proc.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--warm <n>] [--max-growth <MB>] [--max-rise <MB>] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -88,6 +97,9 @@ interface Args {
   kind: Kind;
   closes: number;
   burst: boolean;
+  warm: number;
+  maxGrowth: number;
+  maxRise: number;
   exe: string | null;
 }
 
@@ -106,6 +118,9 @@ function parse(args: string[]): Args | string {
   let kind: Kind | null = null;
   let closes = 0;
   let burst = false;
+  let warm = 0;
+  let maxGrowth = NaN;
+  let maxRise = NaN;
   let exe: string | null = null;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -124,6 +139,15 @@ function parse(args: string[]): Args | string {
       const next = args[++i];
       if (next === undefined) return "--open needs a file";
       open = resolve(next);
+    } else if (arg === "--max-growth" || arg === "--max-rise") {
+      const next = Number(args[++i]);
+      if (!Number.isFinite(next) || next < 0) return `${arg} needs a number of megabytes`;
+      if (arg === "--max-growth") maxGrowth = next;
+      else maxRise = next;
+    } else if (arg === "--warm") {
+      const n = count(arg, args[++i]);
+      if (typeof n === "string") return n;
+      warm = n;
     } else if (arg === "--copies" || arg === "--edits" || arg === "--closes") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
@@ -139,7 +163,23 @@ function parse(args: string[]): Args | string {
   if (closes > 0 && (copies === null || root !== null)) return "--closes needs the tree --copies writes, and no root";
   if (kind !== null && edits === 0) return "--kind needs --edits";
   if (burst && edits === 0 && closes === 0) return "--burst needs --edits or --closes";
-  return { root: root ?? TREE, open, cold, copies, edits, kind: kind ?? "member", closes, burst, exe };
+  const bounded = warm > 0 || !Number.isNaN(maxGrowth) || !Number.isNaN(maxRise);
+  if (bounded && (edits === 0 || burst)) return "--warm, --max-growth and --max-rise need --edits without --burst";
+  if (warm >= edits && warm > 0) return "--warm must be below --edits";
+  return {
+    root: root ?? TREE,
+    open,
+    cold,
+    copies,
+    edits,
+    kind: kind ?? "member",
+    closes,
+    burst,
+    warm,
+    maxGrowth,
+    maxRise,
+    exe,
+  };
 }
 
 /** Writes the tree of `copies` copies of the registry's library under `TREE`, replacing any earlier one. */
@@ -328,6 +368,10 @@ async function measure(exe: string, args: Args): Promise<number> {
   let lastWork: string | null = null;
   // The last work line before the first close, which the closes' count is taken from.
   let beforeCloses: string | null = null;
+  // The private bytes at each sampled edit, from edit 0, and whether the bounds held.
+  const sampling = args.edits > 0 && !args.burst;
+  const samples = new Map<number, number>();
+  let boundsOk = true;
 
   const send = (message: Json) => {
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -374,8 +418,38 @@ async function measure(exe: string, args: Args): Promise<number> {
     report.push(`memory after ${what}: ${memory(stdin!.pid)}`);
     report.push(`cpu time after ${what}: ${cpu(stdin!.pid)}`);
   };
+  /** Samples the memory after `edit` edits: before the first, every fifty, at `--warm` and at the last. */
+  const sample = () => {
+    const due = edit === 0 || edit % 50 === 0 || edit === args.warm || edit === args.edits;
+    if (!sampling || !due || samples.has(edit)) return;
+    const priv = privateBytes(stdin!.pid);
+    const last = [...samples.values()].at(-1) ?? priv;
+    const first = samples.get(0) ?? priv;
+    if (samples.size === 0) report.push(" edit  private MB   change  since start   data MB");
+    samples.set(edit, priv);
+    const fixed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes / 1048576).toFixed(1));
+    const signed = (bytes: number) => (bytes >= 0 ? "+" : "") + fixed(bytes);
+    report.push(
+      `${String(edit).padStart(5)}${fixed(priv).padStart(12)}${signed(priv - last).padStart(9)}` +
+        `${signed(priv - first).padStart(13)}${fixed(folderBytes(DATA)).padStart(10)}`,
+    );
+  };
+  /** The growth per edit after `--warm` and the rise from the start, each checked against its bound. */
+  const bounds = () => {
+    const growth = (samples.get(args.edits)! - samples.get(args.warm)!) / (args.edits - args.warm) / 1048576;
+    const rise = (samples.get(args.edits)! - samples.get(0)!) / 1048576;
+    const bound = (max: number) => (Number.isNaN(max) ? "" : `, bound ${max} MB`);
+    report.push(`growth per edit after edit ${args.warm}: ${growth.toFixed(3)} MB${bound(args.maxGrowth)}`);
+    report.push(`rise from the start to edit ${args.edits}: ${rise.toFixed(1)} MB${bound(args.maxRise)}`);
+    const growthOk = Number.isNaN(args.maxGrowth) || growth <= args.maxGrowth;
+    const riseOk = Number.isNaN(args.maxRise) || rise <= args.maxRise;
+    if (!growthOk) report.push(`the growth per edit is above --max-growth ${args.maxGrowth}`);
+    if (!riseOk) report.push(`the rise is above --max-rise ${args.maxRise}`);
+    boundsOk = growthOk && riseOk;
+  };
   /** Sends the next change, or the next burst of them, or reports and shuts down once all were sent. */
   const next = () => {
+    sample();
     if (edit < args.edits) {
       do sendEdit();
       while (args.burst && edit < args.edits);
@@ -384,6 +458,7 @@ async function measure(exe: string, args: Args): Promise<number> {
     if (args.edits > 0 && !editsReported) {
       editsReported = true;
       figures(`${edit} ${args.kind} edits`, work!);
+      if (sampling) bounds();
     }
     if (closed < args.closes) {
       if (closed === 0) beforeCloses = lastWork;
@@ -518,5 +593,5 @@ async function measure(exe: string, args: Args): Promise<number> {
     if (tail) console.error(tail);
     return 1;
   }
-  return 0;
+  return boundsOk ? 0 : 1;
 }
