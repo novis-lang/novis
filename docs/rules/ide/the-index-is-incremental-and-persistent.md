@@ -90,7 +90,8 @@ The reach table below stays as the cutoff of a row: it names the readers a moved
   a member like any other; an exhaustiveness check would move the cases row to the header's reach.
   `#[Core\Deprecated]` is an attribute, so it reaches every reader, a superset of the files whose
   `W1003` it changes. The oracle test is the safety net: a disagreement is a bug in the reach.
-  Measured with `bun nv lsp-start --copies 12 --cold --edits 5 --kind <kind>` (972 files), five edits'
+  Measured with `bun nv lsp-start --cold --edits 5 --kind <kind>` on twelve copies of the registry's
+  library, each copy with its own entry (972 files), five edits'
   runs check, before this reach and after it: `member` 4861 and 0, `private` 4861 and 0, `public` 4861
   and 11, `comment` 0 and 0. The memory it spends is in `crates/nvs-lsp/src/session.rs`.
 - **The index file** (`crates/nvs-lsp/src/disk_index.rs`) is every `Indexed` field and the index's reads,

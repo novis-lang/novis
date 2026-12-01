@@ -280,8 +280,8 @@ reads. An entry is analysed again when something it relied on moved after its jo
 read was edited, a file it took as indexed was dropped, or its graph has a file no part checked. The
 open documents are still analysed on the one thread, before the answer that needs them. It costs one session and one configuration cache per
 worker while entries wait, one extra resolve of a graph per plan, and one set of paths per part. That
-memory buys a cold index on every core. On twelve copies of the generated tree of `bun nv lsp-start`
-(972 files) with 15 workers, a cold index parses and checks 972 files and peaks at 786 MB paged, 463 MB
+memory buys a cold index on every core. On twelve copies of the registry's library, each copy with its
+own entry (972 files), with 15 workers, a cold index parses and checks 972 files and peaks at 786 MB paged, 463 MB
 private once it settles. When each worker checked every body it read, the same index peaked at 5752 MB.
 A surface edit checks each of the 972 files once more, and its run peaks at about 1 GB paged. The live
 bytes after each edit stay at the settled 228 MB. A worker hands its allocator's cached blocks back
@@ -2097,7 +2097,8 @@ The reach table below stays as the cutoff of a row: it names the readers a moved
   a member like any other; an exhaustiveness check would move the cases row to the header's reach.
   `#[Core\Deprecated]` is an attribute, so it reaches every reader, a superset of the files whose
   `W1003` it changes. The oracle test is the safety net: a disagreement is a bug in the reach.
-  Measured with `bun nv lsp-start --copies 12 --cold --edits 5 --kind <kind>` (972 files), five edits'
+  Measured with `bun nv lsp-start --cold --edits 5 --kind <kind>` on twelve copies of the registry's
+  library, each copy with its own entry (972 files), five edits'
   runs check, before this reach and after it: `member` 4861 and 0, `private` 4861 and 0, `public` 4861
   and 11, `comment` 0 and 0. The memory it spends is in `crates/nvs-lsp/src/session.rs`.
 - **The index file** (`crates/nvs-lsp/src/disk_index.rs`) is every `Indexed` field and the index's reads,

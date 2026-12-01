@@ -9,6 +9,8 @@
 //     ... --edits <m> --kind <kind>             make each edit of <kind>: member, private, public or comment
 //     bun nv lsp-start --copies <n> --closes <c>  then open and close <c> library files, each unchanged
 //     ... --burst                              send the edits, then the closes, without waiting for each run
+//     bun nv lsp-start --copies <n> --walk <w>  then walk <w> files as an editor does, and print each
+//                                              method's latency percentiles and work counts
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -18,8 +20,8 @@
 // `window/workDoneProgress/create`, `client/registerCapability` and `workspace/configuration`. It prints
 // three times, each from the start of the process: to the `initialize` answer, to the first
 // `documentSymbol` answer, and to the indexing progress's `end`. Then it prints the line the server logs
-// at that `end`: the index's `Work` since the start (files parsed and checked, and the five file-system
-// counts of `nvs_diagnostics::work`) and the file-system work of the server's whole thread, the tree's
+// at that `end`: the index's `Work` since the start (files parsed and checked, and the seven file-system
+// and index counts of `nvs_diagnostics::work`) and the file-system work of the server's whole thread, the tree's
 // survey included. The counts are the figures to compare, since they are the same on every machine; the
 // times are a note (`rule:testing/bench-counters`).
 //
@@ -28,9 +30,10 @@
 // Another system prints no figure. Beside it, it prints the CPU time the server's threads spent since the
 // start: `Get-Process`'s `TotalProcessorTime` on Windows, `/proc/<pid>/stat`'s `utime` and `stime` on Linux.
 //
-// `--copies <n>` writes `.agent-tmp/lsp-start/tree/`: `src/C<k>/` for k from 1 to n, each a copy of
-// `apps/registry/src` in the namespace `App\C<k>`, one entry `public/c<k>.nvs` per copy, which is the
-// registry's `public/index.nvs` autoloading `App` from `../src`, and the registry's `nvs.toml`. Without a
+// `--copies <n>` writes `.agent-tmp/lsp-start/tree/`, the one-program tree `bun nv serve-mem --copies`
+// serves (`writeCopies` in `serve-mem.ts`): the registry's files, `src/C<k>/` for k from 1 to n, each a
+// copy of `apps/registry/src` in the namespace `App\C<k>`, and one entry `public/index.nvs` that autoloads
+// `App` from `../src`, so the one program reads every file. Without a
 // root, it measures that tree. `--edits <m>` needs that tree. It opens `src/C1/Publish.nvs`, and for each
 // edit changes it once more and waits for two `documentSymbol` answers. An edit that queues entries begins
 // an indexing run before the second answer, and then it also waits for the `index work:` line that run
@@ -65,10 +68,27 @@
 // Then it prints the growth per edit after edit `--warm` (0 by default) and the rise from the start to the
 // last edit. With `--max-growth <MB>` or `--max-rise <MB>` it exits 1 when that figure is above the bound.
 // `--burst` sends every edit in one round, so it takes neither.
+//
+// `--walk <w>` needs that tree too, and takes no `--edits` and no `--closes`. It starts the server with
+// `initializationOptions.count.work`, so the server logs each message's work (`nvs_lsp::counting`). Walk
+// k opens the k-th of the first 200 library files under `src/`, in path order, and starts again at the
+// first after the 200th. On each file it asks `documentSymbol`, `semanticTokens/full`, `codeLens` and
+// `inlayHint`. Then it asks `hover`, `documentHighlight`, `codeAction` and `definition` at 20 names spread
+// over the file. Then it types 30 characters into the first method body, one `didChange` each, with a
+// `completion` after each. It changes the text back to the file's and closes it. Each request waits for
+// the answer before the next is sent. Then it prints one line per method: how many were asked, the
+// median, 95th and 99th percentile of the time to the answer, how many answered an error, and the counts
+// per message: files checked by the index and the thread together, and the thread's files loaded, index
+// entries visited, files read and paths resolved. The counts are the figures to compare
+// (`rule:testing/bench-counters`). A message's counts include the work the server did after it until it
+// took the next message, so the analysis a keystroke waits for is the next request's. The memory is
+// sampled before the first walk, every fifty walks, at walk `--warm` and at the last, and `--warm`,
+// `--max-growth` and `--max-rise` take walks where `--edits` takes edits.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { writeCopies } from "./serve-mem.ts";
 import { folderBytes, privateBytes } from "../lib/memory.ts";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
@@ -76,7 +96,7 @@ import { run as runProc } from "../lib/proc.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--warm <n>] [--max-growth <MB>] [--max-rise <MB>] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--warm <n>] [--max-growth <MB>] [--max-rise <MB>] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -84,7 +104,6 @@ type Kind = (typeof KINDS)[number];
 
 const DATA = join(ROOT, ".agent-tmp", "lsp-start", "data");
 const TREE = join(ROOT, ".agent-tmp", "lsp-start", "tree");
-const REGISTRY = join(ROOT, "apps", "registry");
 /** Longer than a cold index of this repository takes on a slow runner. */
 const TIMEOUT_MS = 20 * 60 * 1000;
 
@@ -97,6 +116,7 @@ interface Args {
   kind: Kind;
   closes: number;
   burst: boolean;
+  walk: number;
   warm: number;
   maxGrowth: number;
   maxRise: number;
@@ -118,6 +138,7 @@ function parse(args: string[]): Args | string {
   let kind: Kind | null = null;
   let closes = 0;
   let burst = false;
+  let walk = 0;
   let warm = 0;
   let maxGrowth = NaN;
   let maxRise = NaN;
@@ -148,11 +169,12 @@ function parse(args: string[]): Args | string {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       warm = n;
-    } else if (arg === "--copies" || arg === "--edits" || arg === "--closes") {
+    } else if (arg === "--copies" || arg === "--edits" || arg === "--closes" || arg === "--walk") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       if (arg === "--copies") copies = n;
       else if (arg === "--edits") edits = n;
+      else if (arg === "--walk") walk = n;
       else closes = n;
     } else if (arg.startsWith("-")) return `unknown argument ${arg}`;
     else if (root === null) root = resolve(arg);
@@ -163,9 +185,14 @@ function parse(args: string[]): Args | string {
   if (closes > 0 && (copies === null || root !== null)) return "--closes needs the tree --copies writes, and no root";
   if (kind !== null && edits === 0) return "--kind needs --edits";
   if (burst && edits === 0 && closes === 0) return "--burst needs --edits or --closes";
+  if (walk > 0 && (copies === null || root !== null)) return "--walk needs the tree --copies writes, and no root";
+  if (walk > 0 && (edits > 0 || closes > 0)) return "--walk takes no --edits and no --closes";
   const bounded = warm > 0 || !Number.isNaN(maxGrowth) || !Number.isNaN(maxRise);
-  if (bounded && (edits === 0 || burst)) return "--warm, --max-growth and --max-rise need --edits without --burst";
-  if (warm >= edits && warm > 0) return "--warm must be below --edits";
+  if (bounded && walk === 0 && (edits === 0 || burst)) {
+    return "--warm, --max-growth and --max-rise need --walk, or --edits without --burst";
+  }
+  const steps = walk > 0 ? walk : edits;
+  if (warm >= steps && warm > 0) return `--warm must be below ${walk > 0 ? "--walk" : "--edits"}`;
   return {
     root: root ?? TREE,
     open,
@@ -175,6 +202,7 @@ function parse(args: string[]): Args | string {
     kind: kind ?? "member",
     closes,
     burst,
+    walk,
     warm,
     maxGrowth,
     maxRise,
@@ -182,26 +210,11 @@ function parse(args: string[]): Args | string {
   };
 }
 
-/** Writes the tree of `copies` copies of the registry's library under `TREE`, replacing any earlier one. */
+/** Writes the one-program tree of `copies` copies under `TREE`, the tree `bun nv serve-mem --copies` serves. */
 function writeTree(copies: number): void {
   rmSync(TREE, { recursive: true, force: true });
-  const library = join(REGISTRY, "src");
-  const files = readdirSync(library).filter((f) => f.endsWith(".nvs"));
-  const entry = readFileSync(join(REGISTRY, "public", "index.nvs"), "utf8").replace(
-    "autoload 'Registry' from '../src';",
-    "autoload 'App' from '../src';",
-  );
-  mkdirSync(join(TREE, "public"), { recursive: true });
-  copyFileSync(join(REGISTRY, "nvs.toml"), join(TREE, "nvs.toml"));
-  for (let k = 1; k <= copies; k++) {
-    const space = `App\\C${k}`;
-    const into = (text: string) =>
-      text.replaceAll("namespace Registry;", `namespace ${space};`).replaceAll("Registry\\", `${space}\\`);
-    const dir = join(TREE, "src", `C${k}`);
-    mkdirSync(dir, { recursive: true });
-    for (const file of files) writeFileSync(join(dir, file), into(readFileSync(join(library, file), "utf8")));
-    writeFileSync(join(TREE, "public", `c${k}.nvs`), into(entry));
-  }
+  mkdirSync(TREE, { recursive: true });
+  writeCopies(TREE, copies);
 }
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -322,6 +335,101 @@ function closedFiles(root: string, n: number): string[] {
 /** The `checked=` count of an `index work:` line. */
 const checkedOf = (line: string) => Number(/ checked=(\d+)/.exec(line)?.[1]);
 
+/** How many files a walk opens, in turn. */
+const WALK_FILES = 200;
+/** The positions of a file a walk asks hover, documentHighlight, codeAction and definition at. */
+const WALK_POSITIONS = 20;
+/** What a walk types into a method body, one character at a time: 30 characters. */
+const WALK_TYPED = "int $walk = 123456789 + 98765;";
+/** The first request id of a walk. The ids of the edits' rounds stay below it. */
+const WALK_ID = 10_000_000;
+
+/** The first `n` library files of `root` in path order, or fewer if it has fewer. */
+function walkFiles(root: string, n: number): string[] {
+  const files: string[] = [];
+  for (let k = 1; files.length < n; k++) {
+    const dir = join(root, "src", `C${k}`);
+    if (!existsSync(dir)) break;
+    for (const name of readdirSync(dir).filter((f) => f.endsWith(".nvs")).sort()) {
+      if (files.length < n) files.push(join(dir, name));
+    }
+  }
+  return files;
+}
+
+/** The LSP position of UTF-16 `offset` in `text`, which is what a JavaScript string index is. */
+export function positionAt(text: string, offset: number): { line: number; character: number } {
+  const before = text.slice(0, offset);
+  const line = before.split("\n").length - 1;
+  return { line, character: offset - (before.lastIndexOf("\n") + 1) };
+}
+
+/** `count` offsets of names in `text`, spread evenly over it, each one character into the name. */
+export function namePositions(text: string, count: number): number[] {
+  const starts = [...text.matchAll(/\$?[A-Za-z_][A-Za-z0-9_]*/g)].map((m) => m.index! + 1);
+  if (starts.length <= count) return starts;
+  return Array.from({ length: count }, (_, i) => starts[Math.floor((i * starts.length) / count)]!);
+}
+
+/** Where a walk types: just after the `{` that opens the first method body, or -1 when there is none. */
+export function typingOffset(text: string): number {
+  const fn = text.search(/\bfunction\s/);
+  if (fn < 0) return -1;
+  const open = text.indexOf("{", fn);
+  return open < 0 ? -1 : open + 1;
+}
+
+/** The counts of one `message work:` line, keyed `index.checked`, `thread.loaded` and so on. */
+export function workCounts(line: string): { method: string; counts: Map<string, number> } {
+  const rest = line.slice("message work: ".length);
+  const [method, ...parts] = rest.split("; ");
+  const counts = new Map<string, number>();
+  for (const part of parts) {
+    const [side, ...pairs] = part.split(" ");
+    for (const pair of pairs) {
+      const [name, value] = pair.split("=");
+      counts.set(`${side}.${name}`, Number(value));
+    }
+  }
+  return { method: method!, counts };
+}
+
+/** The `q` quantile of sorted `values`, by the nearest rank. */
+const quantile = (values: number[], q: number) => values[Math.min(values.length - 1, Math.ceil(q * values.length) - 1)]!;
+
+/** The counts a walk prints per request, in order: the sum of both sides' `checked`, then the thread's. */
+const WALK_COUNTS = ["checked", "loaded", "visited", "read", "resolved"] as const;
+
+/** The report of a walk: per method, the latency percentiles and the counts per message. */
+export function walkReport(
+  latency: Map<string, number[]>,
+  errors: Map<string, number>,
+  work: Map<string, { n: number; sums: Map<string, number> }>,
+): string[] {
+  const lines = ["method                                     n     median        p95        p99   errors  per message: " +
+    WALK_COUNTS.join(" ")];
+  const methods = [...new Set([...latency.keys(), ...work.keys()])].sort();
+  for (const method of methods) {
+    const times = [...(latency.get(method) ?? [])].sort((a, b) => a - b);
+    const ms = (q: number) => (times.length === 0 ? "-" : `${quantile(times, q).toFixed(2)} ms`);
+    const counted = work.get(method);
+    const per = (key: string) => {
+      if (counted === undefined) return "-";
+      const sum =
+        key === "checked"
+          ? (counted.sums.get("index.checked") ?? 0) + (counted.sums.get("thread.checked") ?? 0)
+          : (counted.sums.get(`thread.${key}`) ?? 0);
+      return (sum / counted.n).toFixed(2);
+    };
+    const n = times.length || counted?.n || 0;
+    lines.push(
+      `${method.padEnd(38)}${String(n).padStart(7)}${ms(0.5).padStart(11)}${ms(0.95).padStart(11)}${ms(0.99).padStart(11)}` +
+        `${String(errors.get(method) ?? 0).padStart(9)}  ${WALK_COUNTS.map(per).join(" ")}`,
+    );
+  }
+  return lines;
+}
+
 async function measure(exe: string, args: Args): Promise<number> {
   const started = performance.now();
   const at = () => `${((performance.now() - started) / 1000).toFixed(2)} s`;
@@ -368,10 +476,18 @@ async function measure(exe: string, args: Args): Promise<number> {
   let lastWork: string | null = null;
   // The last work line before the first close, which the closes' count is taken from.
   let beforeCloses: string | null = null;
-  // The private bytes at each sampled edit, from edit 0, and whether the bounds held.
-  const sampling = args.edits > 0 && !args.burst;
+  // The private bytes at each sampled edit or walk, from 0, and whether the bounds held.
+  const sampling = (args.edits > 0 && !args.burst) || args.walk > 0;
+  const steps = args.walk > 0 ? args.walk : args.edits;
+  const stepName = args.walk > 0 ? "walk" : "edit";
   const samples = new Map<number, number>();
   let boundsOk = true;
+  // What the walks measured: each request's time by method, its error answers, and each message's counts.
+  const waiters = new Map<number, (message: Json) => void>();
+  let nextId = WALK_ID;
+  const latency = new Map<string, number[]>();
+  const errors = new Map<string, number>();
+  const walkWork = new Map<string, { n: number; sums: Map<string, number> }>();
 
   const send = (message: Json) => {
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -418,38 +534,38 @@ async function measure(exe: string, args: Args): Promise<number> {
     report.push(`memory after ${what}: ${memory(stdin!.pid)}`);
     report.push(`cpu time after ${what}: ${cpu(stdin!.pid)}`);
   };
-  /** Samples the memory after `edit` edits: before the first, every fifty, at `--warm` and at the last. */
-  const sample = () => {
-    const due = edit === 0 || edit % 50 === 0 || edit === args.warm || edit === args.edits;
-    if (!sampling || !due || samples.has(edit)) return;
+  /** Samples the memory after `done` edits or walks: before the first, every fifty, at `--warm` and at the last. */
+  const sample = (done: number) => {
+    const due = done === 0 || done % 50 === 0 || done === args.warm || done === steps;
+    if (!sampling || !due || samples.has(done)) return;
     const priv = privateBytes(stdin!.pid);
     const last = [...samples.values()].at(-1) ?? priv;
     const first = samples.get(0) ?? priv;
-    if (samples.size === 0) report.push(" edit  private MB   change  since start   data MB");
-    samples.set(edit, priv);
+    if (samples.size === 0) report.push(` ${stepName}  private MB   change  since start   data MB`);
+    samples.set(done, priv);
     const fixed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes / 1048576).toFixed(1));
     const signed = (bytes: number) => (bytes >= 0 ? "+" : "") + fixed(bytes);
     report.push(
-      `${String(edit).padStart(5)}${fixed(priv).padStart(12)}${signed(priv - last).padStart(9)}` +
+      `${String(done).padStart(5)}${fixed(priv).padStart(12)}${signed(priv - last).padStart(9)}` +
         `${signed(priv - first).padStart(13)}${fixed(folderBytes(DATA)).padStart(10)}`,
     );
   };
-  /** The growth per edit after `--warm` and the rise from the start, each checked against its bound. */
+  /** The growth per edit or walk after `--warm` and the rise from the start, each checked against its bound. */
   const bounds = () => {
-    const growth = (samples.get(args.edits)! - samples.get(args.warm)!) / (args.edits - args.warm) / 1048576;
-    const rise = (samples.get(args.edits)! - samples.get(0)!) / 1048576;
+    const growth = (samples.get(steps)! - samples.get(args.warm)!) / (steps - args.warm) / 1048576;
+    const rise = (samples.get(steps)! - samples.get(0)!) / 1048576;
     const bound = (max: number) => (Number.isNaN(max) ? "" : `, bound ${max} MB`);
-    report.push(`growth per edit after edit ${args.warm}: ${growth.toFixed(3)} MB${bound(args.maxGrowth)}`);
-    report.push(`rise from the start to edit ${args.edits}: ${rise.toFixed(1)} MB${bound(args.maxRise)}`);
+    report.push(`growth per ${stepName} after ${stepName} ${args.warm}: ${growth.toFixed(3)} MB${bound(args.maxGrowth)}`);
+    report.push(`rise from the start to ${stepName} ${steps}: ${rise.toFixed(1)} MB${bound(args.maxRise)}`);
     const growthOk = Number.isNaN(args.maxGrowth) || growth <= args.maxGrowth;
     const riseOk = Number.isNaN(args.maxRise) || rise <= args.maxRise;
-    if (!growthOk) report.push(`the growth per edit is above --max-growth ${args.maxGrowth}`);
+    if (!growthOk) report.push(`the growth per ${stepName} is above --max-growth ${args.maxGrowth}`);
     if (!riseOk) report.push(`the rise is above --max-rise ${args.maxRise}`);
     boundsOk = growthOk && riseOk;
   };
   /** Sends the next change, or the next burst of them, or reports and shuts down once all were sent. */
   const next = () => {
-    sample();
+    sample(edit);
     if (edit < args.edits) {
       do sendEdit();
       while (args.burst && edit < args.edits);
@@ -470,12 +586,87 @@ async function measure(exe: string, args: Args): Promise<number> {
     if (args.closes > 0) figures(`${closed} closes`, beforeCloses!);
     close();
   };
+  /** Sends a request and resolves with the server's answer, timing it under its method. */
+  const ask = (method: string, params: Json): Promise<Json> => {
+    const id = nextId++;
+    const sent = performance.now();
+    return new Promise((done) => {
+      waiters.set(id, (answer) => {
+        const times = latency.get(method) ?? [];
+        times.push(performance.now() - sent);
+        latency.set(method, times);
+        if (answer.error !== undefined) errors.set(method, (errors.get(method) ?? 0) + 1);
+        done(answer);
+      });
+      send({ id, method, params });
+    });
+  };
+  /** One walk: open `path`, ask what an editor asks of a file it shows, type into a method, and close it. */
+  const walkOnce = async (path: string) => {
+    const text = readFileSync(path, "utf8");
+    const uri = pathToFileURL(path).href;
+    const textDocument = { uri };
+    const end = positionAt(text, text.length);
+    const whole = { start: { line: 0, character: 0 }, end };
+    send({ method: "textDocument/didOpen", params: { textDocument: { uri, languageId: "nvs", version: 1, text } } });
+    await ask("textDocument/documentSymbol", { textDocument });
+    await ask("textDocument/semanticTokens/full", { textDocument });
+    await ask("textDocument/codeLens", { textDocument });
+    await ask("textDocument/inlayHint", { textDocument, range: whole });
+    for (const offset of namePositions(text, WALK_POSITIONS)) {
+      const position = positionAt(text, offset);
+      await ask("textDocument/hover", { textDocument, position });
+      await ask("textDocument/documentHighlight", { textDocument, position });
+      await ask("textDocument/codeAction", {
+        textDocument,
+        range: { start: position, end: position },
+        context: { diagnostics: [] },
+      });
+      await ask("textDocument/definition", { textDocument, position });
+    }
+    let version = 1;
+    const at = typingOffset(text);
+    if (at >= 0) {
+      for (let typed = 1; typed <= WALK_TYPED.length; typed++) {
+        version += 1;
+        const now = `${text.slice(0, at)}${WALK_TYPED.slice(0, typed)}${text.slice(at)}`;
+        send({ method: "textDocument/didChange", params: { textDocument: { uri, version }, contentChanges: [{ text: now }] } });
+        await ask("textDocument/completion", { textDocument, position: positionAt(now, at + typed) });
+      }
+      // The text goes back to what is on disk before the close, so the walk leaves the tree as it was.
+      version += 1;
+      send({ method: "textDocument/didChange", params: { textDocument: { uri, version }, contentChanges: [{ text }] } });
+    }
+    send({ method: "textDocument/didClose", params: { textDocument } });
+  };
+  /** Runs every walk, samples the memory between them, reports, and shuts down. */
+  const walks = async () => {
+    const files = walkFiles(args.root, WALK_FILES);
+    for (let done = 0; done < args.walk; done++) {
+      sample(done);
+      await walkOnce(files[done % files.length]!);
+    }
+    // One more answer, so the last walk's close is taken and its work line sent.
+    await ask("textDocument/documentSymbol", { textDocument: { uri: pathToFileURL(files[0]!).href } });
+    sample(args.walk);
+    report.push(`after ${args.walk} walks: ${at()}`);
+    report.push(...walkReport(latency, errors, walkWork));
+    report.push(`memory after ${args.walk} walks: ${memory(stdin!.pid)}`);
+    report.push(`cpu time after ${args.walk} walks: ${cpu(stdin!.pid)}`);
+    if (sampling) bounds();
+    close();
+  };
   const step = () => {
     if (closing) return;
     if (round === 0) {
       if (!indexed || !symbolsDone || work === null) return;
       report.push(`memory after indexing: ${memory(stdin!.pid)}`);
       report.push(`cpu time after indexing: ${cpu(stdin!.pid)}`);
+      if (args.walk > 0) {
+        round = 1;
+        void walks();
+        return;
+      }
       if (args.edits > 0) {
         send({
           method: "textDocument/didOpen",
@@ -511,6 +702,14 @@ async function measure(exe: string, args: Args): Promise<number> {
     }
     if (method === "window/logMessage") {
       const text = (message.params as Json).message as string;
+      if (text.startsWith("message work: ")) {
+        const { method: counted, counts } = workCounts(text);
+        const entry = walkWork.get(counted) ?? { n: 0, sums: new Map<string, number>() };
+        entry.n += 1;
+        for (const [key, value] of counts) entry.sums.set(key, (entry.sums.get(key) ?? 0) + value);
+        walkWork.set(counted, entry);
+        return;
+      }
       if (!text.startsWith("index work:")) return;
       lastWork = text;
       if (round === 0) {
@@ -523,6 +722,12 @@ async function measure(exe: string, args: Args): Promise<number> {
       return;
     }
     if (method !== undefined) return;
+    const waiter = waiters.get(message.id as number);
+    if (waiter !== undefined) {
+      waiters.delete(message.id as number);
+      waiter(message);
+      return;
+    }
     if (message.id === 1) {
       report.push(`initialize answered:   ${at()}`);
       send({ method: "initialized", params: {} });
@@ -577,6 +782,8 @@ async function measure(exe: string, args: Args): Promise<number> {
           rootUri,
           workspaceFolders: [{ uri: rootUri, name: "root" }],
           capabilities: { window: { workDoneProgress: true } },
+          // Each message's work, which a walk prints per method.
+          ...(args.walk > 0 ? { initializationOptions: { count: { work: true } } } : {}),
         },
       });
     },
@@ -587,7 +794,9 @@ async function measure(exe: string, args: Args): Promise<number> {
     const waited =
       round === 0
         ? "an indexing end and work line"
-        : `the answer and work line of round ${round} (${edit} edits and ${closed} closes sent)`;
+        : args.walk > 0
+          ? `the answers of every walk (${latency.size} methods answered)`
+          : `the answer and work line of round ${round} (${edit} edits and ${closed} closes sent)`;
     console.error(`nv lsp-start: the server sent no ${waited} before ${why}`);
     const tail = result.stderr.trimEnd().split("\n").slice(-10).join("\n");
     if (tail) console.error(tail);

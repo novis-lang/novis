@@ -55,8 +55,8 @@ reads. An entry is analysed again when something it relied on moved after its jo
 read was edited, a file it took as indexed was dropped, or its graph has a file no part checked. The
 open documents are still analysed on the one thread, before the answer that needs them. It costs one session and one configuration cache per
 worker while entries wait, one extra resolve of a graph per plan, and one set of paths per part. That
-memory buys a cold index on every core. On twelve copies of the generated tree of `bun nv lsp-start`
-(972 files) with 15 workers, a cold index parses and checks 972 files and peaks at 786 MB paged, 463 MB
+memory buys a cold index on every core. On twelve copies of the registry's library, each copy with its
+own entry (972 files), with 15 workers, a cold index parses and checks 972 files and peaks at 786 MB paged, 463 MB
 private once it settles. When each worker checked every body it read, the same index peaked at 5752 MB.
 A surface edit checks each of the 972 files once more, and its run peaks at about 1 GB paged. The live
 bytes after each edit stay at the settled 228 MB. A worker hands its allocator's cached blocks back

@@ -143,8 +143,9 @@ const REGISTRY_SKIP = new Set(["registry.sqlite", "registry.sqlite-wal", "regist
 /**
  * Writes the one-program tree of `--copies`: the registry's files beside its library, `src/C<k>/` for each
  * copy with its namespace and its route paths moved under `App\C<k>` and `/c<k>/`, and one entry.
+ * `bun nv lsp-start --copies` writes the same tree.
  */
-function writeCopies(dir: string, copies: number): void {
+export function writeCopies(dir: string, copies: number): void {
   for (const name of readdirSync(REGISTRY)) {
     if (!REGISTRY_SKIP.has(name) && name !== "src") cpSync(join(REGISTRY, name), join(dir, name), { recursive: true });
   }
