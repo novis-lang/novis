@@ -2070,6 +2070,8 @@ mod tests {
 
         let order = Rc::new(RefCell::new(Vec::new()));
         let reader = Rc::clone(&order);
+        let child_wrote = Rc::new(RefCell::new(String::new()));
+        let stderr_text = Rc::clone(&child_wrote);
         let mut granted = Ctx::buffered();
         granted.set_config(granting("[capabilities.process]\nexec = true\n"));
         sched.spawn(granted, TaskRoot::Worker, move |ctx| {
@@ -2084,25 +2086,34 @@ mod tests {
                 [Value::null(), env_value(&pairs), Value::null()],
             )
             .expect("`exec = true` admits this suite's own binary");
-            let chunk = nvs_runtime::call(
-                super::nvs_core_process_handle_read_stderr::HELPER,
-                ctx,
-                &[handle],
-            )
-            .expect("the child wrote once its gate existed");
-            assert!(
-                chunk.as_bytes().is_some_and(|octets| !octets.is_empty()),
-                "a child that wrote its line answered no first chunk"
-            );
-            #[expect(
-                unsafe_code,
-                reason = "the member hands back a reference of its own for the chunk, \
-                          and this scope owns the handle it was read through"
-            )]
+            // The child's runtime may write to standard error before its gate opens, so a first
+            // chunk can end early. The read that ends with `gate-open` is the one that waited.
+            let mut seen = Vec::new();
+            while !seen.windows(10).any(|w| w == b"gate-open\n") {
+                let chunk = nvs_runtime::call(
+                    super::nvs_core_process_handle_read_stderr::HELPER,
+                    ctx,
+                    &[handle],
+                )
+                .expect("the child wrote once its gate existed");
+                let octets = chunk.as_bytes().map(<[u8]>::to_vec);
+                #[expect(
+                    unsafe_code,
+                    reason = "the member hands back a reference of its own for the chunk"
+                )]
+                unsafe {
+                    chunk.release();
+                }
+                match octets {
+                    Some(octets) if !octets.is_empty() => seen.extend_from_slice(&octets),
+                    _ => break,
+                }
+            }
+            #[expect(unsafe_code, reason = "this scope owns the handle it was read through")]
             unsafe {
-                chunk.release();
                 handle.release();
             }
+            *stderr_text.borrow_mut() = String::from_utf8_lossy(&seen).into_owned();
             reader.borrow_mut().push("read");
         });
         let neighbour = Rc::clone(&order);
@@ -2113,10 +2124,16 @@ mod tests {
 
         let report = run_until_idle(&mut sched).expect("the loop failed");
         assert_eq!(report.finished, 2, "a task never came back off the pool");
+        assert!(
+            child_wrote.borrow().contains("gate-open\n"),
+            "the child's standard error ended without its line: {:?}",
+            child_wrote.borrow()
+        );
         assert_eq!(
             *order.borrow(),
             ["neighbour", "read"],
-            "the read held the core instead of handing it back"
+            "the read held the core instead of handing it back; the child wrote {:?}",
+            child_wrote.borrow()
         );
         assert!(
             pool_size().0 >= 1,
