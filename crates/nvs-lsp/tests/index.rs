@@ -204,9 +204,12 @@ fn the_crate_has_exactly_one_symbol_index_construction_site() {
 /// server's idle write and that suite, and `workers_running` by that suite's
 /// test that a settled index runs no worker. `all_declarations` is the walk of
 /// the stored entries that completion lists types from, which `files` and
-/// `declarations_in` gave it before. None of them looks a name up.
-const BOOKKEEPING: [&str; 13] = [
+/// `declarations_in` gave it before. `read_digest` is asked by `nvs code`
+/// before it writes, to refuse a file that changed after its analysis read
+/// it. None of them looks a name up.
+const BOOKKEEPING: [&str; 14] = [
     "files",
+    "read_digest",
     "all_declarations",
     "holds",
     "len",

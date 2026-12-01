@@ -2271,6 +2271,17 @@ impl SymbolIndex {
         self.files.contains_key(&canonical_key(path))
     }
 
+    /// The BLAKE3 digest of the text the analysis that indexed `path` read,
+    /// or `None` for a file the index does not hold. `nvs code` compares it
+    /// with the file before it writes, so an edit computed against older text
+    /// is never written.
+    #[must_use]
+    pub fn read_digest(&self, path: &Path) -> Option<Digest> {
+        self.files
+            .get(&canonical_key(path))
+            .map(|indexed| indexed.content)
+    }
+
     /// Whether the index holds `path` and its text parsed, with no lexer or
     /// parser error in the analysis that indexed it.
     #[must_use]

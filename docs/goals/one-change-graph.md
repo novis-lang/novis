@@ -414,16 +414,17 @@ stage 12.
 **Split:** none. The rename items share `code.rs` and `refactor.rs`. The error items share `code.rs` and
 `crates/nvs-lsp/tests/index.rs`, and go after them.
 
-- [ ] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
+- [x] `crates/nvs-cli/src/code.rs:2856`: `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
   in the test module. It opens a project, plans a rename, writes new text to one rewritten file, commits,
   and asserts the error names the file and no file changed. Run once by name and seen to fail.
   `rule:ide/a-refactoring-checks-its-edit-before-it-writes`
-- [ ] `crates/nvs-lsp/src/refactor.rs:122`: the plan carries the content digest the analysis read for each
-  file it rewrites.
-- [ ] `crates/nvs-cli/src/code.rs:687` and `code.rs:2554`: `snapshot` takes the analysis's text, and
+- [x] `crates/nvs-lsp/src/refactor.rs:122`: the plan carries the content digest the analysis read for each
+  file it rewrites. Landed as `SymbolIndex::read_digest`, read by `nvs code`'s `snapshot`: every write
+  verb goes through `planned`, and not every one through `refactor::checked`.
+- [x] `crates/nvs-cli/src/code.rs:687` and `code.rs:2554`: `snapshot` takes the analysis's text, and
   `committed` hashes every file against its digest before it writes any, as § *Standing decisions* says.
   The test passes, run once by name.
-- [ ] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:1`: one sentence that a write is
+- [x] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:1`: one sentence that a write is
   refused when a file changed after the analysis read it.
 - [ ] `crates/nvs-cli/src/code.rs:632`: the warning names the files and `--json` lists them, as
   § *Standing decisions* says. `crates/nvs-cli/src/code.rs:2856`:

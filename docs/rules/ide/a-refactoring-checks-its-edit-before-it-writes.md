@@ -19,6 +19,10 @@ names a renamed symbol changes its text without being new, and the edit moves th
   refactoring in a project with an unrelated error still works.
 - **The check sees only what the compiler sees.** A break no error reports, such as a string a
   callback compares with a property's name, is a site the index must hold, so the rename rewrites it.
+- **`nvs code` writes only the text its analysis read.** Every edit's offsets were computed against
+  that text, so a file whose bytes no longer hash to the index's digest of it refuses the whole write,
+  names the file and writes nothing. `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
+  in `crates/nvs-cli/src/code.rs` pins it.
 - **A moved file is analysed at its new path,** and its old path stays readable on disk during the
   check, so a use the edit missed that names the old place adds no error.
 - **Not checked:** the editor's `willRenameFiles`. The client has already moved the file and cannot

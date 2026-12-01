@@ -11,7 +11,7 @@
 //! **Only `rename`, `move`, `delete`, `extract`, `implement`, `inline`,
 //! `signature` and `order` write**, through [`planned`] and [`committed`], the one write path: it
 //! writes and deletes only inside the project root, and only files whose
-//! bytes have not changed since this call first read them. [`write_out`]
+//! bytes have not changed since this call's analysis read them. [`write_out`]
 //! prints what every write verb but `order` wrote, and [`order()`] prints what
 //! it wrote by class.
 //!
@@ -43,6 +43,7 @@ use std::ops::RangeInclusive;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
+use nvs_config::cache::content_hash;
 use nvs_diagnostics::{BytePos, SourceFile, SourceMap, canonical_key};
 use nvs_hir::members::edit_distance;
 use nvs_lsp::extract::Extraction;
@@ -628,7 +629,14 @@ impl Project {
         let cwd = canonical_key(&cwd);
         let root = project_root(&cwd);
         let file = nvs_lsp::index_file_of(&root);
-        let workspace = nvs_lsp::workspace_from(&root, file.as_deref());
+        Ok(Self::indexed(cwd, &root, file.as_deref()))
+    }
+
+    /// The project at `root`, indexed from the index file `file`, or from
+    /// every file under `root` without one, with the warning [`Self::open`]
+    /// prints.
+    fn indexed(cwd: PathBuf, root: &Path, file: Option<&Path>) -> Self {
+        let workspace = nvs_lsp::workspace_from(root, file);
         match workspace.index().files_with_errors() {
             0 => {}
             1 => eprintln!(
@@ -638,11 +646,11 @@ impl Project {
                 "warning: {n} files in this project have errors. A use inside them may be missing."
             ),
         }
-        Ok(Self {
+        Self {
             cwd,
             workspace,
             texts: HashMap::new(),
-        })
+        }
     }
 
     /// The text of `path`, read once, and empty for a file that cannot be read.
@@ -683,7 +691,10 @@ impl Project {
     }
 
     /// The bytes of `path`, read once, which every later position in it is
-    /// counted in. A file that cannot be read is an error.
+    /// counted in. They are the bytes the analysis read: a file whose bytes
+    /// no longer hash to the index's digest of it is an error, because every
+    /// edit's offsets were computed against that analysis. A file that cannot
+    /// be read is an error too.
     fn snapshot(&mut self, path: &Path) -> Result<&str, String> {
         if !self.texts.contains_key(path) {
             let text = std::fs::read_to_string(path).map_err(|err| {
@@ -692,6 +703,10 @@ impl Project {
                     escaped(&relative(path, &self.cwd))
                 )
             })?;
+            let read = self.workspace.index().read_digest(path);
+            if read.is_some_and(|read| read != content_hash(text.as_bytes())) {
+                return Err(changed_while_running(self, path));
+            }
             self.texts.insert(path.to_owned(), text);
         }
         Ok(self.text(path))
@@ -2541,6 +2556,15 @@ fn applied(text: &str, rewrites: &[&Rewrite]) -> Option<String> {
     Some(out)
 }
 
+/// The refusal of a write to `path`, whose bytes changed after the analysis
+/// or the plan read them.
+fn changed_while_running(project: &Project, path: &Path) -> String {
+    format!(
+        "`{}` changed while the command ran, so nothing was changed. Run the command again.",
+        project.shown(path)
+    )
+}
+
 /// The variable a test sets to a file that is changed after the edits are
 /// computed and before they are written. Only a debug build reads it, so a
 /// release binary has no such hook.
@@ -2564,13 +2588,12 @@ fn committed(
         bytes.push(b'\n');
         let _ = std::fs::write(&path, bytes);
     }
+    // Each `before` hashes to the digest the analysis read
+    // ([`Project::snapshot`]), so comparing the bytes compares that digest.
     for change in changes.iter().chain(gone) {
         let now = std::fs::read(&change.path).unwrap_or_default();
         if now != change.before.as_bytes() {
-            return Err(format!(
-                "`{}` changed while the command ran, so nothing was changed. Run the command again.",
-                project.shown(&change.path)
-            ));
+            return Err(changed_while_running(project, &change.path));
         }
     }
     let sources: BTreeSet<&PathBuf> = moves.iter().map(|(from, _)| from).collect();
@@ -2855,6 +2878,63 @@ fn escaped_lines(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A class with one method, as `src/Cart.nvs`.
+    const CART: &str = "<?nvs\nnamespace Shop;\n\nclass Cart {\n    \
+                        public function addItem(int $n): int {\n        return $n;\n    }\n}\n";
+
+    /// A page that autoloads the class and calls its method.
+    const PAGE: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\n\
+                        echo (new Cart())->addItem(3);\n";
+
+    /// A `Shop` project of [`CART`] and [`PAGE`] in a scratch directory,
+    /// with `extra` files beside them, and its root as a canonical key.
+    fn shop(name: &str, extra: &[(&str, &str)]) -> (nvs_repo::Scratch, PathBuf) {
+        let dir = nvs_repo::scratch(&format!("code-unit-{name}"));
+        let files = [
+            ("nvs.toml", ""),
+            ("public/index.nvs", PAGE),
+            ("src/Cart.nvs", CART),
+        ];
+        for (path, text) in files.iter().chain(extra) {
+            let at = dir.join(path);
+            std::fs::create_dir_all(at.parent().expect("a file has a directory"))
+                .expect("a writable scratch directory");
+            std::fs::write(at, text).expect("a writable scratch file");
+        }
+        let root = canonical_key(&dir);
+        (dir, root)
+    }
+
+    /// The rename's edits are computed against the text its analysis read.
+    /// When the file changes before the plan reads it, every offset may point
+    /// at other text, so nothing is written and the error names the file.
+    #[test]
+    fn a_rename_refuses_a_file_that_changed_after_its_analysis_read_it() {
+        let (_dir, root) = shop("stale-rename", &[]);
+        let mut project = Project::indexed(root.clone(), &root, None);
+        let renamed = query::rename(
+            &project.workspace,
+            query::Target::Name(r"Shop\Cart::addItem"),
+            "addProduct",
+        )
+        .expect("the rename is planned");
+        let cart = root.join("src/Cart.nvs");
+        let changed = format!("<?nvs\n// One line more.\n{}", &CART["<?nvs\n".len()..]);
+        std::fs::write(&cart, &changed).expect("a writable scratch file");
+
+        let mut rewrites: Vec<&Rewrite> = renamed.rewrites.iter().collect();
+        rewrites.sort();
+        rewrites.dedup();
+        let moves: Vec<(PathBuf, PathBuf)> = renamed.file.into_iter().collect();
+        let refused = planned(&mut project, &rewrites, &moves)
+            .and_then(|changes| committed(&project, &changes, &moves, &[], &[]))
+            .expect_err("a file that changed after the analysis is not written");
+        assert!(refused.contains("`src/Cart.nvs` changed"), "{refused}");
+        let read = |path: &str| std::fs::read_to_string(root.join(path)).expect("a readable file");
+        assert_eq!(read("src/Cart.nvs"), changed);
+        assert_eq!(read("public/index.nvs"), PAGE);
+    }
 
     #[test]
     fn a_line_range_is_split_off_the_file_and_a_drive_letter_is_not() {
