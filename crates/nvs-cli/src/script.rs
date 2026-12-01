@@ -533,7 +533,7 @@ struct Stopped;
 /// [`Compiler::compiled`] reads an answer from, and this only says when to go
 /// and look. One copy of an answer cannot disagree with itself, and it is what
 /// lets a caller woken by a compile that died mid-flight simply find nothing
-/// and compile the content for itself.
+/// and claim the content again.
 #[derive(Debug, Default)]
 struct Flight {
     landed: Mutex<bool>,
@@ -593,6 +593,12 @@ impl Flight {
         }
     }
 
+    /// Whether the compile behind this flight has finished. A placeholder whose
+    /// flight has landed holds nothing anyone may wait on.
+    fn has_landed(&self) -> bool {
+        *self.landed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Releases everyone waiting. Set under the mutex and signalled after it,
     /// so a caller between its read of the flag and its `wait` cannot miss this.
     fn land(&self) {
@@ -608,8 +614,9 @@ impl Flight {
 /// the compiler is caught by [`Compiler::compile`] and recorded as a failed
 /// compile, so this is for a panic anywhere else between the claim and the
 /// record. `Cargo.toml`'s profiles all unwind, so this drop runs, and a caller
-/// woken by it finds nothing under the key. That caller then compiles the
-/// content itself, and does not wait again on a compile that is not happening.
+/// woken by it finds nothing under the key. That caller then claims the key
+/// again, and [`Compiler::claim`] gives it a placeholder whose flight landed,
+/// so it never waits again on a compile that is not happening.
 struct Landing<'a>(&'a Flight);
 
 impl Drop for Landing<'_> {
@@ -1570,27 +1577,38 @@ impl Compiler {
         //    entry file's digest and no probes the first time. What the compile
         //    publishes is that key with the whole-program digest and the probe
         //    digest its own trace gives, which only a finished front end knows.
-        let key = self.key(written, observed.content_hash);
-        let flight = Arc::new(Flight::default());
-        let claimed = match self.claim(&key, &flight) {
-            Claim::Mine => true,
-            Claim::Behind(ahead) => {
-                ahead.wait();
-                false
+        //
+        //    Every caller but that one reads what the compile published. A
+        //    caller that waited and finds nothing claims the key again: the
+        //    compile it waited on stopped, was thrown away or panicked, and
+        //    the next compile of this content is still one per process. Two
+        //    callers that both compiled it here would each publish a unit and
+        //    keep a copy of its code. Only a key found landed with nothing
+        //    to answer, a [`Self::record`] for another content of this path
+        //    having swept it out in between, compiles on this caller's own
+        //    account, which is what every caller did before there was a flight
+        //    to wait behind.
+        let (key, flight) = loop {
+            let key = self.key(written, observed.content_hash);
+            let flight = Arc::new(Flight::default());
+            let waited = match self.claim(&key, &flight) {
+                Claim::Mine => break (key, flight),
+                Claim::Behind(ahead) => {
+                    #[cfg(test)]
+                    stop_point::at(written, stop_point::Point::Behind);
+                    ahead.wait();
+                    true
+                }
+                Claim::Landed => false,
+            };
+            if let Some((generation, answer)) = self.answer(written, observed.content_hash) {
+                self.settle_pointer(written, observed, generation, since, answer.is_ok());
+                return answer;
             }
-            Claim::Landed => false,
+            if !waited {
+                break (key, flight);
+            }
         };
-        // Every caller but that one reads what the compile published. Finding
-        // nothing there takes a panic outside the compiler — [`Landing`] wakes
-        // a waiter either way rather than leaving it here — or a [`Self::record`] for
-        // another content of this path sweeping the entry out in between. Both
-        // fall through and compile on this caller's own account, which is what
-        // every caller did before there was a flight to wait behind.
-        if !claimed && let Some((generation, answer)) = self.answer(written, observed.content_hash)
-        {
-            self.settle_pointer(written, observed, generation, since, answer.is_ok());
-            return answer;
-        }
         let landing = Landing(&flight);
         // A failure is published under its own trace too, which is the key the
         // next check of this content spells while nothing it read has moved,
@@ -1604,7 +1622,7 @@ impl Compiler {
             .filter(|_| !self.outdated(started));
         let first = crate::take_first_error();
         // A stopped compile publishes nothing and records nothing. Its waiters
-        // find no unit and compile the content for themselves.
+        // find no unit, and one of them claims the key again.
         let Some((outcome, trace)) = compiled else {
             self.release(&key, &flight);
             drop(landing);
@@ -1861,7 +1879,8 @@ impl Compiler {
 
     /// Takes `flight`'s placeholder out of the table, where it is still there,
     /// for a compile that publishes nothing. A caller waiting on it then finds
-    /// nothing under the key and compiles the content itself.
+    /// nothing under the key and claims it again, so one of the waiters
+    /// compiles the content and the others wait behind it.
     fn release(&self, key: &UnitKey, flight: &Arc<Flight>) {
         let mut units = self.exclusive(&self.units);
         if matches!(units.get(key), Some(CompileState::Compiling(held)) if Arc::ptr_eq(held, flight))
@@ -1883,9 +1902,13 @@ impl Compiler {
     fn claim(&self, key: &UnitKey, flight: &Arc<Flight>) -> Claim {
         let mut units = self.exclusive(&self.units);
         match units.get(key) {
-            Some(CompileState::Compiling(ahead)) => Claim::Behind(Arc::clone(ahead)),
+            Some(CompileState::Compiling(ahead)) if !ahead.has_landed() => {
+                Claim::Behind(Arc::clone(ahead))
+            }
             Some(CompileState::Ready(_) | CompileState::Failed(_)) => Claim::Landed,
-            None => {
+            // Nothing, or the placeholder of a compile that ended without
+            // publishing or taking it out, as on a panic outside the compiler.
+            Some(CompileState::Compiling(_)) | None => {
                 units.insert(key.clone(), CompileState::Compiling(Arc::clone(flight)));
                 Claim::Mine
             }
@@ -3263,6 +3286,10 @@ pub(crate) mod stop_point {
         /// Where a compile finds its path's session lent to another compile,
         /// before it waits for it.
         Waits,
+        /// Where a caller finds another compile of the same key running,
+        /// before it waits behind it. It marks the caller as
+        /// [`Point::Check`] does, because the caller has not checked yet.
+        Behind,
         /// After the front end checked it, before the lowering.
         Lower,
         /// After the compile, before the pointer may move.
@@ -3343,7 +3370,7 @@ pub(crate) mod stop_point {
 
     /// The compile of `written` on this thread is at `point`.
     pub(crate) fn at(written: &std::path::Path, point: Point) {
-        if point == Point::Check {
+        if matches!(point, Point::Check | Point::Behind) {
             let counted = COUNTED
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -3736,6 +3763,48 @@ mod tests {
             "the next compile did not check the entry and `b.nvs` alone"
         );
         assert_eq!(said(now), "33", "the newer edit is not served");
+    }
+
+    /// A timed pass that finds a change while a reload compiles it stops that
+    /// compile and waits behind it. Once it stops, the change is compiled once:
+    /// the pass claims the key again, and the reload's next try waits behind
+    /// the pass or reads what it published. A pass that compiled on its own
+    /// account beside the reload's next try published the program twice.
+    #[test]
+    fn a_change_whose_compile_was_stopped_is_compiled_once_by_the_callers_behind_it() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "behind-once";
+        let dir = nvs_repo::scratch("behind-once");
+        let entry = dir.join("entry.nvs");
+        std::fs::write(&entry, "<?nvs\necho 1;\n").expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(first), "1");
+
+        let held = stop_point::hold(MARKER, Point::Lower);
+        std::fs::write(&entry, format!("<?nvs\n// {MARKER}\necho 2;\n")).expect("the edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        // The reload's compile goes on, and stops, once the timed pass waits
+        // behind it.
+        let releaser = std::thread::spawn(move || {
+            while stop_point::passed(MARKER, Point::Behind) == 0 {
+                std::thread::yield_now();
+            }
+            held.release();
+        });
+        compiler.revalidate();
+        releaser.join().expect("the releaser does not panic");
+        drop(reload.join().expect("the reload does not panic"));
+
+        let finished = stop_point::passed(MARKER, Point::Swap);
+        let (now, _routes) = compiler.compiled(&written).expect("the edit compiles");
+        assert_eq!(finished, 1, "the change was not compiled exactly once");
+        assert_eq!(said(now), "2", "the edit is not served");
     }
 
     /// Two compiles of one path at once share its front-end session. The
