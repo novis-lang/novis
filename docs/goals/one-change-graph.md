@@ -492,20 +492,32 @@ entries are dispatched at `index.rs:1280` with `planned=0`. The session writes t
 
 **Split:** none. The keystone is one module and its callers in `session.rs`.
 
-- [ ] `crates/nvs-lsp/src/graph.rs:1`: the graph, with the queries of § *Standing decisions*, marks,
+- [x] `crates/nvs-lsp/src/graph.rs:1`: the graph, with the queries of § *Standing decisions*, marks,
   recorded reads and pulled revalidation with early cutoff. `ParseCache`, `CheckCache` and `Surfaces`
   become its tables. `docs/rules/ide/one-change-graph-answers-every-caller.md`
-- [ ] `crates/nvs-lsp/src/session.rs:133`: `Session::check` and `check_all` ask the graph, and
+  - [x] `Graph` owns `ParseCache`, `CheckCache`, the reads per file and the interner.
+  - [x] `Graph::mark` and `marked`; the request that loads a file clears its mark.
+  - [x] `Graph::recomputed` names each file checked again and its first moved read.
+- [x] `crates/nvs-lsp/src/session.rs:133`: `Session::check` and `check_all` ask the graph, and
   `crates/nvs-lsp/src/file_key.rs:73`'s key is the recorded reads.
+  - [x] `Session` is `pub type Session = crate::graph::Graph`.
+  - [x] `Surfaces::key` became `record` and `moved`, one 32-byte hash per read.
 - [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns them.
+  - [ ] A job carries the reads the server's graph recorded for the files its part names.
+  - [ ] A worker returns each output's reads with its `Found`, and the server files them.
+  - [ ] A worker's session keeps no reads past its job.
 - [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_change_marks_its_file_and_computes_nothing`,
   `an_unchanged_read_keeps_its_result`, `a_body_edit_recomputes_its_own_file_and_reaches_no_reader`,
   `a_surface_edit_recomputes_only_the_files_whose_read_rows_moved` and
   `a_row_that_moved_back_keeps_every_reader`, `a_new_method_reaches_no_reader_of_the_classs_other_members`
   and `a_rebuild_of_the_type_table_never_blocks_a_request`, run once by name.
+  - [x] The first six, run once by name: all pass.
+  - [ ] `a_rebuild_of_the_type_table_never_blocks_a_request`, run once by name.
 - [ ] `crates/nvs-lsp/src/session.rs:118`: the rebuild into a new table on the workers, and the one-step
   move.
-- [ ] `cargo test --test incremental a_cached_analysis_reports_what_a_fresh_one_does` runs once and passes.
+  - [ ] The graph keeps a second interner while a rebuild settles, and requests read the first.
+  - [ ] The move to the new table is one assignment once every file of the scope is checked into it.
+- [x] `cargo test --test incremental a_cached_analysis_reports_what_a_fresh_one_does` runs once and passes.
 
 ### 5. signatures and the class graph are folds of per-file parts the graph keeps
 
@@ -648,9 +660,14 @@ session writes the rest. Their files are disjoint.
 Stages 1 to 3 are done. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed`; stage 12
 flips it to `shipped` and rewrites the shipped fragments that cite it.
 
-The warm start does no work on today's binary: 486 and 972 files cold, `parsed=0 checked=0 planned=0`
-warm. An unchanged tree leaves `pending` empty (`index.rs:801`). The dispatch *Why* records came from
-an index file of an older build, which a new build discards whole (`index.rs:810`).
+Stage 4 is in its first of two sessions, which landed the graph (d4b77ef2ea). `crates/nvs-lsp/src/graph.rs`
+holds `Graph`, and `Session` is an alias of it. Each output keeps one hash per read
+(`file_key.rs` `Surfaces::record` and `moved`), and `Graph::check` (`graph.rs:136`) checks again the
+files whose first moved read it reports in `Graph::recomputed`. `Graph::mark` computes nothing, and the
+request that loads a marked file clears its mark. `Documents` exposes `mark`, `marked`, `recomputed` and
+`parsed`. Six of the seven `graph` tests pass (`tests/graph.rs`), and the oracle passes. A request still
+reads every file of its program from disk, and marks decide nothing yet; stages 7 and 9 make a request
+read only marked files.
 
 Stage 3's tests are ignored with their stage, and each failed once: stage 7's close, disk, table,
 warm-start and watcher tests (`incremental.rs:644`-`:738`, `:1651`, `progress.rs:136`) read 41 to 128
@@ -666,16 +683,19 @@ read bounds assume other files' rows come from the graph, never from disk.
 
 ### Next
 
-Stage 4: the graph in `crates/nvs-lsp/src/graph.rs`. No split. Its tests go in a new
-`crates/nvs-lsp/tests/graph.rs`, run once by name, and the equivalence test runs once.
+Stage 4's second session: the workers and the type table's rebuild. No split. After it, run
+`cargo test --test graph` once and the oracle once, and set stage 4 to `done`.
 
-- [ ] `crates/nvs-lsp/src/graph.rs:1`: the queries, marks, recorded reads and pulled revalidation with
-  early cutoff. `ParseCache`, `CheckCache` and `Surfaces` become its tables.
-- [ ] `crates/nvs-lsp/src/session.rs:185`: `Session::check` and `check_all` ask the graph, and
-  `crates/nvs-lsp/src/file_key.rs:73`'s key is the recorded reads.
-- [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns them.
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: the seven tests of the `graph` check.
-- [ ] `crates/nvs-lsp/src/session.rs:118`: the type table's rebuild on the workers, and the one-step move.
+- [ ] `crates/nvs-lsp/src/workers.rs:593`: a worker computes the results the graph sends and returns
+  them. Today each worker's `Session::default()` (`workers.rs:593`, `:634`) records its own reads,
+  which the server's graph never sees.
+- [ ] `crates/nvs-lsp/src/graph.rs:146`: the rebuild into a second interner while requests read the
+  first, and the one-step move. `a_rebuild_of_the_type_table_never_blocks_a_request` goes in
+  `crates/nvs-lsp/tests/graph.rs:226`'s file, and counts the checks a request waited for, with
+  `request` (`tests/graph.rs:84`) as its driver. The fallback, content-derived type ids, is in
+  § *Standing decisions*.
+
+No test is expected to go red: the six new ones pass, and every caller of `Session` kept its methods.
 
 ### Backlog
 
