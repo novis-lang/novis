@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A relinked `nvs` discards the language server's index file, so a warm start needs the same
+  binary as the run before.** The build stamp is the executable's path, size and modification time
+  (`nvs_config::cache::build_stamp`). In `one-change-graph` stage 11, every `lsp-start --linux` run
+  relinked, because each sync wrote `.git/index`, and every "warm" start parsed all 486 files. Check
+  that the run's cargo line built nothing before you read a warm figure. See `tools/nv/lib/wsl-run.ts`.
 - **A commit made after a green `close` runs `close` again before `DONE`.** In
   `viewer-reaches-servers`, two VS Code fixes landed after `close` was green. One was not
   rustfmt's shape, and `cargo fmt` then made the extension's texts stale, so `close` was red at
