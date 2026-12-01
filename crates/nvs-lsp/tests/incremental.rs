@@ -1504,6 +1504,64 @@ fn the_session_interner_is_rebuilt_once_it_doubles() {
     );
 }
 
+/// Many settled edits, each writing a type no edit wrote before and dropping
+/// the one before it, keep the session's interner within twice the types the
+/// program uses. Each time it doubles it is rebuilt, and the rebuild keeps the
+/// types the program uses now and no type an earlier edit wrote. So the
+/// interner never grows with the number of edits.
+#[test]
+fn the_session_interner_stays_bounded_across_settled_edits() {
+    let dir = tree(1, 4);
+    let (mut documents, mut index) = index_of(&dir);
+    let main = dir.at("Blog/main.nvs");
+    open(&mut index, &mut documents, &main);
+    let settled = documents.interner_len();
+    let base = documents
+        .get(&uri_of(&main).expect("a temp path is UTF-8"))
+        .expect("the entry is open")
+        .text()
+        .to_owned();
+    // Eleven levels of nesting. Each level is an array type and, where it may
+    // be `null`, its nullable type, so the edited line uses at most two types
+    // a level. The program uses the settled types and that line's.
+    const LEVELS: usize = 11;
+    let used = settled + 2 * LEVELS;
+    let bound = 2 * used;
+
+    let mut n: usize = 0;
+    let mut rebuilds = 0;
+    while rebuilds < 3 {
+        n += 1;
+        assert!(
+            n < 1 << (LEVELS - 1),
+            "the interner went from {settled} to {} types and was rebuilt {} times",
+            documents.interner_len(),
+            documents.interner_rebuilds()
+        );
+        // Which inner levels may be `null` spells `n` in binary, so the type
+        // is new. The line replaces the one the edit before wrote.
+        let ty = (0..LEVELS - 1).fold("int".to_owned(), |inner, bit| {
+            let null = if n >> bit & 1 == 1 { "?" } else { "" };
+            format!("{null}array<{inner}>")
+        });
+        let text = format!("{base}?array<{ty}> $deep = null;\n");
+        keystroke(&mut index, &mut documents, &main, move |_: &str| text);
+        let len = documents.interner_len();
+        assert!(
+            len <= bound,
+            "after {n} settled edits the interner has {len} types, over twice the {used} \
+             the program uses"
+        );
+        if documents.interner_rebuilds() > rebuilds {
+            rebuilds = documents.interner_rebuilds();
+            assert!(
+                len <= used,
+                "rebuild {rebuilds} kept {len} types, more than the {used} the program uses"
+            );
+        }
+    }
+}
+
 /// Sets the modification time of every file under `dir` an hour back, so the
 /// index records each file's size and time and a load trusts them. A file
 /// written just before its analysis gets no stamp, and is hashed at the load.
