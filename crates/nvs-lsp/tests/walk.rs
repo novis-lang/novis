@@ -130,6 +130,7 @@ impl Client {
             })),
             capabilities: serde_json::from_value(json!({
                 "window": { "workDoneProgress": true },
+                "workspace": { "codeLens": { "refreshSupport": true } },
             }))
             .expect("the protocol's own shape"),
             ..InitializeParams::default()
@@ -775,7 +776,6 @@ fn position(text: &str, offset: usize) -> Value {
 /// leave the server with the text the client has. The document symbols and
 /// semantic tokens of that text match a fresh open of the same text.
 #[test]
-#[ignore = "fails until editor-at-speed stage 6"]
 fn an_incremental_change_matches_the_full_text() {
     let dir = tree(20);
     let mut client = Client::start(dir.root());
@@ -821,7 +821,6 @@ fn an_incremental_change_matches_the_full_text() {
 /// The tokens a delta answer gives, applied to the tokens before it, are the
 /// tokens a full answer gives.
 #[test]
-#[ignore = "fails until editor-at-speed stage 6"]
 fn semantic_tokens_by_delta_match_a_full_answer() {
     let (_dir, mut client, path, text) = settled(20);
     let document = json!({ "uri": uri(&path) });
@@ -865,7 +864,6 @@ fn semantic_tokens_by_delta_match_a_full_answer() {
 /// A body edit moves no lens, so the server asks for none again. A new method
 /// adds one, so it asks once.
 #[test]
-#[ignore = "fails until editor-at-speed stage 6"]
 fn code_lenses_are_refreshed_only_where_they_moved() {
     let (_dir, mut client, path, text) = settled(20);
     let refreshes = |client: &Client, from: usize| {

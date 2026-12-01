@@ -269,15 +269,25 @@ impl SourceFile {
             return self.text.len() as BytePos;
         };
         let start = self.line_starts[line] as usize;
-        let mut units = 0usize;
-        for (i, ch) in line_text.char_indices() {
-            // A width is at least 1, so this also catches `units == col`.
-            if units + encoding.width(ch) > col {
-                return (start + i) as BytePos;
+        (start + column_offset(line_text, col, encoding)) as BytePos
+    }
+
+    /// [`offset_of`](Self::offset_of) over a text that is not a loaded file,
+    /// such as an open document a range edit is applied to. It walks the text
+    /// to the line once and builds no line table, so one edit costs one pass
+    /// over the lines before it.
+    #[must_use]
+    pub fn offset_in(text: &str, line: usize, col: usize, encoding: PositionEncoding) -> usize {
+        let mut start = 0;
+        for _ in 0..line {
+            match text[start..].find('\n') {
+                Some(at) => start += at + 1,
+                None => return text.len(),
             }
-            units += encoding.width(ch);
         }
-        (start + line_text.len()) as BytePos
+        let end = text[start..].find('\n').map_or(text.len(), |at| start + at);
+        let line_text = text[start..end].trim_end_matches(['\n', '\r']);
+        start + column_offset(line_text, col, encoding)
     }
 
     /// The byte offset at which a 0-based line begins.
@@ -330,6 +340,21 @@ impl SourceFile {
         copy.push_str(text);
         Some(Self::new(id, name.to_owned(), None, copy))
     }
+}
+
+/// The byte offset in `line_text`, a line without its terminator, of column
+/// `col` counted in `encoding`. A column past the line's content is its end,
+/// and a column inside a character is that character's start.
+fn column_offset(line_text: &str, col: usize, encoding: PositionEncoding) -> usize {
+    let mut units = 0usize;
+    for (i, ch) in line_text.char_indices() {
+        // A width is at least 1, so this also catches `units == col`.
+        if units + encoding.width(ch) > col {
+            return i;
+        }
+        units += encoding.width(ch);
+    }
+    line_text.len()
 }
 
 /// Every file the compiler has read.

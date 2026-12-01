@@ -50,6 +50,17 @@ client is asked to watch every `nvs.toml` too, because a kept analysis was typed
 revision must cover every path a kept result read. A file another program writes is seen when its
 watched change arrives, not at the next request.
 
+**A keystroke sends what changed, and an answer sends what moved.** The server declares incremental
+text sync and applies each range to its copy of the text, in the negotiated position encoding, with the
+offsets `nvs_diagnostics` computes (`rule:ide/positions-have-one-home`). The parse stays whole-file.
+Semantic tokens are answered by range and by delta: a full answer is kept per open document under a
+result id, which is the store's revision, and a delta answers the one run of tokens between the longest
+common start and end of the two answers. It spends one token array per open document, freed on close.
+The hash of the last lens answer sent for each open document is kept too, 32 bytes each. After an
+edit's analysis and after a settle, each such document is answered again, and
+`workspace/codeLens/refresh` is sent only when a hash moved. A body edit sends none
+(`crates/nvs-lsp/tests/walk.rs`).
+
 **The index's waiting entries are analysed on worker threads** (`crates/nvs-lsp/src/workers.rs`). There
 are as many workers as cores but one, and at least one. They start when an entry waits and stop when none
 does, so a settled server has no worker thread. A worker keeps its own check session and its own

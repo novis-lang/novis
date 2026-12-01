@@ -275,6 +275,17 @@ client is asked to watch every `nvs.toml` too, because a kept analysis was typed
 revision must cover every path a kept result read. A file another program writes is seen when its
 watched change arrives, not at the next request.
 
+**A keystroke sends what changed, and an answer sends what moved.** The server declares incremental
+text sync and applies each range to its copy of the text, in the negotiated position encoding, with the
+offsets `nvs_diagnostics` computes ([`ide/positions-have-one-home`](ide.md#ide-positions-have-one-home)). The parse stays whole-file.
+Semantic tokens are answered by range and by delta: a full answer is kept per open document under a
+result id, which is the store's revision, and a delta answers the one run of tokens between the longest
+common start and end of the two answers. It spends one token array per open document, freed on close.
+The hash of the last lens answer sent for each open document is kept too, 32 bytes each. After an
+edit's analysis and after a settle, each such document is answered again, and
+`workspace/codeLens/refresh` is sent only when a hash moved. A body edit sends none
+(`crates/nvs-lsp/tests/walk.rs`).
+
 **The index's waiting entries are analysed on worker threads** (`crates/nvs-lsp/src/workers.rs`). There
 are as many workers as cores but one, and at least one. They start when an entry waits and stop when none
 does, so a settled server has no worker thread. A worker keeps its own check session and its own
@@ -620,8 +631,9 @@ receiver including `Core` classes, enum cases after `Type::`, in-scope variables
 that are a `T`, inside a class-name argument the classes the program declares, and inside a `@see`
 argument the members as before and, once the text holds `/` or `.`, the files of the project relative
 to the writing file, with the heading slugs of a Markdown file after `#` — no workspace symbol search);
-`semanticTokens/full` (a `@see` member target coloured by what it resolved to, and a `@throws` name as a
-class); `documentSymbol`; and three that are projections of data the tree already
+`semanticTokens` (a `@see` member target coloured by what it resolved to, and a `@throws` name as a
+class), one request in three methods, `full`, `full/delta` and `range`, which answer the same tokens
+([`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous)); `documentSymbol`; and three that are projections of data the tree already
 holds rather than features built on it — `selectionRange` (the index's ancestor list is the response),
 `foldingRange` (the same walk plus comment blocks out of the trivia layer) and `documentLink` (the
 resolved path string of a `require`, each `autoload` root and `discover` glob, which name the directory

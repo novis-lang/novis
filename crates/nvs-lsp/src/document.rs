@@ -159,6 +159,12 @@ pub struct Documents {
     /// sends a document again only where it moved. It spends 32 bytes per
     /// open document, freed when the document closes.
     sent: RefCell<HashMap<Uri, blake3::Hash>>,
+    /// The last semantic tokens answer for each open document, under the
+    /// result id it was sent with, so a `semanticTokens/full/delta` request
+    /// answers only the tokens that changed
+    /// ([`tokens_since`](Self::tokens_since)). It spends one token array per
+    /// open document, freed when the document closes.
+    tokens: RefCell<HashMap<Uri, (String, Vec<lsp_types::SemanticToken>)>>,
     /// The last parse and checked output of every file an analysis loaded,
     /// and the interner they name types against, so a file whose inputs did
     /// not change is neither parsed nor checked again. [`Session`] says what
@@ -322,6 +328,12 @@ impl Documents {
         KEYS.with_borrow_mut(HashMap::clear);
     }
 
+    /// The store's revision, which every [`raise`](Self::raise) moves.
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision.get()
+    }
+
     /// Takes back the mark of the file at `path`, whose text read from the
     /// disk at `stamp` is `text`, the text the change graph has
     /// ([`crate::graph::Graph::unmark`]).
@@ -468,8 +480,8 @@ impl Documents {
         lenders.sort_by(|a, b| a.entry().cmp(b.entry()));
     }
 
-    /// `textDocument/didChange` under `FULL` sync, where `text` is the whole
-    /// document rather than a range.
+    /// `textDocument/didChange` with no range, where `text` is the whole
+    /// document.
     ///
     /// A change for a document nobody opened is dropped rather than opening
     /// one: the protocol sends `didOpen` first, and a store that invented a
@@ -492,6 +504,46 @@ impl Documents {
         true
     }
 
+    /// `textDocument/didChange` under `INCREMENTAL` sync: `text` replaces the
+    /// part of the document `range` covers, in the negotiated `encoding`.
+    ///
+    /// The offsets are `nvs_diagnostics`'s, which owns every position
+    /// conversion (`rule:ide/positions-have-one-home`), and a position past the
+    /// end is clamped as that conversion clamps one. A change for a document
+    /// nobody opened is dropped, as [`change`](Self::change) drops one.
+    ///
+    /// Returns whether a buffer was there to change.
+    pub fn change_range(
+        &mut self,
+        uri: &Uri,
+        version: i32,
+        range: lsp_types::Range,
+        text: &str,
+        encoding: nvs_diagnostics::PositionEncoding,
+    ) -> bool {
+        if !self.buffers.contains_key(uri) {
+            return false;
+        }
+        self.kept.get_mut().clear();
+        self.raise();
+        let Some(document) = self.buffers.get_mut(uri) else {
+            return false;
+        };
+        let at = |position: lsp_types::Position| {
+            nvs_diagnostics::SourceFile::offset_in(
+                &document.text,
+                usize::try_from(position.line).unwrap_or(usize::MAX),
+                usize::try_from(position.character).unwrap_or(usize::MAX),
+                encoding,
+            )
+        };
+        let start = at(range.start);
+        let end = at(range.end).max(start);
+        document.text.replace_range(start..end, text);
+        document.version = version;
+        true
+    }
+
     /// `textDocument/didClose`, which drops the buffer and its recorded graph.
     ///
     /// The graph goes with it: nothing is published for a closed document, so
@@ -505,7 +557,41 @@ impl Documents {
         self.raise();
         self.graphs.remove(uri);
         self.sent.get_mut().remove(uri);
+        self.tokens.get_mut().remove(uri);
         self.buffers.remove(uri).is_some()
+    }
+
+    /// Keeps `data` as the semantic tokens last sent for `uri`, and gives the
+    /// result id to send with it. The id is the store's revision, because two
+    /// answers at one revision are the same. A document that is not open keeps
+    /// nothing and gets no id.
+    pub(crate) fn keep_tokens(
+        &self,
+        uri: &Uri,
+        data: &[lsp_types::SemanticToken],
+    ) -> Option<String> {
+        if !self.buffers.contains_key(uri) {
+            return None;
+        }
+        let id = self.revision.get().to_string();
+        self.tokens
+            .borrow_mut()
+            .insert(uri.clone(), (id.clone(), data.to_vec()));
+        Some(id)
+    }
+
+    /// Takes the semantic tokens last sent for `uri`, when they were sent under
+    /// `result_id`. The answer that reads them keeps its own in their place.
+    pub(crate) fn tokens_since(
+        &self,
+        uri: &Uri,
+        result_id: &str,
+    ) -> Option<Vec<lsp_types::SemanticToken>> {
+        let mut tokens = self.tokens.borrow_mut();
+        if tokens.get(uri)?.0 != result_id {
+            return None;
+        }
+        tokens.remove(uri).map(|(_, data)| data)
     }
 
     /// Whether `sent` is not the hash last recorded for `uri`. It is then

@@ -25,6 +25,12 @@
 //! answered over it. Both are replaced by each answer over a text that parses,
 //! and freed when the document closes or its lenses are turned off. Per answer
 //! over a text that does not parse, one list of each text's lines.
+//!
+//! **A settle asks for lenses again only where they moved.** The hash of the
+//! last answer sent for each open document is kept, and a settle sends
+//! `workspace/codeLens/refresh` only when an answer over the settled index
+//! hashes differently. It spends 32 bytes per open document, freed when the
+//! document closes.
 
 use std::collections::HashMap;
 
@@ -40,10 +46,12 @@ struct Clean {
     lenses: Vec<CodeLens>,
 }
 
-/// Every open document's [`Clean`] answer.
+/// Every open document's [`Clean`] answer, and the hash of each open
+/// document's last answer sent.
 #[derive(Debug, Default)]
 pub(crate) struct LensRows {
     clean: HashMap<Uri, Clean>,
+    sent: HashMap<Uri, blake3::Hash>,
 }
 
 impl LensRows {
@@ -76,9 +84,28 @@ impl LensRows {
         }
     }
 
-    /// Frees what is kept for `uri`.
+    /// Frees the rows kept for `uri`.
     pub(crate) fn forget(&mut self, uri: &Uri) {
         self.clean.remove(uri);
+    }
+
+    /// Frees everything kept for `uri`, whose document closed.
+    pub(crate) fn close(&mut self, uri: &Uri) {
+        self.clean.remove(uri);
+        self.sent.remove(uri);
+    }
+
+    /// Every document the client was sent lenses for.
+    pub(crate) fn asked(&self) -> Vec<Uri> {
+        self.sent.keys().cloned().collect()
+    }
+
+    /// Whether `lenses` hash differently from the last answer sent for `uri`.
+    /// Their hash is then recorded as sent. `None` is an answer with no lenses.
+    pub(crate) fn sent_moved(&mut self, uri: &Uri, lenses: Option<&[CodeLens]>) -> bool {
+        let bytes = serde_json::to_vec(&lenses).unwrap_or_default();
+        let hash = blake3::hash(&bytes);
+        self.sent.insert(uri.clone(), hash) != Some(hash)
     }
 }
 

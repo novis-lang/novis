@@ -21,8 +21,9 @@ receiver including `Core` classes, enum cases after `Type::`, in-scope variables
 that are a `T`, inside a class-name argument the classes the program declares, and inside a `@see`
 argument the members as before and, once the text holds `/` or `.`, the files of the project relative
 to the writing file, with the heading slugs of a Markdown file after `#` — no workspace symbol search);
-`semanticTokens/full` (a `@see` member target coloured by what it resolved to, and a `@throws` name as a
-class); `documentSymbol`; and three that are projections of data the tree already
+`semanticTokens` (a `@see` member target coloured by what it resolved to, and a `@throws` name as a
+class), one request in three methods, `full`, `full/delta` and `range`, which answer the same tokens
+(`rule:ide/the-server-is-synchronous`); `documentSymbol`; and three that are projections of data the tree already
 holds rather than features built on it — `selectionRange` (the index's ancestor list is the response),
 `foldingRange` (the same walk plus comment blocks out of the trivia layer) and `documentLink` (the
 resolved path string of a `require`, each `autoload` root and `discover` glob, which name the directory

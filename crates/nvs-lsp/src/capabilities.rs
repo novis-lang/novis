@@ -175,14 +175,15 @@ pub fn negotiate_encoding(client: &ClientCapabilities) -> PositionEncodingKind {
 pub fn server_capabilities(encoding: PositionEncodingKind) -> ServerCapabilities {
     ServerCapabilities {
         position_encoding: Some(encoding),
-        // `Full` and not `Incremental`: the analysis reparses the whole
-        // document anyway (`rule:ide/one-grammar-one-tree` traded incremental
-        // reparse away), so
-        // applying a range edit here would buy nothing and add a second place
-        // a document's text can be wrong. It is also what makes
+        // `Incremental`: a keystroke sends the range it changed, not the
+        // whole document, and the server applies it to its copy of the text.
+        // The analysis still parses the whole file
+        // (`rule:ide/one-grammar-one-tree`). It is also what makes
         // `publishDiagnostics` reachable — diagnostics are published for open
         // documents only, and this is what "open" means.
-        text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+        text_document_sync: Some(TextDocumentSyncCapability::Kind(
+            TextDocumentSyncKind::INCREMENTAL,
+        )),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         definition_provider: Some(OneOf::Left(true)),
         // The three requests answered out of what `hover` already reads.
@@ -329,12 +330,12 @@ pub fn server_capabilities(encoding: PositionEncodingKind) -> ServerCapabilities
             SemanticTokensOptions {
                 work_done_progress_options: WorkDoneProgressOptions::default(),
                 legend: semantic_tokens_legend(),
-                // No `range` and no delta. Both are optimisations over a full
-                // pass this goal has not measured as too slow, and a delta
-                // needs the previous response kept per document — state whose
-                // only justification would be a number nobody has.
-                range: Some(false),
-                full: Some(SemanticTokensFullOptions::Bool(true)),
+                // By range and by delta. VS Code asks for the lines on screen
+                // first, then for what changed since its last full answer, so
+                // a keystroke sends a few tokens in place of every token of
+                // the file. The delta keeps one answer per open document.
+                range: Some(true),
+                full: Some(SemanticTokensFullOptions::Delta { delta: Some(true) }),
             },
         )),
         // No resolve provider: `crate::hints` answers a label and a position

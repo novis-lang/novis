@@ -114,8 +114,9 @@ use lsp_types::request::{
     FoldingRangeRequest, GotoDefinition, GotoImplementation, GotoTypeDefinition, HoverRequest,
     InlayHintRefreshRequest, InlayHintRequest, PrepareRenameRequest, References,
     RegisterCapability, Rename, Request as _, ResolveCompletionItem, SelectionRangeRequest,
-    SemanticTokensFullRequest, SignatureHelpRequest, TypeHierarchyPrepare, TypeHierarchySubtypes,
-    TypeHierarchySupertypes, WillRenameFiles, WorkspaceSymbolRequest,
+    SemanticTokensFullDeltaRequest, SemanticTokensFullRequest, SemanticTokensRangeRequest,
+    SignatureHelpRequest, TypeHierarchyPrepare, TypeHierarchySubtypes, TypeHierarchySupertypes,
+    WillRenameFiles, WorkspaceSymbolRequest,
 };
 use lsp_types::{
     AnnotatedTextEdit, ApplyWorkspaceEditParams, CallHierarchyIncomingCall,
@@ -133,11 +134,13 @@ use lsp_types::{
     OptionalVersionedTextDocumentIdentifier, Position, PrepareRenameResponse,
     PublishDiagnosticsParams, Range, ReferenceParams, Registration, RegistrationParams, RenameFile,
     RenameFilesParams, RenameParams, ResourceOp, SelectionRange, SelectionRangeParams,
-    SemanticTokens, SemanticTokensParams, SemanticTokensResult, SignatureHelp, SignatureHelpParams,
-    SymbolKind, TextDocumentEdit, TextDocumentIdentifier, TextDocumentPositionParams, TextEdit,
-    TypeHierarchyItem, TypeHierarchyPrepareParams, TypeHierarchySubtypesParams,
-    TypeHierarchySupertypesParams, Uri, WorkspaceEdit, WorkspaceSymbol, WorkspaceSymbolParams,
-    WorkspaceSymbolResponse,
+    SemanticToken, SemanticTokens, SemanticTokensDelta, SemanticTokensDeltaParams,
+    SemanticTokensEdit, SemanticTokensFullDeltaResult, SemanticTokensParams,
+    SemanticTokensRangeParams, SemanticTokensRangeResult, SemanticTokensResult, SignatureHelp,
+    SignatureHelpParams, SymbolKind, TextDocumentEdit, TextDocumentIdentifier,
+    TextDocumentPositionParams, TextEdit, TypeHierarchyItem, TypeHierarchyPrepareParams,
+    TypeHierarchySubtypesParams, TypeHierarchySupertypesParams, Uri, WorkspaceEdit,
+    WorkspaceSymbol, WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 use nvs_diagnostics::{BytePos, PositionEncoding, SourceId, SourceMap, canonical_key};
 
@@ -333,11 +336,30 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     // Each message's work, logged when the client asked (`count.work`).
     let mut counting = settings.count_work.then(Counting::default);
 
+    // The store's revision and the index's generation at the last turn that
+    // checked whether a lens moved ([`refresh_moved_lenses`]).
+    let mut lenses_at = (documents.revision(), index.generation());
+
     loop {
         // Every way the queue shrinks or empties ends in a turn of this loop,
         // so this one call reports each of them, and ends the run once no
         // entry waits.
         indexing.track(connection, &index)?;
+        // An edit's analysis has run once no keystroke waits out the debounce,
+        // and its last step is to ask whether a lens moved. A keystroke inside
+        // the window does no lens work.
+        if waiting.is_none() && documents.revision() != lenses_at.0 {
+            refresh_moved_lenses(
+                connection,
+                &documents,
+                &index,
+                &reports,
+                &mut lens_rows,
+                &settings,
+                encoding,
+                &mut lenses_at,
+            )?;
+        }
         // What is left of that window, and `None` for a server at rest, which
         // waits on the channel with no deadline at all.
         let left = waiting
@@ -420,6 +442,23 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                     if index.generation() != saved && save_index(&index, &settings) {
                         saved = index.generation();
                     }
+                    // A settle moves the index, and a lens may count what it
+                    // filed.
+                    if (documents.revision(), index.generation()) != lenses_at {
+                        if let Some(counting) = counting.as_mut() {
+                            counting.idle(connection, &index)?;
+                        }
+                        refresh_moved_lenses(
+                            connection,
+                            &documents,
+                            &index,
+                            &reports,
+                            &mut lens_rows,
+                            &settings,
+                            encoding,
+                            &mut lenses_at,
+                        )?;
+                    }
                     match connection.receiver.recv() {
                         Ok(message) => message,
                         Err(_) => return Ok(()),
@@ -487,6 +526,18 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                         settings.scope,
                         encoding,
                         &pending,
+                    )?;
+                    // The edit's last step, which the next turn takes when no
+                    // request cuts the window short.
+                    refresh_moved_lenses(
+                        connection,
+                        &documents,
+                        &index,
+                        &reports,
+                        &mut lens_rows,
+                        &settings,
+                        encoding,
+                        &mut lenses_at,
                     )?;
                 }
                 // A reader that lists or counts across files first settles the
@@ -682,11 +733,11 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                     }
                     continue;
                 }
-                let Some(changed) = apply(&mut documents, notification) else {
+                let Some(changed) = apply(&mut documents, encoding, notification) else {
                     continue;
                 };
                 if let Some(closed) = &changed.closed {
-                    lens_rows.forget(closed);
+                    lens_rows.close(closed);
                 }
                 // A keystroke in the buffer whose analysis is already waiting
                 // replaces it, and that analysis never runs — the whole of what
@@ -969,11 +1020,7 @@ fn wants(documents: &Documents, encoding: PositionEncoding, request: &Request) -
             let Some(analysed) = documents.analysed(&params.text_document.uri) else {
                 return Wants::Own;
             };
-            let offset = offset_at(
-                analysed.map.file(analysed.entry),
-                params.position,
-                encoding,
-            );
+            let offset = offset_at(analysed.map.file(analysed.entry), params.position, encoding);
             // A local's uses are in its own body.
             if local_sites(&analysed, None, offset).is_some() {
                 return Wants::Own;
@@ -1081,8 +1128,8 @@ fn log_panicked(connection: &Connection, index: &mut SymbolIndex) -> Result<(), 
 
 /// What follows once the index has no entry waiting: the completion files are
 /// checked against the whole index, the client is told the file kinds may have
-/// changed, and it is asked for its lenses again, because a count may have
-/// changed while entries waited.
+/// changed. Whether a lens moved is the next turn's, which finds nothing
+/// waiting ([`refresh_moved_lenses`]).
 ///
 /// # Errors
 ///
@@ -1110,7 +1157,53 @@ fn settled(
     connection
         .sender
         .send(Notification::new(file_kinds::CHANGED.to_owned(), ()).into())?;
-    if settings.code_lens && settings.client.refresh_lenses {
+    Ok(())
+}
+
+/// Asks the client for its lenses again when one of them moved.
+///
+/// `at` is the store's revision and the index's generation when this last
+/// ran, and nothing is done when neither moved since. The loop calls this
+/// after an edit's analysis and on a turn at rest, which follows a settle.
+/// Each open document the client was sent lenses for is answered again, and
+/// the client is asked to fetch its lenses only when one answer's hash is not
+/// the one last sent ([`LensRows::sent_moved`]). A body edit moves no lens, so
+/// it sends no refresh, and a new method sends one. **Cost:** one lens answer
+/// per open document with lenses, after each edit's analysis and each settle.
+///
+/// # Errors
+///
+/// When the connection is gone.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the loop's own state, handed over field by field as `publish` takes it"
+)]
+fn refresh_moved_lenses(
+    connection: &Connection,
+    documents: &Documents,
+    index: &SymbolIndex,
+    reports: &Reports,
+    lens_rows: &mut LensRows,
+    settings: &Settings,
+    encoding: PositionEncoding,
+    at: &mut (u64, u64),
+) -> Result<(), ServerError> {
+    let now = (documents.revision(), index.generation());
+    if now == *at {
+        return Ok(());
+    }
+    *at = now;
+    if !settings.code_lens || !settings.client.refresh_lenses {
+        return Ok(());
+    }
+    let mut moved = false;
+    for uri in lens_rows.asked() {
+        let answer = lens_answer(
+            documents, index, reports, lens_rows, settings, encoding, &uri,
+        );
+        moved |= lens_rows.sent_moved(&uri, answer.as_deref());
+    }
+    if moved {
         connection.sender.send(
             Request::new(
                 RequestId::from(REFRESH_LENSES.to_owned()),
@@ -1450,6 +1543,34 @@ fn answer(
                 Err(error) => unreadable(id, &method, &error),
             }
         }
+        SemanticTokensFullDeltaRequest::METHOD => {
+            match serde_json::from_value::<SemanticTokensDeltaParams>(params) {
+                Ok(params) => Response::new_ok(
+                    id,
+                    semantic_tokens_delta(
+                        documents,
+                        encoding,
+                        &params.text_document.uri,
+                        &params.previous_result_id,
+                    ),
+                ),
+                Err(error) => unreadable(id, &method, &error),
+            }
+        }
+        SemanticTokensRangeRequest::METHOD => {
+            match serde_json::from_value::<SemanticTokensRangeParams>(params) {
+                Ok(params) => Response::new_ok(
+                    id,
+                    semantic_tokens_range(
+                        documents,
+                        encoding,
+                        &params.text_document.uri,
+                        params.range,
+                    ),
+                ),
+                Err(error) => unreadable(id, &method, &error),
+            }
+        }
         GotoDefinition::METHOD => match serde_json::from_value::<GotoDefinitionParams>(params) {
             Ok(params) => Response::new_ok(
                 id,
@@ -1745,23 +1866,124 @@ fn folding_range(documents: &Documents, uri: &Uri) -> Vec<FoldingRange> {
 /// is.
 ///
 /// An empty answer rather than `null` for a document this server has nothing
-/// open for, on [`document_symbol`]'s terms. No `result_id` is set: that is the
-/// handle a `semanticTokens/full/delta` request would send back, and
-/// `rule:ide/the-request-set-is-closed` does not admit one — a client offered no
-/// delta capability re-reads the whole document, which is what
-/// `rule:ide/one-grammar-one-tree` already costs on every analysis.
-///
-/// The walk is [`semantic::for_document`], which the `.lspt` suite calls too, so
-/// what an editor colours and what a case freezes cannot drift apart.
+/// open for, on [`document_symbol`]'s terms. The answer is kept under its
+/// `result_id` until the next one for the same document, so a
+/// `semanticTokens/full/delta` request sends only what changed
+/// ([`semantic_tokens_delta`]).
 fn semantic_tokens(
     documents: &Documents,
     encoding: PositionEncoding,
     uri: &Uri,
 ) -> SemanticTokensResult {
-    let data = documents.analysed(uri).map_or_else(Vec::new, |analysed| {
-        semantic::for_document(&analysed, encoding, &[])
-    });
+    let data = tokens_of(documents, encoding, uri);
     SemanticTokensResult::Tokens(SemanticTokens {
+        result_id: documents.keep_tokens(uri, &data),
+        data,
+    })
+}
+
+/// Every token of one open document, and none for a document that is not open.
+///
+/// The walk is [`semantic::for_document`], which the `.lspt` suite calls too, so
+/// what an editor colours and what a case freezes cannot drift apart. The full,
+/// range and delta answers all read it, so the three cannot disagree.
+fn tokens_of(documents: &Documents, encoding: PositionEncoding, uri: &Uri) -> Vec<SemanticToken> {
+    documents.analysed(uri).map_or_else(Vec::new, |analysed| {
+        semantic::for_document(&analysed, encoding, &[])
+    })
+}
+
+/// `textDocument/semanticTokens/full/delta`: the edit that turns the answer
+/// sent under `previous` into the current one.
+///
+/// The edit is the one run of tokens between the longest common start and the
+/// longest common end of the two answers. A typed character moves the tokens
+/// after it on its own line only, since a token's line and start are relative
+/// to the token before it, so the run is short. When the answer under
+/// `previous` is no longer kept, the whole answer is sent. **Cost:** one token
+/// array per open document, kept until the next answer replaces it or the
+/// document closes.
+fn semantic_tokens_delta(
+    documents: &Documents,
+    encoding: PositionEncoding,
+    uri: &Uri,
+    previous: &str,
+) -> SemanticTokensFullDeltaResult {
+    let data = tokens_of(documents, encoding, uri);
+    let before = documents.tokens_since(uri, previous);
+    let result_id = documents.keep_tokens(uri, &data);
+    match before {
+        Some(before) => SemanticTokensFullDeltaResult::TokensDelta(SemanticTokensDelta {
+            result_id,
+            edits: token_edits(&before, &data),
+        }),
+        None => SemanticTokensFullDeltaResult::Tokens(SemanticTokens { result_id, data }),
+    }
+}
+
+/// The edits, at most one, that turn `before` into `after`. A position and a
+/// count are in integers, five to a token, as the protocol counts them.
+fn token_edits(before: &[SemanticToken], after: &[SemanticToken]) -> Vec<SemanticTokensEdit> {
+    let start = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let end = before[start..]
+        .iter()
+        .rev()
+        .zip(after[start..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let deleted = before.len() - start - end;
+    let inserted = &after[start..after.len() - end];
+    if deleted == 0 && inserted.is_empty() {
+        return Vec::new();
+    }
+    let ints = |tokens: usize| u32::try_from(tokens * 5).unwrap_or(u32::MAX);
+    vec![SemanticTokensEdit {
+        start: ints(start),
+        delete_count: ints(deleted),
+        data: Some(inserted.to_vec()),
+    }]
+}
+
+/// `textDocument/semanticTokens/range`: the tokens on the lines `range`
+/// covers, which a client asks for first to colour what is on screen.
+///
+/// The tokens are the full answer's, so the two cannot disagree. Tokens are
+/// sorted by position, so the lines are one run of them. Only the run's first
+/// token is written again, because its line and start are counted from the
+/// top of the file in place of from the token before it.
+fn semantic_tokens_range(
+    documents: &Documents,
+    encoding: PositionEncoding,
+    uri: &Uri,
+    range: Range,
+) -> SemanticTokensRangeResult {
+    let all = tokens_of(documents, encoding, uri);
+    let (mut line, mut start) = (0_u32, 0_u32);
+    let mut data = Vec::new();
+    for token in all {
+        if token.delta_line == 0 {
+            start += token.delta_start;
+        } else {
+            line += token.delta_line;
+            start = token.delta_start;
+        }
+        if line > range.end.line {
+            break;
+        }
+        if line < range.start.line {
+            continue;
+        }
+        data.push(if data.is_empty() {
+            SemanticToken {
+                delta_line: line,
+                delta_start: start,
+                ..token
+            }
+        } else {
+            token
+        });
+    }
+    SemanticTokensRangeResult::Tokens(SemanticTokens {
         result_id: None,
         data,
     })
@@ -2929,8 +3151,8 @@ fn now_us() -> i64 {
 /// place while the document's text does not parse ([`LensRows`]).
 ///
 /// Answered outside [`answer`] because it is the one read that keeps something
-/// for the next answer. No lenses for a document frees what is kept for it, so
-/// turning lenses off frees it.
+/// for the next answer: the held rows, and the hash of what was sent, which a
+/// settle compares to decide whether to ask the client again ([`settled`]).
 fn lenses(
     documents: &Documents,
     index: &SymbolIndex,
@@ -2946,15 +3168,36 @@ fn lenses(
         Err(error) => return unreadable(id, &method, &error),
     };
     let uri = &params.text_document.uri;
+    let answer = lens_answer(
+        documents, index, reports, lens_rows, settings, encoding, uri,
+    );
+    if documents.get(uri).is_some() {
+        lens_rows.sent_moved(uri, answer.as_deref());
+    }
+    Response::new_ok(id, answer)
+}
+
+/// The lenses to send for `uri`: [`code_lens`]'s answer, with its rows held in
+/// place while the text does not parse. No lenses for a document frees the
+/// rows kept for it, so turning lenses off frees them.
+fn lens_answer(
+    documents: &Documents,
+    index: &SymbolIndex,
+    reports: &Reports,
+    lens_rows: &mut LensRows,
+    settings: &Settings,
+    encoding: PositionEncoding,
+    uri: &Uri,
+) -> Option<Vec<CodeLens>> {
     let Some(fresh) = code_lens(documents, index, reports, settings, encoding, uri) else {
         lens_rows.forget(uri);
-        return Response::new_ok(id, None::<Vec<CodeLens>>);
+        return None;
     };
     let Some(document) = documents.get(uri) else {
-        return Response::new_ok(id, fresh);
+        return Some(fresh);
     };
     let parses = document.path().is_some_and(|path| index.parses(path));
-    Response::new_ok(id, lens_rows.steady(uri, document.text(), parses, fresh))
+    Some(lens_rows.steady(uri, document.text(), parses, fresh))
 }
 
 /// One lens above each `Core\Db` call in `path` that the newest recorded
@@ -4197,7 +4440,11 @@ fn completion_file_diagnostic(
 /// the client thinks it has already delivered. An edit to a document nobody
 /// opened is the third case, and publishing for it would be publishing for a
 /// file that is not open.
-fn apply(documents: &mut Documents, notification: Notification) -> Option<Changed> {
+fn apply(
+    documents: &mut Documents,
+    encoding: PositionEncoding,
+    notification: Notification,
+) -> Option<Changed> {
     let Notification { method, params } = notification;
 
     match method.as_str() {
@@ -4215,16 +4462,22 @@ fn apply(documents: &mut Documents, notification: Notification) -> Option<Change
         DidChangeTextDocument::METHOD => {
             let params = serde_json::from_value::<DidChangeTextDocumentParams>(params).ok()?;
             let document = params.text_document;
-            // `TextDocumentSyncKind::FULL`, which `server_capabilities`
-            // declares: an event carries the whole document and no range.
-            // One that carries a range is a client contradicting the
-            // negotiation, and taking its text as a whole document would
-            // truncate the buffer to a single edit.
+            // `TextDocumentSyncKind::INCREMENTAL`, which `server_capabilities`
+            // declares: each event replaces a range, applied in order, each
+            // to the text the one before it left. An event with no range is
+            // the whole document, which the protocol still allows.
             let mut edited = false;
             for change in params.content_changes {
-                if change.range.is_none() {
-                    edited |= documents.change(&document.uri, document.version, change.text);
-                }
+                edited |= match change.range {
+                    Some(range) => documents.change_range(
+                        &document.uri,
+                        document.version,
+                        range,
+                        &change.text,
+                        encoding,
+                    ),
+                    None => documents.change(&document.uri, document.version, change.text),
+                };
             }
             if edited {
                 Some(Changed {
