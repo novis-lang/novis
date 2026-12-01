@@ -874,7 +874,6 @@ fn burst_edits(dir: &TempDir) -> Vec<(PathBuf, String)> {
 /// The same changes cost no more when each arrives while the workers still
 /// analyse the one before it than when each is settled before the next.
 #[test]
-#[ignore = "fails until one-change-graph stage 8"]
 fn changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one() {
     let spaced = {
         let dir = tree(PROGRAMS, LIBRARY);
@@ -921,7 +920,6 @@ fn changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one()
 /// parses, checks and reads at most one file more than it does without the
 /// edit.
 #[test]
-#[ignore = "fails until one-change-graph stage 8"]
 fn an_in_flight_result_whose_reads_did_not_move_is_kept() {
     let cold = cold_work(4);
     let dir = tree(PROGRAMS, LIBRARY);

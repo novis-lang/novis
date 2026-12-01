@@ -1573,7 +1573,10 @@ impl SymbolIndex {
     /// The parts are joined into one analysis: each part's records, and the
     /// first part's reads. A file the graph loaded that no part recorded and
     /// the index does not hold, because the graph moved or an earlier entry's
-    /// result was not filed, sends the entry to this thread's analysis.
+    /// result was not filed, sends the entry to this thread's analysis. A
+    /// result that read a file changed since it was sent keeps every record
+    /// but that file's ([`keep_green`](Self::keep_green)), and its work is
+    /// counted once.
     ///
     /// [`settle_one`]: Self::settle_one
     fn file_parts(
@@ -1583,25 +1586,20 @@ impl SymbolIndex {
         change: u64,
         parts: Vec<Option<Analysis>>,
     ) {
-        let moved = |key: &Path| self.changed.get(key).is_some_and(|at| *at > change);
-        let stale = moved(entry)
-            || parts
-                .iter()
-                .flatten()
-                .any(|analysis| analysis.reads.iter().any(|read| moved(read)));
         for analysis in parts.iter().flatten() {
             self.work += analysis.work;
         }
-        // A file it read changed after it was sent: it stays waiting, and its
-        // next turn sends it again.
-        if stale {
+        let Some((parts, moved)) = self.keep_green(entry, change, parts) else {
+            // Nothing it recorded is still green: it stays waiting, and its
+            // next turn sends it again.
             return;
-        }
+        };
         self.pending.remove(entry);
         if self.skips(entry) {
             self.partial.remove(entry);
             return;
         }
+        let reached = self.partial.get(entry).cloned().unwrap_or_default();
         let before = self.drop_for_turn(entry);
         if parts.iter().all(Option::is_none) {
             return;
@@ -1622,14 +1620,26 @@ impl SymbolIndex {
             skipped.extend(part.skipped);
         }
         let recorded: FxHashSet<&PathBuf> = records.iter().map(|(key, _)| key).collect();
-        if skipped
+        let is_moved = |key: &PathBuf| moved.iter().any(|(at, _)| at == key);
+        // A file the result took as indexed or recorded with an old text, that
+        // the index no longer holds. One this turn dropped or that changed is
+        // indexed again at the entry's next turn, and any other sends the
+        // entry to this thread's analysis.
+        let lost: BTreeSet<PathBuf> = skipped
             .iter()
-            .any(|key| !recorded.contains(key) && !self.files.contains_key(key))
-        {
+            .chain(moved.iter().map(|(key, _)| key))
+            .filter(|key| !recorded.contains(key) && !self.files.contains_key(*key))
+            .cloned()
+            .collect();
+        if lost.iter().any(|key| !reached.contains(key) && !is_moved(key)) {
             self.analyse_here(documents, entry);
             self.after_turn(entry, before);
             return;
         }
+        let again: BTreeSet<PathBuf> = lost
+            .into_iter()
+            .filter(|key| reached.contains(key) || is_moved(key))
+            .collect();
         // In the order the graph loaded them, which is the serial analysis's.
         let order: FxHashMap<&PathBuf, usize> = reads
             .iter()
@@ -1637,6 +1647,9 @@ impl SymbolIndex {
             .map(|(at, key)| (key, at))
             .collect();
         records.sort_by_key(|(key, _)| order.get(key).copied().unwrap_or(usize::MAX));
+        // Queued before the filing, so the reach of a moved file this entry
+        // owns waits for its next turn.
+        self.requeue_moved(entry, moved, again);
         self.merge(Analysis {
             entry: entry.to_path_buf(),
             records,
@@ -1645,6 +1658,74 @@ impl SymbolIndex {
             work: Work::default(),
         });
         self.after_turn(entry, before);
+    }
+
+    /// The parts of `entry`'s result sent at `change`, with the record of each
+    /// file that changed since taken out, and those files with the rows their
+    /// records had. A record of a file that did not change was checked against
+    /// what it read then, and is kept: a moved row it read reaches it once the
+    /// changed file is indexed again ([`requeue_moved`](Self::requeue_moved)).
+    ///
+    /// `None` when a result is not kept: no record is left once the changed
+    /// files' are taken out, or it read a changed file it did not record and
+    /// whose reach this index no longer waits on, so the rows it read are not
+    /// known.
+    fn keep_green(
+        &self,
+        entry: &Path,
+        change: u64,
+        mut parts: Vec<Option<Analysis>>,
+    ) -> Option<(Vec<Option<Analysis>>, Moved)> {
+        let moved = |key: &Path| self.changed.get(key).is_some_and(|at| *at > change);
+        let read_moved = moved(entry)
+            || parts
+                .iter()
+                .flatten()
+                .any(|analysis| analysis.reads.iter().any(|read| moved(read)));
+        if !read_moved {
+            return Some((parts, Vec::new()));
+        }
+        let mut taken: Moved = Vec::new();
+        for analysis in parts.iter_mut().flatten() {
+            let (stale, green): (Vec<_>, Vec<_>) = std::mem::take(&mut analysis.records)
+                .into_iter()
+                .partition(|(key, _)| moved(key));
+            analysis.records = green;
+            taken.extend(stale.into_iter().map(|(key, indexed)| (key, indexed.rows)));
+        }
+        let left = parts
+            .iter()
+            .flatten()
+            .any(|analysis| !analysis.records.is_empty());
+        // A changed file another entry owns is reached from its owner's turn,
+        // which reads this entry's reads once it is filed. Where that turn is
+        // over, the rows this result read are lost.
+        let unrecorded_reach_is_waiting = parts.iter().flatten().all(|analysis| {
+            analysis.reads.iter().all(|read| {
+                !moved(read)
+                    || taken.iter().any(|(key, _)| key == read)
+                    || self.marked.contains_key(read)
+                    || self.rows_before.contains_key(read)
+            })
+        });
+        (left && unrecorded_reach_is_waiting).then_some((parts, taken))
+    }
+
+    /// Before `entry`'s result is filed without the records in `moved`, of
+    /// files that changed while it was analysed: its next turn indexes `again`
+    /// alone, and the readers the moved rows of a file in `moved` reach wait
+    /// after it ([`reach_moved`](Self::reach_moved)).
+    fn requeue_moved(&mut self, entry: &Path, moved: Moved, again: BTreeSet<PathBuf>) {
+        for (key, rows) in moved {
+            if again.contains(&key) {
+                self.rows_before
+                    .entry(key)
+                    .or_insert_with(|| (entry.to_path_buf(), rows));
+            }
+        }
+        if !again.is_empty() {
+            self.queue_part(entry.to_path_buf(), again);
+        }
     }
 
     /// The entry points that are waiting for [`settle_one`](Self::settle_one),
@@ -2620,6 +2701,10 @@ enum Sent {
     /// No worker runs and none could be started.
     Failed,
 }
+
+/// Each file that changed while a worker analysed an entry and that its
+/// result recorded, with the rows the record had.
+type Moved = Vec<(PathBuf, crate::surface::Rows)>;
 
 /// What one analysis of an entry point found, before it is filed into the
 /// index. It owns everything it holds, so the analysis that built it and the
