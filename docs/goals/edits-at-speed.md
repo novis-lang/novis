@@ -38,13 +38,13 @@ stages:
     context: [docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: stop
     stage: 4
     name: "a change during a compile stops it, it publishes and reports nothing, and the next compile starts at once and reuses what the stopped one finished"
-    run: [cargo, test, --bin, nvs, a_change_during_a_compile]
+    run: [cargo, test, --bin, nvs, --, a_change_during_a_compile, a_stopped_compile_writes_no_record_and_fails_no_request]
     tests: [a_change_during_a_compile_stops_it_and_publishes_nothing, a_change_during_a_compile_starts_the_next_one_at_once_and_reuses_what_it_finished, a_stopped_compile_writes_no_record_and_fails_no_request]
     timeout: 1800
   - id: rounds
@@ -592,39 +592,31 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 9. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 8 are done. Stage 8 owed one proof, the review of
-`help:tools:server/what-reaches-a-running-server`. The help card `docs/reference/tools/25-server.md`
-now says a development save during a compile stops it, and its *Deploying* part says a compile a
-write outdates is not used. `nvs reload`'s help and `about.md` say a reload during a compile stops it
-and a development save needs no reload, and `what-reaches`'s `about.md` names the watcher. The
-`nvs-reload` page has a question on it. `changes.json` has the two `new` entries on
-`tools:server/nvs-serve` and the `changed` entry on `tools:server/nvs-reload`, and its `unseen`
-hashes of `Core\Process::spawn` and `readStderr` follow the test-only fix `7df06f482b`. `site
---check stale changes questions review` and `proofs --gate --goal edits-at-speed` are green. The
-nightly reds of run 46422077830 ran on 97d8395a9b, before `7df06f482b` and the docs fixes.
+Every stage is done. The nightly reds of run 46422077830 ran on 97d8395a9b and are fixed on
+`main` already: `docs` by `50d6fc8a09` (`bun nv links` is green), and linux-aarch64's
+`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by `7df06f482b`.
+
+The close: `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and so are the
+`stop`, `rounds`, `deploy-compile` tests (`--bin nvs`, 7 by name), `incremental_reload` (10) and
+`a_production_server_starts_no_watcher`. The `stop` check's filter could not reach
+`a_stopped_compile_writes_no_record_and_fails_no_request`, so its `run` now names both filters.
+`bun nv close` found `docs/rules/config.md` and `llms-full.txt` stale and both are rendered
+(`62cbc9301b`). Every standing decision already has a home: the rules, the module docs of
+`script.rs`, `watcher.rs`, `reload.rs`, `serve/mounts.rs` and `serve-mem.ts`, and `deny.toml`.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 9, the close. The pack says this goal is not a full gate, so the close is a build, clippy,
-the goal's tests by name and `bun nv close --goal edits-at-speed`.
-
-- [ ] `docs/goals/edits-at-speed.md:595`: `site --check review` is green already; tick it.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:1`: `cargo build`, `cargo clippy --all-targets
-  -- -D warnings`, then the `stop`, `rounds`, `burst`, `watched`, `deploy` and `deploy-compile`
-  tests by name.
-- [ ] `tools/nv/cmd/close.ts:1`: `bun nv close --goal edits-at-speed`, every red fixed.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:1`: before the file
-  is deleted, move each decision only its prose holds into a rule or a module doc.
+None. The goal's `DONE` runs its checks.
 
 ### Backlog
