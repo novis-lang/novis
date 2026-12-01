@@ -53,8 +53,11 @@
 //! The interner grows with the distinct types the project and its edits
 //! produce, and an edit that writes a new literal type adds one. So the
 //! session drops it, with every checked output, once it has twice the types it
-//! had when the tree was last settled. The next analysis of each graph checks
-//! every body again, which is one full settle, far apart.
+//! had at the first settle after it was made. Later settles keep that size,
+//! so a little growth on every compile still reaches the cap. The next
+//! analysis of each graph checks every body again, which is one full settle,
+//! far apart. Under `nvs serve`, which settles after every compile, the cap is
+//! twice the interner of the program's first full check.
 //!
 //! # What it costs
 //!
@@ -68,7 +71,7 @@
 //! are the other 9.5 KB. The index entry (`crate::index`) is another 5 KB. All
 //! of it grows with a file's text, at roughly 45 times its size for the parse
 //! alone. Each part is freed when the file leaves the tree. The interner is
-//! bounded by twice its size at the last settle.
+//! bounded by twice its size at its first settle.
 //!
 //! Because an analysis checks only the bodies it will own, a session on a
 //! worker keeps the checked output of its own parts, and the workers together
@@ -121,7 +124,7 @@ pub struct Session {
     /// The interner every output in [`checks`](Self::checks) names its types
     /// against.
     interner: Arc<TypeInterner>,
-    /// The interner's own size when the tree was last settled.
+    /// The interner's own size at its first settle, `0` until then.
     settled_len: usize,
     /// How many times the interner was dropped for its size.
     rebuilds: usize,
@@ -136,7 +139,7 @@ impl Session {
     ///
     /// The interner is copied first if a kept analysis still shares it. It is
     /// dropped, with every checked output, once it has grown to twice its
-    /// size at the last settle.
+    /// size at its first settle.
     pub(crate) fn check<R>(
         &mut self,
         files: &[&SourceFile],
@@ -230,8 +233,8 @@ impl Session {
         self.interner.own_len()
     }
 
-    /// The interner's own size when the tree was last settled, `0` before the
-    /// first settle and after a rebuild. The interner is dropped once its size
+    /// The interner's own size at its first settle, `0` before it and after a
+    /// rebuild. The interner is dropped once its size
     /// reaches twice this.
     #[must_use]
     pub const fn settled_interner_len(&self) -> usize {
@@ -239,12 +242,17 @@ impl Session {
     }
 
     /// Frees the parse and the checked output of every file `keep` says has
-    /// left the tree, and takes the interner's size as the settled one.
+    /// left the tree. The first settle after the interner was made takes its
+    /// size as the settled one, and later settles keep it. A settle that
+    /// moved the size along would let the interner grow a little on every
+    /// compile and never reach twice its size.
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
         for id in self.parses.retain(keep) {
             self.checks.remove(id);
             self.keys.remove(&id);
         }
-        self.settled_len = self.interner.own_len();
+        if self.settled_len == 0 {
+            self.settled_len = self.interner.own_len();
+        }
     }
 }

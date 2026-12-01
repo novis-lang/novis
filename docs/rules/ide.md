@@ -2068,7 +2068,7 @@ is valid as it is. A pinned path an analysis does not load is an empty placehold
 
 **One type interner per session.** A cached `TypeId` stays valid because the server keeps one
 `TypeInterner` (`crates/nvs-lsp/src/session.rs`). It grows with the distinct types the edits produce, so
-the session drops it and every check output once it reaches twice its size at the last settle, and the idle
+the session drops it and every check output once it reaches twice its size at its first settle, and the idle
 turns settle the tree again. An analysis shares it copy-on-write through `Rc::make_mut`. If that copy shows
 in `crates/nvs-lsp/tests/latency.rs`, the fix is to drop the kept analysis's `Rc` before the check, never to
 give each analysis its own interner.

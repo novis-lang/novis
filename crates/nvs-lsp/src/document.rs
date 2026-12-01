@@ -206,8 +206,8 @@ impl Documents {
     }
 
     /// How many times the session dropped its interner, and every checked
-    /// output with it, because the interner had doubled since the tree was
-    /// last settled.
+    /// output with it, because the interner had doubled since its first
+    /// settle.
     #[must_use]
     pub fn interner_rebuilds(&self) -> usize {
         self.session.borrow().rebuilds()

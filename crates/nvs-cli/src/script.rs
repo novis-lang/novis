@@ -481,7 +481,7 @@ pub(crate) enum Rechecked {
     /// trace index hold once it swapped, every path's together: a count that
     /// grows with edits is a leak, and a test outside the process reads it.
     /// `interner`, `settled` and `rebuilds` are the kept front-end session's
-    /// type interner size, its size at the last settle, and how many times it
+    /// type interner size, its size at its first settle, and how many times it
     /// was dropped for reaching twice that, all `0` without `incremental`.
     Swapped {
         interner: usize,
@@ -538,6 +538,41 @@ struct Stopped;
 struct Flight {
     landed: Mutex<bool>,
     lands: Condvar,
+}
+
+/// A written path's front-end session in [`Compiler::fronts`]: kept between
+/// two compiles, or lent to the compile that runs now.
+#[derive(Debug)]
+enum Front {
+    Lent,
+    Kept(Box<nvs_lsp::Session>),
+}
+
+/// One compile's loan of its path's front-end session
+/// ([`Compiler::front_for`]). [`Self::give_back`] returns the session, and a
+/// loan dropped without it, as on a panic, frees the path's entry, so a
+/// compile that waits for the session never waits for ever.
+struct Lending<'a> {
+    compiler: &'a Compiler,
+    written: PathBuf,
+    back: bool,
+}
+
+impl Lending<'_> {
+    /// Keeps `session` for the path's next compile, and wakes every compile
+    /// that waits for it.
+    fn give_back(mut self, session: Option<nvs_lsp::Session>) {
+        self.back = true;
+        self.compiler.keep_front(&self.written, session);
+    }
+}
+
+impl Drop for Lending<'_> {
+    fn drop(&mut self) {
+        if !self.back {
+            self.compiler.keep_front(&self.written, None);
+        }
+    }
 }
 
 impl Flight {
@@ -680,8 +715,11 @@ pub(crate) struct Compiler {
     /// **What it spends:** about what `nvs check` peaks at for each loaded
     /// program, per written path, never per request or per edit. A compile
     /// takes its path's session out while its front end runs, so two compiles
-    /// never share one.
-    fronts: Mutex<HashMap<PathBuf, nvs_lsp::Session>>,
+    /// never share one. A second compile of the path waits for it
+    /// ([`Self::front_for`]), so a path has one session, never two.
+    fronts: Mutex<HashMap<PathBuf, Front>>,
+    /// Rung when a compile gives a session back to [`Self::fronts`].
+    fronts_back: Condvar,
     /// The signal of the [`watch`] thread checking this cache, so that
     /// [`Self::reconfigure`] can wake it. Empty until [`watch`] runs, and after
     /// its thread ends.
@@ -817,6 +855,7 @@ impl Compiler {
             revalidation: RwLock::new(Revalidation::from_config(config)),
             kept: Mutex::new(HashMap::new()),
             fronts: Mutex::new(HashMap::new()),
+            fronts_back: Condvar::new(),
             watcher: Mutex::new(Weak::new()),
             cache: RwLock::new(crate::cache::from_config(config)),
             compiles: AtomicU64::new(0),
@@ -981,49 +1020,72 @@ impl Compiler {
             .cloned()
     }
 
-    /// Takes `written`'s front-end session out for a compile, or a new one,
-    /// under `[opcache] incremental`, and `None` without it.
-    fn front_for(&self, written: &Path) -> Option<nvs_lsp::Session> {
+    /// Lends `written`'s front-end session to a compile, or a new one, under
+    /// `[opcache] incremental`, and `None` without it. Where another compile
+    /// of the path has the session, this waits until it gives it back: that
+    /// compile's front end checks only what moved, and a new session would
+    /// check every file and hold a second copy of the program's parses.
+    fn front_for(&self, written: &Path) -> Option<(nvs_lsp::Session, Lending<'_>)> {
         if !self.revalidation().incremental {
             return None;
         }
-        let taken = self
-            .fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(written);
-        Some(taken.unwrap_or_default())
+        let mut fronts = self.fronts.lock().unwrap_or_else(PoisonError::into_inner);
+        let session = loop {
+            match fronts.insert(written.to_path_buf(), Front::Lent) {
+                Some(Front::Lent) => {
+                    #[cfg(test)]
+                    stop_point::at(written, stop_point::Point::Waits);
+                    fronts = self
+                        .fronts_back
+                        .wait(fronts)
+                        .unwrap_or_else(PoisonError::into_inner);
+                }
+                Some(Front::Kept(session)) => break *session,
+                None => break nvs_lsp::Session::default(),
+            }
+        };
+        let lending = Lending {
+            compiler: self,
+            written: written.to_path_buf(),
+            back: false,
+        };
+        Some((session, lending))
     }
 
     /// The interner's size of `written`'s kept front-end session, its size at
-    /// the last settle, and how many times it was dropped for its size. All
+    /// its first settle, and how many times it was dropped for its size. All
     /// three are `0` where no session is kept, as without `incremental`.
     fn front_counts(&self, written: &Path) -> (usize, usize, usize) {
         self.fronts
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(written)
-            .map_or((0, 0, 0), |session| {
-                (
+            .map_or((0, 0, 0), |front| match front {
+                Front::Kept(session) => (
                     session.interner_len(),
                     session.settled_interner_len(),
                     session.rebuilds(),
-                )
+                ),
+                Front::Lent => (0, 0, 0),
             })
     }
 
     /// Holds `session` for `written` after a compile, or frees it where
-    /// `incremental` is now off. The front end already freed the files its
+    /// `incremental` is now off or the compile lost it, and wakes every
+    /// compile that waits for it. The front end already freed the files its
     /// program no longer reads ([`crate::Looked`]).
     fn keep_front(&self, written: &Path, session: Option<nvs_lsp::Session>) {
-        let Some(session) = session else { return };
-        if !self.revalidation().incremental {
-            return;
+        let mut fronts = self.fronts.lock().unwrap_or_else(PoisonError::into_inner);
+        match session.filter(|_| self.revalidation().incremental) {
+            Some(session) => {
+                fronts.insert(written.to_path_buf(), Front::Kept(Box::new(session)));
+            }
+            None => {
+                fronts.remove(written);
+            }
         }
-        self.fronts
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(written.to_path_buf(), session);
+        drop(fronts);
+        self.fronts_back.notify_all();
     }
 
     /// Holds `kept` for `written` in place of what was held, or frees what was
@@ -1116,10 +1178,11 @@ impl Compiler {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clear();
+            // A lent session stays lent: its compile frees it on its return.
             self.fronts
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .clear();
+                .retain(|_, front| matches!(front, Front::Lent));
         }
         let watcher = self
             .watcher
@@ -1206,10 +1269,12 @@ impl Compiler {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
+        // A lent session stays lent, so a compile waiting for it still wakes
+        // when its compile gives it back.
         self.fronts
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+            .retain(|_, front| matches!(front, Front::Lent));
         drop(units);
         self.swapped.ring();
         dropped
@@ -2069,7 +2134,12 @@ impl Compiler {
         if self.outdated(under) {
             return Err(Stopped);
         }
-        let mut looked = crate::Looked::with_session(self.front_for(written));
+        let (session, lending) = self.front_for(written).unzip();
+        #[cfg(test)]
+        if lending.is_some() {
+            stop_point::at(written, stop_point::Point::Lent);
+        }
+        let mut looked = crate::Looked::with_session(session);
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
         // the set its key will name.
@@ -2095,7 +2165,9 @@ impl Compiler {
             listed,
             probes,
         } = looks(looked, Some(&real), started);
-        self.keep_front(written, session);
+        if let Some(lending) = lending {
+            lending.give_back(session);
+        }
         let checked = match checked {
             Ok(Ok(checked)) => Ok(checked),
             Ok(Err(_)) => Err(format!(
@@ -3185,6 +3257,12 @@ pub(crate) mod stop_point {
     pub(crate) enum Point {
         /// Before the front end reads the program.
         Check,
+        /// Once the compile has its path's front-end session, under
+        /// `incremental`.
+        Lent,
+        /// Where a compile finds its path's session lent to another compile,
+        /// before it waits for it.
+        Waits,
         /// After the front end checked it, before the lowering.
         Lower,
         /// After the compile, before the pointer may move.
@@ -3658,6 +3736,89 @@ mod tests {
             "the next compile did not check the entry and `b.nvs` alone"
         );
         assert_eq!(said(now), "33", "the newer edit is not served");
+    }
+
+    /// Two compiles of one path at once share its front-end session. The
+    /// second waits until the first gives the session back, then checks only
+    /// the files that moved since the first checked them. A new session would
+    /// check every file and hold a second copy of the program's parses.
+    #[test]
+    fn a_second_compile_of_a_path_waits_for_its_session_and_checks_only_what_moved() {
+        use super::stop_point::{self, Point};
+        const FIRST: &str = "lent-first";
+        const SECOND: &str = "lent-second";
+        let dir = nvs_repo::scratch("lent-session");
+        let entry = dir.join("entry.nvs");
+        let class = |name: &str, value: u32| {
+            format!(
+                "<?nvs\nclass {name} {{\n    public static function value(): int {{\n        return {value};\n    }}\n}}\n"
+            )
+        };
+        let app = |note: &str| {
+            format!(
+                "<?nvs\n// {note}\nrequire './a.nvs';\nrequire './b.nvs';\nrequire './c.nvs';\necho A::value() + B::value() + C::value();\n"
+            )
+        };
+        for (name, value) in [("A", 1), ("B", 2), ("C", 3)] {
+            std::fs::write(
+                dir.join(format!("{}.nvs", name.to_lowercase())),
+                class(name, value),
+            )
+            .expect("a library file");
+        }
+        std::fs::write(&entry, app("edit 1")).expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        let compiler = Arc::new(incremental());
+        let (first, _routes) = compiler.compiled(&written).expect("the program compiles");
+        assert_eq!(said(first), "6");
+
+        stop_point::count(SECOND);
+        let held = stop_point::hold(FIRST, Point::Lent);
+        std::fs::write(dir.join("a.nvs"), class("A", 10)).expect("the first edit");
+        std::fs::write(&entry, app(FIRST)).expect("the entry of the first edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        std::fs::write(dir.join("b.nvs"), class("B", 20)).expect("the second edit");
+        std::fs::write(&entry, app(SECOND)).expect("the entry of the second edit");
+        // The first compile goes on once the second waits for the session,
+        // or once the second ended without waiting.
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let releaser = {
+            let done = Arc::clone(&done);
+            std::thread::spawn(move || {
+                while stop_point::passed(SECOND, Point::Waits) == 0 && !done.load(Ordering::SeqCst)
+                {
+                    std::thread::yield_now();
+                }
+                held.release();
+            })
+        };
+        compiler.revalidate();
+        done.store(true, Ordering::SeqCst);
+        let checked = compiler
+            .pointer(&entry)
+            .and_then(|now| compiler.work_at(&entry, now.unit))
+            .map(|(_, checked)| checked);
+        releaser.join().expect("the releaser does not panic");
+        drop(reload.join().expect("the reload does not panic"));
+
+        let waited = stop_point::passed(SECOND, Point::Waits);
+        let (now, _routes) = compiler
+            .compiled(&written)
+            .expect("the second edit compiles");
+        assert_eq!(waited, 1, "the second compile did not wait for the session");
+        // The first compile, released, read the disk with both edits on it
+        // and gave back a session that has them checked. A new session
+        // checks all four files.
+        assert_eq!(
+            checked,
+            Some(0),
+            "the second compile checked files the first had checked"
+        );
+        assert_eq!(said(now), "33", "the second edit is not served");
     }
 
     /// A program whose files move during every compile of a reload is not
