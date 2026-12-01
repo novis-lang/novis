@@ -384,6 +384,11 @@ impl ParseCache {
         }
     }
 
+    /// How many files the cache holds a parse of.
+    pub(crate) fn len(&self) -> usize {
+        self.files.len()
+    }
+
     /// Frees every file `keep` says is no longer in the tree, and returns the
     /// ids those files were pinned at.
     pub(crate) fn retain(&mut self, keep: impl Fn(&Path) -> bool) -> Vec<SourceId> {

@@ -396,7 +396,6 @@ fn two_programs() -> (String, Vec<(String, String)>) {
 /// once and each entry that calls it once.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until one-change-graph stage 10"]
 fn two_programs_over_one_library_check_each_changed_library_file_once_per_reload() {
     let (config, files) = two_programs();
     let served = Served::start_serving("two-programs", &config, &files, &[], &[]);

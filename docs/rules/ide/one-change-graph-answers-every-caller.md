@@ -66,7 +66,10 @@ The refusal is unchanged (`rule:ide/a-refactoring-checks-its-edit-before-it-writ
 
 **`nvs serve` keeps one graph per process,** so a library many programs read is checked once per
 reload. A result's reads hold the configuration and the extension set, so two programs with different
-settings never share a result. With `opcache.incremental` false the graph is freed when a compile ends
+settings never share a result. A compile takes the graph while its front end runs, so the front ends of
+two programs run one after the other and their backends run at once: two front ends at once would check a
+shared file twice. A compile's settle frees only the files no loaded program read, and the interner's
+baseline is taken again when a settle keeps more files than it did. With `opcache.incremental` false the graph is freed when a compile ends
 (`rule:config/opcache-revalidation-is-system-class`). `nvs test --watch` reruns only the tests whose
 program read a file whose digest moved, and a change during a run stops it at the next test.
 

@@ -35,7 +35,9 @@
 //!
 //! A cached output names its types by id in the graph's one interner, so every
 //! check runs against it. Once the interner has twice the types it had at its
-//! first settle, `crate::session` gives the reasons, the graph rebuilds it.
+//! first settle, `crate::session` gives the reasons, the graph rebuilds it. A
+//! settle that keeps more files than the graph had at that size takes the size
+//! again, so a second program compiled into the graph is not counted as growth.
 //! The request that finds it doubled starts a second interner with empty
 //! check outputs, and still checks against the current ones, so no request
 //! waits for a rebuild. The editor checks its programs into the second tables
@@ -104,9 +106,11 @@ use crate::parse_cache::ParseCache;
 /// The parses, the checked outputs, their recorded reads and the interner
 /// one process keeps across analyses.
 ///
-/// `nvs serve` keeps one per program under `[opcache] incremental`, through
-/// the public methods below, so a reload parses the files whose text moved
-/// and checks the bodies whose reads moved. Its compile has no file left out.
+/// `nvs serve` keeps one per process under `[opcache] incremental`, through
+/// the public methods below, and every program's compile asks it. So a
+/// reload parses the files whose text moved and checks the bodies whose reads
+/// moved, once each, however many programs read them. Its compile has no file
+/// left out.
 #[derive(Debug, Default)]
 pub struct Graph {
     pub(crate) parses: ParseCache,
@@ -132,8 +136,12 @@ pub struct Graph {
     /// The interner every output in [`checks`](Self::checks) names its types
     /// against.
     interner: Arc<TypeInterner>,
-    /// The interner's own size at its first settle, `0` until then.
+    /// The interner's own size at its first settle, `0` until then. A settle
+    /// that keeps more files than this one did takes the size again.
     settled_len: usize,
+    /// How many files the graph held a parse of when it took
+    /// [`settled_len`](Self::settled_len).
+    settled_files: usize,
     /// How many times the graph moved to a new interner for its size.
     rebuilds: usize,
     /// The tables a rebuild checks into while every request reads the
@@ -625,9 +633,12 @@ impl Graph {
 
     /// Frees the parse, the checked output and the recorded reads of every
     /// file `keep` says has left the tree. The first settle after the
-    /// interner was made takes its size as the settled one, and later settles
-    /// keep it. A settle that moved the size along would let the interner grow
-    /// a little on every compile and never reach twice its size.
+    /// interner was made takes its size as the settled one. A later settle
+    /// takes it again only when the graph holds more files than it did then,
+    /// as when `nvs serve` compiles a second program into it. Edits alone
+    /// never move it: a settle that moved the size along on every compile
+    /// would let the interner grow a little each time and never reach twice
+    /// its size.
     ///
     /// A rebuild no caller checked into is moved to here, with tables that
     /// hold no output, so the next compile checks every file once. The editor
@@ -642,8 +653,10 @@ impl Graph {
             self.warnings.uses.by_entry.remove(&id);
             self.warnings.copies.by_entry.remove(&id);
         }
-        if self.settled_len == 0 {
+        let files = self.parses.len();
+        if self.settled_len == 0 || files > self.settled_files {
             self.settled_len = self.interner.own_len();
+            self.settled_files = files;
         }
     }
 }

@@ -1267,23 +1267,36 @@ pub(crate) struct Looked {
     /// key did not move. The run loads every file at the id its last parse
     /// had, and leaves the session here for the caller to keep.
     pub(crate) session: Option<nvs_lsp::Session>,
+    /// The canonical path of every file other programs that share `session`
+    /// read. The run's settle keeps them, so it frees only the files no
+    /// program reads.
+    others: std::collections::HashSet<std::path::PathBuf>,
+    /// The canonical path of every file the run's program read, filled where
+    /// it has a session.
+    pub(crate) program: std::collections::HashSet<std::path::PathBuf>,
     /// How many files' bodies the run checked: every file without a session,
     /// and only the files whose key moved with one.
     pub(crate) checked: usize,
 }
 
 impl Looked {
-    /// A run that reuses `session`'s parses and checked outputs.
-    pub(crate) fn with_session(session: Option<nvs_lsp::Session>) -> Self {
+    /// A run that reuses `session`'s parses and checked outputs, which other
+    /// programs share. `others` is every file those programs read.
+    pub(crate) fn with_session(
+        session: Option<nvs_lsp::Session>,
+        others: std::collections::HashSet<std::path::PathBuf>,
+    ) -> Self {
         Self {
             session,
+            others,
             ..Self::default()
         }
     }
 
     /// Copies out of `map` and `autoload` what the run read, missed, probed and
     /// listed. The session keeps the ids `map` gave its files, and frees the
-    /// parse and checked output of every file `map` did not load.
+    /// parse and checked output of every file neither `map` nor another
+    /// program loaded.
     fn take(&mut self, map: &mut SourceMap, autoload: Option<&nvs_hir::AutoloadMap>) {
         if let Some(session) = self.session.as_mut() {
             session.keep_pins(map);
@@ -1292,7 +1305,9 @@ impl Looked {
                 .files()
                 .filter_map(|file| file.path().map(nvs_diagnostics::canonical_key))
                 .collect();
-            session.settled(|file| program.contains(file));
+            let others = &self.others;
+            session.settled(|file| program.contains(file) || others.contains(file));
+            self.program = program;
         }
         self.read = map
             .files()

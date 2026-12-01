@@ -179,7 +179,7 @@
 //! the next resolve of that path hands the new unit to whoever asks next.
 //!
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{
@@ -555,18 +555,38 @@ struct Flight {
     lands: Condvar,
 }
 
-/// A written path's front-end session in [`Compiler::fronts`]: kept between
-/// two compiles, or lent to the compile that runs now.
+/// The process's front-end graph in [`Compiler::fronts`]: kept between two
+/// compiles, or lent to the compile that runs now.
 #[derive(Debug)]
 enum Front {
     Lent,
     Kept(Box<nvs_lsp::Session>),
 }
 
-/// One compile's loan of its path's front-end session
-/// ([`Compiler::front_for`]). [`Self::give_back`] returns the session, and a
-/// loan dropped without it, as on a panic, frees the path's entry, so a
-/// compile that waits for the session never waits for ever.
+/// [`Compiler::fronts`]: the one graph, and the canonical path of every file
+/// each written path's last compile read. A compile's settle keeps the files
+/// of every program, so one program's compile never frees another's.
+#[derive(Debug, Default)]
+struct Fronts {
+    graph: Option<Front>,
+    read: HashMap<PathBuf, HashSet<PathBuf>>,
+}
+
+impl Fronts {
+    /// Frees the graph and what each program read, unless a compile has the
+    /// graph: that compile frees it on its return.
+    fn free_kept(&mut self) {
+        if matches!(self.graph, Some(Front::Kept(_))) {
+            self.graph = None;
+            self.read.clear();
+        }
+    }
+}
+
+/// One compile's loan of the process's front-end graph
+/// ([`Compiler::front_for`]). [`Self::give_back`] returns the graph, and a
+/// loan dropped without it, as on a panic, frees the graph, so a compile
+/// that waits for it never waits for ever.
 struct Lending<'a> {
     compiler: &'a Compiler,
     written: PathBuf,
@@ -574,18 +594,20 @@ struct Lending<'a> {
 }
 
 impl Lending<'_> {
-    /// Keeps `session` for the path's next compile, and wakes every compile
-    /// that waits for it.
-    fn give_back(mut self, session: Option<nvs_lsp::Session>) {
+    /// Keeps `session` for the next compile of any path, with `program` as
+    /// the files this path's program read. `None` keeps the files it read
+    /// before, as for a compile that stopped before its walk. Wakes every
+    /// compile that waits.
+    fn give_back(mut self, session: Option<nvs_lsp::Session>, program: Option<HashSet<PathBuf>>) {
         self.back = true;
-        self.compiler.keep_front(&self.written, session);
+        self.compiler.keep_front(&self.written, session, program);
     }
 }
 
 impl Drop for Lending<'_> {
     fn drop(&mut self) {
         if !self.back {
-            self.compiler.keep_front(&self.written, None);
+            self.compiler.keep_front(&self.written, None, None);
         }
     }
 }
@@ -728,19 +750,23 @@ pub(crate) struct Compiler {
     /// written path, never per request or per edit. A mutex, because only a
     /// compile reads or writes it, once before its backend and once after.
     kept: Mutex<HashMap<PathBuf, Arc<crate::cache::Kept>>>,
-    /// Under `[opcache] incremental`, each written path's front-end session: the
-    /// parse of every file its program read and the checked output of every
-    /// file's bodies, which the next compile of the path reuses where a file's
-    /// text and key did not move ([`nvs_lsp::Session`]). Empty with
-    /// `incremental` off, under the same rules as [`Self::kept`].
+    /// Under `[opcache] incremental`, the process's one front-end graph: the
+    /// parse of every file a loaded program read and the checked output of
+    /// every file's bodies, which the next compile of any path reuses where a
+    /// file's text and recorded reads did not move ([`nvs_lsp::Session`]).
+    /// So a library many programs read is parsed and checked once per reload.
+    /// Empty with `incremental` off, under the same rules as [`Self::kept`].
     ///
-    /// **What it spends:** about what `nvs check` peaks at for each loaded
-    /// program, per written path, never per request or per edit. A compile
-    /// takes its path's session out while its front end runs, so two compiles
-    /// never share one. A second compile of the path waits for it
-    /// ([`Self::front_for`]), so a path has one session, never two.
-    fronts: Mutex<HashMap<PathBuf, Front>>,
-    /// Rung when a compile gives a session back to [`Self::fronts`].
+    /// **What it spends:** about what `nvs check` peaks at over the union of
+    /// the loaded programs, each shared file once, never per request or per
+    /// edit, and one canonical path per file each program read. A compile
+    /// takes the graph out while its front end runs, so two compiles never
+    /// share it. A second compile, of any path, waits for it
+    /// ([`Self::front_for`]): the front ends of two programs run one after the
+    /// other, and their backends still run at once. Two front ends at once
+    /// would check a shared file twice and hold two copies of its parse.
+    fronts: Mutex<Fronts>,
+    /// Rung when a compile gives the graph back to [`Self::fronts`].
     fronts_back: Condvar,
     /// The signal of the [`watch`] thread checking this cache, so that
     /// [`Self::reconfigure`] can wake it. Empty until [`watch`] runs, and after
@@ -876,7 +902,7 @@ impl Compiler {
             backtracking: RwLock::new(nvs_types::Backtracking::of_config(config)),
             revalidation: RwLock::new(Revalidation::from_config(config)),
             kept: Mutex::new(HashMap::new()),
-            fronts: Mutex::new(HashMap::new()),
+            fronts: Mutex::new(Fronts::default()),
             fronts_back: Condvar::new(),
             watcher: Mutex::new(Weak::new()),
             cache: RwLock::new(crate::cache::from_config(config)),
@@ -1004,7 +1030,7 @@ impl Compiler {
             Some(_) => None,
             None => (now.serving() != before.serving()).then(|| {
                 let (work, checked) = self.work_at(written, now.unit).unwrap_or_default();
-                let (interner, settled, rebuilds) = self.front_counts(written);
+                let (interner, settled, rebuilds) = self.front_counts();
                 Rechecked::Swapped {
                     interner,
                     settled,
@@ -1042,18 +1068,22 @@ impl Compiler {
             .cloned()
     }
 
-    /// Lends `written`'s front-end session to a compile, or a new one, under
-    /// `[opcache] incremental`, and `None` without it. Where another compile
-    /// of the path has the session, this waits until it gives it back: that
-    /// compile's front end checks only what moved, and a new session would
-    /// check every file and hold a second copy of the program's parses.
-    fn front_for(&self, written: &Path) -> Option<(nvs_lsp::Session, Lending<'_>)> {
+    /// Lends the process's front-end graph to a compile of `written`, or a new
+    /// one, under `[opcache] incremental`, and `None` without it. The set is
+    /// every file the other paths' programs read, which the compile's settle
+    /// keeps. Where another compile has the graph, this waits until it gives
+    /// it back: a second graph would check every shared file again and hold a
+    /// second copy of its parse.
+    fn front_for(
+        &self,
+        written: &Path,
+    ) -> Option<(nvs_lsp::Session, HashSet<PathBuf>, Lending<'_>)> {
         if !self.revalidation().incremental {
             return None;
         }
         let mut fronts = self.fronts.lock().unwrap_or_else(PoisonError::into_inner);
         let session = loop {
-            match fronts.insert(written.to_path_buf(), Front::Lent) {
+            match fronts.graph.replace(Front::Lent) {
                 Some(Front::Lent) => {
                     #[cfg(test)]
                     stop_point::at(written, stop_point::Point::Waits);
@@ -1066,44 +1096,61 @@ impl Compiler {
                 None => break nvs_lsp::Session::default(),
             }
         };
+        let others = fronts
+            .read
+            .iter()
+            .filter(|(path, _)| path.as_path() != written)
+            .flat_map(|(_, files)| files.iter().cloned())
+            .collect();
         let lending = Lending {
             compiler: self,
             written: written.to_path_buf(),
             back: false,
         };
-        Some((session, lending))
+        Some((session, others, lending))
     }
 
-    /// The interner's size of `written`'s kept front-end session, its size at
-    /// its first settle, and how many times it was dropped for its size. All
-    /// three are `0` where no session is kept, as without `incremental`.
-    fn front_counts(&self, written: &Path) -> (usize, usize, usize) {
-        self.fronts
+    /// The interner's size of the kept front-end graph, its size at its last
+    /// baseline, and how many times it was rebuilt for its size. All three
+    /// are `0` where no graph is kept, as without `incremental`.
+    fn front_counts(&self) -> (usize, usize, usize) {
+        match &self
+            .fronts
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(written)
-            .map_or((0, 0, 0), |front| match front {
-                Front::Kept(session) => (
-                    session.interner_len(),
-                    session.settled_interner_len(),
-                    session.rebuilds(),
-                ),
-                Front::Lent => (0, 0, 0),
-            })
+            .graph
+        {
+            Some(Front::Kept(session)) => (
+                session.interner_len(),
+                session.settled_interner_len(),
+                session.rebuilds(),
+            ),
+            Some(Front::Lent) | None => (0, 0, 0),
+        }
     }
 
-    /// Holds `session` for `written` after a compile, or frees it where
-    /// `incremental` is now off or the compile lost it, and wakes every
-    /// compile that waits for it. The front end already freed the files its
-    /// program no longer reads ([`crate::Looked`]).
-    fn keep_front(&self, written: &Path, session: Option<nvs_lsp::Session>) {
+    /// Holds `session` after a compile of `written`, with `program` as the
+    /// files its program read, or frees the graph where `incremental` is now
+    /// off or the compile lost it, and wakes every compile that waits for it.
+    /// The front end already freed the files no program reads
+    /// ([`crate::Looked`]).
+    fn keep_front(
+        &self,
+        written: &Path,
+        session: Option<nvs_lsp::Session>,
+        program: Option<HashSet<PathBuf>>,
+    ) {
         let mut fronts = self.fronts.lock().unwrap_or_else(PoisonError::into_inner);
         match session.filter(|_| self.revalidation().incremental) {
             Some(session) => {
-                fronts.insert(written.to_path_buf(), Front::Kept(Box::new(session)));
+                fronts.graph = Some(Front::Kept(Box::new(session)));
+                if let Some(program) = program {
+                    fronts.read.insert(written.to_path_buf(), program);
+                }
             }
             None => {
-                fronts.remove(written);
+                fronts.graph = None;
+                fronts.read.clear();
             }
         }
         drop(fronts);
@@ -1200,11 +1247,11 @@ impl Compiler {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clear();
-            // A lent session stays lent: its compile frees it on its return.
+            // A lent graph stays lent: its compile frees it on its return.
             self.fronts
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .retain(|_, front| matches!(front, Front::Lent));
+                .free_kept();
         }
         let watcher = self
             .watcher
@@ -1291,12 +1338,12 @@ impl Compiler {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
-        // A lent session stays lent, so a compile waiting for it still wakes
+        // A lent graph stays lent, so a compile waiting for it still wakes
         // when its compile gives it back.
         self.fronts
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|_, front| matches!(front, Front::Lent));
+            .free_kept();
         drop(units);
         self.swapped.ring();
         dropped
@@ -2172,12 +2219,15 @@ impl Compiler {
         if self.outdated(under) {
             return Err(Stopped);
         }
-        let (session, lending) = self.front_for(written).unzip();
+        let (session, others, lending) = match self.front_for(written) {
+            Some((session, others, lending)) => (Some(session), others, Some(lending)),
+            None => (None, HashSet::new(), None),
+        };
         #[cfg(test)]
         if lending.is_some() {
             stop_point::at(written, stop_point::Point::Lent);
         }
-        let mut looked = crate::Looked::with_session(session);
+        let mut looked = crate::Looked::with_session(session, others);
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
         // the set its key will name.
@@ -2196,6 +2246,7 @@ impl Compiler {
             )
         }));
         let session = looked.session.take();
+        let read = std::mem::take(&mut looked.program);
         let checked_files = looked.checked;
         let Looks {
             answers,
@@ -2204,7 +2255,7 @@ impl Compiler {
             probes,
         } = looks(looked, Some(&real), started);
         if let Some(lending) = lending {
-            lending.give_back(session);
+            lending.give_back(session, (!read.is_empty()).then_some(read));
         }
         let checked = match checked {
             Ok(Ok(checked)) => Ok(checked),
