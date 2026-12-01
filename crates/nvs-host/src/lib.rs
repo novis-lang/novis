@@ -128,6 +128,10 @@
 //! [`endpoint`] is the reload endpoint each `nvs serve` opens in its data folder: a Unix socket
 //! or a named pipe that only the serving account or an administrator reaches, and which that
 //! module's doc describes.
+//!
+//! [`fs_events`] says whether a directory's file system sends change events at all: a network
+//! or user-space one does not, and a development server's file watcher then leaves that
+//! directory to the timed check.
 
 pub mod affinity;
 pub mod block_on;
@@ -138,6 +142,7 @@ pub mod counts;
 pub mod cpuclock;
 pub mod debug;
 pub mod endpoint;
+pub mod fs_events;
 pub mod group;
 pub mod isolate;
 pub mod ladder;

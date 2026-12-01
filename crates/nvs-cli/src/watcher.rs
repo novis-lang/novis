@@ -15,7 +15,9 @@
 //!
 //! **A watch that cannot be set is one line.** The watcher that cannot start, a watch limit, and
 //! every other error but a directory that does not exist log one warning naming the timed check,
-//! once per process ([`fallback`]). The check then goes on at `revalidate_freq` alone.
+//! once per process ([`fallback`]). The check then goes on at `revalidate_freq` alone. A directory
+//! on a file system that sends no events ([`nvs_host::fs_events`]), such as NFS, SMB or WSL's
+//! `/mnt/<drive>`, logs the same line and stays unwatched, and the other directories keep theirs.
 //!
 //! **What it spends:** one OS watch per watched directory, about a hundred bytes each, the thread
 //! `notify` starts, and two sets of paths: the files the loaded programs read and the directories
@@ -67,6 +69,9 @@ impl Filter {
 struct Watching {
     watcher: notify::RecommendedWatcher,
     dirs: HashSet<PathBuf>,
+    /// The wanted directories on a file system that sends no events, which the timed check
+    /// covers. Kept so that each is tested once while it stays wanted.
+    unwatched: HashSet<PathBuf>,
 }
 
 /// One development server's file watcher. Dropping it ends every watch.
@@ -115,6 +120,7 @@ impl Events {
                 watching: Mutex::new(Some(Watching {
                     watcher,
                     dirs: HashSet::new(),
+                    unwatched: HashSet::new(),
                 })),
             }),
             Err(error) => {
@@ -147,8 +153,21 @@ impl Events {
             let _ = watching.watcher.unwatch(&dir);
             watching.dirs.remove(&dir);
         }
-        let new: Vec<PathBuf> = wanted.difference(&watching.dirs).cloned().collect();
+        watching.unwatched.retain(|dir| wanted.contains(dir));
+        let new: Vec<PathBuf> = wanted
+            .difference(&watching.dirs)
+            .filter(|dir| !watching.unwatched.contains(*dir))
+            .cloned()
+            .collect();
         for dir in new {
+            if let Some(kind) = nvs_host::fs_events::without_events(&dir) {
+                fallback(
+                    &format!("`{}` is on {kind}, which sends no change events", dir.display()),
+                    freq,
+                );
+                watching.unwatched.insert(dir);
+                continue;
+            }
             match watching.watcher.watch(&dir, RecursiveMode::NonRecursive) {
                 Ok(()) => {
                     watching.dirs.insert(dir);
