@@ -17,6 +17,7 @@
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
 //                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
 //                      [--max-rise <MB>]          exit 1 when the growth from the start to the last round is above it
+//                      [--incremental true|false] set `[opcache] incremental` in the copy, to see what its caches keep
 //                      [--exe <path>]             run the server at <path>, such as a build of an earlier commit
 //                      [--linux]                  run the same command on a Linux build inside WSL
 //
@@ -39,7 +40,8 @@
 // changes the body of one method the copy starts with. It prints a sample before the first round, every
 // five rounds, at round `--warm` and at the last round: the private bytes, the change since the sample
 // before, the change since the start, the thread count, and the count and total size of the large
-// mappings. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
+// mappings, and the size on disk of the copy's data folder, which the store's eviction
+// (`opcache.file_cache_max_size`) must hold. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
 // no file on Linux, a private reservation on Windows. On Linux, at round 0, round `--warm`, the last round and
 // every round whose thread count changed, it also prints the threads by name with each thread's CPU
 // seconds, and the resident anonymous memory split into mimalloc's regions, glibc's `[heap]` and the
@@ -79,7 +81,7 @@
 // `.agent-tmp/serve-mem/<app>.log` once it ends; whoever reads it deletes it.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
@@ -87,7 +89,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--warm n] [--max-growth MB] [--max-rise MB] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -221,6 +223,7 @@ interface Args {
   maxGrowth: number;
   maxRise: number;
   exe: string;
+  incremental: string;
 }
 
 export function parse(args: string[]): Args | string {
@@ -243,6 +246,7 @@ export function parse(args: string[]): Args | string {
     maxGrowth: NaN,
     maxRise: NaN,
     exe: "",
+    incremental: "",
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -261,6 +265,9 @@ export function parse(args: string[]): Args | string {
       out.mode = value;
     } else if (key === "exe") {
       out.exe = value;
+    } else if (key === "incremental") {
+      if (value !== "true" && value !== "false") return "--incremental is true or false";
+      out.incremental = value;
     } else if (key === "edit") {
       if (value !== "method" && value !== "body") return "--edit is method or body";
       out.edit = value;
@@ -440,11 +447,36 @@ function largeMappings(pid: number): { count: number; bytes: number } {
 
 const mb = (b: number) => (Number.isNaN(b) ? "?" : (b / 1048576).toFixed(1));
 
+/** The bytes of every file under `dir`, followed into every folder. A file removed while it is walked counts as nothing. */
+function folderBytes(dir: string): number {
+  let total = 0;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const e of entries) {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) total += folderBytes(path);
+    else if (e.isFile()) {
+      try {
+        total += statSync(path).size;
+      } catch {
+        // The store evicted the file between the listing and the stat.
+      }
+    }
+  }
+  return total;
+}
+
 class Server {
   readonly child: ChildProcess;
   readonly base: string;
   /** The last `jit_units=<n>` the server printed, if it prints one. */
   jitUnits: string = "-";
+  /** The `mapped` count of the last `program reloaded` record, the compiled units the server maps. */
+  mapped: string = "-";
   constructor(exe: string, dir: string, app: App, port: number, config: string | null) {
     const log = join(dir, "server.log");
     const data = join(dir, ".data");
@@ -456,6 +488,8 @@ class Server {
       appendFileSync(log, d);
       const m = [...d.toString().matchAll(/jit_units=(\d+)/g)].pop();
       if (m) this.jitUnits = m[1]!;
+      const mapped = [...d.toString().matchAll(/"mapped":(\d+)/g)].pop();
+      if (mapped) this.mapped = mapped[1]!;
     };
     this.child.stdout!.on("data", read);
     this.child.stderr!.on("data", read);
@@ -600,7 +634,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const roundOf = a.bursts > 0 ? burstRound : reloadRound;
   const samples = new Map<number, number>();
   let prev = NaN;
-  console.log(`round  answer        private MB   change  since start  threads  large maps  large MB`);
+  console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped`);
   const sample = async (round: number) => {
     const priv = privateBytes(pid);
     const served = await server.probe(app.ready);
@@ -611,7 +645,8 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     prev = priv;
     console.log(
       `${String(round).padStart(5)}  ${served.padEnd(12)}${mb(priv).padStart(11)}${((change >= 0 ? "+" : "") + mb(change)).padStart(9)}` +
-        `${mb(priv - first).padStart(13)}${String(threads(pid)).padStart(9)}${String(large.count).padStart(12)}${mb(large.bytes).padStart(10)}`,
+        `${mb(priv - first).padStart(13)}${String(threads(pid)).padStart(9)}${String(large.count).padStart(12)}${mb(large.bytes).padStart(10)}` +
+        `${mb(folderBytes(join(dir, ".data"))).padStart(10)}${server.mapped.padStart(8)}`,
     );
   };
   await sample(0);
@@ -792,6 +827,15 @@ export async function run(args: string[]): Promise<number> {
   if (a.mode) {
     config = "nvs.toml";
     appendFileSync(join(dir, config), `\n[mode]\ndefault = "${a.mode}"\n`);
+  }
+  if (a.incremental) {
+    config ??= "nvs.toml";
+    appendFileSync(join(dir, config), `\n[opcache]\nincremental = ${a.incremental}\n`);
+  }
+  // The burst phase reads each `program reloaded` record's `mapped` count, which only the JSON log carries.
+  if (a.bursts > 0) {
+    config ??= "nvs.toml";
+    appendFileSync(join(dir, config), `\n[log]\nformat = "json"\n`);
   }
   const server = new Server(exe, dir, app, port, config);
   let code = 0;
