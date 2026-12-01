@@ -55,6 +55,12 @@
 // `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
 // passes a bound on growth alone, so a regression check takes both.
 //
+// The burst phase samples each round twice: once right after the burst's answer, and once more after
+// the server was quiet for `QUIET_MS`, which its two figures and its bounds read. mimalloc gives a
+// freed region back about 100 ms after the free, so the first sample also counts memory that is
+// already freed. On Linux, two bursts with `--incremental false` rise 1,317 MB at the first sample
+// and 242 MB at the second.
+//
 // `--copies <n>` serves a third app, one program of about 85 files and 12,500 lines per copy, so
 // `--copies 16` is about 1,360 files and 200,000 lines. It writes `src/C<k>/` for k from 1 to n, each a
 // copy of `apps/registry/src` in the namespace `App\C<k>` whose route paths start with `/c<k>/`, as
@@ -182,6 +188,12 @@ const APPS: Record<string, App> = {
     write: writeCopies,
   },
 };
+
+/**
+ * How long the burst phase leaves the server quiet before the sample its bounds read: more than one
+ * timed pass at `revalidate_freq`'s 2 s, which gives freed pages back to the system.
+ */
+const QUIET_MS = 3000;
 
 /** The route the burst phase's edits add to the edited class, and the answer that names edit `n`. */
 const BURST_PATH = "/c1/burst";
@@ -651,6 +663,8 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const rounds = a.bursts > 0 ? a.bursts : a.reloads;
   const roundOf = a.bursts > 0 ? burstRound : reloadRound;
   const samples = new Map<number, number>();
+  // The burst phase's bounds read a second sample, taken once the server was quiet for `QUIET_MS`.
+  const quiet = new Map<number, number>();
   let prev = NaN;
   console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped  units  traces  interner/settled/rebuilds`);
   const sample = async (round: number) => {
@@ -666,6 +680,11 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
         `${mb(priv - first).padStart(13)}${String(threads(pid)).padStart(9)}${String(large.count).padStart(12)}${mb(large.bytes).padStart(10)}` +
         `${mb(folderBytes(join(dir, ".data"))).padStart(10)}${server.mapped.padStart(8)}${server.units.padStart(7)}${server.traces.padStart(8)}  ${server.interner}`,
     );
+    if (a.bursts === 0) return;
+    await Bun.sleep(QUIET_MS);
+    const rest = privateBytes(pid);
+    quiet.set(round, rest);
+    console.log(`       after ${QUIET_MS / 1000} s quiet: ${mb(rest)} MB, ${mb(rest - (quiet.get(0) ?? rest))} since start`);
   };
   await sample(0);
   // On Linux, which threads exist and who mapped the resident memory, so a step can be traced.
@@ -688,10 +707,11 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     if (n === a.warm || n === rounds || now !== lastThreads) describe(n);
     lastThreads = now;
   }
-  const from = samples.get(a.warm)!;
-  const to = samples.get(rounds)!;
+  const bounded = a.bursts > 0 ? quiet : samples;
+  const from = bounded.get(a.warm)!;
+  const to = bounded.get(rounds)!;
   const growth = (to - from) / (rounds - a.warm);
-  const rise = to - samples.get(0)!;
+  const rise = to - bounded.get(0)!;
   const bound = Number.isNaN(a.maxGrowth) ? "" : `, bound ${a.maxGrowth} MB`;
   const riseBound = Number.isNaN(a.maxRise) ? "" : `, bound ${a.maxRise} MB`;
   const unit = a.bursts > 0 ? "burst" : "reload";

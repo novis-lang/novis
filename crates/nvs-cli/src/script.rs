@@ -2488,6 +2488,10 @@ pub(crate) type Also = Box<dyn FnMut(&Compiler) -> Option<Duration> + Send>;
 /// program that never runs `spawn script` starts no thread for it. `also` is
 /// work of its own, so a watch with one starts its thread here.
 ///
+/// **Each pass ends by giving back the freed memory whose wait is over**
+/// (`nvs_runtime::budget::return_due_memory`), so memory any thread freed
+/// after a compile's own collect leaves the process within one pass.
+///
 /// **What it spends:** one thread per process, asleep between passes, from
 /// the first compiled path on where there is no `also`.
 pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
@@ -2598,6 +2602,9 @@ fn start(
                 drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                     || compiler.rewatch(),
                 )));
+                // Other threads free memory after a compile's own collect, and
+                // nothing else gives it back while the server is quiet.
+                nvs_runtime::budget::return_due_memory();
                 // Read again each pass, so a reload's interval is the one this
                 // thread waits next.
                 let tick = compiler.revalidation().freq.max(FLOOR);

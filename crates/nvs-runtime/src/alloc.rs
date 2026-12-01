@@ -165,6 +165,29 @@ pub(crate) fn return_freed_memory() {
     }
 }
 
+/// Gives back to the system the freed memory whose wait is over, whichever
+/// thread freed it.
+///
+/// mimalloc keeps a freed region about 100 ms before it gives it back, and it
+/// checks the wait only when a thread frees a region or collects. A server
+/// that goes quiet does neither, so memory a request thread freed after the
+/// last compile stays resident. On Linux, two bursts of edits on `bun nv
+/// serve-mem --copies 16` kept about 1,000 MB that way. A thread that wakes on
+/// its own calls this, so the memory goes back within one of its waits. It
+/// costs a pass over the calling thread's small heap. A build on the platform
+/// heap does nothing.
+pub(crate) fn return_due_memory() {
+    #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+    #[expect(
+        unsafe_code,
+        reason = "`mi_collect` takes no pointer and reads only mimalloc's own \
+                  state, which every thread may collect at any time"
+    )]
+    unsafe {
+        libmimalloc_sys::mi_collect(false);
+    }
+}
+
 /// `EOVERFLOW` as the C library mimalloc is compiled against defines it.
 #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri), windows))]
 const EOVERFLOW: core::ffi::c_int = 132;

@@ -1429,6 +1429,14 @@ pub fn return_freed_memory() {
     crate::alloc::return_freed_memory();
 }
 
+/// Gives back the freed memory whose wait is over, whichever thread freed it.
+/// A build on the platform heap does nothing here. `crate::alloc`'s
+/// `return_due_memory` says who calls it.
+pub fn return_due_memory() {
+    #[cfg(any(test, not(debug_assertions)))]
+    crate::alloc::return_due_memory();
+}
+
 /// Hands every block this thread's allocator cache keeps back to the heap,
 /// then gives the pages this thread's frees left empty back to the system,
 /// as [`return_freed_memory`] does. A build that has no cache does nothing.
