@@ -818,7 +818,6 @@ fn start_index(
             root,
             &file,
             tree,
-            crate::index::Check::Stamp,
         ),
         None => SymbolIndex::planned_tree(tree),
     };
@@ -2972,11 +2971,15 @@ pub fn workspace(root: &Path) -> Workspace {
 ///
 /// The survey runs first, for the reason [`serve`]'s does: an autoloaded file
 /// resolves its names through the map of the program that autoloads it. Then
-/// the index is loaded by content ([`SymbolIndex::load_by_content`]): every
-/// indexed file and every configuration input is read and hashed, so an
-/// entry is kept only where its file has the text it was built from. Every
-/// other entry is analysed on the workers, which are stopped before this
-/// returns. A file with errors is indexed with what its analysis recovered.
+/// the index is loaded as the editor loads it ([`SymbolIndex::load_from`]),
+/// on one thread per core. A file whose size and modification time match the
+/// stamp the index recorded is not read. Every other indexed file and every
+/// configuration input is read and hashed, so an entry is kept only where its
+/// file has the text it was built from. No file is parsed by the load. Each
+/// changed file's owner is analysed on the workers, which parses it once,
+/// and then the readers its moved rows reach. The workers are stopped before
+/// this returns. A file with errors is indexed with what its analysis
+/// recovered.
 ///
 /// The index is saved to `file` only when it changed, and a failed save
 /// changes nothing. Two writers each rename a whole file, and the last
@@ -2987,7 +2990,7 @@ pub fn workspace_from(root: &Path, file: Option<&Path>) -> Workspace {
     let mut documents = Documents::new();
     documents.survey(CheckScope::Workspace, Some(root));
     let mut index = match file {
-        Some(file) => SymbolIndex::load_by_content(&documents, root, file),
+        Some(file) => SymbolIndex::load_from(&documents, CheckScope::Workspace, Some(root), file),
         None => SymbolIndex::planned(&documents, CheckScope::Workspace, Some(root)),
     };
     index.use_workers(0);

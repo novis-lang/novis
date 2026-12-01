@@ -5,9 +5,10 @@ One function does it, `nvs_lsp::refactor::checked`, and both clients call it: `n
 writes a file and the server before it answers. So the command and the editor refuse the same edit
 with the same message. It takes the refactoring's rewrites and file moves, overlays the changed texts
 on the open buffers, and analyses every entry point whose analysis read a changed or moved file. The
-index already records those readers (`rule:ide/the-index-is-incremental-and-persistent`). Each entry
-is analysed twice, as it is now and with the edit, and errors are counted per file and per code. The
-first error whose count grew is the refusal. A message and a position are not compared: an error that
+index already records those readers (`rule:ide/the-index-is-incremental-and-persistent`). Errors are
+counted per file and per code. The counts before the edit are the ones the index recorded for each
+file, so they cost no analysis. Each entry is analysed with the edit, and the first error whose count
+grew is the refusal. A message and a position are not compared: an error that
 names a renamed symbol changes its text without being new, and the edit moves the text.
 
 - **What passes through it:** rename, in both clients, with the file a type's rename moves.
@@ -31,14 +32,20 @@ names a renamed symbol changes its text without being new, and the edit moves th
   half-written document, the parser recovers somewhere else once the text is in, so a count before and
   after would move.
 
-**Memory:** nothing at runtime, since only source is edited. Per refactoring, two analyses of each
-entry that reads a changed file, on the caller's thread, dropped with the answer. A rename in a large
-project is slower by those analyses. That is accepted, because a wrong edit is worse than a slow one.
-If the editor's rename on the largest corpus takes over 5 seconds, the editor checks only the changed
-files, `nvs code` keeps the full check, and this rule says so. The change graph makes the two analyses
-two requests to one graph: "before" is the diagnostics after revalidation, and "after" checks each
-rewritten file and each file whose read rows moved, once each, and a list of renames makes one "after"
-request (`rule:ide/one-change-graph-answers-every-caller`).
+**What it checks.** The analyses with the edit check the files it writes, moves or creates first. A
+file whose check read a row the edit moved is checked in a second pass. Every other file keeps the
+checked output the session has for it, or is left out, and a file left out adds no error. A moved
+graph row or attribute, a created file and a reader whose uses the index did not record check every
+file of every reader. Each file is parsed and checked once per refactoring, however many readers share
+it, and a list of renames applies every rewrite before one check
+(`rule:ide/one-change-graph-answers-every-caller`). `a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches`
+and `a_list_of_renames_checks_each_reached_file_once` in `crates/nvs-lsp/tests/refactor.rs` count it.
+
+**Memory:** nothing at runtime, since only source is edited. Per file the index holds, one key and
+one count per distinct error it has, on disk too. Per refactoring, the parse and the check of each
+file it reaches, on the caller's thread, dropped with the answer. The counts are read from the index
+file, which is untrusted. A count raised there can only let an edit through that adds an error, and
+`nvs check` still reports it.
 
 **Declined:**
 - **Refusing an edit on any error after it.** A project that already has an error could then not be

@@ -695,19 +695,6 @@ pub struct SymbolIndex {
     project: Option<Unused>,
 }
 
-/// How a load decides that an indexed file still has the text its entry was
-/// built from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Check {
-    /// A matching size and modification time is trusted, and only another
-    /// file is read and hashed. The editor checks this way, since a stale
-    /// answer there lasts one keystroke.
-    Stamp,
-    /// Every file is read and hashed. `nvs code` checks this way, since its
-    /// answer must never be stale.
-    Content,
-}
-
 /// Where one entry of a file's list is: the file's key and the entry's position
 /// in that list. A set of them iterates by path and then position, which is the
 /// file and then source order every answer here is given in.
@@ -771,9 +758,9 @@ impl SymbolIndex {
     /// - a size and modification time that match are trusted;
     /// - otherwise the file is hashed, and a hash that matches is trusted and
     ///   gets the file's time;
-    /// - otherwise the file is parsed for its surface, and the entry point that
-    ///   indexed it waits. If the surface differs, every entry point that read
-    ///   the file waits too;
+    /// - otherwise the entry point that indexed it waits to index that file
+    ///   again, which parses it once. Once its turn is over, the entry points
+    ///   that own a file its moved rows reach wait too, as after a refresh;
     /// - a file that is gone leaves the index, and every entry point that read
     ///   it waits.
     ///
@@ -788,37 +775,18 @@ impl SymbolIndex {
         path: &Path,
     ) -> Self {
         let tree = tree(documents, scope, root);
-        Self::load_from_tree(documents, scope, root, path, tree, Check::Stamp)
+        Self::load_from_tree(documents, scope, root, path, tree)
     }
 
-    /// [`load_from`](Self::load_from) at `Workspace` scope, with every
-    /// indexed file read and hashed ([`Check::Content`]) on one thread per
-    /// core. A matching size and modification time is never trusted, so no
-    /// entry is kept whose file changed. This is the load `nvs code` makes.
-    #[must_use]
-    pub fn load_by_content(documents: &Documents, root: &Path, path: &Path) -> Self {
-        let tree = tree(documents, CheckScope::Workspace, Some(root));
-        Self::load_from_tree(
-            documents,
-            CheckScope::Workspace,
-            Some(root),
-            path,
-            tree,
-            Check::Content,
-        )
-    }
-
-    /// [`load_from`](Self::load_from) over a tree [`tree`] already walked,
-    /// checking each file as `check` says.
+    /// [`load_from`](Self::load_from) over a tree [`tree`] already walked.
     pub(crate) fn load_from_tree(
         documents: &Documents,
         scope: CheckScope,
         root: Option<&Path>,
         path: &Path,
         tree: Vec<(PathBuf, i32)>,
-        check: Check,
     ) -> Self {
-        match Self::loaded(documents, scope, root, path, &tree, check) {
+        match Self::loaded(documents, scope, root, path, &tree) {
             Some(index) => index,
             None => Self::planned_tree(tree),
         }
@@ -831,7 +799,6 @@ impl SymbolIndex {
         root: Option<&Path>,
         path: &Path,
         tree: &[(PathBuf, i32)],
-        check: Check,
     ) -> Option<Self> {
         let root = root.filter(|_| scope == CheckScope::Workspace)?;
         let stamp = nvs_config::cache::build_stamp()?;
@@ -867,10 +834,10 @@ impl SymbolIndex {
         // changed file's owner for that file, and the readers its moved rows
         // reach for the files they reach. `None` is a whole turn.
         let mut parts: Vec<(PathBuf, Option<BTreeSet<PathBuf>>)> = Vec::new();
-        let mut moved = Vec::new();
         let mut gone = Vec::new();
         let mut restamped = false;
-        let fresh = freshen(&saved.files, started, check);
+        let (fresh, read) = freshen(&saved.files, started);
+        index.work.files += read;
         for ((key, mut indexed), fresh) in saved.files.into_iter().zip(fresh) {
             match fresh {
                 Freshness::Same => {}
@@ -878,13 +845,14 @@ impl SymbolIndex {
                     indexed.stamp = stamp;
                     restamped = true;
                 }
-                Freshness::Changed(surface) => {
+                Freshness::Changed => {
+                    // The owner's turn parses the file once, and the readers
+                    // its moved rows reach wait once it is over
+                    // ([`reach_moved`](Self::reach_moved)).
                     parts.push((indexed.entry.clone(), Some(BTreeSet::from([key.clone()]))));
-                    if surface.as_ref().map(crate::surface::Rows::digest)
-                        != Some(indexed.rows.digest())
-                    {
-                        moved.push((key.clone(), indexed.rows.clone(), surface));
-                    }
+                    index
+                        .rows_before
+                        .insert(key.clone(), (indexed.entry.clone(), indexed.rows.clone()));
                 }
                 Freshness::Gone => {
                     gone.push(key);
@@ -896,13 +864,6 @@ impl SymbolIndex {
             }
             index.post(&key, &indexed);
             index.files.insert(key, indexed);
-        }
-        // A file whose rows moved queues the readers that own a file its
-        // edit reaches, as a refresh does. Every file is posted by now, so
-        // the reach sees the whole saved tree.
-        for (key, old, new) in &moved {
-            let readers = index.readers_of(key);
-            parts.extend(index.reached_entries(key, old, new.as_ref(), &readers));
         }
         for key in &gone {
             stale.extend(index.readers_of(key));
@@ -3203,8 +3164,8 @@ enum Freshness {
     Same,
     /// The same, found by hashing the file, and this is its stamp now.
     Restamped(Option<Stamp>),
-    /// The text changed, and these are its surface rows, where it is UTF-8.
-    Changed(Option<crate::surface::Rows>),
+    /// The text changed.
+    Changed,
     /// The file is gone or cannot be read.
     Gone,
 }
@@ -3230,9 +3191,13 @@ fn add_inputs<'a>(inputs: &mut BTreeMap<PathBuf, Input>, entries: impl Iterator<
 /// [`freshness`] of every file in `files`, in order, on one thread per core.
 ///
 /// Each thread takes one run of the files in order, so the result is the
-/// serial one. Reading and hashing every file of a large tree is most of a
-/// load by content, and the threads end before this returns.
-fn freshen(files: &[(PathBuf, Indexed)], started: SystemTime, check: Check) -> Vec<Freshness> {
+/// serial one, with the files the threads read counted. Reading and hashing
+/// the files whose stamp moved is most of a load, and the threads end before
+/// this returns.
+fn freshen(
+    files: &[(PathBuf, Indexed)],
+    started: SystemTime,
+) -> (Vec<Freshness>, nvs_diagnostics::work::FileWork) {
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let run = files.len().div_ceil(threads).max(1);
     std::thread::scope(|scope| {
@@ -3241,39 +3206,49 @@ fn freshen(files: &[(PathBuf, Indexed)], started: SystemTime, check: Check) -> V
             .map(|part| {
                 scope.spawn(move || {
                     nvs_runtime::budget::run_then_release_pooled_blocks(|| {
-                        part.iter()
-                            .map(|(key, indexed)| freshness(key, indexed, started, check))
-                            .collect::<Vec<Freshness>>()
+                        let before = nvs_diagnostics::work::so_far();
+                        let fresh = part
+                            .iter()
+                            .map(|(key, indexed)| freshness(key, indexed, started))
+                            .collect::<Vec<Freshness>>();
+                        (fresh, nvs_diagnostics::work::so_far() - before)
                     })
                 })
             })
             .collect();
-        parts
-            .into_iter()
-            .flat_map(|part| match part.join() {
-                Ok(fresh) => fresh,
+        let mut all = Vec::with_capacity(files.len());
+        let mut work = nvs_diagnostics::work::FileWork::default();
+        for part in parts {
+            match part.join() {
+                Ok((fresh, read)) => {
+                    all.extend(fresh);
+                    work += read;
+                }
                 Err(panic) => std::panic::resume_unwind(panic),
-            })
-            .collect()
+            }
+        }
+        (all, work)
     })
 }
 
 /// Whether the file at `key` still has the text `indexed` was built from.
-/// `started` is when the load began, which [`Stamp::of`] needs. Under
-/// [`Check::Content`] the file is always read and hashed.
-fn freshness(key: &Path, indexed: &Indexed, started: SystemTime, check: Check) -> Freshness {
+/// `started` is when the load began, which [`Stamp::of`] needs. A file
+/// whose size and modification time match its stamp is not read. Every other
+/// file is read and hashed, and none is parsed.
+fn freshness(key: &Path, indexed: &Indexed, started: SystemTime) -> Freshness {
     let Ok(metadata) = std::fs::metadata(key) else {
         return Freshness::Gone;
     };
     if !metadata.is_file() {
         return Freshness::Gone;
     }
-    if check == Check::Stamp && indexed.stamp.is_some_and(|stamp| stamp.matches(&metadata)) {
+    if indexed.stamp.is_some_and(|stamp| stamp.matches(&metadata)) {
         return Freshness::Same;
     }
     let Ok(bytes) = std::fs::read(key) else {
         return Freshness::Gone;
     };
+    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Read);
     if content_hash(&bytes) == indexed.content {
         let stamp = Stamp::of(&metadata, bytes.len(), started);
         return if stamp == indexed.stamp {
@@ -3282,11 +3257,7 @@ fn freshness(key: &Path, indexed: &Indexed, started: SystemTime, check: Check) -
             Freshness::Restamped(stamp)
         };
     }
-    Freshness::Changed(
-        std::str::from_utf8(&bytes)
-            .ok()
-            .map(crate::surface::rows_of_source),
-    )
+    Freshness::Changed
 }
 
 /// The entry points `scope` selects, in path order, each with the version to

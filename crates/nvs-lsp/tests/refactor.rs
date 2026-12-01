@@ -245,6 +245,47 @@ fn age(dir: &std::path::Path) {
     }
 }
 
+/// Sets the modification time of the file at `path` to `ago` before now.
+fn modified_ago(path: &std::path::Path, ago: std::time::Duration) {
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now() - ago))
+        .expect("a scratch file takes a modification time");
+}
+
+/// A second workspace, after one file's time moved with the same text and one
+/// file's body changed, parses and checks the changed file alone. The load
+/// reads the two files whose time moved, and the changed file's analysis
+/// reads it once more. The file whose text is the same is not parsed.
+#[test]
+fn a_query_parses_only_the_files_whose_stamp_or_digest_moved() {
+    let project = Project::new("query-moved");
+    age(&project.dir);
+    let file = project.dir.join("index/root.idx");
+    drop(nvs_lsp::workspace_from(&project.dir, Some(&file)));
+    assert!(file.is_file(), "the first workspace wrote its index file");
+
+    let half_an_hour = std::time::Duration::from_secs(1800);
+    modified_ago(&project.dir.join("src/Cart.nvs"), half_an_hour);
+    let wishlist = project.dir.join("src/Wishlist.nvs");
+    fs::write(&wishlist, WISHLIST.replace("return 0;", "return 1;"))
+        .expect("a writable scratch file");
+    modified_ago(&wishlist, half_an_hour);
+
+    let again = nvs_lsp::workspace_from(&project.dir, Some(&file));
+    let work = again.index().work();
+    assert_eq!(
+        (work.parsed, work.checked),
+        (1, 1),
+        "only Wishlist.nvs changed its text: {work:?}"
+    );
+    assert_eq!(
+        work.files.read, 3,
+        "two files read by the load, and Wishlist.nvs by its analysis: {work:?}"
+    );
+}
+
 /// A second workspace over an unchanged tree, with the index file the first
 /// one wrote, parses nothing and checks nothing.
 #[test]

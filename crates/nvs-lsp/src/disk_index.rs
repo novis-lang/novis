@@ -57,7 +57,7 @@
 //! idle turn. A load is one read, one BLAKE3 pass over the file, one read and
 //! hash of each input, and one `metadata` call per indexed file. A file whose
 //! size or modification time moved, or has none recorded, is read and hashed
-//! as well. A load by content reads and hashes every indexed file.
+//! as well, and no file is parsed.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

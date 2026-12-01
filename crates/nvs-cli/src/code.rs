@@ -17,12 +17,14 @@
 //!
 //! A call loads the editor's index file for the project root from the data
 //! folder ([`nvs_lsp::index_file_of`]) and saves it again when it analysed
-//! anything, so the editor and every call share one index. The load checks
-//! every indexed file and every configuration input by its content hash and
-//! analyses, on the workers, each entry whose input changed, so an answer is
-//! the one a cold build gives. Without a data folder, or with an index file
-//! that does not load, every `.nvs` file under the root is analysed, on the
-//! workers too. There is no daemon.
+//! anything, so the editor and every call share one index. The load compares
+//! each indexed file's size and modification time with the stamp the index
+//! recorded, and reads and hashes only a file whose stamp moved or that has
+//! none, and every configuration input. It analyses, on the workers, each
+//! entry whose input changed, so an answer is the one a cold build gives. An
+//! unchanged tree costs one `metadata` call per file. Without a data folder,
+//! or with an index file that does not load, every `.nvs` file under the root
+//! is analysed, on the workers too. There is no daemon.
 //!
 //! **A position** is `path:line:column`, the path relative to the working
 //! directory with `/` between its parts, the line and the column counted from

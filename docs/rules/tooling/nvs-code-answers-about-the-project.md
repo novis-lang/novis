@@ -253,8 +253,12 @@ file the editor keeps for the same root (`index_file` in `crates/nvs-lsp/src/ser
 the file through `SymbolIndex::save_to` when it analysed anything. A loaded entry is trusted only where
 all five guarantees hold:
 
-1. **Content, not time.** Every indexed file's BLAKE3 content hash is compared with the file's bytes. A
-   matching size and modification time is never trusted. The hash pass runs on the workers.
+1. **A stamp, then content.** A file whose size and modification time match the stamp the index
+   recorded is not read. Every other file's BLAKE3 content hash is compared with its bytes, on one
+   thread per core, and no file is parsed until its entry is analysed. A stamp is recorded only for a
+   file whose time is more than two seconds older than the read, so a write in the same clock tick is
+   always hashed. A file written with new content of its old size and then given back an old time by
+   hand is trusted until it changes again.
 2. **The file list is walked fresh**, by the project walk above. A new file is analysed. A file that is
    gone or newly ignored leaves the index, and every entry that read it is analysed again.
 3. **A surface change re-analyses every reader**, as the editor does
@@ -264,11 +268,13 @@ all five guarantees hold:
    analysis read, each `.nvsx` extension and each ignore file. The format records each with its content
    hash. An input the call cannot prove unchanged makes it run cold.
 
-The proof is a comparison with a cold build. `a_content_checked_load_answers_as_a_cold_build_after_every_kind_of_edit`
+The proof is a comparison with a cold build. `a_loaded_index_answers_as_a_cold_build_after_every_kind_of_edit`
 in `crates/nvs-lsp/tests/index.rs` edits a generated tree in every way (a body, a signature, adding,
 deleting and moving a file, an ignore file, `nvs.toml`, an extension, and new content with the old size
-and time), and after each edit the loaded index equals the one `SymbolIndex::build` gives cold. A slow
-answer is acceptable and a stale one is not.
+and time of a file the index holds no stamp for), and after each edit the loaded index equals the one
+`SymbolIndex::build` gives cold. A slow answer is acceptable and a stale one is not.
+`a_query_parses_only_the_files_whose_stamp_or_digest_moved` in `crates/nvs-lsp/tests/refactor.rs`
+counts what a load reads and parses.
 
 The workers are `use_workers(0)`, the cores minus one, and they are stopped before the answer prints.
 Two writers, an editor and a call or two calls, each rename a whole file over the index file, and the
@@ -277,11 +283,10 @@ build with no stamp runs cold, on the workers. The tests pass `--data <scratch>`
 reaches the binary's own data folder. `nvs check`, compiling and running never read the file. The walk
 reads each ignore file once and keeps its parsed patterns, a few KiB, until it ends.
 
-- **Performance:** nothing on the request path; this is tooling. A call on an unchanged tree hashes
-  its files and analyses nothing. `rule:ide/one-change-graph-answers-every-caller` designs a call that
-  hashes only the files whose stamp moved and checks only the files whose recorded reads moved, and
-  a rename's check that pays once per reached file. Guarantee 1 and the Declined item on stamps
-  change with it, because that design hashes every file written after the index file was.
+- **Performance:** nothing on the request path; this is tooling. A call on an unchanged tree costs
+  one `metadata` call per file and analyses nothing. It hashes only the files whose stamp moved, and
+  checks only their owners and the files their moved rows reach. A rename's check parses and checks
+  each file it reaches once (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
 - **Memory:** one index over the project for the length of one call, and nothing per request. The peak
   is a cold index's, and a loaded index holds less while it settles. On disk, one index file per
   project root, the one the editor already writes, so it grows with projects and never with calls.
@@ -304,9 +309,10 @@ reads each ignore file once and keeps its parsed patterns, a few KiB, until it e
 - **`move` creating a missing directory.** The user types the new path, so a typo in it would
   create a folder nobody asked for. `rename` to a full name creates the folders its new name needs,
   because there the autoload map gives the path and nobody typed it.
-- **Trusting a file's size and modification time, as the editor does.** A stale editor answer lasts
-  until the next keystroke, but a stale `nvs code` answer is acted on by an agent and outlives the
-  call. Hashing every file is a fraction of a second on the workers.
+- **Hashing every file on every call.** A call on a tree of a thousand files and more would cost a
+  read of every file where one `metadata` call each answers. A stamp is recorded only where it
+  identifies the text (guarantee 1), and a rename still refuses a file that changed after its
+  analysis read it.
 - **A background daemon.** It is a copy of the project kept in memory between calls, with a process
   to manage, and the index file already makes a call on a settled tree cheap.
 - **A fifth `nvs agent` verb.** `nvs agent` answers about the installed language with no project, and

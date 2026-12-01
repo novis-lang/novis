@@ -1137,6 +1137,18 @@ mod never_stale {
         })
     }
 
+    /// Sets the modification time of `name` in `dir` an hour ahead, so it is
+    /// never older than a load's read and the index records no stamp for it.
+    /// A file written in the same tick of the clock as the read is that case.
+    fn modified_ahead(dir: &TempDir, name: &str) {
+        let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        fs::File::options()
+            .write(true)
+            .open(dir.at(name))
+            .and_then(|file| file.set_modified(ahead))
+            .expect("a scratch file takes a modification time");
+    }
+
     /// Writes `text` to `name` in `dir` and gives the file back the
     /// modification time it had.
     fn write_keeping_the_time(dir: &TempDir, name: &str, text: &str) {
@@ -1160,9 +1172,10 @@ mod never_stale {
 
     /// Every kind of edit, one after another: a body, a signature, a file
     /// added, deleted and moved, an ignore file, `nvs.toml`, an extension
-    /// pinned and then changed, and new content at the old size and time.
+    /// pinned and then changed, and new content at the old size and time of a
+    /// file whose time is not older than the load's read.
     #[test]
-    fn a_content_checked_load_answers_as_a_cold_build_after_every_kind_of_edit() {
+    fn a_loaded_index_answers_as_a_cold_build_after_every_kind_of_edit() {
         let dir = tree("never-stale-every-edit");
         agrees(&dir, "the first call");
         assert!(index_file(&dir).is_file(), "the first call saves the index");
@@ -1227,6 +1240,8 @@ mod never_stale {
             "an extension that no longer matches its pin resolves nothing"
         );
 
+        modified_ahead(&dir, "lib/Framework/Part1.nvs");
+        agrees(&dir, "a time moved ahead");
         write_keeping_the_time(&dir, "lib/Framework/Part1.nvs", &calls_twice());
         let last = agrees(&dir, "new content at the old size and time");
         assert!(
@@ -1235,11 +1250,13 @@ mod never_stale {
         );
     }
 
-    /// A file written with new content of the old size and given back its
-    /// old modification time is read, hashed and analysed again.
+    /// A file whose time is not older than the load that read it, written with
+    /// new content of the old size and given back its time, is read, hashed
+    /// and analysed again. The index recorded no stamp for it.
     #[test]
-    fn a_changed_file_with_its_old_size_and_time_is_analysed_again() {
+    fn a_file_changed_in_the_tick_its_load_read_it_is_analysed_again() {
         let dir = tree("never-stale-same-stamp");
+        modified_ahead(&dir, "lib/Framework/Part1.nvs");
         drop(loaded(&dir));
         let before = fs::read_to_string(dir.at("lib/Framework/Part1.nvs")).expect("a scratch file");
         let edited = calls_twice();
