@@ -577,10 +577,17 @@ contributes. The session writes the folds.
 
 - [ ] `crates/nvs-types/src/check.rs:214`: the routes, commands, links and codec tables are folds of the
   file rows `FileOutput` already holds, as stage 5's list names them.
+  - [x] the route and command tables' passes are kept with a stamp per file's rows, counted by
+    `CheckCache::table_folds`
+  - [ ] the links are a per-file query: each file's link records and diagnostics kept while its output,
+    the route fold and the signatures it read are unchanged
+  - [ ] the codec call sites are a fold, or take the fallback
 - [ ] `crates/nvs-lsp/src/diagnostics.rs:1`: `unused_uses` is a per-file query, and `copy_warnings` a fold.
 - [ ] Each table that took its fallback is named in `### Backlog` with what blocked it.
 - [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_folds_no_whole_program_table` and
   `a_route_edit_folds_only_the_route_table`, run once by name, and the equivalence test once.
+  - [x] both tests written and passing for the route and command tables, and the oracle passes
+  - [ ] each extended to the links and codec tables as they become folds
 
 ### 7. the editor's open, edit, close, disk change and start ask the graph
 
@@ -697,43 +704,41 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 5 are done. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed` until
-stage 12.
+Stages 1 to 5 are done; stage 6 has had one of its two sessions. `crates/nvs-lsp/src/graph.rs` holds
+`Graph` (`Session` is its alias); signatures and the class graph are kept folds (`partial.rs`,
+`hierarchy.rs:534`). All twelve `graph` tests and the oracle pass.
 
-`crates/nvs-lsp/src/graph.rs` holds `Graph`, and `Session` is an alias of it. Each output keeps one
-hash per read and a stamp. `Graph::check` drops an output whose stamp is not its file's reads, checks
-again the files whose first moved read it reports in `Graph::recomputed`, and marks stale the signature
-part of each such file whose part's reads (`part_keys`) moved.
+`check_files` (`crates/nvs-types/src/check.rs:262`) folds the routes, commands, links and five codec
+site lists from `FileOutput`, and `after_walk` (`check.rs:665`) runs their passes. The route and command
+passes are kept: `CheckCache::stamp` keeps a walked file's stamp only when its rows' debug text is the
+stored output's, and `KeptTable::fold` runs a table's passes only when its `(file, stamp)` list moved.
+`Documents::table_work` counts the runs; `partial.rs`'s module doc holds the decision and cost.
 
-The signatures are a fold of per-file parts (`nvs_types::partial::fold_signatures`), counted by
-`Documents::signature_work`. The class graph is a fold of per-file parts in `nvs_hir`: `collect_links`
-(`hierarchy.rs:404`) records each file's part, and `HierarchyResolver::resolve_kept` (`hierarchy.rs:534`)
-resolves only a part that no longer holds (`LinkPart::holds`: each link resolves to the same name with
-the same `Answer`). It returns the kept fold when no part moved and the files are the same. The walk
-passes it `Parses::kept_links` (`requires.rs:702`), and `ParseCache::links` keeps the parts. A part or a
-fold that reported a diagnostic is not kept. `Documents::class_graph_work` counts parts resolved and
-folds. All ten `graph` tests and the oracle pass.
+The links are not kept yet: `links::resolve` (`links.rs:601`) writes records at the walk's `Call`
+spans, and `fits_type` reads parameter types `SignatureTable::same_shape` does not compare. The derive
+passes (`derive.rs:1739`-`:2354`) write records too, and read every file's `codec_sites`.
 
-The nightly CI's two failures (`docs`' `bun nv links` and the aarch64 child-read test) ran on
-`97d8395`, before `50d6fc8a09` and `7df06f482b` fixed them; `bun nv links` is green on the tree.
-
+The nightly CI's two failures ran on `97d8395`, before `50d6fc8a09` and `7df06f482b` fixed them.
 Stage 3's tests stay ignored with their stages 7 to 10 (`incremental.rs:644`-`:921`, `:1651`,
 `progress.rs:136`, `refactor.rs:196`, `:214`, `incremental_reload.rs:400`). `refactor.rs:252` passes
 only because `load_by_content` reads outside any counter (`index.rs:2916`); stage 9 must count it.
 
 ### Next
 
-Stage 6, its first session. No list of the tables exists yet, so, as the stage 5 split said, a
-`reader` subagent first lists every table `check_program_partial` (`crates/nvs-types/src/check.rs:214`)
-and `after_walk` (`check.rs:641`) build over all files, with its anchor and what one file contributes.
-Then:
+Stage 6, its second and last session.
 
-- [ ] `crates/nvs-types/src/check.rs:214`: the routes, commands, links and codec tables are folds of the
-  file rows `FileOutput` already holds, each counted beside `CheckCache::signature_folds`.
+- [ ] `crates/nvs-types/src/links.rs:601`: the links as a per-file query. Split `resolve` so it records
+  into a separate list of `(Span, ExprInfo)` per file, kept in `CheckCache` beside the file's output with
+  the route table's key and a key of the signature rows it read (the handler's parameters; the
+  `same_shape` gap above). A file not walked and whose keys held replays its records and diagnostics.
+  Count the files resolved. If that does not land in one attempt, take the fallback: run the pass only
+  when a file was walked or the route key moved, and name it in `### Backlog`.
+- [ ] `crates/nvs-types/src/derive.rs:1739`: the codec sites, the same way or the fallback.
 - [ ] `crates/nvs-lsp/src/diagnostics.rs:382`: `unused_uses` is a per-file query, and `copy_warnings`
   (`crates/nvs-lsp/src/document.rs:1513`) a fold.
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_folds_no_whole_program_table` and
-  `a_route_edit_folds_only_the_route_table`, run once by name, and the oracle once.
+- [ ] `crates/nvs-lsp/tests/graph.rs:410`: extend `a_body_edit_folds_no_whole_program_table` and
+  `a_route_edit_folds_only_the_route_table` to every table `TableFolds` gains, run them once by name,
+  and the oracle once. Then set stage 6 done.
 
 No test is expected to go red. Stage 3's ignored tests stay ignored until their stages.
 
