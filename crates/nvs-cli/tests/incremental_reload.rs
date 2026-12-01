@@ -7,7 +7,8 @@
 //! `program reloaded` record's, and every claim here is a count, never a clock
 //! (`rule:programs/less-work-is-taken`).
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
@@ -41,6 +42,7 @@ const B_SIGNATURE: &str = "<?nvs\nclass B {\n    public static function two(int 
 struct Served {
     child: Child,
     dir: PathBuf,
+    addr: String,
     data: nvs_repo::Scratch,
     stderr: Arc<Mutex<String>>,
 }
@@ -56,6 +58,16 @@ impl Served {
 
     /// Starts the server over `files`, each a name and its text, whose entry is `app.nvs`.
     fn start_over(case: &str, config: &str, files: &[(String, String)]) -> Self {
+        Self::start_with(case, config, files, &[])
+    }
+
+    /// [`Self::start_over`], with `env` added to the server's environment.
+    fn start_with(
+        case: &str,
+        config: &str,
+        files: &[(String, String)],
+        env: &[(&str, &str)],
+    ) -> Self {
         let dir = scratch(case);
         for (name, text) in files {
             write_file(&dir.join(name), text);
@@ -66,6 +78,7 @@ impl Served {
             .arg("--data")
             .arg(data.path())
             .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .envs(env.iter().copied())
             .current_dir(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -86,42 +99,70 @@ impl Served {
         let (sent, listening) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
-                if line.starts_with("listening on http://") {
-                    let _ = sent.send(());
+                if let Some(rest) = line.strip_prefix("listening on http://") {
+                    let addr = rest.split_whitespace().next().unwrap_or_default();
+                    let _ = sent.send(addr.to_owned());
                 }
             }
         });
-        let served = Self {
+        let mut served = Self {
             child,
             dir,
+            addr: String::new(),
             data,
             stderr,
         };
-        assert!(
-            listening.recv_timeout(BOOT).is_ok(),
-            "`nvs serve` did not start listening within {BOOT:?}: {}",
-            served.said()
-        );
+        match listening.recv_timeout(BOOT) {
+            Ok(addr) => served.addr = addr,
+            Err(_) => panic!(
+                "`nvs serve` did not start listening within {BOOT:?}: {}",
+                served.said()
+            ),
+        }
         served
     }
 
-    /// What the server has written to standard error so far.
-    fn said(&self) -> String {
-        self.stderr.lock().expect("no reader panicked").clone()
+    /// The body of a `GET /`, which must answer `200`.
+    fn get(&self) -> String {
+        let mut stream =
+            TcpStream::connect(&self.addr).unwrap_or_else(|error| panic!("{}: {error}", self.addr));
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        write!(stream, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n").expect("the request is sent");
+        let mut answer = String::new();
+        stream
+            .read_to_string(&mut answer)
+            .expect("the answer is read");
+        assert!(
+            answer.starts_with("HTTP/1.0 200") || answer.starts_with("HTTP/1.1 200"),
+            "not a `200`: {answer}\nthe server wrote: {}",
+            self.said()
+        );
+        answer
+            .split_once("\r\n\r\n")
+            .map_or("", |(_, body)| body)
+            .to_owned()
     }
 
-    /// Replaces `name` in the served directory with `text`, runs `nvs reload`, and returns the
-    /// `program reloaded` record it caused.
-    fn edit_and_reload(&self, name: &str, text: &str) -> String {
-        let before = self.records().len();
-        write_file(&self.dir.join(name), text);
-        let ran = Command::new(env!("CARGO_BIN_EXE_nvs"))
+    /// Starts `nvs reload` against this server, without waiting for it.
+    fn reload(&self) -> Child {
+        Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(self.data.path())
             .arg("reload")
             .stdin(Stdio::null())
-            .output()
-            .expect("the `nvs` binary this test was built beside starts");
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the `nvs` binary this test was built beside starts")
+    }
+
+    /// Waits for `reload` to end, which must be with `0`.
+    fn reloaded(&self, reload: Child) {
+        let ran = reload
+            .wait_with_output()
+            .expect("`nvs reload` is waited for");
         assert_eq!(
             ran.status.code(),
             Some(0),
@@ -130,8 +171,17 @@ impl Served {
             String::from_utf8_lossy(&ran.stderr),
             self.said()
         );
+    }
+
+    /// Waits until there are more than `before` `program reloaded` records, and returns the
+    /// last one.
+    fn record_after(&self, before: usize) -> String {
         let started = Instant::now();
-        while self.records().len() <= before {
+        loop {
+            let records = self.records();
+            if records.len() > before {
+                return records.last().cloned().unwrap_or_default();
+            }
             assert!(
                 started.elapsed() < BOUND,
                 "no `program reloaded` record within {BOUND:?}: {}",
@@ -139,7 +189,20 @@ impl Served {
             );
             thread::sleep(POLL);
         }
-        self.records().remove(before)
+    }
+
+    /// What the server has written to standard error so far.
+    fn said(&self) -> String {
+        self.stderr.lock().expect("no reader panicked").clone()
+    }
+
+    /// Replaces `name` in the served directory with `text`, runs `nvs reload`, and returns the
+    /// `program reloaded` record it caused: the last one, because its check is the last to end.
+    fn edit_and_reload(&self, name: &str, text: &str) -> String {
+        let before = self.records().len();
+        write_file(&self.dir.join(name), text);
+        self.reloaded(self.reload());
+        self.record_after(before)
     }
 
     /// Every `program reloaded` line so far.
@@ -373,4 +436,131 @@ fn a_body_edit_costs_the_same_work_at_every_program_size() {
             "every other function is reused at {size} files: {record}"
         );
     }
+}
+
+/// How many library files the burst and watch cases below generate.
+const SIZE: usize = 20;
+
+/// What [`generated_program`] of [`SIZE`] files prints once `C7::value` returns `seven`.
+fn sum_with(seven: usize) -> String {
+    ((0..SIZE).sum::<usize>() - 7 + seven).to_string()
+}
+
+/// A development server's configuration with its log in JSON, which a file change reaches
+/// without `settle`'s wait. `freq` is `revalidate_freq`, the interval of the timed check.
+fn watching(freq: &str) -> String {
+    format!(
+        "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+         [opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"{freq}\"\nsettle = \"0s\"\n\n\
+         [server]\ndrain_timeout = \"5s\"\n"
+    )
+}
+
+/// Writes `edits` edits of `c7.nvs` in a row, the last making `C7::value` return `last`, and
+/// starts one `nvs reload` after each without waiting for it. Then it waits for every reload.
+fn burst(served: &Served, edits: usize, last: usize) {
+    let reloads: Vec<Child> = (0..edits)
+        .map(|edit| {
+            let value = last + 1 + edit - edits;
+            write_file(&served.dir.join("c7.nvs"), &generated_class(7, value));
+            served.reload()
+        })
+        .collect();
+    for reload in reloads {
+        served.reloaded(reload);
+    }
+}
+
+/// `rule:config/a-reload-command-checks-now-and-waits`: every reload of a burst replies, the
+/// server ends serving the last edit, and each compile that ended checked and compiled only
+/// the one edited function. A compile the burst stopped writes no record. The case counts and
+/// never times.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
+    let served = Served::start_over("burst", &development(), &generated_program(SIZE));
+    assert_eq!(served.get(), sum_with(7));
+    let before = served.records().len();
+    for round in 1..=4 {
+        let last = 100 * round + 5;
+        burst(&served, 5, last);
+        assert_eq!(
+            served.get(),
+            sum_with(last),
+            "round {round} does not serve its last edit"
+        );
+    }
+    let records = served.records();
+    assert!(records.len() > before, "no burst swapped the program");
+    for record in &records[before..] {
+        assert_eq!(
+            [count(record, "checked"), count(record, "compiled")],
+            [1, 1],
+            "a compile of the burst did more than its edit: {record}"
+        );
+    }
+}
+
+/// A compile the burst stopped frees its code: once the burst is over, the process maps as
+/// many compiled units as it did after one quiet reload. The `program reloaded` record's
+/// `mapped` counts them.
+// covers: tools:server/nvs-reload
+#[test]
+#[ignore = "fails until edits-at-speed stage 4"]
+fn a_stopped_compile_leaves_no_mapped_code_behind() {
+    let served = Served::start_over("mapped", &development(), &generated_program(SIZE));
+    assert_eq!(served.get(), sum_with(7));
+    let quiet = served.edit_and_reload("c7.nvs", &generated_class(7, 8));
+    for round in 1..=4 {
+        burst(&served, 5, 100 * round + 5);
+    }
+    let after = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+    assert_eq!(
+        count(&after, "mapped"),
+        count(&quiet, "mapped"),
+        "the bursts left code mapped: {quiet} then {after}"
+    );
+    assert_eq!(served.get(), sum_with(9));
+}
+
+/// `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s development watcher: a
+/// saved file is compiled although the timed check runs once an hour and nobody runs
+/// `nvs reload`, so only the file system's event can have started the compile.
+// covers: tools:server/nvs-serve
+#[test]
+#[ignore = "fails until edits-at-speed stage 5"]
+fn a_saved_file_is_compiled_without_waiting_for_the_interval() {
+    let served = Served::start_over("watched", &watching("1h"), &generated_program(SIZE));
+    assert_eq!(served.get(), sum_with(7));
+    let before = served.records().len();
+    write_file(&served.dir.join("c7.nvs"), &generated_class(7, 9));
+    let record = served.record_after(before);
+    assert_eq!(count(&record, "compiled"), 1, "the record: {record}");
+    assert_eq!(served.get(), sum_with(9));
+}
+
+/// A development server whose watch cannot be set logs one line that names the timed check,
+/// and a saved file still reaches it through that check. `NVS_TEST_WATCH_FAILS` makes every
+/// watch fail, in a debug build alone.
+// covers: tools:server/nvs-serve
+#[test]
+#[ignore = "fails until edits-at-speed stage 5"]
+fn a_watch_that_cannot_be_set_falls_back_to_the_timed_pass() {
+    let served = Served::start_with(
+        "unwatched",
+        &watching("1s"),
+        &generated_program(SIZE),
+        &[("NVS_TEST_WATCH_FAILS", "1")],
+    );
+    assert_eq!(served.get(), sum_with(7));
+    let before = served.records().len();
+    write_file(&served.dir.join("c7.nvs"), &generated_class(7, 9));
+    served.record_after(before);
+    assert_eq!(served.get(), sum_with(9));
+    let said = served.said();
+    let fallback: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("watch") && line.contains("revalidate_freq"))
+        .collect();
+    assert_eq!(fallback.len(), 1, "one line names the timed check: {said}");
 }
