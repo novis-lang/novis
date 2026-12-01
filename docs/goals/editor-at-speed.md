@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 2
     title: "bun nv lsp-start walks the large tree, and the counted tests exist and fail on today's code"
-    status: open
+    status: done
     context: [tools/nv/cmd/lsp-start.ts, crates/nvs-lsp/tests/incremental.rs]
   - id: 3
     title: "a running request and the open file's check stop when a newer edit or a cancel arrives"
@@ -259,13 +259,13 @@ sends fewer requests while you type.
 
 ### 2. bun nv lsp-start walks the large tree, and the counted tests exist and fail on today's code
 
-- [ ] `tools/nv/cmd/lsp-start.ts:89`: `--walk <n>` as § *Standing decisions* says, and `--copies` writes
+- [x] `tools/nv/cmd/lsp-start.ts:89`: `--walk <n>` as § *Standing decisions* says, and `--copies` writes
   the one-program tree `bun nv serve-mem --copies` writes. The header comment says both.
-- [ ] `crates/nvs-diagnostics/src/work.rs:1`: the counters of index entries visited and files loaded.
-- [ ] `crates/nvs-lsp/tests/walk.rs:1`: every test this goal's checks name, each with
+- [x] `crates/nvs-diagnostics/src/work.rs:1`: the counters of index entries visited and files loaded.
+- [x] `crates/nvs-lsp/tests/walk.rs:1`: every test this goal's checks name, each with
   `#[ignore = "fails until editor-at-speed stage <n>"]` except the two of `flat-requests`, which run and
   fail now. Each is run once by name.
-- [ ] Run `bun nv lsp-start --copies 16 --walk 50` once on today's code, and put the percentiles and
+- [x] Run `bun nv lsp-start --copies 16 --walk 50` once on today's code, and put the percentiles and
   counts in the commit body as the figures before.
 
 ### 3. a running request and the open file's check stop when a newer edit or a cancel arrives
@@ -336,26 +336,45 @@ sends fewer requests while you type.
 
 ### State
 
-Stage 1 is done in one session: `rule:ide/the-server-is-synchronous` states the stop points, the two
-answers, the peek and that no request waits for the whole queue, with the four declined designs;
-`rule:ide/the-index-is-incremental-and-persistent` states the revision, the name index and the
-server-side watcher. Both describe the design ahead of the code: the server still runs a started
-request to the end and still settles the queue for references (`server.rs`'s module doc and
-`needs_every_file`), which stages 3 and 4 change. No code moved. `one-change-graph` is retired, so
-stages 2 to 7 no longer wait on it. The nightly's `docs` (CHANGELOG absolute links) and aarch64
-(`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) failures ran on 97d8395a9b and are
-already fixed on disk by 50d6fc8a09, 6f007f09c5 and 7df06f482b.
+Stages 1 and 2 are done, one session each. Stage 2 added the measuring tools:
+
+- `nvs_diagnostics::work` counts `loaded` (a file brought into an analysis, in `nvs_hir::requires`'s
+  walk) and `visited` (an index entry read by a scan, `SymbolIndex::entries`).
+- `crates/nvs-lsp/src/counting.rs`: with `initializationOptions.count.work`, the server logs one
+  `message work:` line per message, made of the index's growth and the thread's parsed, checked and
+  file counts, sent when the next message is taken.
+- `crates/nvs-lsp/tests/walk.rs` drives a server thread like an editor, on trees of 20 and 160 files.
+  `flat-requests` runs and fails as intended. `completion` visits every index entry (20 at 20, 160 at
+  160). Opening an unchanged file of a settled tree checks it again (checked=1, loaded=3). The tests
+  of stages 3 to 7 are written and ignored. They are first drafts: each stage sharpens its own tests
+  where its counter or stop point exists. Stage 3's `a_cancel_stops_a_running_request` cannot order a
+  cancel after the request starts, so it accepts either order and bounds the work.
+- `bun nv lsp-start --walk <w>` prints per method the percentiles, the errors and the counts per message.
+  `--copies` writes `serve-mem`'s one-program tree (`writeCopies`, now exported). The two rule
+  sentences that cited the old tree's figures now name the tree they measured.
+
+Figures before, from `--copies 16 --walk 50` on 10f62bce03 (median / p95 / p99, then per message: checked,
+loaded, visited, read, resolved): completion 34 / 551 / 619 ms, 2 / 219 / 1025 / 218 / 673;
+documentSymbol 35 / 988 / 1482 ms; codeAction 0.5 / 6 / 42 ms, visited 28; codeLens visited 103;
+didOpen loaded 206 and read 205; didClose loaded 410 and read 414. Memory 851 MB after indexing and
++34 MB over 50 walks (0.68 MB a walk, against stage 9's 0.05 bound).
 
 ### Next
 
-Stage 2: the walk and the counted tests. Stage 8, the extension, stays a side lane that may run at
-any time. Expected red after stage 2: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs`,
-by design; every other `walk.rs` test is ignored until its stage.
+Stage 3: the stop points. Stage 8, the extension, stays a side lane that may run at any time.
+Expected red: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs` (until stages 4 to 7
+flatten completion and the open), and nothing else.
 
-- [ ] `tools/nv/cmd/lsp-start.ts:89`: `--walk <n>`.
-- [ ] `crates/nvs-diagnostics/src/work.rs:1`: entries visited and files loaded.
-- [ ] `crates/nvs-lsp/tests/walk.rs:1`: the tests, with the stage ignores.
-- [ ] `tools/nv/cmd/lsp-start.ts:89`: one `--copies 16 --walk 50` run on today's code, figures in the
-  commit body.
+- [ ] `crates/nvs-lsp/src/server.rs:299`: the peek and the stop points, and the two answers.
+- [ ] `crates/nvs-lsp/src/server.rs:956`: `reanalyse` stops between functions and keeps what it finished.
+- [ ] `crates/nvs-lsp/tests/walk.rs:509`: the `stops` tests lose their `#[ignore]`, are sharpened where the
+  stop points give a count, and pass, run once by name.
 
 ### Backlog
+
+- `textDocument/completion` scans the whole index (`visited` = the index's size) and re-analyses the
+  open document's program (`loaded` 219 a keystroke on `--copies 16`). Its stage is 4 or 7: it reads
+  the name index or the graph.
+- `didOpen` of an unchanged file checks it again, and `didClose` reads the whole program (410 files
+  loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5's revision is
+  the likely owner of both.
