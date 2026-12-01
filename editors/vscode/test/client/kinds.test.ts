@@ -8,7 +8,19 @@
 
 import * as assert from "node:assert/strict";
 
-import { BADGES, Badge, METHOD, NAMED, ROUTES, badgeOf, changed, isKind, key } from "../../src/kinds";
+import {
+  BADGES,
+  Badge,
+  METHOD,
+  NAMED,
+  REDRAW_LIMIT,
+  ROUTES,
+  badgeOf,
+  changed,
+  isKind,
+  key,
+  redrawn,
+} from "../../src/kinds";
 
 describe("a file's badge", () => {
   it("is asked for under the server's own method", () => {
@@ -112,5 +124,29 @@ describe("the files redrawn after an answer", () => {
   it("are none when the answer is the same", () => {
     const answer = new Map<string, Badge>([["a", BADGES.class]]);
     assert.deepEqual(changed(answer, new Map(answer)), []);
+  });
+});
+
+describe("one redraw of every badge", () => {
+  const many = (count: number, badge: Badge): Map<string, Badge> =>
+    new Map(Array.from({ length: count }, (_, i): [string, Badge] => [`f${i}`, badge]));
+
+  it("is taken when no badge was known before", () => {
+    assert.equal(redrawn(new Map(), many(3, BADGES.class)), "all");
+  });
+
+  it("is taken when more files changed than the limit", () => {
+    assert.equal(redrawn(many(REDRAW_LIMIT + 1, BADGES.class), many(REDRAW_LIMIT + 1, BADGES.enum)), "all");
+  });
+
+  it("is not taken up to the limit, which names each changed file", () => {
+    const keys = redrawn(many(REDRAW_LIMIT, BADGES.class), many(REDRAW_LIMIT, BADGES.enum));
+    assert.notEqual(keys, "all");
+    assert.equal((keys as string[]).length, REDRAW_LIMIT);
+  });
+
+  it("is not taken when nothing changed, and nothing is redrawn", () => {
+    assert.deepEqual(redrawn(new Map(), new Map()), []);
+    assert.deepEqual(redrawn(many(2, BADGES.class), many(2, BADGES.class)), []);
   });
 });

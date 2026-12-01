@@ -88,3 +88,20 @@ export function changed(before: ReadonlyMap<string, Badge>, after: ReadonlyMap<s
     a?.letter === b?.letter && a?.tooltip === b?.tooltip;
   return [...keys].filter((file) => !same(before.get(file), after.get(file)));
 }
+
+/** The most files a redraw names one by one. With more, the editor redraws every badge at once. */
+export const REDRAW_LIMIT = 100;
+
+/**
+ * Which badges to redraw after an answer: the keys that changed, or `"all"`. It is `"all"` when no
+ * badge was known before, such as at start, or when more than `REDRAW_LIMIT` files changed. One
+ * redraw of every badge is then faster than a list of thousands of files. An empty list redraws
+ * nothing.
+ */
+export function redrawn(before: ReadonlyMap<string, Badge>, after: ReadonlyMap<string, Badge>): string[] | "all" {
+  const keys = changed(before, after);
+  if (keys.length === 0) {
+    return [];
+  }
+  return before.size === 0 || keys.length > REDRAW_LIMIT ? "all" : keys;
+}

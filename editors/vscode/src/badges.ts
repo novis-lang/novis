@@ -23,7 +23,7 @@ import {
 } from "vscode";
 import { LanguageClient } from "vscode-languageclient/node";
 
-import { Badge, CHANGED, FileKind, METHOD, badgeOf, changed, key } from "./kinds";
+import { Badge, CHANGED, FileKind, METHOD, badgeOf, key, redrawn } from "./kinds";
 
 /** How long a burst of opened or saved documents is waited out before the server is asked. */
 const SETTLE_MS = 300;
@@ -39,7 +39,7 @@ let listening: Disposable | undefined;
 let known = new Map<string, Known>();
 let asked = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-const changes = new EventEmitter<Uri[]>();
+const changes = new EventEmitter<Uri[] | undefined>();
 
 /** Register the provider and the moments it asks again. Called once from `activate`. */
 export function install(context: ExtensionContext): void {
@@ -98,7 +98,12 @@ export async function refresh(): Promise<void> {
   }
   const before = known;
   known = next;
-  const redraw = changed(badges(before), badges(next)).flatMap((file) => {
+  const keys = redrawn(badges(before), badges(next));
+  if (keys === "all") {
+    changes.fire(undefined);
+    return;
+  }
+  const redraw = keys.flatMap((file) => {
     const uri = (next.get(file) ?? before.get(file))?.uri;
     return uri === undefined ? [] : [uri];
   });
