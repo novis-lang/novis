@@ -88,8 +88,11 @@ check output are kept only where a later request reads them, for a document open
 a file being compiled until its code is emitted. Every other file's tree and output are freed once its
 compact result exists, and a later need parses and checks that one file again. So `nvs serve` and
 `nvs test --watch` hold no full result at rest. The bytes per file, compact and full, are in
-`crates/nvs-lsp/src/session.rs`'s module doc. A warm start peaks no higher than a cold one, and two
-hundred edits after the fiftieth stay within `bun nv lsp-start --max-growth`.
+`crates/nvs-lsp/src/session.rs`'s module doc: on 486 files, about 133 KB a file compact and 824 KB
+full on Windows, with the process's fixed part counted in. A warm start peaks no higher than a cold
+one: 136 MB against 1185 MB paged on Windows, and 136 MB against about 960 MB resident on Linux. Two
+hundred public edits after the fiftieth stay within `bun nv lsp-start --max-growth 0.05` (MB an edit),
+and from a cold start the whole run rises no more than `--max-rise 10` (MB).
 
 **Declined:**
 - **A coarse invalidation, dropping every result a changed file is related to.** It is what the index's

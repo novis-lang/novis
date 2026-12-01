@@ -46,7 +46,7 @@ stages:
     context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-cli/src/runner.rs]
   - id: 11
     title: "the memory is stated and bounded, and the editor sends only what changed"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/tests/publish.rs, editors/vscode/src/badges.ts, editors/vscode/src/kinds.ts, editors/vscode/test/client/kinds.test.ts, tools/nv/cmd/lsp-start.ts]
   - id: 12
     title: "the rules, the feature proofs and the website"
@@ -144,7 +144,7 @@ checks:
   - id: steady-edits
     stage: 11
     name: "two hundred public edits grow the language server no more than the bound after the fiftieth"
-    run: [bun, nv, lsp-start, --copies, "12", --edits, "200", --kind, public, --warm, "50", --max-growth, "0.05", --max-rise, "200"]
+    run: [bun, nv, lsp-start, --copies, "12", --cold, --edits, "200", --kind, public, --warm, "50", --max-growth, "0.05", --max-rise, "10"]
     timeout: 3600
   - id: dimming
     stage: 11
@@ -360,6 +360,15 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   gains `--warm`, `--max-growth` and `--max-rise` as `bun nv serve-mem` has them, and the check
   `steady-edits` holds two hundred edits flat after the fiftieth. `--max-rise 200` is a ceiling that
   stage 11 lowers to the measured rise plus a quarter, and no session raises it.
+  **As measured (stage 11): the check starts `--cold`, and its rise is bounded at 10 MB.** Without
+  `--cold` the rise depended on the index file an earlier run left. After a run with edits, the edited
+  file's owner loads its graph at the start, and 12 copies rose +40.9 MB on Linux and -41.6 MB on
+  Windows. After a run without edits, nothing loads at the start, and the first edits load what a cold
+  start holds: 6 copies rose +104 MB on Windows and +156 MB on Linux, nearly all before edit 50. That
+  rise is loading, not growth, and a bound over it judges the run before. From a cold start the rise
+  was -1.5 MB on Linux and -66.7 MB on Windows. 10 MB is what `--max-growth 0.05` allows over 200
+  edits, so the two bounds say one thing. Cost: a cold index of 972 files, about 7 s, in a run of about
+  8 minutes. Fallback: none needed.
   **As built (stage 10): under `nvs serve` a later request reads every file's tree and check output.**
   Each reload lowers the whole program: `lower_program` takes every file's statements, and
   `check_program_partial` folds every kept output into the one expression table it reads. So freeing
@@ -766,10 +775,10 @@ Gate: `Cargo.toml` names `mimalloc` (`allocator-returns-memory` landed), for the
 **Split:** the editor half (`badges.ts`, `kinds.ts`, `kinds.test.ts`) goes to one writing subagent; the
 session writes the rest. Their files are disjoint.
 
-- [ ] `bun nv lsp-start --copies 6 --cold`, then a warm start, then `--edits 160 --kind public`, on Windows
+- [x] `bun nv lsp-start --copies 6 --cold`, then a warm start, then `--edits 160 --kind public`, on Windows
   and with `--linux`. The bytes per file and the peaks go in `crates/nvs-lsp/src/session.rs:1`'s module doc
   and the rule. A warm start peaks no higher than a cold one.
-- [ ] `tools/nv/cmd/lsp-start.ts:89`: `--warm <n>`, `--max-growth <MB>` and `--max-rise <MB>`, with a
+- [x] `tools/nv/cmd/lsp-start.ts:89`: `--warm <n>`, `--max-growth <MB>` and `--max-rise <MB>`, with a
   sample at the start of the edits, every fifty edits, at `--warm` and at the last edit, as
   `bun nv serve-mem` prints them. Each sample also prints the data folder's size on disk, so a long run
   shows disk growth beside memory. Run `steady-edits` on Windows and with `--linux`, lower `--max-rise`
@@ -812,44 +821,34 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 10 are done. Stage 11 is in its first session's state: four of its six items are done, and
-the tool of the second exists.
+Stages 1 to 11 are done.
 
-- The badges redraw every file at once when none were known or more than 100 changed
-  (`0e4ed15434`): `redrawn` in `editors/vscode/src/kinds.ts`, tested in `kinds.test.ts`, called by
-  `badges.ts`. The headless tier passes (416). The session wrote it itself: it was smaller than a brief.
-- A settle republishes only the open documents whose diagnostics changed (`70d692a91a`):
-  `Documents::sent_moved` keeps one hash per open document, `republish_dimming` skips an unchanged
-  one, and an edit's own publish is always sent. The `dimming` check passes, and it goes red with
-  the hash turned off.
-- The work line ends `; took <n> ms` (`f817187210`). The `duration` check passes.
-- `the_session_interner_stays_bounded_across_settled_edits` passes (`5a205ccbc1`) with no change to
-  `session.rs`. The interner settles at 269 types, doubles to 538 after 30 edits and falls back to 285.
-- `bun nv lsp-start` samples memory and the data folder across edits, with `--warm`, `--max-growth`
-  and `--max-rise` (`43288a8c19`). `privateBytes` and `folderBytes` now live in
-  `tools/nv/lib/memory.ts`.
-- Windows figures, release build of `43288a8c19`, `--copies 6` (486 files): cold, peak paged 1185 MB,
-  private 400.5 MB after indexing, parsed and checked 486. Warm, peak paged 136 MB, private 64.8 MB,
-  parsed and checked 0. So a warm start peaks far below a cold one. `--edits 160 --kind public`:
-  private 166.4 MB at edit 0, 264.4 at 50, 269.8 at 100, 264.9 at 150, 270.1 at 160 (+103.7 MB rise,
-  nearly all of it in the first 50 edits); data folder 6.4 MB throughout; checked 321.
+- Stage 11's figures are in `crates/nvs-lsp/src/session.rs`'s § *What it costs* and the rule's
+  memory paragraph. On 486 files: warm 64.8 MB private (Windows) and 56.3 MB anonymous (Linux), peak
+  136 MB on both; cold 400.5 MB private and 357.7 MB resident, peak 1185 MB paged and about 960 MB
+  resident. On 972 files, cold peaks 2002 MB (Windows) and 1812 MB (Linux).
+- `steady-edits` passed four times: cold and warm, on Windows and on Linux. Growth after edit 50 is at
+  most 0.012 MB an edit, and the data folder stays at 12.9 MB. The check now starts `--cold` and
+  bounds the rise at 10 MB (§ *Standing decisions*, "As measured (stage 11)").
+- `--linux` relinked `nvs` on every run, because `nvs-cli`'s build script watches `.git/index` and each
+  sync writes it. A relinked binary has a new build stamp, so the index file was always discarded and a
+  Linux warm start could not be measured. `releaseBuildLine` in `tools/nv/lib/wsl-run.ts` now supplies
+  `NVS_BUILD_COMMIT` and `NVS_BUILD_COMMIT_DATE`, and an unchanged tree builds nothing.
+- The nightly's `docs` and `linux-aarch64` reds were already fixed on `main` (`50d6fc8a09`,
+  `7df06f482b`).
 
 ### Next
 
-Stage 11, its second session: the memory runs, then the figures. The release binary is current
-(`bun nv relink --build` ran on `43288a8c19`). Every run here is a one-time acceptance check.
+Stage 12: the rules, the feature proofs and the website (`docs/goals/one-change-graph.md:798`).
 
-- [ ] `tools/nv/cmd/lsp-start.ts:1`: `bun nv lsp-start --copies 6 --cold`, then
-  `bun nv lsp-start --copies 6`, then `--copies 6 --edits 160 --kind public`, each with `--linux`.
-  Windows is in § *State*.
-- [ ] `docs/goals/one-change-graph.md:144`: `steady-edits` on Windows and with `--linux`:
-  `bun nv lsp-start --copies 12 --edits 200 --kind public --warm 50 --max-growth 0.05 --max-rise 200`.
-  Then lower `--max-rise` in that check to the measured rise plus a quarter. Windows' 160 edits on 6
-  copies rose 104 MB, all of it before edit 50, so 200 should hold.
-- [ ] `crates/nvs-lsp/src/session.rs:1`: the bytes per file (compact: warm private over files; full:
-  cold) and the peaks in its § *What it costs* and in
-  `docs/rules/ide/one-change-graph-answers-every-caller.md:4`. Tick the stage's first two items, set
-  stage 11 done, then stage 12 (`docs/goals/one-change-graph.md:789`).
+- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:85`: reread against the code. Its memory
+  paragraph says `nvs serve` and `nvs test --watch` hold no full result at rest, but stage 10's
+  "As built" keeps every file's tree and check output under serve. Say what is true now.
+- [ ] `docs/rules/ide/a-file-shows-what-it-declares.md:43`: the server watches `.nvs` files, and the
+  redraw rule (`redrawn` in `editors/vscode/src/kinds.ts`).
+- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and the four other `about.md` files the stage names, then the two website pages stamped, then the seven
+  `fixed` entries in `website/src/data/changes.json`, then `bun nv site --check stale`, `changes` and
+  `review`, then `bun nv proofs --owed --goal one-change-graph`.
 
 Tests that may go red at the gate: a test that counts an index load's `work.files.read` (the load
 now counts the files it reads), a test that decodes an index file of format 7, a rename or move

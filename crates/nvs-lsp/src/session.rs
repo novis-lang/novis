@@ -85,11 +85,27 @@
 //!
 //! Because an analysis checks only the bodies it will own, a session on a
 //! worker keeps the checked output of its own parts, and the workers together
-//! keep about one copy of the tree's. On twelve copies of the tree
-//! `bun nv lsp-start` generates (972 files) with 15 workers, a cold index
-//! checks 972 files and peaks at 786 MB paged. When every worker's session
-//! checked every body its entries read, it peaked at 5752 MB. The live bytes
-//! of a settled tree are about 228 MB (`crate::workers` gives the rest).
+//! keep about one copy of the tree's. The live bytes of a settled tree of
+//! 972 files are about 228 MB (`crate::workers` gives the rest).
+//!
+//! The whole server, measured with `bun nv lsp-start` on release builds on
+//! Windows and on Linux in WSL. Each figure includes the process's fixed part,
+//! so a per-file figure is an upper bound. On six copies of the tree it
+//! generates (486 files):
+//!
+//! - **Compact**, a warm start that analyses nothing: 64.8 MB private on
+//!   Windows and 56.3 MB anonymous resident on Linux, about 133 KB and 116 KB
+//!   a file. The peak is 136 MB on both.
+//! - **Full**, after a cold index that parsed and checked every file: 400.5 MB
+//!   private on Windows and 357.7 MB resident on Linux, about 824 KB and 736 KB
+//!   a file. The peak is 1185 MB paged on Windows and about 960 MB resident on
+//!   Linux, while the workers check.
+//!
+//! So a warm start peaks at about an eighth of a cold one. On twelve copies
+//! (972 files) a cold index holds 687 MB private on Windows and 616 MB
+//! resident on Linux, and peaks at 2002 MB and 1812 MB. Two hundred public
+//! edits after it grow the server by at most 0.006 MB an edit on Windows and
+//! 0.012 MB on Linux after the fiftieth, and its data folder stays at 12.9 MB.
 //!
 //! The rows of each file and what its check used and failed to find
 //! (`crate::file_key`) cost memory for the time they buy. On the same tree,
