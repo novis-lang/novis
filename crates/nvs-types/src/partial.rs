@@ -4,10 +4,11 @@
 //! [`crate::check::check_program_partial`] walks the bodies of the files its
 //! caller names, and takes every other file's [`FileOutput`] from a
 //! [`CheckCache`]. The signatures are a fold of each file's part, which the
-//! cache keeps too (see below). The other whole-program tables are built for
-//! every file each time. Every pass after the walk runs over the folded
-//! result, so a route collision or a link between a checked file and a cached
-//! one is still found.
+//! cache keeps too (see below). The route and command tables' passes are kept
+//! with the rows they ran over (see below), and the other whole-program
+//! tables are built for every file each time. Every pass after the walk runs
+//! over the folded result, so a route collision or a link between a checked
+//! file and a cached one is still found.
 //!
 //! A file's walk writes nothing another file's walk reads: each read it makes
 //! of the expression table is of a record its own file made, or of a record
@@ -63,6 +64,25 @@
 //! declares, which does not compile, cannot be folded. Then the signatures
 //! are built in one pass over every file, and that table is not kept.
 //!
+//! # Decision: the route and command tables' passes run when their rows move
+//!
+//! The route table's collision, responder and helper-read passes, and the
+//! command table's duplicate-name pass, read their table and nothing else,
+//! and report diagnostics and nothing else. So each table keeps what its
+//! passes reported, with one stamp per file of the rows they ran over
+//! ([`Tables`]). A walked file's rows keep their stamp when they are the rows
+//! its stored output has, compared in full, spans included. The passes run
+//! again only when a stamp moved or the files did. A body edit in a file
+//! without routes therefore runs no route pass. A body edit above a route in
+//! the same file moves the route's span, and runs the route passes once,
+//! because their diagnostics hold spans. [`CheckCache::table_folds`] counts
+//! the runs.
+//!
+//! The links and the codec call sites are not kept yet. Their passes write
+//! records into the walked files' expression tables, which a walk makes
+//! again, and they read parameter types that the signatures' shape does not
+//! compare.
+//!
 //! # What it costs
 //!
 //! A [`CheckCache`] holds one [`FileOutput`] per file it was given: the
@@ -78,6 +98,11 @@
 //! collection reported. A check that folds nothing copies no part. The fold
 //! also keeps the class graph it was folded over, one entry per class, so a
 //! check can compare it.
+//!
+//! The kept tables cost, per file, two 8-byte stamps in its output and two
+//! 16-byte entries in the tables' keys, and the diagnostics the passes
+//! reported. A walked file's rows are written out as text twice per table to
+//! compare them, which is a small part of its walk.
 //!
 //! A whole check, `nvs check` and every compile, walks each file into its
 //! own part too, and stores nothing. It pays one more insert per record,
@@ -118,6 +143,17 @@ pub struct FileOutput {
     /// failed to find. It records only in a partial check; see
     /// [`nvs_hir::uses`].
     pub(crate) uses: nvs_hir::Uses,
+    /// The stamp of the file's rows of each kept table, which moves only
+    /// when the rows did (see [`Tables`]). Zero outside a partial check.
+    pub(crate) stamps: TableStamps,
+}
+
+/// The stamp of one file's rows of each whole-program table that is kept as
+/// a fold.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TableStamps {
+    pub(crate) routes: u64,
+    pub(crate) commands: u64,
 }
 
 impl FileOutput {
@@ -138,6 +174,7 @@ impl FileOutput {
             decode_sites: Vec::new(),
             encode_sites: Vec::new(),
             uses: nvs_hir::Uses::off(),
+            stamps: TableStamps::default(),
         }
     }
 
@@ -188,6 +225,9 @@ pub struct CheckCache {
     pub(crate) walked: usize,
     /// How many files the last check left out of the fold.
     pub(crate) left_out: usize,
+    /// The route and command tables' passes, kept with the stamps of the
+    /// rows they ran over.
+    pub(crate) tables: Tables,
 }
 
 impl CheckCache {
@@ -257,6 +297,8 @@ impl CheckCache {
         self.outputs.clear();
         self.parts.clear();
         self.folded = None;
+        self.tables.routes.forget();
+        self.tables.commands.forget();
     }
 
     /// Marks for collection again the signature part of each file that
@@ -296,6 +338,99 @@ impl CheckCache {
     #[must_use]
     pub const fn signature_folds(&self) -> usize {
         self.folds
+    }
+
+    /// How many times each kept whole-program table ran its passes since
+    /// the cache was made.
+    #[must_use]
+    pub const fn table_folds(&self) -> TableFolds {
+        TableFolds {
+            routes: self.tables.routes.folds,
+            commands: self.tables.commands.folds,
+        }
+    }
+
+    /// Stamps the rows of `output`, the walk of the file `id` that is about
+    /// to replace its stored output. A table's rows keep the stamp they had
+    /// when they are the rows the stored output has, and take a new one when
+    /// they moved or the file had no output.
+    pub(crate) fn stamp(&mut self, id: SourceId, output: &mut FileOutput) {
+        let old = self.outputs.get(&id);
+        let mut next = || {
+            self.tables.next += 1;
+            self.tables.next
+        };
+        output.stamps.routes = match old {
+            Some(old) if same_rows(&old.routes, &output.routes) => old.stamps.routes,
+            _ => next(),
+        };
+        output.stamps.commands = match old {
+            Some(old) if same_rows(&old.commands, &output.commands) => old.stamps.commands,
+            _ => next(),
+        };
+    }
+}
+
+/// Whether two files' rows of one table are the same, spans included. The
+/// rows are compared by their debug text, which every field of the rows
+/// writes in full.
+fn same_rows<T: std::fmt::Debug>(old: &T, new: &T) -> bool {
+    format!("{old:?}") == format!("{new:?}")
+}
+
+/// How many times each kept whole-program table ran its passes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TableFolds {
+    /// The route table's collision, responder and helper-read passes.
+    pub routes: usize,
+    /// The command table's duplicate-name pass.
+    pub commands: usize,
+}
+
+/// The whole-program tables kept as folds, and the counter their stamps
+/// are taken from.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Tables {
+    pub(crate) routes: KeptTable,
+    pub(crate) commands: KeptTable,
+    /// The last stamp given out. It never goes back, so a stamp is never
+    /// given to two different sets of rows.
+    next: u64,
+}
+
+/// The diagnostics a table's passes reported, kept with the stamps of the
+/// rows they ran over: one per file, in file order.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct KeptTable {
+    key: Option<Vec<(SourceId, u64)>>,
+    diags: Vec<Diagnostic>,
+    folds: usize,
+}
+
+impl KeptTable {
+    /// Runs `passes` over the table whose rows have the stamps `key`, unless
+    /// the passes already ran over the same rows, and reports what they
+    /// reported.
+    pub(crate) fn fold(
+        &mut self,
+        key: Vec<(SourceId, u64)>,
+        diags: &mut nvs_diagnostics::Diagnostics,
+        passes: impl FnOnce(&mut nvs_diagnostics::Diagnostics),
+    ) {
+        if self.key.as_ref() != Some(&key) {
+            let mut scratch = nvs_diagnostics::Diagnostics::new();
+            passes(&mut scratch);
+            self.diags = scratch.take();
+            self.key = Some(key);
+            self.folds += 1;
+        }
+        diags.extend(self.diags.iter().cloned());
+    }
+
+    /// Forgets the kept result, so the next check runs the passes.
+    fn forget(&mut self) {
+        self.key = None;
+        self.diags.clear();
     }
 }
 

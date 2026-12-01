@@ -379,6 +379,72 @@ fn a_body_edit_resolves_no_class_graph_part() {
     assert_eq!(class_graph_work(&documents, before), (1, 1));
 }
 
+/// `Blog\Helper` with one route, whose path is `path`.
+fn routed_helper(path: &str) -> String {
+    format!(
+        "<?nvs\nnamespace Blog;\n\nuse Framework\\Part1;\n\n\
+         class Helper\n{{\n    public function twice(int $n): int\n    {{\n        \
+         Part1 $part = new Part1();\n        return $part->value($n) * 2;\n    }}\n\n    \
+         #[Core\\Route(path: '{path}', method: Core\\Http\\Method::Get)]\n    \
+         #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+         public function page(): string\n    {{\n        return 'twice';\n    }}\n}}\n"
+    )
+}
+
+/// Writes `text` as `Blog\Helper` and marks it.
+fn change_helper(documents: &Documents, dir: &TempDir, text: &str) {
+    dir.write("Blog/src/Helper.nvs", text);
+    documents.mark(&dir.at("Blog/src/Helper.nvs"));
+}
+
+/// The kept tables' folds since `before`, routes first.
+fn table_work(
+    documents: &Documents,
+    before: nvs_types::partial::TableFolds,
+) -> (usize, usize) {
+    let now = documents.table_work();
+    (now.routes - before.routes, now.commands - before.commands)
+}
+
+#[test]
+fn a_body_edit_folds_no_whole_program_table() {
+    let (dir, documents) = settled("tables-body");
+    change_helper(&documents, &dir, &routed_helper("/twice"));
+    request(&documents, &dir);
+    let before = documents.table_work();
+    assert!(request(&documents, &dir).is_empty());
+    assert_eq!(
+        table_work(&documents, before),
+        (0, 0),
+        "an unchanged tree folds no table"
+    );
+
+    // The body edit walks `Part0` again. Its rows of every table are the
+    // rows it had, so no table's passes run.
+    let before = documents.table_work();
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    only_part0_for_its_text(&request(&documents, &dir));
+    assert_eq!(table_work(&documents, before), (0, 0));
+}
+
+#[test]
+fn a_route_edit_folds_only_the_route_table() {
+    let (dir, documents) = settled("tables-route");
+
+    // A new route moves `Helper`'s rows of the route table, and no other
+    // table's.
+    let before = documents.table_work();
+    change_helper(&documents, &dir, &routed_helper("/twice"));
+    request(&documents, &dir);
+    assert_eq!(table_work(&documents, before), (1, 0));
+
+    // So does a route's new path.
+    let before = documents.table_work();
+    change_helper(&documents, &dir, &routed_helper("/double"));
+    request(&documents, &dir);
+    assert_eq!(table_work(&documents, before), (1, 0));
+}
+
 #[test]
 fn a_member_edit_rebuilds_only_its_own_files_signature_part() {
     let (dir, documents) = settled("signature-member");

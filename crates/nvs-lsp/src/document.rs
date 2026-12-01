@@ -304,6 +304,13 @@ impl Documents {
         )
     }
 
+    /// How many times each whole-program table the change graph keeps as a
+    /// fold ran its passes, since its current tables were made.
+    #[must_use]
+    pub fn table_work(&self) -> nvs_types::partial::TableFolds {
+        self.session.borrow().checks.table_folds()
+    }
+
     /// How many files' parts of the class graph the server's own analyses
     /// resolved, and how many times they folded the parts into a graph,
     /// since the store was made.

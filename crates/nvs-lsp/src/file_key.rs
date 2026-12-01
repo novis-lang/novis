@@ -30,7 +30,9 @@
 //! another file only through a name it looks up, so a file checked from two
 //! entries' graphs has one key, and an output stored by one is current for the
 //! other. The tables over the whole graph, the routes, commands and links, are
-//! built again on every analysis from each file's own rows.
+//! folded again on every analysis from each file's own rows. The route and
+//! command tables' passes run only when a file's rows moved
+//! (`nvs_types::partial`).
 //!
 //! An output that recorded nothing, which only a check outside the server
 //! makes, has one read of every row of the graph in place of the last three,

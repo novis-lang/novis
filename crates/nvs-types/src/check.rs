@@ -366,6 +366,10 @@ fn check_files(
     // The encode half of the same question: a call that writes a class whose
     // decoder fills a `secret` property. See `crate::derive::check_encode_sites`.
     let mut encode_sites = Vec::new();
+    // The stamps of each file's rows of the route and command tables, in
+    // file order, which decide whether their kept passes run again
+    // (`crate::partial::Tables`). Empty for a whole check.
+    let mut keys = TableKeys::default();
     // The files left out of the fold, whose rows the table is missing. Empty
     // for a whole check.
     let mut left_out = FxHashSet::default();
@@ -458,12 +462,17 @@ fn check_files(
                 output.diags = file_diags.take();
                 if let Some((_, _, cache)) = partial.as_mut() {
                     cache.walked += 1;
+                    cache.stamp(id, &mut output);
                     cache.outputs.insert(id, output.clone());
                 }
                 output
             }
         };
         anon_fn_seq = output.end_seq;
+        if partial.is_some() {
+            keys.routes.push((id, output.stamps.routes));
+            keys.commands.push((id, output.stamps.commands));
+        }
         exprs.absorb(output.exprs);
         diags.extend(output.diags);
         routes.absorb(output.routes);
@@ -480,6 +489,9 @@ fn check_files(
         &signatures,
         routes,
         commands,
+        partial
+            .as_mut()
+            .map(|(_, _, cache)| (&mut cache.tables, keys)),
         &links,
         &left_out,
         &Sites {
@@ -521,6 +533,13 @@ struct Shared<'s, 'f> {
     packages: Option<&'s crate::package::Packages>,
     restricted: Option<&'s crate::restrict::Restricted<'s>>,
     files: &'s [crate::ProgramFile<'f>],
+}
+
+/// The stamps of each file's rows of the kept tables, in file order.
+#[derive(Default)]
+struct TableKeys {
+    routes: Vec<(nvs_diagnostics::SourceId, u64)>,
+    commands: Vec<(nvs_diagnostics::SourceId, u64)>,
 }
 
 /// The call sites the walk collected for the passes after it.
@@ -634,6 +653,11 @@ fn file_env<'a>(
 }
 
 /// Every pass that reads the whole program's walk, over the folded result.
+///
+/// A partial check passes `kept`: the route and command tables' passes run
+/// only when a file's rows of the table moved, or the files did, and
+/// otherwise report what they reported last time. Their passes read the
+/// table and nothing else.
 #[expect(
     clippy::too_many_arguments,
     reason = "each table is a separate result of the walk, and the passes read them apart"
@@ -643,6 +667,7 @@ fn after_walk(
     signatures: &crate::SignatureTable,
     routes: crate::routes::RouteTable,
     commands: crate::commands::CommandTable,
+    kept: Option<(&mut crate::partial::Tables, TableKeys)>,
     links: &[crate::links::LinkSite],
     left_out: &FxHashSet<nvs_diagnostics::SourceId>,
     sites: &Sites<'_>,
@@ -658,12 +683,24 @@ fn after_walk(
         decode: decode_sites,
         encode: encode_sites,
     } = *sites;
-    crate::routes::check_table(&routes, diags);
-    crate::routes::check_responders(&routes, diags);
-    crate::routes::check_helper_reads(&routes, diags);
+    let route_passes = |diags: &mut Diagnostics| {
+        crate::routes::check_table(&routes, diags);
+        crate::routes::check_responders(&routes, diags);
+        crate::routes::check_helper_reads(&routes, diags);
+    };
     // `rule:tooling/commands-are-compiled`'s duplicate command name, over the same enumeration and for
     // the same reason — see `crate::commands::check_table`.
-    crate::commands::check_table(&commands, diags);
+    let command_passes = |diags: &mut Diagnostics| crate::commands::check_table(&commands, diags);
+    match kept {
+        Some((tables, keys)) => {
+            tables.routes.fold(keys.routes, diags, route_passes);
+            tables.commands.fold(keys.commands, diags, command_passes);
+        }
+        None => {
+            route_passes(diags);
+            command_passes(diags);
+        }
+    }
     // `rule:testing/hook-inheritance`'s tables are built once every class has
     // recorded its own, since a base class may be declared in a later file.
     // `rule:testing/test-attribute`'s package classes lose their tests here too.
