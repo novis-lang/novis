@@ -192,6 +192,11 @@ impl ParseCache {
         }
     }
 
+    /// The id the file under the canonical `key` is pinned at, if it is.
+    pub(crate) fn pinned(&self, key: &Path) -> Option<SourceId> {
+        self.pins.of_key(key)
+    }
+
     /// The pins and parses a job reads. Two `Arc`s, and one copy of the pins
     /// when they changed since the last call.
     pub(crate) fn share(&mut self) -> Shared {

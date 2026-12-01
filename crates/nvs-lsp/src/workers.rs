@@ -106,6 +106,7 @@ use crossbeam_channel::{Receiver, Sender};
 use rustc_hash::FxHashSet;
 
 use crate::document::{Entry, Snapshot, Work};
+use crate::graph::Carried;
 use crate::index::{Analysis, analyse_entry, plan_entry};
 use crate::parse_cache::{Made, Shared};
 use crate::session::Session;
@@ -136,6 +137,9 @@ pub(crate) struct Job {
     pub(crate) change: u64,
     /// The server's pins and parses, which the worker reads before it parses.
     pub(crate) parses: Shared,
+    /// The reads the server's graph recorded for the files a part checks,
+    /// which the worker compares before it checks. Empty for a plan.
+    pub(crate) reads: Carried,
 }
 
 /// What a worker found for one [`Job`].
@@ -162,6 +166,8 @@ pub(crate) struct Done {
     pub(crate) found: Found,
     /// The parses it made, for the server to file.
     pub(crate) parses: Made,
+    /// The reads of each file it checked, for the server's graph to file.
+    pub(crate) reads: Carried,
 }
 
 /// A result is sent from the worker that built it to the server's thread.
@@ -212,6 +218,8 @@ pub(crate) struct Pool {
     work: Work,
     /// The parses the workers made, for the server to file.
     parses: Vec<Made>,
+    /// The reads the workers recorded, for the server's graph to file.
+    reads: Vec<Carried>,
     /// The last entry split or passed ahead of its turn, so the next look for
     /// one starts after it.
     pub(crate) cursor: Option<PathBuf>,
@@ -250,6 +258,7 @@ impl Pool {
             graphs: BTreeMap::new(),
             work: Work::default(),
             parses: Vec::new(),
+            reads: Vec::new(),
             cursor: None,
             plan_cursor: None,
             reached: FxHashSet::default(),
@@ -396,9 +405,15 @@ impl Pool {
             part,
             found,
             parses,
+            reads,
         } = done;
         if !parses.is_empty() {
             self.parses.push(parses);
+        }
+        // Reads are right for the inputs they hashed, whatever the counter,
+        // so they are filed as a parse is.
+        if !reads.is_empty() {
+            self.reads.push(reads);
         }
         match (self.in_flight.get_mut(&entry), found) {
             (Some(Flight::Planning { change }), Found::Plan(graph)) if *change == sent => {
@@ -534,6 +549,11 @@ impl Pool {
         std::mem::take(&mut self.parses)
     }
 
+    /// The reads the workers recorded since the last call.
+    pub(crate) fn take_reads(&mut self) -> Vec<Carried> {
+        std::mem::take(&mut self.reads)
+    }
+
     /// Takes every result that already arrived, without waiting.
     pub(crate) fn collect(&mut self) {
         while let Ok(done) = self.results.try_recv() {
@@ -569,6 +589,7 @@ impl Pool {
         self.claimed.clear();
         self.graphs.clear();
         self.parses.clear();
+        self.reads.clear();
         self.cursor = None;
         self.plan_cursor = None;
         self.reached.clear();
@@ -603,6 +624,7 @@ fn run_jobs(jobs: &Receiver<Job>, done: &Sender<Done>) {
         // left half written are started again, and its parses are dropped.
         let ran = catch_unwind(AssertUnwindSafe(|| {
             session.parses.adopt(job.parses.clone());
+            session.adopt(job.reads.clone());
             if panics_on(&job.entry) {
                 panic!("a check made to panic for a test");
             }
@@ -628,12 +650,12 @@ fn run_jobs(jobs: &Receiver<Job>, done: &Sender<Done>) {
                     .map(|(_, analysis)| analysis),
                 ),
             };
-            (found, session.parses.take_made())
+            (found, session.parses.take_made(), session.take_fresh())
         }));
-        let (found, parses) = ran.unwrap_or_else(|_| {
+        let (found, parses, reads) = ran.unwrap_or_else(|_| {
             session = Session::default();
             trees = TreeCache::default();
-            (Found::Panicked, Made::default())
+            (Found::Panicked, Made::default(), Carried::default())
         });
         let sent = done.send(Done {
             entry: job.entry,
@@ -641,6 +663,7 @@ fn run_jobs(jobs: &Receiver<Job>, done: &Sender<Done>) {
             part: job.part,
             found,
             parses,
+            reads,
         });
         if sent.is_err() {
             return;

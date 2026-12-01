@@ -648,6 +648,20 @@ impl Documents {
         parses.share()
     }
 
+    /// The reads the session's graph recorded for the files under the
+    /// canonical `keys`, for a worker's part.
+    pub(crate) fn carry_reads<'a>(
+        &self,
+        keys: impl IntoIterator<Item = &'a Path>,
+    ) -> crate::graph::Carried {
+        self.session.borrow().carry(keys)
+    }
+
+    /// Files the reads a worker recorded into the session's graph.
+    pub(crate) fn file_reads(&self, reads: crate::graph::Carried) {
+        self.session.borrow_mut().file(reads);
+    }
+
     /// Files the parses a worker made into the session's cache.
     pub(crate) fn file_parses(&self, made: crate::parse_cache::Made) {
         self.session.borrow_mut().parses.file(made);

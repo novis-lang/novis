@@ -70,8 +70,15 @@ pub struct Graph {
     pub(crate) parses: ParseCache,
     /// The checked output of each file's bodies, by the file's pinned id.
     pub(crate) checks: CheckCache,
-    /// The reads each output in [`checks`](Self::checks) recorded.
+    /// The reads each file's last check recorded, on whichever thread it ran.
     reads: FxHashMap<SourceId, Reads>,
+    /// The digest of the reads each output in [`checks`](Self::checks) was
+    /// recorded with. An output is kept only while it matches the file's
+    /// reads in [`reads`](Self::reads), so reads another thread recorded
+    /// replace this graph's output of the file.
+    stamps: FxHashMap<SourceId, blake3::Hash>,
+    /// The files whose reads the last request recorded.
+    fresh: Vec<SourceId>,
     /// The canonical path of each file marked since a request loaded it.
     marks: FxHashSet<PathBuf>,
     /// What the last request checked again.
@@ -83,6 +90,17 @@ pub struct Graph {
     settled_len: usize,
     /// How many times the interner was dropped for its size.
     rebuilds: usize,
+}
+
+/// Recorded reads by file, as a job carries them to a worker and a worker
+/// returns the ones it recorded.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Carried(Vec<(SourceId, Reads)>);
+
+impl Carried {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// One file a request checked again, and why.
@@ -146,8 +164,23 @@ impl Graph {
             self.interner = Arc::default();
             self.checks.clear();
             self.reads.clear();
+            self.stamps.clear();
             self.settled_len = 0;
             self.rebuilds += 1;
+        }
+        // An output whose reads another thread recorded since is not the
+        // output those reads describe, so it is checked again.
+        for src in files {
+            let id = src.id();
+            let stale = match (self.reads.get(&id), self.stamps.get(&id)) {
+                (Some(recorded), Some(stamp)) => recorded.digest() != *stamp,
+                (Some(_), None) => true,
+                (None, _) => false,
+            };
+            if stale {
+                self.checks.remove(id);
+                self.stamps.remove(&id);
+            }
         }
         if !self.marks.is_empty() {
             for path in files.iter().filter_map(|src| src.path()) {
@@ -172,6 +205,7 @@ impl Graph {
         let bodies: FxHashSet<SourceId> = why.keys().copied().collect();
         let out = check(&bodies, &mut self.checks, Arc::make_mut(&mut self.interner));
         self.recomputed.clear();
+        self.fresh.clear();
         for src in files {
             let id = src.id();
             if left_out.contains(&id) {
@@ -182,10 +216,14 @@ impl Graph {
             };
             match self.checks.get(id) {
                 Some(output) => {
-                    self.reads.insert(id, surfaces.record(id, output.uses()));
+                    let reads = surfaces.record(id, output.uses());
+                    self.stamps.insert(id, reads.digest());
+                    self.reads.insert(id, reads);
+                    self.fresh.push(id);
                 }
                 None => {
                     self.reads.remove(&id);
+                    self.stamps.remove(&id);
                 }
             }
             self.recomputed.push(Recomputed {
@@ -194,6 +232,45 @@ impl Graph {
             });
         }
         out
+    }
+
+    /// The reads this graph recorded for the files under the canonical
+    /// `keys`, for a worker's job ([`adopt`](Self::adopt)).
+    pub(crate) fn carry<'a>(&self, keys: impl IntoIterator<Item = &'a Path>) -> Carried {
+        Carried(
+            keys.into_iter()
+                .filter_map(|key| self.parses.pinned(key))
+                .filter_map(|id| Some((id, self.reads.get(&id)?.clone())))
+                .collect(),
+        )
+    }
+
+    /// On a worker: takes the reads a job carried as the only reads this
+    /// graph has. Each output whose stamp is not their digest is checked
+    /// again at the next request, and every file without one is checked.
+    pub(crate) fn adopt(&mut self, carried: Carried) {
+        self.reads.clear();
+        self.reads.extend(carried.0);
+    }
+
+    /// On a worker: the reads the last request recorded, for the server to
+    /// file ([`file`](Self::file)). The graph keeps no reads after it, only
+    /// the stamp of each output.
+    pub(crate) fn take_fresh(&mut self) -> Carried {
+        let fresh = std::mem::take(&mut self.fresh);
+        let out = fresh
+            .into_iter()
+            .filter_map(|id| Some((id, self.reads.remove(&id)?)))
+            .collect();
+        self.reads.clear();
+        Carried(out)
+    }
+
+    /// On the server's thread: files the reads a worker recorded. An output
+    /// this graph has of one of those files is checked again before it is
+    /// used, because it is not the output those reads describe.
+    pub(crate) fn file(&mut self, carried: Carried) {
+        self.reads.extend(carried.0);
     }
 
     /// The graph's interner, for an analysis to keep.
@@ -271,6 +348,7 @@ impl Graph {
         for id in self.parses.retain(keep) {
             self.checks.remove(id);
             self.reads.remove(&id);
+            self.stamps.remove(&id);
         }
         if self.settled_len == 0 {
             self.settled_len = self.interner.own_len();

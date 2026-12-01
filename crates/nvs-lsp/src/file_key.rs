@@ -64,6 +64,18 @@ use crate::surface::{Kind, Row};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reads(Box<[[u8; 32]]>);
 
+impl Reads {
+    /// One hash of every read, which names the inputs an output was checked
+    /// with: two outputs with one digest read the same inputs.
+    pub(crate) fn digest(&self) -> blake3::Hash {
+        let mut hasher = blake3::Hasher::new();
+        for hash in &self.0 {
+            hasher.update(hash);
+        }
+        hasher.finalize()
+    }
+}
+
 /// One read a file's check made, as the change graph names the first one that
 /// moved ([`crate::graph::Recomputed`]).
 #[derive(Debug, Clone, PartialEq, Eq)]

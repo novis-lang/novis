@@ -127,6 +127,7 @@ use crate::definition::{
 };
 use crate::disk_index::{self, Input, Stamp};
 use crate::document::{Analysed, Documents, Entry, Reads, Work, analyse_through};
+use crate::graph::Carried;
 use crate::session::Session;
 
 /// The three visibility levels a [`Declaration`] carries.
@@ -1246,6 +1247,9 @@ impl SymbolIndex {
             for made in pool.take_parses() {
                 documents.file_parses(made);
             }
+            for reads in pool.take_reads() {
+                documents.file_reads(reads);
+            }
             for entry in pool.take_panicked() {
                 if self.panicked.insert(entry.clone()) {
                     self.panic_log.push(entry);
@@ -1379,7 +1383,7 @@ impl SymbolIndex {
             vec![entry]
         };
         let parses = documents.share_parses(tree);
-        let job = |task, part| {
+        let job = |task, part, reads| {
             let snapshot = documents.snapshot();
             let version = snapshot.version_of(entry).unwrap_or(NO_BUFFER);
             crate::workers::Job {
@@ -1390,6 +1394,7 @@ impl SymbolIndex {
                 part,
                 change: self.change,
                 parses: parses.clone(),
+                reads,
             }
         };
         let graph = match self.reads.get(entry) {
@@ -1397,7 +1402,8 @@ impl SymbolIndex {
             None => match pool.graph(entry) {
                 Some(graph) => graph,
                 None => {
-                    return if pool.send_plan(job(crate::workers::Task::Plan, 0)) {
+                    let plan = job(crate::workers::Task::Plan, 0, Carried::default());
+                    return if pool.send_plan(plan) {
                         Sent::Plan
                     } else {
                         Sent::Failed
@@ -1428,8 +1434,9 @@ impl SymbolIndex {
             .chunks(size)
             .enumerate()
             .map(|(part, files)| {
+                let reads = documents.carry_reads(files.iter().map(PathBuf::as_path));
                 let files: FxHashSet<PathBuf> = files.iter().cloned().collect();
-                job(crate::workers::Task::Part(Arc::new(files)), part)
+                job(crate::workers::Task::Part(Arc::new(files)), part, reads)
             })
             .collect();
         if pool.send_parts(jobs, free) {
