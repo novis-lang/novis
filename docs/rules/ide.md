@@ -3,8 +3,6 @@
 
 # The editor
 
-*1 of 90 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="ide-one-grammar-one-tree"></a>
 
 ## The resilient parse is the one grammar's AST plus a trivia layer and an offset index, never a second tree
@@ -2160,7 +2158,7 @@ leaves the tree. `crates/nvs-lsp/src/session.rs` gives the measured bytes per fi
 
 <a id="ide-one-change-graph-answers-every-caller"></a>
 
-## One change graph answers every caller, and a change costs the files it marks and the results whose reads moved  *(designed — owned by goal one-change-graph)*
+## One change graph answers every caller, and a change costs the files it marks and the results whose reads moved
 
 `rule:ide/one-change-graph-answers-every-caller`
 
@@ -2254,7 +2252,11 @@ settings never share a result. A compile takes the graph while its front end run
 two programs run one after the other and their backends run at once: two front ends at once would check a
 shared file twice. A compile's settle frees only the files no loaded program read, and the interner's
 baseline is taken again when a settle keeps more files than it did. With `opcache.incremental` false the graph is freed when a compile ends
-([`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class)). `nvs test --watch` reruns only the tests whose
+([`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class)). The code a program keeps between compiles
+(`kept`, `crates/nvs-cli/src/script.rs`) stays keyed by each function's key, never by the graph's file
+digests: a function's key covers the layouts and callees in other files its code reads, and a file's
+digest does not, so keying by it could place stale code. `kept` stays per program, and the disk cache
+already shares code between programs. `nvs test --watch` reruns only the tests whose
 program read a file whose digest moved, and a change during a run stops it at the next test.
 
 **Every way a change arrives is held to one bound, and a test counts it.** Each changed file is parsed

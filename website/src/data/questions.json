@@ -1323,7 +1323,7 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "091ad2e81671c1cb",
+    "hash": "cfd4bd54b4657faf",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
@@ -1335,7 +1335,7 @@
   },
   "/reference/cli/nvs-code/": {
     "feature": "tools:cli/nvs-code",
-    "hash": "c84fadc4ce58e0d0",
+    "hash": "899e5be1cae424d3",
     "questions": [
       "Find every place a method is used in my project",
       "Move a class to another namespace and update every use line",
@@ -1459,7 +1459,7 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "d25ded0f94f5b126",
+    "hash": "093bc8b9296b8dc1",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
@@ -1495,7 +1495,7 @@
   },
   "/reference/cli/nvs-reload/": {
     "feature": "tools:server/nvs-reload",
-    "hash": "a16796b1f553e2f5",
+    "hash": "bef157bbcc492b4d",
     "questions": [
       "Make my running server use the new code at once",
       "What do the exit codes of nvs reload mean?",
@@ -1639,7 +1639,7 @@
   },
   "/reference/cli/the-vs-code-extension/": {
     "feature": "tools:editor/the-vs-code-extension",
-    "hash": "91c8ce6ede346a06",
+    "hash": "cc2e253a06ce2040",
     "questions": [
       "How do I install Novis support in Visual Studio Code?",
       "Syntax colours and autocomplete for .nvs files in VS Code",
@@ -20958,7 +20958,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "f97f5228f8245840",
+    "hash": "a377e32cd1fedad9",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
@@ -20994,7 +20994,7 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "90ad3f3c87237453",
+    "hash": "9e7ca1121315a7c9",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",

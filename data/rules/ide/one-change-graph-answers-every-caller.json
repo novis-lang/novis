@@ -1,6 +1,6 @@
 {
   "title": "One change graph answers every caller, and a change costs the files it marks and the results whose reads moved",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "ide/the-index-is-incremental-and-persistent",
     "ide/the-server-is-synchronous",
@@ -9,7 +9,10 @@
     "config/opcache-revalidation-is-system-class"
   ],
   "guardedBy": [
-    "crates/nvs-lsp/tests/incremental.rs"
-  ],
-  "goal": "one-change-graph"
+    "crates/nvs-lsp/tests/incremental.rs",
+    "crates/nvs-lsp/tests/graph.rs",
+    "crates/nvs-lsp/tests/refactor.rs",
+    "crates/nvs-cli/tests/incremental_reload.rs",
+    "crates/nvs-cli/tests/test_watch.rs"
+  ]
 }
