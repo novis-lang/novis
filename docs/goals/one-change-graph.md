@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/partial.rs]
   - id: 6
     title: "routes, commands, links and the other whole-program tables are folds the graph keeps"
-    status: open
+    status: done
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/partial.rs, crates/nvs-lsp/src/diagnostics.rs]
   - id: 7
     title: "the editor's open, edit, close, disk change and start ask the graph"
@@ -575,22 +575,22 @@ contributes. The session writes the folds.
 
 ### 6. routes, commands, links and the other whole-program tables are folds the graph keeps
 
-- [ ] `crates/nvs-types/src/check.rs:214`: the routes, commands, links and codec tables are folds of the
+- [x] `crates/nvs-types/src/check.rs:214`: the routes, commands, links and codec tables are folds of the
   file rows `FileOutput` already holds, as stage 5's list names them.
   - [x] the route and command tables' passes are kept with a stamp per file's rows, counted by
     `CheckCache::table_folds`
   - [x] the links are a per-file query: each file's link records and diagnostics kept while its output,
     the route fold and the signatures it read are unchanged
   - [x] the codec call sites are a fold, or take the fallback
-- [ ] `crates/nvs-lsp/src/diagnostics.rs:1`: `unused_uses` is a per-file query, and `copy_warnings` a fold.
-- [ ] Each table that took its fallback is named in `### Backlog` with what blocked it.
+- [x] `crates/nvs-lsp/src/diagnostics.rs:1`: `unused_uses` is a per-file query, and `copy_warnings` a fold.
+- [x] Each table that took its fallback is named in `### Backlog` with what blocked it.
   - [x] the codec passes
-  - [ ] `unused_uses` and `copy_warnings`, if they take it
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_folds_no_whole_program_table` and
+  - [x] `unused_uses` and `copy_warnings`, if they take it
+- [x] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_folds_no_whole_program_table` and
   `a_route_edit_folds_only_the_route_table`, run once by name, and the equivalence test once.
   - [x] both tests written and passing for the route and command tables, and the oracle passes
   - [x] each extended to the links and codec tables as they become folds
-  - [ ] each extended to `unused_uses` and `copy_warnings`
+  - [x] each extended to `unused_uses` and `copy_warnings`
 
 ### 7. the editor's open, edit, close, disk change and start ask the graph
 
@@ -707,45 +707,40 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 5 are done; stage 6 has had two sessions, and its check `tables` passes. One item is left:
-`unused_uses` and `copy_warnings`. `crates/nvs-lsp/src/graph.rs` holds `Graph` (`Session` is its
-alias); signatures and the class graph are kept folds (`partial.rs`, `hierarchy.rs:534`). The two table
-tests and the oracle pass.
+Stages 1 to 6 are done; stage 7 has had no session. `crates/nvs-lsp/src/graph.rs` holds `Graph`
+(`Session` is its alias). Signatures and the class graph are kept folds (`partial.rs`,
+`hierarchy.rs:534`), and every whole-program table is kept: routes, commands and links as folds, the
+codec passes under `Surfaces::whole` (`partial.rs`'s module doc). An entry's unused-`use` warnings
+are kept under its text and every row, and its copy warnings under every file's text and every row
+(`graph.rs`, "an entry's warnings over the whole program are kept by key"). `Documents::table_work`
+and `Documents::warning_work` count them. The stage 6 tests and the oracle pass.
 
-Every pass in `after_walk` (`crates/nvs-types/src/check.rs:665`) over a whole-program table is kept,
-and `Documents::table_work` counts each (`TableFolds`: routes, commands, links, codecs).
-
-- **Routes and commands**: `KeptTable::fold` runs a table's passes only when its `(file, stamp)` list
-  moved.
-- **Links** (`links::resolve_files`, `links.rs:721`): each file's records and diagnostics are kept in
-  `CheckCache::links` under a 128-bit hash of what its sites read: the sites, the `Call` at each, the
-  route row or foreign target, `left_out`, the handler's `MethodSig` and the class graph. A file with a
-  link value that is not a scalar, string or enum is resolved every check, because assignability reads
-  signatures the hash does not cover.
-- **Codecs**: the five passes only report, so they take the fallback. They are kept under
-  `Surfaces::whole` (every row of the program), which `Graph::check` gives through
-  `CheckCache::set_surface`, plus a hash of the site lists and the files left out.
-
-`partial.rs`'s module doc holds each decision and its cost. Nightly CI's two failures predate their
-fixes (`50d6fc8a09`, `7df06f482b`). Stage 3's tests stay ignored with their stages 7 to 10 (`incremental.rs:644`-`:921`, `:1651`,
-`progress.rs:136`, `refactor.rs:196`, `:214`, `incremental_reload.rs:400`). `refactor.rs:252` passes
-only because `load_by_content` reads outside any counter (`index.rs:2916`); stage 9 must count it.
+Nightly CI's `docs` and `test / linux-aarch64` failures (run 46422077830, on `97d8395a9b`) predate
+their fixes (`50d6fc8a09`, `7df06f482b`). Stage 3's tests stay ignored with their stages 7 to 10
+(`incremental.rs:644`-`:921`, `:1651`, `progress.rs:136`, `refactor.rs:196`, `:214`,
+`incremental_reload.rs:400`). `refactor.rs:252` passes only because `load_by_content` reads outside
+any counter (`index.rs:2916`); stage 9 must count it.
 
 ### Next
 
-Stage 6's last item, then stage 7. The stage's check passes, so this is not the two-session stop.
+Stage 7, in its items' order. Each slice checks with a build and clippy; the tests it un-ignores run
+once by name at the end.
 
-- [ ] `crates/nvs-lsp/src/diagnostics.rs:382`: `unused_uses` as a per-file query. A file's warnings
-  read its own text and `added_names` (`index.rs`), which follow from the extend blocks' rows. Keep each
-  file's warnings in the graph keyed by its text digest and `Surfaces::whole` (or a hash of the extend
-  rows alone, if that lands in one attempt), and count the files computed. Fallback: the whole-surface
-  key, named in `### Backlog`.
-- [ ] `crates/nvs-lsp/src/document.rs:1520`: `copy_warnings` as a fold, or the same fallback: keep its
-  result under the check's inputs and run it only when a file was walked or the surface moved.
-- [ ] `crates/nvs-lsp/tests/graph.rs:418`: extend the two table tests to both, run them once by name,
-  and the oracle once. Then set stage 6 done and take stage 7.
+- [ ] `crates/nvs-lsp/src/server.rs:3738` (`watch_completion_files`): the registration adds
+  `**/*.nvs`, and the function is renamed to say so. `crates/nvs-lsp/tests/completion_files.rs:768`
+  asserts the glob is among the watchers.
+- [ ] `crates/nvs-lsp/src/server.rs:557` (the `DidChangeWatchedFiles` arm) and the `didClose` arm: a
+  watched change of a closed `.nvs` file and a close both call `Documents::mark`. An open file's
+  watched change is ignored.
+- [ ] `crates/nvs-lsp/src/index.rs:999` (`refresh`) and `:1720` (`queue_whole`): `refresh` marks and
+  queues nothing itself; the idle turn's request settles the scope through the graph.
+- [ ] `crates/nvs-lsp/src/disk_index.rs:81` (`FORMAT`, now 7) and `:273`: the index file carries each
+  file's recorded reads, a start loads them, and a warm start revalidates them. `FORMAT` goes to 8.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:644`: un-ignore stage 3's warm start, close and disk tests,
+  and the watcher test in `crates/nvs-lsp/tests/progress.rs:136`; run each once by name, and the
+  oracle once.
 
-No test is expected to go red. Stage 3's ignored tests stay ignored until their stages.
+Expect the ignored stage 7 tests to pass only once the last item lands. No other test should go red.
 
 ### Backlog
 
@@ -753,6 +748,12 @@ No test is expected to go red. Stage 3's ignored tests stay ignored until their 
   moved"). Each pass reads every file's field sites for each call it checks, so a per-file fold needs
   the sites a call reached recorded per call. Today any moved declaration, a route's attribute among
   them, runs all five once.
+
+- The copy warnings took the fallback (`graph.rs`, "an entry's warnings over the whole program are
+  kept by key"). The ownership pass reads callees' bodies across files, so a per-file fold needs the
+  bodies each function's warnings read recorded per function. Today a body edit anywhere in an
+  error-free program computes the entry's copy warnings once. The unused-`use` warnings are keyed by
+  every row, not by the extend blocks' rows alone, so a surface edit anywhere computes them once.
 
 - The `nvs code` error count that moved by one between two runs on a real tree is not reproduced. A
   bootstrap with plain test files, and a cold, a writing and a reading load, all flag only the broken
