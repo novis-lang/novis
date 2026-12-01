@@ -720,6 +720,8 @@ mod tests {
                     compiled: 1,
                     reused: 2,
                     written: 1,
+                    units: 1,
+                    traces: 1,
                 },
                 Rechecked::Failed {
                     entry: PathBuf::from("b.nvs"),

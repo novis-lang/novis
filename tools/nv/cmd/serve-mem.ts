@@ -41,7 +41,9 @@
 // five rounds, at round `--warm` and at the last round: the private bytes, the change since the sample
 // before, the change since the start, the thread count, and the count and total size of the large
 // mappings, and the size on disk of the copy's data folder, which the store's eviction
-// (`opcache.file_cache_max_size`) must hold. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
+// (`opcache.file_cache_max_size`) must hold. The burst phase also prints the last `program reloaded`
+// record's `mapped`, `units` and `traces`: the compiled units mapped, and the entries of the server's
+// unit table and of its trace index, which must not grow with the bursts. A large mapping is an anonymous mapping of 16 MB or more: a line of `/proc/<pid>/maps` with
 // no file on Linux, a private reservation on Windows. On Linux, at round 0, round `--warm`, the last round and
 // every round whose thread count changed, it also prints the threads by name with each thread's CPU
 // seconds, and the resident anonymous memory split into mimalloc's regions, glibc's `[heap]` and the
@@ -477,6 +479,9 @@ class Server {
   jitUnits: string = "-";
   /** The `mapped` count of the last `program reloaded` record, the compiled units the server maps. */
   mapped: string = "-";
+  /** The `units` and `traces` counts of the last `program reloaded` record: the unit table's entries. */
+  units: string = "-";
+  traces: string = "-";
   constructor(exe: string, dir: string, app: App, port: number, config: string | null) {
     const log = join(dir, "server.log");
     const data = join(dir, ".data");
@@ -490,6 +495,10 @@ class Server {
       if (m) this.jitUnits = m[1]!;
       const mapped = [...d.toString().matchAll(/"mapped":(\d+)/g)].pop();
       if (mapped) this.mapped = mapped[1]!;
+      const units = [...d.toString().matchAll(/"units":(\d+)/g)].pop();
+      if (units) this.units = units[1]!;
+      const traces = [...d.toString().matchAll(/"traces":(\d+)/g)].pop();
+      if (traces) this.traces = traces[1]!;
     };
     this.child.stdout!.on("data", read);
     this.child.stderr!.on("data", read);
@@ -634,7 +643,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const roundOf = a.bursts > 0 ? burstRound : reloadRound;
   const samples = new Map<number, number>();
   let prev = NaN;
-  console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped`);
+  console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped  units  traces`);
   const sample = async (round: number) => {
     const priv = privateBytes(pid);
     const served = await server.probe(app.ready);
@@ -646,7 +655,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     console.log(
       `${String(round).padStart(5)}  ${served.padEnd(12)}${mb(priv).padStart(11)}${((change >= 0 ? "+" : "") + mb(change)).padStart(9)}` +
         `${mb(priv - first).padStart(13)}${String(threads(pid)).padStart(9)}${String(large.count).padStart(12)}${mb(large.bytes).padStart(10)}` +
-        `${mb(folderBytes(join(dir, ".data"))).padStart(10)}${server.mapped.padStart(8)}`,
+        `${mb(folderBytes(join(dir, ".data"))).padStart(10)}${server.mapped.padStart(8)}${server.units.padStart(7)}${server.traces.padStart(8)}`,
     );
   };
   await sample(0);

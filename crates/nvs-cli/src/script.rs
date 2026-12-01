@@ -476,7 +476,9 @@ pub(crate) enum Rechecked {
     /// digest. `checked` counts the files whose bodies the compile that built
     /// it checked, `compiled` and `reused` the functions it compiled and
     /// took without a compile, and `written` the source-file entries it
-    /// stored.
+    /// stored. `units` and `traces` are the entries the unit table and its
+    /// trace index hold once it swapped, every path's together: a count that
+    /// grows with edits is a leak, and a test outside the process reads it.
     Swapped {
         entry: PathBuf,
         program: Digest,
@@ -484,6 +486,8 @@ pub(crate) enum Rechecked {
         compiled: usize,
         reused: usize,
         written: usize,
+        units: usize,
+        traces: usize,
     },
     /// The program on disk does not compile, and a request of the path fails
     /// with `message`. `first` is its first error, where it has a place in a
@@ -930,6 +934,8 @@ impl Compiler {
                     compiled: work.compiled,
                     reused: work.reused,
                     written: work.written,
+                    units: shared(&self.units).len(),
+                    traces: shared(&self.traces).len(),
                 }
             }),
         }
