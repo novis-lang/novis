@@ -205,11 +205,16 @@ pub fn checked_creating(
         .collect();
 
     // The state before the edit is the index's: what each file's analysis
-    // reported there, by the file's path after the edit.
-    let mut before: BTreeMap<(PathBuf, String), usize> = BTreeMap::new();
-    for (path, kind, count) in index.error_counts() {
-        *before.entry((now(path), kind.to_owned())).or_insert(0) += count as usize;
-    }
+    // reported there, by the file's path after the edit. It is looked up for
+    // each file an error names, so the check reads no other file's record.
+    let before = |path: &Path, kind: &str| -> usize {
+        let moved_here = places
+            .iter()
+            .filter(|(_, new)| new.as_path() == path)
+            .map(|(old, _)| index.error_count(old, kind));
+        let stayed = (!places.contains_key(path)).then(|| index.error_count(path, kind));
+        moved_here.chain(stayed).map(|count| count as usize).sum()
+    };
 
     // The first pass checks the files the edit writes. A file whose check read
     // a row the edit moved is checked in a second pass, and every other file
@@ -334,7 +339,14 @@ pub(crate) fn adds_no_error_in_entry(
         return false;
     };
     let same = |path: &Path| path.to_path_buf();
-    added(&after, &errors(analysed, &same), &same).is_none()
+    let before = errors(analysed, &same);
+    let counted = |path: &Path, kind: &str| {
+        before
+            .get(&(path.to_path_buf(), kind.to_owned()))
+            .copied()
+            .unwrap_or(0)
+    };
+    added(&after, &counted, &same).is_none()
 }
 
 /// The text of each file `rewrites` edits, by `canonical_key`, as it is now.
@@ -463,14 +475,14 @@ fn errors(
 /// `before` counted.
 fn added(
     after: &Analysed,
-    before: &BTreeMap<(PathBuf, String), usize>,
+    before: &dyn Fn(&Path, &str) -> usize,
     now: &impl Fn(&Path) -> PathBuf,
 ) -> Option<Broken> {
     let mut seen: BTreeMap<(PathBuf, String), usize> = BTreeMap::new();
     for (path, kind, broken) in error_sites(after, now) {
         let count = seen.entry((path.clone(), kind.clone())).or_insert(0);
         *count += 1;
-        if *count > before.get(&(path, kind)).copied().unwrap_or(0) {
+        if *count > before(&path, &kind) {
             return Some(broken);
         }
     }

@@ -64,8 +64,9 @@
 //! queue. So a completion or a hover waits for one analysis of its own
 //! document, never for the tree. Its files stay indexed while it waits: their text did not
 //! change, so only what a use in them resolved to can be behind. A reader that
-//! needs every file, such as references, rename and the hierarchies, settles
-//! the queue before it answers.
+//! lists uses across files, such as references, rename and the hierarchies,
+//! first settles only the waiting entries whose files use the name it is about
+//! ([`SymbolIndex::settle_names`]).
 //!
 //! An entry is analysed only when it would index a file nobody indexed yet, or
 //! re-index files it owns. A library that many programs autoload is one graph
@@ -632,6 +633,13 @@ pub struct SymbolIndex {
     /// the name, and a member's also by its receiver class in `by_missed_on`.
     by_missed: Postings,
     by_missed_on: Postings,
+    /// Every name in `by_used` and `by_missed`, by its last segment: `twice`
+    /// for `App\Helper::twice` and for `::twice`, `Helper` for `App\Helper`.
+    /// A file with no recorded uses is posted under [`UNRECORDED`].
+    /// [`settle_names`](Self::settle_names) reads it to find the waiting
+    /// files a request about one name reads. One posting per used or missed
+    /// name, beside the two maps it shortens.
+    by_short: Postings,
     /// The entry points whose analysis is waiting, in path order: the tree of
     /// a [`planned`](Self::planned) index, and each entry a
     /// [`refresh`](Self::refresh) found reading the changed file and did not
@@ -724,8 +732,8 @@ impl SymbolIndex {
     ///
     /// The server holds this one and settles it while no message is waiting,
     /// so the first answer about an open document never waits for the whole
-    /// tree. A reader that needs every file calls [`settle`](Self::settle)
-    /// first.
+    /// tree. A reader that lists uses across files calls
+    /// [`settle_names`](Self::settle_names) first.
     #[must_use]
     pub fn planned(documents: &Documents, scope: CheckScope, root: Option<&Path>) -> Self {
         Self::planned_tree(tree(documents, scope, root))
@@ -1110,8 +1118,8 @@ impl SymbolIndex {
     /// Once the owner's turn is over, the readers that its moved rows reach
     /// wait as well ([`reach_moved`](Self::reach_moved)).
     ///
-    /// The server calls it on an idle turn and before a request that needs
-    /// every file, and every settle calls it first. Returns whether an entry
+    /// The server calls it on an idle turn and before a request that lists
+    /// uses across files, and every settle calls it first. Returns whether an entry
     /// waits. A file an open buffer indexed whose text on disk is the buffer's
     /// queues nothing ([`unchanged_on_disk`](Self::unchanged_on_disk)), and
     /// costs one read and one hash. Any other mark costs one `metadata` call.
@@ -1282,9 +1290,8 @@ impl SymbolIndex {
         }
     }
 
-    /// Analyses every entry in [`pending`](Self::pending), which is what a
-    /// reader that needs every file asks for first. With workers, it waits
-    /// for them to drain.
+    /// Analyses every entry in [`pending`](Self::pending). With workers, it
+    /// waits for them to drain.
     pub fn settle(&mut self, documents: &Documents) {
         self.settle_until(documents, &mut || false);
     }
@@ -1314,6 +1321,87 @@ impl SymbolIndex {
             }
         }
         true
+    }
+
+    /// Settles only the waiting entries a request about `names` reads, on
+    /// this thread, asking `stop` after each turn
+    /// (`rule:ide/the-server-is-synchronous`). Returns `false` when `stop`
+    /// said yes first.
+    ///
+    /// A waiting file keeps its declarations, because its text did not change.
+    /// Only what a use in it resolved to can be behind, and a use that could
+    /// resolve to a name is a use the file's check made or missed under that
+    /// name's last segment ([`by_short`](Self::by_short)). So an entry waits
+    /// for this request when it is to index again a file posted under one of
+    /// `names`, a string that writes one of them, or a file with no recorded
+    /// uses. Every other entry keeps waiting for the workers. Each turn may
+    /// queue more readers, so the next entry is chosen again after it. While
+    /// an entry whose own file is not indexed yet waits, such as every entry
+    /// of a first build, the whole queue is settled instead
+    /// ([`settle_until`](Self::settle_until)), because that entry may index
+    /// any name.
+    ///
+    /// A turn taken here is ahead of its turn in path order. Its result is
+    /// filed as [`settle_one`](Self::settle_one) files it, and a worker's job
+    /// for the same entry is dropped at the next [`advance`](Self::advance).
+    ///
+    /// **What it costs:** one look at each waiting entry, and one lookup per
+    /// name before each turn, with no file read. Then the analyses of the
+    /// entries it picks.
+    pub fn settle_names(
+        &mut self,
+        documents: &Documents,
+        names: &[&str],
+        stop: &mut dyn FnMut() -> bool,
+    ) -> bool {
+        self.revalidate(documents);
+        // An entry whose own file is not indexed yet may index any name, so
+        // the whole queue is settled, on the workers where there are some.
+        // That is every entry of a first build, and a file created since.
+        if self
+            .pending
+            .iter()
+            .any(|entry| !self.files.contains_key(entry) && !self.panicked.contains(entry))
+        {
+            return self.settle_until(documents, stop);
+        }
+        while let Some(entry) = self.next_reading(names) {
+            self.pending.remove(&entry);
+            if self.skips(&entry) {
+                self.partial.remove(&entry);
+            } else {
+                let before = self.drop_for_turn(&entry);
+                self.analyse_here(documents, &entry);
+                self.after_turn(&entry, before);
+            }
+            if stop() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The first waiting entry, in path order, that a request about `names`
+    /// reads, on [`settle_names`](Self::settle_names)' terms.
+    fn next_reading(&self, names: &[&str]) -> Option<PathBuf> {
+        let mut files = BTreeSet::new();
+        for name in names.iter().copied().chain([UNRECORDED]) {
+            self.posted_files(&self.by_short, name, &mut files);
+            self.posted_files(&self.by_written, name, &mut files);
+        }
+        files
+            .into_iter()
+            .filter_map(|file| {
+                let entry = &self.files.get(file)?.entry;
+                let waits = self.pending.contains(entry)
+                    && self
+                        .partial
+                        .get(entry)
+                        .is_none_or(|reached| reached.contains(file));
+                waits.then_some(entry)
+            })
+            .min()
+            .cloned()
     }
 
     /// Settles the waiting entries on `count` worker threads from now on
@@ -1802,14 +1890,16 @@ impl SymbolIndex {
             .unwrap_or_else(std::sync::PoisonError::into_inner) += work;
     }
 
-    /// How many errors of each code each indexed file has, by the code or, for
-    /// an error without one, by its message, with the file's path.
-    pub(crate) fn error_counts(&self) -> impl Iterator<Item = (&Path, &str, u32)> {
-        self.entries().flat_map(|(path, indexed)| {
+    /// How many errors the indexed file at the key `path` has under `kind`, a
+    /// code or, for an error without one, its message. Zero for a file the
+    /// index does not hold.
+    pub(crate) fn error_count(&self, path: &Path, kind: &str) -> u32 {
+        self.files.get(path).map_or(0, |indexed| {
             indexed
                 .error_counts
                 .iter()
-                .map(move |(kind, count)| (path.as_path(), kind.as_str(), *count))
+                .find(|(counted, _)| counted == kind)
+                .map_or(0, |(_, count)| *count)
         })
     }
 
@@ -2755,6 +2845,9 @@ impl SymbolIndex {
                 add(&mut self.by_missed_on, owner, (Arc::clone(&key), at));
             }
         }
+        for (at, short) in short_names(indexed) {
+            add(&mut self.by_short, short, (Arc::clone(&key), at));
+        }
     }
 
     /// Removes from the three maps what [`SymbolIndex::post`] added for
@@ -2800,7 +2893,39 @@ impl SymbolIndex {
                 remove(&mut self.by_missed_on, owner, &posting);
             }
         }
+        for (at, short) in short_names(indexed) {
+            remove(&mut self.by_short, short, &(Arc::clone(&key), at));
+        }
     }
+}
+
+/// The key [`SymbolIndex::by_short`] posts a file with no recorded uses
+/// under. No last segment is ever `::`.
+const UNRECORDED: &str = "::";
+
+/// The last segment of each name `indexed` used and missed, numbered across
+/// both lists, or [`UNRECORDED`] once for a file with no recorded uses.
+fn short_names(indexed: &Indexed) -> Vec<(usize, &str)> {
+    let Some(uses) = &indexed.uses else {
+        return vec![(0, UNRECORDED)];
+    };
+    uses.used
+        .iter()
+        .chain(&uses.missed)
+        .map(|name| short_name(name))
+        .enumerate()
+        .filter(|(_, short)| !short.is_empty())
+        .collect()
+}
+
+/// The last segment of a name as the index writes it: `twice` for
+/// `App\Helper::twice` and `::twice`, `name` for `App\User::$name`, and
+/// `Helper` for `App\Helper`. Empty for a class's property list, `App\User::$`.
+#[must_use]
+pub fn short_name(name: &str) -> &str {
+    let tail = name.rsplit_once("::").map_or(name, |(_, member)| member);
+    let tail = tail.rsplit_once('\\').map_or(tail, |(_, last)| last);
+    tail.trim_start_matches('$')
 }
 
 /// What [`SymbolIndex::send`] sent to the workers for one entry.

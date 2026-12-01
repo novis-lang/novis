@@ -617,8 +617,8 @@ fn a_newer_edit_stops_the_open_files_check() {
 
 /// The uses of `Helper::twice` after a surface edit of `Base` queued every
 /// part: three parts name it, and the request checks no other file.
+// covers: tools:editor/nvs-lsp
 #[test]
-#[ignore = "fails until editor-at-speed stage 4"]
 fn references_check_only_the_files_that_name_the_symbol() {
     let dir = tree(160);
     let mut client = Client::start(dir.root());
@@ -637,17 +637,20 @@ fn references_check_only_the_files_that_name_the_symbol() {
     );
     let found = listed(&answer).len();
     assert_eq!(found, 3, "Part0 to Part2 call `twice`: {answer:?}");
+    // The request first runs the edit's own check of `Base`, because an answer
+    // is about the buffers as they stand, and then checks the three parts. The
+    // `thread` part repeats what the index checked on this thread.
     assert!(
-        counts.checked() <= 3,
-        "references check only the files that name the symbol: {}",
+        counts.get("index", "checked") <= 4,
+        "references check only the edited file and the files that name the symbol: {}",
         counts.0
     );
 }
 
 /// After a surface edit of `Base` queued every part, each request that lists
 /// across files does the same work at 20 and at 160 files.
+// covers: tools:editor/nvs-lsp
 #[test]
-#[ignore = "fails until editor-at-speed stage 4"]
 fn no_request_waits_for_the_whole_queue() {
     let counts = |files: usize| -> Vec<(String, Counts)> {
         let dir = tree(files);

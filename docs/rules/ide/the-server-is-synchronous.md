@@ -26,11 +26,16 @@ A request that carries its own text is about that text and is answered.
 
 **An interactive request costs what it reads, and no request waits for the whole queue.** On a settled
 tree, every interactive request does the same work at 20 and at 160 files, which
-`crates/nvs-lsp/tests/walk.rs` counts. References, implementation and the type and call hierarchies ask
-the change graph for the files whose rows name the symbol, which a parse alone gives, and check only
-those whose recorded reads moved. Rename asks the same, as `nvs code` does. `workspace/symbol` reads the
-name index of `rule:ide/the-index-is-incremental-and-persistent`, and loads no file. `nvs/checkWorkspace`
-is the one request that reads the whole tree, because a developer asked for the whole tree. A request
+`crates/nvs-lsp/tests/walk.rs` counts. A waiting entry keeps its files' declarations, because their
+text did not change. Only what a use in them resolved to can be behind, and a use that could resolve to
+a name is one the file's check recorded as used or missed under that name's last segment. So
+references, implementation, rename and the type and call hierarchies settle only the waiting entries
+whose files the index posts under the name's last segment, and under its class's for a member
+(`SymbolIndex::settle_names`). A method whose name starts with `__`, such as a constructor, can run with
+no use written, and settles the whole queue. So does any request while an entry whose own file is not
+indexed yet waits, such as during a first build, because that entry may index any name.
+`workspace/symbol` reads declarations alone. `nvs/checkWorkspace` and a command read the whole tree: a
+developer asked for the whole tree, and a command's engine is `nvs code`'s. A request
 reads a revision, not one `stat` per file it depends on (the same rule).
 
 **The index's waiting entries are analysed on worker threads** (`crates/nvs-lsp/src/workers.rs`). There

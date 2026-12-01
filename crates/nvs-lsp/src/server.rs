@@ -22,8 +22,10 @@
 //! there is nothing left to stop.
 //!
 //! **A running request or edit stops at its next stop point.** A request that
-//! settles the whole queue asks [`stop_request`] between two filed results and
-//! once more before it answers. A cancel naming it answers `RequestCancelled`,
+//! settles waiting entries first ([`Wants`]) asks [`stop_request`] between two
+//! filed results and once more before it answers. References, implementation,
+//! rename and the hierarchies settle only the entries whose files use the name
+//! they are about, and a command settles the whole queue. A cancel naming it answers `RequestCancelled`,
 //! and an edit of any document answers `ContentModified` ([`Stopped`]). An
 //! edit's analysis asks [`outdated`] before it starts and before it publishes,
 //! and a newer edit of the same document queued by then stops it. Each stop
@@ -362,6 +364,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 None if index.revalidate(&documents) => match connection.receiver.try_recv() {
                     Ok(message) => message,
                     Err(error) if error.is_empty() => {
+                        if let Some(counting) = counting.as_mut() {
+                            counting.idle(connection, &index)?;
+                        }
                         let more = index.advance(&documents);
                         log_panicked(connection, &mut index)?;
                         if !more {
@@ -468,26 +473,41 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                         &pending,
                     )?;
                 }
-                // A reader that lists or counts across files settles the queue
-                // first, so its answer covers every file the scope selects. It
-                // stops between two filed results when the client cancels it or
-                // edits a document, and keeps what it filed. The last stop
-                // point is after the settle, before the answer.
-                if needs_every_file(&request.method) && index.revalidate(&documents) {
+                // A reader that lists or counts across files first settles the
+                // waiting entries it reads ([`Wants`]), so its answer covers
+                // every file the scope selects. It stops between two filed
+                // results when the client cancels it or edits a document, and
+                // keeps what it filed. The last stop point is after the
+                // settle, before the answer.
+                let wants = wants(&documents, encoding, &request);
+                if !matches!(wants, Wants::Own) && index.revalidate(&documents) {
                     let mut stopped = None;
-                    let done = index.settle_until(&documents, &mut || {
+                    let mut stop = || {
                         stopped = stop_request(connection, &mut backlog, &request.id);
                         stopped.is_some()
-                    });
+                    };
+                    let done = match &wants {
+                        Wants::Names(names) => {
+                            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                            index.settle_names(&documents, &names, &mut stop)
+                        }
+                        _ => index.settle_until(&documents, &mut stop),
+                    };
                     if done {
-                        settled(
-                            connection,
-                            &documents,
-                            &mut index,
-                            &mut completion_files,
-                            &settings,
-                            encoding,
-                        )?;
+                        // A settle that emptied the queue ends as an idle
+                        // turn's last one does: the workers stop, and the
+                        // client hears the tree is settled.
+                        if !index.revalidate(&documents) {
+                            index.advance(&documents);
+                            settled(
+                                connection,
+                                &documents,
+                                &mut index,
+                                &mut completion_files,
+                                &settings,
+                                encoding,
+                            )?;
+                        }
                         stopped = stop_request(connection, &mut backlog, &request.id);
                     }
                     if let Some(stopped) = stopped {
@@ -872,32 +892,93 @@ fn shut_down(
     }
 }
 
-/// Whether the request `method` lists or counts uses across files, so its
-/// answer is wrong while an entry of the index is still waiting.
+/// Which waiting entries of the index a request reads before it answers
+/// (`rule:ide/the-server-is-synchronous`).
+enum Wants {
+    /// None: the request reads the open document's own analysis, or a
+    /// declaration, and a waiting entry keeps its declarations.
+    Own,
+    /// The entries whose waiting files use or miss one of these last
+    /// segments of a name, and every entry not indexed yet
+    /// ([`SymbolIndex::settle_names`]).
+    Names(Vec<String>),
+    /// Every entry. Only a command reads the whole tree, because its engine
+    /// is `nvs code`'s and plans over every file.
+    Every,
+}
+
+/// What `request` reads of the waiting entries.
 ///
-/// Every other request reads the open document's own analysis, or a
-/// declaration, and a waiting entry keeps its declarations. CodeLens is not
-/// here: a lens answers from what the index holds, and [`settled`] asks the
-/// client for the lenses again once the queue is empty. `nvs/fileKinds` is not
-/// here for the same reason, and [`settled`] tells the client to ask for it
-/// again. A client asks for it as soon as the server starts, so settling the
-/// queue for it would hold every other answer until the whole tree was read.
-fn needs_every_file(method: &str) -> bool {
-    matches!(
-        method,
+/// References, implementation, rename and the two hierarchies list or count
+/// uses across files, so each reads the entries whose files use the name it
+/// is about: its last segment, and its class's for a member. A method whose
+/// name starts with `__` may run with no use written, such as a constructor,
+/// so it reads every entry. `workspace/symbol` reads declarations alone, and
+/// a moved file the `require` paths that write its name. CodeLens and
+/// `nvs/fileKinds` read none: each answers from what the index holds, and
+/// [`settled`] asks the client again once the queue is empty.
+fn wants(documents: &Documents, encoding: PositionEncoding, request: &Request) -> Wants {
+    let item = || request.params["item"]["name"].as_str().map(str::to_owned);
+    let symbol = match request.method.as_str() {
+        ExecuteCommand::METHOD => return Wants::Every,
+        WorkspaceSymbolRequest::METHOD => return Wants::Names(Vec::new()),
+        WillRenameFiles::METHOD => {
+            let Ok(params) = serde_json::from_value::<RenameFilesParams>(request.params.clone())
+            else {
+                return Wants::Every;
+            };
+            let stems = params
+                .files
+                .iter()
+                .filter_map(|file| {
+                    let path = path_of(&file.old_uri.parse().ok()?)?;
+                    Some(path.file_stem()?.to_str()?.to_owned())
+                })
+                .collect();
+            return Wants::Names(stems);
+        }
         References::METHOD
-            | Rename::METHOD
-            | WillRenameFiles::METHOD
-            | ExecuteCommand::METHOD
-            | GotoImplementation::METHOD
-            | WorkspaceSymbolRequest::METHOD
-            | TypeHierarchyPrepare::METHOD
-            | TypeHierarchySupertypes::METHOD
-            | TypeHierarchySubtypes::METHOD
-            | CallHierarchyPrepare::METHOD
-            | CallHierarchyIncomingCalls::METHOD
-            | CallHierarchyOutgoingCalls::METHOD
-    )
+        | Rename::METHOD
+        | GotoImplementation::METHOD
+        | TypeHierarchyPrepare::METHOD
+        | CallHierarchyPrepare::METHOD => {
+            let Ok(params) =
+                serde_json::from_value::<TextDocumentPositionParams>(request.params.clone())
+            else {
+                return Wants::Own;
+            };
+            let Some(analysed) = documents.analysed(&params.text_document.uri) else {
+                return Wants::Own;
+            };
+            let offset = offset_at(
+                analysed.map.file(analysed.entry),
+                params.position,
+                encoding,
+            );
+            // A local's uses are in its own body.
+            if local_sites(&analysed, None, offset).is_some() {
+                return Wants::Own;
+            }
+            symbol_at(&analysed, offset)
+        }
+        TypeHierarchySupertypes::METHOD
+        | TypeHierarchySubtypes::METHOD
+        | CallHierarchyIncomingCalls::METHOD
+        | CallHierarchyOutgoingCalls::METHOD => item(),
+        _ => return Wants::Own,
+    };
+    let Some(symbol) = symbol else {
+        return Wants::Own;
+    };
+    let member = symbol.split_once("::");
+    if member.is_some_and(|(_, member)| member.starts_with("__")) {
+        return Wants::Every;
+    }
+    let mut names = vec![crate::index::short_name(&symbol).to_owned()];
+    if let Some((class, _)) = member {
+        names.push(crate::index::short_name(class).to_owned());
+    }
+    Wants::Names(names)
 }
 
 /// The index file of the workspace the client named, under the data folder's

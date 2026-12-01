@@ -14,8 +14,10 @@
 //! parsed and checked ([`analysed`]) and what [`nvs_diagnostics::work`]
 //! counted. So an open document's own check is in the `thread` part, and so is
 //! every scan of the index a reader made.
-//! A message's work runs until the next message is taken, so the work an edit
-//! queued and the loop settled while the server was idle is the edit's.
+//! A notification's work runs until the next message is taken, so the work an
+//! edit queued and the loop settled while the server was idle is the edit's. A
+//! request's work ends where the loop next settles on an idle turn, and that
+//! work is logged on a line of its own, named `idle` ([`Counting::idle`]).
 //!
 //! `crates/nvs-lsp/tests/walk.rs` compares these lines at two project sizes,
 //! and `bun nv lsp-start --walk` prints them per method
@@ -71,6 +73,8 @@ fn thread() -> Work {
 #[derive(Debug, Default)]
 pub(crate) struct Counting {
     open: Option<(String, Work, Work)>,
+    /// Whether the message being counted is a request.
+    request: bool,
 }
 
 impl Counting {
@@ -106,9 +110,32 @@ impl Counting {
             Message::Response(_) => "response".to_owned(),
         };
         self.open = Some((method, now.0, now.1));
+        self.request = matches!(message, Message::Request(_));
+        Ok(())
+    }
+
+    /// Logs the work of the request being counted, when one is, before the
+    /// loop settles waiting entries on an idle turn. That work goes on a line
+    /// of its own, named [`IDLE`], so a request's line is the work it did
+    /// itself. An edit's line keeps the idle work after it.
+    pub(crate) fn idle(
+        &mut self,
+        connection: &Connection,
+        index: &SymbolIndex,
+    ) -> Result<(), crate::ServerError> {
+        if self.open.is_some() && self.request {
+            self.next(
+                connection,
+                index,
+                &Message::Notification(Notification::new(IDLE.to_owned(), ())),
+            )?;
+        }
         Ok(())
     }
 }
+
+/// The method of the line that counts the idle work after a request.
+pub const IDLE: &str = "idle";
 
 /// What the work grew by from `before` to `after`, spelled
 /// `parsed=… checked=… <the file counts>`. A count of the index that went down
