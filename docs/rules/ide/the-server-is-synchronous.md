@@ -5,15 +5,32 @@ manifest-policy test is what pins it.
 
 Concurrency is a thread and a channel, which is the shape `lsp-server` hands over and the shape the rest
 of the project already uses: a reader thread, a writer thread, and one analysis thread that owns the
-document store. A running analysis is never interrupted. An analysis is not started for a version the
-client has already replaced, and one overtaken while it ran publishes nothing, because its result is
-about a document version nobody is looking at any more (`crates/nvs-lsp/src/server.rs`, `publish`).
-`$/cancelRequest` stops a request the thread has not reached yet, answering `RequestCancelled` with no
-work; a request already being answered runs to the end. A request whose document has a later
-`didChange` already queued behind it is answered `ContentModified` with no work, because it was made
-against text that is gone. Without that, each request between two held-down keystrokes runs the
-analysis the next keystroke replaces, and the debounce merges nothing. A request that carries its own
-text is about that text and is answered.
+document store. Speed comes from doing less on that thread and from stopping early, never from a second
+thread that answers.
+
+**A newer message stops running work at the next unit.** The thread looks at the channel at each stop
+point: between the files a request reads, between the functions of the open file's check, and between
+the results it files from the workers. It peeks the channel without taking anything off it, which costs
+one non-blocking read per unit. A queued `didChange` of a document the work read stops it, and a request
+it stopped is answered `ContentModified` (-32801). A queued `$/cancelRequest` naming the running request
+stops it, answered `RequestCancelled` (-32800). A request the thread has not reached yet gets the same
+two answers with no work. The client asks again for what it still needs. A stopped check keeps every
+function result it finished, because the change graph files a result by its recorded reads
+(`rule:ide/one-change-graph-answers-every-caller`), so the next check starts where it stopped. An
+analysis is not started for a version the client has already replaced, and one overtaken while it ran
+publishes nothing, because its result is about a document version
+nobody is looking at any more (`crates/nvs-lsp/src/server.rs`, `publish`). Without the stop, each
+request between two held-down keystrokes runs the analysis the next keystroke replaces, and the
+debounce merges nothing. A request that carries its own text is about that text and is answered.
+
+**An interactive request costs what it reads, and no request waits for the whole queue.** On a settled
+tree, every interactive request does the same work at 20 and at 160 files, which
+`crates/nvs-lsp/tests/walk.rs` counts. References, implementation and the type and call hierarchies ask
+the change graph for the files whose rows name the symbol, which a parse alone gives, and check only
+those whose recorded reads moved. Rename asks the same, as `nvs code` does. `workspace/symbol` reads the
+name index of `rule:ide/the-index-is-incremental-and-persistent`, and loads no file. `nvs/checkWorkspace`
+is the one request that reads the whole tree, because a developer asked for the whole tree. A request
+reads a revision, not one `stat` per file it depends on (the same rule).
 
 **The index's waiting entries are analysed on worker threads** (`crates/nvs-lsp/src/workers.rs`). There
 are as many workers as cores but one, and at least one. They start when an entry waits and stop when none
@@ -35,9 +52,8 @@ joins an entry's parts at its turn, in entry path order, and makes the serial lo
 the index is the serial one, byte for byte. A file's `errors` flag counts only the errors of its own
 parse, declarations and bodies, because a part has only some of the rows a pass over several files
 reads. An entry is analysed again when something it relied on moved after its jobs were sent: a file it
-read was edited, a file it took as indexed was dropped, or its graph has a file no part checked. A
-request that needs every file waits for the workers to drain. The open documents are still analysed on
-the one thread, before the answer that needs them. It costs one session and one configuration cache per
+read was edited, a file it took as indexed was dropped, or its graph has a file no part checked. The
+open documents are still analysed on the one thread, before the answer that needs them. It costs one session and one configuration cache per
 worker while entries wait, one extra resolve of a graph per plan, and one set of paths per part. That
 memory buys a cold index on every core. On twelve copies of the generated tree of `bun nv lsp-start`
 (972 files) with 15 workers, a cold index parses and checks 972 files and peaks at 786 MB paged, 463 MB
@@ -69,3 +85,11 @@ that never has two analyses running at once.
 - **A cap on the worker count to bound the memory of a cold index.** The memory grew with the workers
   because each one checked every body it read again. A cap hid that cause and slowed the cold index on
   every machine. Each body is now checked once per settle, so more workers split the same work.
+- **A second thread that answers requests while the first checks.** It needs a lock on the analysis or
+  a copy of it, and this rule declines both.
+- **An incremental parser.** It is a second parser that must agree with the first, for a parse that is
+  already milliseconds per file.
+- **Answering a request from a stale analysis while a newer edit is queued.** The answer would point at
+  text that no longer exists.
+- **A time debounce on `nvs/redactions`.** One request in flight per document bounds the queue without a
+  delay.

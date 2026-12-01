@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, docs/rules/
 stages:
   - id: 1
     title: "the rules say a request costs what it reads and a newer message stops it"
-    status: open
+    status: done
     context: [docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 2
     title: "bun nv lsp-start walks the large tree, and the counted tests exist and fail on today's code"
@@ -177,7 +177,9 @@ periods (the user, 2026-11-30).
   when the revision of every file it read is unchanged, which costs no `stat`. A change on disk reaches
   the graph through `workspace/didChangeWatchedFiles`, which `one-change-graph` stage 7 registers for
   `**/*.nvs`. A client that cannot register watched files gets a server-side `notify` watcher over the
-  same paths, with the event rules of `edits-at-speed`.
+  same paths, with the event rules of `edits-at-speed`. The registration gains `**/nvs.toml`, because a
+  kept configuration tree read it and a revision must cover every path a kept result read (stage 1's
+  rule says so). Cost: one more watcher pattern. Fallback: none needed.
 - **Incremental sync.** The server announces `TextDocumentSyncKind::Incremental` and applies each range
   to its copy of the text. The parse stays whole-file: one file parses in milliseconds, and an
   incremental parser is a second parser to keep correct. `an_incremental_change_matches_the_full_text`
@@ -250,9 +252,9 @@ sends fewer requests while you type.
 
 ### 1. the rules say a request costs what it reads and a newer message stops it
 
-- [ ] `docs/rules/ide/the-server-is-synchronous.md:11`: the stop points, the two answers, the peek, and
+- [x] `docs/rules/ide/the-server-is-synchronous.md:11`: the stop points, the two answers, the peek, and
   that no request waits for the whole queue (line 38's sentence goes). § *Declined* above joins its list.
-- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:1`: the revision, the name index, and
+- [x] `docs/rules/ide/the-index-is-incremental-and-persistent.md:1`: the revision, the name index, and
   the server-side watcher for a client that cannot register watched files.
 
 ### 2. bun nv lsp-start walks the large tree, and the counted tests exist and fail on today's code
@@ -334,17 +336,26 @@ sends fewer requests while you type.
 
 ### State
 
-Nothing is built. § *Why* is read from the code by one reader pass. The bodies of completion, hover,
-code actions, document highlight and semantic tokens were not read, so stage 2's counted test is the
-first proof of which interactive requests already cost only their file.
+Stage 1 is done in one session: `rule:ide/the-server-is-synchronous` states the stop points, the two
+answers, the peek and that no request waits for the whole queue, with the four declined designs;
+`rule:ide/the-index-is-incremental-and-persistent` states the revision, the name index and the
+server-side watcher. Both describe the design ahead of the code: the server still runs a started
+request to the end and still settles the queue for references (`server.rs`'s module doc and
+`needs_every_file`), which stages 3 and 4 change. No code moved. `one-change-graph` is retired, so
+stages 2 to 7 no longer wait on it. The nightly's `docs` (CHANGELOG absolute links) and aarch64
+(`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) failures ran on 97d8395a9b and are
+already fixed on disk by 50d6fc8a09, 6f007f09c5 and 7df06f482b.
 
 ### Next
 
-Stage 8, the extension, runs as a side goal now. The other stages wait for `one-change-graph` stage 8.
-`rule:ide/the-server-is-synchronous`
+Stage 2: the walk and the counted tests. Stage 8, the extension, stays a side lane that may run at
+any time. Expected red after stage 2: the two `flat-requests` tests in `crates/nvs-lsp/tests/walk.rs`,
+by design; every other `walk.rs` test is ignored until its stage.
 
-- [ ] `editors/vscode/src/redactions.ts:240`: one request in flight per document.
-- [ ] `editors/vscode/src/shadow.ts:366`: the watcher in place of the poll.
-- [ ] `editors/vscode/src/badges.ts:82`: file kinds as a delta, with the server's half.
+- [ ] `tools/nv/cmd/lsp-start.ts:89`: `--walk <n>`.
+- [ ] `crates/nvs-diagnostics/src/work.rs:1`: entries visited and files loaded.
+- [ ] `crates/nvs-lsp/tests/walk.rs:1`: the tests, with the stage ignores.
+- [ ] `tools/nv/cmd/lsp-start.ts:89`: one `--copies 16 --walk 50` run on today's code, figures in the
+  commit body.
 
 ### Backlog

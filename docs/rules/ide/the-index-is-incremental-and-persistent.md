@@ -96,6 +96,24 @@ The reach table below stays as the cutoff of a row: it names the readers a moved
 - **The index file** (`crates/nvs-lsp/src/disk_index.rs`) is every `Indexed` field and the index's reads,
   under `nvs_config::data::Folder::lsp_index()`, named for the BLAKE3 hash of the canonical workspace root.
 
+**A request reads a revision, not one `stat` per file.** The change graph has one revision number. Every
+change it learns of raises it: an edit, a watched change from the editor, or the server's own watcher.
+Each path the graph knows carries the revision of its last change. A kept analysis, configuration tree or
+extension set is reused when the revision of every path it read is unchanged, and that costs no `stat`.
+A change on disk reaches the graph through `workspace/didChangeWatchedFiles`. The server registers it for
+`**/*.nvs`, `**/package.toml`, `**/nvs.toml` and the completion files (`crates/nvs-lsp/src/server.rs`).
+A client that cannot register watched files gets a watcher in the server over the same paths. It is the
+`notify` crate, with the event rules of `rule:config/an-edit-reaches-the-next-request-without-a-restart`.
+The sizes and modification times above are read at a start's load, and on a file system that sends no
+events, where that rule's list names it. They are never read once per request. It costs one number per
+path for the session, and the watcher's thread where the client cannot watch.
+
+**`workspace/symbol` searches a name index.** Each file's part of the index holds its declarations, each
+with its name case-folded once. The folded names are one sorted table. A query is matched against it with
+no allocation, and each match's range comes from its row, so no file is loaded. The answer is the best
+256 matches by rank, which is rust-analyzer's default limit: the picker shows a short list and asks again
+on every keystroke. It costs one folded name per declaration for the session, freed with its file.
+
 **Spans stay valid because ids are pinned.** The session's `Pins` table (`nvs-diagnostics`, beside
 `SourceMap`) gives a path the `SourceId` it had in every earlier map, so every cached span, table key and row
 is valid as it is. A pinned path an analysis does not load is an empty placeholder file.
