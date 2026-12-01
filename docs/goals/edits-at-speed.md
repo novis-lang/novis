@@ -145,6 +145,12 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
    warm step (the user, 2026-12-01, decision d18).
 6. Stage 6 gets a fifth session: it compiles a change once per burst, runs `flat-bursts-linux`,
    then sets both bounds from the measured figures (the user, 2026-12-01, decision d19).
+7. Stage 6 gets a sixth session: it finds what holds Linux's burst-1 step, fixes or explains it,
+   then sets `flat-bursts-linux`'s `--max-rise` from the measurement (the user, 2026-12-01,
+   decision d20).
+8. Stage 6 gets a seventh session: it finds what frees arena memory after the last forced
+   collect, forces the purge after it, then sets `flat-bursts-linux`'s `--max-rise` from the
+   measurement (the user, 2026-12-01, decision d21).
 
 **How production stays exactly as safe, the session's calls, unconfirmed by the user:**
 
@@ -518,6 +524,14 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
     is 339 MB now, about `--incremental false`'s 300 plus the kept session and code.
   - [ ] Linux's step, 870 MB of mimalloc's resident memory in burst 1 alone, is explained or fixed.
     mimalloc decommits with `MADV_DONTNEED` there, so the process holds it.
+    - [x] It is not the kept session or code: two bursts with `--incremental false` rise 1,254 to
+      1,329 MB, all of it mimalloc's resident memory.
+    - [x] It is freed arena memory whose purge has not run by the sample:
+      `MIMALLOC_ARENA_PURGE_MULT=0` makes the rise 244 MB, and `MIMALLOC_PURGE_DELAY=0` 240 MB.
+    - [x] It is not a missing collect on a stopped compile, on the two compile threads, or on an
+      ending pool thread (a674aebc98 keeps the first and the last, which the rules ask for anyway).
+    - [ ] Whatever frees it after the last forced collect is found, and the purge is forced after it.
+    - [ ] Two bursts with `incremental` off rise about 240 MB, then `flat-bursts-linux` runs once.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
 
@@ -551,44 +565,44 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 5 are done. **Stage 6 has had five sessions and is not landed** (the fifth was the
-user's call 6). `flat-bursts` now passes on Windows. `flat-bursts-linux` passes its growth bound
-and fails its rise, because of one step in burst 1. A sixth session needs the user's call, asked
-with `looper decision ask`.
+Stages 1 to 5 are done. **Stage 6 has had six sessions and is not landed.** The user's call 8
+gives it a seventh. `flat-bursts` passes on Windows (rise 365.6, growth 0.38 MB per burst).
+`flat-bursts-linux` passes its growth bound (0.28) and fails its rise (1,042), because of a step
+in burst 1. Windows has no such step, and why is not known.
 
-Landed this session: a caller behind a stopped compile claims the key again (cbba912149, test
-`a_change_whose_compile_was_stopped_is_compiled_once_by_the_callers_behind_it`, which counted 2
-finished compiles on the old code). `reload.rs` and `watcher.rs` are in rustfmt's shape
-(a0460d091a). The nightly CI reds (`docs`, `linux-aarch64`) ran on 97d8395a9b and were already
-fixed on main by 50d6fc8a09 and 6f007f09c5.
+Landed (a674aebc98): `Compiler::take` returns freed memory on every way out once a compile ran
+(`ReturnFreed`), and each code-generation pool thread hands its heap back before it ends. The
+nightly reds of run 46422077830 ran on 97d8395a9b, and main had already fixed both of them.
 
-Both runs at cbba912149, MB at rounds 0 / 5 / 10 / 30 / 50, growth per burst after round 10, rise:
-
-- **Windows:** 1075 / 1414 / 1426 / 1442 / 1441, 0.38, 365.6. It was 1.35 and 568. `--max-rise`
-  is now 460, as § *Standing decisions* says, so `flat-bursts` passes.
-- **Linux (WSL):** 1085 / 2089 / 2116 / 1894 / 2127, 0.28, 1,042. The per-heap lines put the whole
-  step in burst 1: mimalloc's resident memory goes from 1,024 MB at round 0 to 1,896 MB at round 1,
-  and stays at about 1,900 MB. Other anonymous memory goes from 56 to 112 MB.
-- `units` 4, `traces` 3, `mapped` 0 and the interner at 1,911 throughout, on both.
-- **Linux's step is not explained.** mimalloc 0.1.49 decommits with `MADV_DONTNEED`
-  (`purge_decommits` 1), so it is memory the process holds, not lazily freed pages. Windows has no
-  such step (+339 MB in five bursts). The earlier `--incremental false` Linux step was 176 to 476 MB.
+**Linux's step, two bursts, `--copies 16 --incremental false`, rise from round 0:** 1,319 MB, all
+of it mimalloc's resident memory, so it does not come from the kept session. With
+`MIMALLOC_PURGE_DELAY=0` it is 240 MB, and with `MIMALLOC_ARENA_PURGE_MULT=0` 244 MB. So the step
+is memory freed back to the arenas whose 100 ms purge has not run at the sample. A forced
+`mi_collect` purges every arena, so the free comes after the last forced collect. Collects on
+every way out of `take`, on the two compile threads (reverted) and on ending pool threads changed
+nothing. The sample comes right after each burst's answer, and only a forced collect or the next
+arena free runs a due purge, so a server that goes quiet keeps it.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 6's sixth session, if the user's call gives it one. Run `serve-mem` directly; `looper check`
-prints only the verdict. A 50-burst Linux run takes about 45 minutes, its WSL build included.
+Stage 6's seventh session, the user's call 8. Run
+`serve-mem` directly, because `looper check` prints only the verdict. A 50-burst Linux run takes
+about 45 minutes, its WSL build included.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:667`: run `flat-bursts-linux` with `--bursts 2` and
-  `--incremental false`, then with `incremental` on, and compare mimalloc's resident memory at round 1.
-  That says whether the 870 MB step belongs to the kept session and code or to the first compile's
-  peak on a thread whose pages are not collected.
-- [ ] `crates/nvs-runtime/src/alloc.rs:156`: `return_freed_memory` collects only the calling
-  thread's heap. If the step is a compile thread's freed pages, collect on that thread
-  (the reload's `Checker` or the watch thread) after each compile.
-- [ ] `docs/goals/edits-at-speed.md:76`: set `flat-bursts-linux`'s `--max-rise` to the measured rise
-  plus a quarter once the step is explained or fixed, and tick stage 6's run item.
+- [ ] `tools/nv/cmd/serve-mem.ts:685`: sample the bursts a second time after a quiet second, to
+  tell "purged later" from "never purged". If the memory stays, find the late free. The
+  candidates are the replaced units each core drops in `free_replaced_units`
+  (`crates/nvs-cli/src/serve.rs:1875`) on a request worker that never collects, and whatever the
+  reload's answer thread or the front-end loan (`Compiler::front_for`) drops after the compile's
+  collect. `mi_stats_print` or a counted free per thread names it.
+- [ ] `crates/nvs-cli/src/script.rs:529`: force the purge after that free, off the request path,
+  as `ReturnFreed` does for a compile's own frees. One option is a forced collect on
+  the thread that frees it. Another is a forced arena purge from the timed pass's thread one pass
+  after a swap. A zero arena purge delay for the whole process is option 2 of d21, and needs a
+  request-latency check first.
+- [ ] `docs/goals/edits-at-speed.md:76`: set `flat-bursts-linux`'s `--max-rise` to the measured
+  rise plus a quarter once the step is fixed, and tick stage 6's run item.
 
 ### Backlog

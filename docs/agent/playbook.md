@@ -456,6 +456,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **Before a memory step is fixed, find out with mimalloc's own variables whether it is freed
+  memory.** In `edits-at-speed` stage 6, three collects added on guesses each cost a 2.5-minute
+  WSL rebuild and moved nothing. Then `MIMALLOC_ARENA_PURGE_MULT=0` and `MIMALLOC_PURGE_DELAY=0`
+  each took the step from 1,300 to 240 MB without a rebuild. Run the built Linux copy directly with
+  `wsl.exe -e bash -lc "cd /var/tmp/nvs-target-wsl-src/mnt-e-mwl && MIMALLOC_... bun
+  tools/nv/main.ts serve-mem ..."`. See `tools/nv/cmd/serve-mem.ts`.
 - **`looper check` prints a measuring check's verdict and none of its figures.** In
   `edits-at-speed` stage 6, `looper check --name flat-bursts` ran for 25 minutes and printed only
   `exited 1`, so the run was repeated to see why. Run a `bun nv serve-mem` check's command
