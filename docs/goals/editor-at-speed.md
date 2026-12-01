@@ -403,19 +403,17 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9 has had two sessions; both checks are still red. The user chose d22's
-option 1: one more stage 9 session finds and fixes the owner of the periodic transient below.
+Stages 1 to 8 are done. Stage 9 has had its three sessions and both checks are red; parked decision
+d23 asks the user what stage 9 holds. Nightly CI's two reds were fixed on main already.
 
-- **Fixed (f7ce46bf6b):** a warm start no longer rebuilds the type table (3 rebuilds before, 0
-  after, both systems); `files_checked_for_the_first_time_start_no_rebuild` pins it.
-- **MB with `--every 10`, f7ce46bf6b:** Windows 853 at 0, 1051 at 80 to 100, 1213 at 110 to 120, 1056
-  to 1064 from 130 to 180, 1090 at 190, 1061 at 200. Linux 728, 966 to 975, 1074, 933 to 975, 1104,
-  1038. The step at walk 75 is one check filling the session to 1281 outputs (traced); after it the
-  outputs kept move between 1220 and 1281, 25 to 50 MB with no leak.
-- **The owner to find:** a transient of 110 to 175 MB at walks 30 to 40, 110 to 120 and 190 to 200,
-  the same walks on both systems and every run, freed about 20 walks later. Not the worker sessions:
-  a worker thread starts and ends on every walk (traced). Linux's "late rise" was this transient.
-- **The hang:** none in two more traced Windows runs; the report stays under `.agent-tmp/hangs/`.
+- **The transient was a sampling race (fixed, a04c77ab2f):** the sample fell inside the analysis
+  `didClose` flushes, 175 MB in flight. No rebuild runs in a walk (traced, `rebuilds=0`).
+- **The rise is the session's O(project) fill:** walk 24 collects every signature (`known` 48 to
+  1283), about walk 75 checks every file. Warm start, at rest: Windows 247 MB at 0, 916 at 100, 945
+  at 200 (growth 0.293 a walk). Linux 136, 881, 989 (growth 1.080). The 210/240 MB the bounds assumed
+  was read after a cold index. Commit a04c77ab2f's body has every figure and the latencies.
+- **Unexplained:** Windows' 0.15 MB a walk from 120, and Linux's 100 MB held at walks 110 to 120 and
+  190 to 200 at rest. The hang report stays under `.agent-tmp/hangs/`.
 - Risk for stage 11: a test client without the watch capability races the server's watcher. Make
   `tests/incremental.rs`, `index.rs`, `completion_files.rs` and `progress.rs` send
   `workspace/didChangeWatchedFiles` themselves. Watch the ranked symbol order (`tests/lsp/symbols/`,
@@ -423,20 +421,17 @@ option 1: one more stage 9 session finds and fixes the owner of the periodic tra
 
 ### Next
 
-Stage 9, its third and last session, which the user granted in decision d22. Expected red:
+Stage 9, after the user answers d23. Expected red:
 `opening_a_file_of_a_settled_tree_checks_nothing` in `crates/nvs-lsp/tests/walk.rs` (Backlog), and
-nothing else. `target/release/nvs` is current with f7ce46bf6b. Each 200-walk run takes 15 to 19
-minutes; run Windows and Linux side by side with `run_in_background`, output to `.agent-tmp/`.
+nothing else. `target/release/nvs` is current with a04c77ab2f. Warm the index first with one plain
+`bun nv lsp-start --copies 16` (and `--linux`), so a run is a warm start. Each 200-walk run takes 14
+to 16 minutes; run Windows and Linux side by side with `run_in_background`.
 
-- [ ] `crates/nvs-lsp/src/document.rs:436`: find the transient's owner. Its walks are fixed, so trace
-  walks 25 to 50 only: at each `didOpen` (`Documents::open`) append to
-  `../walk-trace.txt` (the server's cwd is the tree) the open document's path, `Graph::known`'s two
-  counts, the index's pending entries, `kept` and the completion and lens caches' sizes. Compare walk
-  29 with walk 50, when the memory is back. Name which files walks 25 and 30 open.
-- [ ] `docs/goals/editor-at-speed.md:92`: fix the owner, and run `steady-walks` and
-  `steady-walks-linux` once more. They now take `--warm 100 --every 10` and `--max-rise` 260 and 300. If the
-  fill moved, set `--max-rise` to the measured rise plus a quarter, and put the figures and the
-  percentiles in the commit body.
+- [ ] `docs/goals/editor-at-speed.md:92`: apply d23's answer to `steady-walks` and
+  `steady-walks-linux` and to the standing decision *The memory bounds*. Under option 1, `lsp-start`
+  measures `--max-rise` from walk `--warm`, and the session traces the remaining growth: a trace in
+  `Documents::open` (`crates/nvs-lsp/src/document.rs:436`) of `Graph::known`, the parse cache's
+  length and the index's files at walks 100 to 140 on Linux, where the 100 MB is held.
 ### Backlog
 
 - `workspace/willRenameFiles` and a type's rename still read every indexed file
