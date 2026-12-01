@@ -30,7 +30,7 @@ stages:
     context: [tools/nv/cmd/serve-mem.ts]
   - id: 7
     title: "a production deploy is picked up as safely as before"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/serve_reload.rs]
   - id: 8
     title: "the feature proofs and the website"
@@ -577,8 +577,11 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
     - [x] `a_production_server_starts_no_watcher` in `serve_reload.rs`, green.
     - [x] the other three in `script.rs`'s tests, green; the check is split into `deploy` and
       `deploy-compile`.
-- [ ] `tools/nv/cmd/serve-mem.ts:446`: `--deploys <n>` as § *Standing decisions* says. Run the
+- [x] `tools/nv/cmd/serve-mem.ts:446`: `--deploys <n>` as § *Standing decisions* says. Run the
   `no-mixed-deploy` check once, and put its counts in the commit body.
+    - [x] `--deploys` writes eight `Release<k>.nvs` files and `/c1/deploy`, serves through `current`.
+    - [x] `no-mixed-deploy` ran once: 4,731,107 answers over 10 deploys, none mixed, none not a
+      `200`; in place live after 5.9 to 6.6 s, a link switch after 8.0 to 8.7 s.
 
 ### 8. the feature proofs and the website
 
@@ -598,28 +601,31 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 6 are done. Stage 6 ended in its seventh session: Linux's step was memory already
-freed and not yet given back at the sample. The bursts' bounds now read a sample after three quiet
-seconds, and the timed pass's thread returns due freed memory after each pass. Fifty bursts, after
-the quiet wait: Windows rise 352.9 MB, growth 0.49 MB per burst; Linux rise 397.9 MB, growth 0.38.
-The bounds are 441 and 498 (§ *Standing decisions*, stage 6). The nightly reds of run
-46422077830 (the `links` check and `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`
-on aarch64) ran on 97d8395a9b. Main had fixed both, and `bun nv links` is green.
+Stages 1 to 7 are done. Stage 7's two code items already held: only the watcher's hit sets
+`evented`, and `serve.rs:673` starts the watcher for development alone. The `deploy` check is now
+two (§ *Standing decisions*, "The `deploy` check is two"): `a_production_server_starts_no_watcher`
+in `serve_reload.rs`, and three `--bin nvs` tests beside the `stop` cases. All four are green.
+Stage 7 found that production's timed pass runs its compile on its own thread, so only a reload or
+the compare before the swap catches a write during it. The rule and the decision now say so.
+`no-mixed-deploy` ran once: 10 deploys, 4,731,107 answers, none mixed, none not a `200`. The nightly
+reds of run 46422077830 ran on 97d8395a9b and were fixed on main before this session.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 7, a production deploy is picked up as safely as before. The group shares
-`crates/nvs-cli/src/script.rs` and `crates/nvs-cli/tests/serve_reload.rs`.
+Stage 8, the feature proofs and the website. The group shares
+`docs/examples/tools/server/` and `website/src/data/changes.json`.
 
-- [ ] `crates/nvs-cli/src/script.rs:1465`: `unsettled` measures the quiet window from the later of
-  the last event and the newest stamp in development, and from the newest stamp alone in production.
-- [ ] `crates/nvs-cli/src/script.rs:2497`: `watch` starts the watcher only for a server started in
-  development mode. Check `watch_with_events`'s callers first; it may already hold.
-- [ ] `crates/nvs-cli/tests/serve_reload.rs:1`: the four tests of the `deploy` check, run once by name.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:38`: § *An atomic
-  deploy is atomic*.
-- [ ] `tools/nv/cmd/serve-mem.ts:15`: `--deploys <n>`, then run `no-mixed-deploy` once directly.
+- [ ] `tools/nv/cmd/proofs.ts:1`: run `bun nv proofs --owed --goal edits-at-speed` first, for the
+  list of what the goal owes.
+- [ ] `docs/examples/tools/server/nvs-reload/about.md:1`: a reload during a running check, and a
+  save that reaches a development server without one. Held to AGENTS.md § *Text an end user reads*.
+- [ ] `docs/examples/tools/server/nvs-serve/about.md:1`: the development watcher and its fallback,
+  if `--owed` names `nvs-serve`.
+- [ ] `website/src/data/changes.json:1`: the two `new` entries and the `changed` entry of
+  § *Standing decisions*, "Website".
+- [ ] `tools/nv/cmd/site.ts:1`: `bun nv site --check stale` and `changes`, then
+  `bun nv proofs --gate --goal edits-at-speed`.
 
 ### Backlog

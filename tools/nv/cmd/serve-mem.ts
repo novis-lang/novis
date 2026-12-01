@@ -8,12 +8,13 @@
 //                      [--edits <n>]              how many edits the load phase writes, 20 by default
 //                      [--every <ms>]             the pause between two edits of the load phase, 1500 ms
 //                      [--memory <size>]          `[limits] memory` for the copy, such as `1G`; `html` only
-//                      [--mode development]       start the copy in development mode
+//                      [--mode development|production] start the copy in that mode
 //                      [--reloads <n>]            n rounds of one edit, `nvs reload` and three requests
 //                      [--edit method|body]       what each reload round changes, `method` by default
 //                      [--copies <n>]             serve one program of n copies of the registry's library
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
+//                      [--deploys <n>]            n deploys of a new version into eight files, under load
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
 //                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
 //                      [--max-rise <MB>]          exit 1 when the growth from the start to the last round is above it
@@ -76,6 +77,18 @@
 // how long its last reload took, as a note. Samples, `--warm`, `--max-growth` and `--max-rise` work as in
 // the reload phase, with a burst as one round.
 //
+// The deploy phase runs with `--deploys`, `--copies 8` or more and `--mode production`. It checks
+// `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s quiet window under load. Eight
+// copies spread over the tree each get a file `src/C<k>/Release<k>.nvs` with a `VERSION` constant, and
+// `/c1/deploy` answers all eight. The tree is served through a link, `current`, to `releases/r0`. An
+// odd deploy writes the new version into the eight files in place, one by one, and pauses half of
+// production's `settle` of 1 s between two files. An even deploy copies the served tree to
+// `releases/r<n>`, writes the new version there, and switches the link. No deploy runs `nvs reload`.
+// Four connections request `/c1/deploy` the whole time. An answer that is not a `200`, or that names
+// two versions, fails the run, and so does a deploy that no answer shows within a minute. The next
+// deploy starts once an answer shows the last one. The old releases stay until the run ends, because
+// a compile that started before a switch still reads them.
+//
 // `--linux` runs the same command, without `--linux`, on a Linux release build of the tree inside WSL
 // (`lib/wsl-run.ts`). That is how a Windows machine measures glibc's heap.
 //
@@ -92,7 +105,7 @@
 // `.agent-tmp/serve-mem/<app>.log` once it ends; whoever reads it deletes it.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
@@ -100,7 +113,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -207,6 +220,118 @@ function withBurstRoute(app: App, src: string, n: number): string {
   return src.replace(app.cls, `$1${route}`);
 }
 
+/** The route the deploy phase adds to `C1`'s class, which answers the eight versions. */
+const DEPLOY_PATH = "/c1/deploy";
+
+/** The eight copies a deploy writes a version into, spread over `copies` copies. */
+function releaseCopies(copies: number): number[] {
+  return Array.from({ length: 8 }, (_, i) => 1 + Math.round((i * (copies - 1)) / 7));
+}
+
+/** The file of copy `k` that holds the version, under the app's folder `root`. */
+const releaseFile = (root: string, k: number) => join(root, "src", `C${k}`, `Release${k}.nvs`);
+
+/** The text of copy `k`'s version file at version `v`. */
+const releaseText = (k: number, v: number) =>
+  `<?nvs\nnamespace App\\C${k};\n\n// The version of this release.\nfinal class Release${k}\n{\n    public const int VERSION = ${v};\n}\n`;
+
+/** Writes version 0 into the eight files, and the route that answers them into `C1`'s class. */
+function prepareDeploys(app: App, root: string, copies: number): void {
+  const ks = releaseCopies(copies);
+  for (const k of ks) writeFileSync(releaseFile(root, k), releaseText(k, 0));
+  const file = join(root, app.edited);
+  const uses = ks.filter((k) => k !== 1).map((k) => `use App\\C${k}\\Release${k};`).join("\n");
+  const versions = ks.map((k) => `Release${k}::VERSION`).join(", ");
+  const route =
+    `\n    #[Route(path: '${DEPLOY_PATH}', method: Method::Get)]\n    #[Access(allow: Visitor::Anyone)]\n` +
+    `    public static function deploy(): void\n    {\n        Response::sendJson({ versions: [${versions}] });\n    }\n`;
+  const text = readFileSync(file, "utf8")
+    .replace("namespace App\\C1;\n", `namespace App\\C1;\n\n${uses}\n`)
+    .replace(app.cls, `$1${route}`);
+  writeFileSync(file, text);
+}
+
+/** Points the link `link` at `target`: by a rename on Unix, and by removing and making a junction on Windows. */
+function relink(target: string, link: string): void {
+  if (process.platform === "win32") {
+    unlinkSync(link);
+    symlinkSync(target, link, "junction");
+  } else {
+    symlinkSync(target, `${link}.next`, "dir");
+    renameSync(`${link}.next`, link);
+  }
+}
+
+/** Production's `settle`, which an in-place deploy pauses half of between two files. */
+const SETTLE_MS = 1000;
+
+/** How long a deploy may take to reach an answer before the run fails. */
+const LIVE_MS = 60_000;
+
+/** The deploy phase: `--deploys` deploys under load, each live before the next starts. */
+async function deployPhase(server: Server, dir: string, first: string, a: Args): Promise<boolean> {
+  const ks = releaseCopies(a.copies);
+  const link = join(dir, "current");
+  let root = first;
+  const seen = { answers: 0, mixed: 0, bad: 0, firstBad: "", newest: -1, perVersion: new Map<number, number>() };
+  let running = true;
+  const worker = async () => {
+    while (running) {
+      try {
+        const res = await fetch(server.base + DEPLOY_PATH, { signal: AbortSignal.timeout(30_000) });
+        const body = await res.text();
+        seen.answers++;
+        const versions: unknown = res.status === 200 ? JSON.parse(body)?.versions : null;
+        if (!Array.isArray(versions) || versions.length !== ks.length) {
+          seen.bad++;
+          seen.firstBad ||= `${res.status} ${body.slice(0, 200)}`;
+          continue;
+        }
+        if (new Set(versions).size !== 1) {
+          seen.mixed++;
+          seen.firstBad ||= `mixed ${body}`;
+          continue;
+        }
+        const v = Number(versions[0]);
+        seen.perVersion.set(v, (seen.perVersion.get(v) ?? 0) + 1);
+        seen.newest = Math.max(seen.newest, v);
+      } catch (e) {
+        seen.bad++;
+        seen.firstBad ||= `error ${String(e).slice(0, 80)}`;
+        await Bun.sleep(5);
+      }
+    }
+  };
+  const tasks = Array.from({ length: 4 }, worker);
+  let live = true;
+  for (let d = 1; d <= a.deploys && live; d++) {
+    const linked = d % 2 === 0;
+    if (linked) {
+      const next = join(dir, "releases", `r${d}`);
+      cpSync(root, next, { recursive: true });
+      for (const k of ks) writeFileSync(releaseFile(next, k), releaseText(k, d));
+      relink(next, link);
+      root = next;
+    } else {
+      for (const [i, k] of ks.entries()) {
+        if (i > 0) await Bun.sleep(SETTLE_MS / 2);
+        writeFileSync(releaseFile(root, k), releaseText(k, d));
+      }
+    }
+    const started = performance.now();
+    while (seen.newest < d && performance.now() - started < LIVE_MS) await Bun.sleep(50);
+    live = seen.newest >= d;
+    const took = live ? `live after ${(performance.now() - started).toFixed(0)} ms` : `not live within ${LIVE_MS} ms`;
+    console.log(`  deploy ${String(d).padStart(3)} (${linked ? "link switch" : "in place"}): ${took}; ${seen.answers} answers, ${seen.mixed} mixed, ${seen.bad} not 200`);
+  }
+  running = false;
+  await Promise.all(tasks);
+  const counts = [...seen.perVersion.entries()].map(([v, n]) => `v${v} ${n}`).join(", ");
+  console.log(`total: ${seen.answers} answers (${counts}), ${seen.mixed} named two versions, ${seen.bad} were not a 200`);
+  if (seen.firstBad) console.error(`nv serve-mem: the first wrong answer: ${seen.firstBad}`);
+  return live && seen.mixed === 0 && seen.bad === 0;
+}
+
 /** Ten ways to break the file: type errors, unknown names and syntax errors. */
 const BROKEN = [
   (n: number) => `return 'text${n}';`,
@@ -236,6 +361,7 @@ interface Args {
   copies: number;
   bursts: number;
   burstEdits: number;
+  deploys: number;
   warm: number;
   maxGrowth: number;
   maxRise: number;
@@ -260,6 +386,7 @@ export function parse(args: string[]): Args | string {
     copies: 0,
     bursts: 0,
     burstEdits: 5,
+    deploys: 0,
     warm: 0,
     maxGrowth: NaN,
     maxRise: NaN,
@@ -280,7 +407,7 @@ export function parse(args: string[]): Args | string {
       if (!/^\d+[KMG]?$/.test(value)) return "--memory needs a size such as 1G";
       out.memory = value;
     } else if (key === "mode") {
-      if (value !== "development") return "--mode is development";
+      if (value !== "development" && value !== "production") return "--mode is development or production";
       out.mode = value;
     } else if (key === "exe") {
       out.exe = value;
@@ -296,8 +423,13 @@ export function parse(args: string[]): Args | string {
       (out as unknown as Record<string, number>)[key] = n;
     }
   }
-  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0 && out.bursts === 0) {
-    return "nothing to do: give --fails, --oks, --reloads, --bursts or --load";
+  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0 && out.bursts === 0 && out.deploys === 0) {
+    return "nothing to do: give --fails, --oks, --reloads, --bursts, --deploys or --load";
+  }
+  if (out.deploys > 0) {
+    if (out.copies < 8) return "--deploys needs --copies 8 or more, for its eight version files";
+    if (out.mode !== "production") return "--deploys measures a production server; give --mode production";
+    if (out.fails + out.oks + out.load + out.reloads + out.bursts > 0) return "--deploys runs alone";
   }
   if (out.copies > 0) {
     if (args.includes("--app")) return "--copies writes its own app, so it takes no --app";
@@ -844,15 +976,21 @@ export async function run(args: string[]): Promise<number> {
   }
   const app = APPS[a.app]!;
   const dir = join(WORK, a.app);
+  const link = join(dir, "current");
+  if (existsSync(link)) unlinkSync(link);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  if (app.write) app.write(dir, a.copies);
+  // The deploy phase serves the tree through the link `current`, so the app is written under `releases/r0`.
+  const root = a.deploys > 0 ? join(dir, "releases", "r0") : dir;
+  mkdirSync(root, { recursive: true });
+  if (app.write) app.write(root, a.copies);
   else {
     for (const name of readdirSync(app.src)) {
-      if (!app.skip.has(name)) cpSync(join(app.src, name), join(dir, name), { recursive: true });
+      if (!app.skip.has(name)) cpSync(join(app.src, name), join(root, name), { recursive: true });
     }
   }
-  const file = join(dir, app.edited);
+  if (a.deploys > 0) prepareDeploys(app, root, a.copies);
+  const file = join(root, app.edited);
   const original = readFileSync(file, "utf8");
   // `--edit body` changes a method the copy starts with.
   if (a.reloads > 0 && a.edit === "body") writeFileSync(file, reloadEdit(app, original, "body", 0));
@@ -860,20 +998,20 @@ export async function run(args: string[]): Promise<number> {
   let config = app.config;
   if (a.memory) {
     config = "nvs.toml";
-    writeFileSync(join(dir, config), `[limits]\nmemory = "${a.memory}"\n`);
+    writeFileSync(join(root, config), `[limits]\nmemory = "${a.memory}"\n`);
   }
   if (a.mode) {
     config = "nvs.toml";
-    appendFileSync(join(dir, config), `\n[mode]\ndefault = "${a.mode}"\n`);
+    appendFileSync(join(root, config), `\n[mode]\ndefault = "${a.mode}"\n`);
   }
   if (a.incremental) {
     config ??= "nvs.toml";
-    appendFileSync(join(dir, config), `\n[opcache]\nincremental = ${a.incremental}\n`);
+    appendFileSync(join(root, config), `\n[opcache]\nincremental = ${a.incremental}\n`);
   }
   if (a.workers > 0) {
     config ??= "nvs.toml";
     // A key goes under the file's own `[server]` table where it has one: TOML has one table per name.
-    const path = join(dir, config);
+    const path = join(root, config);
     const text = existsSync(path) ? readFileSync(path, "utf8") : "";
     if (/^\[server\]\s*$/m.test(text)) writeFileSync(path, text.replace(/^\[server\]\s*$/m, `[server]\nworkers = ${a.workers}`));
     else appendFileSync(path, `\n[server]\nworkers = ${a.workers}\n`);
@@ -881,9 +1019,15 @@ export async function run(args: string[]): Promise<number> {
   // The burst phase reads each `program reloaded` record's `mapped` count, which only the JSON log carries.
   if (a.bursts > 0) {
     config ??= "nvs.toml";
-    appendFileSync(join(dir, config), `\n[log]\nformat = "json"\n`);
+    appendFileSync(join(root, config), `\n[log]\nformat = "json"\n`);
   }
-  const server = new Server(exe, dir, app, port, config);
+  let served = app;
+  if (a.deploys > 0) {
+    symlinkSync(root, link, process.platform === "win32" ? "junction" : "dir");
+    served = { ...app, entry: `current/${app.entry}` };
+    if (config) config = `current/${config}`;
+  }
+  const server = new Server(exe, dir, served, port, config);
   let code = 0;
   try {
     if (!(await server.up(app.ready))) {
@@ -900,11 +1044,14 @@ export async function run(args: string[]): Promise<number> {
       writeFileSync(file, original);
       if (!(await loadPhase(server, app, file, original, port, a))) code = 1;
     }
+    if (a.deploys > 0 && !(await deployPhase(server, dir, root, a))) code = 1;
   } finally {
     server.child.kill();
     await new Promise((r) => (server.child.exitCode !== null ? r(null) : server.child.once("exit", r)));
     const log = join(dir, "server.log");
     if (existsSync(log)) cpSync(log, `${dir}.log`);
+    // The link goes first, so removing the folder never follows it.
+    if (existsSync(link)) unlinkSync(link);
     rmSync(dir, { recursive: true, force: true });
   }
   return code;
