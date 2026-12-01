@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/reload_endpoint.rs, d
 stages:
   - id: 1
     title: "bun nv serve-mem writes the large one-program tree and runs bursts against it"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts, tools/nv/cmd/lsp-start.ts]
   - id: 2
     title: "the rules say a newer change stops the compile it outdates, and a watcher starts it"
@@ -305,13 +305,13 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### 1. bun nv serve-mem writes the large one-program tree and runs bursts against it
 
-- [ ] `tools/nv/cmd/serve-mem.ts:93`: `--copies <n>` writes the one-program tree of § *Standing
+- [x] `tools/nv/cmd/serve-mem.ts:93`: `--copies <n>` writes the one-program tree of § *Standing
   decisions* as a third app, edits `src/C1/App.nvs`, and is ready at `/c1/policy`.
   `rule:testing/perf-two-mechanisms`
-- [ ] `tools/nv/cmd/serve-mem.ts:446`: `--bursts <n>` and `--burst-edits <k>`, with the order of events,
+- [x] `tools/nv/cmd/serve-mem.ts:446`: `--bursts <n>` and `--burst-edits <k>`, with the order of events,
   the failing rounds and the wall-time note of § *Standing decisions*, and samples as `--reloads` takes
   them. The header comment says both.
-- [ ] Run once: `bun nv serve-mem --copies 16 --mode development --bursts 20` on today's code. The
+- [x] Run once: `bun nv serve-mem --copies 16 --mode development --bursts 20` on today's code. The
   rounds pass, and the wall times go in the commit body as the figure before.
 
 ### 2. the rules say a newer change stops the compile it outdates, and a watcher starts it
@@ -406,17 +406,37 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Nothing is built. No figure was measured for this goal: it changes when work starts and what work is
-thrown away, so its tests count events and functions.
+Stage 1 is done in one session. `bun nv serve-mem --copies <n>` writes the one-program tree
+(`writeCopies`: 80 files per copy, route paths under `/c<k>/`, `thisDirectory('..` climbs one more),
+and `--bursts <n> --burst-edits <k>` runs the bursts (`burstRound`, sampled by `roundsPhase`, which
+the reload phase shares). Each burst adds a route `/c1/burst` to `src/C1/App.nvs` that answers
+`{"edit":<n>}`. `--bursts` needs `--copies` and excludes `--reloads`.
+
+The figure before, on today's code (Windows, release, `--copies 16 --mode development --bursts 20`):
+all 20 rounds served their last edit. Each round's last reload took 3.7 to 3.9 s. Private memory went
+from 1,071 MB to 1,830 MB: +463 MB by round 5, +182 by 10, +91 by 15, +23 by 20, so 38 MB per burst
+on average and a rise of 759 MB. **The `flat-bursts` checks' `--max-rise 300` fails on today's code**;
+stage 6 measures again once stages 4 and 5 stop the outdated compiles, and if the rise is still above
+300 it is a leak for stage 6 to find, never a bound to raise.
+
+The nightly sweep's two failures (`docs`, `linux-aarch64`) were fixed on `main` before this session:
+`50d6fc8a09` and `6f007f09c5`.
+
+No test is expected to go red.
 
 ### Next
 
-Stage 1, `tools/nv/cmd/serve-mem.ts`: the large tree and the bursts. It runs beside
-`allocator-returns-memory`. `rule:testing/perf-two-mechanisms`
+Stage 2, the rules. Docs alone, no build.
 
-- [ ] `tools/nv/cmd/serve-mem.ts:93`: `--copies <n>` and the one-program tree.
-- [ ] `tools/nv/cmd/serve-mem.ts:446`: `--bursts <n>` and `--burst-edits <k>`.
-- [ ] `tools/nv/cmd/serve-mem.ts:1`: run `bun nv serve-mem --copies 16 --mode development --bursts 20`
-  once on today's code, and put the wall times in the commit body.
+- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:17`: the watcher, the
+  timed pass as its fallback, `wanted`, the stop points and what a stopped compile keeps; line 54's
+  "There is no file-system watcher" goes, and § *Declined* joins the rule's Declined list.
+- [ ] `docs/rules/config/a-reload-command-checks-now-and-waits.md:52`: a reload during a check stops it,
+  and every waiting reload shares the reply of the check that ends. `RECHECKS`' failure goes.
+- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:1`: `revalidate_freq` is the fallback's
+  interval, and a watcher event starts a pass at once.
+
+Then stage 3, the ignored tests (`crates/nvs-cli/src/script.rs:3074`,
+`crates/nvs-cli/src/reload_endpoint.rs:614`, `crates/nvs-cli/tests/incremental_reload.rs:352`).
 
 ### Backlog

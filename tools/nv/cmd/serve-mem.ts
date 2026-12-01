@@ -11,8 +11,11 @@
 //                      [--mode development]       start the copy in development mode
 //                      [--reloads <n>]            n rounds of one edit, `nvs reload` and three requests
 //                      [--edit method|body]       what each reload round changes, `method` by default
+//                      [--copies <n>]             serve one program of n copies of the registry's library
+//                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
+//                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
-//                      [--max-growth <MB>]        exit 1 when the growth per reload after --warm is above it
+//                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
 //                      [--max-rise <MB>]          exit 1 when the growth from the start to the last round is above it
 //                      [--exe <path>]             run the server at <path>, such as a build of an earlier commit
 //                      [--linux]                  run the same command on a Linux build inside WSL
@@ -45,6 +48,21 @@
 // `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
 // passes a bound on growth alone, so a regression check takes both.
 //
+// `--copies <n>` serves a third app, one program of about 85 files and 12,500 lines per copy, so
+// `--copies 16` is about 1,360 files and 200,000 lines. It writes `src/C<k>/` for k from 1 to n, each a
+// copy of `apps/registry/src` in the namespace `App\C<k>` whose route paths start with `/c<k>/`, as
+// `bun nv lsp-start --copies` does. One entry, `public/index.nvs`, autoloads `App` from `../src` and
+// dispatches through `App\C1\Gate`, so the one program reads every file. Each edit rewrites
+// `src/C1/App.nvs`, and the server is ready once `/c1/policy` answers.
+//
+// The burst phase runs with `--bursts`. Each round writes `--burst-edits` edits one after another, and
+// starts an `nvs reload` after each write without waiting for it. Then it waits for every reload of the
+// round and requests `/c1/burst`, a route the edits add, whose answer names the edit it ran. A round
+// whose answer names an older edit than the round's last, or whose reload exits non-zero, fails the run.
+// No round waits a fixed time: the order of the writes and the reloads makes the burst. Each round prints
+// how long its last reload took, as a note. Samples, `--warm`, `--max-growth` and `--max-rise` work as in
+// the reload phase, with a burst as one round.
+//
 // `--linux` runs the same command, without `--linux`, on a Linux release build of the tree inside WSL
 // (`lib/wsl-run.ts`). That is how a Windows machine measures glibc's heap.
 //
@@ -69,7 +87,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--warm n] [--max-growth MB] [--max-rise MB] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--warm n] [--max-growth MB] [--max-rise MB] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -88,6 +106,40 @@ interface App {
   cls: RegExp;
   /** Writes `n` into the page the load phase reads, so an answer shows which edit it ran. */
   version: ((src: string, n: number) => string) | null;
+  /** Writes the app into `dir` in place of copying `src`, given `--copies`. */
+  write?: (dir: string, copies: number) => void;
+}
+
+const REGISTRY = join(ROOT, "apps", "registry");
+const REGISTRY_SKIP = new Set(["registry.sqlite", "registry.sqlite-wal", "registry.sqlite-shm", "builds", "work", "files", "backup"]);
+
+/**
+ * Writes the one-program tree of `--copies`: the registry's files beside its library, `src/C<k>/` for each
+ * copy with its namespace and its route paths moved under `App\C<k>` and `/c<k>/`, and one entry.
+ */
+function writeCopies(dir: string, copies: number): void {
+  for (const name of readdirSync(REGISTRY)) {
+    if (!REGISTRY_SKIP.has(name) && name !== "src") cpSync(join(REGISTRY, name), join(dir, name), { recursive: true });
+  }
+  const library = join(REGISTRY, "src");
+  const files = readdirSync(library).filter((f) => f.endsWith(".nvs"));
+  for (let k = 1; k <= copies; k++) {
+    const space = `App\\C${k}`;
+    const into = (text: string) =>
+      text
+        .replaceAll("namespace Registry;", `namespace ${space};`)
+        .replaceAll("Registry\\", `${space}\\`)
+        .replaceAll("#[Route(path: '/", `#[Route(path: '/c${k}/`)
+        // A copy sits one folder deeper than the library, so a path from its own folder climbs one more.
+        .replaceAll("thisDirectory('..", "thisDirectory('../..");
+    const to = join(dir, "src", `C${k}`);
+    mkdirSync(to, { recursive: true });
+    for (const file of files) writeFileSync(join(to, file), into(readFileSync(join(library, file), "utf8")));
+  }
+  writeFileSync(
+    join(dir, "public", "index.nvs"),
+    "<?nvs\nautoload 'App' from '../src';\n\nCore\\Router::dispatch(new App\\C1\\Gate());\n",
+  );
 }
 
 const APPS: Record<string, App> = {
@@ -102,8 +154,8 @@ const APPS: Record<string, App> = {
     version: (src, n) => src.replace("<h1>Results for", `<h1>Results v${n} for`),
   },
   registry: {
-    src: join(ROOT, "apps", "registry"),
-    skip: new Set(["registry.sqlite", "registry.sqlite-wal", "registry.sqlite-shm", "builds", "work", "files", "backup"]),
+    src: REGISTRY,
+    skip: REGISTRY_SKIP,
     entry: "public/index.nvs",
     edited: "src/App.nvs",
     ready: "/policy",
@@ -111,7 +163,30 @@ const APPS: Record<string, App> = {
     cls: /(final class App\s*\{)/,
     version: null,
   },
+  copies: {
+    src: REGISTRY,
+    skip: REGISTRY_SKIP,
+    entry: "public/index.nvs",
+    edited: "src/C1/App.nvs",
+    ready: "/c1/policy",
+    config: "nvs.toml",
+    cls: /(final class App\s*\{)/,
+    version: null,
+    write: writeCopies,
+  },
 };
+
+/** The route the burst phase's edits add to the edited class, and the answer that names edit `n`. */
+const BURST_PATH = "/c1/burst";
+const burstAnswer = (n: number) => `{"edit":${n}}`;
+
+/** The edited file with a route at `BURST_PATH` whose answer names edit `n`. */
+function withBurstRoute(app: App, src: string, n: number): string {
+  const route =
+    `\n    #[Route(path: '${BURST_PATH}', method: Method::Get)]\n    #[Access(allow: Visitor::Anyone)]\n` +
+    `    public static function burst(): void\n    {\n        Response::sendJson({ edit: ${n} });\n    }\n`;
+  return src.replace(app.cls, `$1${route}`);
+}
 
 /** Ten ways to break the file: type errors, unknown names and syntax errors. */
 const BROKEN = [
@@ -139,6 +214,9 @@ interface Args {
   mode: string;
   reloads: number;
   edit: "method" | "body";
+  copies: number;
+  bursts: number;
+  burstEdits: number;
   warm: number;
   maxGrowth: number;
   maxRise: number;
@@ -158,6 +236,9 @@ export function parse(args: string[]): Args | string {
     mode: "",
     reloads: 0,
     edit: "method",
+    copies: 0,
+    bursts: 0,
+    burstEdits: 5,
     warm: 0,
     maxGrowth: NaN,
     maxRise: NaN,
@@ -170,7 +251,7 @@ export function parse(args: string[]): Args | string {
     const value = args[++i];
     if (value === undefined) return `${arg} needs a value`;
     if (key === "app") {
-      if (!(value in APPS)) return `--app is one of ${Object.keys(APPS).join(", ")}`;
+      if (!(value in APPS) || value === "copies") return "--app is html or registry";
       out.app = value;
     } else if (key === "memory") {
       if (!/^\d+[KMG]?$/.test(value)) return "--memory needs a size such as 1G";
@@ -189,13 +270,21 @@ export function parse(args: string[]): Args | string {
       (out as unknown as Record<string, number>)[key] = n;
     }
   }
-  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0) {
-    return "nothing to do: give --fails, --oks, --reloads or --load";
+  if (out.fails === 0 && out.oks === 0 && out.load === 0 && out.reloads === 0 && out.bursts === 0) {
+    return "nothing to do: give --fails, --oks, --reloads, --bursts or --load";
   }
+  if (out.copies > 0) {
+    if (args.includes("--app")) return "--copies writes its own app, so it takes no --app";
+    out.app = "copies";
+  }
+  if (out.bursts > 0 && out.copies === 0) return "--bursts needs --copies, whose edited class has a route to add";
+  if (out.bursts > 0 && out.reloads > 0) return "--bursts and --reloads are two measurements; give one";
+  if (out.burstEdits < 1) return "--burst-edits needs at least 1";
   if (out.memory && APPS[out.app]!.config) return "--memory needs an app with no configuration file of its own";
-  if (out.reloads > 0 && out.warm >= out.reloads) return "--warm must be below --reloads";
-  if ((!Number.isNaN(out.maxGrowth) || !Number.isNaN(out.maxRise)) && out.reloads === 0) {
-    return "--max-growth and --max-rise need --reloads";
+  const rounds = out.reloads + out.bursts;
+  if (rounds > 0 && out.warm >= rounds) return "--warm must be below --reloads or --bursts";
+  if ((!Number.isNaN(out.maxGrowth) || !Number.isNaN(out.maxRise)) && rounds === 0) {
+    return "--max-growth and --max-rise need --reloads or --bursts";
   }
   return out;
 }
@@ -445,10 +534,70 @@ function reloadEdit(app: App, original: string, kind: Args["edit"], n: number): 
   return kind === "method" ? withMethod(app, original, n, `return ${n};`) : withMethod(app, original, 0, `return ${n};`);
 }
 
-async function reloadPhase(exe: string, dir: string, config: string | null, server: Server, app: App, file: string, original: string, a: Args): Promise<boolean> {
+/** One reload round: one edit, `nvs reload`, and three requests. False when the reload failed. */
+async function reloadRound(exe: string, dir: string, reloadArgv: string[], server: Server, app: App, file: string, original: string, a: Args, n: number): Promise<boolean> {
+  writeFileSync(file, reloadEdit(app, original, a.edit, n));
+  const r = spawnSync(exe, reloadArgv, { cwd: dir, encoding: "utf8", timeout: 300_000 });
+  if (r.status !== 0) {
+    console.error(`nv serve-mem: \`nvs reload\` in round ${n} exited ${r.status ?? r.signal}:\n${r.stdout}${r.stderr}`);
+    return false;
+  }
+  for (let i = 0; i < 3; i++) await server.probe(app.ready);
+  return true;
+}
+
+/**
+ * One burst: `--burst-edits` writes, each followed by an `nvs reload` that is started and not waited for,
+ * then every reload awaited and the burst route requested. False when a reload failed or the answer
+ * names an older edit than the burst's last.
+ */
+async function burstRound(exe: string, dir: string, reloadArgv: string[], server: Server, app: App, file: string, original: string, a: Args, round: number): Promise<boolean> {
+  const reloads: { edit: number; started: number; done: Promise<{ code: number | null; out: string; ms: number }> }[] = [];
+  let last = 0;
+  for (let j = 1; j <= a.burstEdits; j++) {
+    last = (round - 1) * a.burstEdits + j;
+    writeFileSync(file, withBurstRoute(app, original, last));
+    const started = performance.now();
+    const child = Bun.spawn([exe, ...reloadArgv], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+    const done = (async () => {
+      const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+      return { code, out: out + err, ms: performance.now() - started };
+    })();
+    reloads.push({ edit: last, started, done });
+  }
+  let ok = true;
+  let lastMs = 0;
+  for (const r of reloads) {
+    const res = await r.done;
+    if (res.code !== 0) {
+      console.error(`nv serve-mem: \`nvs reload\` after edit ${r.edit} in burst ${round} exited ${res.code}:\n${res.out}`);
+      ok = false;
+    }
+    lastMs = res.ms;
+  }
+  let answer: string;
+  try {
+    const res = await fetch(server.base + BURST_PATH, { headers: { connection: "close" }, signal: AbortSignal.timeout(30_000) });
+    answer = `${res.status} ${(await res.text()).trim()}`;
+  } catch (e) {
+    answer = `error ${String(e).slice(0, 60)}`;
+  }
+  const want = `200 ${burstAnswer(last)}`;
+  if (answer !== want) {
+    console.error(`nv serve-mem: burst ${round} ended at edit ${last}, and ${BURST_PATH} answered \`${answer.slice(0, 120)}\``);
+    ok = false;
+  }
+  console.log(`  burst ${String(round).padStart(3)}: edits ${last - a.burstEdits + 1}-${last}, the last reload took ${lastMs.toFixed(0)} ms`);
+  return ok;
+}
+
+/** The reload or burst phase: `rounds` rounds, sampled before the first, every five rounds, at `--warm` and at the last. */
+async function roundsPhase(exe: string, dir: string, config: string | null, server: Server, app: App, file: string, original: string, a: Args): Promise<boolean> {
   const pid = server.child.pid!;
   const reloadArgv = ["reload", "--data", join(dir, ".data")];
   if (config) reloadArgv.push("--config", config);
+  const rounds = a.bursts > 0 ? a.bursts : a.reloads;
+  const roundOf = a.bursts > 0 ? burstRound : reloadRound;
   const samples = new Map<number, number>();
   let prev = NaN;
   console.log(`round  answer        private MB   change  since start  threads  large maps  large MB`);
@@ -473,31 +622,32 @@ async function reloadPhase(exe: string, dir: string, config: string | null, serv
   };
   describe(0);
   let lastThreads = threads(pid);
-  for (let n = 1; n <= a.reloads; n++) {
-    writeFileSync(file, reloadEdit(app, original, a.edit, n));
-    const r = spawnSync(exe, reloadArgv, { cwd: dir, encoding: "utf8", timeout: 300_000 });
-    if (r.status !== 0) {
-      console.error(`nv serve-mem: \`nvs reload\` in round ${n} exited ${r.status ?? r.signal}:\n${r.stdout}${r.stderr}`);
-      return false;
+  let roundsOk = true;
+  for (let n = 1; n <= rounds; n++) {
+    if (!(await roundOf(exe, dir, reloadArgv, server, app, file, original, a, n))) {
+      // A failed reload ends the phase; a burst that served an older edit is counted and the bursts go on.
+      if (a.bursts === 0) return false;
+      roundsOk = false;
     }
-    for (let i = 0; i < 3; i++) await server.probe(app.ready);
-    if (n % 5 === 0 || n === a.warm || n === a.reloads) await sample(n);
+    if (n % 5 === 0 || n === a.warm || n === rounds) await sample(n);
     // A new thread is described in the round it appears, because a step in memory has followed one.
     const now = threads(pid);
-    if (n === a.warm || n === a.reloads || now !== lastThreads) describe(n);
+    if (n === a.warm || n === rounds || now !== lastThreads) describe(n);
     lastThreads = now;
   }
   const from = samples.get(a.warm)!;
-  const to = samples.get(a.reloads)!;
-  const growth = (to - from) / (a.reloads - a.warm);
+  const to = samples.get(rounds)!;
+  const growth = (to - from) / (rounds - a.warm);
   const rise = to - samples.get(0)!;
   const bound = Number.isNaN(a.maxGrowth) ? "" : `, bound ${a.maxGrowth} MB`;
   const riseBound = Number.isNaN(a.maxRise) ? "" : `, bound ${a.maxRise} MB`;
-  console.log(`growth per reload after round ${a.warm}: ${(growth / 1048576).toFixed(2)} MB${bound}`);
-  console.log(`rise from the start to round ${a.reloads}: ${mb(rise)} MB${riseBound}`);
+  const unit = a.bursts > 0 ? "burst" : "reload";
+  console.log(`growth per ${unit} after round ${a.warm}: ${(growth / 1048576).toFixed(2)} MB${bound}`);
+  console.log(`rise from the start to round ${rounds}: ${mb(rise)} MB${riseBound}`);
+  if (!roundsOk) console.log("a burst failed: see the lines above");
   const growthOk = Number.isNaN(a.maxGrowth) || growth / 1048576 <= a.maxGrowth;
   const riseOk = Number.isNaN(a.maxRise) || rise / 1048576 <= a.maxRise;
-  return growthOk && riseOk;
+  return roundsOk && growthOk && riseOk;
 }
 
 /** One connection that is certainly kept alive: a raw socket, one request at a time. */
@@ -623,8 +773,11 @@ export async function run(args: string[]): Promise<number> {
   const dir = join(WORK, a.app);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  for (const name of readdirSync(app.src)) {
-    if (!app.skip.has(name)) cpSync(join(app.src, name), join(dir, name), { recursive: true });
+  if (app.write) app.write(dir, a.copies);
+  else {
+    for (const name of readdirSync(app.src)) {
+      if (!app.skip.has(name)) cpSync(join(app.src, name), join(dir, name), { recursive: true });
+    }
   }
   const file = join(dir, app.edited);
   const original = readFileSync(file, "utf8");
@@ -649,8 +802,8 @@ export async function run(args: string[]): Promise<number> {
     }
     for (let i = 0; i < 20; i++) await server.probe(app.ready);
     if (a.fails > 0 || a.oks > 0) await memoryPhase(server, app, file, original, a);
-    if (a.reloads > 0) {
-      if (!(await reloadPhase(exe, dir, config, server, app, file, original, a))) code = 1;
+    if (a.reloads > 0 || a.bursts > 0) {
+      if (!(await roundsPhase(exe, dir, config, server, app, file, original, a))) code = 1;
       writeFileSync(file, original);
     }
     if (a.load > 0) {
