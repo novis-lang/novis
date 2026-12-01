@@ -1191,7 +1191,10 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 // The compiled units this process maps now, read as the record is written: a
                 // compile a newer change stopped leaves none behind, and a test reads it here.
                 // One relaxed load per record.
-                ("mapped".to_string(), count(&nvs_codegen::mapped_jit_units())),
+                (
+                    "mapped".to_string(),
+                    count(&nvs_codegen::mapped_jit_units()),
+                ),
                 // The unit table's and the trace index's entries, every path's: at most three
                 // units and their traces per path, so a count that grows with edits is a leak.
                 ("units".to_string(), count(units)),

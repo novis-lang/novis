@@ -185,10 +185,7 @@ impl Events {
             .filter_map(|file| file.parent().map(Path::to_path_buf))
             .collect();
         wanted.extend(listed.iter().cloned());
-        let mut held = self
-            .watching
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(watching) = held.as_mut() else {
             return;
         };
@@ -206,7 +203,10 @@ impl Events {
         for dir in new {
             if let Some(kind) = nvs_host::fs_events::without_events(&dir) {
                 fallback(
-                    &format!("`{}` is on {kind}, which sends no change events", dir.display()),
+                    &format!(
+                        "`{}` is on {kind}, which sends no change events",
+                        dir.display()
+                    ),
                     freq,
                 );
                 watching.unwatched.insert(dir);
