@@ -522,13 +522,12 @@ Session 1's 50-burst figures with `incremental`: Windows rise 1,525, Linux (20 b
 
 Landed: the record's `units` and `traces` (af3eaef1bd), `serve-mem --workers` (996e665d1d). The
 nightly reds of run 46422077830 were already fixed on HEAD (links green; 7df06f482b).
-**`target/release/nvs` holds a temporary `DIAG` print**: run `bun nv relink --build` first.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 6's third and last session: free the stale slots. Run `bun nv relink --build` first. Run
+Stage 6's third and last session: free the stale slots. Run
 `serve-mem` directly; `looper check` prints only the verdict. A 15-burst run takes about 12 minutes.
 
 - [ ] `crates/nvs-cli/src/serve/mounts.rs:373` (`Local::entry`, and `Local` at `:301`): add a
