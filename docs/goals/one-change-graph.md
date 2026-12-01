@@ -83,9 +83,9 @@ checks:
     timeout: 1800
   - id: signatures
     stage: 5
-    name: "a body edit rebuilds no signature and no class-graph part, and a member edit rebuilds only its own file's part"
+    name: "a body edit collects only its own file's signature part, folds nothing and resolves no class-graph part, and a member edit rebuilds only its own file's part"
     run: [cargo, test, --test, graph]
-    tests: [a_body_edit_rebuilds_no_signature_or_class_graph_part, a_member_edit_rebuilds_only_its_own_files_signature_part]
+    tests: [a_body_edit_collects_only_its_own_files_signature_part_and_folds_nothing, a_member_edit_rebuilds_only_its_own_files_signature_part, a_body_edit_resolves_no_class_graph_part]
     timeout: 1800
   - id: tables
     stage: 6
@@ -363,6 +363,15 @@ The goal sits third on the chain, right behind `allocator-returns-memory`.
   another thread recorded since is checked again before it is used. Cost: a 32-byte stamp per output
   and one copy of a part's reads per job. Fallback: none needed; a mismatch costs a check, never a
   wrong answer.
+- **A body edit collects its own file's signature part again, and nothing else** (stage 5). A part's
+  spans are absolute, and a body edit moves the offsets of the members below it. Moving every span of a
+  kept part was declined: diagnostics and constant values hold spans too, and a missed one is a wrong
+  position no test catches. One file's collection is a small part of its check. A part collected again
+  with the same classes, methods, bodies and constants is put in its old place in the kept fold, so a
+  body edit and a changed parameter list fold nothing. So the stage 5 check's body test is
+  `a_body_edit_collects_only_its_own_files_signature_part_and_folds_nothing`, not "rebuilds no part".
+  Two parts that declare one class fall back to one pass over every file, which is not kept.
+  Fallback: none needed; a wrong shape costs a fold, never a wrong answer.
 - **A change is as fine as a member.** A row is one member's signature, never a whole class, so adding
   a method moves no row that another member's reader read.
   `a_new_method_reaches_no_reader_of_the_classs_other_members` pins it.
@@ -535,13 +544,20 @@ entries are dispatched at `index.rs:1280` with `planned=0`. The session writes t
 (`crates/nvs-types/src/check.rs:214`) builds over all files, with its anchor and what one file
 contributes. The session writes the folds.
 
-- [ ] `crates/nvs-types/src/partial.rs:1`: a file's part of the signatures and of the class graph is a
-  query with its recorded reads, and the fold runs again only when a part's hash moved.
-- [ ] `crates/nvs-types/src/check.rs:214`: `check_program_partial` takes the folded signatures and class
-  graph from the graph rather than building them.
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_rebuilds_no_signature_or_class_graph_part` and
-  `a_member_edit_rebuilds_only_its_own_files_signature_part`, run once by name, and the equivalence test
-  once.
+- [x] `crates/nvs-types/src/partial.rs:1`: a file's part of the signatures is a query with its recorded
+  reads, and the fold runs again only when a part's shape moved.
+  - [x] `signatures.rs`: `build_signatures` is `seeded`, `collect_file` per file and `mark_program`.
+  - [x] `partial.rs`: `fold_signatures` keeps each part and the fold, and patches a part of the same shape.
+  - [x] `graph.rs`: `Graph::check` marks a part stale from its recorded reads (`part_keys`).
+- [x] `crates/nvs-types/src/check.rs:214`: `check_program_partial` takes the folded signatures.
+- [x] `crates/nvs-lsp/tests/graph.rs`: `a_body_edit_collects_only_its_own_files_signature_part_and_folds_nothing`
+  and `a_member_edit_rebuilds_only_its_own_files_signature_part`, run once by name, and the equivalence
+  test once.
+- [ ] `crates/nvs-hir/src/hierarchy.rs:474`: a file's part of the class graph (its `PendingLinks`) is kept
+  with its recorded reads, and `resolve_recording` runs again only when a part moved; `check_program_partial`
+  and the module build take the kept graph.
+- [ ] `crates/nvs-lsp/tests/graph.rs`: `a_body_edit_resolves_no_class_graph_part`, run once by name, and
+  the equivalence test once.
 
 ### 6. routes, commands, links and the other whole-program tables are folds the graph keeps
 
@@ -667,43 +683,43 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stages 1 to 4 are done. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed` until stage 12.
+Stages 1 to 4 are done. Stage 5's signature half landed in its first session; its class-graph half is
+open. The rule `rule:ide/one-change-graph-answers-every-caller` is `designed` until stage 12.
 
 `crates/nvs-lsp/src/graph.rs` holds `Graph`, and `Session` is an alias of it. Each output keeps one
-hash per read and a stamp, the digest of those reads. `Graph::check` (`graph.rs:197`) drops an output whose stamp is not its file's reads, then
-checks again the files whose first moved read it reports in `Graph::recomputed`. A part's job carries
-the server graph's reads of its files (`Graph::carry`, `graph.rs:279`), and the worker returns the reads
-it recorded, which `SymbolIndex::turns` files with `Documents::file_reads`. A rebuild of the interner
-starts beside the current one: the request that finds it doubled checks only what moved, the idle turn
-(`index.rs:1101` `settle_one` with nothing queued) calls `Documents::rebuild` (`document.rs:214`), and
-`Graph::move_to_next` (`graph.rs:351`) moves in one step. All seven `graph` tests and the incremental
-suite pass, the oracle among them. A request still reads every file of its program from disk, and marks
-decide nothing yet; stages 7 and 9 make a request read only marked files.
+hash per read and a stamp, the digest of those reads. `Graph::check` drops an output whose stamp is not
+its file's reads, then checks again the files whose first moved read it reports in `Graph::recomputed`.
+Before the check closure runs, it marks stale the signature part of each file whose output moved and
+whose part's reads (`part_keys`, the digest of `Surfaces::record` over the part's uses) moved. A kept
+output keeps its part, because the part read a subset of what the output read.
 
-Stage 3's tests are ignored with their stage, and each failed once: stage 7's close, disk, table,
-warm-start and watcher tests (`incremental.rs:644`-`:738`, `:1651`, `progress.rs:136`) read 41 to 128
-files where at most 2 are reached; stage 8's burst tests (`:874`, `:921`) check 132 and 55 files where
-5 and 4 are reached; stage 9's rename tests (`refactor.rs:196`, `:214`) read a `(0, 0)` delta, because
-`refactor::checked` adds nothing to the index's `Work` yet; stage 10's reload test
-(`incremental_reload.rs:400`) checks `a.nvs` once per program.
+`nvs_types::partial::fold_signatures` (`partial.rs`) collects each stale or missing part alone
+(`signatures::collect_file`), keeps it with its diagnostics in `CheckCache`, and either puts a part of
+the same shape (`SignatureTable::same_shape`) in place of the old one in the kept fold
+(`SignatureTable::replace`, which keeps each class's marks) or folds every part again
+(`SignatureTable::absorb`, then `mark_program`). `check_files` (`check.rs:290`) calls it in a partial
+check and keeps the fold (`keep_fold`) after `after_walk`. `CheckCache::signature_parts` and
+`signature_folds` count, and `Documents::signature_work` gives both. All nine `graph` tests and the
+oracle pass.
 
-`refactor.rs:252` passes only because `load_by_content` reads files outside any counter
-(`index.rs:2916`), so stage 9's `a_query_parses_only_the_files_whose_stamp_or_digest_moved` must count
-those reads.
+Stage 3's tests stay ignored with their stages 7 to 10 (`incremental.rs:644`-`:921`, `:1651`,
+`progress.rs:136`, `refactor.rs:196`, `:214`, `incremental_reload.rs:400`). `refactor.rs:252` passes
+only because `load_by_content` reads outside any counter (`index.rs:2916`); stage 9 must count it.
 
 ### Next
 
-Stage 5: signatures and the class graph as folds of per-file parts. Its **Split:** line comes first: a
-`reader` subagent lists every table `check_program_partial` (`crates/nvs-types/src/check.rs:214`) builds
-over all files, with its anchor and what one file contributes. Then the session writes the folds.
+Stage 5's class-graph half, its second session. The graph is resolved in `nvs_hir`, not in
+`check_files`: `requires.rs:371` builds a `HierarchyResolver`, `collect_links` (`hierarchy.rs:383`) is
+one file's part (its `PendingLinks`), and `resolve_recording` (`hierarchy.rs:482`) resolves every part
+against the `SymbolTable` and then runs `detect_cycles`.
 
-- [ ] `crates/nvs-types/src/partial.rs:1`: a file's part of the signatures and of the class graph is a
-  query with its recorded reads, and the fold runs again only when a part's hash moved.
-- [ ] `crates/nvs-types/src/check.rs:214`: `check_program_partial` takes the folded signatures and class
-  graph from the graph.
-- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_rebuilds_no_signature_or_class_graph_part` and
-  `a_member_edit_rebuilds_only_its_own_files_signature_part`, counted like the stage 4 tests with
-  `request` (`tests/graph.rs:84`) as the driver, run once by name, and the oracle once.
+- [ ] `crates/nvs-hir/src/hierarchy.rs:474`: a file's part of the class graph is kept with its recorded
+  reads, and the resolve runs again only when a part moved. Its fallback, from the standing decisions:
+  the graph is resolved again only when the combined row hash of the program's files moved, since a
+  body edit moves no row. A `RawRef` holds a span, so a kept part's spans move with a body edit as a
+  signature part's do: decide the same way, so the file's own part is collected again.
+- [ ] `crates/nvs-lsp/tests/graph.rs:1`: `a_body_edit_resolves_no_class_graph_part`, counted with a
+  counter beside `Documents::signature_work`, run once by name, and the oracle once.
 
 No test is expected to go red. Stage 3's ignored tests stay ignored until their stages.
 
