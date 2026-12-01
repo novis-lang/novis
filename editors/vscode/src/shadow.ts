@@ -11,7 +11,7 @@
 // `shadow` hands back a copy only after hashing both files and finding them equal, whether it made
 // the copy or found one already there, and `Copies` reads the source's stamp again on every call, so
 // a process started a moment after a rebuild is started from that rebuild. `Watch` is for the one
-// process that outlives a build, the server: it polls the source and fires once it has changed and
+// process that outlives a build, the server: it watches the source and fires once it has changed and
 // then held still, which is when the client brings up the new build beside the old one and switches
 // — so an updated binary is answering within a few seconds of being written, on every platform,
 // with nothing for the user to remember and nothing for them to see.
@@ -26,12 +26,18 @@
 // Nothing here imports `vscode`, for the reason `version.ts` gives.
 
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { FSWatcher, createReadStream, watch } from "node:fs";
 import { chmod, copyFile, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 
-/** How often `Watch` looks at the source. One `stat` a second is below anything a machine notices. */
+/**
+ * How often `Watch` reads the source where its directory cannot be watched. One `stat` a second is
+ * below anything a machine notices.
+ */
 const POLL_MS = 1000;
+
+/** How long `Watch` waits after the last event for the source before it reads the source's stamp. */
+const SETTLE_MS = 300;
 
 /** How many times `shadow` starts over when the source changes underneath it, and the wait between. */
 const ATTEMPTS = 5;
@@ -343,53 +349,106 @@ export function changed(running: Stamp | undefined, last: Stamp | undefined, see
 }
 
 /**
- * Polls `source` and calls `fire` once, when `changed` first says so; then it is finished.
+ * Watches `source` and calls `fire` once, when `changed` first says so; then it is finished.
  *
- * It polls rather than subscribing because the file is replaced and not edited: a watch on the path
- * dies with the file it was opened on, a watch on the directory reports differently on every
- * platform and not at all on some network and WSL mounts, and a `stat` a second works everywhere.
- * It fires once because what follows is a restart, which builds the next `Watch` against the stamp
- * of whatever it started.
+ * The watch is on the source's directory, not on the file. A build replaces the file, and a watch
+ * opened on a file ends with that file. Each event for the source's name starts a short wait. When
+ * the wait ends with no newer event, the source's stamp is read. A stamp that differs from the
+ * running one is read once more after another wait, and the watch fires when the two readings
+ * agree. So an idle editor reads nothing, and a build is noticed within two waits of its last write.
+ *
+ * Some network and WSL mounts cannot be watched. There, creating the watch throws or the watch
+ * reports an error, and this falls back to reading the stamp every `POLL_MS`. `mode` says which of
+ * the two is running. It fires once because what follows is a restart, which builds the next
+ * `Watch` against the stamp of whatever it started.
  */
 export class Watch {
   private last: Stamp | undefined;
+  private watcher: FSWatcher | undefined;
   private timer: NodeJS.Timeout | undefined;
-  private polling = false;
+  private reading = false;
+  private closed = false;
 
   constructor(
     private readonly source: string,
     private readonly running: Stamp | undefined,
     private readonly fire: () => void,
-    everyMs: number = POLL_MS,
+    private readonly settleMs: number = SETTLE_MS,
   ) {
     this.last = running;
-    this.timer = setInterval(() => void this.poll(), everyMs);
-    // The extension host is not kept alive by this, and neither is a test run.
-    this.timer.unref();
+    const name = basename(source);
+    try {
+      this.watcher = watch(dirname(source), { persistent: false }, (_event, file) => {
+        // A platform may leave the name out, and then any event in the directory counts.
+        if (file === null || file === name) {
+          this.soon();
+        }
+      });
+      this.watcher.on("error", () => this.poll());
+    } catch {
+      this.poll();
+    }
+  }
+
+  /** `"watch"` while the directory is watched, and `"poll"` where it cannot be. */
+  get mode(): "watch" | "poll" {
+    return this.watcher === undefined ? "poll" : "watch";
   }
 
   close(): void {
+    this.closed = true;
+    this.watcher?.close();
+    this.watcher = undefined;
+    clearTimeout(this.timer);
     clearInterval(this.timer);
     this.timer = undefined;
   }
 
-  private async poll(): Promise<void> {
-    if (this.polling) {
+  /** Reads the stamp once no event has come for one wait. */
+  private soon(): void {
+    if (this.closed || this.watcher === undefined) {
       return;
     }
-    this.polling = true;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.read(), this.settleMs);
+    // The extension host is not kept alive by this, and neither is a test run.
+    this.timer.unref();
+  }
+
+  /** Gives up the watch and reads the stamp every `POLL_MS`. */
+  private poll(): void {
+    this.watcher?.close();
+    this.watcher = undefined;
+    if (this.closed) {
+      return;
+    }
+    clearTimeout(this.timer);
+    this.timer = setInterval(() => void this.read(), POLL_MS);
+    this.timer.unref();
+  }
+
+  private async read(): Promise<void> {
+    if (this.reading) {
+      return;
+    }
+    this.reading = true;
     try {
       const seen = await stamp(this.source);
-      if (this.timer === undefined) {
+      if (this.closed) {
         return;
       }
       if (changed(this.running, this.last, seen)) {
         this.close();
         this.fire();
+        return;
       }
       this.last = seen;
+      // A new build that has not been read twice yet is read again after one more wait.
+      if (seen !== undefined && (this.running === undefined || !same(seen, this.running))) {
+        this.soon();
+      }
     } finally {
-      this.polling = false;
+      this.reading = false;
     }
   }
 }

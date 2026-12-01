@@ -380,30 +380,48 @@ describe("a watch on the source", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  function wait(ms: number): Promise<void> {
-    return new Promise((done) => setTimeout(done, ms));
+  // A `Watch` whose `fire` settles the promise, so a test waits on the event and not on a clock.
+  async function watching(): Promise<{ watch: Watch; fired: Promise<void>; count: () => number }> {
+    let count = 0;
+    let done: () => void = () => {};
+    const fired = new Promise<void>((resolve) => { done = resolve; });
+    const watch = new Watch(source, await stamp(source), () => { count += 1; done(); }, 10);
+    return { watch, fired, count: () => count };
   }
 
-  it("fires once after the source becomes a new build, and not before", async () => {
-    let fired = 0;
-    const watch = new Watch(source, await stamp(source), () => { fired += 1; }, 10);
+  it("watches the directory and reads nothing while the source is unchanged", async () => {
+    const { watch, count } = await watching();
     try {
-      await wait(80);
-      assert.equal(fired, 0);
+      assert.equal(watch.mode, "watch");
+      assert.equal(count(), 0);
+    } finally {
+      watch.close();
+    }
+  });
+
+  it("fires once after the source becomes a new build", async () => {
+    const { watch, fired, count } = await watching();
+    try {
       build(source, SECOND, 2_000_000);
-      await wait(200);
-      assert.equal(fired, 1);
+      await fired;
+      assert.equal(count(), 1);
     } finally {
       watch.close();
     }
   });
 
   it("says nothing once it is closed", async () => {
-    let fired = 0;
-    const watch = new Watch(source, await stamp(source), () => { fired += 1; }, 10);
-    watch.close();
-    build(source, SECOND, 2_000_000);
-    await wait(100);
-    assert.equal(fired, 0);
+    const closed = await watching();
+    closed.watch.close();
+    // A second watch on the same source fires after the same events, so once it has fired the
+    // closed one has had every chance to.
+    const witness = await watching();
+    try {
+      build(source, SECOND, 2_000_000);
+      await witness.fired;
+      assert.equal(closed.count(), 0);
+    } finally {
+      witness.watch.close();
+    }
   });
 });

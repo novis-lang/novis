@@ -21,11 +21,14 @@ process starts. A Task is the one thing that carries a path for longer than a sp
 keeps Task objects of its own; one started over the copy of an earlier build is stopped and run again
 over the current one.
 
-**A changed binary takes over the server within seconds.** The extension reads
-the binary's size and modification time once a second, and acts when a reading differs from the running
-build and equals the reading before it; the second equal reading keeps it off a half-written file. It
-polls rather than subscribing because the file is replaced, not edited, and one `stat` a second behaves
-the same on every platform, network mount and WSL path. The new copy is made and verified while the old
+**A changed binary takes over the server within seconds.** The extension watches the binary's
+directory, not the file, because a build replaces the file and a watch on a file ends with it. Each
+event for the binary's name starts a 300 ms wait. When it ends with no newer event, the extension reads
+the binary's size and modification time, and acts when a reading differs from the running build and
+equals the reading before it, taken one wait earlier; the second equal reading keeps it off a
+half-written file. An idle window reads nothing. Where the directory cannot be watched, such as some
+network mounts and WSL paths, creating the watch throws or the watch reports an error, and the
+extension falls back to one reading a second. The new copy is made and verified while the old
 server is still answering, because that is the slow half. Then the old server is stopped, and the new one
 is started and its version compared (`rule:ide/the-extension-refuses-a-binary-it-does-not-understand`).
 **One server runs at a time**: the client registers the server's refactoring commands with VS Code, and
