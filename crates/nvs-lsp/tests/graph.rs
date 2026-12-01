@@ -538,6 +538,52 @@ fn more_programs(dir: &TempDir, programs: usize) -> Vec<PathBuf> {
     entries
 }
 
+/// A warm start settles before it has checked almost anything, and then checks
+/// each program as a file of it is opened. Types those first checks add are
+/// the project's, not an edit's, so they start no rebuild of the type table,
+/// however far past twice the first settle's size they take it.
+#[test]
+fn files_checked_for_the_first_time_start_no_rebuild() {
+    const PROGRAMS: usize = 60;
+    let dir = tree("first-checks");
+    let entries = more_programs(&dir, PROGRAMS);
+    // Each `Cart` also declares an array of itself eight levels deep, so its
+    // program's first check interns nine types no other program has.
+    for n in 0..PROGRAMS {
+        let deep = (0..8).fold("Cart".to_owned(), |inner, _| format!("array<{inner}>"));
+        dir.write(
+            &format!("Shop{n}/src/Cart.nvs"),
+            &format!(
+                "<?nvs\nnamespace Shop{n};\n\nclass Cart\n{{\n    \
+                 public function total(int $n): int\n    {{\n        \
+                 ?{deep} $deep = null;\n        return $n;\n    }}\n}}\n"
+            ),
+        );
+    }
+    let documents = Documents::new();
+    analyse_file(&documents, &entries[0], 1).expect("the entry is on disk");
+    documents.settled(|_| true);
+    let settled = documents.interner_len();
+    assert!(settled > 0, "the tree interned its own classes");
+    let mut doubled = false;
+    for entry in &entries[1..] {
+        analyse_file(&documents, entry, 1).expect("the entry is on disk");
+        assert!(
+            !documents.rebuilding(),
+            "{} first checks took the interner from {settled} to {} types and started a rebuild",
+            entry.display(),
+            documents.interner_len()
+        );
+        doubled |= documents.interner_len() > 2 * settled;
+    }
+    assert!(
+        doubled,
+        "{PROGRAMS} programs took the interner from {settled} to only {} types",
+        documents.interner_len()
+    );
+    assert_eq!(documents.interner_rebuilds(), 0);
+}
+
 #[test]
 fn a_whole_tree_check_of_many_entries_checks_each_body_once() {
     const PROGRAMS: usize = 5;

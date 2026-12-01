@@ -137,9 +137,9 @@ pub struct Graph {
     /// against.
     interner: Arc<TypeInterner>,
     /// The interner's own size at its first settle, `0` until then. A settle
-    /// that keeps more files than this one did takes the size again.
+    /// that keeps more parts and outputs than this one did takes the size again.
     settled_len: usize,
-    /// How many files the graph held a parse of when it took
+    /// [`known`](Self::known) when the graph took
     /// [`settled_len`](Self::settled_len).
     settled_files: usize,
     /// How many times the graph moved to a new interner for its size.
@@ -328,6 +328,12 @@ impl Graph {
     ) -> R {
         // The request that finds the interner doubled starts a rebuild and
         // still checks against the current tables, so it waits for nothing.
+        // More parts and outputs than at the last take are files collected or
+        // checked for the first time, not growth from edits, so the size is
+        // taken again first.
+        if !self.in_next && self.settled_len > 0 && self.known() > self.settled_files {
+            self.take_size();
+        }
         let len = self.interner.own_len();
         if !self.in_next
             && self.next.is_none()
@@ -652,11 +658,14 @@ impl Graph {
     /// Frees the parse, the checked output and the recorded reads of every
     /// file `keep` says has left the tree. The first settle after the
     /// interner was made takes its size as the settled one. A later settle
-    /// takes it again only when the graph holds more files than it did then,
-    /// as when `nvs serve` compiles a second program into it. Edits alone
-    /// never move it: a settle that moved the size along on every compile
-    /// would let the interner grow a little each time and never reach twice
-    /// its size.
+    /// takes it again only when the tables keep more signature parts and
+    /// checked outputs than they did then. That happens when `nvs serve`
+    /// compiles a second program into it, and while an editor's warm start
+    /// collects and checks the files it opens: a warm start settles before it
+    /// has checked almost anything, and a size taken then made the interner
+    /// rebuild again and again while the tables filled in. Edits alone never move it: a settle that moved the size
+    /// along on every compile would let the interner grow a little each time
+    /// and never reach twice its size.
     ///
     /// A rebuild no caller checked into is moved to here, with tables that
     /// hold no output, so the next compile checks every file once. The editor
@@ -671,10 +680,22 @@ impl Graph {
             self.warnings.uses.by_entry.remove(&id);
             self.warnings.copies.by_entry.remove(&id);
         }
-        let files = self.parses.len();
-        if self.settled_len == 0 || files > self.settled_files {
-            self.settled_len = self.interner.own_len();
-            self.settled_files = files;
+        if self.settled_len == 0 || self.known() > self.settled_files {
+            self.take_size();
         }
+    }
+
+    /// Takes the interner's size, and the count of checked files beside it,
+    /// as the base a rebuild doubles from.
+    fn take_size(&mut self) {
+        self.settled_len = self.interner.own_len();
+        self.settled_files = self.known();
+    }
+
+    /// How many signature parts and checked outputs the tables keep. Each
+    /// grows only when a file is collected or checked for the first time, and
+    /// an edit replaces its file's own.
+    fn known(&self) -> usize {
+        self.part_keys.len() + self.checks.len()
     }
 }

@@ -406,11 +406,6 @@ impl ParseCache {
         self.lean = true;
     }
 
-    /// How many files the cache holds a parse of.
-    pub(crate) fn len(&self) -> usize {
-        self.files.len()
-    }
-
     /// How many of the files the cache holds a parse of keep their trivia and
     /// syntax index.
     pub(crate) fn editing(&self) -> usize {

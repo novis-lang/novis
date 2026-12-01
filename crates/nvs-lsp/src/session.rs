@@ -56,8 +56,10 @@
 //! The interner grows with the distinct types the project and its edits
 //! produce, and an edit that writes a new literal type adds one. So the
 //! session builds a new one once it has twice the types it had at the first
-//! settle after it was made. Later settles keep that size, so a little growth
-//! on every compile still reaches the cap. The request that reaches the cap
+//! settle after it was made. A later settle takes the size again only when
+//! the session keeps more signature parts and checked outputs than at the
+//! last take, as on a warm start that checks the files it opens one by one. Edits alone keep that size, so
+//! a little growth on every compile still reaches the cap. The request that reaches the cap
 //! still checks against the current interner. The editor's next idle turn
 //! checks every program it analysed into the new one, which is one full
 //! settle, far apart, and the session moves to it in one step

@@ -61,8 +61,8 @@
 // binary is the release build an editor runs, so `bun nv relink --build` first when the tree changed.
 // `--exe` runs another binary, so one tree measures a build of an earlier commit and the current one.
 //
-// With `--edits`, it prints a memory sample before the first edit, every fifty edits, at edit `--warm` and
-// at the last edit: the server's private bytes, the change since the sample before, the change since the
+// With `--edits`, it prints a memory sample before the first edit, every fifty edits or every `--every <n>`,
+// at edit `--warm` and at the last edit: the server's private bytes, the change since the sample before, the change since the
 // start, and the size of the data folder on disk, so a long run shows disk growth beside memory. Private
 // bytes are `PrivateMemorySize64` on Windows and `RssAnon` on Linux, as `bun nv serve-mem` reads them.
 // Then it prints the growth per edit after edit `--warm` (0 by default) and the rise from the start to the
@@ -82,7 +82,7 @@
 // entries visited, files read and paths resolved. The counts are the figures to compare
 // (`rule:testing/bench-counters`). A message's counts include the work the server did after it until it
 // took the next message, so the analysis a keystroke waits for is the next request's. The memory is
-// sampled before the first walk, every fifty walks, at walk `--warm` and at the last, and `--warm`,
+// sampled before the first walk, every fifty walks or `--every`, at walk `--warm` and at the last, and `--warm`,
 // `--max-growth` and `--max-rise` take walks where `--edits` takes edits.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -96,7 +96,7 @@ import { run as runProc } from "../lib/proc.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--warm <n>] [--max-growth <MB>] [--max-rise <MB>] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -118,6 +118,7 @@ interface Args {
   burst: boolean;
   walk: number;
   warm: number;
+  every: number;
   maxGrowth: number;
   maxRise: number;
   exe: string | null;
@@ -140,6 +141,7 @@ function parse(args: string[]): Args | string {
   let burst = false;
   let walk = 0;
   let warm = 0;
+  let every = 50;
   let maxGrowth = NaN;
   let maxRise = NaN;
   let exe: string | null = null;
@@ -169,6 +171,10 @@ function parse(args: string[]): Args | string {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       warm = n;
+    } else if (arg === "--every") {
+      const n = count(arg, args[++i]);
+      if (typeof n === "string") return n;
+      every = n;
     } else if (arg === "--copies" || arg === "--edits" || arg === "--closes" || arg === "--walk") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
@@ -204,6 +210,7 @@ function parse(args: string[]): Args | string {
     burst,
     walk,
     warm,
+    every,
     maxGrowth,
     maxRise,
     exe,
@@ -534,9 +541,9 @@ async function measure(exe: string, args: Args): Promise<number> {
     report.push(`memory after ${what}: ${memory(stdin!.pid)}`);
     report.push(`cpu time after ${what}: ${cpu(stdin!.pid)}`);
   };
-  /** Samples the memory after `done` edits or walks: before the first, every fifty, at `--warm` and at the last. */
+  /** Samples the memory after `done` edits or walks: before the first, every `--every`, at `--warm` and at the last. */
   const sample = (done: number) => {
-    const due = done === 0 || done % 50 === 0 || done === args.warm || done === steps;
+    const due = done === 0 || done % args.every === 0 || done === args.warm || done === steps;
     if (!sampling || !due || samples.has(done)) return;
     const priv = privateBytes(stdin!.pid);
     const last = [...samples.values()].at(-1) ?? priv;
