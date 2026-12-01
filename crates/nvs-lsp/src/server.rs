@@ -64,10 +64,12 @@
 //! **The completion files are loaded once, beside the index, and kept current
 //! by the client's watcher** (`rule:ide/completion-files-offer-values-at-named-parameters`
 //! § *How it stays current*). When the client can register a watcher at run
-//! time, [`serve`] asks it to watch [`completion_files::WATCHED`] right after
-//! the handshake. A `workspace/didChangeWatchedFiles` event is handed to
+//! time, [`serve`] asks it to watch [`completion_files::WATCHED`], every
+//! `package.toml` and every `.nvs` file right after the handshake. A
+//! `workspace/didChangeWatchedFiles` event is handed to
 //! [`CompletionFiles::refresh`] path by path and is never a document-sync
-//! notification. The registration's response carries nothing, so it is read
+//! notification. A `.nvs` file in it that no document has open is marked in
+//! the index, as a close marks it, and an open one is left to its buffer. The registration's response carries nothing, so it is read
 //! and ignored. A client that cannot register a watcher sees the files as they
 //! were when the server started.
 //!
@@ -275,7 +277,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     let mut completion_files =
         CompletionFiles::load(&settings.root.iter().cloned().collect::<Vec<_>>());
     if can_watch(&params) {
-        connection.sender.send(watch_completion_files().into())?;
+        connection.sender.send(watch_files().into())?;
     }
     completion_files.check(&index);
     publish_completion_files(connection, &completion_files, encoding)?;
@@ -341,8 +343,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 // whose turn has come are filed and more entries go to the
                 // workers, and the loop waits for whichever comes next: a
                 // message or a result. The analyses run on the workers, so an
-                // answer waits for no entry's analysis.
-                None if !index.pending().is_empty() => match connection.receiver.try_recv() {
+                // answer waits for no entry's analysis. A file the watcher
+                // marked queues its owner here (`SymbolIndex::revalidate`).
+                None if index.revalidate(&documents) => match connection.receiver.try_recv() {
                     Ok(message) => message,
                     Err(error) if error.is_empty() => {
                         let more = index.advance(&documents);
@@ -449,7 +452,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 }
                 // A reader that lists or counts across files settles the queue
                 // first, so its answer covers every file the scope selects.
-                if needs_every_file(&request.method) && !index.pending().is_empty() {
+                if needs_every_file(&request.method) && index.revalidate(&documents) {
                     index.settle(&documents);
                     settled(
                         connection,
@@ -556,6 +559,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 }
                 if notification.method == DidChangeWatchedFiles::METHOD {
                     let manifests = changed_manifests(&notification.params);
+                    let sources = changed_closed_sources(&notification.params, &documents);
                     refresh_completion_files(
                         connection,
                         &mut completion_files,
@@ -581,6 +585,26 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                             encoding,
                             &changed,
                             Vec::new(),
+                        )?;
+                    }
+                    // A source file nobody has open changed on disk. It takes
+                    // the path a close takes: the index marks it, and the next
+                    // idle turn indexes what its change reaches
+                    // (`rule:ide/one-change-graph-answers-every-caller`).
+                    for path in sources {
+                        let changed = Changed {
+                            path: Some(path),
+                            closed: None,
+                            edited: false,
+                        };
+                        reanalyse(
+                            connection,
+                            &mut documents,
+                            &mut index,
+                            &mut completion_files,
+                            settings.scope,
+                            encoding,
+                            &changed,
                         )?;
                     }
                     continue;
@@ -3719,7 +3743,7 @@ struct Changed {
 }
 
 /// The id of the one request this server sends, the watcher's registration.
-const WATCH_COMPLETION_FILES: &str = "nvs/watch-completion-files";
+const WATCH_FILES: &str = "nvs/watch-files";
 
 /// Whether the client can register a file watcher after the handshake.
 fn can_watch(params: &InitializeParams) -> bool {
@@ -3733,11 +3757,12 @@ fn can_watch(params: &InitializeParams) -> bool {
 }
 
 /// The `client/registerCapability` request that asks the client to watch
-/// [`completion_files::WATCHED`] and every [`MANIFESTS`]. A glob alone, with no
-/// kind, is a watcher for a file created, changed or deleted.
-fn watch_completion_files() -> Request {
+/// [`completion_files::WATCHED`], every [`MANIFESTS`] and every [`SOURCES`].
+/// A glob alone, with no kind, is a watcher for a file created, changed or
+/// deleted.
+fn watch_files() -> Request {
     let options = DidChangeWatchedFilesRegistrationOptions {
-        watchers: [completion_files::WATCHED, MANIFESTS]
+        watchers: [completion_files::WATCHED, MANIFESTS, SOURCES]
             .into_iter()
             .map(|glob| FileSystemWatcher {
                 glob_pattern: GlobPattern::String(glob.to_owned()),
@@ -3747,13 +3772,13 @@ fn watch_completion_files() -> Request {
     };
     let params = RegistrationParams {
         registrations: vec![Registration {
-            id: WATCH_COMPLETION_FILES.to_owned(),
+            id: WATCH_FILES.to_owned(),
             method: DidChangeWatchedFiles::METHOD.to_owned(),
             register_options: serde_json::to_value(options).ok(),
         }],
     };
     Request::new(
-        RequestId::from(WATCH_COMPLETION_FILES.to_owned()),
+        RequestId::from(WATCH_FILES.to_owned()),
         RegisterCapability::METHOD.to_owned(),
         params,
     )
@@ -3762,6 +3787,34 @@ fn watch_completion_files() -> Request {
 /// Every `package.toml`, whose `[[restrict]]` table an open document's check
 /// reads.
 const MANIFESTS: &str = "**/package.toml";
+
+/// Every source file, which the index reads whether or not it is open.
+const SOURCES: &str = "**/*.nvs";
+
+/// The path of each `.nvs` file a watcher event names that no document has
+/// open. An open file's buffer is what the index reads, so a change on disk
+/// under it is not a change the index sees. A payload that will not
+/// deserialize names none.
+fn changed_closed_sources(params: &serde_json::Value, documents: &Documents) -> Vec<PathBuf> {
+    let open: Vec<PathBuf> = documents
+        .iter()
+        .filter_map(|document| document.path().map(canonical_key))
+        .collect();
+    serde_json::from_value::<DidChangeWatchedFilesParams>(params.clone())
+        .map(|params| {
+            let mut paths: Vec<PathBuf> = params
+                .changes
+                .iter()
+                .filter_map(|change| path_of(&change.uri))
+                .filter(|path| path.extension().is_some_and(|ext| ext == "nvs"))
+                .filter(|path| !open.contains(&canonical_key(path)))
+                .collect();
+            paths.sort();
+            paths.dedup();
+            paths
+        })
+        .unwrap_or_default()
+}
 
 /// The path of each `package.toml` a watcher event names. A payload that will
 /// not deserialize names none.

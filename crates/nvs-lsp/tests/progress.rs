@@ -132,7 +132,6 @@ fn workspace_symbols() -> Message {
 /// nobody has open reaches the index: `workspace/symbol` finds the method it
 /// added. The client answers each request the server sends, as VS Code does.
 #[test]
-#[ignore = "fails until one-change-graph stage 7"]
 fn a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher() {
     let (dir, mut params) = workspace("watched", true);
     params.capabilities = serde_json::from_value(serde_json::json!({
