@@ -3,6 +3,8 @@
 
 # The editor
 
+*1 of 90 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="ide-one-grammar-one-tree"></a>
 
 ## The resilient parse is the one grammar's AST plus a trivia layer and an offset index, never a second tree
@@ -247,7 +249,8 @@ configuration cache, and keeps them between jobs. Each job carries a copy of the
 the lenders, shared and read-only, and the server's pins and parses, shared, read-only and copied on
 write. Before the first job the server pins every file of the tree, so a file has one id on every
 thread. A worker reads a parse from the server's before it parses, and returns the parses it made,
-which the server files before its next job, so each file is parsed once per settle. The workers split one entry's graph between them: an entry whose
+which the server files before its next job, so each file is parsed once per settle. The workers compute the results the change graph sends them and return them, and the graph files them on
+this thread ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)). The workers split one entry's graph between them: an entry whose
 graph the index does not know is sent as a plan, which resolves the graph and checks no body, and the
 graph's files that no entry indexed and no entry in flight claims are split into one part per worker,
 in path order. A part checks the bodies of its own files and builds their records. Entries are split in
@@ -1416,6 +1419,10 @@ names a renamed symbol changes its text without being new, and the edit moves th
   refactoring in a project with an unrelated error still works.
 - **The check sees only what the compiler sees.** A break no error reports, such as a string a
   callback compares with a property's name, is a site the index must hold, so the rename rewrites it.
+- **`nvs code` writes only the text its analysis read.** Every edit's offsets were computed against
+  that text, so a file whose bytes no longer hash to the index's digest of it refuses the whole write,
+  names the file and writes nothing. `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
+  in `crates/nvs-cli/src/code.rs` pins it.
 - **A moved file is analysed at its new path,** and its old path stays readable on disk during the
   check, so a use the edit missed that names the old place adds no error.
 - **Not checked:** the editor's `willRenameFiles`. The client has already moved the file and cannot
@@ -1428,7 +1435,10 @@ names a renamed symbol changes its text without being new, and the edit moves th
 entry that reads a changed file, on the caller's thread, dropped with the answer. A rename in a large
 project is slower by those analyses. That is accepted, because a wrong edit is worse than a slow one.
 If the editor's rename on the largest corpus takes over 5 seconds, the editor checks only the changed
-files, `nvs code` keeps the full check, and this rule says so.
+files, `nvs code` keeps the full check, and this rule says so. The change graph makes the two analyses
+two requests to one graph: "before" is the diagnostics after revalidation, and "after" checks each
+rewritten file and each file whose read rows moved, once each, and a list of renames makes one "after"
+request ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)).
 
 **Declined:**
 - **Refusing an edit on any error after it.** A project that already has an error could then not be
@@ -1983,7 +1993,9 @@ The counted tests run on a tree that `tests/incremental.rs` generates (`Blog`, `
 over one library `lib/Framework/`, or many one-file programs beside an extension), because a kept
 fixture's only property is its shape.
 
-**Five caches, each with one key.**
+**Five caches, each with one key.** They are the tables of the one change graph that
+[`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller) designs, where each key becomes a result's recorded reads.
+The reach table below stays as the cutoff of a row: it names the readers a moved row touches.
 
 - **A configuration tree** (`crates/nvs-lsp/src/tree_cache.rs`) is kept per list of root files, which every
   analysis finds again as `nvs check` does: the `nvs.toml` beside the document, else the data folder's. It
@@ -2137,6 +2149,119 @@ leaves the tree. `crates/nvs-lsp/src/session.rs` gives the measured bytes per fi
   lsp-start` shows the uses over a tenth of the index's bytes.
 
 <sub>See also [`ide/five-features-are-one-reference-index`](ide.md#ide-five-features-are-one-reference-index), [`ide/a-full-reanalysis-stays-under-a-bound`](ide.md#ide-a-full-reanalysis-stays-under-a-bound), [`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous), [`ide/one-grammar-one-tree`](ide.md#ide-one-grammar-one-tree), [`ide/check-scope-defaults-to-the-workspace`](ide.md#ide-check-scope-defaults-to-the-workspace), [`ide/dependencies-are-allowlisted`](ide.md#ide-dependencies-are-allowlisted).</sub>
+
+<a id="ide-one-change-graph-answers-every-caller"></a>
+
+## One change graph answers every caller, and a change costs the files it marks and the results whose reads moved  *(designed — owned by goal one-change-graph)*
+
+`rule:ide/one-change-graph-answers-every-caller`
+
+One change graph per process keeps every parse, surface row, per-file check output and whole-program
+table, records what each result read by hash, and recomputes on request only the results whose reads moved.
+
+The graph lives in `crates/nvs-lsp/src/graph.rs`, and `Session` is its handle. The editor's open, edit,
+close, disk change, start and bursts during a run, `nvs code`, `nvs check`, `nvs serve`'s reload and
+`nvs test --watch` all ask it the same queries, and none of them keeps an invalidation path of its own.
+`ParseCache`, `CheckCache` and `Surfaces` are its tables. The goal `one-change-graph` builds it, and
+until then the caches of [`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent) keep the keys that rule
+gives.
+
+**Six points make the design.**
+
+1. **A file is parsed and its surface rows are cut on their own,** independent of every other file.
+2. **Every cached result records what it read, by hash.**
+3. **A change marks its file, and nothing is computed eagerly.**
+4. **A request revalidates the recorded reads.** An unchanged read keeps the result. A changed read
+   recomputes that result and nothing else.
+5. **Early cutoff.** A marked file's rows are computed first, and a reader is touched only when a row
+   it read moved. A body edit never reaches a reader.
+6. **Every caller asks the same queries,** so a change costs the same whichever path it arrives by.
+
+**The unit is one file.** Its queries are its text digest, its parse, its rows, its check output and its
+part of each whole-program table. An entry point groups and publishes diagnostics, and is never a unit
+of invalidation. A row is one member's signature, never a whole class, so a new method moves no row
+that a reader of another member read.
+
+**A result's recorded reads** are what `crates/nvs-lsp/src/file_key.rs`'s key folds in: the file's own
+text, the hash of every row it used, whether each name it failed to find resolves now, the rows of the
+classes above the classes it declares, and the hash of the extension set, the restrictions and the
+configuration. A result whose reads are all green is current, whatever else moved.
+
+**A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
+graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
+reads. A fold runs again only when a part's hash moved, and the fold has a hash of its own, so a reader
+of the table is touched only when the table moved. A table that cannot be a fold is rebuilt only when
+the combined row hash of its program's files moved, so a body edit still rebuilds nothing.
+
+**Revalidation is pulled, never pushed.** A request names the results it needs. The graph computes the
+marked files' rows first, then compares each needed result's reads with the current hashes. A green
+read keeps the result. A moved read computes it again, and its new hash decides whether its own readers
+are touched. The editor's idle turns are one more request, the diagnostics of every file in the scope,
+so a workspace scope still settles every file and each settle checks only what moved.
+
+**The threads stay as [`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous) keeps them.** The graph lives on its
+caller's one thread and takes no lock. Workers compute the results it sends them and return them, and
+the graph files them on its thread. A parse or a check is computed once per settle, whatever the number
+of workers. A rebuild of the type table never blocks a request: the workers check into a new table while
+requests read the old one, and the graph moves to the new one in one step once it settles. That costs
+two tables during a rebuild, never more. The interner's baseline moves only when the table is rebuilt or
+the tree first settles.
+
+**What is on disk, and who reads it.** The editor's index file keeps digests, stamps, rows and each
+file's recorded reads. Check outputs never go to disk: their `SourceId`s and `TypeId`s belong to one
+process, and the file is untrusted input. A warm start revalidates every recorded read against the
+loaded rows and checks only the files whose reads moved. `nvs code` reads the same file: it compares
+each file's stamp with the index, hashes only the files whose stamp moved or whose modification time is
+not older than the index file's own write, and parses only the files whose digest moved. A call on an
+unchanged tree parses nothing. `nvs check` and `nvs serve` never read the file, because they are the
+authoritative paths. Each builds the graph in its own process, parses each file once on every core and
+checks each body once, however many entries read it.
+
+**A rename asks the graph twice and pays once per reached file.** "Before" is the graph's diagnostics
+after the call's revalidation. "After" overlays the rewrites and checks each rewritten file and each file
+whose read rows moved, once each. A list of renames applies every rewrite before one "after" request.
+The refusal is unchanged ([`ide/a-refactoring-checks-its-edit-before-it-writes`](ide.md#ide-a-refactoring-checks-its-edit-before-it-writes)).
+
+**`nvs serve` keeps one graph per process,** so a library many programs read is checked once per
+reload. A result's reads hold the configuration and the extension set, so two programs with different
+settings never share a result. With `opcache.incremental` false the graph is freed when a compile ends
+([`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class)). `nvs test --watch` reruns only the tests whose
+program read a file whose digest moved, and a change during a run stops it at the next test.
+
+**Every way a change arrives is held to one bound, and a test counts it.** Each changed file is parsed
+once. Checked are the changed files and the files whose read rows moved, nothing else. The ways are an
+open, an edit to a body, a member, a surface or a comment, a close, a disk change by the watcher, a
+created and a deleted file, a start with the index file, a burst during a run, a rename, a list of
+renames, a query, `nvs check` and a reload. The tests count, never time
+([`testing/perf-two-mechanisms`](testing.md#testing-perf-two-mechanisms), [`programs/less-work-is-taken`](programs.md#programs-less-work-is-taken)), on trees they generate. The
+oracle `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` stays the safety
+net: a disagreement is a missing read in the graph, never a reason to widen a cutoff by hand.
+
+**Memory is O(project), and the graph keeps only what a later request reads.** Every file keeps its
+compact result: its digest, rows, recorded reads, table parts and diagnostics. Its parse tree and full
+check output are kept only where a later request reads them, for a document open in the editor and for
+a file being compiled until its code is emitted. Every other file's tree and output are freed once its
+compact result exists, and a later need parses and checks that one file again. So `nvs serve` and
+`nvs test --watch` hold no full result at rest. The bytes per file, compact and full, are in
+`crates/nvs-lsp/src/session.rs`'s module doc. A warm start peaks no higher than a cold one, and two
+hundred edits after the fiftieth stay within `bun nv lsp-start --max-growth`.
+
+**Declined:**
+- **A coarse invalidation, dropping every result a changed file is related to.** It is what the index's
+  `queue_whole` does, and it costs the whole tree for a close.
+- **One cache shared by every worker behind a lock.** A lock on the analysis path costs every analysis
+  latency to save memory ([`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous)).
+- **Check outputs on disk.** Their ids belong to one process, and an untrusted file would then decide
+  which errors `nvs code` sees.
+- **`nvs code` asking a running language server.** It adds a local socket that answers about the source,
+  and the index file already carries what a query needs.
+- **`nvs check` reading the index file.** It is the authoritative report.
+- **Eager recomputation on a change.** Work done for a request that never comes is the work this rule
+  removes, and a burst multiplies it.
+- **A key per body.** One file's check is a few milliseconds, and the anonymous-function count threads
+  from file to file ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)).
+
+<sub>See also [`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent), [`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous), [`ide/a-refactoring-checks-its-edit-before-it-writes`](ide.md#ide-a-refactoring-checks-its-edit-before-it-writes), [`tooling/nvs-code-answers-about-the-project`](tooling.md#tooling-nvs-code-answers-about-the-project), [`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class).</sub>
 
 <a id="ide-used-by-counts-the-routes-and-tests-that-reach-a-method"></a>
 

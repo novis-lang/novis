@@ -2726,8 +2726,11 @@ that may not compile.
   --json` does: `schemaVersion: 1` at the root, every key present, and a failure prints `error` and
   `nearest` on standard output while the exit status is 1.
 - **Code with errors still answers**, from what the analysis recovered, with exit status 0. Standard
-  error gets one line with the number of files that have errors, because a use inside one may be
-  missing. An empty answer is exit status 0 too.
+  error gets the number of files that have errors, because a use inside one may be missing, then the
+  first five in path order, each with the line and code of its first error, then how many more there
+  are. Every answer's JSON lists all of them as `filesWithErrors`, each a `path`, `line` and `code`.
+  A file is flagged only where `nvs check` reports an error in it. An empty answer is exit status 0
+  too.
 - **Text from the project** — a source line, a doc comment, a signature, a type, a path — is printed
   with every control character but tab written as `\u{..}`, in the text and the JSON. A file's bytes
   reach a terminal or an agent's context here, and must reach it as text and nothing else.
@@ -2844,7 +2847,10 @@ reaches the binary's own data folder. `nvs check`, compiling and running never r
 reads each ignore file once and keeps its parsed patterns, a few KiB, until it ends.
 
 - **Performance:** nothing on the request path; this is tooling. A call on an unchanged tree hashes
-  its files and analyses nothing.
+  its files and analyses nothing. [`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller) designs a call that
+  hashes only the files whose stamp moved and checks only the files whose recorded reads moved, and
+  a rename's check that pays once per reached file. Guarantee 1 and the Declined item on stamps
+  change with it, because that design hashes every file written after the index file was.
 - **Memory:** one index over the project for the length of one call, and nothing per request. The peak
   is a cold index's, and a loaded index holds less while it settles. On disk, one index file per
   project root, the one the editor already writes, so it grows with projects and never with calls.

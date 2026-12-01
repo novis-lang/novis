@@ -278,7 +278,10 @@ reaches the binary's own data folder. `nvs check`, compiling and running never r
 reads each ignore file once and keeps its parsed patterns, a few KiB, until it ends.
 
 - **Performance:** nothing on the request path; this is tooling. A call on an unchanged tree hashes
-  its files and analyses nothing.
+  its files and analyses nothing. `rule:ide/one-change-graph-answers-every-caller` designs a call that
+  hashes only the files whose stamp moved and checks only the files whose recorded reads moved, and
+  a rename's check that pays once per reached file. Guarantee 1 and the Declined item on stamps
+  change with it, because that design hashes every file written after the index file was.
 - **Memory:** one index over the project for the length of one call, and nothing per request. The peak
   is a cold index's, and a loaded index holds less while it settles. On disk, one index file per
   project root, the one the editor already writes, so it grows with projects and never with calls.

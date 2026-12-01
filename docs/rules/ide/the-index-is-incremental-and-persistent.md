@@ -15,7 +15,9 @@ The counted tests run on a tree that `tests/incremental.rs` generates (`Blog`, `
 over one library `lib/Framework/`, or many one-file programs beside an extension), because a kept
 fixture's only property is its shape.
 
-**Five caches, each with one key.**
+**Five caches, each with one key.** They are the tables of the one change graph that
+`rule:ide/one-change-graph-answers-every-caller` designs, where each key becomes a result's recorded reads.
+The reach table below stays as the cutoff of a row: it names the readers a moved row touches.
 
 - **A configuration tree** (`crates/nvs-lsp/src/tree_cache.rs`) is kept per list of root files, which every
   analysis finds again as `nvs check` does: the `nvs.toml` beside the document, else the data folder's. It

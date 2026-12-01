@@ -22,7 +22,8 @@ configuration cache, and keeps them between jobs. Each job carries a copy of the
 the lenders, shared and read-only, and the server's pins and parses, shared, read-only and copied on
 write. Before the first job the server pins every file of the tree, so a file has one id on every
 thread. A worker reads a parse from the server's before it parses, and returns the parses it made,
-which the server files before its next job, so each file is parsed once per settle. The workers split one entry's graph between them: an entry whose
+which the server files before its next job, so each file is parsed once per settle. The workers compute the results the change graph sends them and return them, and the graph files them on
+this thread (`rule:ide/one-change-graph-answers-every-caller`). The workers split one entry's graph between them: an entry whose
 graph the index does not know is sent as a plan, which resolves the graph and checks no body, and the
 graph's files that no entry indexed and no entry in flight claims are split into one part per worker,
 in path order. A part checks the bodies of its own files and builds their records. Entries are split in

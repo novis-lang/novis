@@ -35,7 +35,10 @@ names a renamed symbol changes its text without being new, and the edit moves th
 entry that reads a changed file, on the caller's thread, dropped with the answer. A rename in a large
 project is slower by those analyses. That is accepted, because a wrong edit is worse than a slow one.
 If the editor's rename on the largest corpus takes over 5 seconds, the editor checks only the changed
-files, `nvs code` keeps the full check, and this rule says so.
+files, `nvs code` keeps the full check, and this rule says so. The change graph makes the two analyses
+two requests to one graph: "before" is the diagnostics after revalidation, and "after" checks each
+rewritten file and each file whose read rows moved, once each, and a list of renames makes one "after"
+request (`rule:ide/one-change-graph-answers-every-caller`).
 
 **Declined:**
 - **Refusing an edit on any error after it.** A project that already has an error could then not be

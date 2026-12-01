@@ -1,0 +1,104 @@
+One change graph per process keeps every parse, surface row, per-file check output and whole-program
+table, records what each result read by hash, and recomputes on request only the results whose reads moved.
+
+The graph lives in `crates/nvs-lsp/src/graph.rs`, and `Session` is its handle. The editor's open, edit,
+close, disk change, start and bursts during a run, `nvs code`, `nvs check`, `nvs serve`'s reload and
+`nvs test --watch` all ask it the same queries, and none of them keeps an invalidation path of its own.
+`ParseCache`, `CheckCache` and `Surfaces` are its tables. The goal `one-change-graph` builds it, and
+until then the caches of `rule:ide/the-index-is-incremental-and-persistent` keep the keys that rule
+gives.
+
+**Six points make the design.**
+
+1. **A file is parsed and its surface rows are cut on their own,** independent of every other file.
+2. **Every cached result records what it read, by hash.**
+3. **A change marks its file, and nothing is computed eagerly.**
+4. **A request revalidates the recorded reads.** An unchanged read keeps the result. A changed read
+   recomputes that result and nothing else.
+5. **Early cutoff.** A marked file's rows are computed first, and a reader is touched only when a row
+   it read moved. A body edit never reaches a reader.
+6. **Every caller asks the same queries,** so a change costs the same whichever path it arrives by.
+
+**The unit is one file.** Its queries are its text digest, its parse, its rows, its check output and its
+part of each whole-program table. An entry point groups and publishes diagnostics, and is never a unit
+of invalidation. A row is one member's signature, never a whole class, so a new method moves no row
+that a reader of another member read.
+
+**A result's recorded reads** are what `crates/nvs-lsp/src/file_key.rs`'s key folds in: the file's own
+text, the hash of every row it used, whether each name it failed to find resolves now, the rows of the
+classes above the classes it declares, and the hash of the extension set, the restrictions and the
+configuration. A result whose reads are all green is current, whatever else moved.
+
+**A whole-program table is a fold of per-file parts.** Each file's part of the signatures, the class
+graph, the routes, the commands, the links, `unused_uses` and `copy_warnings` is a query with its own
+reads. A fold runs again only when a part's hash moved, and the fold has a hash of its own, so a reader
+of the table is touched only when the table moved. A table that cannot be a fold is rebuilt only when
+the combined row hash of its program's files moved, so a body edit still rebuilds nothing.
+
+**Revalidation is pulled, never pushed.** A request names the results it needs. The graph computes the
+marked files' rows first, then compares each needed result's reads with the current hashes. A green
+read keeps the result. A moved read computes it again, and its new hash decides whether its own readers
+are touched. The editor's idle turns are one more request, the diagnostics of every file in the scope,
+so a workspace scope still settles every file and each settle checks only what moved.
+
+**The threads stay as `rule:ide/the-server-is-synchronous` keeps them.** The graph lives on its
+caller's one thread and takes no lock. Workers compute the results it sends them and return them, and
+the graph files them on its thread. A parse or a check is computed once per settle, whatever the number
+of workers. A rebuild of the type table never blocks a request: the workers check into a new table while
+requests read the old one, and the graph moves to the new one in one step once it settles. That costs
+two tables during a rebuild, never more. The interner's baseline moves only when the table is rebuilt or
+the tree first settles.
+
+**What is on disk, and who reads it.** The editor's index file keeps digests, stamps, rows and each
+file's recorded reads. Check outputs never go to disk: their `SourceId`s and `TypeId`s belong to one
+process, and the file is untrusted input. A warm start revalidates every recorded read against the
+loaded rows and checks only the files whose reads moved. `nvs code` reads the same file: it compares
+each file's stamp with the index, hashes only the files whose stamp moved or whose modification time is
+not older than the index file's own write, and parses only the files whose digest moved. A call on an
+unchanged tree parses nothing. `nvs check` and `nvs serve` never read the file, because they are the
+authoritative paths. Each builds the graph in its own process, parses each file once on every core and
+checks each body once, however many entries read it.
+
+**A rename asks the graph twice and pays once per reached file.** "Before" is the graph's diagnostics
+after the call's revalidation. "After" overlays the rewrites and checks each rewritten file and each file
+whose read rows moved, once each. A list of renames applies every rewrite before one "after" request.
+The refusal is unchanged (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
+
+**`nvs serve` keeps one graph per process,** so a library many programs read is checked once per
+reload. A result's reads hold the configuration and the extension set, so two programs with different
+settings never share a result. With `opcache.incremental` false the graph is freed when a compile ends
+(`rule:config/opcache-revalidation-is-system-class`). `nvs test --watch` reruns only the tests whose
+program read a file whose digest moved, and a change during a run stops it at the next test.
+
+**Every way a change arrives is held to one bound, and a test counts it.** Each changed file is parsed
+once. Checked are the changed files and the files whose read rows moved, nothing else. The ways are an
+open, an edit to a body, a member, a surface or a comment, a close, a disk change by the watcher, a
+created and a deleted file, a start with the index file, a burst during a run, a rename, a list of
+renames, a query, `nvs check` and a reload. The tests count, never time
+(`rule:testing/perf-two-mechanisms`, `rule:programs/less-work-is-taken`), on trees they generate. The
+oracle `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` stays the safety
+net: a disagreement is a missing read in the graph, never a reason to widen a cutoff by hand.
+
+**Memory is O(project), and the graph keeps only what a later request reads.** Every file keeps its
+compact result: its digest, rows, recorded reads, table parts and diagnostics. Its parse tree and full
+check output are kept only where a later request reads them, for a document open in the editor and for
+a file being compiled until its code is emitted. Every other file's tree and output are freed once its
+compact result exists, and a later need parses and checks that one file again. So `nvs serve` and
+`nvs test --watch` hold no full result at rest. The bytes per file, compact and full, are in
+`crates/nvs-lsp/src/session.rs`'s module doc. A warm start peaks no higher than a cold one, and two
+hundred edits after the fiftieth stay within `bun nv lsp-start --max-growth`.
+
+**Declined:**
+- **A coarse invalidation, dropping every result a changed file is related to.** It is what the index's
+  `queue_whole` does, and it costs the whole tree for a close.
+- **One cache shared by every worker behind a lock.** A lock on the analysis path costs every analysis
+  latency to save memory (`rule:ide/the-server-is-synchronous`).
+- **Check outputs on disk.** Their ids belong to one process, and an untrusted file would then decide
+  which errors `nvs code` sees.
+- **`nvs code` asking a running language server.** It adds a local socket that answers about the source,
+  and the index file already carries what a query needs.
+- **`nvs check` reading the index file.** It is the authoritative report.
+- **Eager recomputation on a change.** Work done for a request that never comes is the work this rule
+  removes, and a burst multiplies it.
+- **A key per body.** One file's check is a few milliseconds, and the anonymous-function count threads
+  from file to file (`rule:ide/the-index-is-incremental-and-persistent`).

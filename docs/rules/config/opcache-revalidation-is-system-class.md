@@ -23,7 +23,9 @@ code between compiles, so a reload after a body edit checks one file and compile
 (`rule:config/an-edit-reaches-the-next-request-without-a-restart`). With it `false`, both are
 freed when a compile ends. A request that could turn it on would make the server hold memory no
 operator chose, and one that could turn it off would slow every later reload of a developer's
-program. A written value beside either mode wins, as `settle`'s does.
+program. A written value beside either mode wins, as `settle`'s does. With it `true`, a server keeps
+one change graph for all its programs, so a library many programs read is checked once per reload
+(`rule:ide/one-change-graph-answers-every-caller`).
 
 `revalidate_freq` is the interval of the timed pass. A server started in `development` mode also
 watches the files its programs read, and a watcher event starts a pass at once, so there

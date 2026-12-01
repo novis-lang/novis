@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/refactor.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, crates/nvs-lsp/tests/index.rs]
   - id: 2
     title: "the change graph is written as a rule, with what it declines"
-    status: open
+    status: done
     context: [docs/rules/ide/the-server-is-synchronous.md, docs/rules/config/opcache-revalidation-is-system-class.md, docs/rules/tooling/nvs-code-answers-about-the-project.md, crates/nvs-types/src/partial.rs]
   - id: 3
     title: "the counted tests of every way a change arrives exist and fail on today's code"
@@ -442,18 +442,18 @@ stage 12.
 
 **Split:** none. One fragment and the edits to the fragments it replaces.
 
-- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:1`: the rule, added as
+- [x] `docs/rules/ide/one-change-graph-answers-every-caller.md:1`: the rule, added as
   [doc-style.md](../agent/doc-style.md) says a fragment is added. It states the six points of the user's
   call, the unit, the recorded reads, the folds, pull and early cutoff, the threads, what is on disk and
   who reads it, the bound every way a change arrives is held to, the memory per file, and the Declined list
   of § *Standing decisions*.
-- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:18`: *Five caches* says they are the
+- [x] `docs/rules/ide/the-index-is-incremental-and-persistent.md:18`: *Five caches* says they are the
   graph's tables and cites the new rule. Its reach table stays, as the cutoff of a row.
-- [ ] `docs/rules/ide/the-server-is-synchronous.md:18`: the workers compute the graph's results and return
+- [x] `docs/rules/ide/the-server-is-synchronous.md:18`: the workers compute the graph's results and return
   them.
-- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:20`: with `incremental`, a server keeps
+- [x] `docs/rules/config/opcache-revalidation-is-system-class.md:20`: with `incremental`, a server keeps
   one graph for all its programs.
-- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1` and
+- [x] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1` and
   `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md:30`: the cost of a call and of a
   rename's check, as the graph makes it. `bun nv rules --check` is green.
 
@@ -645,33 +645,35 @@ session writes the rest. Their files are disjoint.
 
 ### State
 
-Stage 1 is done, in one session, and its three checks (`stale-write`, `named-errors`, `stable-errors`)
-ran green by name. `nvs code`'s `snapshot` holds each file it rewrites to `SymbolIndex::read_digest`,
-the digest the analysis read, so a file changed after the analysis is refused. `committed` keeps
-comparing those bytes with the disk. The digest lives in the index, not in `refactor::checked`'s plan,
-because every write verb goes through `planned` and only some through `checked`. Each indexed file keeps
-its `FirstError` (code and offset), and the index file's format is now 7. The warning names five files
-with line and code, and every success JSON carries `filesWithErrors`. Both index tests passed on first
-run, so the one-off drift of the count on a real tree is not reproduced (see `### Backlog`).
+Stages 1 and 2 are done. Stage 2 added `rule:ide/one-change-graph-answers-every-caller`, a `designed`
+rule owned by this goal (`data/rules/ide/one-change-graph-answers-every-caller.json`), with the six
+points, the unit, the reads, the folds, pull and cutoff, the threads, the disk, the bound, the memory and
+the Declined list. The four shipped fragments cite it in a sentence each, and still describe today's
+code. Stage 12 rereads the rule against the code, flips it to `shipped`, and rewrites the shipped
+fragments' bodies as true then: the index rule's *Five caches*, `nvs code`'s guarantee 1 and its
+Declined item on stamps (the graph hashes only files whose stamp moved, plus any written after the
+index file), and the refactoring rule's *Memory* paragraph. `bun nv rules --check` and `--render
+--check` are green.
 
 The two nightly CI failures of run 46422077830 were already fixed in the tree: the `docs` link check
-by 50d6fc8a09 (green locally), and the aarch64 `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`
-by 7df06f482b, which landed after the nightly's commit.
+by 50d6fc8a09, and the aarch64 `a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by
+7df06f482b, both after the nightly's commit.
 
-§ *Why*'s figures are from the release `nvs.exe` on Windows, on the trees `bun nv lsp-start` writes,
-and the heap profile is from Linux under jemalloc (`LD_PRELOAD` of the distro's `libjemalloc.so.2`,
-`MALLOC_CONF=prof:true,lg_prof_sample:16,lg_prof_interval:27`). The warm start's cause is not known yet.
+Section *Why*'s figures are from the release `nvs.exe` on Windows, on the trees `bun nv lsp-start`
+writes, and the heap profile is from Linux under jemalloc. The warm start's cause is not known yet.
 
 ### Next
 
-Stage 2, docs only: the new rule `docs/rules/ide/one-change-graph-answers-every-caller.md` and the four
-fragments it changes, as stage 2's items list. No test goes red. `bun nv rules --check` must be green.
+Stage 3: the counted tests, each ignored with the stage that makes it pass. Every new test fails on
+today's code; nothing else goes red. Its `**Split:**` sends the warm-start reading to a `reader`.
 
-- [ ] `docs/rules/ide/one-change-graph-answers-every-caller.md:1`: the rule, from § *Standing decisions*.
-- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:18`: *Five caches* cites the new rule.
-- [ ] `docs/rules/ide/the-server-is-synchronous.md:18`: the workers compute the graph's results.
-- [ ] `docs/rules/config/opcache-revalidation-is-system-class.md:20`: one graph per server.
-- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:1`: the cost of a call and a rename's check.
+- [ ] `crates/nvs-lsp/src/index.rs:1280`: reproduce the warm start once and write its cause in `### State`.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:1183`: the two warm-start tests.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:528`: the close and the two disk-change tests.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:578`: every way a change arrives, the burst and the in-flight test.
+- [ ] `crates/nvs-lsp/tests/progress.rs:122`: the watcher reaches `workspace/symbol`.
+- [ ] `crates/nvs-lsp/tests/refactor.rs:149`: the rename, the list of renames and the unchanged query.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: two programs over one library, once per reload.
 
 ### Backlog
 
