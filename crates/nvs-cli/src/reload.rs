@@ -1173,6 +1173,9 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             written,
             units,
             traces,
+            interner,
+            settled,
+            rebuilds,
         } => {
             let count =
                 |n: &usize| Node::Scalar(Scalar::Uint(u64::try_from(*n).unwrap_or(u64::MAX)));
@@ -1193,6 +1196,12 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 // units and their traces per path, so a count that grows with edits is a leak.
                 ("units".to_string(), count(units)),
                 ("traces".to_string(), count(traces)),
+                // The kept front end's type interner under `incremental`: its size, its size at
+                // the last settle, and how many times it was dropped for reaching twice that.
+                // A size that passes twice `settled` without a rebuild is a leak.
+                ("interner".to_string(), count(interner)),
+                ("settled".to_string(), count(settled)),
+                ("rebuilds".to_string(), count(rebuilds)),
             ];
             record
         }

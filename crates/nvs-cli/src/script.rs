@@ -480,7 +480,13 @@ pub(crate) enum Rechecked {
     /// stored. `units` and `traces` are the entries the unit table and its
     /// trace index hold once it swapped, every path's together: a count that
     /// grows with edits is a leak, and a test outside the process reads it.
+    /// `interner`, `settled` and `rebuilds` are the kept front-end session's
+    /// type interner size, its size at the last settle, and how many times it
+    /// was dropped for reaching twice that, all `0` without `incremental`.
     Swapped {
+        interner: usize,
+        settled: usize,
+        rebuilds: usize,
         entry: PathBuf,
         program: Digest,
         checked: usize,
@@ -937,7 +943,11 @@ impl Compiler {
             Some(_) => None,
             None => (now.serving() != before.serving()).then(|| {
                 let (work, checked) = self.work_at(written, now.unit).unwrap_or_default();
+                let (interner, settled, rebuilds) = self.front_counts(written);
                 Rechecked::Swapped {
+                    interner,
+                    settled,
+                    rebuilds,
                     entry: written.to_path_buf(),
                     program: now.unit.program,
                     checked,
@@ -983,6 +993,23 @@ impl Compiler {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(written);
         Some(taken.unwrap_or_default())
+    }
+
+    /// The interner's size of `written`'s kept front-end session, its size at
+    /// the last settle, and how many times it was dropped for its size. All
+    /// three are `0` where no session is kept, as without `incremental`.
+    fn front_counts(&self, written: &Path) -> (usize, usize, usize) {
+        self.fronts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(written)
+            .map_or((0, 0, 0), |session| {
+                (
+                    session.interner_len(),
+                    session.settled_interner_len(),
+                    session.rebuilds(),
+                )
+            })
     }
 
     /// Holds `session` for `written` after a compile, or frees it where

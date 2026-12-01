@@ -140,6 +140,9 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
    because of this work. Production keeps today's automatic pickup: the quiet window of `settle` is the
    safety net for slow deploys, FTP included, and it is enough. No deploy signal, no `nvs reload`
    requirement and no new key (the user, 2026-11-30).
+5. Stage 6 gets a fourth session: it counts the type interner in the `program reloaded` record,
+   confirms that it resets at its cap, then bounds the growth from round `--warm` and explains the
+   warm step (the user, 2026-12-01, decision d18).
 
 **How production stays exactly as safe, the session's calls, unconfirmed by the user:**
 

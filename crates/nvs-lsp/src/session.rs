@@ -219,13 +219,23 @@ impl Session {
     }
 
     /// How many times the interner was dropped for its size.
-    pub(crate) const fn rebuilds(&self) -> usize {
+    #[must_use]
+    pub const fn rebuilds(&self) -> usize {
         self.rebuilds
     }
 
     /// The interner's own size.
-    pub(crate) fn interner_len(&self) -> usize {
+    #[must_use]
+    pub fn interner_len(&self) -> usize {
         self.interner.own_len()
+    }
+
+    /// The interner's own size when the tree was last settled, `0` before the
+    /// first settle and after a rebuild. The interner is dropped once its size
+    /// reaches twice this.
+    #[must_use]
+    pub const fn settled_interner_len(&self) -> usize {
+        self.settled_len
     }
 
     /// Frees the parse and the checked output of every file `keep` says has
