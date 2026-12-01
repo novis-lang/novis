@@ -33,7 +33,7 @@ stages:
     status: done
   - id: 8
     title: "the VS Code extension sends one request where it sent many, and polls nothing"
-    status: open
+    status: done
     context: [editors/vscode/src/redactions.ts, editors/vscode/src/badges.ts, editors/vscode/src/shadow.ts, editors/vscode/src/extension.ts]
   - id: 9
     title: "two hundred walks hold the server's memory flat, and the walk's latency is recorded"
@@ -237,9 +237,16 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
   not how fast a request is answered. A request already cuts it short (`server.rs:435`).
 - **The extension sends one request where it sent many.** `nvs/redactions` keeps at most one in flight
   per document. A keystroke during it marks the document, and the latest text is asked for when the reply
-  arrives. There is no timer. `nvs/fileKinds` takes the revision the extension last applied and returns
-  only what changed since. The binary is watched with VS Code's file-system watcher in place of the
-  1-second poll.
+  arrives. There is no timer (`editors/vscode/src/inflight.ts`). `nvs/fileKinds` takes `{since}`, the
+  revision the extension last applied, and answers `{revision, full, changed, removed}`. The server keeps
+  the one list it last sent (`file_kinds::Sent`, one entry per badged file); a `since` it does not hold
+  gets the whole list, and a request with no params still gets the bare array. It still makes one pass
+  over the index per answer: the wire and the client's redraw are what shrink. The client keeps one
+  `nvs/fileKinds` in flight as well. Stage 8 watches the binary with Node's `fs.watch` on its
+  directory, not VS Code's watcher: `shadow.ts` imports no `vscode` so the headless tier tests it, and
+  a watch on the file ends when a build replaces it. An event for the binary's name starts a 300 ms
+  wait, then two equal stamp readings fire the restart. A directory that cannot be watched (some
+  network and WSL mounts) falls back to the 1-second poll. Fallback: none needed.
 - **The tests count, never time** (`rule:testing/perf-two-mechanisms`). The work counters of
   `nvs_diagnostics::work` (files parsed, checked and stat'ed) gain index entries visited and files loaded.
   `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size` runs hover,
@@ -357,12 +364,12 @@ sends fewer requests while you type.
 
 ### 8. the VS Code extension sends one request where it sent many, and polls nothing
 
-- [ ] `editors/vscode/src/redactions.ts:240`: one request in flight per document, and the latest text
+- [x] `editors/vscode/src/redactions.ts:240`: one request in flight per document, and the latest text
   after the reply.
-- [ ] `editors/vscode/src/badges.ts:82` and the `nvs/fileKinds` handler in `crates/nvs-lsp/src/server.rs:1146`:
+- [x] `editors/vscode/src/badges.ts:82` and the `nvs/fileKinds` handler in `crates/nvs-lsp/src/server.rs:1146`:
   the revision and the delta.
-- [ ] `editors/vscode/src/shadow.ts:366`: a file-system watcher in place of the poll.
-- [ ] `editors/vscode/test/client/redactions.test.ts:1`, `editors/vscode/test/client/kinds.test.ts:1`
+- [x] `editors/vscode/src/shadow.ts:366`: a file-system watcher in place of the poll.
+- [x] `editors/vscode/test/client/redactions.test.ts:1`, `editors/vscode/test/client/kinds.test.ts:1`
   and `editors/vscode/test/client/shadow.test.ts:1`: each behaviour tested, and
   `npm --prefix editors/vscode run test:headless` passes.
 
@@ -390,44 +397,39 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 7 are done. Nightly run 46422077830's two reds (`docs`, `linux-aarch64`) ran on
-97d8395a9b, before their fixes 50d6fc8a09 and 7df06f482b, which are ancestors of `main`. Checked
-again this session: the sweep reports the same stale run.
+Stages 1 to 8 are done. Nightly run 46422077830's reds (`docs`, `linux-aarch64`) ran on 97d8395a9b,
+before their fixes 50d6fc8a09 and 7df06f482b, which are ancestors of `main` (checked again).
 
-- Stage 7, session 2: `SymbolIndex::types` reads a type table (`types: Postings`, kept in `post` and
-  `unpost` for each `DeclKind::is_type` declaration). `every_type`, `under`, `prefixes`,
-  `unloaded_blocks` and `Classes::of` read it, and `all_declarations`'s one caller left is
-  `rename.rs`'s clash check. `types` is in `tests/index.rs`'s `BOOKKEEPING`.
-  `every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_project_size` and
-  `every_reader_queries_the_one_index` pass, each run once by name. Build and clippy green.
-- Earlier: `matching` (7), `change_range` (6), `Documents::raise` and `Watched` (5), `settle_names`
-  (4), `Stopped` (3), `tests/walk.rs` and `lsp-start --walk` (2). Figures before (`--copies 16 --walk 50`, 10f62bce03):
-  completion p50 34 ms, p99 619 ms, loaded 219; memory +0.68 MB a walk.
-- Risk for stage 11: every test client without the capability now starts the watcher, so a test that
-  writes a file and then requests races its event. Make it send `workspace/didChangeWatchedFiles`
-  itself. Look in `tests/incremental.rs`, `tests/index.rs`, `tests/completion_files.rs`, `tests/progress.rs`.
-- Watch in stage 11: `tests/lsp/symbols/*.lspt` and `crates/nvs-cli/tests/code.rs`'s `code_find_*`
-  now see the ranked order (same name, prefix, contains). Neither was run. A test that counted lens
-  refreshes after a settle may see fewer (`tests/lens*.rs`, `tests/index.rs`). Completion lists
-  that relied on a type's path order across different names now come in name order; each list is
-  keyed by label or symbol, so none should move (`tests/completion*.rs`).
+- Stage 8: `OneInFlight` (`editors/vscode/src/inflight.ts`) keeps one `nvs/redactions` per document
+  and one `nvs/fileKinds`. `file_kinds::delta` answers `{since}` with a delta, and `kinds.ts`'s
+  `apply` applies it. `Watch` in `shadow.ts` uses `fs.watch` on the binary's directory, polling only
+  as a fallback. `test:headless` (the `extension` check), lint, build, clippy and
+  `file_kinds::tests` green.
+- Earlier: `types` (7), `matching` (7), `change_range` (6), `Documents::raise` and `Watched` (5),
+  `settle_names` (4), `Stopped` (3), `tests/walk.rs` and `lsp-start --walk` (2). Figures before
+  (`--copies 16 --walk 50`, 10f62bce03): completion p50 34 ms, p99 619 ms, loaded 219; +0.68 MB a walk.
+- Risk for stage 11: a test client without the watch capability starts the server's watcher, so a
+  test that writes a file and then requests races its event. Make it send
+  `workspace/didChangeWatchedFiles` itself (`tests/incremental.rs`, `tests/index.rs`,
+  `tests/completion_files.rs`, `tests/progress.rs`).
+- Watch in stage 11, none run: `tests/lsp/symbols/*.lspt` and `crates/nvs-cli/tests/code.rs`'s
+  `code_find_*` see the ranked order; lens refresh counts after a settle (`tests/lens*.rs`,
+  `tests/index.rs`) may be fewer; completion lists now come in name order (`tests/completion*.rs`).
 
 ### Next
 
-Stage 8, the extension, in one session. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing`
+Stage 9, the walks, in one session. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing`
 in `crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else.
 
-- [ ] `editors/vscode/src/redactions.ts:240`: at most one `nvs/redactions` in flight per document;
-  a keystroke during it marks the document, and the reply's handler asks again with the latest text.
-- [ ] `editors/vscode/src/badges.ts:82` and `crates/nvs-lsp/src/server.rs:1146` (`nvs/fileKinds`):
-  the request takes the revision the extension last applied, and the answer carries only what changed
-  since, with the new revision. Grep `editors/vscode/src` for the method constant before retyping the
-  params (playbook: a refused param reads as an empty answer).
-- [ ] `editors/vscode/src/shadow.ts:366`: a `vscode.workspace.createFileSystemWatcher` on the binary
-  in place of the 1-second poll.
-- [ ] `editors/vscode/test/client/redactions.test.ts:1`, `kinds.test.ts` and `shadow.test.ts`
-  beside it: each behaviour tested, and
-  `npm --prefix editors/vscode run test:headless` passes (the `extension` acceptance check).
+- [ ] `tools/nv/cmd/lsp-start.ts:272` runs `target/release/nvs`, stale since the last full gate:
+  run `bun nv relink --build` first.
+- [ ] `docs/goals/editor-at-speed.md:92` (`steady-walks`) and `:97` (`steady-walks-linux`): run each
+  with `looper check --name`. Record each method's p50/p95/p99 and the work counts against the
+  figures before, lower `--max-rise` in both to the measured rise plus a quarter, and put the figures
+  in the commit body.
+- [ ] `crates/nvs-lsp/src/document.rs:216`: where a bound fails, find the owner among the kept maps
+  that could grow per walk (`key_of`'s cache, `Documents::tokens` and `sent`, and
+  `crates/nvs-lsp/src/file_kinds.rs:157` `Sent`), fix it, and run once more.
 
 ### Backlog
 
