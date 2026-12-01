@@ -472,9 +472,9 @@ fn burst(served: &Served, edits: usize, last: usize) {
 }
 
 /// `rule:config/a-reload-command-checks-now-and-waits`: every reload of a burst replies, the
-/// server ends serving the last edit, and each compile that ended checked and compiled only
-/// the one edited function. A compile the burst stopped writes no record. The case counts and
-/// never times.
+/// server ends serving the last edit, and each compile that ended checked at most the edited
+/// file and compiled only the one edited function. A compile the burst stopped writes no
+/// record. The case counts and never times.
 // covers: tools:server/nvs-reload
 #[test]
 fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
@@ -492,10 +492,11 @@ fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
     }
     let records = served.records();
     assert!(records.len() > before, "no burst swapped the program");
+    // A compile after a stopped one checks no file where the stopped compile already checked
+    // the edit, because it reuses that check.
     for record in &records[before..] {
-        assert_eq!(
-            [count(record, "checked"), count(record, "compiled")],
-            [1, 1],
+        assert!(
+            count(record, "checked") <= 1 && count(record, "compiled") == 1,
             "a compile of the burst did more than its edit: {record}"
         );
     }
@@ -506,7 +507,6 @@ fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
 /// `mapped` counts them.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until edits-at-speed stage 4"]
 fn a_stopped_compile_leaves_no_mapped_code_behind() {
     let served = Served::start_over("mapped", &development(), &generated_program(SIZE));
     assert_eq!(served.get(), sum_with(7));

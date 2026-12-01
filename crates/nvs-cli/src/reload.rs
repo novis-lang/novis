@@ -1090,7 +1090,8 @@ impl Reports {
     }
 
     /// Writes one record: `program reloaded` for a swapped program, and
-    /// `program reload failed` for one that does not compile. A write that
+    /// `program reload failed` for one that does not compile. A compile a
+    /// newer change stopped is neither, and writes no record. A write that
     /// fails is swallowed, as [`Process::logged`]'s is.
     pub(crate) fn program(&self, found: &crate::script::Rechecked) {
         let config = nvs_config::Request::new(self.current.load());
@@ -1135,6 +1136,10 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 ("compiled".to_string(), count(compiled)),
                 ("reused".to_string(), count(reused)),
                 ("written".to_string(), count(written)),
+                // The compiled units this process maps now, read as the record is written: a
+                // compile a newer change stopped leaves none behind, and a test reads it here.
+                // One relaxed load per record.
+                ("mapped".to_string(), count(&nvs_codegen::mapped_jit_units())),
             ];
             record
         }

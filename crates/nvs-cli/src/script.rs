@@ -495,9 +495,18 @@ pub(crate) enum Rechecked {
     },
 }
 
-/// How many times [`Compiler::revalidate_now`] compiles a program whose files
-/// moved during the compile, before it reports the program as failed.
-const RECHECKS: usize = 3;
+/// Whether `wanted` moved since a compile recorded `started`, which is
+/// [`Compiler::outdated`]. A compile with no `started` is a request's, and is
+/// never outdated.
+fn outdated_at(wanted: &AtomicU64, started: Option<u64>) -> bool {
+    started.is_some_and(|started| wanted.load(Ordering::Relaxed) != started)
+}
+
+/// A background compile a newer change stopped at a stop point
+/// ([`Compiler::outdated`]). It publishes nothing, writes no record and fails
+/// no request. What it finished stays where each piece is kept: each file's
+/// checked result in the path's front-end session.
+struct Stopped;
 
 /// One compile in flight, as the two things a caller waiting on it needs: a
 /// flag it can read and a signal it can sleep on.
@@ -731,6 +740,16 @@ pub(crate) struct Compiler {
     /// `nvs serve` ([`Self::reporting`]). Empty for every other host, which
     /// logs nothing for a check.
     reports: OnceLock<crate::reload::Reports>,
+    /// The `wanted` generation of
+    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: a
+    /// timed pass that finds a change and every `nvs reload` that arrives
+    /// raise it ([`Self::want`]). A background compile records it when it
+    /// starts and stops at its first stop point where it moved
+    /// ([`Self::outdated`]).
+    ///
+    /// **What it spends:** one word per cache, and one relaxed load per stop
+    /// point of a background compile. A request's compile never reads it.
+    wanted: Arc<AtomicU64>,
 }
 
 impl Default for Compiler {
@@ -779,7 +798,36 @@ impl Compiler {
             debug: None,
             counts: false,
             reports: OnceLock::new(),
+            wanted: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    /// Raises the `wanted` generation: every background compile running now
+    /// is outdated and stops at its next stop point. A timed pass that finds a
+    /// change calls it, and so does every `nvs reload` that arrives.
+    pub(crate) fn want(&self) {
+        self.wanted.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The `wanted` generation a background compile starting now records.
+    fn started(&self) -> u64 {
+        self.wanted.load(Ordering::Relaxed)
+    }
+
+    /// Whether a compile that started under `started` is outdated: the one
+    /// place a compile asks whether to stop. Every stop point calls it, and
+    /// the code generator's stop test is this function ([`Self::stop_test`]).
+    /// `None` is a request's compile, which never stops: the request has
+    /// nothing else to serve.
+    fn outdated(&self, started: Option<u64>) -> bool {
+        outdated_at(&self.wanted, started)
+    }
+
+    /// [`Self::outdated`] as the code generator's stop test, asked before each
+    /// function it hands out.
+    fn stop_test(&self, started: u64) -> nvs_codegen::Stop {
+        let wanted = Arc::clone(&self.wanted);
+        Arc::new(move || outdated_at(&wanted, Some(started)))
     }
 
     /// Sends what every later check finds to `reports`: one log record per
@@ -1121,7 +1169,7 @@ impl Compiler {
         }
         let written = PathBuf::from(path);
         match self.look(path, &written, known) {
-            Ok(observed) => self.take(path, &written, known, &observed, false),
+            Ok(observed) => self.take(path, &written, known, &observed, None),
             Err(answer) => answer,
         }
     }
@@ -1165,13 +1213,18 @@ impl Compiler {
             let Ok(observed) = self.look(&path, &written, Some(entry)) else {
                 continue;
             };
-            if self.generation(&written, observed.content_hash) != entry.serving()
-                && let Some(wait) = self.unsettled(&written, entry, &observed)
-            {
+            let changed = self.generation(&written, observed.content_hash) != entry.serving();
+            if changed && let Some(wait) = self.unsettled(&written, entry, &observed) {
                 soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
                 continue;
             }
-            let _ = self.take(&path, &written, Some(entry), &observed, true);
+            // A change found: any compile running now read an older disk, so it
+            // stops, and this pass's own compile records the raised generation.
+            if changed {
+                self.want();
+            }
+            let started = self.started();
+            let _ = self.take(&path, &written, Some(entry), &observed, Some(started));
             if let Some(moved) = self
                 .pointer(&written)
                 .and_then(|now| self.changed_since(&written, entry, now))
@@ -1193,11 +1246,12 @@ impl Compiler {
     /// says its writes are done. It returns once every compile it started, or
     /// waited behind, has ended.
     ///
-    /// A compile the tree moved under is still thrown away, and the program is
-    /// checked again, up to [`RECHECKS`] times. A program still moving after
-    /// that is reported as failed, and keeps what it served. A program whose
-    /// entry file cannot be read keeps what it served, as in
-    /// [`Self::revalidate`], and is not reported.
+    /// A compile a newer change stopped, or the tree moved under, is thrown
+    /// away, and the program is checked again at once until a compile ends
+    /// with the disk unchanged. A program whose files keep moving is not
+    /// reported, and keeps what it served. A program whose entry file cannot
+    /// be read keeps what it served, as in [`Self::revalidate`], and is not
+    /// reported.
     ///
     /// Each program that serves a different answer now and compiles is one
     /// [`Rechecked::Swapped`]. Each that does not compile is one
@@ -1216,8 +1270,10 @@ impl Compiler {
         let mut found = Vec::new();
         for (written, before) in held {
             let path = written.to_string_lossy().into_owned();
-            let mut tries = 0;
             let settled = loop {
+                // Recorded before the disk is read: a change that lands after
+                // this read raises `wanted`, and the compile below stops.
+                let started = self.started();
                 // Read again on every try: a timer pass may have moved the
                 // pointer, and a stale one would lose step 4's compare.
                 let Some(entry) = self.pointer(&written) else {
@@ -1226,26 +1282,18 @@ impl Compiler {
                 let Ok(observed) = self.look(&path, &written, Some(entry)) else {
                     break None;
                 };
-                let _ = self.take(&path, &written, Some(entry), &observed, true);
+                let _ = self.take(&path, &written, Some(entry), &observed, Some(started));
                 let Some(now) = self.pointer(&written) else {
                     break None;
                 };
                 // A compile that published, or an answer the table held, left
-                // the pointer naming what the disk holds. A compile the tree
-                // moved under published nothing.
+                // the pointer naming what the disk holds. A compile a newer
+                // change stopped, or the tree moved under, published nothing,
+                // and the program is compiled again from what the disk holds
+                // now. A program whose files keep moving is not broken: it
+                // keeps serving what it served until the disk holds still.
                 if self.generation(&written, observed.content_hash) == now.serving() {
                     break Some(now);
-                }
-                tries += 1;
-                if tries == RECHECKS {
-                    let moving = Rechecked::Failed {
-                        entry: written.clone(),
-                        message: format!("`{path}` changed while it was compiled"),
-                        first: None,
-                    };
-                    self.report(&moving);
-                    found.push(moving);
-                    break None;
                 }
             };
             let Some(now) = settled else {
@@ -1323,16 +1371,20 @@ impl Compiler {
 
     /// Steps 3 to 5 for what [`Self::look`] observed: answer it from the table,
     /// or compile it, then move the pointer on success and record the failure
-    /// on one. `background` is the check [`Self::revalidate`] runs, which
-    /// discards a compile the tree moved under ([`Self::moved`]).
+    /// on one. `started` is the `wanted` generation a background check
+    /// ([`Self::revalidate`], [`Self::revalidate_now`]) recorded. Its compile
+    /// stops where a newer change outdated it ([`Self::outdated`]), and it
+    /// discards a compile the tree moved under ([`Self::moved`]). A request's
+    /// compile has no `started`, and neither stops nor discards.
     fn take(
         &self,
         path: &str,
         written: &Path,
         known: Option<PathEntry>,
         observed: &Observed,
-        background: bool,
+        started: Option<u64>,
     ) -> Answer {
+        let background = started.is_some();
         // What step 4 below compares against: the pointer as the caller found
         // it, read once so that everything after it — the `stat`, the hash and
         // the compile — happens outside the map.
@@ -1383,8 +1435,19 @@ impl Compiler {
         // and is how it is answered rather than recompiled.
         // Cleared first, so a failure names only an error of this compile.
         drop(crate::take_first_error());
-        let (outcome, trace) = self.compile(path, written, observed.content_hash);
+        // The last stop point is here, before the pointer may move.
+        let compiled = self
+            .compile(path, written, observed.content_hash, started)
+            .ok()
+            .filter(|_| !self.outdated(started));
         let first = crate::take_first_error();
+        // A stopped compile publishes nothing and records nothing. Its waiters
+        // find no unit and compile the content for themselves.
+        let Some((outcome, trace)) = compiled else {
+            self.release(&key, &flight);
+            drop(landing);
+            return Err(format!("`{path}` was outdated while it was compiled"));
+        };
         #[cfg(test)]
         stop_point::at(written, stop_point::Point::Swap);
         // A tree that moved while the compile ran may have been read half old
@@ -1869,12 +1932,20 @@ impl Compiler {
     /// hit saves is the Cranelift walk, which this counter never claimed to
     /// measure.
     ///
+    /// A background compile records the `wanted` generation it started
+    /// under, and returns [`Stopped`] at the first stop point a newer change
+    /// outdated it: before the front end, after it, before and after the
+    /// lowering, and before each function the code generator hands out. The
+    /// front end keeps each file it checked in the path's session before the
+    /// second stop point, so the next compile reuses it. Nothing else of a
+    /// stopped compile is kept.
     fn compile(
         &self,
         path: &str,
         written: &Path,
         content: Digest,
-    ) -> (Result<Arc<Compiled>, String>, Trace) {
+        under: Option<u64>,
+    ) -> Result<(Result<Arc<Compiled>, String>, Trace), Stopped> {
         // Counted here rather than at the call site, and before the front end
         // rather than after it: a compile that *failed* is still a compile
         // this cache paid for, and the claim being counted is about how many
@@ -1890,6 +1961,9 @@ impl Compiler {
         // Under `incremental`, the front end parses and checks only what moved.
         #[cfg(test)]
         stop_point::at(written, stop_point::Point::Check);
+        if self.outdated(under) {
+            return Err(Stopped);
+        }
         let mut looked = crate::Looked::with_session(self.front_for(written));
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
@@ -1928,7 +2002,7 @@ impl Compiler {
             Ok(checked) => checked,
             Err(message) => {
                 let program = failed_program(content, &reads);
-                return (
+                return Ok((
                     Err(message),
                     Trace {
                         program,
@@ -1938,11 +2012,14 @@ impl Compiler {
                         listed,
                         real: Some(real),
                     },
-                );
+                ));
             }
         };
         #[cfg(test)]
         stop_point::at(written, stop_point::Point::Lower);
+        if self.outdated(under) {
+            return Err(Stopped);
+        }
         // Held across the lowering and the key alike: the digest of
         // `rule:packaging/an-artifact-is-one-immutable-content-addressed-file` is over
         // every file the `require`/`autoload` graph reached, which is the same
@@ -1966,6 +2043,11 @@ impl Compiler {
             } else {
                 crate::in_place::lower(lower)
             };
+            // A stop point after the lowering. The caller reads the stop from
+            // `wanted` again, so this error is never reported.
+            if self.outdated(under) {
+                return Err(String::new());
+            }
             let id: Arc<str> =
                 nvs_config::cache::program_id(&crate::cache::unit_digests(&files), self.env())
                     .to_string()
@@ -2011,13 +2093,23 @@ impl Compiler {
                 })
             })
             .map_err(|error| {
-                crate::report_internal(format!("`{path}`: {error}"));
+                // A compile the code generator stopped is not a failure.
+                if !self.outdated(under) {
+                    crate::report_internal(format!("`{path}`: {error}"));
+                }
                 format!("`{path}` could not be compiled; see the errors above")
             })
         };
+        let backend = || match under {
+            Some(started) => nvs_codegen::stopping(self.stop_test(started), backend),
+            None => backend(),
+        };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(backend))
             .unwrap_or_else(|panic| Err(stopped(path, &*panic)));
-        (
+        if self.outdated(under) {
+            return Err(Stopped);
+        }
+        Ok((
             outcome,
             Trace {
                 program,
@@ -2027,7 +2119,7 @@ impl Compiler {
                 listed,
                 real: Some(real),
             },
-        )
+        ))
     }
 }
 
@@ -3294,7 +3386,6 @@ mod tests {
     /// and the held compile stops at its next stop point. It never reaches
     /// the swap, publishes no unit, and the program serves the newer edit.
     #[test]
-    #[ignore = "fails until edits-at-speed stage 4"]
     fn a_change_during_a_compile_stops_it_and_publishes_nothing() {
         use super::stop_point::{self, Point};
         const MARKER: &str = "stop-publishes-2";
@@ -3342,7 +3433,6 @@ mod tests {
     /// checked `a.nvs` before it stopped, so the next compile checks the entry
     /// and `b.nvs` alone, two files of four.
     #[test]
-    #[ignore = "fails until edits-at-speed stage 4"]
     fn a_change_during_a_compile_starts_the_next_one_at_once_and_reuses_what_it_finished() {
         use super::stop_point::{self, Point};
         const MARKER: &str = "stop-reuses-2";
@@ -3407,7 +3497,6 @@ mod tests {
     /// compiles again until one ends with the disk unchanged. It writes no
     /// failure record, fails no request, and serves the last edit.
     #[test]
-    #[ignore = "fails until edits-at-speed stage 4"]
     fn a_stopped_compile_writes_no_record_and_fails_no_request() {
         use super::stop_point::{self, Point};
         let dir = nvs_repo::scratch("keeps-moving");
