@@ -20,6 +20,13 @@
 //   `NtResumeProcess`. A query of the job lists at most `MAX_PROCS` processes, so a freeze or a thaw
 //   reaches only those, and says how many it reached. `Tree.kill` terminates the job. `Tree.release`
 //   clears the kill on close, so the tree outlives its handles.
+// - A Microsoft Store app starts outside its caller's job, and its children with it. The Python install
+//   manager's `python` is one. So `Tree.kill` and `killJob` also end each process below the job's own
+//   that runs outside it.
+// - They find those through `below`, a walk of the machine's process table from the job's pids. A child
+//   counts only when it started no earlier than its parent, so a pid given out again leads nowhere.
+// - The walk holds one entry per process the machine runs, and only while a kill runs. Closing a tree,
+//   or this process dying, still reaches the job alone.
 // - `Tree.usage` reads the job's own accounting in one query: its CPU time, its bytes read and written,
 //   and how many processes it runs. `Tree.members` reads each process of the job, with its program and
 //   its CPU time. Both only read, for the hang watch (`../jobs/hang.ts`).
@@ -78,6 +85,11 @@ const SHARE_ALL = 0x7;
 const HANDLE_FLAG_INHERIT = 0x1;
 const JOB_OBJECT_QUERY = 0x4;
 const JOB_OBJECT_TERMINATE = 0x8;
+const TH32CS_SNAPPROCESS = 0x2;
+/** The size of a PROCESSENTRY32W in a 64-bit process, and the offsets of its pid and its parent's pid. */
+const ENTRY_BYTES = 568;
+const ENTRY_PID = 8;
+const ENTRY_PARENT = 32;
 /** The size the pipe of a tree asks the OS for. */
 const PIPE_BYTES = 1 << 20;
 const PIPE_NOWAIT = 0x1;
@@ -137,6 +149,9 @@ function open() {
     GetErrorMode: { args: [], returns: u32 },
     GetDiskFreeSpaceExW: { args: [P, P, P, P], returns: i32 },
     SetErrorMode: { args: [u32], returns: u32 },
+    CreateToolhelp32Snapshot: { args: [u32, u32], returns: i64 },
+    Process32FirstW: { args: [P, P], returns: i32 },
+    Process32NextW: { args: [P, P], returns: i32 },
   });
   const nt = dlopen("ntdll.dll", {
     NtSuspendProcess: { args: [P], returns: i32 },
@@ -425,9 +440,9 @@ export class Tree {
     return reached;
   }
 
-  /** Terminates every process in the job, each with exit code `code`. */
+  /** Terminates every process in the job, and each process below them outside it, each with exit code `code`. */
   kill(code = 1): void {
-    if (this.job && lib().k.TerminateJobObject(this.job, code) === 0) throw new Error("cannot terminate the job");
+    if (this.job && !terminateJob(this.job, code)) throw new Error("cannot terminate the job");
   }
 
   /** Starts keeping every window of the tree off the screen, until the watcher is stopped. */
@@ -525,13 +540,97 @@ export function jobExists(name: string): boolean {
   return h !== null;
 }
 
-/** Terminates every process of the job named `name`, each with exit code `code`. Says whether it did. */
+/**
+ * Terminates every process of the job named `name`, and each process below them outside it, each with
+ * exit code `code`. Says whether it terminated the job.
+ */
 export function killJob(name: string, code = 1): boolean {
-  const h = openJob(name, JOB_OBJECT_TERMINATE);
+  const h = openJob(name, JOB_OBJECT_TERMINATE | JOB_OBJECT_QUERY);
   if (!h) return false;
-  const ok = lib().k.TerminateJobObject(h, code) !== 0;
+  const ok = terminateJob(h, code);
   close(h);
   return ok;
+}
+
+/** Terminates `job`, and each process below its processes that runs outside it. Says whether it terminated the job. */
+function terminateJob(job: Pointer, code: number): boolean {
+  const strays = openBelow(pidsOf(job));
+  const ok = lib().k.TerminateJobObject(job, code) !== 0;
+  for (const h of strays) {
+    lib().k.TerminateProcess(h, code);
+    close(h);
+  }
+  return ok;
+}
+
+/**
+ * The pids below `roots` in `table`, which pairs each pid with its parent's, nearest first and the roots
+ * left out. A child counts only when `startOf` says it started no earlier than its parent. A child
+ * whose parent died names a pid the OS may have given to a later process.
+ */
+export function below(table: readonly (readonly [number, number])[], roots: readonly number[], startOf: (pid: number) => number | null): number[] {
+  const kids = new Map<number, number[]>();
+  for (const [pid, parent] of table) {
+    if (pid === parent) continue;
+    const list = kids.get(parent);
+    if (list) list.push(pid);
+    else kids.set(parent, [pid]);
+  }
+  const seen = new Set(roots);
+  const queue: [number, number][] = [];
+  for (const pid of roots) {
+    const at = startOf(pid);
+    if (at !== null) queue.push([pid, at]);
+  }
+  const found: number[] = [];
+  for (let i = 0; i < queue.length; i++) {
+    const [pid, at] = queue[i] as [number, number];
+    for (const child of kids.get(pid) ?? []) {
+      if (seen.has(child)) continue;
+      seen.add(child);
+      const childAt = startOf(child);
+      if (childAt === null || childAt < at) continue;
+      found.push(child);
+      queue.push([child, childAt]);
+    }
+  }
+  return found;
+}
+
+/** Every process now, as its pid and its parent's pid. Empty when the snapshot fails. */
+function processTable(): [number, number][] {
+  const { k } = lib();
+  const snap = k.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap === -1n) return [];
+  const h = Number(snap) as Pointer;
+  const out: [number, number][] = [];
+  try {
+    const entry = Buffer.alloc(ENTRY_BYTES);
+    entry.writeUInt32LE(ENTRY_BYTES, 0);
+    for (let ok = k.Process32FirstW(h, ptr(entry)); ok !== 0; ok = k.Process32NextW(h, ptr(entry))) {
+      out.push([entry.readUInt32LE(ENTRY_PID), entry.readUInt32LE(ENTRY_PARENT)]);
+    }
+  } finally {
+    close(h);
+  }
+  return out;
+}
+
+/** Opens each running process below `roots`, the roots left out, for terminating. Each handle holds its pid. */
+function openBelow(roots: number[]): Pointer[] {
+  const opened = new Map<number, Pointer | null>();
+  const startedAt = (pid: number): number | null => {
+    if (!opened.has(pid)) opened.set(pid, openRunning(pid, PROCESS_TERMINATE));
+    const h = opened.get(pid);
+    return h ? startOf(h) : null;
+  };
+  const found = new Set(below(processTable(), roots, startedAt));
+  const kept: Pointer[] = [];
+  for (const [pid, h] of opened) {
+    if (h && found.has(pid)) kept.push(h);
+    else close(h);
+  }
+  return kept;
 }
 
 function limit(job: Pointer, flags: number): void {

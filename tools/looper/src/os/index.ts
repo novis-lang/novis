@@ -11,7 +11,7 @@
 import * as windows from "./windows.ts";
 
 export type { Detached, Member, Mutex, SpawnOptions, Tree, TreeOptions, Usage } from "./windows.ts";
-export { MAX_PROCS, READ_BYTES } from "./windows.ts";
+export { below, MAX_PROCS, READ_BYTES } from "./windows.ts";
 export type { WindowWatcher } from "./windows-desktop.ts";
 export { OFF } from "./windows-desktop.ts";
 
@@ -30,7 +30,7 @@ export function jobExists(name: string): boolean {
   return serve().jobExists(name);
 }
 
-/** Terminates every process of the job named `name`, each with exit code `code`. Says whether it did. */
+/** Terminates every process of the job named `name`, and each process below them outside it. Says whether it terminated the job. */
 export function killJob(name: string, code?: number): boolean {
   return serve().killJob(name, code);
 }

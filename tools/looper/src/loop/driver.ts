@@ -111,8 +111,10 @@
 // `RunState` holds counts and single values, the last verdict, at most `NOTES_MAX` notes and as many
 // warnings, at most `WRITTEN_MAX` paths of a dropped session, and the last result of at most
 // `CHECKS_MAX` checks, so a run of any length carries the same state. `session.json` holds one record.
+// `sessions/` holds the folders that changed within `SESSION_AGE`, and the newest one: each session's
+// start deletes the older ones (`evictSessions`). The newest stays, so the next number never repeats.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { dir as claimDir, release } from "../claims/claims.ts";
 import { goalVars, extra as packExtra } from "../cli/orient.ts";
@@ -159,6 +161,39 @@ export const SESSION_FILE = "session.json";
 
 /** The most checks whose last result a run keeps. */
 export const CHECKS_MAX = 1024;
+
+/** How long, in ms, a session's folder stays after its record last changed: two weeks. */
+export const SESSION_AGE = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Deletes each session folder under `sessions/` in the loop's folder `dir` whose record last changed
+ * longer ago than `SESSION_AGE`, as of `now`. Session `keep` and every later one stay. A folder without
+ * a record is judged by its own time. One the file system refuses stays for a later session's start.
+ * Returns the numbers deleted.
+ */
+export function evictSessions(dir: string, keep: number, now = Date.now()): number[] {
+  const at = join(dir, "sessions");
+  let names: string[];
+  try {
+    names = readdirSync(at);
+  } catch {
+    return [];
+  }
+  const gone: number[] = [];
+  for (const name of names) {
+    const n = Number(name);
+    if (!Number.isSafeInteger(n) || n >= keep) continue;
+    const folder = join(at, name);
+    try {
+      const record = join(folder, SESSION_FILE);
+      const changed = statSync(existsSync(record) ? record : folder).mtimeMs;
+      if (now - changed <= SESSION_AGE) continue;
+      rmSync(folder, { recursive: true, force: true });
+      gone.push(n);
+    } catch {}
+  }
+  return gone;
+}
 
 /** The prompts a session opens with. The kit ships defaults; a project may name its own. */
 export interface Prompts {
@@ -803,6 +838,7 @@ export class Driver {
     const number = this.nextNumber();
     const dir = join(this.dir, "sessions", String(number));
     mkdirSync(dir, { recursive: true });
+    evictSessions(this.dir, number);
     const base = dropped?.base ?? git(this.root, ["rev-parse", "HEAD"]).trim();
     const record: SessionRecord = {
       number,
