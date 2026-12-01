@@ -598,13 +598,21 @@ fn folded_as(expr: &Expr, ty: crate::ty::Ty, env: &mut Env<'_>) -> Option<ConstA
 /// handler's class is declared in such a file. A link to it is not checked
 /// at all, because a missing row is no proof that the method has no route.
 /// `nvs check` walks every file, so it checks every link.
-pub(crate) fn resolve(
+///
+/// Each record it makes is pushed to `records`, which [`resolve_files`]
+/// keeps per file and then writes over the calls.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the tables a link reads, and the two lists it writes"
+)]
+fn resolve(
     routes: &RouteTable,
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
     left_out: &dyn Fn(&str) -> bool,
     types: &mut Types<'_>,
-    exprs: &mut ExprTypeTable,
+    exprs: &ExprTypeTable,
+    records: &mut Vec<(Span, ExprInfo)>,
     diags: &mut Diagnostics,
 ) {
     for site in sites {
@@ -652,13 +660,13 @@ pub(crate) fn resolve(
         };
         let call = Box::new(call.clone());
         if site.member == IS {
-            exprs.record(
+            records.push((
                 site.span,
                 ExprInfo::RouteIs {
                     call,
                     handler: site.handler.clone(),
                 },
-            );
+            ));
             continue;
         }
         let Some(pieces) = crate::routes::link_pieces(&row.path) else {
@@ -679,7 +687,7 @@ pub(crate) fn resolve(
         {
             continue;
         }
-        exprs.record(
+        records.push((
             site.span,
             ExprInfo::RouteLink {
                 call,
@@ -694,7 +702,191 @@ pub(crate) fn resolve(
                 settings_at: site.settings_at,
                 handler: site.foreign.as_ref().map(|_| site.handler.clone()),
             },
+        ));
+    }
+}
+
+/// [`resolve`] over every file's sites, with each file's result kept in
+/// `kept` and replayed while what its sites read is unchanged.
+///
+/// The sites are in file order, one run per file. A file's result is the
+/// records [`resolve`] writes over its calls and the diagnostics it reports.
+/// It is kept under [`read_key`], a hash of everything its sites read, and a
+/// file whose key held reports and records what it did last time. Without
+/// `kept`, every site is resolved, as a whole check does.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "resolve's inputs, and the store that keeps each file's result"
+)]
+pub(crate) fn resolve_files(
+    routes: &RouteTable,
+    targets: &nvs_hir::LinkTargets,
+    sites: &[LinkSite],
+    left_out: &dyn Fn(&str) -> bool,
+    types: &mut Types<'_>,
+    kept: Option<&mut crate::partial::KeptLinks>,
+    exprs: &mut ExprTypeTable,
+    diags: &mut Diagnostics,
+) {
+    let mut records = Vec::new();
+    let Some(kept) = kept else {
+        resolve(
+            routes,
+            targets,
+            sites,
+            left_out,
+            types,
+            exprs,
+            &mut records,
+            diags,
         );
+        for (span, info) in records {
+            exprs.record(span, info);
+        }
+        return;
+    };
+    let graph = graph_key(types.graph);
+    let mut rest = sites;
+    while let Some(first) = rest.first() {
+        let file = first.span.file;
+        let run = rest
+            .iter()
+            .position(|site| site.span.file != file)
+            .unwrap_or(rest.len());
+        let (own, after) = rest.split_at(run);
+        rest = after;
+        let key = read_key(routes, targets, own, left_out, types, exprs, graph);
+        let part = kept.part(file, key, |records, diags| {
+            resolve(routes, targets, own, left_out, types, exprs, records, diags);
+        });
+        records.extend(part.records.iter().cloned());
+        diags.extend(part.diags.iter().cloned());
+    }
+    for (span, info) in records {
+        exprs.record(span, info);
+    }
+}
+
+/// A hash of everything [`resolve`] reads for one file's `sites`, or `None`
+/// where it reads something the hash does not cover.
+///
+/// Per site it hashes the site itself, the call recorded at its span, the
+/// route row its handler names or the foreign target, whether the handler's
+/// class is left out, and the handler's signature. Once per check it hashes
+/// the class graph, because a value's type is held to a parameter's type
+/// through it. A value of a class, shape or other type whose assignability
+/// reads the signatures beyond the handler's is not covered, so its file is
+/// resolved on every check.
+fn read_key(
+    routes: &RouteTable,
+    targets: &nvs_hir::LinkTargets,
+    sites: &[LinkSite],
+    left_out: &dyn Fn(&str) -> bool,
+    types: &Types<'_>,
+    exprs: &ExprTypeTable,
+    graph: [u64; 2],
+) -> Option<[u64; 2]> {
+    let covered = sites.iter().all(|site| {
+        site.args
+            .iter()
+            .flatten()
+            .all(|arg| arg.ty.is_none_or(|ty| is_scalar(ty, types.interner)))
+    });
+    if !covered {
+        return None;
+    }
+    let mut key = KeyHasher::new();
+    key.write(format_args!("{graph:?}"));
+    for site in sites {
+        key.write(format_args!("{site:?}"));
+        key.write(format_args!("{:?}", exprs.lookup(site.span)));
+        key.write(format_args!("{}", left_out(&site.handler)));
+        match &site.foreign {
+            None => key.write(format_args!("{:?}", routes.handled_by(&site.handler))),
+            Some((class, _)) => key.write(format_args!("{:?}", targets.get(class))),
+        }
+        if let Some((class, method)) = site.handler.rsplit_once("::") {
+            let owner = QName::parse(class);
+            let sig = crate::signatures::resolve_method_ref(
+                &owner,
+                method,
+                types.signatures,
+                types.graph,
+            );
+            key.write(format_args!("{sig:?}"));
+        }
+    }
+    Some(key.finish())
+}
+
+/// A hash of the class graph, taken once per check for [`read_key`].
+fn graph_key(graph: &nvs_hir::ClassGraph) -> [u64; 2] {
+    let mut key = KeyHasher::new();
+    key.write(format_args!("{graph:?}"));
+    key.finish()
+}
+
+/// Whether a value of type `ty` fits a parameter's type without reading any
+/// signature: a scalar, a string, an enum or a case, or a union of them.
+fn is_scalar(ty: crate::TypeId, interner: &crate::TypeInterner) -> bool {
+    use crate::ty::Ty;
+    match interner.get(ty) {
+        Ty::Union(members) => members.iter().all(|member| is_scalar(*member, interner)),
+        Ty::Mixed
+        | Ty::Error
+        | Ty::Never
+        | Ty::Null
+        | Ty::Int
+        | Ty::Uint
+        | Ty::Float
+        | Ty::Decimal
+        | Ty::Bool
+        | Ty::True
+        | Ty::False
+        | Ty::String
+        | Ty::TaintedString
+        | Ty::SecretString
+        | Ty::SecretTaintedString
+        | Ty::SingleValueInt(_)
+        | Ty::SingleValueString(_)
+        | Ty::StringHoles { .. }
+        | Ty::Enum(..)
+        | Ty::EnumCase(..) => true,
+        _ => false,
+    }
+}
+
+/// Two hashers fed the same debug text, for a 128-bit key. A key that
+/// matched by chance would replay a wrong result, so 64 bits are not enough.
+struct KeyHasher([std::collections::hash_map::DefaultHasher; 2]);
+
+impl KeyHasher {
+    fn new() -> Self {
+        use std::hash::Hasher as _;
+        let mut second = std::collections::hash_map::DefaultHasher::new();
+        second.write_u8(1);
+        Self([std::collections::hash_map::DefaultHasher::new(), second])
+    }
+
+    fn write(&mut self, text: std::fmt::Arguments<'_>) {
+        use std::fmt::Write as _;
+        let _ = std::fmt::write(self, text);
+        let _ = self.write_char('\u{0}');
+    }
+
+    fn finish(&self) -> [u64; 2] {
+        use std::hash::Hasher as _;
+        [self.0[0].finish(), self.0[1].finish()]
+    }
+}
+
+impl std::fmt::Write for KeyHasher {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        use std::hash::Hasher as _;
+        for hasher in &mut self.0 {
+            hasher.write(text.as_bytes());
+        }
+        Ok(())
     }
 }
 

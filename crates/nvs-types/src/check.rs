@@ -491,7 +491,7 @@ fn check_files(
         commands,
         partial
             .as_mut()
-            .map(|(_, _, cache)| (&mut cache.tables, keys)),
+            .map(|(_, _, cache)| (&mut cache.tables, &mut cache.links, keys)),
         &links,
         &left_out,
         &Sites {
@@ -667,7 +667,11 @@ fn after_walk(
     signatures: &crate::SignatureTable,
     routes: crate::routes::RouteTable,
     commands: crate::commands::CommandTable,
-    kept: Option<(&mut crate::partial::Tables, TableKeys)>,
+    kept: Option<(
+        &mut crate::partial::Tables,
+        &mut crate::partial::KeptLinks,
+        TableKeys,
+    )>,
     links: &[crate::links::LinkSite],
     left_out: &FxHashSet<nvs_diagnostics::SourceId>,
     sites: &Sites<'_>,
@@ -691,16 +695,18 @@ fn after_walk(
     // `rule:tooling/commands-are-compiled`'s duplicate command name, over the same enumeration and for
     // the same reason — see `crate::commands::check_table`.
     let command_passes = |diags: &mut Diagnostics| crate::commands::check_table(&commands, diags);
-    match kept {
-        Some((tables, keys)) => {
+    let kept_links = match kept {
+        Some((tables, links, keys)) => {
             tables.routes.fold(keys.routes, diags, route_passes);
             tables.commands.fold(keys.commands, diags, command_passes);
+            Some(links)
         }
         None => {
             route_passes(diags);
             command_passes(diags);
+            None
         }
-    }
+    };
     // `rule:testing/hook-inheritance`'s tables are built once every class has
     // recorded its own, since a base class may be declared in a later file.
     // `rule:testing/test-attribute`'s package classes lose their tests here too.
@@ -725,12 +731,13 @@ fn after_walk(
                 .and_then(|(class, _)| module.symbols.get(&QName::parse(class)))
                 .is_some_and(|symbol| left_out.contains(&symbol.decl_span.file))
     };
-    crate::links::resolve(
+    crate::links::resolve_files(
         &routes,
         &module.link_targets,
         links,
         &declared_left_out,
         &mut types,
+        kept_links,
         exprs,
         diags,
     );

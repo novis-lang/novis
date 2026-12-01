@@ -31,8 +31,8 @@
 //! entries' graphs has one key, and an output stored by one is current for the
 //! other. The tables over the whole graph, the routes, commands and links, are
 //! folded again on every analysis from each file's own rows. The route and
-//! command tables' passes run only when a file's rows moved
-//! (`nvs_types::partial`).
+//! command tables' passes run only when a file's rows moved, and a file's
+//! links are resolved only when what they read moved (`nvs_types::partial`).
 //!
 //! An output that recorded nothing, which only a check outside the server
 //! makes, has one read of every row of the graph in place of the last three,

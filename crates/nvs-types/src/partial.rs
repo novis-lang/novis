@@ -5,8 +5,9 @@
 //! caller names, and takes every other file's [`FileOutput`] from a
 //! [`CheckCache`]. The signatures are a fold of each file's part, which the
 //! cache keeps too (see below). The route and command tables' passes are kept
-//! with the rows they ran over (see below), and the other whole-program
-//! tables are built for every file each time. Every pass after the walk runs
+//! with the rows they ran over, each file's links with what they read (see
+//! below), and the other whole-program tables are built for every file each
+//! time. Every pass after the walk runs
 //! over the folded result, so a route collision or a link between a checked
 //! file and a cached one is still found.
 //!
@@ -78,10 +79,28 @@
 //! because their diagnostics hold spans. [`CheckCache::table_folds`] counts
 //! the runs.
 //!
-//! The links and the codec call sites are not kept yet. Their passes write
-//! records into the walked files' expression tables, which a walk makes
-//! again, and they read parameter types that the signatures' shape does not
-//! compare.
+//! # Decision: a file's links are kept with a hash of what they read
+//!
+//! The link pass writes records over a file's link calls and reports
+//! diagnostics, and both are a function of what the file's sites read: the
+//! sites themselves, the call recorded at each, the route row or foreign
+//! target each names, whether the handler's class is left out, the
+//! handler's signature, and the class graph. [`KeptLinks`] keeps each file's
+//! records and diagnostics under a 128-bit hash of those reads, and a file
+//! whose hash held replays them. A file is resolved again when a read moved,
+//! so a body edit that moves no link and no route resolves no file, and a
+//! route edit resolves the files that link to that route.
+//! [`CheckCache::table_folds`] counts the files resolved.
+//!
+//! A value whose type is not a scalar, a string or an enum is held to its
+//! parameter through signatures the hash does not cover, so a file with one
+//! is resolved on every check. A link's values are almost always scalars.
+//! **Declined:** comparing a part's parameter types in the signatures'
+//! shape, because the shape decides whether the parts fold, and a link reads
+//! only the handler's.
+//!
+//! The codec call sites are not kept yet. Their passes write records into
+//! the walked files' expression tables, and they read every file's sites.
 //!
 //! # What it costs
 //!
@@ -103,6 +122,13 @@
 //! 16-byte entries in the tables' keys, and the diagnostics the passes
 //! reported. A walked file's rows are written out as text twice per table to
 //! compare them, which is a small part of its walk.
+//!
+//! The kept links cost, per file with a link, a 16-byte key and a copy of
+//! the records and diagnostics the pass wrote for it: one record per link.
+//! Each check hashes the debug text of every link site, of the call and the
+//! route row it reads, and of the handler's signature, and once the class
+//! graph's. That is one formatting pass over each site, in place of
+//! resolving it.
 //!
 //! A whole check, `nvs check` and every compile, walks each file into its
 //! own part too, and stores nothing. It pays one more insert per record,
@@ -228,6 +254,8 @@ pub struct CheckCache {
     /// The route and command tables' passes, kept with the stamps of the
     /// rows they ran over.
     pub(crate) tables: Tables,
+    /// Each file's links, kept with a hash of what they read.
+    pub(crate) links: KeptLinks,
 }
 
 impl CheckCache {
@@ -283,22 +311,25 @@ impl CheckCache {
     pub fn forget(&mut self, id: SourceId) {
         self.outputs.remove(&id);
         self.parts.remove(&id);
+        self.links.files.remove(&id);
     }
 
-    /// Keeps only the outputs and signature parts of the files `keep` returns
-    /// `true` for.
+    /// Keeps only the outputs, signature parts and links of the files `keep`
+    /// returns `true` for.
     pub fn retain(&mut self, mut keep: impl FnMut(SourceId) -> bool) {
         self.outputs.retain(|id, _| keep(*id));
         self.parts.retain(|id, _| keep(*id));
+        self.links.files.retain(|id, _| keep(*id));
     }
 
-    /// Deletes every output and every signature part.
+    /// Deletes every output, every signature part and every file's links.
     pub fn clear(&mut self) {
         self.outputs.clear();
         self.parts.clear();
         self.folded = None;
         self.tables.routes.forget();
         self.tables.commands.forget();
+        self.links.files.clear();
     }
 
     /// Marks for collection again the signature part of each file that
@@ -347,6 +378,7 @@ impl CheckCache {
         TableFolds {
             routes: self.tables.routes.folds,
             commands: self.tables.commands.folds,
+            links: self.links.resolved,
         }
     }
 
@@ -385,6 +417,58 @@ pub struct TableFolds {
     pub routes: usize,
     /// The command table's duplicate-name pass.
     pub commands: usize,
+    /// The files whose links were resolved, each counted once per check
+    /// that resolved it.
+    pub links: usize,
+}
+
+/// Each file's result of the link pass ([`crate::links::resolve_files`]),
+/// kept with a hash of what the file's link sites read.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct KeptLinks {
+    files: FxHashMap<SourceId, LinkPart>,
+    resolved: usize,
+}
+
+/// What the link pass wrote for one file: the records over its calls and the
+/// diagnostics it reported.
+#[derive(Clone, Debug)]
+pub(crate) struct LinkPart {
+    key: Option<[u64; 2]>,
+    pub(crate) records: Vec<(nvs_diagnostics::Span, crate::expr_table::ExprInfo)>,
+    pub(crate) diags: Vec<Diagnostic>,
+}
+
+impl KeptLinks {
+    /// The kept result of the file `id`'s links when it was resolved under
+    /// `key`, and otherwise the result `resolve` writes, which is kept. A
+    /// `None` key matches nothing, so that file is resolved every time.
+    pub(crate) fn part(
+        &mut self,
+        id: SourceId,
+        key: Option<[u64; 2]>,
+        resolve: impl FnOnce(
+            &mut Vec<(nvs_diagnostics::Span, crate::expr_table::ExprInfo)>,
+            &mut nvs_diagnostics::Diagnostics,
+        ),
+    ) -> &LinkPart {
+        let held = key.is_some() && self.files.get(&id).is_some_and(|part| part.key == key);
+        if !held {
+            let mut records = Vec::new();
+            let mut scratch = nvs_diagnostics::Diagnostics::new();
+            resolve(&mut records, &mut scratch);
+            self.resolved += 1;
+            self.files.insert(
+                id,
+                LinkPart {
+                    key,
+                    records,
+                    diags: scratch.take(),
+                },
+            );
+        }
+        &self.files[&id]
+    }
 }
 
 /// The whole-program tables kept as folds, and the counter their stamps
