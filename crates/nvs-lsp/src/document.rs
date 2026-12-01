@@ -159,6 +159,14 @@ pub struct Documents {
     /// extension set, kept until a file they were read from changes.
     /// [`crate::tree_cache`] says what it spends.
     trees: RefCell<crate::tree_cache::TreeCache>,
+    /// Every entry analysed against the session, under `canonical_key`, which
+    /// a rebuild of the type table checks again ([`rebuild`](Self::rebuild)).
+    /// `true` where an analysis checked its program ([`analyse_file`] and the
+    /// index's analysis on the server's thread), and `false` where it checked
+    /// the open document alone ([`analyse`]).
+    /// It spends one path per entry analysed on the server's thread, and an
+    /// entry is freed once it leaves the tree.
+    entries: RefCell<std::collections::BTreeMap<PathBuf, bool>>,
 }
 
 /// One kept analysis, and the modification time of each file it read when it
@@ -194,8 +202,61 @@ impl Documents {
 
     /// Frees the kept parse and checked output of every file `keep` says has
     /// left the tree. The index calls it once every waiting entry is settled.
-    pub(crate) fn settled(&self, keep: impl Fn(&Path) -> bool) {
+    pub fn settled(&self, keep: impl Fn(&Path) -> bool) {
+        self.entries.borrow_mut().retain(|entry, _| keep(entry));
         self.session.borrow_mut().settled(keep);
+    }
+
+    /// Checks every entry the session analysed into the second type table a
+    /// rebuild started, then moves the session to it in one step
+    /// ([`crate::graph`]). Every request before the move read the first
+    /// table. Returns how many files it checked, `0` when no rebuild waits.
+    pub fn rebuild(&self) -> usize {
+        if !self.session.borrow_mut().enter_next() {
+            return 0;
+        }
+        let entries: Vec<(PathBuf, bool)> = self
+            .entries
+            .borrow()
+            .iter()
+            .map(|(entry, whole)| (entry.clone(), *whole))
+            .collect();
+        let mut checked = 0;
+        for (entry, whole) in entries {
+            let (mut session, mut trees) = self.caches();
+            let at = Entry {
+                path: &entry,
+                key: &entry,
+            };
+            // A program that cannot be loaded any more has nothing to check.
+            let _ = analyse_through(
+                self,
+                &mut session,
+                &mut trees,
+                at,
+                0,
+                None,
+                &|file| !whole && file != entry.as_path(),
+                true,
+            );
+            checked += session.recomputed().len();
+        }
+        self.session.borrow_mut().move_to_next();
+        checked
+    }
+
+    /// Records that the entry under the canonical `key` was analysed against
+    /// the session, so a rebuild checks its whole program again. Two entries
+    /// that read one file check it once: the second finds its output current.
+    pub(crate) fn analysed_whole(&self, key: &Path) {
+        self.entries.borrow_mut().insert(key.to_path_buf(), true);
+    }
+
+    /// Whether a rebuild of the session's type table waits for
+    /// [`rebuild`](Self::rebuild).
+    #[must_use]
+    pub fn rebuilding(&self) -> bool {
+        self.session.borrow().rebuilding()
     }
 
     /// How many types the session's interner has interned, not counting the
@@ -1047,6 +1108,11 @@ pub fn analyse(documents: &Documents, uri: &Uri) -> Option<Analysed> {
     let path = document.path()?;
     let (mut session, mut trees) = documents.caches();
     let key = canonical_key(path);
+    documents
+        .entries
+        .borrow_mut()
+        .entry(key.clone())
+        .or_insert(false);
     let entry = Entry { path, key: &key };
     analyse_through(
         documents,
@@ -1075,6 +1141,7 @@ pub fn analyse(documents: &Documents, uri: &Uri) -> Option<Analysed> {
 /// (`rule:ide/an-open-document-is-its-own-entry-point`).
 #[must_use]
 pub fn analyse_file(documents: &Documents, path: &Path, version: i32) -> Option<Analysed> {
+    documents.analysed_whole(&canonical_key(path));
     analyse_over(documents, path, version, None)
 }
 

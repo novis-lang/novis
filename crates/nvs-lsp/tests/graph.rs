@@ -223,6 +223,66 @@ fn a_row_that_moved_back_keeps_every_reader() {
 }
 
 #[test]
+fn a_rebuild_of_the_type_table_never_blocks_a_request() {
+    let (dir, documents) = settled("rebuild");
+    documents.settled(|_| true);
+    let settled = documents.interner_len();
+    assert!(settled > 0, "the tree interned its own classes");
+    let mut n: usize = 0;
+    while !documents.rebuilding() {
+        n += 1;
+        assert!(
+            n < 512,
+            "the interner went from {settled} to {} types and no rebuild started",
+            documents.interner_len()
+        );
+        // Each edit declares an array type nine levels deep in a body of
+        // `Part0`. Which inner levels may be `null` spells `n` in binary, so
+        // no edit before it wrote the type, and the interner gains one.
+        let ty = (0..8).fold("int".to_owned(), |inner, bit| {
+            let null = if n >> bit & 1 == 1 { "?" } else { "" };
+            format!("{null}array<{inner}>")
+        });
+        let deep = format!(
+            "\n    public function deep(): int\n    {{\n        ?array<{ty}> $d = null;\n        \
+             return 1;\n    }}\n"
+        );
+        change(&documents, &dir, &part(0, "int $n", 0, &deep));
+        let recomputed = request(&documents, &dir);
+        assert_eq!(
+            names(&recomputed),
+            ["Part0.nvs"],
+            "the request checks the edited file alone, also the one that starts a rebuild: \
+             {recomputed:?}"
+        );
+    }
+    assert_eq!(
+        documents.interner_rebuilds(),
+        0,
+        "the graph moves to the new table only once the rebuild is checked into"
+    );
+    let unchanged = request(&documents, &dir);
+    assert!(
+        unchanged.is_empty(),
+        "a request during the rebuild reads the current table and checks nothing: {unchanged:?}"
+    );
+    assert_eq!(
+        documents.rebuild(),
+        LIBRARY + 3,
+        "the rebuild checks every file of the program once, outside any request"
+    );
+    assert_eq!(documents.interner_rebuilds(), 1, "and moves in one step");
+    assert!(!documents.rebuilding());
+    let after = request(&documents, &dir);
+    assert!(
+        after.is_empty(),
+        "the request after the move finds every output in the new table: {after:?}"
+    );
+    change(&documents, &dir, &first());
+    only_part0_for_its_text(&request(&documents, &dir));
+}
+
+#[test]
 fn a_new_method_reaches_no_reader_of_the_classs_other_members() {
     let (dir, documents) = settled("new-method");
     change(

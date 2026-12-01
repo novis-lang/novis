@@ -1442,9 +1442,10 @@ fn a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit() {
 }
 
 /// The session's interner grows with every new type an edit writes. Once it
-/// has twice the types it had when the tree was last settled, the session
-/// drops it with every checked output, and the next analysis checks every
-/// file of its graph again.
+/// has twice the types it had when the tree was last settled, the keystroke
+/// that finds it doubled starts a rebuild and still checks one file. The idle
+/// turn after it checks the program into a new interner, and the session moves
+/// to it.
 #[test]
 fn the_session_interner_is_rebuilt_once_it_doubles() {
     let dir = tree(1, 4);
@@ -1454,7 +1455,6 @@ fn the_session_interner_is_rebuilt_once_it_doubles() {
     let settled = documents.interner_len();
     assert!(settled > 0, "the tree interned its own classes");
 
-    let graph = 1 + 2 + 4;
     let mut n: usize = 0;
     let rebuilt = loop {
         n += 1;
@@ -1482,8 +1482,8 @@ fn the_session_interner_is_rebuilt_once_it_doubles() {
         );
     };
     assert_eq!(
-        rebuilt.checked, graph,
-        "the analysis after the rebuild checks every file of its graph"
+        rebuilt.checked, 1,
+        "the keystroke that starts the rebuild checks one file, and waits for no other"
     );
     let after = keystroke(&mut index, &mut documents, &main, |text: &str| {
         text.replacen("total(3)", "total(4)", 1)

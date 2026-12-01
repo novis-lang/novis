@@ -31,20 +31,39 @@
 //! as [`Recomputed`]. The tests count with it, and never with a clock
 //! (`rule:testing/perf-two-mechanisms`).
 //!
-//! # Decision: one interner, dropped once it doubles
+//! # Decision: one interner, rebuilt beside the current one once it doubles
 //!
 //! A cached output names its types by id in the graph's one interner, so every
-//! check runs against it. The interner is dropped, with every checked output
-//! and every recorded read, once it has twice the types it had at its first
-//! settle. `crate::session` gives the reasons.
+//! check runs against it. Once the interner has twice the types it had at its
+//! first settle, `crate::session` gives the reasons, the graph rebuilds it.
+//! The request that finds it doubled starts a second interner with empty
+//! check outputs, and still checks against the current ones, so no request
+//! waits for a rebuild. The editor checks its programs into the second tables
+//! when its index settles ([`crate::Documents::rebuild`]), and the graph moves
+//! to them in one step ([`Graph::move_to_next`]). The recorded reads hash
+//! rows and text, never types, so both tables share them. A caller that never
+//! checks into the second tables, such as `nvs serve`, moves to them empty at
+//! its next settle, and its next compile checks every file once.
+//!
+//! # Decision: a worker's outputs are stamped with the reads they record
+//!
+//! A worker checks into a graph of its own, because a check output's type ids
+//! belong to one interner. The server's graph keeps the reads of every file,
+//! whichever thread checked it: a part's job carries the reads of its files
+//! ([`Graph::carry`]), and its result returns the reads the worker recorded
+//! ([`Graph::file`]). Each output is stamped with the digest of the reads it
+//! recorded. An output whose file's reads another thread recorded since does
+//! not match its stamp, and is checked again before it is used.
 //!
 //! # What it costs
 //!
 //! Per file whose output is kept: its recorded reads, 32 bytes a read, which
-//! is about one read per name its check used or failed to find. Per marked
-//! file: its canonical path, until a request loads it. A request keeps the
-//! list of the files it checked again, one path and one read each, until the
-//! next request.
+//! is about one read per name its check used or failed to find, and a 32-byte
+//! stamp. Per marked file: its canonical path, until a request loads it. A
+//! request keeps the list of the files it checked again, one path and one
+//! read each, until the next request. A job carries one copy of its part's
+//! reads. During a rebuild, two interners and two sets of outputs are kept,
+//! and never more.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -88,8 +107,32 @@ pub struct Graph {
     interner: Arc<TypeInterner>,
     /// The interner's own size at its first settle, `0` until then.
     settled_len: usize,
-    /// How many times the interner was dropped for its size.
+    /// How many times the graph moved to a new interner for its size.
     rebuilds: usize,
+    /// The tables a rebuild checks into while every request reads the
+    /// current ones, from the request that found the interner doubled until
+    /// [`move_to_next`](Self::move_to_next).
+    next: Option<Next>,
+    /// Whether the current tables are the rebuild's, swapped in by
+    /// [`enter_next`](Self::enter_next).
+    in_next: bool,
+}
+
+/// The interner, the checked outputs and their stamps a rebuild fills.
+#[derive(Debug, Default)]
+struct Next {
+    interner: Arc<TypeInterner>,
+    checks: CheckCache,
+    stamps: FxHashMap<SourceId, blake3::Hash>,
+}
+
+impl Next {
+    /// Swaps these tables with the graph's own.
+    fn swap(&mut self, graph: &mut Graph) {
+        std::mem::swap(&mut self.interner, &mut graph.interner);
+        std::mem::swap(&mut self.checks, &mut graph.checks);
+        std::mem::swap(&mut self.stamps, &mut graph.stamps);
+    }
 }
 
 /// Recorded reads by file, as a job carries them to a worker and a worker
@@ -148,9 +191,9 @@ impl Graph {
     /// `left_out` is not walked, so it keeps the reads it had, and the next
     /// analysis that owns it checks it.
     ///
-    /// The interner is copied first if a kept analysis still shares it. It is
-    /// dropped, with every checked output, once it has grown to twice its
-    /// size at its first settle.
+    /// The interner is copied first if a kept analysis still shares it. Once
+    /// it has grown to twice its size at its first settle, a rebuild starts
+    /// beside it, and this check still runs against it.
     pub(crate) fn check<R>(
         &mut self,
         files: &[&SourceFile],
@@ -159,14 +202,11 @@ impl Graph {
         left_out: &FxHashSet<SourceId>,
         check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
     ) -> R {
-        let len = self.interner.own_len();
-        if self.settled_len > 0 && len >= 2 * self.settled_len {
-            self.interner = Arc::default();
-            self.checks.clear();
-            self.reads.clear();
-            self.stamps.clear();
-            self.settled_len = 0;
-            self.rebuilds += 1;
+        // The request that finds the interner doubled starts a rebuild and
+        // still checks against the current tables, so it waits for nothing.
+        let len = self.interner.own_len();        if !self.in_next && self.next.is_none() && self.settled_len > 0 && len >= 2 * self.settled_len
+        {
+            self.next = Some(Next::default());
         }
         // An output whose reads another thread recorded since is not the
         // output those reads describe, so it is checked again.
@@ -273,6 +313,58 @@ impl Graph {
         self.reads.extend(carried.0);
     }
 
+    /// Whether a rebuild of the type table waits to be checked into.
+    #[must_use]
+    pub const fn rebuilding(&self) -> bool {
+        self.next.is_some()
+    }
+
+    /// Swaps the rebuild's tables in, so the next checks fill them. Returns
+    /// `false` when no rebuild waits. [`leave_next`](Self::leave_next) swaps
+    /// the current tables back.
+    pub(crate) fn enter_next(&mut self) -> bool {
+        let Some(mut next) = self.next.take() else {
+            return false;
+        };
+        next.swap(self);
+        self.next = Some(next);
+        self.in_next = true;
+        true
+    }
+
+    /// Swaps the current tables back after [`enter_next`](Self::enter_next).
+    pub(crate) fn leave_next(&mut self) {
+        if !self.in_next {
+            return;
+        }
+        if let Some(mut next) = self.next.take() {
+            next.swap(self);
+            self.next = Some(next);
+        }
+        self.in_next = false;
+    }
+
+    /// Moves the graph to the rebuild's tables in one step, and frees the
+    /// current ones once no kept analysis shares their interner. A file the
+    /// rebuild did not check has no output in them, so the next request that
+    /// reads it checks it.
+    pub(crate) fn move_to_next(&mut self) {
+        self.leave_next();
+        let Some(next) = self.next.take() else {
+            return;
+        };
+        let Next {
+            interner,
+            checks,
+            stamps,
+        } = next;
+        self.interner = interner;
+        self.checks = checks;
+        self.stamps = stamps;
+        self.settled_len = 0;
+        self.rebuilds += 1;
+    }
+
     /// The graph's interner, for an analysis to keep.
     pub fn shared_interner(&self) -> Arc<TypeInterner> {
         Arc::clone(&self.interner)
@@ -319,7 +411,7 @@ impl Graph {
         self.parses.parse_entry(src, diags).stmts
     }
 
-    /// How many times the interner was dropped for its size.
+    /// How many times the graph moved to a new interner for its size.
     #[must_use]
     pub const fn rebuilds(&self) -> usize {
         self.rebuilds
@@ -332,8 +424,7 @@ impl Graph {
     }
 
     /// The interner's own size at its first settle, `0` before it and after a
-    /// rebuild. The interner is dropped once its size
-    /// reaches twice this.
+    /// rebuild. A rebuild starts once its size reaches twice this.
     #[must_use]
     pub const fn settled_interner_len(&self) -> usize {
         self.settled_len
@@ -344,7 +435,12 @@ impl Graph {
     /// interner was made takes its size as the settled one, and later settles
     /// keep it. A settle that moved the size along would let the interner grow
     /// a little on every compile and never reach twice its size.
+    ///
+    /// A rebuild no caller checked into is moved to here, with tables that
+    /// hold no output, so the next compile checks every file once. The editor
+    /// checks into it first ([`crate::Documents::rebuild`]).
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
+        self.move_to_next();
         for id in self.parses.retain(keep) {
             self.checks.remove(id);
             self.reads.remove(&id);

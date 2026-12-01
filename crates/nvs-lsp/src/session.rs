@@ -55,12 +55,15 @@
 //!
 //! The interner grows with the distinct types the project and its edits
 //! produce, and an edit that writes a new literal type adds one. So the
-//! session drops it, with every checked output, once it has twice the types it
-//! had at the first settle after it was made. Later settles keep that size,
-//! so a little growth on every compile still reaches the cap. The next
-//! analysis of each graph checks every body again, which is one full settle,
-//! far apart. Under `nvs serve`, which settles after every compile, the cap is
-//! twice the interner of the program's first full check.
+//! session builds a new one once it has twice the types it had at the first
+//! settle after it was made. Later settles keep that size, so a little growth
+//! on every compile still reaches the cap. The request that reaches the cap
+//! still checks against the current interner. The editor's next idle turn
+//! checks every program it analysed into the new one, which is one full
+//! settle, far apart, and the session moves to it in one step
+//! (`crate::graph`). Under `nvs serve`, which settles after every compile,
+//! the cap is twice the interner of the program's first full check, and the
+//! compile after the move checks every body again.
 //!
 //! # What it costs
 //!

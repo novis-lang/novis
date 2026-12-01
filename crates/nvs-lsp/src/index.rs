@@ -1100,6 +1100,12 @@ impl SymbolIndex {
     /// most of the tree.
     pub fn settle_one(&mut self, documents: &Documents) -> bool {
         let Some(entry) = self.pending.pop_first() else {
+            // A rebuild of the type table a request started is an idle turn's
+            // work, after the request was answered.
+            if documents.rebuilding() {
+                documents.rebuild();
+                documents.settled(|path| self.files.contains_key(path));
+            }
             return false;
         };
         if self.skips(&entry) {
@@ -1111,7 +1117,9 @@ impl SymbolIndex {
         }
         if self.pending.is_empty() {
             // The tree is settled, so a parse kept for a file no entry indexed
-            // is a file that left it.
+            // is a file that left it. A rebuild of the type table is checked
+            // into first, so the settle moves to full tables.
+            documents.rebuild();
             documents.settled(|path| self.files.contains_key(path));
             return false;
         }
@@ -1136,6 +1144,7 @@ impl SymbolIndex {
     fn analyse_here(&mut self, documents: &Documents, entry: &Path) {
         let snapshot = documents.snapshot();
         let version = snapshot.version_of(entry).unwrap_or(NO_BUFFER);
+        documents.analysed_whole(entry);
         let (mut session, mut trees) = documents.caches();
         let files = &self.files;
         let at = Entry {
@@ -1258,6 +1267,7 @@ impl SymbolIndex {
             let Some(head) = self.pending.first().cloned() else {
                 pool.stop();
                 self.changed.clear();
+                documents.rebuild();
                 documents.settled(|path| self.files.contains_key(path));
                 return false;
             };
