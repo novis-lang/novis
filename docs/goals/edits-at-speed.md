@@ -355,6 +355,14 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 - **Stage 6 gets a third session.** Session 2 named the owner but had no room to fix it, and the
   owner is a known code path, not an open hunt. A third session that cannot land the fix ends
   `BLOCKED` under § *What stops it*.
+- **An idle core refreshes its stale slots, and does not empty them.** The compiler rings
+  `Compiler::swaps`, a `nvs_stdlib::queue::Bell`, when a path's pointer moves to another unit and
+  when a new environment empties the cache. One parked task per core (`free_replaced_units` in
+  `serve.rs`) reads every stale slot again through `mounts::Local::refresh`. A refreshed slot holds
+  the standing unit, so the next request on that core finds it current and takes no lock. Cost:
+  one parked task and one wake per core, and one lookup per row per core on each swap, never inside
+  a request. This replaced the handoff's "drop every slot on an idle wake": a worker has no idle
+  hook, because it parks in the reactor's blocking poll.
 
 **Declined, for the rule's list in stage 2:**
 
@@ -473,8 +481,10 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
   - [x] Both bounds fail on Windows, and Linux shows the same shape; figures in § *Handoff*.
   - [x] The creep is not the incremental caches: it stays with `--incremental false`.
   - [x] The owner of the per-compile creep, about 4 MB per edit, is named: the per-core mount slots.
-  - [ ] An idle core frees its stale slots, as § *Standing decisions* says.
-  - [ ] It is fixed, and `flat-bursts` runs once more.
+  - [x] An idle core frees its stale slots, as § *Standing decisions* says.
+  - [x] It is fixed, and `flat-bursts` runs once more.
+  - [ ] The creep left with `incremental` on, about 2.3 to 2.5 MB per burst after round 10 and
+    slowing, is named and fixed or shown bounded.
   - [ ] The first bursts' step with `incremental` on, about 960 MB, is explained or fixed.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:91` and `script.rs:2177`: the module docs say what a stopped
   compile frees and what one watch costs.
@@ -509,40 +519,42 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 
 ### State
 
-Stages 1 to 5 are done. **Stage 6 has had two sessions, and the owner is named**: the per-core
-mount slots (`crates/nvs-cli/src/serve/mounts.rs:83`). *Stage 6's calls* give it a third session.
+Stages 1 to 5 are done. **Stage 6 has had three sessions and is not landed**, so the loop is
+`BLOCKED` under § *What stops it*. The user decides whether it gets a fourth session.
 
-`--copies 16 --mode development --incremental false`, private MB at rounds 0 / 5 / 10 / 15:
-16 workers 176 / 531 / 697 / 857 (32.6 per burst after round 5), with `units` 4 and `traces` 3
-throughout; the same with `MIMALLOC_PURGE_DELAY=0` 30.0 per burst, so the memory is live;
-`--workers 2` 160 / 472 / 454, **minus 3.6 per burst**. Each burst's request lands on another core,
-which keeps the new unit, about 30 MB, until it serves again. The first five bursts' step, about
-310 MB without `incremental` and 960 MB with it, is the same with two workers: the warm step.
-Session 1's 50-burst figures with `incremental`: Windows rise 1,525, Linux (20 bursts) 1,244.
+Landed: an idle core frees the unit a swap replaced (a313fdc0a5, `mounts.rs:83`, test
+`an_idle_core_drops_the_unit_a_swap_replaced`). `--incremental false --bursts 15 --warm 5` went
+from 176 / 531 / 697 / 857 MB to 178 / 476 / 512 / 469 at rounds 0 / 5 / 10 / 15: -0.69 per burst.
 
-Landed: the record's `units` and `traces` (af3eaef1bd), `serve-mem --workers` (996e665d1d). The
-nightly reds of run 46422077830 were already fixed on HEAD (links green; 7df06f482b).
+With `incremental` on, both checks still fail. MB at rounds 0 / 5 / 10 / 30 / 50, then growth per
+burst after round 10 and rise: Windows 1074 / 1970 / 2005 / 2073 / 2095, 2.27, 1,022; Linux
+1083 / 2075 / 2104 / 2180 / 2205, 2.52, 1,122. `units` 4, `traces` 3, `mapped` 0 throughout.
+
+- **The rise is mostly the warm step**, 896 and 992 MB in five bursts, about 600 MB more than
+  without `incremental`, and unexplained. Rounds 10 to 50 add only 91 and 101 MB.
+- **The creep after round 10 is `incremental`'s, and it slows** (Windows: 34, 31, 21, 8, 9, 9, -1,
+  2, 11 MB per five bursts). Suspected, not measured: the session's type interner, kept until it
+  doubles its size at the last settle (`crates/nvs-lsp/src/session.rs:148`). That is a bounded
+  sawtooth, and a 40-burst window sees only its rising half.
+
+The nightly reds of run 46422077830 were already fixed on HEAD (7df06f482b and the links fix).
 
 No test is expected to go red.
 
 ### Next
 
-Stage 6's third and last session: free the stale slots. Run
-`serve-mem` directly; `looper check` prints only the verdict. A 15-burst run takes about 12 minutes.
+If the user gives stage 6 a fourth session: confirm the interner, then decide the bound. Run
+`serve-mem` directly; `looper check` prints only the verdict. A 50-burst run takes about 40 minutes.
 
-- [ ] `crates/nvs-cli/src/serve/mounts.rs:373` (`Local::entry`, and `Local` at `:301`): add a
-  method that drops every slot whose `read` epoch is not `Compiler::epoch`, and call it from the
-  worker where its request queue runs empty (find that point from `serve.rs:1148`, where
-  `mounts::Local::new` is built). Rewrite `mounts.rs:83`'s paragraph to say an idle core frees
-  stale slots, and what it costs. A Rust test with two cores: an edit swaps, one core serves, and
-  the idle core's slot no longer holds the old unit once it is idle.
-- [ ] `docs/goals/edits-at-speed.md:71`: run `serve-mem --copies 16 --mode development
-  --incremental false --bursts 15 --warm 5` once; growth after round 5 should be near the
-  two-worker figure. Then run `flat-bursts` and `flat-bursts-linux` once each, and lower
-  `--max-rise` in both to the measured rise plus a quarter, never raising it. The warm step
-  (about 960 MB with `incremental`, 310 MB without) is the caches and the first compiles; if the
-  rise still fails only through it, measure from round `--warm` and record that call under
-  § *Standing decisions*. A stage not landed in this session ends `BLOCKED`, as § *What stops it*
-  says.
+- [ ] `crates/nvs-lsp/src/session.rs:148`: give the `program reloaded` record (`reload.rs`, as
+  `units` was added in af3eaef1bd) the kept session's interner length and `rebuilds`. Run
+  `flat-bursts` once. If the interner rises to its cap and resets, the creep is bounded, and
+  the check measures it wrongly over 40 bursts. Then record a standing decision that the bounds
+  are measured from round `--warm`, with the cap as the bound, and say what the interner costs in
+  `session.rs`'s module doc. If it does not reset, it is a leak to fix.
+- [ ] `crates/nvs-cli/src/script.rs:976`: explain the 600 to 700 MB the incremental warm step adds
+  over `--incremental false`, using `serve-mem --linux`'s per-heap lines at rounds 0 and 5.
+- [ ] `docs/goals/edits-at-speed.md:71`: once both are settled, lower `--max-rise` in
+  `flat-bursts` and `flat-bursts-linux` to the measured rise plus a quarter, never raising it.
 
 ### Backlog
