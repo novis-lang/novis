@@ -502,15 +502,17 @@ fn base_with_one_more_method() -> String {
     )
 }
 
-/// The open `Base` with a surface edit queued behind `request`, which reads
-/// `Base`. The server reads the edit when it reaches its first stop point.
+/// A surface edit of the open `Base` queues every part, and a references
+/// request settles that queue. A second edit sent right behind the request
+/// stops it, at its first stop point or before it starts.
+// covers: tools:editor/nvs-lsp
 #[test]
-#[ignore = "fails until editor-at-speed stage 3"]
 fn a_newer_edit_stops_a_running_request_with_content_modified() {
     let dir = tree(160);
     let mut client = Client::start(dir.root());
     let base = dir.root().join("src/Base.nvs");
     client.open(&base, BASE);
+    client.change(&base, 2, &base_with_one_more_method());
     let id = client.ask(
         "textDocument/references",
         json!({
@@ -519,19 +521,25 @@ fn a_newer_edit_stops_a_running_request_with_content_modified() {
             "context": { "includeDeclaration": true },
         }),
     );
-    client.change(&base, 2, &base_with_one_more_method());
+    client.change(&base, 3, BASE);
     let answer = client.answer(&id);
     assert_eq!(
         error_code(&answer),
         Some(ErrorCode::ContentModified as i32),
         "a request that read a document edited after it started stops: {answer:?}"
     );
+    let counts = client.counts_of("textDocument/references");
+    assert!(
+        counts.checked() < 157,
+        "a stopped request stops before it checks every part: {}",
+        counts.0
+    );
 }
 
 /// A cancel sent right after a long request stops it, whether the server has
 /// started it or not, and the request does less work than a whole answer.
+// covers: tools:editor/nvs-lsp
 #[test]
-#[ignore = "fails until editor-at-speed stage 3"]
 fn a_cancel_stops_a_running_request() {
     let dir = tree(160);
     let mut client = Client::start(dir.root());
@@ -562,8 +570,8 @@ fn a_cancel_stops_a_running_request() {
 /// Two edits of the open file, the second queued while the first one's check
 /// runs. Only the newest version is published, and the two edits together
 /// check the open file no more than twice.
+// covers: tools:editor/nvs-lsp
 #[test]
-#[ignore = "fails until editor-at-speed stage 3"]
 fn a_newer_edit_stops_the_open_files_check() {
     let dir = tree(20);
     let mut client = Client::start(dir.root());
@@ -589,11 +597,21 @@ fn a_newer_edit_stops_the_open_files_check() {
         })
         .collect();
     assert_eq!(versions, [json!(3)], "only the newest version is published");
-    let first = client.counts_of("textDocument/didChange");
+    // The first edit's line is logged when the second is taken, so it is
+    // among the messages already seen. The second's is logged at the next
+    // message, which `counts_of` sends.
+    let prefix = format!("{}textDocument/didChange; ", nvs_lsp::counting::PREFIX);
+    let first = client.seen[begun..]
+        .iter()
+        .find_map(|message| log_line(message).and_then(|line| line.strip_prefix(&prefix)))
+        .map(|rest| Counts(rest.to_owned()))
+        .expect("the server logged the first edit's work");
+    let second = client.counts_of("textDocument/didChange");
     assert!(
-        first.get("thread", "checked") <= 1,
-        "the overtaken edit's check stopped: {}",
-        first.0
+        first.checked() + second.checked() <= 2,
+        "the two edits checked the open file no more than twice:\n    first:  {}\n    second: {}",
+        first.0,
+        second.0
     );
 }
 

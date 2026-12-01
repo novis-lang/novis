@@ -19,8 +19,16 @@
 //! Before a request is answered, [`cancelled`] reads what the channel already
 //! holds, and a cancel naming the request is answered with `RequestCancelled`
 //! and no work. A cancel for a request already answered is dropped, because
-//! there is nothing left to stop. Nothing interrupts an answer once it has
-//! started, which is the thread `rule:ide/the-server-is-synchronous` names.
+//! there is nothing left to stop.
+//!
+//! **A running request or edit stops at its next stop point.** A request that
+//! settles the whole queue asks [`stop_request`] between two filed results and
+//! once more before it answers. A cancel naming it answers `RequestCancelled`,
+//! and an edit of any document answers `ContentModified` ([`Stopped`]). An
+//! edit's analysis asks [`outdated`] before it starts and before it publishes,
+//! and a newer edit of the same document queued by then stops it. Each stop
+//! point moves what the channel holds into the backlog, so the client's order
+//! is kept. **Cost:** one non-blocking read of the channel per stop point.
 //!
 //! An arm answers out of the two stores it is handed — the open documents and
 //! the one workspace symbol index — and out of what the client configured, and
@@ -329,6 +337,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                         if let Some((pending, _)) = waiting.take() {
                             reanalyse(
                                 connection,
+                                &mut backlog,
                                 &mut documents,
                                 &mut index,
                                 &mut completion_files,
@@ -450,6 +459,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 if let Some((pending, _)) = waiting.take() {
                     reanalyse(
                         connection,
+                        &mut backlog,
                         &mut documents,
                         &mut index,
                         &mut completion_files,
@@ -459,17 +469,31 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                     )?;
                 }
                 // A reader that lists or counts across files settles the queue
-                // first, so its answer covers every file the scope selects.
+                // first, so its answer covers every file the scope selects. It
+                // stops between two filed results when the client cancels it or
+                // edits a document, and keeps what it filed. The last stop
+                // point is after the settle, before the answer.
                 if needs_every_file(&request.method) && index.revalidate(&documents) {
-                    index.settle(&documents);
-                    settled(
-                        connection,
-                        &documents,
-                        &mut index,
-                        &mut completion_files,
-                        &settings,
-                        encoding,
-                    )?;
+                    let mut stopped = None;
+                    let done = index.settle_until(&documents, &mut || {
+                        stopped = stop_request(connection, &mut backlog, &request.id);
+                        stopped.is_some()
+                    });
+                    if done {
+                        settled(
+                            connection,
+                            &documents,
+                            &mut index,
+                            &mut completion_files,
+                            &settings,
+                            encoding,
+                        )?;
+                        stopped = stop_request(connection, &mut backlog, &request.id);
+                    }
+                    if let Some(stopped) = stopped {
+                        connection.sender.send(stopped.answer(request.id).into())?;
+                        continue;
+                    }
                 }
                 // The one request that changes what the server holds, so it is
                 // answered here, where the store and the index are mutable,
@@ -545,6 +569,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                     if let Some((pending, _)) = waiting.take() {
                         reanalyse(
                             connection,
+                            &mut backlog,
                             &mut documents,
                             &mut index,
                             &mut completion_files,
@@ -607,6 +632,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                         };
                         reanalyse(
                             connection,
+                            &mut backlog,
                             &mut documents,
                             &mut index,
                             &mut completion_files,
@@ -632,6 +658,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 {
                     reanalyse(
                         connection,
+                        &mut backlog,
                         &mut documents,
                         &mut index,
                         &mut completion_files,
@@ -649,6 +676,7 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                 } else {
                     reanalyse(
                         connection,
+                        &mut backlog,
                         &mut documents,
                         &mut index,
                         &mut completion_files,
@@ -675,6 +703,12 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
 /// client has sent and this thread has not handled yet.
 fn cancelled(connection: &Connection, backlog: &mut VecDeque<Message>, id: &RequestId) -> bool {
     backlog.extend(connection.receiver.try_iter());
+    take_cancel(backlog, id)
+}
+
+/// Removes a `$/cancelRequest` naming `id` from `backlog`, and returns whether
+/// there was one.
+fn take_cancel(backlog: &mut VecDeque<Message>, id: &RequestId) -> bool {
     let Some(at) = backlog.iter().position(|message| match message {
         Message::Notification(notification) if notification.method == Cancel::METHOD => {
             notification
@@ -710,6 +744,80 @@ fn superseded(backlog: &VecDeque<Message>, request: &Request) -> bool {
             if notification.method == DidChangeTextDocument::METHOD
                 && document_of(&notification.params) == Some(uri))
     })
+}
+
+/// Why work stopped at a stop point, and the error its request is answered
+/// with (`rule:ide/the-server-is-synchronous`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stopped {
+    /// The client cancelled the request: `RequestCancelled`.
+    Cancelled,
+    /// A newer edit of a document the work read is queued: `ContentModified`.
+    Modified,
+}
+
+impl Stopped {
+    /// The response that answers the stopped request `id`.
+    fn answer(self, id: RequestId) -> Response {
+        match self {
+            Self::Cancelled => Response::new_err(
+                id,
+                ErrorCode::RequestCanceled as i32,
+                "the client cancelled this request".to_owned(),
+            ),
+            Self::Modified => Response::new_err(
+                id,
+                ErrorCode::ContentModified as i32,
+                "a document this request read changed while it ran".to_owned(),
+            ),
+        }
+    }
+}
+
+/// One stop point of the request `id`, whose work reads every file. It moves
+/// what the channel holds into `backlog` without waiting, and takes nothing
+/// off the order the client sent. A cancel naming `id` stops it, and so does
+/// an edit of any document. **Cost:** one non-blocking read of the channel.
+fn stop_request(
+    connection: &Connection,
+    backlog: &mut VecDeque<Message>,
+    id: &RequestId,
+) -> Option<Stopped> {
+    backlog.extend(connection.receiver.try_iter());
+    if take_cancel(backlog, id) {
+        return Some(Stopped::Cancelled);
+    }
+    edit_queued(backlog, None).then_some(Stopped::Modified)
+}
+
+/// Whether `backlog` holds a `didChange` of the document at `path`, or of any
+/// document when `path` is `None`. Such an edit outdates work that read it.
+fn edit_queued(backlog: &VecDeque<Message>, path: Option<&Path>) -> bool {
+    backlog.iter().any(|message| match message {
+        Message::Notification(notification)
+            if notification.method == DidChangeTextDocument::METHOD =>
+        {
+            path.is_none_or(|path| {
+                notification
+                    .params
+                    .get("textDocument")
+                    .and_then(|document| document.get("uri"))
+                    .and_then(|uri| serde_json::from_value::<Uri>(uri.clone()).ok())
+                    .and_then(|uri| path_of(&uri))
+                    .is_some_and(|edited| edited == path)
+            })
+        }
+        _ => false,
+    })
+}
+
+/// Whether an edit of the document at `path` is queued behind the one being
+/// handled, after moving what the channel holds into `backlog`. The analysis
+/// the older edit owes is then not started, and the newer edit runs it, as a
+/// keystroke inside the debounce window does.
+fn outdated(connection: &Connection, backlog: &mut VecDeque<Message>, path: &Path) -> bool {
+    backlog.extend(connection.receiver.try_iter());
+    edit_queued(backlog, Some(path))
 }
 
 /// The `textDocument.uri` a message's params name, if they name one.
@@ -991,11 +1099,23 @@ fn sent_digest(version: Option<i32>, diagnostics: &[lsp_types::Diagnostic]) -> b
 /// against the refreshed index, and published only when that check found
 /// something different.
 ///
+/// An edit whose document the client edited again since is a stop point of
+/// its own (`rule:ide/the-server-is-synchronous`): an edit already queued
+/// behind it when it is reached starts no analysis, and one that arrives
+/// while the refresh runs stops it before the publish. The newer edit
+/// refreshes the same path and publishes, as a keystroke inside the debounce
+/// window does. An open or a close is never skipped.
+///
 /// # Errors
 ///
 /// As [`publish`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the loop's own state, handed over field by field as `publish` takes it"
+)]
 fn reanalyse(
     connection: &Connection,
+    backlog: &mut VecDeque<Message>,
     documents: &mut Documents,
     index: &mut SymbolIndex,
     completion_files: &mut CompletionFiles,
@@ -1003,6 +1123,16 @@ fn reanalyse(
     encoding: PositionEncoding,
     changed: &Changed,
 ) -> Result<(), ServerError> {
+    let overtaken = |backlog: &mut VecDeque<Message>| {
+        changed.edited
+            && changed
+                .path
+                .as_deref()
+                .is_some_and(|path| outdated(connection, backlog, path))
+    };
+    if overtaken(backlog) {
+        return Ok(());
+    }
     let mut analysed = Vec::new();
     if let Some(path) = &changed.path {
         // First, because both analyses below borrow what it finds.
@@ -1011,6 +1141,9 @@ fn reanalyse(
         if completion_files.check(index) {
             publish_completion_files(connection, completion_files, encoding)?;
         }
+    }
+    if overtaken(backlog) {
+        return Ok(());
     }
     publish(
         connection,

@@ -9,19 +9,20 @@ document store. Speed comes from doing less on that thread and from stopping ear
 thread that answers.
 
 **A newer message stops running work at the next unit.** The thread looks at the channel at each stop
-point: between the files a request reads, between the functions of the open file's check, and between
-the results it files from the workers. It peeks the channel without taking anything off it, which costs
-one non-blocking read per unit. A queued `didChange` of a document the work read stops it, and a request
-it stopped is answered `ContentModified` (-32801). A queued `$/cancelRequest` naming the running request
-stops it, answered `RequestCancelled` (-32800). A request the thread has not reached yet gets the same
-two answers with no work. The client asks again for what it still needs. A stopped check keeps every
-function result it finished, because the change graph files a result by its recorded reads
-(`rule:ide/one-change-graph-answers-every-caller`), so the next check starts where it stopped. An
-analysis is not started for a version the client has already replaced, and one overtaken while it ran
-publishes nothing, because its result is about a document version
-nobody is looking at any more (`crates/nvs-lsp/src/server.rs`, `publish`). Without the stop, each
-request between two held-down keystrokes runs the analysis the next keystroke replaces, and the
-debounce merges nothing. A request that carries its own text is about that text and is answered.
+point: between two results a request's settle files, from the workers or from its own turns, after that
+settle and before the answer, before an edit's analysis starts, and between that analysis and its
+publish. It moves what the channel holds into its backlog and keeps the order the client sent, which
+costs one non-blocking read per stop point. A queued `didChange` stops a request that reads the whole
+tree, answered `ContentModified` (-32801). A queued `$/cancelRequest` naming the running request stops
+it, answered `RequestCancelled` (-32800). A request the thread has not reached yet gets the same two
+answers with no work. The client asks again for what it still needs. A stopped settle keeps every
+result it filed, and its waiting entries go on waiting, so the next settle starts where it stopped. An
+edit's analysis is not started when a newer edit of the same document is queued, and one overtaken
+while it ran publishes nothing, because its result is about a document version nobody is looking at any
+more (`crates/nvs-lsp/src/server.rs`, `reanalyse` and `publish`). The newer edit analyses the same path
+and publishes, as a keystroke inside the debounce window does. Without the stop, each request between
+two held-down keystrokes runs the analysis the next keystroke replaces, and the debounce merges nothing.
+A request that carries its own text is about that text and is answered.
 
 **An interactive request costs what it reads, and no request waits for the whole queue.** On a settled
 tree, every interactive request does the same work at 20 and at 160 files, which
@@ -93,3 +94,7 @@ that never has two analyses running at once.
   text that no longer exists.
 - **A time debounce on `nvs/redactions`.** One request in flight per document bounds the queue without a
   delay.
+- **A stop between the functions of one file's check.** One file checks in milliseconds, and the graph
+  keeps one check output per file. A stop inside a file needs an output per function, a second unit of
+  caching, for a gain smaller than a keystroke's time. An edit stops before its analysis and before its
+  publish.

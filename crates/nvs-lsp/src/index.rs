@@ -1286,15 +1286,34 @@ impl SymbolIndex {
     /// reader that needs every file asks for first. With workers, it waits
     /// for them to drain.
     pub fn settle(&mut self, documents: &Documents) {
+        self.settle_until(documents, &mut || false);
+    }
+
+    /// [`settle`](Self::settle), asking `stop` between two filed results, or
+    /// between two turns without workers. Returns `false` when `stop` said yes
+    /// before the queue emptied. Every result filed so far stays filed, and the
+    /// entries still waiting keep waiting, so the next settle goes on from
+    /// there (`rule:ide/the-server-is-synchronous`).
+    pub fn settle_until(&mut self, documents: &Documents, stop: &mut dyn FnMut() -> bool) -> bool {
         self.revalidate(documents);
         if let Some(mut pool) = self.workers.take() {
+            let mut settled = true;
             while self.turns(documents, &mut pool) {
+                if stop() {
+                    settled = false;
+                    break;
+                }
                 pool.wait();
             }
             self.workers = Some(pool);
-            return;
+            return settled;
         }
-        while self.settle_one(documents) {}
+        while self.settle_one(documents) {
+            if stop() {
+                return false;
+            }
+        }
+        true
     }
 
     /// Settles the waiting entries on `count` worker threads from now on
