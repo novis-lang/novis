@@ -177,3 +177,90 @@ fn the_check_analyses_the_changed_files_and_their_readers_only() {
     let nothing = project.checked(Vec::new()).expect("an empty edit");
     assert!(nothing.analysed.is_empty(), "{:?}", nothing.analysed);
 }
+
+/// The files `checked` parsed and checked, read as the growth of the
+/// workspace index's work across the call.
+fn work_of(project: &Project, rewrites: Vec<Rewrite>) -> (usize, usize) {
+    let before = project.workspace.index().work();
+    project.checked(rewrites).expect("the edit adds no error");
+    let after = project.workspace.index().work();
+    (after.parsed - before.parsed, after.checked - before.checked)
+}
+
+/// A rename of `Cart::addItem` writes `Cart.nvs` and `index.nvs`. Its check
+/// parses each of them once and checks each of them once. The state before
+/// the edit is the settled index's, so it costs nothing, and no other file
+/// reads the method.
+#[test]
+#[ignore = "fails until one-change-graph stage 9"]
+fn a_rename_parses_each_file_once_and_checks_only_the_files_its_edit_reaches() {
+    let project = Project::new("rename-counted");
+    let rewrites = vec![
+        project.rewrite("src/Cart.nvs", CART, "addItem", "addItems"),
+        project.rewrite("public/index.nvs", INDEX, "addItem", "addItems"),
+    ];
+    assert_eq!(
+        work_of(&project, rewrites),
+        (2, 2),
+        "the two rewritten files, each parsed and checked once"
+    );
+}
+
+/// Two renames checked as one list: `Cart::addItem` in two files and
+/// `Wishlist::count`, which nothing calls. Every rewrite is applied before
+/// one check, so each of the three files is parsed and checked once.
+#[test]
+#[ignore = "fails until one-change-graph stage 9"]
+fn a_list_of_renames_checks_each_reached_file_once() {
+    let project = Project::new("renames-counted");
+    let rewrites = vec![
+        project.rewrite("src/Cart.nvs", CART, "addItem", "addItems"),
+        project.rewrite("public/index.nvs", INDEX, "addItem", "addItems"),
+        project.rewrite("src/Wishlist.nvs", WISHLIST, "count", "size"),
+    ];
+    assert_eq!(
+        work_of(&project, rewrites),
+        (3, 3),
+        "the three rewritten files, each parsed and checked once"
+    );
+}
+
+/// Sets the modification time of every file under `dir` an hour back, so a
+/// later index file is newer than each of them and their stamps are trusted.
+fn age(dir: &std::path::Path) {
+    let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(at) = stack.pop() {
+        for entry in fs::read_dir(&at).expect("a scratch directory") {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .and_then(|file| file.set_modified(past))
+                    .expect("a scratch file takes a modification time");
+            }
+        }
+    }
+}
+
+/// A second workspace over an unchanged tree, with the index file the first
+/// one wrote, parses nothing and checks nothing.
+#[test]
+fn a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing() {
+    let project = Project::new("query-unchanged");
+    age(&project.dir);
+    let file = project.dir.join("index/root.idx");
+    drop(nvs_lsp::workspace_from(&project.dir, Some(&file)));
+    assert!(file.is_file(), "the first workspace wrote its index file");
+
+    let again = nvs_lsp::workspace_from(&project.dir, Some(&file));
+    let work = again.index().work();
+    assert_eq!(
+        (work.parsed, work.checked),
+        (0, 0),
+        "a query on an unchanged tree did work: {work:?}"
+    );
+}

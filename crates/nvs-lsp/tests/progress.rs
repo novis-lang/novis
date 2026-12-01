@@ -127,6 +127,125 @@ fn workspace_symbols() -> Message {
     ))
 }
 
+/// A client that watches the files the server registers. The server asks it
+/// to watch every `.nvs` file, and a surface edit written to disk to a file
+/// nobody has open reaches the index: `workspace/symbol` finds the method it
+/// added. The client answers each request the server sends, as VS Code does.
+#[test]
+#[ignore = "fails until one-change-graph stage 7"]
+fn a_surface_edit_on_disk_reaches_workspace_symbols_through_the_watcher() {
+    let (dir, mut params) = workspace("watched", true);
+    params.capabilities = serde_json::from_value(serde_json::json!({
+        "window": { "workDoneProgress": true },
+        "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
+    }))
+    .expect("the protocol's own shape");
+    let library = dir.join("a.nvs");
+    let uri = nvs_lsp::uri_of(&library).expect("a scratch path is UTF-8");
+
+    let (server, client) = Connection::memory();
+    let serving = std::thread::spawn(move || nvs_lsp::serve(&server));
+    let send = |message: Message| client.sender.send(message).expect("the server is reading");
+    // A generous bound that only a hung server reaches: every wait below is
+    // for a message the server sends without being asked again.
+    let next = || {
+        client
+            .receiver
+            .recv_timeout(Duration::from_secs(120))
+            .expect("the server sends its next message")
+    };
+    let mut globs: Vec<String> = Vec::new();
+    // Reads until `until` holds for a message, answers each request on the
+    // way, and keeps every glob a registration names.
+    let mut read_until = |until: &dyn Fn(&Message) -> bool| loop {
+        let message = next();
+        if let Message::Request(request) = &message {
+            if request.method == "client/registerCapability" {
+                for registration in request.params["registrations"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                {
+                    for watcher in registration["registerOptions"]["watchers"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                    {
+                        globs.extend(watcher["globPattern"].as_str().map(str::to_owned));
+                    }
+                }
+            }
+            send(Message::Response(Response::new_ok(
+                request.id.clone(),
+                serde_json::json!(null),
+            )));
+        }
+        if until(&message) {
+            return message;
+        }
+    };
+
+    send(Message::Request(Request::new(
+        RequestId::from(1),
+        "initialize".to_owned(),
+        params,
+    )));
+    read_until(&|message| matches!(message, Message::Response(_)));
+    send(Message::Notification(Notification::new(
+        "initialized".to_owned(),
+        serde_json::json!({}),
+    )));
+    read_until(&|message| matches!(seen(message), Some(Seen::End(_))));
+
+    fs::write(
+        &library,
+        "<?nvs\nclass A\n{\n    public function freshlyWritten(): int\n    {\n        return 1;\n    }\n}\n",
+    )
+    .expect("a fixture file");
+    send(Message::Notification(Notification::new(
+        "workspace/didChangeWatchedFiles".to_owned(),
+        serde_json::json!({ "changes": [{ "uri": uri, "type": 2 }] }),
+    )));
+    send(Message::Request(Request::new(
+        RequestId::from(2),
+        "workspace/symbol".to_owned(),
+        serde_json::json!({ "query": "freshlyWritten" }),
+    )));
+    let answer = read_until(
+        &|message| matches!(message, Message::Response(response) if response.id == RequestId::from(2)),
+    );
+
+    send(Message::Request(Request::new(
+        RequestId::from(1000),
+        "shutdown".to_owned(),
+        serde_json::json!(null),
+    )));
+    read_until(
+        &|message| matches!(message, Message::Response(response) if response.id == RequestId::from(1000)),
+    );
+    send(Message::Notification(Notification::new(
+        "exit".to_owned(),
+        serde_json::json!(null),
+    )));
+    serving
+        .join()
+        .expect("the server thread did not panic")
+        .expect("the server served without a protocol error");
+
+    assert!(
+        globs.iter().any(|glob| glob == "**/*.nvs"),
+        "the server asks to watch every `.nvs` file: {globs:?}"
+    );
+    let Message::Response(response) = answer else {
+        unreachable!("the answer is a response");
+    };
+    let found = serde_json::to_string(&response.response_result.ok()).expect("a JSON value");
+    assert!(
+        found.contains("freshlyWritten"),
+        "`workspace/symbol` did not find the method written on disk: {found}"
+    );
+}
+
 #[test]
 fn a_client_that_shows_progress_sees_one_indexing_run_from_begin_to_end() {
     let (_dir, params) = workspace("idle", true);

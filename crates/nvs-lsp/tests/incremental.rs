@@ -586,6 +586,388 @@ fn a_body_only_keystroke_costs_the_same_with_two_programs_and_with_twenty() {
     assert_eq!(cost(2), cost(20));
 }
 
+/// Closes the open document at `path`, the way the server takes a
+/// `didClose`, settles what that queued, and returns the work all of it did.
+fn close(index: &mut SymbolIndex, documents: &mut Documents, path: &Path) -> Work {
+    index.take_work();
+    assert!(
+        documents.close(&uri_of(path).expect("a temp path is UTF-8")),
+        "the document is open"
+    );
+    documents.resurvey(path);
+    index.refresh(documents, path);
+    index.settle(documents);
+    index.take_work()
+}
+
+/// Writes `edit` of the closed file at `path` to disk, the way a watched
+/// change arrives, settles what that queued, and returns the work all of it
+/// did.
+fn on_disk(
+    index: &mut SymbolIndex,
+    documents: &mut Documents,
+    path: &Path,
+    edit: impl FnOnce(&str) -> String,
+) -> Work {
+    let text = fs::read_to_string(path).expect("a fixture file");
+    index.take_work();
+    fs::write(path, edit(&text)).expect("a writable scratch file");
+    documents.resurvey(path);
+    index.refresh(documents, path);
+    index.settle(documents);
+    index.take_work()
+}
+
+/// A new method that nobody names, written before `next` in a library class.
+fn new_method(text: &str) -> String {
+    let added = text.replacen(
+        "    public function next(",
+        "    public function fresh(): int\n    {\n        return 5;\n    }\n\n    public function next(",
+        1,
+    );
+    assert_ne!(added, text, "the class still has its `next` method");
+    added
+}
+
+/// A signature edit of `value`, which `Part4::next` calls.
+fn signature_edit(text: &str) -> String {
+    let edited = text.replacen("value(int $n): int", "value(int $n, int $m = 0): int", 1);
+    assert_ne!(edited, text, "the class still has its `value` method");
+    edited
+}
+
+/// Closing a document whose text is the text on disk changes no file. It
+/// parses nothing, checks nothing, queues no entry and reads at most the
+/// closed file.
+#[test]
+#[ignore = "fails until one-change-graph stage 7"]
+fn an_unchanged_close_parses_and_checks_nothing() {
+    let dir = tree(2, 40);
+    let (mut documents, mut index) = index_of(&dir);
+    let path = dir.at(&part(5));
+    open(&mut index, &mut documents, &path);
+
+    index.take_work();
+    assert!(documents.close(&uri_of(&path).expect("a temp path is UTF-8")));
+    documents.resurvey(&path);
+    index.refresh(&documents, &path);
+    assert!(
+        index.pending().is_empty(),
+        "an unchanged close queued entries: {:?}",
+        waiting(&index)
+    );
+    index.settle(&documents);
+    let work = index.take_work();
+    assert_eq!(
+        (work.parsed, work.checked),
+        (0, 0),
+        "an unchanged close did work: {work:?}"
+    );
+    assert!(
+        work.files.read <= 1,
+        "an unchanged close read {} files",
+        work.files.read
+    );
+}
+
+/// A body edit written to disk in a closed library file that both programs
+/// read parses and checks that file alone, and reads no other file.
+#[test]
+#[ignore = "fails until one-change-graph stage 7"]
+fn a_body_edit_on_disk_to_a_closed_file_checks_that_file_alone() {
+    let dir = tree(2, 40);
+    let (mut documents, mut index) = index_of(&dir);
+    let path = dir.at(&part(5));
+
+    let work = on_disk(&mut index, &mut documents, &path, body_edit(5, 1));
+    assert_eq!(
+        (work.parsed, work.checked),
+        (1, 1),
+        "a body edit on disk reached other files: {work:?}"
+    );
+    assert!(
+        work.files.read <= 1,
+        "a body edit on disk read {} files",
+        work.files.read
+    );
+}
+
+/// A signature edit written to disk in a closed library file checks that file
+/// and `Part4`, whose `next` calls the method, and no other file. Each file it
+/// checks is parsed and read at most once.
+#[test]
+#[ignore = "fails until one-change-graph stage 7"]
+fn a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches() {
+    let dir = tree(2, 40);
+    let (mut documents, mut index) = index_of(&dir);
+    let path = dir.at(&part(5));
+
+    let work = on_disk(&mut index, &mut documents, &path, signature_edit);
+    assert_eq!(
+        work.checked, 2,
+        "`Part5` and its one caller `Part4`: {work:?}"
+    );
+    assert!(
+        (1..=2).contains(&work.parsed),
+        "the changed file, and at most the one file it reaches: {work:?}"
+    );
+    assert!(
+        work.files.read <= 2,
+        "a surface edit on disk read {} files",
+        work.files.read
+    );
+}
+
+/// An edit of a document's whole text.
+type Rewrite = fn(&str) -> String;
+
+/// One way a change reaches the editor, and the most files it may parse and
+/// check: each changed file once, and the files whose read rows moved.
+struct Way {
+    name: &'static str,
+    parsed: usize,
+    checked: usize,
+}
+
+/// Every way a change arrives at the editor, one after another on one index:
+/// an open, the four kinds of edit, a close, a change on disk to a closed
+/// file, a created file and a deleted one. Each costs at most the changed
+/// file once and the files whose read rows moved.
+#[test]
+#[ignore = "fails until one-change-graph stage 7"]
+fn every_way_a_change_arrives_checks_each_changed_file_once_and_the_files_whose_read_rows_moved() {
+    let dir = tree(2, 40);
+    let (mut documents, mut index) = index_of(&dir);
+    let path = dir.at(&part(5));
+    let mut over = Vec::new();
+    // A file is read from disk only to parse or check it, so the reads are
+    // bounded by the larger of the two.
+    let mut judge = |way: Way, work: Work| {
+        let reads = way.parsed.max(way.checked);
+        let read = usize::try_from(work.files.read).unwrap_or(usize::MAX);
+        if work.parsed > way.parsed || work.checked > way.checked || read > reads {
+            over.push(format!(
+                "{}: parsed {} of at most {}, checked {} of at most {}, read {read} of at most {reads}",
+                way.name, work.parsed, way.parsed, work.checked, way.checked
+            ));
+        }
+    };
+
+    index.take_work();
+    open(&mut index, &mut documents, &path);
+    let work = index.take_work();
+    judge(
+        Way {
+            name: "an open",
+            parsed: 1,
+            checked: 1,
+        },
+        work,
+    );
+    let edits: [(&str, usize, Rewrite); 4] = [
+        ("a body edit", 1, |text| body_edit(5, 1)(text)),
+        ("a comment edit", 1, |text| {
+            text.replacen(
+                "    public function next(",
+                "    // a note\n    public function next(",
+                1,
+            )
+        }),
+        ("a member edit", 1, new_method),
+        ("a surface edit", 2, signature_edit),
+    ];
+    for (name, checked, edit) in edits {
+        let work = keystroke(&mut index, &mut documents, &path, edit);
+        judge(
+            Way {
+                name,
+                parsed: checked,
+                checked,
+            },
+            work,
+        );
+    }
+    // The buffer's text is written to disk first, so the close changes no
+    // file.
+    let text = documents
+        .get(&uri_of(&path).expect("a temp path is UTF-8"))
+        .expect("open")
+        .text()
+        .to_owned();
+    fs::write(&path, text).expect("a writable scratch file");
+    let work = close(&mut index, &mut documents, &path);
+    judge(
+        Way {
+            name: "a close",
+            parsed: 0,
+            checked: 0,
+        },
+        work,
+    );
+    let work = on_disk(&mut index, &mut documents, &dir.at(&part(6)), |text| {
+        body_edit(6, 2)(text)
+    });
+    judge(
+        Way {
+            name: "a body edit on disk",
+            parsed: 1,
+            checked: 1,
+        },
+        work,
+    );
+
+    let created = dir.at("lib/Framework/Extra.nvs");
+    index.take_work();
+    fs::write(
+        &created,
+        "<?nvs\nnamespace Framework;\n\nclass Extra\n{\n    public function one(): int\n    {\n        return 1;\n    }\n}\n",
+    )
+    .expect("a writable scratch file");
+    documents.resurvey(&created);
+    index.refresh(&documents, &created);
+    index.settle(&documents);
+    judge(
+        Way {
+            name: "a created file nobody reads",
+            parsed: 1,
+            checked: 1,
+        },
+        index.take_work(),
+    );
+
+    // `Shop`'s `Home` names `Helper`, so its read of that name moved. Its
+    // `main.nvs` names only `Home`.
+    let helper = dir.at("Shop/src/Helper.nvs");
+    index.take_work();
+    fs::remove_file(&helper).expect("the helper is there");
+    documents.resurvey(&helper);
+    index.refresh(&documents, &helper);
+    index.settle(&documents);
+    judge(
+        Way {
+            name: "a deleted file",
+            parsed: 0,
+            checked: 1,
+        },
+        index.take_work(),
+    );
+
+    assert!(over.is_empty(), "{over:#?}");
+}
+
+/// The library edits [`changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one`]
+/// writes to disk, each to a closed file: a body edit, a new method and a
+/// signature edit.
+fn burst_edits(dir: &TempDir) -> Vec<(PathBuf, String)> {
+    let read = |n: usize| fs::read_to_string(dir.at(&part(n))).expect("a fixture file");
+    vec![
+        (dir.at(&part(2)), body_edit(2, 1)(&read(2))),
+        (dir.at(&part(3)), new_method(&read(3))),
+        (dir.at(&part(5)), signature_edit(&read(5))),
+    ]
+}
+
+/// The same changes cost no more when each arrives while the workers still
+/// analyse the one before it than when each is settled before the next.
+#[test]
+#[ignore = "fails until one-change-graph stage 8"]
+fn changes_during_a_run_check_no_more_than_the_same_changes_settled_one_by_one() {
+    let spaced = {
+        let dir = tree(PROGRAMS, LIBRARY);
+        let (documents, mut index) = planned(&dir, 4);
+        index.settle(&documents);
+        index.take_work();
+        for (path, text) in burst_edits(&dir) {
+            fs::write(&path, text).expect("a writable scratch file");
+            index.refresh(&documents, &path);
+            index.settle(&documents);
+        }
+        index.take_work()
+    };
+    let burst = {
+        let dir = tree(PROGRAMS, LIBRARY);
+        let (documents, mut index) = planned(&dir, 4);
+        index.settle(&documents);
+        index.take_work();
+        for (path, text) in burst_edits(&dir) {
+            fs::write(&path, text).expect("a writable scratch file");
+            index.refresh(&documents, &path);
+            index.advance(&documents);
+        }
+        index.settle(&documents);
+        index.take_work()
+    };
+    assert!(
+        burst.parsed <= spaced.parsed && burst.checked <= spaced.checked,
+        "a burst did {burst:?}, and the same changes one by one {spaced:?}"
+    );
+    // One by one, each change checks its file and the files whose read rows
+    // moved: `Part2`, `Part3`, then `Part5` and its callers.
+    let callers = 1 + (0..PROGRAMS).filter(|p| (p + 1) % LIBRARY == 5).count();
+    assert_eq!(
+        spaced.checked,
+        1 + 1 + 1 + callers,
+        "the changes one by one: {spaced:?}"
+    );
+}
+
+/// A result that a worker computed while a change arrived is kept when none
+/// of what it read moved. A body edit moves no row, so the only result it
+/// makes stale is the check of the edited file itself. The cold settle then
+/// parses, checks and reads at most one file more than it does without the
+/// edit.
+#[test]
+#[ignore = "fails until one-change-graph stage 8"]
+fn an_in_flight_result_whose_reads_did_not_move_is_kept() {
+    let cold = cold_work(4);
+    let dir = tree(PROGRAMS, LIBRARY);
+    let (documents, mut index) = planned(&dir, 4);
+    index.take_work();
+    assert!(index.advance(&documents), "entries wait");
+    assert!(
+        index.workers_running() > 0,
+        "jobs were sent before the edit"
+    );
+    let path = dir.at(&part(3));
+    let text = fs::read_to_string(&path).expect("a fixture file");
+    fs::write(&path, body_edit(3, 1)(&text)).expect("a writable scratch file");
+    index.refresh(&documents, &path);
+    index.settle(&documents);
+    let work = index.take_work();
+    assert!(
+        work.checked <= cold.checked + 1
+            && work.parsed <= cold.parsed + 1
+            && work.files.read <= cold.files.read + 1,
+        "a body edit during a cold settle did {work:?}, and a cold settle {cold:?}"
+    );
+
+    // On a settled tree, a signature edit of `Part5::value` reaches `Part5`
+    // and its callers. A body edit of `Part6` that arrives while those checks
+    // run reaches `Part6` alone, so the two together cost one file more.
+    let callers = 1 + (0..PROGRAMS).filter(|p| (p + 1) % LIBRARY == 5).count();
+    let reach = 1 + callers + 1;
+    let dir = tree(PROGRAMS, LIBRARY);
+    let (documents, mut index) = planned(&dir, 4);
+    index.settle(&documents);
+    index.take_work();
+    let five = dir.at(&part(5));
+    let text = fs::read_to_string(&five).expect("a fixture file");
+    fs::write(&five, signature_edit(&text)).expect("a writable scratch file");
+    index.refresh(&documents, &five);
+    index.advance(&documents);
+    let six = dir.at(&part(6));
+    let text = fs::read_to_string(&six).expect("a fixture file");
+    fs::write(&six, body_edit(6, 1)(&text)).expect("a writable scratch file");
+    index.refresh(&documents, &six);
+    index.settle(&documents);
+    let work = index.take_work();
+    let read = usize::try_from(work.files.read).unwrap_or(usize::MAX);
+    assert!(
+        work.checked <= reach && work.parsed <= reach && read <= reach,
+        "a body edit during a surface edit's run did {work:?}, where {reach} files are reached"
+    );
+}
+
 /// Each diagnostic of `analysed` as one line that names its file by name, so
 /// two stores whose files have other ids give the same lines.
 fn reported(analysed: &Analysed) -> Vec<String> {
@@ -1232,6 +1614,53 @@ fn a_cold_start_with_a_valid_index_analyses_only_the_open_documents_entry() {
             files: work.files,
         },
         "one parse of the open document's graph, one check of its own bodies, and no other"
+    );
+}
+
+/// The server's start over `dir` with the index file at `file`, its waiting
+/// entries settled on four workers, and the work the start did.
+fn warm_start(dir: &TempDir, file: &Path) -> (Vec<String>, Work) {
+    let (documents, mut index) = started(dir, file);
+    let queued = waiting(&index);
+    index.use_workers(4);
+    index.settle(&documents);
+    assert!(index.pending().is_empty(), "the index settled");
+    (queued, index.take_work())
+}
+
+/// A start with the index file of an unchanged tree of many programs over one
+/// library parses nothing, checks nothing and plans nothing. The files were
+/// written just before the index was, as a tree that was just checked out.
+#[test]
+fn a_warm_start_on_an_unchanged_tree_of_many_programs_does_no_work() {
+    let dir = tree(PROGRAMS, LIBRARY);
+    let (_, file) = saved(&dir);
+    let (queued, work) = warm_start(&dir, &file);
+    assert_eq!(
+        (work.parsed, work.checked, work.planned),
+        (0, 0, 0),
+        "a warm start of an unchanged tree did {work:?}, with {queued:?} waiting"
+    );
+}
+
+/// A start after a body edit to every library file parses each changed file
+/// once and checks each changed file once, however many programs read the
+/// library and however many workers run.
+#[test]
+#[ignore = "fails until one-change-graph stage 7"]
+fn a_warm_start_parses_each_file_at_most_once() {
+    let dir = tree(PROGRAMS, LIBRARY);
+    age(&dir);
+    let (_, file) = saved(&dir);
+    for n in 0..LIBRARY {
+        let path = dir.at(&part(n));
+        let text = fs::read_to_string(&path).expect("a fixture file");
+        fs::write(&path, body_edit(n, 1)(&text)).expect("a writable scratch file");
+    }
+    let (queued, work) = warm_start(&dir, &file);
+    assert!(
+        work.parsed <= LIBRARY && work.checked <= LIBRARY,
+        "a warm start after {LIBRARY} body edits did {work:?}, with {queued:?} waiting"
     );
 }
 

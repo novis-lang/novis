@@ -68,6 +68,18 @@ impl Served {
         files: &[(String, String)],
         env: &[(&str, &str)],
     ) -> Self {
+        Self::start_serving(case, config, files, env, &["app.nvs"])
+    }
+
+    /// Starts `nvs serve` with `entry` as its arguments before `--listen`: the entry file, or
+    /// nothing when the configuration's mount table names the entries.
+    fn start_serving(
+        case: &str,
+        config: &str,
+        files: &[(String, String)],
+        env: &[(&str, &str)],
+        entry: &[&str],
+    ) -> Self {
         let dir = scratch(case);
         for (name, text) in files {
             write_file(&dir.join(name), text);
@@ -77,7 +89,9 @@ impl Served {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
-            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .arg("serve")
+            .args(entry)
+            .args(["--listen", "127.0.0.1:0"])
             .envs(env.iter().copied())
             .current_dir(&dir)
             .stdin(Stdio::null())
@@ -226,6 +240,8 @@ impl Drop for Served {
 /// Writes `text` to `path` in one rename, so the server never reads half a file.
 fn write_file(path: &Path, text: &str) {
     let name = path.file_name().expect("the path names a file");
+    std::fs::create_dir_all(path.parent().expect("a file has a directory"))
+        .expect("the case's directory takes a folder");
     let temp = path.with_file_name(format!(".{}.tmp", name.to_string_lossy()));
     std::fs::write(&temp, text).expect("the case's directory takes a file");
     std::fs::rename(&temp, path).expect("the case's file is replaced");
@@ -350,6 +366,70 @@ fn a_signature_edit_rechecks_the_files_that_use_it() {
         count(&record, "checked"),
         2,
         "`b.nvs` and the entry that calls `B::two`: {record}"
+    );
+}
+
+/// Two programs, each mounted with its own entry, that require one library of [`A`] and [`B`].
+fn two_programs() -> (String, Vec<(String, String)>) {
+    let entry =
+        "<?nvs\nrequire '../lib/a.nvs';\nrequire '../lib/b.nvs';\necho A::one(), B::two();\n";
+    let config = String::from(
+        "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+         [opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"1h\"\nsettle = \"1m\"\n\n\
+         [server]\nroot = \".\"\ndrain_timeout = \"5s\"\n\n\
+         [[server.mount]]\nprefix = \"/one\"\nentry = \"one/index.nvs\"\n\n\
+         [[server.mount]]\nprefix = \"/two\"\nentry = \"two/index.nvs\"\n",
+    );
+    let files = [
+        ("lib/a.nvs", A),
+        ("lib/b.nvs", B),
+        ("one/index.nvs", entry),
+        ("two/index.nvs", entry),
+    ]
+    .map(|(name, text)| (name.to_owned(), text.to_owned()))
+    .to_vec();
+    (config, files)
+}
+
+/// Two programs that read one library check a changed library file once per reload, not once
+/// per program. A body edit checks `a.nvs` alone. A signature edit of `B::two` checks `b.nvs`
+/// once and each entry that calls it once.
+// covers: tools:server/nvs-reload
+#[test]
+#[ignore = "fails until one-change-graph stage 10"]
+fn two_programs_over_one_library_check_each_changed_library_file_once_per_reload() {
+    let (config, files) = two_programs();
+    let served = Served::start_serving("two-programs", &config, &files, &[], &[]);
+    // The checks of one reload, summed over the record each program's compile writes.
+    let checked = |name: &str, text: &str| {
+        let before = served.records().len();
+        write_file(&served.dir.join(name), text);
+        served.reloaded(served.reload());
+        let started = Instant::now();
+        while served.records().len() < before + 2 {
+            assert!(
+                started.elapsed() < BOUND,
+                "no record from each program within {BOUND:?}: {}",
+                served.said()
+            );
+            thread::sleep(POLL);
+        }
+        served.records()[before..]
+            .iter()
+            .map(|record| count(record, "checked"))
+            .sum::<usize>()
+    };
+    assert_eq!(
+        checked("lib/a.nvs", A_BODY),
+        1,
+        "a body edit checks `a.nvs` once: {}",
+        served.said()
+    );
+    assert_eq!(
+        checked("lib/b.nvs", B_SIGNATURE),
+        3,
+        "`b.nvs` once and each entry that calls `B::two`: {}",
+        served.said()
     );
 }
 
