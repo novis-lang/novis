@@ -143,6 +143,8 @@ cost: work starts at the save, and no work runs for a state of the disk that is 
 5. Stage 6 gets a fourth session: it counts the type interner in the `program reloaded` record,
    confirms that it resets at its cap, then bounds the growth from round `--warm` and explains the
    warm step (the user, 2026-12-01, decision d18).
+6. Stage 6 gets a fifth session: it compiles a change once per burst, runs `flat-bursts-linux`,
+   then sets both bounds from the measured figures (the user, 2026-12-01, decision d19).
 
 **How production stays exactly as safe, the session's calls, unconfirmed by the user:**
 
@@ -534,8 +536,8 @@ newer change outdates. `changed`: `nvs reload` during a running check stops it a
 ### State
 
 Stages 1 to 5 are done. **Stage 6 has had four sessions and is not landed** (the fourth was the
-user's call 5). Both checks still fail on Windows, at about half the earlier figures, so the loop
-is `BLOCKED` under § *What stops it* again, and the user decides how stage 6 goes on.
+user's call 5). Both checks still fail on Windows, at about half the earlier figures. The user's
+call 6 gives it a fifth session, which takes § *Next* below.
 
 Landed: the record counts the interner (1b4a2d7bca), and a second compile of a path waits for its
 session (f1b4defe1c, test `a_second_compile_of_a_path_waits_for_its_session_and_checks_only_what_moved`).
@@ -560,7 +562,7 @@ No test is expected to go red.
 
 ### Next
 
-If the user gives stage 6 another session. Run `serve-mem` directly; `looper check` prints only
+Stage 6's fifth session, as the user's call 6 says. Run `serve-mem` directly; `looper check` prints only
 the verdict. A 50-burst run takes about 40 minutes.
 
 - [ ] `crates/nvs-cli/src/script.rs:1573`: find why one program is compiled twice per burst under
