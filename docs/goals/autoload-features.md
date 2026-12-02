@@ -486,10 +486,10 @@ Each batch is held to AGENTS.md § *Text an end user reads*. The session builds 
   - [x] the run-time member's `.scale.nvs` sibling: a class reached through 16 to 512 lines, flat
   - [x] a `compile` ladder under `benches/scaling/` that times building the map itself
     (`benches/scaling/compiler/autoload-lines.nvs`, linear after the fix of `add_up`)
-- [ ] `bun nv proofs --owed --goal autoload-features` names nothing.
+- [x] `bun nv proofs --owed --goal autoload-features` names nothing.
   - [x] `about`, examples, attack and comments owe nothing for the two features
   - [x] `perf` re-recorded for the 38 features whose chapter changed (`--record-perf`)
-  - [ ] `reviewed`: stage 9's newcomer review pays it
+  - [x] `reviewed`: stage 9's newcomer review pays it
 - [x] Each page is reread and stamped:
   - `website/src/content/docs/guides/how-to-use/modules.mdx:1`
   - `website/src/content/docs/guides/how-to-use/project-layout.mdx:1`
@@ -512,56 +512,52 @@ another. The two sets of files are disjoint.
 
 ### 9. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, and
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, and
   `bun nv site --check review` green.
-- [ ] Every rule whose record says `"goal": "autoload-features"` is set back to `"status": "shipped"`,
+- [x] Every rule whose record says `"goal": "autoload-features"` is set back to `"status": "shipped"`,
   its `goal` key removed, and `bun nv rules --render` and `bun nv rules --check` are green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 8 is done. Stage 9 is next, and it is a close, not a full gate.
+Stage 9's review, rules and named tests are done. One backlog item is left before `DONE`.
 
 - The nightly's two reds (run 46735696529) ran on the release commit `97d8395a9b`, and `main` has
-  both fixes (`50d6fc8a09`, `7df06f482b`). Nothing more is owed for them.
-- The compile ladder `benches/scaling/compiler/autoload-lines.nvs` prints two lines for each of 64
-  to 1024 folders. On its first run it grew with slope 1.8: `AutoloadMap::add_up` compared every
-  folder with every other one. `dc8a415317` makes it look up each folder's ancestors in a hash map,
-  and indexes `add_line`'s prefix search. 8192 folders went from 13 s to 0.6 s, and the ladder is
-  flat. `printedFiles` in `tools/nv/cmd/scaling.ts` now takes a file name with folders.
-- `--record-perf` re-recorded 48 features into `data/perf/members.ndjson`. `bun nv proofs --owed
-  --goal autoload-features` now lists only `reviewed`, for 12 features.
-- The help card, examples 06 to 08, the attack, the pages and `changes.json` are done and stamped,
-  and `bun nv site --check stale changes` is green.
-- `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib autoload` and
-  `bun test tools/nv/test/scaling.test.ts` are green.
+  both fixes (`50d6fc8a09`, `7df06f482b`). Checked again this session with `gh run view`.
+- The newcomer review read all 39 texts in three batches. The findings are fixed (`c2bf32c45f`,
+  `8c247c68b5`): the server card's `autoload links` prose and its `/base/shop` link, the mounts
+  example's own `/blog` mount, example 07's "its line", the bench comment, the Notes page, the CSRF
+  definition and the editor page's paragraph. `bun nv site --check stale changes review questions
+  prose` is green, and the ten pages' search questions are rewritten and stamped.
+- The fifteen rules are `shipped` (`454a975e40`). The module doc of `crates/nvs-hir/src/autoload.rs:1`
+  is rewritten, and the E0314 note no longer names `autoload discover` (`102fc8c05c`).
+- `--record-perf` recorded the programs chapter again (`b469e834ae`). `bun nv proofs --owed --goal
+  autoload-features` names nothing.
+- `cargo build`, `cargo clippy --all-targets -- -D warnings`, and every test the checks `map`,
+  `scan`, `old-syntax`, `links` and `index-features` name are green. `bun nv close` was run once
+  after `b469e834ae`; its verdict is in the status line.
 
 ### Next
 
-1. Stage 9's newcomer review (`docs/agent/prose.md` § *A newcomer reads it*) pays the `reviewed`
-   proofs of the 12 features `bun nv proofs --owed --goal autoload-features` lists.
-2. Rewrite the module doc of `crates/nvs-hir/src/autoload.rs:1` (Backlog), and set the fifteen
-   `"goal": "autoload-features"` rules under `data/rules/` back to `shipped`.
-3. Close: build, clippy, the goal's named tests, and `bun nv close --goal autoload-features`.
+1. The backlog item below: make `Core\Command::run` start the scan and `nvs test` scan, as the
+   safe fix says, with one conformance case each (a command and a test in a folder with `commands`
+   and `tests` that no name loads). Anchor: `crates/nvs-hir/src/requires.rs` `mod autoload_scan`,
+   and the member list that makes `Core\Router::url` ask for the scan.
+2. Move each standing decision that only this file holds into `rule:programs/autoload` or the module
+   doc of `crates/nvs-hir/src/autoload.rs` before the file is deleted. Most are in the rules already.
+3. `bun nv close --goal autoload-features` again, then `DONE`.
 
-Tests expected red until stage 9: any `.out`/`.err` expectation beside a reformatted program that
-quotes a line or column (`bun nv nvs-fmt --bless` writes them again); the CLI and conformance cases
-that print `--autoload-map` with the old columns; fixtures whose explicit prefix repeats a glob's prefix
-at another folder (now E0315); an `.err` or JSON expectation of E0340 or E0342 that prints the
-diagnostic's fixes. `tools/nv/test/` tests that list `nv reference`'s tables, if any.
+Tests expected red: none known.
 
 ### Backlog
 
 - **`Core\Command::run` and `nvs test` start no scan.** The feature table says `commands` and
   `tests` make a folder's methods commands and tests of the program. Today a class in such a folder
-  counts only once a name loads it. That was also true before this goal. Owner: the session of
-  stage 9, or a goal of its own. The safe fix adds `Core\Command::run` to the scan's members and makes
-  `nvs test` scan, and it costs those programs the directory listing.
-- **The module doc of `crates/nvs-hir/src/autoload.rs:1`** still describes explicit prefixes,
-  `discover` globs, a links half and a `shadowed` section. Owner: stage 9, rewritten whole from what
-  `AutoloadMap::build` and `render` do now.
-- `website/src/content/docs/tools/cli/index.mdx` never names `--autoload-map`. Only the `nvs-check`
-  about.md explains it. Owner: stage 9's review, if the reader misses it.
+  counts only once a name loads it. That was also true before this goal. Owner: the next session of
+  stage 9. The safe fix adds `Core\Command::run` to the scan's members and makes `nvs test` scan,
+  and it costs those programs the directory listing.
+- `website/src/content/docs/tools/cli/index.mdx` never names `--autoload-map`. The reader of the
+  `nvs-check` page found the flag through its about.md, so nothing is owed.
