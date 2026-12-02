@@ -239,6 +239,9 @@ pub struct Pieces {
     pub compiled: Vec<Piece>,
     /// Every literal the program defines, by digest.
     pub literals: FxHashMap<[u8; 32], LiteralPiece>,
+    /// The class descriptors the emit was declared against, which the caller places the
+    /// pieces against and binds into the unit. `None` only in a [`Default`] value.
+    pub descriptors: Option<crate::Descriptors>,
 }
 
 impl Pieces {

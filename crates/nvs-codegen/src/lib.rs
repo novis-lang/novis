@@ -1574,12 +1574,16 @@ pub fn compile_pieces(
         .into_iter()
         .map(|literal| (literal.digest, literal))
         .collect();
+    // The table the declarations built is the unit's: a second build of the same IR would
+    // allocate the same descriptors again.
+    let classes = std::mem::take(&mut unit.classes);
     Ok(pieces::Pieces {
         keys: unit.keys.take().unwrap_or_default(),
         records: unit.records.take().unwrap_or_default(),
         emitted: unit.emitted,
         compiled: unit.pieces.take().unwrap_or_default(),
         literals,
+        descriptors: Some(Descriptors::with(program, classes)),
     })
 }
 
@@ -1652,7 +1656,21 @@ impl Descriptors {
     /// Builds every descriptor `program` declares, parents first.
     #[must_use]
     pub fn of(program: &Program) -> Self {
-        let classes = Classes::build(&program.classes, &program.shape_codecs, &program.enums);
+        Self::with(
+            program,
+            Classes::build(&program.classes, &program.shape_codecs, &program.enums),
+        )
+    }
+
+    /// How many class descriptors this table built: one per class the program declares.
+    #[must_use]
+    pub fn built(&self) -> usize {
+        self.classes.by_label.len()
+    }
+
+    /// The table of `program` around `classes`, which [`Classes::build`] built from the same
+    /// program.
+    fn with(program: &Program, classes: Classes) -> Self {
         let by_symbol = classes
             .descriptors()
             .map(|(label, desc)| (class_desc_symbol(label), desc.cast::<u8>()))

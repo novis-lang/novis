@@ -1189,6 +1189,7 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             emitted,
             compiled,
             reused,
+            descriptors,
             placed,
             written,
             probed,
@@ -1215,6 +1216,8 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 ("emitted".to_string(), count(emitted)),
                 ("compiled".to_string(), count(compiled)),
                 ("reused".to_string(), count(reused)),
+                // The class descriptors the compile built, which a reload builds once.
+                ("descriptors".to_string(), count(descriptors)),
                 ("placed".to_string(), count(placed)),
                 ("written".to_string(), count(written)),
                 // The store entries the compile asked the disk about, and the source files whose

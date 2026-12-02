@@ -1130,6 +1130,7 @@ pub(crate) fn unit_for_kept(
             work: Work {
                 emitted: before + program.functions.len(),
                 compiled: before + program.functions.len(),
+                descriptors: program.classes.len(),
                 ..Work::default()
             },
             kept: None,

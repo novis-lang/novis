@@ -81,6 +81,8 @@ pub(crate) struct Work {
     pub(crate) compiled: usize,
     /// Functions placed from the store without a compile.
     pub(crate) reused: usize,
+    /// Class descriptors this call built: one per class the program declares, once per compile.
+    pub(crate) descriptors: usize,
     /// Bytes of code, literals and stubs this call mapped. `0` for a whole-program compile,
     /// whose pages the JIT maps and does not count.
     pub(crate) placed: usize,
@@ -744,6 +746,7 @@ pub(crate) fn warm_list(
     let loaded = place(&functions, &literals, &this_process(&descriptors)).ok()?;
     let work = Work {
         reused: functions.len(),
+        descriptors: descriptors.built(),
         placed: loaded.bytes(),
         ..Work::default()
     };
@@ -826,6 +829,8 @@ pub(crate) fn compile_and_store(
     }
     let records = std::mem::take(&mut compiled.records);
     let done = compiled.compiled.len();
+    // The descriptors the emit declared against: this compile builds each class once.
+    let descriptors = compiled.descriptors.take().ok_or(done)?;
     let fresh: FxHashMap<&str, &Piece> = compiled
         .compiled
         .iter()
@@ -857,7 +862,6 @@ pub(crate) fn compile_and_store(
         .collect();
     let all: Vec<&Piece> = owned.iter().collect();
     let literals = compiled.literals_for(&all);
-    let descriptors = nvs_codegen::Descriptors::of(program);
     let loaded = place(&functions, &literals, &this_process(&descriptors)).map_err(|_| done)?;
     let placed = loaded.bytes();
 
@@ -870,6 +874,7 @@ pub(crate) fn compile_and_store(
         emitted: compiled.emitted,
         compiled: done,
         reused: owned.len() - done,
+        descriptors: descriptors.built(),
         placed,
         written: pending.as_ref().map_or(0, |pending| pending.entries.len()),
         probed,
