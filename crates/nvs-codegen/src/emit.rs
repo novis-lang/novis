@@ -78,6 +78,7 @@ use nvs_runtime::{
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::pieces::Read;
 use crate::ty::{clif_ty, tag_of};
 use crate::{Classes, CodegenError, Signatures};
 
@@ -317,6 +318,142 @@ pub(crate) struct UnitTables<'a> {
     pub statics: &'a FxHashMap<(String, String), u32>,
     /// See [`Literals`].
     pub literals: &'a mut Literals,
+    /// Where each read of the three tables above goes, with its answer, when the
+    /// unit keeps a [`crate::pieces::Record`] per function. `None` records nothing.
+    pub reads: Option<&'a mut Vec<Read>>,
+}
+
+/// The unit's declarations as one function's emit reads them: its functions, its
+/// classes and its statics. With `reads`, each read and its answer is kept, each
+/// once, so the next compile can ask the same questions in place of the emit
+/// ([`crate::pieces::Record`]).
+///
+/// **What it spends:** with `reads`, one entry per distinct read, for the length
+/// of one function's emit. Without it, nothing.
+pub(crate) struct Reading<'a> {
+    functions: &'a FxHashMap<String, FuncId>,
+    classes: &'a Classes,
+    statics: &'a FxHashMap<(String, String), u32>,
+    reads: Option<std::cell::RefCell<(Vec<Read>, FxHashSet<Read>)>>,
+}
+
+impl<'a> Reading<'a> {
+    /// The tables, recording each read when `record` is set.
+    pub(crate) fn new(
+        functions: &'a FxHashMap<String, FuncId>,
+        classes: &'a Classes,
+        statics: &'a FxHashMap<(String, String), u32>,
+        record: bool,
+    ) -> Self {
+        Self {
+            functions,
+            classes,
+            statics,
+            reads: record.then(Default::default),
+        }
+    }
+
+    /// Keeps `read`, once.
+    fn note(&self, read: impl FnOnce() -> Read) {
+        if let Some(reads) = &self.reads {
+            let (list, seen) = &mut *reads.borrow_mut();
+            let read = read();
+            if seen.insert(read.clone()) {
+                list.push(read);
+            }
+        }
+    }
+
+    /// Every read kept, in the order first made.
+    fn into_reads(self) -> Vec<Read> {
+        self.reads
+            .map(|reads| reads.into_inner().0)
+            .unwrap_or_default()
+    }
+
+    /// Whether `read` gets the same answer from these tables now.
+    pub(crate) fn holds(&self, read: &Read) -> bool {
+        match read {
+            Read::Slot { class, field, slot } => self.classes.slot(class, field) == *slot,
+            Read::Desc { class, declared } => self.classes.desc(class).is_some() == *declared,
+            Read::ShapeCodec { key, defined } => self.classes.defines_shape_codec(key) == *defined,
+            Read::Conforming { base, classes } => self
+                .classes
+                .conforming_to(base)
+                .iter()
+                .map(|(label, _)| label)
+                .eq(classes.iter()),
+            Read::Static { class, name, slot } => {
+                self.statics.get(&(class.clone(), name.clone())).copied() == *slot
+            }
+            Read::Function { name, declared } => self.functions.contains_key(name) == *declared,
+        }
+    }
+
+    /// [`Classes::slot`], kept.
+    fn slot(&self, class: &str, field: &str) -> Option<usize> {
+        let slot = self.classes.slot(class, field);
+        self.note(|| Read::Slot {
+            class: class.to_owned(),
+            field: field.to_owned(),
+            slot,
+        });
+        slot
+    }
+
+    /// [`Classes::desc`], kept as whether it is declared.
+    fn desc(&self, class: &str) -> Option<*const nvs_runtime::ClassDesc> {
+        let desc = self.classes.desc(class);
+        self.note(|| Read::Desc {
+            class: class.to_owned(),
+            declared: desc.is_some(),
+        });
+        desc
+    }
+
+    /// [`Classes::defines_shape_codec`], kept.
+    fn defines_shape_codec(&self, key: &str) -> bool {
+        let defined = self.classes.defines_shape_codec(key);
+        self.note(|| Read::ShapeCodec {
+            key: key.to_owned(),
+            defined,
+        });
+        defined
+    }
+
+    /// [`Classes::conforming_to`], kept as the labels.
+    fn conforming_to(&self, base: &str) -> &'a [(String, *const nvs_runtime::ClassDesc)] {
+        let classes = self.classes.conforming_to(base);
+        self.note(|| Read::Conforming {
+            base: base.to_owned(),
+            classes: classes.iter().map(|(label, _)| label.clone()).collect(),
+        });
+        classes
+    }
+
+    /// The slot of the static property `class::$name`, kept.
+    fn static_slot(&self, class: &str, name: &str) -> Option<u32> {
+        let slot = self
+            .statics
+            .get(&(class.to_owned(), name.to_owned()))
+            .copied();
+        self.note(|| Read::Static {
+            class: class.to_owned(),
+            name: name.to_owned(),
+            slot,
+        });
+        slot
+    }
+
+    /// The id of the unit's function `name`, kept as whether it is declared.
+    fn function(&self, name: &str) -> Option<FuncId> {
+        let id = self.functions.get(name).copied();
+        self.note(|| Read::Function {
+            name: name.to_owned(),
+            declared: id.is_some(),
+        });
+        id
+    }
 }
 
 /// One of the four program-wide numbers a function's code adds its own local
@@ -355,13 +492,8 @@ pub(crate) enum BaseKind {
 }
 
 impl BaseKind {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::Stmt,
-        Self::Edge,
-        Self::Query,
-        Self::Index,
-        Self::Copy,
-    ];
+    pub(crate) const ALL: [Self; 5] =
+        [Self::Stmt, Self::Edge, Self::Query, Self::Index, Self::Copy];
 
     fn prefix(self) -> &'static str {
         match self {
@@ -424,7 +556,10 @@ fn query_ranks(f: &Function) -> Result<FxHashMap<u32, i64>, CodegenError> {
 /// function's [`BaseKind::Copy`] base plus the rank. Keyed by the site's row
 /// id, which the instruction carries.
 fn copy_ranks(f: &Function) -> FxHashMap<u32, i64> {
-    (1_i64..).zip(f.copy_sites()).map(|(rank, site)| (site, rank)).collect()
+    (1_i64..)
+        .zip(f.copy_sites())
+        .map(|(rank, site)| (site, rank))
+        .collect()
 }
 
 /// Emits `f` into `ctx.func`, which the caller has already given the ABI
@@ -442,7 +577,9 @@ pub(crate) fn emit_function(
         classes,
         statics,
         literals,
+        reads,
     } = tables;
+    let classes = Reading::new(functions, classes, statics, reads.is_some());
     let target_config = module.target_config();
     let mut b = FunctionBuilder::new(&mut ctx.func, fn_ctx);
 
@@ -539,9 +676,7 @@ pub(crate) fn emit_function(
         b,
         module,
         sigs,
-        functions,
         classes,
-        statics,
         literals,
         query_ranks: query_ranks(f)?,
         copy_ranks: copy_ranks(f),
@@ -569,6 +704,9 @@ pub(crate) fn emit_function(
     emitter.emit_blocks()?;
     emitter.b.seal_all_blocks();
     emitter.b.finalize(target_config);
+    if let Some(out) = reads {
+        *out = emitter.classes.into_reads();
+    }
     Ok(())
 }
 
@@ -851,14 +989,10 @@ struct Emitter<'a, 'f> {
     /// why the walk never names a concrete one.
     module: &'a mut dyn Module,
     sigs: &'a Signatures,
-    /// Every function the unit defines, by Novis name — see
-    /// [`crate::UnitBuilder::compile_all`] for why it is complete before any body is
-    /// emitted.
-    functions: &'a FxHashMap<String, FuncId>,
-    /// Every class the unit declares — see [`crate::Classes`].
-    classes: &'a Classes,
-    /// Every `static` property the unit declares — see [`crate::UnitBuilder::statics`].
-    statics: &'a FxHashMap<(String, String), u32>,
+    /// Every function, class and `static` property the unit declares, as this
+    /// function's emit reads them — see [`Reading`]. The function table is
+    /// complete before any body is emitted ([`crate::UnitBuilder::compile_all`]).
+    classes: Reading<'a>,
     literals: &'a mut Literals,
     /// The rank of each [`InstKind::QuerySiteConst`] that names a site, keyed
     /// by the value it defines — see [`query_ranks`].
@@ -4773,14 +4907,11 @@ impl Emitter<'_, '_> {
     /// The byte offset of `class::$name`'s slot within this request's static
     /// storage, as an `i32` Cranelift memory operand.
     fn static_offset(&self, class: &str, name: &str) -> Result<i32, CodegenError> {
-        let slot = *self
-            .statics
-            .get(&(class.to_owned(), name.to_owned()))
-            .ok_or_else(|| {
-                CodegenError::Unsupported(format!(
-                    "the static property `{class}::${name}`, which this unit declares no slot for"
-                ))
-            })?;
+        let slot = self.classes.static_slot(class, name).ok_or_else(|| {
+            CodegenError::Unsupported(format!(
+                "the static property `{class}::${name}`, which this unit declares no slot for"
+            ))
+        })?;
         i32::try_from(usize::try_from(slot).unwrap_or(usize::MAX) * size_of::<NvsValue>())
             .map_err(|_| internal("a static property sitting past a 2 GiB offset"))
     }
@@ -4869,9 +5000,9 @@ impl Emitter<'_, '_> {
         if let Some(reference) = self.callee_refs.get(target) {
             return Ok(*reference);
         }
-        let id = *self
-            .functions
-            .get(target)
+        let id = self
+            .classes
+            .function(target)
             .ok_or_else(|| CodegenError::UnknownTarget {
                 caller: self.f.name.clone(),
                 target: target.to_owned(),

@@ -2,7 +2,7 @@
 //! function's place in the program does not matter: what the artifact cache
 //! stores per function and places again in any program that has the same key.
 //!
-//! [`crate::compile_pieces`] emits every function, because the emit is what
+//! [`crate::compile_pieces`] emits each function that may have moved, because the emit is what
 //! writes a function's key ([`crate::function_keys`]), and compiles only the
 //! functions whose key the caller does not already hold. Each compiled
 //! function comes back as a [`Piece`]: its bytes, its alignment and its
@@ -19,6 +19,15 @@
 //! [`Pieces`]. That is about the object file [`crate::compile_object`] writes
 //! for the same functions. A function whose key the caller holds costs its
 //! emit and its key, and no Cranelift compile.
+//!
+//! **A function that did not move is not emitted.** Each keyed function leaves a [`Record`]:
+//! the digest of its lowered IR and every read its emit made of the unit's declarations, with
+//! the answer. The next compile of the program gets the last compile's records. A function
+//! whose IR has the same digest, whose every read gets the same answer, and whose key the
+//! caller holds takes that key without an emit. The emit reads nothing but the IR and those
+//! declarations, so it would have written the same key. A body edit then emits the functions it
+//! moved and no other. **What it spends:** one formatting of each function's IR into BLAKE3 per
+//! keyed compile, and the records, which the caller keeps with the code.
 
 use cranelift::codegen;
 use cranelift_module::{DataDescription, DataId, FuncId, Module, ModuleRelocTarget};
@@ -140,11 +149,91 @@ pub struct LiteralPiece {
     pub relocs: Vec<PieceReloc>,
 }
 
+/// One question a function's emit asked of the unit's declarations, with the answer it got.
+/// The next compile asks it again, and a function whose every read gets the same answer and
+/// whose lowered IR is the same is not emitted again ([`Record`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Read {
+    /// The slot of a class's property.
+    Slot {
+        /// The class's label.
+        class: String,
+        /// The property's name.
+        field: String,
+        /// The slot, or `None` when the unit declares none.
+        slot: Option<usize>,
+    },
+    /// Whether the unit declares a descriptor for a class.
+    Desc {
+        /// The class's label.
+        class: String,
+        /// Whether the unit declares it.
+        declared: bool,
+    },
+    /// Whether the unit defines a wire contract.
+    ShapeCodec {
+        /// The contract's key.
+        key: String,
+        /// Whether the unit defines it.
+        defined: bool,
+    },
+    /// The classes that conform to a type, in the unit's order.
+    Conforming {
+        /// The type's label.
+        base: String,
+        /// The labels of the classes that conform to it.
+        classes: Vec<String>,
+    },
+    /// The slot of a static property.
+    Static {
+        /// The declaring class's label.
+        class: String,
+        /// The property's name.
+        name: String,
+        /// The slot, or `None` when the unit declares none.
+        slot: Option<u32>,
+    },
+    /// Whether the unit declares a function.
+    Function {
+        /// The function's Novis name.
+        name: String,
+        /// Whether the unit declares it.
+        declared: bool,
+    },
+}
+
+/// What one compile knew of a function it keyed: the digest of its lowered IR, its key, and
+/// every read its emit made of the unit's declarations.
+///
+/// The next compile of the program takes the key from here without emitting the function when
+/// the IR's digest is the same and every read gets the same answer. The emit reads nothing
+/// else, so the key it would write is this one.
+///
+/// **What it spends:** 64 bytes and the reads per function, for as long as the caller keeps
+/// the program's code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    /// BLAKE3 over the target, its settings and the function's lowered IR.
+    pub ir: [u8; 32],
+    /// The function's key ([`crate::function_keys`]).
+    pub key: [u8; 32],
+    /// Every read the emit made, each once, in the order first made.
+    pub reads: Box<[Read]>,
+}
+
+/// Each function's [`Record`], by its Novis name.
+pub type Records = FxHashMap<String, Record>;
+
 /// What [`crate::compile_pieces`] returns.
 #[derive(Debug, Default)]
 pub struct Pieces {
     /// Every function of the program with its key, in the program's order.
     pub keys: Vec<(String, [u8; 32])>,
+    /// Every function's [`Record`], by its Novis name.
+    pub records: Records,
+    /// How many functions this compile emitted. A function taken from the last compile's
+    /// [`Record`] is not counted.
+    pub emitted: usize,
     /// Every function whose key the caller did not hold, compiled, in the
     /// program's order.
     pub compiled: Vec<Piece>,

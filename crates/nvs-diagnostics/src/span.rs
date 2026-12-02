@@ -146,9 +146,37 @@ impl Span {
 
 impl fmt::Debug for Span {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if HIDDEN.with(std::cell::Cell::get) {
+            return f.write_str("_");
+        }
         // Compact, because spans appear in every AST snapshot test.
         write!(f, "{}:{}..{}", self.file.0, self.start, self.end)
     }
+}
+
+thread_local! {
+    /// Set while [`with_spans_hidden`] runs on this thread.
+    static HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with every [`Span`]'s `Debug` form written as `_` on this thread.
+///
+/// A digest of a value that reads no position takes its `Debug` form this way,
+/// so an edit that moves the text before the value leaves the digest as it was.
+/// The code generator's record of a function's lowered IR is the one user
+/// (`nvs_codegen::pieces::Record`): its emit reads no span.
+///
+/// What it spends: one thread-local read per span printed, in every `Debug` print.
+pub fn with_spans_hidden<R>(f: impl FnOnce() -> R) -> R {
+    /// Puts the switch back as it was, a panic in `f` included.
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            HIDDEN.with(|hidden| hidden.set(self.0));
+        }
+    }
+    let _restore = Restore(HIDDEN.with(|hidden| hidden.replace(true)));
+    f()
 }
 
 /// Attaches a [`Span`] to a value.

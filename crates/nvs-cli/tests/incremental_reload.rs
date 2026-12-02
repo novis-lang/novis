@@ -565,7 +565,6 @@ fn a_reload_stats_no_store_entry_and_writes_after_the_swap() {
 /// A body edit emits the one function it moved. Every other function keeps its key and its code.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 4"]
 fn a_body_edit_emits_one_function() {
     let served = Served::start("emitted", &development());
     let record = served.edit_and_reload("a.nvs", A_BODY);
@@ -576,7 +575,6 @@ fn a_body_edit_emits_one_function() {
 /// nothing of `B::two`, so it is not emitted.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 4"]
 fn a_signature_edit_emits_only_the_functions_that_read_it() {
     let served = Served::start("emitted-signature", &development());
     let record = served.edit_and_reload("b.nvs", B_SIGNATURE);

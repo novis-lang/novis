@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use nvs_codegen::pieces::{RelocKind, Target};
+use nvs_codegen::pieces::{Records, RelocKind, Target};
 
 /// Two classes and a script that calls both. `body` is `A::first`'s return
 /// expression, and `before` is a class declared ahead of both.
@@ -43,7 +43,8 @@ fn a_function_whose_key_is_held_is_not_compiled() {
     let before = lower(&program("", "$n + 1"));
     let after = lower(&program("", "$n + 1 + $n * 7"));
 
-    let all = nvs_codegen::compile_pieces(&before, &|_| false).expect("the fixture compiles");
+    let all = nvs_codegen::compile_pieces(&before, &|_| false, &Records::default())
+        .expect("the fixture compiles");
     assert_eq!(
         all.keys,
         nvs_codegen::function_keys(&before).expect("the fixture emits"),
@@ -67,14 +68,15 @@ fn a_function_whose_key_is_held_is_not_compiled() {
 
     let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
     let edited =
-        nvs_codegen::compile_pieces(&after, &|key| held.contains(key)).expect("the edit compiles");
+        nvs_codegen::compile_pieces(&after, &|key| held.contains(key), &Records::default())
+            .expect("the edit compiles");
     let compiled: Vec<&str> = edited.compiled.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(
         compiled,
         ["A::first"],
         "a body edit compiled other functions"
     );
-    let none = nvs_codegen::compile_pieces(&before, &|key| held.contains(key))
+    let none = nvs_codegen::compile_pieces(&before, &|key| held.contains(key), &Records::default())
         .expect("the fixture compiles");
     assert!(
         none.compiled.is_empty(),
@@ -82,12 +84,69 @@ fn a_function_whose_key_is_held_is_not_compiled() {
     );
 }
 
+/// With the last compile's records, a body edit emits the one function it moved. Every other
+/// function takes its key from its record, and that key is the one a fresh emit gives. A
+/// declaration edit that moves a property's slot emits the function that reads the slot.
+#[test]
+fn a_function_whose_record_holds_is_not_emitted() {
+    let before = lower(&program("", "$n + 1"));
+    let after = lower(&program("", "$n + 1 + $n * 7"));
+    let all = nvs_codegen::compile_pieces(&before, &|_| false, &Records::default())
+        .expect("the fixture compiles");
+    assert_eq!(
+        all.emitted,
+        before.functions.len(),
+        "a first compile emits every function"
+    );
+    let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
+    let edited = nvs_codegen::compile_pieces(&after, &|key| held.contains(key), &all.records)
+        .expect("the edit compiles");
+    assert_eq!(edited.emitted, 1, "a body edit emits `A::first` alone");
+    assert_eq!(
+        edited.keys,
+        nvs_codegen::function_keys(&after).expect("the edit emits"),
+        "a key taken from a record is not the key a fresh emit gives"
+    );
+
+    // `B::get` reads the slot of `$y`, which a property added before it moves.
+    let slots = |extra: &str| {
+        lower(&format!(
+            "<?nvs
+class B {{
+    {extra}public int $y = 2;
+    public function get(): int {{
+        return $this->y;
+    }}
+}}
+echo (new B())->get();
+"
+        ))
+    };
+    let (first, moved) = (slots(""), slots("public int $x = 1;\n    "));
+    let all = nvs_codegen::compile_pieces(&first, &|_| false, &Records::default())
+        .expect("the fixture compiles");
+    let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
+    let edited = nvs_codegen::compile_pieces(&moved, &|key| held.contains(key), &all.records)
+        .expect("the edit compiles");
+    assert_eq!(
+        edited.keys,
+        nvs_codegen::function_keys(&moved).expect("the edit emits"),
+        "a function whose read slot moved kept its old key"
+    );
+    assert!(
+        edited.compiled.iter().any(|piece| piece.name == "B::get"),
+        "`B::get` reads the moved slot and is compiled again"
+    );
+}
+
 #[test]
 fn a_piece_is_the_same_wherever_its_function_sits() {
     let near = lower(&program("", "$n + 1"));
     let far = lower(&program(PADDING, "$n + 1"));
-    let near = nvs_codegen::compile_pieces(&near, &|_| false).expect("the near fixture compiles");
-    let far = nvs_codegen::compile_pieces(&far, &|_| false).expect("the far fixture compiles");
+    let near = nvs_codegen::compile_pieces(&near, &|_| false, &Records::default())
+        .expect("the near fixture compiles");
+    let far = nvs_codegen::compile_pieces(&far, &|_| false, &Records::default())
+        .expect("the far fixture compiles");
     let second = |pieces: &nvs_codegen::pieces::Pieces| {
         pieces
             .compiled

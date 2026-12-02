@@ -157,18 +157,33 @@ impl Pending {
 /// 32 bytes per source file. The next compile writes an entry it does not know and asks the disk
 /// about none. An entry whose write failed is known all the same, which costs reuse at the next
 /// process start, never correctness.
+///
+/// **And what decides each function's key:** its [`nvs_codegen::pieces::Record`], so the next
+/// compile emits only the functions whose lowered IR or read declarations moved, and the literals
+/// the code reaches, which a function that is not emitted does not write again. **Memory:** 64
+/// bytes and the emit's reads per function, and one copy of the literals, per loaded program.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashMap<[u8; 32], Piece>,
     entries: FxHashSet<Digest>,
+    records: nvs_codegen::pieces::Records,
+    literals: FxHashMap<[u8; 32], LiteralPiece>,
 }
 
 impl Kept {
-    /// The pieces `pieces` gives, by key, in the store's entries `entries`.
-    fn of(pieces: impl IntoIterator<Item = Piece>, entries: FxHashSet<Digest>) -> Self {
+    /// The pieces `pieces` gives, by key, in the store's entries `entries`, with each function's
+    /// record and the literals the pieces reach.
+    fn of(
+        pieces: impl IntoIterator<Item = Piece>,
+        entries: FxHashSet<Digest>,
+        records: nvs_codegen::pieces::Records,
+        literals: FxHashMap<[u8; 32], LiteralPiece>,
+    ) -> Self {
         Self {
             pieces: pieces.into_iter().map(|piece| (piece.key, piece)).collect(),
             entries,
+            records,
+            literals,
         }
     }
 
@@ -713,12 +728,22 @@ pub(crate) fn warm_list(
         ..Work::default()
     };
     let unit = descriptors.into_unit(Box::new(loaded));
-    let kept = keep.then(|| {
-        Kept::of(
+    // A warm hit emitted nothing, so it has no record of any function: the next compile emits
+    // every function once, and keeps the records from then on.
+    let kept = if keep {
+        let literals = literals
+            .iter()
+            .map(|literal| (literal.digest, (*literal).clone()))
+            .collect();
+        Some(Kept::of(
             entries.into_iter().flat_map(|entry| entry.pieces),
             keys.into_iter().collect(),
-        )
-    });
+            nvs_codegen::pieces::Records::default(),
+            literals,
+        ))
+    } else {
+        None
+    };
     Some((unit, work, kept))
 }
 
@@ -765,8 +790,21 @@ pub(crate) fn compile_and_store(
             .map(|piece| (piece.key, piece))
             .collect(),
     };
-    let compiled = nvs_codegen::compile_pieces(program, &|key| index.contains_key(key))
+    let none = nvs_codegen::pieces::Records::default();
+    let prior = kept.map_or(&none, |kept| &kept.records);
+    let mut compiled = nvs_codegen::compile_pieces(program, &|key| index.contains_key(key), prior)
         .map_err(|_| 0_usize)?;
+    // A function that was not emitted wrote none of its literals, so they come from the last
+    // compile's.
+    if let Some(kept) = kept {
+        for (digest, literal) in &kept.literals {
+            compiled
+                .literals
+                .entry(*digest)
+                .or_insert_with(|| literal.clone());
+        }
+    }
+    let records = std::mem::take(&mut compiled.records);
     let done = compiled.compiled.len();
     let fresh: FxHashMap<&str, &Piece> = compiled
         .compiled
@@ -809,7 +847,7 @@ pub(crate) fn compile_and_store(
         prepare(store, program, &compiled, &all, &mut known, ask)
     });
     let work = Work {
-        emitted: compiled.keys.len(),
+        emitted: compiled.emitted,
         compiled: done,
         reused: owned.len() - done,
         placed,
@@ -822,11 +860,18 @@ pub(crate) fn compile_and_store(
         Provenance::Compiled
     };
     let unit = descriptors.into_unit(Box::new(loaded));
+    let kept = keep.then(|| {
+        let literals = literals
+            .iter()
+            .map(|literal| (literal.digest, (*literal).clone()))
+            .collect();
+        Kept::of(owned, known, records, literals)
+    });
     Ok(Built {
         unit,
         provenance,
         work,
-        kept: keep.then(|| Kept::of(owned, known)),
+        kept,
         pending,
     })
 }

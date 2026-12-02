@@ -1491,7 +1491,7 @@ pub fn function_code_hashes(
         unit.literals.restart();
         unit.hash = Some(blake3::Hasher::new());
         unit.literals.record = Some(Vec::new());
-        unit.compile_function(function, &|_| false)?;
+        unit.compile_function(function, None, &|_| false)?;
         let mut hasher = unit.hash.take().unwrap_or_default();
         for data in unit.literals.record.take().unwrap_or_default() {
             hasher.update(data.as_bytes());
@@ -1524,7 +1524,7 @@ pub fn function_keys(program: &Program) -> Result<Vec<(String, [u8; 32])>, Codeg
     unit.declare_all(program)?;
     let mut ctx = unit.module.module().make_context();
     for function in &program.functions {
-        unit.emit_body(function, &mut ctx)?;
+        unit.emit_body(function, None, &mut ctx)?;
         unit.module.module().clear_context(&mut ctx);
     }
     Ok(unit.keys.take().unwrap_or_default())
@@ -1536,7 +1536,9 @@ pub fn function_keys(program: &Program) -> Result<Vec<(String, [u8; 32])>, Codeg
 ///
 /// This is the compile the per-function artifact cache runs: a function it
 /// already holds costs its emit and its key here, and no Cranelift compile.
-/// Code generation runs on [`pool`]'s threads as [`compile`]'s does.
+/// A function whose [`pieces::Record`] in `prior` still holds, and whose key
+/// the caller holds, costs neither. Code generation runs on [`pool`]'s
+/// threads as [`compile`]'s does.
 ///
 /// What it spends: the compiled functions' bytes and relocations and every
 /// literal's contents, held by the returned [`pieces::Pieces`].
@@ -1547,6 +1549,7 @@ pub fn function_keys(program: &Program) -> Result<Vec<(String, [u8; 32])>, Codeg
 pub fn compile_pieces(
     program: &Program,
     reuse: &dyn Fn(&[u8; 32]) -> bool,
+    prior: &pieces::Records,
 ) -> Result<pieces::Pieces, CodegenError> {
     if program.is_debug() || program.mutant_switch {
         return Err(CodegenError::Internal(
@@ -1559,7 +1562,8 @@ pub fn compile_pieces(
     unit.literals.digests = Some(FxHashMap::default());
     unit.literals.pieces = Some(Vec::new());
     unit.pieces = Some(Vec::new());
-    unit.compile_some(program, reuse)?;
+    unit.records = Some(pieces::Records::default());
+    unit.compile_some(program, reuse, prior)?;
     let literals = unit
         .literals
         .pieces
@@ -1570,6 +1574,8 @@ pub fn compile_pieces(
         .collect();
     Ok(pieces::Pieces {
         keys: unit.keys.take().unwrap_or_default(),
+        records: unit.records.take().unwrap_or_default(),
+        emitted: unit.emitted,
         compiled: unit.pieces.take().unwrap_or_default(),
         literals,
     })
@@ -1937,6 +1943,11 @@ struct UnitBuilder<M> {
     /// Set only by [`compile_pieces`]: each compiled function's piece, in the
     /// program's order. `None` is the ordinary compile.
     pieces: Option<Vec<pieces::Piece>>,
+    /// Set only by [`compile_pieces`]: each keyed function's [`pieces::Record`],
+    /// by its Novis name. `None` is the ordinary compile, which records no read.
+    records: Option<pieces::Records>,
+    /// How many functions this unit emitted.
+    emitted: usize,
 }
 
 /// Every class the compiled unit declares, in the two forms emitted code
@@ -3195,6 +3206,8 @@ impl<M: Backend> UnitBuilder<M> {
             keys: None,
             key_names: FxHashMap::default(),
             pieces: None,
+            records: None,
+            emitted: 0,
         }
     }
 
@@ -3213,16 +3226,20 @@ impl<M: Backend> UnitBuilder<M> {
     /// thread writes, and the first function that fails in that order is the
     /// error, whichever thread finished first.
     fn compile_all(&mut self, program: &Program) -> Result<(), CodegenError> {
-        self.compile_some(program, &|_| false)
+        self.compile_some(program, &|_| false, &pieces::Records::default())
     }
 
     /// [`Self::compile_all`], except that a function whose key `reuse` says
     /// the caller already holds is emitted and keyed but not compiled or
     /// defined. `reuse` is asked only when the unit keys its functions.
+    ///
+    /// A function whose record in `prior` still holds is not emitted at all
+    /// ([`Self::kept_record`]).
     fn compile_some(
         &mut self,
         program: &Program,
         reuse: &dyn Fn(&[u8; 32]) -> bool,
+        prior: &pieces::Records,
     ) -> Result<(), CodegenError> {
         self.declare_all(program)?;
         self.desc_symbols
@@ -3236,7 +3253,11 @@ impl<M: Backend> UnitBuilder<M> {
                 if pool::says_stop(stop.as_ref()) {
                     return Err(CodegenError::Stopped);
                 }
-                self.compile_function(function, reuse)?;
+                let ir = self.ir_digest(function);
+                if self.kept_record(function, ir, prior, reuse) {
+                    continue;
+                }
+                self.compile_function(function, ir, reuse)?;
                 #[cfg(test)]
                 if index == 0 {
                     failpoint::hit()?;
@@ -3273,11 +3294,15 @@ impl<M: Backend> UnitBuilder<M> {
                     while lanes.full() {
                         self.define_next(lanes, &mut defined)?;
                     }
+                    let ir = self.ir_digest(function);
+                    if self.kept_record(function, ir, prior, reuse) {
+                        continue;
+                    }
                     let mut ctx = self
                         .spare
                         .pop()
                         .unwrap_or_else(|| self.module.module().make_context());
-                    match self.emit_body(function, &mut ctx) {
+                    match self.emit_body(function, ir, &mut ctx) {
                         Ok(id) => {
                             let key = self.last_key();
                             if key.is_some_and(|key| reuse(&key)) {
@@ -3453,10 +3478,11 @@ impl<M: Backend> UnitBuilder<M> {
     fn compile_function(
         &mut self,
         function: &nvs_ir::Function,
+        ir: Option<[u8; 32]>,
         reuse: &dyn Fn(&[u8; 32]) -> bool,
     ) -> Result<(), CodegenError> {
         let mut ctx = std::mem::replace(&mut self.ctx, codegen::Context::new());
-        let result = self.emit_body(function, &mut ctx).and_then(|id| {
+        let result = self.emit_body(function, ir, &mut ctx).and_then(|id| {
             let key = self.last_key();
             if key.is_some_and(|key| reuse(&key)) {
                 return Ok(());
@@ -3476,9 +3502,13 @@ impl<M: Backend> UnitBuilder<M> {
     /// This half writes the unit's literals and reads its declarations, so it
     /// runs on the compiling thread. [`compile_body`] is the half that may run
     /// on another. On an error `ctx` is cleared.
+    ///
+    /// With records kept, `ir` is the function's [`Self::ir_digest`], and the
+    /// function's [`pieces::Record`] is written beside its key.
     fn emit_body(
         &mut self,
         function: &nvs_ir::Function,
+        ir: Option<[u8; 32]>,
         ctx: &mut codegen::Context,
     ) -> Result<cranelift_module::FuncId, CodegenError> {
         let id =
@@ -3494,6 +3524,8 @@ impl<M: Backend> UnitBuilder<M> {
         // Must be set per function: `Module::clear_context` resets it along
         // with the rest of the context.
         ctx.set_disasm(self.disasm.is_some());
+        let mut reads = Vec::new();
+        let recording = self.records.is_some() && ir.is_some();
         let result = emit::emit_function(
             self.module.module(),
             ctx,
@@ -3504,6 +3536,7 @@ impl<M: Backend> UnitBuilder<M> {
                 classes: &self.classes,
                 statics: &self.statics,
                 literals: &mut self.literals,
+                reads: recording.then_some(&mut reads),
             },
             function,
         );
@@ -3511,14 +3544,93 @@ impl<M: Backend> UnitBuilder<M> {
             self.module.module().clear_context(ctx);
             return Err(error);
         }
+        self.emitted += 1;
         self.collect_clif(&function.name, ctx);
         if self.keys.is_some() {
             let key = self.function_key(&mut ctx.func);
             if let Some(keys) = self.keys.as_mut() {
                 keys.push((function.name.clone(), key));
             }
+            if let (Some(records), Some(ir)) = (self.records.as_mut(), ir) {
+                records.insert(
+                    function.name.clone(),
+                    pieces::Record {
+                        ir,
+                        key,
+                        reads: reads.into_boxed_slice(),
+                    },
+                );
+            }
         }
         Ok(id)
+    }
+
+    /// With records kept, BLAKE3 over the target, its settings and `function`'s
+    /// lowered IR as its `Debug` form prints it. The emit reads the function
+    /// through nothing else, so two functions with one digest emit alike against
+    /// the same declarations. The emit reads no [`nvs_diagnostics::Span`], so
+    /// each one prints as `_` ([`nvs_diagnostics::with_spans_hidden`]): an edit
+    /// that moves the text before a function leaves its digest as it was. A
+    /// line a backtrace prints is a literal in the IR, and stays in the digest.
+    ///
+    /// What it spends: one formatting of the function's IR, streamed into the
+    /// hasher, so nothing is allocated for it.
+    fn ir_digest(&self, function: &nvs_ir::Function) -> Option<[u8; 32]> {
+        /// A `fmt::Write` that feeds BLAKE3.
+        struct Feed(blake3::Hasher);
+        impl std::fmt::Write for Feed {
+            fn write_str(&mut self, text: &str) -> std::fmt::Result {
+                self.0.update(text.as_bytes());
+                Ok(())
+            }
+        }
+        self.records.as_ref()?;
+        let mut feed = Feed(blake3::Hasher::new());
+        feed.0.update(b"nvs function ir 1\n");
+        feed.0
+            .update(format!("{}\n{}\n", self.isa.triple(), self.isa.flags()).as_bytes());
+        for flag in self.isa.isa_flags() {
+            feed.0.update(format!("{flag}\n").as_bytes());
+        }
+        nvs_diagnostics::with_spans_hidden(|| {
+            std::fmt::Write::write_fmt(&mut feed, format_args!("{function:?}"))
+        })
+        .ok()?;
+        Some(*feed.0.finalize().as_bytes())
+    }
+
+    /// Whether `function` keeps its key from `prior` without an emit: its IR
+    /// digest `ir` is the one recorded, every read recorded gets the same
+    /// answer from this unit's tables, and `reuse` says the caller holds the
+    /// code under that key. When it does, the key and the record are this
+    /// unit's too.
+    fn kept_record(
+        &mut self,
+        function: &nvs_ir::Function,
+        ir: Option<[u8; 32]>,
+        prior: &pieces::Records,
+        reuse: &dyn Fn(&[u8; 32]) -> bool,
+    ) -> bool {
+        let Some(ir) = ir else {
+            return false;
+        };
+        let Some(record) = prior.get(&function.name) else {
+            return false;
+        };
+        if record.ir != ir || !reuse(&record.key) {
+            return false;
+        }
+        let tables = emit::Reading::new(&self.functions, &self.classes, &self.statics, false);
+        if !record.reads.iter().all(|read| tables.holds(read)) {
+            return false;
+        }
+        if let Some(keys) = self.keys.as_mut() {
+            keys.push((function.name.clone(), record.key));
+        }
+        if let Some(records) = self.records.as_mut() {
+            records.insert(function.name.clone(), record.clone());
+        }
+        true
     }
 
     /// The key [`Self::emit_body`] wrote last, when the unit keys its
