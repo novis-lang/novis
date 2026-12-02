@@ -282,11 +282,17 @@ Its budget is two sessions from `d26`'s answer.
   whose callee's summary or lent body moved is lowered again.
 - [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part's fingerprint, kept in
   `Kept`, decides which files are lowered again. `Compiled::lowered` counts them.
-- [ ] `crates/nvs-codegen/src/lib.rs:3208`: `compile_some` emits only the functions the graph names, and
-  takes every other function's key and piece from the last compile.
-- [ ] `crates/nvs-cli/src/cache.rs:1088`: `unit_for_kept` hands the graph's list to the codegen.
-- [ ] `a_body_edit_lowers_only_its_own_file` and the three `emitted` tests lose their `#[ignore]` and
-  pass, run once by name with the oracle.
+- [x] `crates/nvs-codegen/src/lib.rs:3238`: `compile_some` emits only the functions whose lowered IR
+  or read declarations moved, and takes every other function's key and piece from the last compile.
+  - [x] `pieces::Record` (`crates/nvs-codegen/src/pieces.rs:215`): the IR digest with spans
+    hidden, the key, and each read of `emit::Reading` with its answer.
+  - [x] `UnitBuilder::kept_record` (`lib.rs:3607`) asks every read again and skips the emit.
+  - [x] `a_function_whose_record_holds_is_not_emitted` (`crates/nvs-codegen/tests/pieces.rs`)
+    passes, each kept key equal to a fresh emit's.
+- [x] `crates/nvs-cli/src/cache/per_file.rs:757`: `compile_and_store` hands `Kept`'s records to the
+  codegen, and `Kept` holds the records and the literals.
+- [ ] `a_body_edit_lowers_only_its_own_file` loses its `#[ignore]` and passes, run once by name
+  with the oracle. The two `emitted` tests pass, run with the oracle.
 
 ### 5. class descriptors and declarations are folds of per-file parts
 
@@ -328,53 +334,48 @@ Its budget is two sessions from `d26`'s answer.
 
 ### State
 
-Stages 1 to 3 are done. The user answered `d26`: the skip of an unchanged file's lowering is
-stage 4's, as a per-function stub record, with two sessions counted from this one. This is
-stage 4's first session. It landed the first item: a `CopyCount` site's id is now the function's
-`BaseKind::Copy` base plus its rank (`crates/nvs-codegen/src/emit.rs:1965`), and
-`script::copy_sites` (`script.rs:264`) lists rows in `Program::copy_site_rows` order.
-`a_function_keeps_its_bytes_when_an_earlier_function_keeps_more_copies`
-(`crates/nvs-codegen/tests/function_keys.rs`) passes. `a_body_edit_lowers_only_its_own_file` and the
-`emitted` tests stay ignored.
+Stages 1 to 3 are done. Stage 4 has had the two sessions `d26` gave it. Its emit half landed and
+its lowering half did not; a parked decision asks for the lowering half's budget.
 
-The nightly failures of run 46735696529 (`docs`'s absolute links in `CHANGELOG.md` and the aarch64
-`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) ran on the release commit
-`97d8395a9b`. HEAD already has both fixes, `50d6fc8a09` and `7df06f482b`.
+Landed in stage 4: a `CopyCount` site's id is a relocation (`crates/nvs-codegen/src/emit.rs:1965`),
+and the emit skip (`290ec5bb29`). A keyed function leaves a `pieces::Record`
+(`crates/nvs-codegen/src/pieces.rs:215`): its IR digest with spans printed as `_`, its key, and each
+read `emit::Reading` saw, with the answer. `UnitBuilder::kept_record`
+(`crates/nvs-codegen/src/lib.rs:3607`) skips the emit when all of them hold. `Kept`
+(`crates/nvs-cli/src/cache/per_file.rs:166`) holds the records and the literals. A warm hit keeps
+no records, so the next compile emits every function once.
 
-Landed in stage 3: `lower_part` and `link` (`crates/nvs-ir/src/lower/mod.rs:1184`, `:1453`) lower
-per file, and `Compiler::store_after_swap` (`script.rs:1223`) writes the store after the swap, so
-`probed` is `0`.
+Passing: both `emitted` tests, the oracle (`incremental_reload.rs:636`), both record tests, and
+`a_function_whose_record_holds_is_not_emitted`. `a_body_edit_lowers_only_its_own_file` stays
+ignored. The record prints `lowered` (`script.rs:2437`), `emitted` and `placed`. A stage may
+rename a field with the test's read; it never loosens an assert.
 
-The record prints `lowered` (`script.rs:2437`), `emitted` (`Work::emitted`) and `placed`
-(`Loaded::bytes`). Stage 5 adds `descriptors`; stage 6 adds `code`, `shared` and `mappings`. A
-stage may rename a field with the test's read; it never loosens an assert.
-
-**Decision:** the oracle `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`
-(`incremental_reload.rs:638`) runs, and its fresh server runs in the same folder. The size test
-(`:818`) is ignored until stage 6.
+The nightly failures of run 46735696529 ran on `97d8395a9b`; HEAD has both fixes.
 
 ### Next
 
-Stage 4, its second and last session. The group is the stub record and the skip, in this order.
-No test is expected to go red; the copy id change keeps every program's output.
+The lowering half of stage 4, once the parked decision is answered: the stub record and the skip,
+in this order. No test is expected to go red.
 
-- [ ] `crates/nvs-ir/src/ir.rs` and `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): a `Stub` per
-  function of an unchanged file, kept per file in `Kept` from the last compile. It carries the
-  function's name, its file, its `MethodShape`, its statement, edge, query and copy site counts, its
-  query and copy site rows (`KeptCopy`) and its ownership summary. `link` takes the moved parts and
-  the unchanged files' stubs, and the program lists every function in the old order. A file with a
-  synthesized class (a closure class) is lowered again, so its class table stays whole.
-- [ ] `crates/nvs-codegen/src/lib.rs:3083` (`Base::all`), `:1646` (`Descriptors::of`) and
-  `script.rs:264`, `:297`: each reads a stub's counts and rows in place of its IR.
-- [ ] `crates/nvs-ir/src/ownership.rs:158` and `lend_to_callees` (`:306`): a stub's summary is read
-  from its record. A file whose callee's summary moved, or which a lent body is asked of, is lowered
-  again. `forms::run` (`crates/nvs-ir/src/forms.rs:1194`) reads across functions the same way.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1184` (`lower_part`, and `link` after it): a `Stub` in
+  `crates/nvs-ir/src/ir.rs` per function of an unchanged file, kept per file in `Kept`. It carries
+  the name, the file, the `MethodShape`, the statement, edge, query and copy site counts and rows,
+  the ownership summary, the IR digest (`pieces::Record::ir`) and the callees it lends to. `link`
+  keeps the old function order. Delegation forwards, exception constructors and lent bodies come
+  after every file's functions, and a lent body is a stub of its own. `resolve_pending_checks`
+  moves into `lower_part`. A file with a synthesized class is lowered again.
+- [ ] `crates/nvs-ir/src/ownership.rs:158` (`run`): `Summaries::of` reads a stub's summary.
+  `lend_to_callees` (`:306`) builds a lent body from the callee's IR, so a file lent to by a moved
+  part is lowered again, and so is a file whose callee's summary moved. `count_copies` needs a
+  stub's rows in `Program::copies` order. `forms::run` (`crates/nvs-ir/src/forms.rs:1194`) the same.
+- [ ] `crates/nvs-codegen/src/lib.rs:3077` (`Base::all`), `:1646` (`Descriptors::of`),
+  `declare_all` and `publish_debug_sites`, and `crates/nvs-cli/src/script.rs:264`, `:297`: each
+  reads a stub's counts and rows. `debug_unit` and `coverage::Probes::of` lower the whole program.
 - [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part is lowered again when its
-  file's check output or the program's combined row hash moved (the fallback). `Compiled::lowered`
-  counts the parts lowered.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:732`: a stub takes its key and piece from `Kept` by name.
-- [ ] `a_body_edit_lowers_only_its_own_file` (`incremental_reload.rs:515`) loses `#[ignore]` and
-  passes, run once by name with the oracle (`:638`).
+  file's check output or the program's combined row hash moved. `Compiled::lowered` counts parts.
+- [ ] `crates/nvs-codegen/src/lib.rs:3607` (`kept_record`): a stub takes its record by name.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:515`: `a_body_edit_lowers_only_its_own_file`
+  loses `#[ignore]` and passes, run once by name with the oracle.
 
 ### Backlog
 
