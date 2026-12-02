@@ -223,6 +223,20 @@ flat test both need a body edit to lower one file.
   measured by `bun nv serve-mem` alone. Every run on the large `--copies 16` tree, `flat-reloads` and
   `flat-reloads-linux` among them, is a one-time acceptance check of its stage. It is never a CI step
   and never `floor: true`.
+- **A class's part is its layout, and a version's descriptor is not shared** (stage 5, session 1 of
+  2). A descriptor carries method and hook rows bound to its own version's code, so two versions
+  cannot share one. Reaching a per-version method table from a shared descriptor would add a load
+  to every virtual call in production, which the ordering refuses. The part kept between compiles
+  is the class's pointer-free layout: its name, fields, field tags, the per-slot bit lists, field
+  types, classes and checks, constants, attributes, parent and flags, converted into the
+  runtime's types once. It is held as an `Arc` inside `nvs_runtime::ClassDesc`, so two versions
+  share an unchanged layout. A compile builds a new layout only for a class whose IR digest moved,
+  and the record's `descriptors` counts those. What stays per version is one descriptor per class
+  with its pointers (supertypes, codecs, defaults) and its rows, with no allocation per field.
+  Cost: one more dependent load on the reads that go through the layout, which are erased slot
+  writes, reflection and dynamic access by name, never a typed field access. Fallback: if that
+  load shows in a request-path bench, the layout is cloned into the descriptor, the count stays,
+  and the shared layout goes to `### Backlog`.
 
 **Declined, for the rule's list in stage 1:**
 
@@ -364,8 +378,16 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 4 are done. Stage 4's lowering skip landed in the last session of `d28`'s two, so
-stage 5 is next.
+Stages 1 to 4 are done. Stage 5 has had one session of its two (`be7535b7b5`).
+
+An incremental compile builds each class descriptor once. `compile_pieces` hands back the class
+table its declarations built (`Pieces::descriptors`), and `per_file::compile_and_store` places
+and binds the unit against it, where it built the table a second time with `Descriptors::of`.
+The record's `descriptors` counts the descriptors a compile built (`Work::descriptors`,
+`Descriptors::built`). A body edit still builds one per class, so both `descriptors` tests stay
+ignored. The oracle, the record test and `a_body_edit_emits_one_function` pass, run once by name.
+The design of the part kept between compiles is decided under `## Standing decisions` (*A
+class's part is its layout*).
 
 A reload under `incremental` lowers only the files whose key moved. `script::lowering_keys` keys
 each file by BLAKE3 over the session's rows hash (`Graph::rows`, carried by `Looked::rows`), the
@@ -381,18 +403,25 @@ oracle, both `emitted` tests, `no_unchanged_files_ir_is_held_after_a_reload`,
 
 ### Next
 
-Stage 5, in its two sessions. No test is expected to go red. A full `cargo test` of `nvs-ir`
-has not run over `379598475e`, which changed `forms::run` and `ownership::run` for every program,
-so the next gate may name an `nvs-ir` test. Run 46735696529's nightly failures were fixed before
-this session (`50d6fc8a09`, `7df06f482b`, `6f007f09c5`).
+Stage 5's last session. No test is expected to go red. A full `cargo test` of `nvs-ir` has not
+run over `379598475e`, which changed `forms::run` and `ownership::run` for every program, so the
+next gate may name an `nvs-ir` test. Run 46735696529's nightly failures (`docs`'s links,
+aarch64's spawned-child read) were fixed by `50d6fc8a09`, `7df06f482b` and `6f007f09c5`, and
+`bun nv links` is green.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1654` (`Descriptors::of`): each file's class descriptors are
-  a part under a hash of its classes, and a compile builds again only the parts whose hash moved.
-  The record's `descriptors` counts the classes built again.
-- [ ] `crates/nvs-codegen/src/lib.rs:3369` (`declare_all`): each file's declarations are a part in
-  the same way, kept in `crates/nvs-cli/src/cache/per_file.rs`'s `Kept` beside the stubs.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:683` and `:693`: both `descriptors` tests lose
-  `#[ignore]` and pass, run once by name with the oracle.
+- [x] An incremental compile builds each descriptor once, and the record counts them.
+- [ ] `crates/nvs-runtime/src/object.rs:369` (`ClassDesc`): the pointer-free fields move into an
+  `Arc<ClassLayout>`, with a `ClassTable::define` that takes one. Its readers are its own methods,
+  so the move stays in that file. `crates/nvs-codegen/src/lib.rs` `Classes::define` builds the
+  layout from the IR class.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:173` (`Kept`) keeps each class's IR digest and layout by label. `Classes::build` takes
+  them and builds a layout only where the digest moved; `Descriptors::built` counts those.
+- [ ] `crates/nvs-codegen/src/lib.rs:3387` (`declare_all`): each function's
+  `MethodShape` and symbol come from the kept part where its record holds, in the same way.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:683` (`a_body_edit_rebuilds_no_class_descriptor`)
+  and `a_property_edit_rebuilds_only_its_classs_descriptor` lose `#[ignore]` and pass, run once by
+  name with the oracle. If they do not pass this session, they stay ignored, the findings go here,
+  and the session ends `BLOCKED stage 5 not landed in two sessions`.
 
 ### Backlog
 
@@ -406,5 +435,8 @@ this session (`50d6fc8a09`, `7df06f482b`, `6f007f09c5`).
 - **Lowering reads other than rows**: a file's key covers its text and every row of the program.
   A lowering read of a fact the checker takes from another file's body, such as
   `read_may_find_unset`, is not in it. The oracle catches such a read on the kinds of edit it covers.
+- **A class's IR digest is O(program) per reload.** The lowering builds every class from the
+  checker's layouts on each compile, so the code generator digests each one to learn which moved.
+  Taking the class part from the checker's layout row would make it O(change).
 - **`rereads::find` and `hand_cuts::find`** walk every file's syntax tree on each link. They are
   not lowering, but they are O(program) per reload.
