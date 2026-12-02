@@ -11,8 +11,8 @@ require './bootstrap.nvs';
 echo App\Greeter::from(), "\n";
 --FILE bootstrap.nvs--
 <?nvs
-autoload 'App' from './override';
-autoload 'App' from './vendor';
+autoload('./override', {prefix: 'App', code: true});
+autoload('./vendor', {prefix: 'App', code: true});
 --FILE override/Greeter.nvs--
 <?nvs
 namespace App;
@@ -38,7 +38,7 @@ class Greeter
 --EXPECT--
 
 --EXPECTF-ERROR--
-error[E0315]: `App` is already autoloaded from somewhere else
+error[E0315]: `App` is already autoloaded from another folder
 %A
 error: aborting due to 1 error
 To read what a code means and how to fix it, run `nvs agent show <code>`.

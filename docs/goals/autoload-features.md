@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-syntax/src/parser/decl.rs, crates/nvs-syntax/src/ast.rs, crates/nvs-hir/src/requires.rs, crates/nvs-diagnostics/src/code/names.rs]
   - id: 3
     title: "a class gets rows and a place in implementing only from the features of its folder"
-    status: open
+    status: done
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/routes.rs, crates/nvs-types/src/commands.rs, crates/nvs-types/src/testing.rs, crates/nvs-types/src/test_inherit.rs, crates/nvs-types/src/test_code.rs, crates/nvs-hir/src/requires.rs, crates/nvs-cli/src/bundle.rs, crates/nvs-cli/src/package/fetch.rs]
   - id: 4
     title: "a link reaches a route through the links feature, here or on another mount"
@@ -338,15 +338,15 @@ have landed. It gets the list and the new `programs/autoload.md`.
 - [x] `crates/nvs-types/src/test_inherit.rs:296`: the package filter is removed.
   `crates/nvs-cli/src/package/fetch.rs:589` writes `autoload('./<slug>/src', {prefix: '<prefix>', code: true});`.
   The package entry's own line is settled as § *`tests` replaces the package test rule* says.
-- [ ] The five conformance cases of the check `rows` at `tests/conformance/lang/<name>.nvst:1`, plus
+- [x] The five conformance cases of the check `rows` at `tests/conformance/lang/<name>.nvst:1`, plus
   one that a subclass in a code-only folder nothing names cannot be created. The four tests of the
   check `scan` in a `mod autoload_scan` in `requires.rs`. Then each check once.
   - [x] The four `scan` tests, green once.
-  - [ ] `a-route-in-a-folder-without-routes-is-not-served.nvst`
-  - [ ] `a-command-in-a-folder-without-commands-is-not-a-command.nvst`
-  - [ ] `a-test-in-a-folder-without-tests-does-not-run.nvst`
-  - [ ] `a-class-in-a-folder-without-discoverable-is-not-listed.nvst`
-  - [ ] `a-class-of-a-code-only-folder-runs-where-it-is-named.nvst`, and the case that a subclass
+  - [x] `a-route-in-a-folder-without-routes-is-not-served.nvst`
+  - [x] `a-command-in-a-folder-without-commands-is-not-a-command.nvst`
+  - [x] `a-test-in-a-folder-without-tests-does-not-run.nvst`
+  - [x] `a-class-in-a-folder-without-discoverable-is-not-listed.nvst`
+  - [x] `a-class-of-a-code-only-folder-runs-where-it-is-named.nvst`, and the case that a subclass
     in a code-only folder nothing names cannot be created. Then the check `rows` once.
 
 ### 4. a link reaches a route through the links feature, here or on another mount
@@ -464,39 +464,38 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stage 2 is done: `map`'s 11 tests and the rewritten parser and map tests are green.
+Stages 2 and 3 are done. `map`, `scan` and `rows` are green once each.
 
-Stage 3's code is committed (`1bddcd4e01`), with build, clippy and the four `scan` tests green.
-
-- `nvs_hir::FileFeatures` (`autoload.rs`) is the features of each file loaded out of a folder,
-  `Module::features`. A file not in it has every feature: the entry, each file a `require` names
-  (`named_directly` also covers a file first autoloaded and later required), and a carried
-  extension's source. `AutoloadMap::features_at` adds up the folders a path lies in.
-- `Env::features` is `Option<&FileFeatures>`, `None` in the signature and lowering passes.
-  `check::file_features` reads it. `keep_rows_of_features` (`check.rs`) truncates the rows a class
-  added. `test_inherit::merge` takes `&FileFeatures`, and a class whose symbol is missing loses its
-  tests (the safe default). `after_walk` lost its `packages` parameter.
-- `enumerate()` still lists every `code` folder (the editor's `loadable_links`).
-  `enumerate_listed()` and `enumerate_recording()` list only `Features::is_listed` folders.
-- Stage 2's codes: E0339 to E0343. The link-without-`links` code is left to stage 4. The sweep's
-  nightly failures were already fixed on `main` (`50d6fc8a09`, `7df06f482b`), after that run.
+- The old E0315 cases are rewritten to the call form, and the shadowing case is renamed
+  `a-glob-and-a-prefix-that-name-one-prefix-at-two-folders-do-not-compile.nvst`.
+- The command and test cases name their classes, because `Core\Command::run` and `nvs test` start
+  no scan (`requires.rs:1143`). See § Backlog.
+- `nvs_hir::FileFeatures` (`autoload.rs`, `Module::features`): a file not in it (the entry, a
+  `require`d file, a carried extension's source) has every feature.
+- `Env::features` is `None` in the signature and lowering passes. `keep_rows_of_features`
+  (`check.rs`) drops a class's rows. `enumerate()` still lists every `code` folder for the editor.
+- Stage 2's codes: E0339 to E0343. The link-without-`links` code is left to stage 4.
+- The sweep's nightly reds tested `97d8395a9b`, which lacks the fixes `50d6fc8a09` and
+  `7df06f482b`. `main` has both.
 
 ### Next
 
-1. Stage 3's last item: the six conformance cases under `tests/conformance/lang/`, named in its
-   checkpoints. Each writes a bootstrap with the call form, a folder that lacks the feature, and
-   shows the row is absent (a route not served, a command unknown, a test not run, a class not
-   listed). Copy the multi-file shape of an existing autoload case, such as
-   `tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst`. Then run the
-   check `rows` once (`looper check --name rows`).
-2. Then stage 4 from its first item.
+1. Stage 4 from its first item: `crates/nvs-hir/src/requires.rs:644` (the link walk reads targets
+   from `links` folders), then `crates/nvs-types/src/links.rs:700`, then the boot tables at
+   `crates/nvs-cli/src/serve.rs:2815` and `crates/nvs-runtime/src/inproc.rs:227`, then the four
+   tests of the check `links` in `crates/nvs-cli/tests/links_between_modules.rs`.
 
 Tests expected red until stage 5: every conformance case and CLI test that prints
 `--autoload-map` (the old `explicit`/`discover`/`links`/`shadowed` columns are gone), and
-`tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst` (now E0315).
 Any fixture whose explicit prefix repeats a glob's prefix at another folder is now E0315.
 Stage 3 adds: any test that runs a package's `#[Test]` methods from an application entry (the
 package filter is gone, so they now run where the old-form line gives every feature), and
 `nvs build --compile` tests that expect a code-only folder's unloaded files in the bundle.
 
 ### Backlog
+
+- **`Core\Command::run` and `nvs test` start no scan.** The feature table says `commands` and
+  `tests` make a folder's methods commands and tests of the program. Today a class in such a folder
+  counts only once a name loads it. That was also true before this goal. Owner: the session of
+  stage 9, or a goal of its own. The safe fix adds `Core\Command::run` to the scan's members and makes
+  `nvs test` scan, and it costs those programs the directory listing.

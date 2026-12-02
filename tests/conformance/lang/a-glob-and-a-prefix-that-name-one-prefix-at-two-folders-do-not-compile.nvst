@@ -1,0 +1,42 @@
+--TEST--
+an `autoload` line with a `prefix` and a glob line that gives the same prefix to another folder do not compile, and the error names both lines — `rule:programs/autoload`
+--FILE--
+<?nvs
+// covers: lang:programs/autoload-find-a-class-by-its-namespace
+// `./*/src` gives the prefix `App` to `App/src`. The first line gives `App`
+// to `override`. One prefix may have only one folder.
+require './bootstrap.nvs';
+echo App\Greeter::from(), "\n";
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./override', {prefix: 'App', code: true});
+autoload('./*/src', {code: true});
+--FILE override/Greeter.nvs--
+<?nvs
+namespace App;
+
+class Greeter
+{
+    public static function from(): string
+    {
+        return "the override folder";
+    }
+}
+--FILE App/src/Greeter.nvs--
+<?nvs
+namespace App;
+
+class Greeter
+{
+    public static function from(): string
+    {
+        return "the glob folder";
+    }
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0315]: `App` is already autoloaded from another folder
+%A
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.

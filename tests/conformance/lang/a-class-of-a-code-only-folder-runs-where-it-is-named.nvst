@@ -1,0 +1,48 @@
+--TEST--
+A class in a folder with only `code` loads and runs where the program names it, and a class of that folder that nothing names is never created, because nothing lists it — `rule:programs/autoload`
+--FILE--
+<?nvs
+// `Tools\Hammer` is named here, so it loads and runs. `Tools\Saw` implements
+// the same interface, but nothing names it and `tools` has no `discoverable`.
+// So `implementing<Tools\Tool>()` is empty, and no `Tools\Saw` is ever created.
+require './bootstrap.nvs';
+
+echo Tools\Hammer::make()->name(), "\n";
+echo Core\Arr::count(Core\Program::implementing<Tools\Tool>()), "\n";
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./tools', {prefix: 'Tools', code: true});
+--FILE tools/Tool.nvs--
+<?nvs
+namespace Tools;
+
+interface Tool
+{
+    public function name(): string;
+}
+--FILE tools/Hammer.nvs--
+<?nvs
+namespace Tools;
+
+class Hammer implements Tool
+{
+    public static function make(): Hammer { return new Hammer(); }
+
+    public function name(): string { return "hammer"; }
+}
+--FILE tools/Saw.nvs--
+<?nvs
+namespace Tools;
+
+class Saw implements Tool
+{
+    public function __construct()
+    {
+        echo "a saw was created\n";
+    }
+
+    public function name(): string { return "saw"; }
+}
+--EXPECT--
+hammer
+0

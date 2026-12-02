@@ -1,0 +1,55 @@
+--TEST--
+A `#[Command]` method in a folder whose `autoload` lines do not add `commands` is not a command, even when the program loads its class by name — `rule:programs/autoload`
+--FILE--
+<?nvs
+// `Jobs` and `Admin` both declare the command `tidy`. Only `Jobs` has
+// `commands`, so `tidy` runs `Jobs\Cleanup::tidy`. If `Admin` had a row too,
+// the program would not compile: two commands would share a name.
+// The program names both classes, so both are loaded.
+require './bootstrap.nvs';
+
+echo Jobs\Cleanup::label(), "\n";
+echo Admin\Tools::label(), "\n";
+uint $status = Core\Command::run();
+echo "status: ", $status, "\n";
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./jobs', {prefix: 'Jobs', code: true, commands: true});
+autoload('./admin', {prefix: 'Admin', code: true});
+--FILE jobs/Cleanup.nvs--
+<?nvs
+namespace Jobs;
+
+class Cleanup
+{
+    public static function label(): string { return "the jobs class is loaded"; }
+
+    #[Core\Command(name: "tidy", about: "Tidy the jobs")]
+    public static function tidy(): uint
+    {
+        echo "jobs tidy\n";
+        return 0;
+    }
+}
+--FILE admin/Tools.nvs--
+<?nvs
+namespace Admin;
+
+class Tools
+{
+    public static function label(): string { return "the admin class is loaded"; }
+
+    #[Core\Command(name: "tidy", about: "Tidy the admin area")]
+    public static function tidy(): uint
+    {
+        echo "admin tidy\n";
+        return 0;
+    }
+}
+--ARGS--
+tidy
+--EXPECT--
+the jobs class is loaded
+the admin class is loaded
+jobs tidy
+status: 0

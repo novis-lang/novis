@@ -1,0 +1,54 @@
+--TEST--
+A `#[Test]` method in a folder whose `autoload` lines do not add `tests` does not run in `nvs test`, even when a test loads its class by name — `rule:testing/test-attribute`
+--RUN--
+test
+--FILE--
+<?nvs
+// This method names `Suite\LabelTest`, so that class is loaded.
+require './bootstrap.nvs';
+
+final class Suites
+{
+    public static function first(Suite\LabelTest $test): void {}
+}
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./suite', {prefix: 'Suite', code: true, tests: true});
+autoload('./lib', {prefix: 'Lib', code: true});
+--FILE suite/LabelTest.nvs--
+<?nvs
+namespace Suite;
+
+use Core\Test;
+
+final class LabelTest
+{
+    // This test names `Lib\Label`, so that class is loaded.
+    #[Core\Test]
+    public function theLabelIsRead(): void
+    {
+        Test::assertSame(Lib\Label::text(), "label");
+    }
+}
+--FILE lib/Label.nvs--
+<?nvs
+namespace Lib;
+
+use Core\Test;
+
+final class Label
+{
+    public static function text(): string { return "label"; }
+
+    // `lib` has no `tests`, so this test does not run. If it ran, it would fail.
+    #[Core\Test]
+    public function neverRuns(): void
+    {
+        Test::assertSame("ran", "did not run");
+    }
+}
+--EXPECTF--
+  Suite\LabelTest
+    ✓ theLabelIsRead%s%f ms
+
+  0 failed, 1 passed, 0 skipped, 0 flaky in %d ms

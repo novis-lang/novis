@@ -1,0 +1,51 @@
+--TEST--
+`Core\Program::implementing<I>()` lists a class only when its folder has `discoverable`, even when the program loads the class by name — `rule:programs/implementing`
+--FILE--
+<?nvs
+// `Plain\Square` is created by name, so it is loaded, but `plain` has no
+// `discoverable`. The list has `Listed\Circle` and the entry's own class.
+require './bootstrap.nvs';
+
+class Dot implements Listed\Shape {
+    public function name(): string { return "dot"; }
+}
+
+Listed\Shape $square = new Plain\Square();
+echo $square->name(), "\n";
+
+string $out = "";
+foreach (Core\Program::implementing<Listed\Shape>() as Listed\Shape $shape) {
+    $out = $out == "" ? $shape->name() : $out . "," . $shape->name();
+}
+echo $out, "\n";
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./listed', {prefix: 'Listed', code: true, discoverable: true});
+autoload('./plain', {prefix: 'Plain', code: true});
+--FILE listed/Shape.nvs--
+<?nvs
+namespace Listed;
+
+interface Shape
+{
+    public function name(): string;
+}
+--FILE listed/Circle.nvs--
+<?nvs
+namespace Listed;
+
+class Circle implements Shape
+{
+    public function name(): string { return "circle"; }
+}
+--FILE plain/Square.nvs--
+<?nvs
+namespace Plain;
+
+class Square implements Listed\Shape
+{
+    public function name(): string { return "square"; }
+}
+--EXPECT--
+square
+dot,circle

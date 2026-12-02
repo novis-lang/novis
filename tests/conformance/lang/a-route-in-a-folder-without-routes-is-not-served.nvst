@@ -1,0 +1,48 @@
+--TEST--
+A `#[Route]` method in a folder whose `autoload` lines do not add `routes` is not served, even when the program loads its class by name — `rule:programs/autoload`
+--GET--
+page=2
+--FILE--
+<?nvs
+// `Site` and `Admin` both declare `GET /`. Only `Site` has `routes`, so the
+// table has one row and the request matches `Site\Home::index`. If `Admin`
+// had a row too, the program would not compile: two routes would share a path.
+require './bootstrap.nvs';
+
+echo Admin\Panel::label(), "\n";
+
+?Core\Router\Match $matched = Core\Request::route();
+if ($matched != null) {
+    echo $matched->is(Site\Home::index) ? "Site\\Home::index" : "another route", "\n";
+} else {
+    echo "no route\n";
+}
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./site', {prefix: 'Site', code: true, routes: true});
+autoload('./admin', {prefix: 'Admin', code: true});
+--FILE site/Home.nvs--
+<?nvs
+namespace Site;
+
+class Home
+{
+    #[Core\Route(path: "/", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function index(): string { return "site"; }
+}
+--FILE admin/Panel.nvs--
+<?nvs
+namespace Admin;
+
+class Panel
+{
+    public static function label(): string { return "the admin class is loaded"; }
+
+    #[Core\Route(path: "/", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function index(): string { return "admin"; }
+}
+--EXPECT--
+the admin class is loaded
+Site\Home::index
