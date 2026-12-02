@@ -243,6 +243,10 @@ pub(crate) struct Compiled {
     /// How many files' bodies the compile that built this unit checked, which the
     /// `program reloaded` record carries.
     checked: usize,
+    /// How many source files the compile that built this unit lowered, which the
+    /// `program reloaded` record carries: every file of the program, because the
+    /// lowering runs over the whole program.
+    lowered: usize,
 }
 
 /// The copy site table of `program`, whose files `map` has: one row per copy the ownership pass
@@ -475,9 +479,10 @@ struct Failure {
 pub(crate) enum Rechecked {
     /// The path serves a new unit now, and `program` is its whole-program
     /// digest. `checked` counts the files whose bodies the compile that built
-    /// it checked, `compiled` and `reused` the functions it compiled and
-    /// took without a compile, and `written` the source-file entries it
-    /// stored. `units` and `traces` are the entries the unit table and its
+    /// it checked, `lowered` the files it lowered, `emitted` the functions
+    /// whose Cranelift IR it built, `compiled` and `reused` the functions it
+    /// compiled and took without a compile, `placed` the bytes of code it
+    /// mapped, and `written` the source-file entries it stored. `units` and `traces` are the entries the unit table and its
     /// trace index hold once it swapped, every path's together: a count that
     /// grows with edits is a leak, and a test outside the process reads it.
     /// `interner`, `settled` and `rebuilds` are the kept front-end session's
@@ -493,8 +498,11 @@ pub(crate) enum Rechecked {
         entry: PathBuf,
         program: Digest,
         checked: usize,
+        lowered: usize,
+        emitted: usize,
         compiled: usize,
         reused: usize,
+        placed: usize,
         written: usize,
         units: usize,
         traces: usize,
@@ -1032,7 +1040,7 @@ impl Compiler {
             }
             Some(_) => None,
             None => (now.serving() != before.serving()).then(|| {
-                let (work, checked) = self.work_at(written, now.unit).unwrap_or_default();
+                let (work, checked, lowered) = self.work_at(written, now.unit).unwrap_or_default();
                 let (interner, settled, rebuilds, editing) = self.front_counts();
                 Rechecked::Swapped {
                     interner,
@@ -1042,8 +1050,11 @@ impl Compiler {
                     entry: written.to_path_buf(),
                     program: now.unit.program,
                     checked,
+                    lowered,
+                    emitted: work.emitted,
                     compiled: work.compiled,
                     reused: work.reused,
+                    placed: work.placed,
                     written: work.written,
                     units: shared(&self.units).len(),
                     traces: shared(&self.traces).len(),
@@ -1052,12 +1063,18 @@ impl Compiler {
         }
     }
 
-    /// The functions the compile of `generation` compiled and reused, and the
-    /// files it checked, where its unit is in the table.
-    fn work_at(&self, path: &Path, generation: Generation) -> Option<(crate::cache::Work, usize)> {
+    /// The back-end work of the compile of `generation`, and the files it
+    /// checked and lowered, where its unit is in the table.
+    fn work_at(
+        &self,
+        path: &Path,
+        generation: Generation,
+    ) -> Option<(crate::cache::Work, usize, usize)> {
         let key = self.key_of(path, generation);
         match shared(&self.units).get(&key)? {
-            CompileState::Ready(compiled) => Some((compiled.work, compiled.checked)),
+            CompileState::Ready(compiled) => {
+                Some((compiled.work, compiled.checked, compiled.lowered))
+            }
             CompileState::Compiling(_) | CompileState::Failed(_) => None,
         }
     }
@@ -2362,6 +2379,7 @@ impl Compiler {
                     copy_sites: copy_sites(&lowered, &checked.map),
                     work,
                     checked: checked_files,
+                    lowered: files.len(),
                 })
             })
             .map_err(|error| {
@@ -3840,7 +3858,7 @@ mod tests {
         let next = compiler
             .pointer(&entry)
             .and_then(|now| compiler.work_at(&entry, now.unit))
-            .map(|(_, checked)| checked);
+            .map(|(_, checked, _)| checked);
         held.release();
         drop(reload.join().expect("the reload does not panic"));
 
@@ -4144,7 +4162,7 @@ mod tests {
         let checked = compiler
             .pointer(&entry)
             .and_then(|now| compiler.work_at(&entry, now.unit))
-            .map(|(_, checked)| checked);
+            .map(|(_, checked, _)| checked);
         releaser.join().expect("the releaser does not panic");
         drop(reload.join().expect("the reload does not panic"));
 

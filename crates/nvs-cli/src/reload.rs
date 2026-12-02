@@ -1159,7 +1159,8 @@ impl Reports {
 
 /// The record of one program a check swapped or found broken. A swap names
 /// the entry file, its new program digest, and the work of the compile: files
-/// checked, functions compiled and reused, entries written. A failure names the entry file
+/// checked and lowered, functions emitted, compiled and reused, bytes placed,
+/// entries written. A failure names the entry file
 /// and its first error's file, line and message, where it has a place.
 fn program_record(found: &crate::script::Rechecked) -> Record {
     use crate::script::Rechecked;
@@ -1168,8 +1169,11 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             entry,
             program,
             checked,
+            lowered,
+            emitted,
             compiled,
             reused,
+            placed,
             written,
             units,
             traces,
@@ -1186,8 +1190,14 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 ("entry".to_string(), text(&entry.display().to_string())),
                 ("program".to_string(), text(&program.to_string())),
                 ("checked".to_string(), count(checked)),
+                // The back end's work: files lowered, functions emitted, and the bytes of code
+                // mapped, which `rule:config/an-edit-reaches-the-next-request-without-a-restart`
+                // holds to what the change reached.
+                ("lowered".to_string(), count(lowered)),
+                ("emitted".to_string(), count(emitted)),
                 ("compiled".to_string(), count(compiled)),
                 ("reused".to_string(), count(reused)),
+                ("placed".to_string(), count(placed)),
                 ("written".to_string(), count(written)),
                 // The compiled units this process maps now, read as the record is written: a
                 // compile a newer change stopped leaves none behind, and a test reads it here.

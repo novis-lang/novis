@@ -67,14 +67,20 @@ const LIST_MAGIC: [u8; 4] = *b"NVSL";
 /// The magic a hint opens with.
 const HINT_MAGIC: [u8; 4] = *b"NVSH";
 
-/// What one call of [`super::unit_for_counted`] did: functions compiled and reused, and source-file
-/// entries written to the store.
+/// What one call of [`super::unit_for_counted`] did: functions emitted, compiled and reused, bytes
+/// placed, and source-file entries written to the store.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Work {
+    /// Functions whose Cranelift IR this call built, to compile it or to key it. A warm hit
+    /// emits none.
+    pub(crate) emitted: usize,
     /// Functions Cranelift compiled in this call.
     pub(crate) compiled: usize,
     /// Functions placed from the store without a compile.
     pub(crate) reused: usize,
+    /// Bytes of code, literals and stubs this call mapped. `0` for a whole-program compile,
+    /// whose pages the JIT maps and does not count.
+    pub(crate) placed: usize,
     /// Source-file entries this call published: one per file whose functions' keys moved. An
     /// entry the store already has is not written again, and neither is the list or the hint
     /// counted here.
@@ -618,14 +624,14 @@ fn in_program_order<'a>(
 }
 
 /// The read path for a program list: every entry it names, placed and bound into the unit, and
-/// how many functions that placed. With `keep`, the pieces it placed come back too. `None` at the
+/// the work: the functions it placed and their bytes. With `keep`, the pieces it placed come back too. `None` at the
 /// first step that misses.
 pub(crate) fn warm_list(
     program: &nvs_ir::Program,
     cache: &Cache,
     key: Digest,
     keep: bool,
-) -> Option<(nvs_codegen::Unit, usize, Option<Kept>)> {
+) -> Option<(nvs_codegen::Unit, Work, Option<Kept>)> {
     let entries = entries_of(cache, key)?;
     let pieces: FxHashMap<&str, &Piece> = entries
         .iter()
@@ -643,10 +649,14 @@ pub(crate) fn warm_list(
     // no payload carries a descriptor (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
     let descriptors = nvs_codegen::Descriptors::of(program);
     let loaded = place(&functions, &literals, &this_process(&descriptors)).ok()?;
-    let reused = functions.len();
+    let work = Work {
+        reused: functions.len(),
+        placed: loaded.bytes(),
+        ..Work::default()
+    };
     let unit = descriptors.into_unit(Box::new(loaded));
     let kept = keep.then(|| Kept::of(entries.into_iter().flat_map(|entry| entry.pieces)));
-    Some((unit, reused, kept))
+    Some((unit, work, kept))
 }
 
 /// The miss path: reuse every function `kept` holds, or with nothing kept every function the
@@ -723,14 +733,17 @@ pub(crate) fn compile_and_store(
     let literals = compiled.literals_for(&all);
     let descriptors = nvs_codegen::Descriptors::of(program);
     let loaded = place(&functions, &literals, &this_process(&descriptors)).map_err(|_| done)?;
+    let placed = loaded.bytes();
 
     // Only placed code is stored, so the store never holds an entry this loader refuses.
     let written = store_in.map_or(0, |Store { cache, key, hint }| {
         store(cache, program, &compiled, &all, key, hint)
     });
     let work = Work {
+        emitted: compiled.keys.len(),
         compiled: done,
         reused: owned.len() - done,
+        placed,
         written,
     };
     let provenance = if done == 0 {

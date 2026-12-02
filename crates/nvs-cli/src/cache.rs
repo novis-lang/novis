@@ -466,6 +466,13 @@ pub(crate) struct Loaded {
     functions: BTreeMap<String, usize>,
 }
 
+impl Loaded {
+    /// The length of the mapping: the code, literals and stubs placed into it.
+    pub(crate) fn bytes(&self) -> usize {
+        self.pages.len()
+    }
+}
+
 /// The loader's last step, binding, from this side: the addresses this loader placed, by the names
 /// `nvs-codegen` emitted them under.
 ///
@@ -1112,9 +1119,9 @@ pub(crate) fn unit_for_kept(
     let whole = |before: usize| {
         nvs_codegen::compile(program).map(|unit| {
             let work = Work {
+                emitted: before + program.functions.len(),
                 compiled: before + program.functions.len(),
-                reused: 0,
-                written: 0,
+                ..Work::default()
             };
             (unit, Provenance::Compiled, work, None)
         })
@@ -1145,14 +1152,8 @@ pub(crate) fn unit_for_kept(
         hint: per_file::hint_key(source.name, cache.env(), level),
     });
     if let Some(store) = store
-        && let Some((unit, reused, kept)) =
-            per_file::warm_list(program, store.cache, store.key, keep)
+        && let Some((unit, work, kept)) = per_file::warm_list(program, store.cache, store.key, keep)
     {
-        let work = Work {
-            compiled: 0,
-            reused,
-            written: 0,
-        };
         return Ok((unit, Provenance::Loaded, work, kept));
     }
     match per_file::compile_and_store(program, store, kept, keep) {
@@ -2174,12 +2175,8 @@ mod tests {
         assert_eq!(ran(&unit), "15", "the edited body runs");
         assert_eq!(provenance, Provenance::Compiled);
         assert_eq!(
-            work,
-            Work {
-                compiled: 1,
-                reused: edited.functions.len() - 1,
-                written: 0,
-            },
+            (work.compiled, work.reused, work.written),
+            (1, edited.functions.len() - 1, 0),
             "a body edit compiles its own function, and the rest comes from memory"
         );
         assert!(
