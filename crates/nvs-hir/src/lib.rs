@@ -86,7 +86,7 @@ pub use link_targets::{LinkParam, LinkRoute, LinkTarget, LinkTargets};
 pub use members::{ClassMembers, MemberResolver, MemberTable};
 pub use qname::QName;
 pub use requires::{
-    Loaded, Parses, resolve_program, resolve_program_borrowing, resolve_program_linted,
+    Asked, Loaded, Parses, resolve_program, resolve_program_borrowing, resolve_program_linted,
 };
 pub use resolve::{
     Import, Module, Resolver, added_enum_hidden, owned_enum, owned_enum_in_scope,

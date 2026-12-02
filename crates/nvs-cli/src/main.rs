@@ -1146,7 +1146,7 @@ fn front_end_extended(
         None,
         extensions,
         backtracking,
-        false,
+        nvs_hir::Asked::default(),
         Sink::Text,
         config::Init::Never,
         None,
@@ -1203,7 +1203,10 @@ fn front_end_granted(
         config,
         Vec::new(),
         nvs_types::Backtracking::Allow,
-        strict_docs,
+        nvs_hir::Asked {
+            strict_docs,
+            scan: false,
+        },
         sink,
         init,
         None,
@@ -1235,7 +1238,7 @@ fn front_end_looking(
         None,
         extensions,
         backtracking,
-        false,
+        nvs_hir::Asked::default(),
         Sink::Serve,
         config::Init::Never,
         Some(looked),
@@ -1357,7 +1360,7 @@ fn front_end_in(
     config: Option<&[std::path::PathBuf]>,
     extensions: Vec<nvs_ext::manifest::Manifest>,
     backtracking: nvs_types::Backtracking,
-    strict_docs: bool,
+    asked: nvs_hir::Asked,
     sink: Sink,
     init: config::Init,
     looked: Option<&mut Looked>,
@@ -1452,15 +1455,8 @@ fn front_end_in(
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
         let mark = phases::start();
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
-        let (mut diags, module, loaded, autoload) = resolve_entry(
-            &mut map,
-            id,
-            roster,
-            strict_docs,
-            borrowed,
-            &classes,
-            session,
-        );
+        let (mut diags, module, loaded, autoload) =
+            resolve_entry(&mut map, id, roster, asked, borrowed, &classes, session);
         // `rule:packaging/a-package-file-stays-under-its-declared-prefix` and
         // `rule:packaging/a-package-cannot-reach-its-host`, over every file the walk loaded.
         // Each package's `optional` list goes into the grant table's digest, because an
@@ -1693,7 +1689,7 @@ fn resolve_entry(
     map: &mut SourceMap,
     id: nvs_diagnostics::SourceId,
     core: nvs_hir::CoreRoster<'_>,
-    strict_docs: bool,
+    asked: nvs_hir::Asked,
     borrowed: &[nvs_hir::autoload::Site],
     extensions: &[nvs_hir::ExtensionClass],
     session: Option<&mut nvs_lsp::Session>,
@@ -1718,15 +1714,7 @@ fn resolve_entry(
         }
     };
     let (module, loaded, autoload) = nvs_hir::resolve_program_linted(
-        id,
-        stmts,
-        map,
-        core,
-        &mut diags,
-        strict_docs,
-        borrowed,
-        extensions,
-        parses,
+        id, stmts, map, core, &mut diags, asked, borrowed, extensions, parses,
     );
     (diags, module, loaded, autoload)
 }
@@ -1854,7 +1842,10 @@ fn run_check(
                 Some(config),
                 Vec::new(),
                 nvs_types::Backtracking::Allow,
-                flags.strict_docs,
+                nvs_hir::Asked {
+                    strict_docs: flags.strict_docs,
+                    scan: false,
+                },
                 sink,
                 init,
                 None,
@@ -3802,13 +3793,19 @@ impl Program {
                 (map, entry)
             }
         };
+        // `nvs test` asks for the scan, because its tests are the `#[Test]`
+        // methods of the folders with `tests`, and no call names them
+        // (`rule:testing/test-attribute`).
         let mut checked = front_end_in(
             map,
             &entry,
             None,
             extensions,
             backtracking,
-            false,
+            nvs_hir::Asked {
+                strict_docs: false,
+                scan: true,
+            },
             Sink::Text,
             config::Init::Never,
             looked,

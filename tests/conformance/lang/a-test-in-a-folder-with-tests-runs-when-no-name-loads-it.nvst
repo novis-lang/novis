@@ -1,0 +1,31 @@
+--TEST--
+A `#[Test]` method in a folder whose `autoload` line adds `tests` runs in `nvs test`, even when nothing names its class — `rule:testing/test-attribute`
+--RUN--
+test
+--FILE--
+<?nvs
+// This program does not name `Suite\LabelTest`.
+// `nvs test` finds its test in the `suite` folder.
+require './bootstrap.nvs';
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./suite', {prefix: 'Suite', code: true, tests: true});
+--FILE suite/LabelTest.nvs--
+<?nvs
+namespace Suite;
+
+use Core\Test;
+
+final class LabelTest
+{
+    #[Core\Test]
+    public function theLabelIsRead(): void
+    {
+        Test::assertSame("label", "label");
+    }
+}
+--EXPECTF--
+  Suite\LabelTest
+    ✓ theLabelIsRead%s%f ms
+
+  0 failed, 1 passed, 0 skipped, 0 flaky in %d ms

@@ -196,7 +196,7 @@ pub(crate) fn extract_counted(
         component.into_iter().collect(),
         // A package's API is the same under every deployment's `[regex]` policy.
         nvs_types::Backtracking::Allow,
-        false,
+        nvs_hir::Asked::default(),
         crate::Sink::Text,
         crate::config::Init::Never,
         None,

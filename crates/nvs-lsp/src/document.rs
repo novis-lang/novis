@@ -1484,7 +1484,7 @@ pub(crate) fn analyse_through(
             imports: &imports,
         },
         &mut diags,
-        false,
+        nvs_hir::Asked::default(),
         lender.map_or(&[], |lender| lender.sites()),
         &nvs_types::ext_lib::hir_classes(&extensions.manifests),
         Some(&mut *parses),

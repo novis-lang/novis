@@ -1,0 +1,31 @@
+--TEST--
+A `#[Command]` method in a folder whose `autoload` line adds `commands` is a command of the program, even when nothing names its class — `rule:programs/autoload`
+--FILE--
+<?nvs
+// This program does not name `Jobs\Cleanup`.
+// `Core\Command::run` finds the command `tidy` in the `jobs` folder.
+require './bootstrap.nvs';
+
+uint $status = Core\Command::run();
+echo "status: ", $status, "\n";
+--FILE bootstrap.nvs--
+<?nvs
+autoload('./jobs', {prefix: 'Jobs', code: true, commands: true});
+--FILE jobs/Cleanup.nvs--
+<?nvs
+namespace Jobs;
+
+class Cleanup
+{
+    #[Core\Command(name: "tidy", about: "Tidy the jobs")]
+    public static function tidy(): uint
+    {
+        echo "jobs tidy\n";
+        return 0;
+    }
+}
+--ARGS--
+tidy
+--EXPECT--
+jobs tidy
+status: 0

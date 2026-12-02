@@ -282,7 +282,7 @@ pub fn resolve_program(
         map,
         core,
         diags,
-        false,
+        Asked::default(),
         &[],
         &[],
         None,
@@ -292,11 +292,8 @@ pub fn resolve_program(
 /// [`resolve_program`] with `rule:tooling/strict-docs`'s lint in front of it —
 /// the same walk, reporting a public member with no doc comment as it goes.
 ///
-/// `strict_docs` is true only under `nvs check --strict-docs`, which mirrors
-/// the way `nvs-cli`'s `front_end_granted` carries the `[capabilities]`
-/// question: one entry point per caller that asks, rather than a flag every
-/// caller of the plain one has to pass. It reaches every file the walk loaded,
-/// not the entry point alone — the program is what a package publishes.
+/// `asked` is what the caller asks of the walk beyond the program ([`Asked`]):
+/// `rule:tooling/strict-docs`'s lint and a scan no call in the program names.
 ///
 /// `borrowed` is what [`resolve_program_borrowing`] takes, and `nvs check`
 /// passes it when the file it checks is one a program autoloads or requires
@@ -320,7 +317,7 @@ pub fn resolve_program_linted(
     map: &mut SourceMap,
     core: CoreRoster<'_>,
     diags: &mut Diagnostics,
-    strict_docs: bool,
+    asked: Asked,
     borrowed: &[Site],
     extensions: &[ExtensionClass],
     parses: Option<&mut dyn Parses>,
@@ -331,7 +328,7 @@ pub fn resolve_program_linted(
         map,
         core,
         diags,
-        strict_docs,
+        asked,
         borrowed,
         extensions,
         parses,
@@ -367,11 +364,27 @@ pub fn resolve_program_borrowing(
         map,
         core,
         diags,
-        false,
+        Asked::default(),
         borrowed,
         &[],
         parses,
     )
+}
+
+/// What a caller asks of the walk beyond resolving the program, for
+/// [`resolve_program_linted`]. The default asks nothing more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// `rule:tooling/strict-docs`'s lint: a public member with no doc comment
+    /// is reported. Only `nvs check --strict-docs` asks. It reaches every file
+    /// the walk loaded, not the entry point alone, since the program is what a
+    /// package publishes.
+    pub strict_docs: bool,
+    /// `rule:programs/implementing`'s scan, whether or not a call in the
+    /// program asks for it. `nvs test` asks, because the tests it runs are the
+    /// `#[Test]` methods of the folders with `tests`, and no call in the
+    /// program names them. It costs the program the directory listing.
+    pub scan: bool,
 }
 
 /// The walk behind every `resolve_program` entry point.
@@ -385,7 +398,7 @@ fn walk(
     map: &mut SourceMap,
     core: CoreRoster<'_>,
     diags: &mut Diagnostics,
-    strict_docs: bool,
+    asked: Asked,
     borrowed: &[Site],
     extensions: &[ExtensionClass],
     mut parses: Option<&mut dyn Parses>,
@@ -440,10 +453,11 @@ fn walk(
     let mut sites: Vec<Site> = Vec::new();
     let mut wanted: Vec<(QName, Span)> = Vec::new();
     // `rule:programs/implementing`'s opt-in: the first `implementing<T>()` site
-    // seen, and `None` once
-    // the scan it asked for has run. A program writing no such call leaves it
-    // `None` for the whole walk and never lists a directory.
-    let mut scan: Option<Span> = None;
+    // seen, and `None` once the scan it asked for has run. A program writing no
+    // such call leaves it `None` for the whole walk and never lists a
+    // directory, unless the caller asked for the scan, which starts at the
+    // entry.
+    let mut scan: Option<Span> = asked.scan.then(|| Span::at(entry_id, 0));
     let mut probed: FxHashSet<QName> = FxHashSet::default();
     let mut autoload_map: Option<AutoloadMap> = None;
     // The classes a link names under an `autoload links` root, each read for
@@ -740,7 +754,7 @@ fn walk(
             &file.stmts,
             map.file(file.id),
             (&module.symbols, &module.graph),
-            strict_docs,
+            asked.strict_docs,
             (uses.at(file.id), &mut doc_targets),
             diags,
         );
@@ -1117,11 +1131,13 @@ fn record_written_class_name(operand: &Expr, ty: &Type, src: &SourceFile, out: &
 /// anywhere in the program turn every autoload root's whole tree into files
 /// to load.
 ///
-/// Three classes ask for the same scan. `Core\Program`'s enumeration members
+/// Four classes ask for the same scan. `Core\Program`'s enumeration members
 /// are the enumeration's own query. `Core\Router`'s and `Core\Request`'s route readers
 /// need the compile-time route table, which `rule:routing/table-is-opt-in`
 /// builds by filtering *this* enumeration by a `#[Core\Route]` attribute
-/// rather than by an implemented interface. That is why all three are member
+/// rather than by an implemented interface. `Core\Command::run` needs the
+/// command table, which is the same enumeration filtered by `#[Core\Command]`.
+/// That is why all four are member
 /// lists here and not separate walks: a program calling any of them pays the
 /// directory-listing dependency
 /// (`rule:packaging/autoload-probes-fold-into-the-cache-key`) once, and a program
@@ -1156,10 +1172,16 @@ const REQUEST_CLASS: &str = r"Core\Request";
 /// comes from the server's mount table, and every `Core\Router\Match` reader
 /// is an instance method reached through `route`, `match` or `signedRoute`.
 const REQUEST_SCAN_MEMBERS: &[&str] = &["route"];
+const COMMAND_CLASS: &str = r"Core\Command";
+/// The `Core\Command` members that read the command table. `run` matches the
+/// process's arguments against it, and its commands are the `#[Command]`
+/// methods of the folders with `commands`, which an entry that only calls
+/// `run` never names.
+const COMMAND_SCAN_MEMBERS: &[&str] = &["run"];
 
 /// Whether this static call opts a program into the scan: a
-/// [`PROGRAM_SCAN_MEMBERS`], [`ROUTER_SCAN_MEMBERS`] or
-/// [`REQUEST_SCAN_MEMBERS`] call.
+/// [`PROGRAM_SCAN_MEMBERS`], [`ROUTER_SCAN_MEMBERS`],
+/// [`REQUEST_SCAN_MEMBERS`] or [`COMMAND_SCAN_MEMBERS`] call.
 ///
 /// Matched nominally against the *resolved* class name, so a `use Core;` plus
 /// `Program::implementing<Module>()` is the same call as the fully written
@@ -1185,6 +1207,8 @@ fn is_program_scan(class: &Expr, method: &MemberName, src: &SourceFile, out: &Ha
         ROUTER_SCAN_MEMBERS
     } else if class_name == QName::parse(REQUEST_CLASS) {
         REQUEST_SCAN_MEMBERS
+    } else if class_name == QName::parse(COMMAND_CLASS) {
+        COMMAND_SCAN_MEMBERS
     } else {
         return false;
     };
@@ -2355,7 +2379,7 @@ mod tests {
             &mut map,
             CoreRoster::Trusted,
             &mut diags,
-            false,
+            Asked::default(),
             &[],
             &[],
             Some(parses),
@@ -2911,7 +2935,7 @@ class Unreached {}
                 &mut map,
                 CoreRoster::Trusted,
                 &mut diags,
-                false,
+                Asked::default(),
                 &[],
                 &[class],
                 None,
@@ -2968,7 +2992,7 @@ class Unreached {}
                     &mut map,
                     CoreRoster::Trusted,
                     &mut diags,
-                    false,
+                    Asked::default(),
                     &[],
                     std::slice::from_ref(&ledger),
                     None,

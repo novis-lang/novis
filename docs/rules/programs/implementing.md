@@ -34,9 +34,10 @@ folder — a folder with `routes`, `commands`, `tests` or `discoverable`. A fold
 `links` is never listed. This is the one place resolution is not lazy, and the only thing in Novis that makes a compiled unit depend
 on a *directory's contents* rather than a file's bytes. It is therefore opt-in: **a program that calls
 no `Core\Program` enumeration member — this one, `implementingWith` or `constructors` — nor a
-`Core\Router` or `Core\Request` member whose answer comes from the compile-time route table performs no
-scan at all**, and a program calling any of them pays the directory-listing dependency once, however
-many it calls. Type checking and lowering stay lazy regardless — a discovered class nobody calls is
+`Core\Router` or `Core\Request` member whose answer comes from the compile-time route table, nor
+`Core\Command::run`, performs no scan at all**, and a program calling any of them pays the
+directory-listing dependency once, however many it calls. `nvs test` scans every program it runs,
+because its tests are the `#[Test]` methods of the folders with `tests`, and no call names them. Type checking and lowering stay lazy regardless — a discovered class nobody calls is
 never checked past its declaration and never reaches codegen.
 
 - **Memory:** the scan's symbol entries are O(declarations under the listed folders), held per host and
