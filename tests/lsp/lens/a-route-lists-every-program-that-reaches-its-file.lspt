@@ -1,0 +1,32 @@
+--TEST--
+a `#[Route]` method lists every program of the workspace that reaches its file, with what that program does with it: one serves it, and one has only its code, `rule:programs/autoload`
+--FILE--
+<?nvs
+echo 'nothing';
+--FILE Shop/src/Items.nvs--
+<?nvs
+namespace Shop;
+
+use Core\Http\Method;
+
+class Items {
+    #[Core\Route(path: '/items', method: Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function list(): string {
+        return 'items';
+    }
+}
+--FILE Shop/public/index.nvs--
+<?nvs
+autoload('../src', { prefix: 'Shop', code: true, routes: true, links: true });
+echo Core\Router::url('Shop\Items::list');
+--FILE Blog/public/index.nvs--
+<?nvs
+autoload('../../Shop/src', { prefix: 'Shop', code: true });
+echo new Shop\Items()->list();
+--REQUEST--
+codeLens in=Shop/src/Items.nvs
+--EXPECT--
+6:7 1 reference -> Blog/public/index.nvs:3:10
+9:21 1 reference -> Blog/public/index.nvs:3:24
+9:21 served by `Shop/public/index.nvs` · code only in `Blog/public/index.nvs`

@@ -1,16 +1,22 @@
-//! The two things a reader cannot see, written where the source left them out.
+//! The three things a reader cannot see, written where the source left them out.
 //!
 //! `rule:ide/every-feature-is-staged-behind-its-dependency` lists inlay hints
 //! among what the VS Code client gets, and
-//! `rule:ide/the-request-set-is-closed` admits them bounded to two idioms.
-//! This module answers **only** those two:
+//! `rule:ide/the-request-set-is-closed` admits them bounded to three shapes.
+//! This module answers **only** those three:
 //!
 //! | Shape | Hint |
 //! |---|---|
 //! | `var $x = …` or a `foreach` binding written `var` (`rule:types/var-inference`) | `: T`, after the name |
 //! | a call argument written as a bare literal | `name:`, before the literal |
+//! | an `autoload` line (`rule:programs/autoload`) | each folder it reaches with the features the folder ends up with, `App\Blog: code, links, routes`, after the `;` |
 //!
-//! There is no third, and a candidate is a decision rather than an addition:
+//! The third exists because the lines add up: what a folder ends up with is
+//! the union of every line in the bootstrap chain, which no one line shows.
+//! It is read from the map the analysis built
+//! (`nvs_hir::AutoloadMap::reached_by`), so it is the compiler's own answer.
+//!
+//! There is no fourth, and a candidate is a decision rather than an addition:
 //! everything else an editor could annotate — a `foreach` binding with its
 //! type written, a chained call's intermediate type, an anonymous function's return — is
 //! either written in the source already or is a claim about an idiom that is
@@ -18,7 +24,7 @@
 //!
 //! # Decision: a hint is read out of the type phase's table, never re-derived
 //!
-//! Both shapes are answered from what `nvs_types::check_program` already
+//! The first two shapes are answered from what `nvs_types::check_program` already
 //! recorded and from nothing else. A local declaration's type is the binding
 //! `crate::Analysed::local_ty` reads out of `ExprTypeTable::local_scopes`, and a
 //! `foreach` binding's is `ExprTypeTable::declared_ty` at its `var` keyword; the
@@ -158,6 +164,7 @@ impl Walk for Hinting<'_> {
                 }
             }
             StmtKind::LocalDecl { ty, name, .. } => self.declared(ty.as_ref(), *name),
+            StmtKind::AutoloadDecl(decl) => self.autoload(decl.span),
             _ => {}
         }
         walk::stmt_children(self, stmt);
@@ -193,7 +200,7 @@ impl Hinting<'_> {
             return;
         };
         let label = format!(": {}", self.analysed.interner.describe(inferred));
-        self.push(name.end, label, InlayHintKind::TYPE, false);
+        self.push(name.end, label, Some(InlayHintKind::TYPE), false);
     }
 
     /// The type a `foreach` binding written `var` was given, and nothing for
@@ -211,7 +218,26 @@ impl Hinting<'_> {
             return;
         };
         let label = format!(": {}", self.analysed.interner.describe(inferred));
-        self.push(binding.name.end, label, InlayHintKind::TYPE, false);
+        self.push(binding.name.end, label, Some(InlayHintKind::TYPE), false);
+    }
+
+    /// The folders the `autoload` line at `line` reaches, each with the
+    /// features it ends up with from every line of the program, after the
+    /// line's `;`: `App\Blog: code, links, routes`. Two folders are joined by
+    /// `; `, and a folder two roots of one prefix share is shown once. A line
+    /// the map did not take, such as one that does not compile, gets none.
+    fn autoload(&mut self, line: Span) {
+        let mut shown: Vec<String> = Vec::new();
+        for (prefix, _, features) in self.analysed.autoload.reached_by(line) {
+            let folder = format!("{prefix}: {features}");
+            if !shown.contains(&folder) {
+                shown.push(folder);
+            }
+        }
+        if shown.is_empty() {
+            return;
+        }
+        self.push(line.end, shown.join("; "), None, false);
     }
 
     /// The parameter each bare-literal argument of this call fills.
@@ -241,7 +267,12 @@ impl Hinting<'_> {
                 continue;
             };
             let label = format!("{name}:");
-            self.push(arg.value.span.start, label, InlayHintKind::PARAMETER, true);
+            self.push(
+                arg.value.span.start,
+                label,
+                Some(InlayHintKind::PARAMETER),
+                true,
+            );
         }
     }
 
@@ -250,8 +281,9 @@ impl Hinting<'_> {
     /// A type hint follows the name it describes and needs no space before it —
     /// `$x: int` is how the annotation would have been written. A parameter
     /// hint precedes the value and takes one after it, so `greet(name: "hi")`
-    /// reads as the named argument it stands in for.
-    fn push(&mut self, at: BytePos, label: String, kind: InlayHintKind, padded: bool) {
+    /// reads as the named argument it stands in for. An `autoload` line's hint
+    /// has no kind, because it is neither, and follows the `;` with a space.
+    fn push(&mut self, at: BytePos, label: String, kind: Option<InlayHintKind>, padded: bool) {
         if at < self.lo || at > self.hi {
             return;
         }
@@ -259,10 +291,10 @@ impl Hinting<'_> {
         self.hints.push(InlayHint {
             position: position_at(file, at, self.encoding),
             label: InlayHintLabel::String(label),
-            kind: Some(kind),
             text_edits: None,
             tooltip: None,
-            padding_left: None,
+            padding_left: kind.is_none().then_some(true),
+            kind,
             padding_right: padded.then_some(true),
             data: None,
         });

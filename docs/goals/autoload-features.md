@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-lsp/src/hover.rs, crates/nvs-lsp/src/completion.rs, crates/nvs-lsp/src/arguments.rs, crates/nvs-lsp/src/attribute_decls.rs, crates/nvs-types/src/derive.rs, crates/nvs-lsp/src/actions.rs, crates/nvs-diagnostics/src/diagnostic.rs]
   - id: 7
     title: "the editor shows what each folder ends up with, and which programs serve a route"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/hints.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/disk_index.rs, docs/rules/ide/the-request-set-is-closed.md]
   - id: 8
     title: "the feature proofs, the help and the website"
@@ -284,6 +284,25 @@ editor index stores one feature set per folder per entry.
 - A `false` key's fix deletes the key with its separating comma (`autoload::Key::removal`), so the
   line still parses after the fix.
 
+**Decided in stage 7.**
+- What a method does for a program is `Declaration::serves`, a `Features` set read off the attribute
+  names the checker resolved (`Core\Route`, `Core\Command`, `Core\Test`), not off the route and test
+  tables. Those tables drop a row whose folder lacks the feature, so the lens could not say "no
+  program runs this test" from them. It is the command flag the stage asked for, and one byte.
+- The per-entry data is `SymbolIndex::programs`: each program's folders with their features, kept and
+  dropped with `reads`, and written in the index file (format 10). An entry analysed with another
+  program's map is no program and has none. `SymbolIndex::programs_reaching` joins it with the
+  readers through `nvs_hir::autoload::features_in`, which gives every feature to a file outside all
+  folders, since a program reaches that through `require`.
+- The lens lists only programs that read the file. A program with only `links` on the folder reads
+  none of its files, so it is not listed and the lens has no "links only" part. A method in an
+  entry that no other program reaches gets no lens, because the file is the program.
+- A `codeLens` case takes `in=<path>` to ask for another file's lenses
+  (`rule:ide/a-request-line-is-closed`): an autoloaded class lives in a file named after it, which
+  `case.nvs` never is.
+- The hint has no `InlayHintKind`, since it is neither a type nor a parameter, so
+  `nvs.inlayHints.parameterNames` does not turn it off.
+
 **What stops it.** One attempt per item, and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -430,16 +449,250 @@ Each batch is held to AGENTS.md § *Text an end user reads*. The session builds 
 
 ### 7. the editor shows what each folder ends up with, and which programs serve a route
 
-- [ ] `crates/nvs-lsp/src/index.rs:718`: `SymbolIndex` keeps, per entry, the feature set of each
+- [x] `crates/nvs-lsp/src/index.rs:718`: `SymbolIndex` keeps, per entry, the feature set of each
   folder its map reaches. `crates/nvs-lsp/src/disk_index.rs:97` stores it. A changed autoload line
   moves the read in the change graph (`crates/nvs-lsp/src/graph.rs:1`), so every lens that reads it is
   redone.
-- [ ] `crates/nvs-lsp/src/hints.rs:93`: the third hint shape after each autoload line. Its module doc
+- [x] `crates/nvs-lsp/src/hints.rs:93`: the third hint shape after each autoload line. Its module doc
   (`hints.rs:1`) says there are three shapes.
-- [ ] `crates/nvs-lsp/src/server.rs:2905`: the lens on `#[Route]`, `#[Command]` and `#[Test]` methods,
+- [x] `crates/nvs-lsp/src/server.rs:2905`: the lens on `#[Route]`, `#[Command]` and `#[Test]` methods,
   from `SymbolIndex::readers` (`index.rs:2104`) joined with each entry's features. `Declaration`
   (`index.rs:311`) gains the command flag it lacks.
-- [ ] The `.lspt` cases of the check `editor-view` and the two tests of the check `index-features` in
+- [x] The `.lspt` cases of the check `editor-view` and the two tests of the check `index-features` in
+  `crates/nvs-lsp/tests/index.rs:1`. Then each check once.
+
+### 8. the feature proofs, the help and the website
+
+- [ ] `docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md:1` and `details.md`
+  carry the feature table. The examples are:
+  - one module with its own line
+  - another module's code, used without its routes
+  - a package whose routes the application opts into with a second line
+
+  `docs/examples/tools/server/links-between-modules/about.md:1` says a link needs `links`.
+- [ ] An attack under `tests/hostile/lang/programs/`: a module tries to get another module's routes
+  served, its tests run, or its classes listed by naming one of its classes. Every attempt should fail.
+- [ ] A bench under `benches/members/lang/`: building the map for many lines over many folders, with its
+  growth.
+- [ ] `bun nv proofs --owed --goal autoload-features` names nothing.
+- [ ] Each page is reread and stamped:
+  - `website/src/content/docs/guides/how-to-use/modules.mdx:1`
+  - `website/src/content/docs/guides/how-to-use/project-layout.mdx:1`
+  - `website/src/content/docs/syntax/programs/namespaces.mdx:1`
+  - `website/src/content/docs/syntax/programs/require.mdx:1`
+  - `website/src/content/docs/syntax/attributes/routes.mdx:1`
+  - `website/src/content/docs/syntax/index.mdx:1`
+  - `website/src/content/docs/tools/cli/index.mdx:1`
+  - `website/src/content/docs/tools/editor/index.mdx:1`
+  - the four example-app guides under `website/src/content/docs/guides/example-apps/`
+  - `website/src/content/docs/guides/extensions/rust.mdx:1`
+
+  Every `about.md` and `details.md` that the corpus search named is reread too.
+- [ ] `website/src/data/changes.json:1`, two entries of kind `changed`:
+  - `lang:programs/autoload-find-a-class-by-its-namespace`: the new syntax and the features
+  - `tools:server/links-between-modules`: a link needs `links`
+
+**Split:** the examples, the attack and the bench go to one writing subagent, and the page rereads to
+another. The two sets of files are disjoint.
+
+### 9. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, and
+  `bun nv site --check review` green.
+- [ ] Every rule whose record says `"goal": "autoload-features"` is set back to `"status": "shipped"`,
+  its `goal` key removed, and `bun nv rules --render` and `bun nv rules --check` are green.
+- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Stage 7 is done, and `editor-view` and `index-features` are green.
+
+- The nightly's two reds ran on the release commit `97d8395a9b`, and `main` has both fixes
+  (`50d6fc8a09`, `7df06f482b`). Nothing more is owed for them.
+- `nvs-hir`: `AutoloadMap::folders`, `AutoloadMap::reached_by(line)`, `features_in`, and
+  `Features::bits`, `from_bits` and `intersection`.
+- `nvs-lsp`: `SymbolIndex::programs` and `programs_reaching` (`index.rs`), `Declaration::serves`,
+  the index file at format 10 (`disk_index.rs`), the third hint shape (`hints.rs`, its module doc
+  says three), and `programs_lenses` (`server.rs`). § *Decided in stage 7* has the choices.
+- New cases: `hints/an-autoload-line-shows-the-features-of-each-folder.lspt`, the two `lens/` cases
+  of `editor-view`, and the two `index-features` tests in `crates/nvs-lsp/tests/index.rs`.
+  `tests/lsp/lens` and `tests/lsp/hints` are green (35 cases).
+- `rule:ide/the-request-set-is-closed` and `rule:ide/a-request-line-is-closed` say what the lens lists
+  and the new `in=` argument. `cargo clippy --all-targets -- -D warnings` is green.
+
+### Next
+
+1. Stage 8 from its first item: the feature proofs, `nvs help` for `autoload` from `FEATURE_DOCS`,
+   `PATH_DOC` and `PREFIX_DOC` (`crates/nvs-types/src/autoload_features.rs`), and the website.
+2. `bun nv render && bun nv render --website` is owed: the examples changed, so the reference
+   chapters, `core.json` and `llms-full.txt` are stale.
+3. The `links` backlog item below is stage 8's.
+
+Tests expected red until stage 9: any `.out`/`.err` expectation beside a reformatted program that
+quotes a line or column (`bun nv nvs-fmt --bless` writes them again); the CLI and conformance cases
+that print `--autoload-map` with the old columns; fixtures whose explicit prefix repeats a glob's prefix
+at another folder (now E0315); an `.err` or JSON expectation of E0340 or E0342 that prints the
+diagnostic's fixes. A `tests/lsp` case outside `lens/` and `hints/` whose program has `autoload`
+lines may gain the new hint or lens. Website pages edited here need `bun nv site --check stale` stamps.
+
+### Backlog` with what blocked it.
+
+**Lanes.** Stages run in order. Stages 2 to 5 share `crates/nvs-hir/src/autoload.rs` and
+`requires.rs`. Stages 6 and 7 share `crates/nvs-lsp/src/server.rs`. Stage 8 depends on all of them.
+Nothing runs as a side goal.
+
+## Stages
+
+### 1. the rules say what each autoload feature adds
+
+- [x] `docs/rules/programs/autoload.md:1` is rewritten whole: the call form, the six features and the
+  table, the adding up, `false`, the glob in the path, `prefix`, the errors, and what it spends. The
+  Declined list adds:
+  - a row of keywords after `autoload`
+  - named arguments
+  - `false` as a no-op
+  - an `all` shortcut
+  - a `library` modifier
+  - an explicit line that overrides a glob
+  - the `discover` keyword
+  - `searchable` and `listed` as names for `discoverable`
+
+  The old Declined items about `for links` and a separate `link` declaration stay, reworded.
+- [x] `docs/rules/routing/a-link-reaches-another-module.md:1` and
+  `docs/rules/routing/routes-are-compiled-not-registered.md:3`: the route table holds the routes of
+  folders with `routes`. A link needs `links`, and `routes` decides where it goes. The Declined item
+  "compiling the linked module into the linking program" is rewritten: `code` and `links` together now
+  allow it, and routes still stay out.
+- [x] `docs/rules/programs/implementing.md:26`: a scan lists only folders with a listing feature, and
+  only `discoverable` puts a class in the list. `docs/rules/testing/test-attribute.md:14`: the package
+  paragraph is replaced by `tests`. `docs/rules/packaging/a-fetched-package-is-an-autoload-line.md:1`:
+  the generated line adds `code`. `docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md:1`:
+  only listed folders are listed directories.
+- [x] `docs/rules/ide/the-request-set-is-closed.md:9`: the hover, completion and signature help of the
+  autoload bag, the third inlay hint shape, and the lens of every entry that reaches a route's file.
+- [x] An `Explore` subagent lists every fragment under `docs/rules/` that shows the old syntax in a
+  code sample or prose (21 fragments mention `discover` or `autoload links`, among 85 that mention
+  `autoload`). Each is rewritten to the call form. The `docs/ground-rules.md` lines of every changed
+  title agree. Then `bun nv rules --check`.
+
+**Split:** the sweep of the other fragments goes to one writing subagent once the first three items
+have landed. It gets the list and the new `programs/autoload.md`.
+
+### 2. the call form parses, and the map adds up the features of every line per folder
+
+- [x] `crates/nvs-syntax/src/parser/decl.rs:747`: `parse_autoload_decl` parses
+  `autoload(<path or list>, {<key>: <literal>, ...});`. `crates/nvs-syntax/src/ast.rs:2304`:
+  `AutoloadDecl` keeps the paths, the prefix and each key with its span, so every diagnostic and the
+  editor point at one key. The old form still parses in this stage and maps to the full set (stage 5
+  removes it). The literal-only check at `decl.rs:816` covers every value, and a value not written
+  directly is E0123 widened.
+- [x] `crates/nvs-hir/src/autoload.rs:117`: `Site` carries a feature set in place of `links: bool`.
+  `AutoloadMap::build` (`:392`) builds one map in which each folder has the added features of every
+  line that reaches it. The links half, `links_shadowed` (`:300`) and the glob shadowing in `fill`
+  (`:515`) are removed. `resolve` only answers for folders with `code`. `resolve_link` (`:675`)
+  answers for folders with `links`.
+- [x] The diagnostics of § *Diagnostics*, each on the span of the key or line it is about, and each
+  error about adding up names every line involved. `crates/nvs-diagnostics/src/code/names.rs:111`.
+- [x] `render` (`autoload.rs:856`): `nvs check --autoload-map` prints each folder with its features,
+  and keeps the `missing` section.
+- [x] The tests of the check `map`, in a `mod autoload_features` beside the map tests at
+  `crates/nvs-hir/src/requires.rs:2180`. The old helpers `links`, `discover` and `discover_under`
+  (`requires.rs:2913`) give way to one helper that takes a feature set. Then
+  `cargo test --lib autoload_features` once.
+
+### 3. a class gets rows and a place in implementing only from the features of its folder
+
+- [x] `crates/nvs-types/src/check.rs:987`: the `ClassDecl` arm runs every check as before, then
+  `keep_rows_of_features` drops the command and route rows the class added when its file lacks
+  `commands` or `routes`. The declaration checks still run for every class.
+- [x] `crates/nvs-types/src/test_code.rs:153`: `listed_implementors` keeps only classes whose folder
+  has `discoverable` (with `require`d files and the entry always kept).
+- [x] `crates/nvs-hir/src/requires.rs:596`: the scan lists only folders with a listing feature
+  (`enumerate_recording`, `autoload.rs:790`). `crates/nvs-cli/src/bundle.rs:397` bundles what
+  § *A scan lists only* says.
+- [x] `crates/nvs-types/src/test_inherit.rs:296`: the package filter is removed.
+  `crates/nvs-cli/src/package/fetch.rs:589` writes `autoload('./<slug>/src', {prefix: '<prefix>', code: true});`.
+  The package entry's own line is settled as § *`tests` replaces the package test rule* says.
+- [x] The five conformance cases of the check `rows` at `tests/conformance/lang/<name>.nvst:1`, plus
+  one that a subclass in a code-only folder nothing names cannot be created. The four tests of the
+  check `scan` in a `mod autoload_scan` in `requires.rs`. Then each check once.
+  - [x] The four `scan` tests, green once.
+  - [x] `a-route-in-a-folder-without-routes-is-not-served.nvst`
+  - [x] `a-command-in-a-folder-without-commands-is-not-a-command.nvst`
+  - [x] `a-test-in-a-folder-without-tests-does-not-run.nvst`
+  - [x] `a-class-in-a-folder-without-discoverable-is-not-listed.nvst`
+  - [x] `a-class-of-a-code-only-folder-runs-where-it-is-named.nvst`, and the case that a subclass
+    in a code-only folder nothing names cannot be created. Then the check `rows` once.
+
+### 4. a link reaches a route through the links feature, here or on another mount
+
+- [x] `crates/nvs-hir/src/requires.rs:644`: the link walk reads targets from folders with `links`, and
+  `crates/nvs-hir/src/link_targets.rs:1` reads a class's routes when its folder has `links` and no
+  `routes`, whether or not it also has `code`.
+- [x] `crates/nvs-types/src/links.rs:700`: a link to a route in a folder with `routes` and `links` is a
+  local link. A link to one with `links` and no `routes` is a link to another module (`foreign_route`,
+  `links.rs:860`). A link to a route in a folder without `links` is the new error, with a fix that adds
+  `links: true` to the line that adds `routes`.
+- [x] `crates/nvs-cli/src/serve.rs:2815` and `crates/nvs-runtime/src/inproc.rs:227`: the boot table
+  reads the module links the same way. A row with the target handler in its own table is the
+  linking row itself.
+- [x] The four tests of the check `links` in `crates/nvs-cli/tests/links_between_modules.rs:1`. Then
+  `cargo test --test links_between_modules` once.
+
+### 5. every file of the tree is rewritten, and the old syntax is gone
+
+- [x] A Bun script under `.agent-tmp/` rewrites every old line as § *Old syntax* says, across the 262
+  lines in `.nvs`, `.nvst` and `.lspt` files and the inline fixtures of 53 Rust files (the corpus
+  list is in the handoff). It runs once, its diff is read, and it is deleted. `tools/nv/cmd/scaling.ts:532`
+  and `tools/nv/cmd/serve-mem.ts:169` generate lines and are rewritten by hand.
+- [x] `crates/nvs-syntax/src/parser/decl.rs:747`: the old form gives one error that shows the call
+  form, and the test of the check `old-syntax` in `crates/nvs-syntax/src/parser/tests/decl.rs:1`.
+  The `discover`, `links` and `from` words leave `completion.rs:3399`,
+  `editors/vscode/syntaxes/nvs.tmLanguage.json:478` and its grammar fixture
+  `editors/vscode/test/grammar/fixtures/keywords.nvs:1`.
+- [x] `crates/nvs-fmt/src/chain.rs:236`: the call form gets one layout. The bag stays on one line when
+  it fits, and otherwise has one key per line. `bun nv nvs-fmt` reformats the corpus.
+- [x] The teaching files are cut down to the features each uses, as § *Old syntax* says.
+- [x] `cargo build`, `cargo clippy --all-targets -- -D warnings`, and the test of the check
+  `old-syntax` once.
+
+**Split:** the teaching files go to writing subagents in disjoint batches: `docs/examples/`, then
+`website/` with `website/snippets/`, then `benches/`, `apps/`, `examples/`, `viewer/` and `packages/`.
+Each batch is held to AGENTS.md § *Text an end user reads*. The session builds once they all end.
+
+### 6. the editor says what every feature does
+
+- [x] The feature table of § *The editor explains every feature from one table*, in `crates/nvs-types`
+  beside `ATTRIBUTE_DOCS` (`derive.rs:223`). The bag check of stage 2 reads it.
+- [x] `crates/nvs-lsp/src/hover.rs:187`: hover on a key gives what it adds and what it needs. Hover on
+  `prefix` and on a path keeps today's answer (`hover.rs:945`). Hover on a glob path lists the folders
+  it matched.
+- [x] `crates/nvs-lsp/src/completion.rs:1685`: inside the bag, the keys not yet written, each with its
+  text. `crates/nvs-lsp/src/hover.rs:394`: signature help on the call lists the path, `prefix` and
+  every feature.
+- [x] Each new diagnostic carries its `Suggestion`. A feature without `code` gets "add `code: true`",
+  `false` gets "delete the key", and a link without `links` gets "add `links: true`".
+- [x] The five `.lspt` cases of the check `editor-docs`. The old cases that pin "nothing" on an
+  autoload line are rewritten for the call form:
+  - `tests/lsp/hover/an-autoload-declaration-has-no-hover.lspt`
+  - `tests/lsp/signature/an-autoload-declaration-answers-none.lspt`
+  - `tests/lsp/actions/an-autoload-declaration-is-offered-nothing.lspt`
+
+### 7. the editor shows what each folder ends up with, and which programs serve a route
+
+- [x] `crates/nvs-lsp/src/index.rs:718`: `SymbolIndex` keeps, per entry, the feature set of each
+  folder its map reaches. `crates/nvs-lsp/src/disk_index.rs:97` stores it. A changed autoload line
+  moves the read in the change graph (`crates/nvs-lsp/src/graph.rs:1`), so every lens that reads it is
+  redone.
+- [x] `crates/nvs-lsp/src/hints.rs:93`: the third hint shape after each autoload line. Its module doc
+  (`hints.rs:1`) says there are three shapes.
+- [x] `crates/nvs-lsp/src/server.rs:2905`: the lens on `#[Route]`, `#[Command]` and `#[Test]` methods,
+  from `SymbolIndex::readers` (`index.rs:2104`) joined with each entry's features. `Declaration`
+  (`index.rs:311`) gains the command flag it lacks.
+- [x] The `.lspt` cases of the check `editor-view` and the two tests of the check `index-features` in
   `crates/nvs-lsp/tests/index.rs:1`. Then each check once.
 
 ### 8. the feature proofs, the help and the website

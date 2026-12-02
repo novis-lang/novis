@@ -224,6 +224,27 @@ impl Features {
             || self.has(Feature::Discoverable)
     }
 
+    /// The set as one byte, one bit per feature, for a file an editor keeps.
+    #[must_use]
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// The set [`Self::bits`] wrote. A bit that names no feature is dropped.
+    #[must_use]
+    pub fn from_bits(bits: u8) -> Self {
+        Feature::ALL
+            .into_iter()
+            .filter(|feature| bits & feature.bit() != 0)
+            .collect()
+    }
+
+    /// The features in both sets.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+
     /// The features in the set, in [`Feature::ALL`]'s order.
     pub fn iter(self) -> impl Iterator<Item = Feature> {
         Feature::ALL.into_iter().filter(move |f| self.has(*f))
@@ -1011,6 +1032,37 @@ impl AutoloadMap {
             .fold(Features::NONE, |all, (_, features)| all.union(*features))
     }
 
+    /// Every folder of the map with the features it ends up with, in the
+    /// order the lines were met. A folder two prefixes reach is listed once
+    /// per prefix, with the same features. An editor keeps these per program
+    /// and answers [`Self::features_at`]'s question with [`features_in`].
+    pub fn folders(&self) -> impl Iterator<Item = (&Path, Features)> {
+        self.entries
+            .iter()
+            .flat_map(|entry| entry.roots.iter().zip(&entry.folder))
+            .map(|(root, features)| (root.as_path(), *features))
+    }
+
+    /// The folders the `autoload` line at `line` reaches, each with its prefix,
+    /// as `App\Blog`, and the features the folder ends up with. A line is
+    /// matched by the span its [`Site`] carries, and a line of another
+    /// program's map is never matched. Empty for a line that reaches nothing.
+    #[must_use]
+    pub fn reached_by(&self, line: Span) -> Vec<(String, &Path, Features)> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.lines.contains(&line))
+            .flat_map(|entry| {
+                let prefix = entry.segments.join("\\");
+                entry
+                    .roots
+                    .iter()
+                    .zip(&entry.folder)
+                    .map(move |(root, features)| (prefix.clone(), root.as_path(), *features))
+            })
+            .collect()
+    }
+
     /// The `routes: true` key of a line of this program that reaches the file
     /// at `path`, or `None` where none adds `routes` to a folder it lies in.
     /// `path` is compared as [`Self::features_at`] compares it.
@@ -1491,6 +1543,23 @@ fn is_dir(path: &Path) -> bool {
     }
     nvs_footprint::exists(path);
     path.is_dir()
+}
+
+/// The features of a file at `path` in a program whose folders are `folders`,
+/// as [`AutoloadMap::folders`] lists them: those of every folder it lies in,
+/// added up, and every feature for a file in none of them, since the program
+/// reached it through `require`. A caller that knows `path` is the entry, or a
+/// file a `require` names, gives it every feature itself.
+#[must_use]
+pub fn features_in(folders: &[(PathBuf, Features)], path: &Path) -> Features {
+    let mut inside = folders
+        .iter()
+        .filter(|(root, _)| path.starts_with(root))
+        .peekable();
+    if inside.peek().is_none() {
+        return Features::every();
+    }
+    inside.fold(Features::NONE, |all, (_, features)| all.union(*features))
 }
 
 /// One path the way [`AutoloadMap::render`] prints it: relative to `base`

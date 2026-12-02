@@ -125,7 +125,10 @@ sits on are the index's, the calls the checker resolved to a member that takes a
 A lens on each `#[Route]`, `#[Command]` and `#[Test]` method lists every entry point of the workspace
 that reaches its file, with what that entry does with it: "served by `Shop/public/index.nvs` · code
 only in `Blog/public/index.nvs`". A test that no entry gives `tests` says that no program runs it. The
-entries are `SymbolIndex::readers`, and each entry's folder features are index data, stored per entry
+entries are `SymbolIndex::programs_reaching`: the readers of the file that are programs, so an entry
+analysed with another program's `autoload` map is not listed. A program whose folder has only `links`
+reads no file of it and is not listed either. A method in an entry that no other program reaches gets
+no such lens, because the file is the program. Each entry's folder features are index data, stored per entry
 and kept on disk with the rest of the index (`rule:ide/the-index-is-incremental-and-persistent`), so an
 edited `autoload` line moves every lens that reads it.
 

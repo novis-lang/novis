@@ -269,6 +269,7 @@ fn every_reader_queries_the_one_index() {
                 "overriders",
                 "queries_in",
                 "parses",
+                "programs_reaching",
             ],
         ),
         (
@@ -782,6 +783,131 @@ fn a_callable_value_makes_the_count_at_least() {
 /// file the walk found and the same file reached by `require` are one entry.
 /// The root is named in a form that is not canonical, and a directory has
 /// upper-case letters, because the walk does not canonicalize each file.
+/// A class with a route, in a folder two programs reach.
+const SERVED_ITEMS: &str = "<?nvs\nnamespace Shop;\n\nuse Core\\Http\\Method;\n\nclass Items {\n    \
+                     #[Core\\Route(path: '/items', method: Method::Get)]\n    \
+                     #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+                     public function list(): string {\n        return 'items';\n    }\n}\n";
+
+/// The program that serves [`SERVED_ITEMS`]'s route.
+const SHOP_ENTRY: &str = "<?nvs\nautoload('../src', { prefix: 'Shop', code: true, routes: true, \
+                    links: true });\necho Core\\Router::url('Shop\\Items::list');\n";
+
+/// The program that uses [`SERVED_ITEMS`]'s code, with the line it starts with.
+const BLOG_ENTRY: &str = "<?nvs\nautoload('../../Shop/src', { prefix: 'Shop', code: true });\n\
+                    echo new Shop\\Items()->list();\n";
+
+/// Writes the two programs of [`SERVED_ITEMS`] under `dir`, and gives the path of
+/// the class's file.
+fn two_programs(dir: &TempDir) -> PathBuf {
+    for folder in ["Shop/src", "Shop/public", "Blog/public"] {
+        fs::create_dir_all(dir.at(folder)).expect("a scratch directory");
+    }
+    dir.write("Shop/src/Items.nvs", SERVED_ITEMS);
+    dir.write("Shop/public/index.nvs", SHOP_ENTRY);
+    dir.write("Blog/public/index.nvs", BLOG_ENTRY);
+    dir.at("Shop/src/Items.nvs")
+}
+
+/// Each program that reaches `path`, by its last three path parts, with the
+/// features `path` has in it.
+fn programs_of(index: &SymbolIndex, path: &Path) -> Vec<(String, String)> {
+    index
+        .programs_reaching(path)
+        .into_iter()
+        .map(|(entry, features)| {
+            let parts: Vec<String> = entry
+                .components()
+                .rev()
+                .take(3)
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            let shown: Vec<String> = parts.into_iter().rev().collect();
+            (shown.join("/"), features.to_string())
+        })
+        .collect()
+}
+
+/// The features of each folder of each program are kept in the file the
+/// server writes, so a restart that trusts the file still knows which program
+/// serves a route.
+#[test]
+fn an_entrys_folder_features_survive_a_restart() {
+    let dir = temp("features-restart");
+    let items = two_programs(&dir);
+    let mut documents = Documents::new();
+    documents.survey(CheckScope::Workspace, Some(dir.root()));
+    let index = SymbolIndex::build(&documents, CheckScope::Workspace, Some(dir.root()));
+    let before = programs_of(&index, &items);
+    assert_eq!(
+        before,
+        vec![
+            ("Blog/public/index.nvs".to_owned(), "code".to_owned()),
+            (
+                "Shop/public/index.nvs".to_owned(),
+                "code, links, routes".to_owned()
+            ),
+        ],
+        "each program reaches the file with the features its own lines add"
+    );
+
+    fs::create_dir_all(dir.at("index")).expect("a scratch directory");
+    let file = dir.at("index/root.idx");
+    index
+        .save_to(&file, dir.root())
+        .expect("the index is written");
+    let mut documents = Documents::new();
+    documents.survey(CheckScope::Workspace, Some(dir.root()));
+    let loaded = SymbolIndex::load_from(&documents, CheckScope::Workspace, Some(dir.root()), &file);
+    // A program that scans a folder is analysed again at a start, so the
+    // blog's entry is the one whose features can only have come from the file.
+    let blog = nvs_diagnostics::canonical_key(&dir.at("Blog/public/index.nvs"));
+    assert!(
+        !loaded.pending().contains(&blog),
+        "nothing of the blog changed, so the start trusts its entry: {:?}",
+        loaded.pending()
+    );
+    assert_eq!(
+        programs_of(&loaded, &items),
+        before,
+        "the folder features were lost across the restart"
+    );
+}
+
+/// An edited `autoload` line moves the graph row of its file, so the program
+/// that wrote it is analysed again, and the lens on a route in another file
+/// reads the new features.
+#[test]
+fn an_edited_autoload_line_updates_every_lens_that_reads_it() {
+    let dir = temp("features-edit");
+    let items = two_programs(&dir);
+    let blog = dir.at("Blog/public/index.nvs");
+    let mut documents = Documents::new();
+    documents.survey(CheckScope::Workspace, Some(dir.root()));
+    let uri = uri_of(&blog).expect("a temp path is UTF-8");
+    documents.open(uri.clone(), 1, BLOG_ENTRY.to_owned());
+    let mut index = SymbolIndex::build(&documents, CheckScope::Workspace, Some(dir.root()));
+    assert!(
+        programs_of(&index, &items)
+            .contains(&("Blog/public/index.nvs".to_owned(), "code".to_owned())),
+        "the blog has only the code of the shop's folder"
+    );
+
+    let served = BLOG_ENTRY.replace("code: true }", "code: true, routes: true }");
+    assert_ne!(served, BLOG_ENTRY, "the edit adds a feature");
+    documents.change(&uri, 2, served);
+    index.refresh(&documents, &blog);
+    index.settle(&documents);
+    assert!(
+        programs_of(&index, &items).contains(&(
+            "Blog/public/index.nvs".to_owned(),
+            "code, routes".to_owned()
+        )),
+        "the lens still reads the features from before the edit: {:?}",
+        programs_of(&index, &items)
+    );
+}
+
 #[test]
 fn a_planned_entry_is_its_files_canonical_key() {
     let dir = temp("canonical");

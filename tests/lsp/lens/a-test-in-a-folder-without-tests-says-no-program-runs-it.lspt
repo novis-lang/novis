@@ -1,0 +1,27 @@
+--TEST--
+a `#[Test]` method in a folder whose lines do not add `tests` says that no program runs it, and names the program that has only its code, `rule:programs/autoload`
+--FILE--
+<?nvs
+echo 'nothing';
+--FILE src/PriceTest.nvs--
+<?nvs
+namespace App;
+
+use Core\Test;
+
+class PriceTest {
+    #[Test]
+    public function addsUp(): void {
+        Test::assertSame(3, 1 + 2);
+    }
+}
+--FILE public/index.nvs--
+<?nvs
+autoload('../src', { prefix: 'App', code: true });
+new App\PriceTest()->addsUp();
+--REQUEST--
+codeLens in=src/PriceTest.nvs
+--EXPECT--
+6:7 1 reference -> public/index.nvs:3:5
+8:21 1 reference -> public/index.nvs:3:22
+8:21 no program runs this test · code only in `public/index.nvs`

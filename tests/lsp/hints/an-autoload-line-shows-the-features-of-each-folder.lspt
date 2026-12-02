@@ -1,0 +1,25 @@
+--TEST--
+after each `autoload` line, a hint lists every folder the line reaches with the features the folder ends up with from every line, so two lines for one folder show the same sum, `rule:programs/autoload`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', code: true, routes: true });
+autoload('src', { prefix: 'App', links: true });
+autoload('modules/*', { code: true });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--FILE modules/Blog/Post.nvs--
+<?nvs
+namespace Blog;
+class Post { }
+--FILE modules/Shop/Item.nvs--
+<?nvs
+namespace Shop;
+class Item { }
+--REQUEST--
+inlayHint
+--EXPECT--
+2:62 - App: code, links, routes
+3:49 - App: code, links, routes
+4:39 - Blog: code; Shop: code

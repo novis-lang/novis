@@ -17,6 +17,8 @@
 //! u32 paths, each a string
 //! u32 files, each a path index and one entry
 //! u32 reads, each an entry's path index, then u32 n and n path indices
+//! u32 programs, each an entry's path index, then u32 n and n folders, each
+//!     a path index and a u8 of the folder's autoload features
 //! u32 inputs, each a path index, a u8 kind and, for a file or a
 //!     directory, a 32-byte BLAKE3
 //! 32-byte BLAKE3 of everything before it
@@ -65,6 +67,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::BytePos;
+use nvs_hir::autoload::Features;
 use rustc_hash::FxHashMap;
 
 use crate::index::{
@@ -78,7 +81,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 9;
+pub(crate) const FORMAT: u32 = 10;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -228,16 +231,19 @@ pub(crate) struct Saved {
     pub(crate) files: Vec<(PathBuf, Indexed)>,
     /// Every entry point's reads.
     pub(crate) reads: Vec<(PathBuf, Vec<PathBuf>)>,
+    /// Every program's folders, each with its autoload features.
+    pub(crate) programs: Vec<(PathBuf, Vec<(PathBuf, Features)>)>,
     /// Every configuration input, as it was when the entries were built.
     pub(crate) inputs: Vec<(PathBuf, Input)>,
 }
 
-/// The bytes of an index file over `files`, `reads` and `inputs`, for the build `stamp`
+/// The bytes of an index file over `files`, `reads`, `programs` and `inputs`, for the build `stamp`
 /// and the canonical workspace `root`. `None` when a path is not UTF-8, which
 /// the format cannot write.
 pub(crate) fn encode<'a>(
     files: impl Iterator<Item = (&'a PathBuf, &'a Indexed)>,
     reads: impl Iterator<Item = (&'a PathBuf, &'a Vec<PathBuf>)>,
+    programs: impl Iterator<Item = (&'a PathBuf, &'a Vec<(PathBuf, Features)>)>,
     inputs: impl Iterator<Item = (&'a PathBuf, &'a Input)>,
     stamp: Digest,
     root: &Path,
@@ -256,6 +262,16 @@ pub(crate) fn encode<'a>(
         body.u32(u32::try_from(read.len()).ok()?);
         for path in read {
             body.path(path)?;
+        }
+    }
+    let programs: Vec<_> = programs.collect();
+    body.u32(u32::try_from(programs.len()).ok()?);
+    for (entry, folders) in programs {
+        body.path(entry)?;
+        body.u32(u32::try_from(folders.len()).ok()?);
+        for (folder, features) in folders {
+            body.path(folder)?;
+            body.u8(features.bits());
         }
     }
     let inputs: Vec<_> = inputs.collect();
@@ -326,6 +342,18 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
         reads.push((entry, read));
     }
     let count = reader.count()?;
+    let mut programs = Vec::with_capacity(count);
+    for _ in 0..count {
+        let entry = reader.path()?;
+        let n = reader.count()?;
+        let mut folders = Vec::with_capacity(n);
+        for _ in 0..n {
+            let folder = reader.path()?;
+            folders.push((folder, Features::from_bits(reader.u8()?)));
+        }
+        programs.push((entry, folders));
+    }
+    let count = reader.count()?;
     let mut inputs = Vec::with_capacity(count);
     for _ in 0..count {
         let path = reader.path()?;
@@ -341,6 +369,7 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
     reader.bytes.is_empty().then_some(Saved {
         files,
         reads,
+        programs,
         inputs,
     })
 }
@@ -475,6 +504,7 @@ impl Writer {
         }
         self.strs(&declared.routes)?;
         self.bool(declared.test);
+        self.u8(declared.serves.bits());
         self.bool(declared.attributed);
         match declared.extent {
             Some(extent) => {
@@ -816,6 +846,7 @@ impl<'a> Reader<'a> {
         }
         let routes = self.strings()?;
         let test = self.bool()?;
+        let serves = Features::from_bits(self.u8()?);
         let attributed = self.bool()?;
         let extent = if self.present()? {
             Some(self.span()?)
@@ -832,6 +863,7 @@ impl<'a> Reader<'a> {
             parameters,
             routes,
             test,
+            serves,
             attributed,
             extent,
         })

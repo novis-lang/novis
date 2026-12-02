@@ -311,7 +311,15 @@ pub(crate) fn answer(case: &Case, root: &Path) -> Result<Answered, String> {
         Request::FoldingRange => folding_range(&analysed),
         Request::DocumentLink => document_link(&analysed, &files),
         Request::CodeAction => code_action(&analysed, &documents, &files.dir, case, at(case)),
-        Request::CodeLens => code_lens(&documents, &files, &entry),
+        Request::CodeLens => match &case.args.within {
+            Some(within) => {
+                let path = files.dir.join(within);
+                let uri = uri_of(&path)
+                    .ok_or_else(|| format!("`{}` is not a UTF-8 path", path.display()))?;
+                code_lens(&documents, &files, &uri)
+            }
+            None => code_lens(&documents, &files, &entry),
+        },
         Request::References => references(&analysed, &documents, &files, at(case)),
         Request::DocumentHighlight => {
             document_highlight(&analysed, &documents, &files, &entry, at(case))

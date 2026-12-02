@@ -9,7 +9,9 @@ the token types under test; `rename` needs `to=`, the new name; `willRenameFiles
 `to=`, the file or folder that moves and where it moves to, each relative to the case's own directory;
 `workspaceSymbol` takes `query=`, the text a name has to contain, and asks for every declaration
 without it; `codeAction` takes `only=`, a kind of `nvs_lsp::CODE_ACTION_KINDS`, which is how a case
-reaches organize imports; the rest take none. A line that leaves out an argument its request needs fails the case.
+reaches organize imports; `codeLens` takes `in=<path>`, another file of the case to ask for the
+lenses of, because a class an `autoload` line loads by name lives in a file named after it, which
+`case.nvs` never is; the rest take none. A line that leaves out an argument its request needs fails the case.
 
 An unknown request or argument fails the case loudly rather than being ignored. A silently-dropped argument
 is a case that passes while testing something else.

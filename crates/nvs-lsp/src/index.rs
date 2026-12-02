@@ -112,7 +112,7 @@ use std::time::SystemTime;
 use lsp_types::Uri;
 use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::{BytePos, Diagnostics, PositionEncoding, SourceFile, Span, canonical_key};
-use nvs_hir::autoload::sole_declaration;
+use nvs_hir::autoload::{Feature, Features, sole_declaration};
 use nvs_hir::{Loaded, QName, SymbolKind};
 use nvs_syntax::ast::{
     ClassMember, ClassMemberKind, EnumCase, Modifier, NamespaceDecl, Stmt, StmtKind, Type,
@@ -312,6 +312,14 @@ pub struct Declaration {
     /// Whether this is a `#[Test]` method, read off the checker's own test
     /// table. [`crate::reach`] is the reader.
     pub test: bool,
+    /// What a program does with this method because of its attributes:
+    /// `routes` for `#[Core\Route]`, `commands` for `#[Core\Command]` and
+    /// `tests` for `#[Core\Test]`, read off the attribute names the checker
+    /// resolved. Empty for everything else. Unlike [`Self::routes`] and
+    /// [`Self::test`], it does not depend on the features of the method's
+    /// folder, so the lens of `crate::server` can say that no program serves
+    /// or runs a method. One byte per declaration.
+    pub serves: Features,
     /// Whether an attribute is written on the declaration. A `Core`
     /// attribute such as `#[Command]` or `#[Fixture]` makes the runtime call
     /// it with no use in the source, so [`SymbolIndex::unused`] counts any
@@ -725,6 +733,13 @@ pub struct SymbolIndex {
     /// shares the same list, and a copy in each of them grows with the square
     /// of the graph.
     reads: BTreeMap<PathBuf, Vec<PathBuf>>,
+    /// The folders of each program in `reads`, with the features each folder
+    /// ends up with ([`nvs_hir::AutoloadMap::folders`]). An entry analysed
+    /// with another program's `autoload` map is no program and has none, so
+    /// it is not here. Kept and dropped with `reads`, one path and one byte
+    /// per folder per program. [`programs_reaching`](Self::programs_reaching)
+    /// is the reader.
+    programs: BTreeMap<PathBuf, Vec<(PathBuf, Features)>>,
     /// Every declaration in `files`, by the name it declares.
     ///
     /// This map and the two below make each lookup by name cost what it
@@ -960,6 +975,7 @@ impl SymbolIndex {
         let started = SystemTime::now();
         let mut index = Self {
             reads: saved.reads.into_iter().collect(),
+            programs: saved.programs.into_iter().collect(),
             inputs,
             ..Self::default()
         };
@@ -1075,6 +1091,7 @@ impl SymbolIndex {
         let bytes = disk_index::encode(
             self.files.iter(),
             self.reads.iter(),
+            self.programs.iter(),
             inputs.iter(),
             stamp,
             &canonical_key(root),
@@ -1862,9 +1879,11 @@ impl SymbolIndex {
         let mut records: Vec<(PathBuf, Indexed)> = Vec::new();
         let mut skipped: FxHashSet<PathBuf> = FxHashSet::default();
         let mut reads = Vec::new();
+        let mut folders = None;
         for part in parts.into_iter().flatten() {
             if reads.is_empty() {
                 reads = part.reads;
+                folders = part.folders;
             }
             records.extend(part.records);
             skipped.extend(part.skipped);
@@ -1907,6 +1926,7 @@ impl SymbolIndex {
             entry: entry.to_path_buf(),
             records,
             reads,
+            folders,
             skipped: Vec::new(),
             work: Work::default(),
         });
@@ -2075,6 +2095,7 @@ impl SymbolIndex {
         }
         for entry in entries {
             self.reads.remove(entry);
+            self.programs.remove(entry);
         }
         stale
     }
@@ -2107,6 +2128,31 @@ impl SymbolIndex {
     #[must_use]
     pub fn readers(&self, path: &Path) -> Vec<PathBuf> {
         self.readers_of(&canonical_key(path))
+    }
+
+    /// The programs whose analysis read `path`, in path order, each with the
+    /// features the file has in that program.
+    ///
+    /// A program's own entry has every feature, and so does a file outside
+    /// all of its folders, which it reached through `require`
+    /// ([`nvs_hir::autoload::features_in`]). An entry analysed with another
+    /// program's map is not a program and is left out. The lens on a
+    /// `#[Route]`, `#[Command]` or `#[Test]` method reads it.
+    #[must_use]
+    pub fn programs_reaching(&self, path: &Path) -> Vec<(PathBuf, Features)> {
+        let key = canonical_key(path);
+        self.readers_of(&key)
+            .into_iter()
+            .filter_map(|entry| {
+                let folders = self.programs.get(&entry)?;
+                let features = if entry == key {
+                    Features::every()
+                } else {
+                    nvs_hir::autoload::features_in(folders, &key)
+                };
+                Some((entry, features))
+            })
+            .collect()
     }
 
     /// The entry points whose analysis read `key`, in path order.
@@ -2965,6 +3011,10 @@ impl SymbolIndex {
         // An entry that indexed no file has nothing an edit could make stale,
         // so its reads are not kept.
         if owns_a_file {
+            match analysis.folders {
+                Some(folders) => self.programs.insert(analysis.entry.clone(), folders),
+                None => self.programs.remove(&analysis.entry),
+            };
             self.reads.insert(analysis.entry, analysis.reads);
         }
         self.reach_moved();
@@ -3127,6 +3177,10 @@ pub(crate) struct Analysis {
     records: Vec<(PathBuf, Indexed)>,
     /// Every file the analysis read, under `canonical_key`, entry first.
     reads: Vec<PathBuf>,
+    /// The folders of the entry's `autoload` map with their features, under
+    /// `canonical_key`, and `None` for an entry analysed with another
+    /// program's map, which is no program of its own.
+    folders: Option<Vec<(PathBuf, Features)>>,
     /// Each file the analysis reached and left out because the index held it.
     /// A worker's result is analysed again if one of them was dropped before
     /// its turn.
@@ -3231,12 +3285,20 @@ pub(crate) fn analyse_entry(
         .filter_map(key_of)
         .chain(analysed.lent.iter().cloned())
         .collect();
+    let folders = analysed.program.is_none().then(|| {
+        analysed
+            .autoload
+            .folders()
+            .map(|(folder, features)| (canonical_key(folder), features))
+            .collect()
+    });
     let mut work = analysed.work;
     work.files = nvs_diagnostics::work::so_far() - before;
     let analysis = Analysis {
         entry: entry.key.to_path_buf(),
         records,
         reads,
+        folders,
         skipped,
         work,
     };
@@ -3674,6 +3736,7 @@ fn declarations<'a>(
             parameters: Vec::new(),
             routes: Vec::new(),
             test: false,
+            serves: Features::NONE,
             attributed: declared.is_some_and(|(stmt, file)| {
                 attributed(file, stmt.span.start, symbol.decl_span.start)
             }),
@@ -3696,6 +3759,7 @@ fn declarations<'a>(
             parameters: Vec::new(),
             routes: Vec::new(),
             test: false,
+            serves: Features::NONE,
             attributed: false,
             extent: None,
         });
@@ -3772,6 +3836,14 @@ fn members(
             Vec::new()
         };
         let test = method && tests.iter().any(|case| case.span == name);
+        let member = body
+            .members
+            .iter()
+            .find(|member| member.span.start <= name.start && name.end <= member.span.end);
+        let serves = match member {
+            Some(member) if method => serves_of(analysed, member.span.start, name),
+            _ => Features::NONE,
+        };
         found.push(Declaration {
             symbol,
             kind,
@@ -3789,14 +3861,31 @@ fn members(
             },
             routes,
             test,
-            attributed: body
-                .members
-                .iter()
-                .find(|member| member.span.start <= name.start && name.end <= member.span.end)
+            serves,
+            attributed: member
                 .is_some_and(|member| attributed(body.file, member.span.start, name.start)),
             extent: if method { extent_of(body, name) } else { None },
         });
     }
+}
+
+/// What a program does with a method whose declaration runs from `start` to
+/// its name at `name`, read off the attribute names the checker resolved in
+/// that stretch: `routes` for `Core\Route`, `commands` for `Core\Command` and
+/// `tests` for `Core\Test`. One pass over the analysis's resolved attribute
+/// names per method.
+fn serves_of(analysed: &Analysed, start: BytePos, name: Span) -> Features {
+    analysed
+        .exprs
+        .attribute_names()
+        .filter(|(span, _)| span.file == name.file && start <= span.start && span.end <= name.start)
+        .filter_map(|(_, qname)| match qname.to_string().as_str() {
+            "Core\\Route" => Some(Feature::Routes),
+            "Core\\Command" => Some(Feature::Commands),
+            "Core\\Test" => Some(Feature::Tests),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether the text of `file` from `start` to `name`, a declaration up to its

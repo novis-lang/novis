@@ -245,6 +245,11 @@ pub struct RequestArgs {
     /// `codeAction only=`: the kind the client asks for, which is how a case
     /// reaches a kind a light bulb does not show.
     pub only: Option<String>,
+    /// `codeLens in=`: another file of the case to ask for the lenses of. A
+    /// class an `autoload` line loads by name lives in a file named after it,
+    /// which the case's own `case.nvs` can never be, so a lens about what the
+    /// programs of a workspace do with such a class is asked of that file.
+    pub within: Option<String>,
 }
 
 /// One file a case puts on disk beside its own `--FILE--`.
@@ -432,6 +437,7 @@ fn apply_argument(
         (Request::WillRenameFiles, "from") => args.from = Some(moved_path(value)?),
         (Request::WillRenameFiles, "to") => args.to = Some(moved_path(value)?),
         (Request::WorkspaceSymbol, "query") => args.query = Some(value.to_owned()),
+        (Request::CodeLens, "in") => args.within = Some(section::aux_path(value, &[], "")?),
         (Request::CodeAction, "only") => {
             if !crate::CODE_ACTION_KINDS
                 .iter()
@@ -453,6 +459,7 @@ fn apply_argument(
                 Request::WillRenameFiles => "`from=` and `to=`",
                 Request::WorkspaceSymbol => "`query=`",
                 Request::CodeAction => "`only=`",
+                Request::CodeLens => "`in=`",
                 _ => "no arguments",
             };
             return Err(format!("`{request}` takes {takes}, not `{key}=`"));

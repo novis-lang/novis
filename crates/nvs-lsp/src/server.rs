@@ -2961,6 +2961,7 @@ fn code_lens(
                     });
                 used_by(&reach(index, &declared.symbol), tests)
             });
+            let programs = programs_lenses(index, settings.root.as_deref(), &key, declared);
             counted
                 .into_iter()
                 .chain(hierarchy_lenses(index, declared))
@@ -2969,6 +2970,11 @@ fn code_lens(
                     reached
                         .flatten()
                         .map(|(title, tests)| (range, title, Vec::new(), tests)),
+                )
+                .chain(
+                    programs
+                        .into_iter()
+                        .map(move |title| (range, title, Vec::new(), Vec::new())),
                 )
         })
         .collect();
@@ -3410,6 +3416,93 @@ fn used_by(reached: &Reach, reported: Option<Vec<String>>) -> Option<(String, Ve
         format!("used by {routes}, {counted_tests} (static)")
     };
     Some((title, tests))
+}
+
+/// The lenses that say which programs serve, have or run the method
+/// `declared`, one per `#[Route]`, `#[Command]` and `#[Test]` it carries, in
+/// that order. `key` is its file under `canonical_key`.
+///
+/// Each program of the workspace whose analysis read the file either serves
+/// the method or has only the file's code, read off the features the file has
+/// in that program ([`SymbolIndex::programs_reaching`]). A title lists them in
+/// that order, joined by ` · `: "served by `Shop/public/index.nvs` · code
+/// only in `Blog/public/index.nvs`". Where no program serves it, the title
+/// starts by saying so. A path is shown relative to `root`, the workspace. A
+/// program whose folder has only `links` reads no file of it, so it is not
+/// among the readers and is not listed.
+///
+/// A method no program reaches gets no lens, and neither does a method in a
+/// program's own entry that no other program reaches: the file is the
+/// program, which the reader can see.
+///
+/// **Cost:** one pass over the index's reads per declaration with such an
+/// attribute, and nothing for any other declaration.
+fn programs_lenses(
+    index: &SymbolIndex,
+    root: Option<&Path>,
+    key: &Path,
+    declared: &Declaration,
+) -> Vec<String> {
+    use nvs_hir::autoload::Feature;
+    if declared.serves.is_empty() {
+        return Vec::new();
+    }
+    let programs = index.programs_reaching(key);
+    if programs.is_empty() || programs.iter().all(|(entry, _)| entry == key) {
+        return Vec::new();
+    }
+    let root = root.map(nvs_diagnostics::canonical_key);
+    let shown = |entry: &Path| {
+        let plain = nvs_diagnostics::plain_path(entry).into_owned();
+        let relative = root
+            .as_deref()
+            .map(|root| nvs_diagnostics::plain_path(root).into_owned())
+            .and_then(|root| plain.strip_prefix(&root).ok().map(Path::to_path_buf))
+            .unwrap_or_else(|| plain.clone());
+        let parts: Vec<String> = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        format!("`{}`", parts.join("/"))
+    };
+    let listed = |entries: &[&PathBuf]| {
+        entries
+            .iter()
+            .map(|entry| shown(entry))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    declared
+        .serves
+        .iter()
+        .filter_map(|feature| {
+            let (served_by, nobody) = match feature {
+                Feature::Routes => ("served by", "no program serves this route"),
+                Feature::Commands => ("a command of", "no program has this command"),
+                Feature::Tests => ("run by", "no program runs this test"),
+                _ => return None,
+            };
+            let with = |test: &dyn Fn(nvs_hir::autoload::Features) -> bool| -> Vec<&PathBuf> {
+                programs
+                    .iter()
+                    .filter(|(_, features)| test(*features))
+                    .map(|(entry, _)| entry)
+                    .collect()
+            };
+            let serving = with(&|features| features.has(feature));
+            let code_only = with(&|features| !features.has(feature) && features.has(Feature::Code));
+            let mut parts = Vec::new();
+            if serving.is_empty() {
+                parts.push(nobody.to_owned());
+            } else {
+                parts.push(format!("{served_by} {}", listed(&serving)));
+            }
+            if !code_only.is_empty() {
+                parts.push(format!("code only in {}", listed(&code_only)));
+            }
+            Some(parts.join(" · "))
+        })
+        .collect()
 }
 
 /// The hierarchy lenses above `declared`, as their titles and the places each
