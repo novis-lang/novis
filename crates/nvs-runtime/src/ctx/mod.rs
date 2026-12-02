@@ -402,6 +402,12 @@ pub struct Ctx {
     /// deprecated code; zero when a use does nothing. Written by
     /// [`Self::refresh_limits`] from `[errors] deprecated`.
     deprecated: u64,
+    /// The program version's call table under `[opcache] incremental`, and
+    /// null otherwise. Compiled code placed per source file loads it at
+    /// [`CALLS_OFFSET`] for every call, descriptor and base number it reaches
+    /// through the table ([`Ctx::install_calls`]). Code placed as one mapping
+    /// never loads it.
+    calls: *const usize,
     /// The sites `"log"` has already written a record for in this request,
     /// keyed by the address of each site's own message bytes. Empty unless the
     /// request logs deprecated uses, and freed with the context.
@@ -1641,6 +1647,10 @@ pub struct Ctx {
     /// nobody armed through [`Ctx::install_statics`], which is every hand-built
     /// fixture. `crate::script`'s module doc owns why this is the whole handle.
     unit_statics: Option<std::sync::Arc<[Option<FieldDefault>]>>,
+    /// The call table [`Self::calls`] points into, shared with the unit that
+    /// built it, and carried to every child that runs this unit's code beside
+    /// [`Self::unit_statics`]. `None` for a unit placed as one mapping.
+    unit_calls: Option<std::sync::Arc<[usize]>>,
     /// The value that crossed into this isolate, owned — see
     /// [`Ctx::set_isolate_argument`].
     ///
@@ -1993,6 +2003,10 @@ pub const STATICS_OFFSET: usize = std::mem::offset_of!(Ctx, statics);
 /// Byte offset of the deprecation word within [`Ctx`] — see the module docs.
 pub const DEPRECATED_OFFSET: usize = std::mem::offset_of!(Ctx, deprecated);
 
+/// Byte offset of the call-table pointer within [`Ctx`] — see
+/// [`Ctx::install_calls`].
+pub const CALLS_OFFSET: usize = std::mem::offset_of!(Ctx, calls);
+
 /// The depth [`Ctx::new`] asserts for a context nothing has put on a task
 /// yet: **8 MiB of reserved address space**, the default Linux thread stack,
 /// of which only the touched pages are ever resident.
@@ -2102,6 +2116,7 @@ mod tests {
         assert_eq!(STACK_LIMIT_OFFSET, 24);
         assert_eq!(STATICS_OFFSET, 40);
         assert_eq!(DEPRECATED_OFFSET, 48);
+        assert_eq!(CALLS_OFFSET, 56);
         // The offsets above are the arrangement; this is the property `rule:http-server/time-is-bounded-inside-a-helper`
         // actually buys with it, and it is what fails first when a field
         // is added rather than appended.
@@ -2112,6 +2127,7 @@ mod tests {
             ("stack_limit", STACK_LIMIT_OFFSET),
             ("statics", STATICS_OFFSET),
             ("deprecated", DEPRECATED_OFFSET),
+            ("calls", CALLS_OFFSET),
         ] {
             assert!(
                 offset + size_of::<u64>() <= HOT_LINE_BYTES,

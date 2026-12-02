@@ -839,6 +839,7 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
     }
     let held = HeldCallable(retained(entry));
     let statics = ctx.unit_statics();
+    let calls = ctx.unit_calls();
     let errors = ctx.class_table();
     // The method is the request's own unit's code, so its table is the one the
     // connection's argument is checked against.
@@ -856,6 +857,9 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
         // build an object from.
         if let Some(defaults) = statics {
             child.install_statics(defaults);
+        }
+        if let Some(table) = calls {
+            child.install_calls(table);
         }
         if let Some(class) = errors {
             child.set_runtime_error_class(class);

@@ -444,6 +444,10 @@ pub struct Unit {
     /// reason `classes` is too: the unit behind it is one per program, not one
     /// per core.
     statics: std::sync::Arc<[Option<nvs_runtime::FieldDefault>]>,
+    /// The program version's call table, for code placed per source file
+    /// ([`Placed::calls`]). Handed to a context by [`Unit::install_in`].
+    /// [`None`] for code placed as one mapping.
+    calls: Option<Arc<[usize]>>,
     /// Under the debug switch, each function's slot table by the same name as
     /// [`Unit::entries`], and empty without it — see [`Unit::debug_slots`].
     debug_slots: FxHashMap<String, Vec<nvs_ir::ir::DebugSlot>>,
@@ -733,6 +737,13 @@ pub trait Placed: Send + Sync {
     /// method row rather than an error, exactly as the JIT path skips an
     /// undefined one.
     fn address_of(&self, symbol: &str) -> Option<*const u8>;
+
+    /// The program version's call table, for code placed per source file under
+    /// `[opcache] incremental` ([`table_slot_symbol`]). [`None`] for code placed
+    /// as one mapping, whose calls are direct.
+    fn calls(&self) -> Option<Arc<[usize]>> {
+        None
+    }
 }
 
 /// Publishes a mapping of freshly written bytes as code, and is the one place
@@ -1250,6 +1261,9 @@ impl Unit {
         }
         ctx.set_core_classes(nvs_stdlib::core_class_desc);
         ctx.install_statics(std::sync::Arc::clone(&self.statics));
+        if let Some(calls) = &self.calls {
+            ctx.install_calls(Arc::clone(calls));
+        }
     }
 }
 
@@ -1554,6 +1568,28 @@ pub fn compile_pieces(
     prior: &pieces::Records,
     layouts: &pieces::Layouts,
 ) -> Result<pieces::Pieces, CodegenError> {
+    compile_pieces_placed(program, reuse, prior, layouts, false)
+}
+
+/// [`compile_pieces`], with `through_table` for code placed per source file under
+/// `[opcache] incremental`. Its code reaches every function, class descriptor, wire contract
+/// and base number through the program version's call table ([`table_slot_symbol`]), so a
+/// function's bytes and relocations do not depend on the version it runs in.
+///
+/// **What it spends:** two loads and an add more per call, per descriptor and per base number
+/// on the request path, and a call that is indirect. That is development's cost alone: a
+/// production server places one mapping and its calls stay direct.
+///
+/// # Errors
+///
+/// [`compile_pieces`]'s.
+pub fn compile_pieces_placed(
+    program: &Program,
+    reuse: &dyn Fn(&[u8; 32]) -> bool,
+    prior: &pieces::Records,
+    layouts: &pieces::Layouts,
+    through_table: bool,
+) -> Result<pieces::Pieces, CodegenError> {
     if program.is_debug() || program.mutant_switch {
         return Err(CodegenError::Internal(
             "a debug unit or a mutation run's schema is never written to the artifact cache"
@@ -1567,6 +1603,7 @@ pub fn compile_pieces(
     unit.pieces = Some(Vec::new());
     unit.records = Some(pieces::Records::default());
     unit.prior_layouts.clone_from(layouts);
+    unit.through_table = through_table;
     unit.compile_some(program, reuse, prior)?;
     let literals = unit
         .literals
@@ -1857,6 +1894,7 @@ impl Descriptors {
             .iter()
             .map(|(label, (_, shape))| (label.clone(), shape.clone()))
             .collect();
+        let calls = code.calls();
         self.classes.table.keep_code(Arc::new(code));
         nvs_stdlib::build_descriptions(&mut self.classes.table);
         Unit {
@@ -1864,6 +1902,7 @@ impl Descriptors {
             entries,
             shapes,
             statics: self.statics,
+            calls,
             // A cached artifact is never a debug unit: a debug session compiles
             // in process.
             debug_slots: FxHashMap::default(),
@@ -1986,6 +2025,9 @@ struct UnitBuilder<M> {
     /// Set only by [`compile_pieces`]: each class's layout from the last compile, which
     /// [`Classes::build`] shares where the class did not move. Empty is the ordinary compile.
     prior_layouts: pieces::Layouts,
+    /// Set only by [`compile_pieces_placed`]: the code reaches every function, descriptor and
+    /// base number through the program version's call table. `false` is the ordinary compile.
+    through_table: bool,
 }
 
 /// Every class the compiled unit declares, in the two forms emitted code
@@ -3321,6 +3363,7 @@ impl<M: Backend> UnitBuilder<M> {
             records: None,
             emitted: 0,
             prior_layouts: pieces::Layouts::default(),
+            through_table: false,
         }
     }
 
@@ -3658,6 +3701,7 @@ impl<M: Backend> UnitBuilder<M> {
                 statics: &self.statics,
                 literals: &mut self.literals,
                 reads: recording.then_some(&mut reads),
+                through_table: self.through_table,
             },
             function,
         );
@@ -4063,6 +4107,7 @@ impl UnitBuilder<JitPages> {
             entries,
             shapes: self.shapes,
             statics: self.static_defaults.into(),
+            calls: None,
             debug_slots: self.debug_slots,
             debug_sites: self.debug_sites,
             debug_functions: self.debug_functions,
@@ -4524,6 +4569,27 @@ fn core_desc_symbols() -> impl Iterator<Item = (String, *const u8)> {
 #[must_use]
 pub fn shape_codec_symbol(key: &str) -> String {
     mangled("nvs_shape_codec_", key)
+}
+
+/// What every table slot symbol starts with ([`table_slot_symbol`]).
+pub const TABLE_SLOT_PREFIX: &str = "nvs_slot_";
+
+/// The symbol code placed per source file relocates against to find `symbol`'s slot in the
+/// program version's call table ([`compile_pieces_placed`]). The placer writes the slot's byte
+/// offset into the table as the relocation's value, and keeps one slot per name for every
+/// version of a program, so the code that reads it is the same in every version. `symbol` is a
+/// class descriptor's, a wire contract's or a base number's symbol, each of which starts with
+/// `nvs_`.
+#[must_use]
+pub fn table_slot_symbol(symbol: &str) -> String {
+    format!("{TABLE_SLOT_PREFIX}{symbol}")
+}
+
+/// [`table_slot_symbol`] for the function the program names `name`: the slot holds its
+/// address. Mangled as [`class_desc_symbol`] is, so it never starts with `nvs_slot_nvs_`.
+#[must_use]
+pub fn table_function_symbol(name: &str) -> String {
+    mangled("nvs_slot_fn_", name)
 }
 
 /// `prefix` followed by `label` with every non-alphanumeric byte escaped as

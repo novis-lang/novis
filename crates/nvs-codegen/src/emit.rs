@@ -321,6 +321,9 @@ pub(crate) struct UnitTables<'a> {
     /// Where each read of the three tables above goes, with its answer, when the
     /// unit keeps a [`crate::pieces::Record`] per function. `None` records nothing.
     pub reads: Option<&'a mut Vec<Read>>,
+    /// Whether the code reaches every function, descriptor, wire contract and base number
+    /// through the program version's call table ([`crate::compile_pieces_placed`]).
+    pub through_table: bool,
 }
 
 /// The unit's declarations as one function's emit reads them: its functions, its
@@ -578,6 +581,7 @@ pub(crate) fn emit_function(
         statics,
         literals,
         reads,
+        through_table,
     } = tables;
     let classes = Reading::new(functions, classes, statics, reads.is_some());
     let target_config = module.target_config();
@@ -689,6 +693,8 @@ pub(crate) fn emit_function(
         callee_refs: FxHashMap::default(),
         desc_globals: FxHashMap::default(),
         codec_globals: FxHashMap::default(),
+        through_table,
+        slot_globals: FxHashMap::default(),
         ctx_p,
         args_p,
         out_p,
@@ -1024,6 +1030,12 @@ struct Emitter<'a, 'f> {
     /// two families are keyed differently: a class by its label, a contract by
     /// the key `nvs_ir::ir::ShapeCodec` carries.
     codec_globals: FxHashMap<String, codegen::ir::GlobalValue>,
+    /// Whether every function, descriptor, wire contract and base number is reached through
+    /// the program version's call table — see [`Self::table_value`].
+    through_table: bool,
+    /// The same cache as `desc_globals`, for the table slot symbols this function relocates
+    /// against, by the slot symbol's name.
+    slot_globals: FxHashMap<String, codegen::ir::GlobalValue>,
     ctx_p: Value,
     args_p: Value,
     out_p: Value,
@@ -2352,6 +2364,11 @@ impl Emitter<'_, '_> {
     /// relocation the linker writes, so the bytes do not carry it
     /// ([`BaseKind`]).
     fn base_value(&mut self, kind: BaseKind, offset: i64) -> Result<Value, CodegenError> {
+        if self.through_table {
+            let base =
+                self.table_value(crate::table_slot_symbol(&base_symbol(kind, &self.f.name)))?;
+            return Ok(self.b.ins().iadd_imm_s(base, offset));
+        }
         let global = match self.base_globals.get(&(kind, offset)) {
             Some(global) => *global,
             None => {
@@ -3954,11 +3971,18 @@ impl Emitter<'_, '_> {
         fallback: Option<&str>,
     ) -> Result<Value, CodegenError> {
         let (name, len) = self.emit_bytes(method.as_bytes())?;
-        let target = match fallback {
-            Some(label) => self.callee_ref(label)?,
-            None => self.runtime_ref(nvs_runtime::bodiless_floor(method), RuntimeSig::Helper)?,
+        let fallback = match fallback {
+            Some(label) if self.through_table => self.table_function(label)?,
+            Some(label) => {
+                let target = self.callee_ref(label)?;
+                self.b.ins().func_addr(types::I64, target)
+            }
+            None => {
+                let target =
+                    self.runtime_ref(nvs_runtime::bodiless_floor(method), RuntimeSig::Helper)?;
+                self.b.ins().func_addr(types::I64, target)
+            }
         };
-        let fallback = self.b.ins().func_addr(types::I64, target);
         let lookup = self.runtime_ref("nvs_class_method", RuntimeSig::ClassMethod)?;
         let call = self.b.ins().call(lookup, &[class, name, len, fallback]);
         Ok(self.b.inst_results(call)[0])
@@ -3989,6 +4013,9 @@ impl Emitter<'_, '_> {
     /// is reached from lowerings whose refusals name different things, and a
     /// symbol name is derivable either way.
     fn class_desc_value(&mut self, class: &str) -> Result<Value, CodegenError> {
+        if self.through_table {
+            return self.table_value(crate::table_slot_symbol(&crate::class_desc_symbol(class)));
+        }
         if let Some(global) = self.desc_globals.get(class) {
             return Ok(self.b.ins().symbol_value(types::I64, *global));
         }
@@ -4034,6 +4061,9 @@ impl Emitter<'_, '_> {
                  codec for"
             )));
         }
+        if self.through_table {
+            return self.table_value(crate::table_slot_symbol(&crate::shape_codec_symbol(key)));
+        }
         if let Some(global) = self.codec_globals.get(key) {
             return Ok(self.b.ins().symbol_value(types::I64, *global));
         }
@@ -4064,8 +4094,59 @@ impl Emitter<'_, '_> {
         receiver: Option<(Value, Ty)>,
         args: &[ValueId],
     ) -> Result<(Block, Value), CodegenError> {
-        let callee = self.callee_ref(target)?;
-        self.emit_invoke_at(inst, Callee::Direct(callee), target, receiver, args, None)
+        let callee = self.callee(target)?;
+        self.emit_invoke_at(inst, callee, target, receiver, args, None)
+    }
+
+    /// How a call reaches the unit's function `target`: a direct call, or under
+    /// [`Self::through_table`] an indirect one through the address the program
+    /// version's call table holds ([`Self::table_value`]).
+    fn callee(&mut self, target: &str) -> Result<Callee, CodegenError> {
+        if self.through_table {
+            return Ok(Callee::Indirect(self.table_function(target)?));
+        }
+        Ok(Callee::Direct(self.callee_ref(target)?))
+    }
+
+    /// The address of the unit's function `target`, loaded from the program
+    /// version's call table.
+    fn table_function(&mut self, target: &str) -> Result<Value, CodegenError> {
+        if self.classes.function(target).is_none() {
+            return Err(CodegenError::UnknownTarget {
+                caller: self.f.name.clone(),
+                target: target.to_owned(),
+            });
+        }
+        self.table_value(crate::table_function_symbol(target))
+    }
+
+    /// The word the program version's call table holds at `slot`'s slot
+    /// ([`crate::table_slot_symbol`]): one load of the table out of the
+    /// context, the slot's byte offset as a relocation the placer writes, and
+    /// one load of the word. The table is the version's and the offset is the
+    /// same in every version, so the bytes of this code are too.
+    fn table_value(&mut self, slot: String) -> Result<Value, CodegenError> {
+        let global = if let Some(global) = self.slot_globals.get(&slot) {
+            *global
+        } else {
+            let data = self
+                .module
+                .declare_data(&slot, Linkage::Import, false, false)
+                .map_err(|source| CodegenError::Cranelift {
+                    function: self.f.name.clone(),
+                    source: Box::new(source),
+                })?;
+            let global = self.module.declare_data_in_func(data, self.b.func);
+            clear_colocated(self.b.func, global);
+            self.slot_globals.insert(slot, global);
+            global
+        };
+        let offset = self.b.ins().symbol_value(types::I64, global);
+        let at = i32::try_from(nvs_runtime::CALLS_OFFSET)
+            .unwrap_or_else(|_| unreachable!("the call table sits within the context's head"));
+        let table = self.b.ins().load(types::I64, ctx_word(), self.ctx_p, at);
+        let word = self.b.ins().iadd(table, offset);
+        Ok(self.b.ins().load(types::I64, trusted(), word, 0))
     }
 
     /// [`Self::emit_invoke`]'s body, with the callee already decided — a
@@ -4197,7 +4278,7 @@ impl Emitter<'_, '_> {
         let callee = if dynamic {
             Callee::Indirect(self.method_address(desc, "constructor", Some(ctor))?)
         } else {
-            Callee::Direct(self.callee_ref(ctor)?)
+            self.callee(ctor)?
         };
         let (cont, _out) = self.emit_invoke_at(
             inst,

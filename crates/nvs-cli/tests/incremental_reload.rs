@@ -709,7 +709,6 @@ fn a_property_edit_rebuilds_only_its_classs_descriptor() {
 /// part of it.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 6"]
 fn a_body_edit_places_only_its_own_file() {
     let served = Served::start_over("placed", &development(), &generated_program(SIZE));
     let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));

@@ -192,7 +192,7 @@ use rand::RngExt;
 
 mod per_file;
 
-pub(crate) use per_file::{Built, Kept, Pending, Source, Work};
+pub(crate) use per_file::{Built, Kept, Pending, Source, Work, mappings};
 
 /// The header's magic, the first four bytes of every artifact.
 pub(crate) const MAGIC: [u8; 4] = *b"NVSC";
@@ -453,23 +453,44 @@ fn write_branch26(field: &mut [u8], displacement: i64) -> Result<(), Unloadable>
 /// so no patch can reach the bytes that were hashed.
 #[derive(Debug)]
 pub(crate) struct Loaded {
-    /// The mapping, `PROT_READ | PROT_EXEC` since the placer returned and never
-    /// writable again — the `MmapMut` that was the only writable view is consumed by `make_exec`.
-    pages: Mmap,
-    /// Every function symbol the payload defines, to its offset inside [`Self::pages`] — what this
-    /// type's [`nvs_codegen::Placed`] impl answers from, and the only thing that survives the
-    /// object reader, which borrows a mapping this type does not keep.
+    /// The mappings, each `PROT_READ | PROT_EXEC` since the placer returned and never writable
+    /// again — the `MmapMut` that was the only writable view is consumed by `make_exec`.
+    code: Code,
+    /// Every function symbol the payload defines, to its mapping in [`Self::code`] and its offset
+    /// inside it — what this type's [`nvs_codegen::Placed`] impl answers from.
     ///
-    /// **Costs** one `String` and one `usize` per function in the unit, for the life of the loaded
+    /// **Costs** one `String` and two `usize` per function in the unit, for the life of the loaded
     /// artifact: the same scale as the JIT's own `functions` table, and the price of the loader's
     /// binding step being answerable at all after `mprotect`.
-    functions: BTreeMap<String, usize>,
+    functions: BTreeMap<String, (usize, usize)>,
+    /// The version's call table, for code placed per source file
+    /// ([`nvs_codegen::compile_pieces_placed`]). `None` for one mapping.
+    calls: Option<std::sync::Arc<[usize]>>,
+    /// The bytes this placement mapped: all of [`Self::code`] for one mapping, and the files
+    /// placed anew for code placed per source file.
+    placed: usize,
+}
+
+/// The code of one [`Loaded`]: the whole program in one mapping, or one mapping per source file,
+/// each shared with every other version of the program whose code of that file is the same.
+#[derive(Debug)]
+pub(crate) enum Code {
+    One(Mmap),
+    Files(Box<[std::sync::Arc<per_file::FileCode>]>),
 }
 
 impl Loaded {
-    /// The length of the mapping: the code, literals and stubs placed into it.
-    pub(crate) fn bytes(&self) -> usize {
-        self.pages.len()
+    /// The bytes this placement mapped: the code, literals and stubs it placed.
+    pub(crate) const fn placed(&self) -> usize {
+        self.placed
+    }
+
+    /// The bytes of code this version runs, placed now or shared.
+    pub(crate) fn code(&self) -> usize {
+        match &self.code {
+            Code::One(pages) => pages.len(),
+            Code::Files(files) => files.iter().map(|file| file.len()).sum(),
+        }
     }
 }
 
@@ -482,8 +503,16 @@ impl Loaded {
 /// not an [`Unloadable`].
 impl nvs_codegen::Placed for Loaded {
     fn address_of(&self, symbol: &str) -> Option<*const u8> {
-        let offset = *self.functions.get(symbol)?;
-        Some(self.pages.as_ptr().wrapping_add(offset))
+        let (mapping, offset) = *self.functions.get(symbol)?;
+        let pages = match &self.code {
+            Code::One(pages) => pages,
+            Code::Files(files) => files.get(mapping)?.pages(),
+        };
+        Some(pages.as_ptr().wrapping_add(offset))
+    }
+
+    fn calls(&self) -> Option<std::sync::Arc<[usize]>> {
+        self.calls.clone()
     }
 }
 
@@ -1157,6 +1186,22 @@ pub(crate) fn unit_for_kept(
         return whole(0);
     }
     let level = nvs_codegen::opt_level();
+    // A kept unit's code is placed per source file and reaches the program's functions through
+    // a call table ([`per_file::place_files`]), so its list and its hint are keyed apart: a
+    // production run never loads code that calls through a table.
+    let source = if keep {
+        let apart = |digest: Digest| {
+            let mut keyed = b"nvs placed per file\0".to_vec();
+            keyed.extend_from_slice(digest.as_bytes());
+            content_hash(&keyed)
+        };
+        Source {
+            digest: apart(source.digest),
+            name: apart(source.name),
+        }
+    } else {
+        source
+    };
     let store = cache.map(|cache| per_file::Store {
         cache,
         key: unit_key(source.digest, cache.env(), level),

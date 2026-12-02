@@ -45,21 +45,33 @@
 //! the program's code into the mapping. **Cost on disk after an edit:** the entry of the file
 //! that changed, a new list and the hint.
 //!
-//! **Not built: shared code between unit versions.** Every compile places the whole program's
-//! code again: 29 MB at 440 files, and an estimated 2.9 GB, about 1–2 s, at 100 times that size.
-//! Sharing unchanged code between versions needs calls between functions to go through a table
-//! per version, which is one more load per call on the request path. It waits for a measured
-//! program that needs it.
+//! **Under `[opcache] incremental`, code is placed per source file and shared between
+//! versions** ([`place_files`]). Each source file's functions and the literals they reach go into
+//! a mapping of their own. The code reaches every function, class descriptor and base number
+//! through the version's call table, which compiled code loads from the request's context
+//! ([`nvs_codegen::compile_pieces_placed`]). So an unchanged file's bytes are the same in every
+//! version, and a reload places only the files whose code moved. A mapping is counted by the
+//! versions that use it and freed when the last one ends.
+//!
+//! **What it spends**, in development alone: per process, one table per program version with one
+//! word per slot, and one mapping per source file, rounded up to a page. On Windows a mapping
+//! reserves 64 KiB of address space, so 1,400 files reserve about 90 MB of it, of which only the
+//! pages written are committed. On the request path, two loads and an add per call, descriptor
+//! and base number, and every call between the program's functions is indirect. The store keys
+//! this code apart from production's ([`super::unit_for_kept`]), and production keeps one
+//! mapping and direct calls.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-use memmap2::MmapOptions;
+use memmap2::{Mmap, MmapOptions};
 use nvs_codegen::pieces::{LiteralPiece, Piece, PieceReloc, RelocKind, Target};
 use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{
-    Cache, HOST_ARCH, LANDING_LEN, Loaded, Provenance, Unloadable, stub_body, this_process,
+    Cache, Code, HOST_ARCH, LANDING_LEN, Loaded, Provenance, Unloadable, stub_body, this_process,
     write_branch26, write_le,
 };
 
@@ -86,6 +98,12 @@ pub(crate) struct Work {
     /// Bytes of code, literals and stubs this call mapped. `0` for a whole-program compile,
     /// whose pages the JIT maps and does not count.
     pub(crate) placed: usize,
+    /// Bytes of code, literals and stubs the unit this call built runs: [`Self::placed`] and
+    /// [`Self::shared`]. `0` for a whole-program compile.
+    pub(crate) code: usize,
+    /// Bytes of [`Self::code`] the unit shares with the last version of the program, which this
+    /// call did not place. Only code placed per source file is shared.
+    pub(crate) shared: usize,
     /// Source-file entries this call publishes: one per file whose functions' keys moved. An
     /// entry the store already has is not written again, and neither is the list or the hint
     /// counted here. A deferred write ([`Pending`]) publishes them after the swap.
@@ -174,6 +192,11 @@ impl Pending {
 /// ([`nvs_codegen::pieces::Layouts`]), so the next compile builds a layout only for a class that
 /// moved, and its descriptor shares every other one. **Memory:** 32 bytes and a pointer per
 /// class, per loaded program; the layout itself is the unit's.
+///
+/// **And the placement of the unit in force** ([`Placement`]): the slot of each name in the
+/// call table, and each source file's code by its content, so the next compile shares every
+/// file whose code did not move. **Memory:** one string and one word per slot, and one handle
+/// per source file, per loaded program.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashMap<[u8; 32], Piece>,
@@ -182,17 +205,19 @@ pub(crate) struct Kept {
     literals: FxHashMap<[u8; 32], LiteralPiece>,
     reusable: nvs_ir::lower::Reusable,
     layouts: nvs_codegen::pieces::Layouts,
+    placement: Placement,
 }
 
 impl Kept {
     /// The pieces `pieces` gives, by key, in the store's entries `entries`, with each function's
-    /// record, the literals the pieces reach and each class's layout.
+    /// record, the literals the pieces reach, each class's layout and the unit's placement.
     fn of(
         pieces: impl IntoIterator<Item = Piece>,
         entries: FxHashSet<Digest>,
         records: nvs_codegen::pieces::Records,
         literals: FxHashMap<[u8; 32], LiteralPiece>,
         layouts: nvs_codegen::pieces::Layouts,
+        placement: Placement,
     ) -> Self {
         Self {
             pieces: pieces.into_iter().map(|piece| (piece.key, piece)).collect(),
@@ -201,6 +226,7 @@ impl Kept {
             literals,
             reusable: nvs_ir::lower::Reusable::default(),
             layouts,
+            placement,
         }
     }
 
@@ -565,12 +591,50 @@ fn through_stub(reloc: &PieceReloc) -> bool {
 /// # Errors
 ///
 /// Every [`Unloadable`] is a miss: a name nothing resolves, a value too wide for its field, or a
-/// mapping the platform refuses.
+/// mapping the platform refuses. Code that reaches a call table is one too: only
+/// [`place_files`] builds a table.
 pub(crate) fn place(
     functions: &[(usize, &str, &Piece)],
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
 ) -> Result<Loaded, Unloadable> {
+    let pieces: Vec<(&str, &Piece)> = functions
+        .iter()
+        .map(|(_, name, piece)| (*name, *piece))
+        .collect();
+    let mut symbol = |name: &str| {
+        if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) {
+            return None;
+        }
+        resolve(name).map(<*const u8>::expose_provenance)
+    };
+    let (pages, starts) = map_code(&pieces, literals, &mut symbol)?;
+    let mut placed = BTreeMap::new();
+    let mut entry = None;
+    for ((index, name, _), start) in functions.iter().zip(&starts) {
+        if *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL {
+            entry = Some(*start);
+        }
+        placed.insert(nvs_codegen::function_symbol(*index, name), (0, *start));
+    }
+    entry.ok_or(Unloadable::NoEntry)?;
+    Ok(Loaded {
+        placed: pages.len(),
+        code: Code::One(pages),
+        functions: placed,
+        calls: None,
+    })
+}
+
+/// Maps `functions` (each by its name in this program) and `literals` into one private
+/// mapping, writes every relocation, and makes the mapping executable. A function target is
+/// one of `functions`; every other name is `symbol`'s, which gives the value its field takes.
+/// Returns the mapping and where each function starts in it.
+fn map_code(
+    functions: &[(&str, &Piece)],
+    literals: &[&LiteralPiece],
+    symbol: &mut dyn FnMut(&str) -> Option<usize>,
+) -> Result<(Mmap, Vec<usize>), Unloadable> {
     fn reserve(len: &mut usize, size: usize, align: u64) -> usize {
         let align = usize::try_from(align).unwrap_or(1).max(1);
         let start = len.next_multiple_of(align);
@@ -580,7 +644,7 @@ pub(crate) fn place(
     let mut len = 0;
     let mut by_name: FxHashMap<&str, usize> = FxHashMap::default();
     let mut starts = Vec::with_capacity(functions.len());
-    for (_, name, piece) in functions {
+    for (name, piece) in functions {
         let start = reserve(&mut len, piece.bytes.len(), piece.align);
         by_name.insert(name, start);
         starts.push(start);
@@ -593,7 +657,7 @@ pub(crate) fn place(
         literal_starts.push(start);
     }
     let mut stubs: BTreeMap<&str, usize> = BTreeMap::new();
-    for (_, _, piece) in functions {
+    for (_, piece) in functions {
         for reloc in piece.relocs.iter().filter(|reloc| through_stub(reloc)) {
             if let Target::Symbol(name) = &reloc.target
                 && !stubs.contains_key(name.as_str())
@@ -611,7 +675,7 @@ pub(crate) fn place(
         .len(len)
         .map_anon()
         .map_err(|source| Unloadable::Mapping(source.to_string()))?;
-    for ((_, _, piece), start) in functions.iter().zip(&starts) {
+    for ((_, piece), start) in functions.iter().zip(&starts) {
         pages[*start..*start + piece.bytes.len()].copy_from_slice(&piece.bytes);
     }
     for (literal, start) in literals.iter().zip(&literal_starts) {
@@ -621,16 +685,15 @@ pub(crate) fn place(
     // are about to run, and what they reach through has to stay reachable.
     let base = pages.as_ptr().expose_provenance();
     for (name, start) in &stubs {
-        let address = resolve(name).ok_or_else(|| Unloadable::Unresolved((*name).to_owned()))?;
+        let address = symbol(name).ok_or_else(|| Unloadable::Unresolved((*name).to_owned()))?;
         let body = stub_body(HOST_ARCH)?;
         pages[*start..*start + body.len()].copy_from_slice(body);
         let at = *start + body.len();
-        let address =
-            u64::try_from(address.expose_provenance()).map_err(|_| Unloadable::Unreadable)?;
+        let address = u64::try_from(address).map_err(|_| Unloadable::Unreadable)?;
         pages[at..at + 8].copy_from_slice(&address.to_le_bytes());
     }
 
-    let target_of = |reloc: &PieceReloc| -> Result<usize, Unloadable> {
+    let mut target_of = |reloc: &PieceReloc| -> Result<usize, Unloadable> {
         match &reloc.target {
             Target::Function(name) => by_name
                 .get(name.as_str())
@@ -644,14 +707,14 @@ pub(crate) fn place(
                 .get(name.as_str())
                 .map(|start| base + start)
                 .ok_or(Unloadable::Unreadable),
-            Target::Symbol(name) => resolve(name)
-                .map(<*const u8>::expose_provenance)
-                .ok_or_else(|| Unloadable::Unresolved(name.clone())),
+            Target::Symbol(name) => {
+                symbol(name).ok_or_else(|| Unloadable::Unresolved(name.clone()))
+            }
         }
     };
     let relocated = functions
         .iter()
-        .map(|(_, _, piece)| &piece.relocs)
+        .map(|(_, piece)| &piece.relocs)
         .zip(&starts)
         .chain(
             literals
@@ -694,19 +757,343 @@ pub(crate) fn place(
 
     let pages = nvs_codegen::make_executable(pages)
         .map_err(|source| Unloadable::Mapping(source.to_string()))?;
-    let mut placed = BTreeMap::new();
-    let mut entry = None;
-    for ((index, name, _), start) in functions.iter().zip(&starts) {
-        if *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL {
-            entry = Some(*start);
-        }
-        placed.insert(nvs_codegen::function_symbol(*index, name), *start);
+    Ok((pages, starts))
+}
+
+/// The code mappings [`FileCode`] holds in this process, every program's: what the record's
+/// `mappings` reads.
+static MAPPINGS: AtomicUsize = AtomicUsize::new(0);
+
+/// The code mappings placed per source file that this process holds now, every program's and
+/// every version's. One relaxed load.
+pub(crate) fn mappings() -> usize {
+    MAPPINGS.load(Ordering::Relaxed)
+}
+
+/// The generation the next fresh [`Placement`] takes, so two placements never share a slot
+/// numbering by accident.
+static GENERATIONS: AtomicU64 = AtomicU64::new(1);
+
+/// One source file's code under `[opcache] incremental`: its functions and the literals they
+/// reach, in a mapping of its own, shared by every version of the program whose code of the file
+/// is the same. Freed when the last version that uses it ends.
+///
+/// Its bytes are the same in every such version, because the code reaches every function,
+/// class descriptor and base number through the version's call table
+/// ([`nvs_codegen::compile_pieces_placed`]). Every other address it holds is the process's own,
+/// and is checked again before the mapping is shared ([`externals`]).
+#[derive(Debug)]
+pub(crate) struct FileCode {
+    pages: Mmap,
+    /// Where each function starts, in the file's order.
+    starts: Box<[usize]>,
+    /// The table slot of each name the code reaches through the call table, each once.
+    slots: Box<[usize]>,
+    /// The [`Placement`] whose slot numbering the code was relocated against.
+    generation: u64,
+    /// [`externals`] when the file was placed.
+    externals: [u8; 32],
+}
+
+impl FileCode {
+    /// The mapping.
+    pub(crate) const fn pages(&self) -> &Mmap {
+        &self.pages
     }
-    entry.ok_or(Unloadable::NoEntry)?;
-    Ok(Loaded {
-        pages,
-        functions: placed,
-    })
+
+    /// The bytes of the mapping.
+    pub(crate) fn len(&self) -> usize {
+        self.pages.len()
+    }
+}
+
+impl Drop for FileCode {
+    fn drop(&mut self) {
+        MAPPINGS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// What one program's placement under `incremental` keeps for the next version: the slot each
+/// name has in the call table, and each source file's code by its content.
+///
+/// **A slot keeps its number for every version of the program**, so code that reads it is the
+/// same in all of them. A name the program no longer uses keeps its slot. When the slots are
+/// more than twice the ones in use, and 64 more, the next placement starts a fresh numbering and
+/// places every file again. So the table stays O(the program), whatever the edits.
+///
+/// **Memory:** one string and one word per slot, and one handle per source file, per loaded
+/// program. The code it shares is the unit's.
+#[derive(Debug, Default)]
+pub(crate) struct Placement {
+    generation: u64,
+    slots: FxHashMap<String, usize>,
+    names: Vec<String>,
+    files: FxHashMap<[u8; 32], Arc<FileCode>>,
+    used: usize,
+}
+
+impl Placement {
+    /// A fresh numbering, which shares no code with any placement before it.
+    fn fresh() -> Self {
+        Self {
+            generation: GENERATIONS.fetch_add(1, Ordering::Relaxed),
+            ..Self::default()
+        }
+    }
+
+    /// The numbering the next version of the program is placed with: `prior`'s, or a fresh
+    /// one when it has none or its unused slots outnumber the ones in use.
+    fn after(prior: Option<&Self>) -> Self {
+        match prior {
+            Some(prior) if prior.names.len() <= 2 * prior.used + 64 => Self {
+                generation: prior.generation,
+                slots: prior.slots.clone(),
+                names: prior.names.clone(),
+                files: FxHashMap::default(),
+                used: 0,
+            },
+            _ => Self::fresh(),
+        }
+    }
+
+    /// The slot of `name`, numbered now if it has none.
+    fn slot(&mut self, name: &str) -> usize {
+        if let Some(slot) = self.slots.get(name) {
+            return *slot;
+        }
+        let slot = self.names.len();
+        self.names.push(name.to_owned());
+        self.slots.insert(name.to_owned(), slot);
+        slot
+    }
+}
+
+/// BLAKE3 over what a source file's code is: each function's name and key, and each literal's
+/// digest, in order. Two files with the same digest place to the same bytes before relocation.
+fn content_of(functions: &[(usize, &str, &Piece)], literals: &[&LiteralPiece]) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("nvs file code");
+    for (_, name, piece) in functions {
+        hasher.update(&u64::try_from(name.len()).unwrap_or(u64::MAX).to_le_bytes());
+        hasher.update(name.as_bytes());
+        hasher.update(&piece.key);
+    }
+    for literal in literals {
+        hasher.update(&literal.digest);
+    }
+    *hasher.finalize().as_bytes()
+}
+
+/// BLAKE3 over every address a source file's code holds that is not its own and not a table
+/// slot: each runtime symbol it reaches, with the address it has now. `None` when the code
+/// names a function directly, whose address is the version's, or a name nothing resolves. Code
+/// whose digest is the same as when it was placed may be shared.
+fn externals(
+    functions: &[(usize, &str, &Piece)],
+    literals: &[&LiteralPiece],
+    resolve: &dyn Fn(&str) -> Option<*const u8>,
+) -> Option<[u8; 32]> {
+    let mut hasher = blake3::Hasher::new_derive_key("nvs file externals");
+    let relocs = functions
+        .iter()
+        .flat_map(|(_, _, piece)| &piece.relocs)
+        .chain(literals.iter().flat_map(|literal| &literal.relocs));
+    for reloc in relocs {
+        match &reloc.target {
+            Target::Function(_) => return None,
+            Target::Literal(_) => {}
+            Target::Symbol(name) if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) => {}
+            Target::Symbol(name) => {
+                let address = resolve(name)?.expose_provenance();
+                hasher.update(&u64::try_from(name.len()).unwrap_or(u64::MAX).to_le_bytes());
+                hasher.update(name.as_bytes());
+                hasher.update(&u64::try_from(address).ok()?.to_le_bytes());
+            }
+        }
+    }
+    Some(*hasher.finalize().as_bytes())
+}
+
+/// The literals `functions` reach, directly or through another literal, each once, out of
+/// `all`.
+fn literals_reached<'a>(
+    functions: &[(usize, &str, &Piece)],
+    all: &FxHashMap<[u8; 32], &'a LiteralPiece>,
+) -> Vec<&'a LiteralPiece> {
+    let mut seen = FxHashSet::default();
+    let mut out = Vec::new();
+    let mut queue: Vec<&[u8; 32]> = functions
+        .iter()
+        .flat_map(|(_, _, piece)| &piece.relocs)
+        .filter_map(|reloc| match &reloc.target {
+            Target::Literal(digest) => Some(digest),
+            _ => None,
+        })
+        .collect();
+    queue.reverse();
+    while let Some(digest) = queue.pop() {
+        if !seen.insert(*digest) {
+            continue;
+        }
+        let Some(literal) = all.get(digest) else {
+            continue;
+        };
+        out.push(*literal);
+        for reloc in literal.relocs.iter().rev() {
+            if let Target::Literal(next) = &reloc.target {
+                queue.push(next);
+            }
+        }
+    }
+    out
+}
+
+/// `functions` (each with its program index and its name in this program) by the source file
+/// whose first statement they hold, in program order.
+fn by_file<'a>(
+    program: &nvs_ir::Program,
+    functions: Vec<(usize, &'a str, &'a Piece)>,
+) -> Vec<Vec<(usize, &'a str, &'a Piece)>> {
+    let mut files: Vec<Vec<(usize, &str, &Piece)>> = Vec::new();
+    let mut at_file = FxHashMap::default();
+    for function in functions {
+        let file = program
+            .functions
+            .get(function.0)
+            .and_then(|f| f.stmt_spans.first())
+            .map(|span| span.file);
+        let at = *at_file.entry(file).or_insert_with(|| {
+            files.push(Vec::new());
+            files.len() - 1
+        });
+        files[at].push(function);
+    }
+    files
+}
+
+/// Places `functions` (each with its program index and its name in this program) under
+/// `[opcache] incremental`: one mapping per source file, and a call table for this version.
+/// A file whose code is the same as in `prior`'s version, under the same slot numbering and
+/// with the same runtime addresses, shares that version's mapping and is not placed again.
+/// Returns the placement to hand the next version.
+///
+/// **What it spends,** per process: one table per program version, one word per slot, and one
+/// mapping per source file, rounded up to a page. On Windows a mapping reserves 64 KiB of
+/// address space, of which only the pages written are committed.
+///
+/// # Errors
+///
+/// [`place`]'s, and a slot this version cannot fill, which a whole-program compile answers.
+pub(crate) fn place_files(
+    program: &nvs_ir::Program,
+    functions: Vec<(usize, &str, &Piece)>,
+    literals: &[&LiteralPiece],
+    resolve: &dyn Fn(&str) -> Option<*const u8>,
+    prior: Option<&Placement>,
+) -> Result<(Loaded, Placement), Unloadable> {
+    let mut placement = Placement::after(prior);
+    let shareable = prior.filter(|prior| prior.generation == placement.generation);
+    let all: FxHashMap<[u8; 32], &LiteralPiece> = literals
+        .iter()
+        .map(|literal| (literal.digest, *literal))
+        .collect();
+    let mut files = Vec::new();
+    let mut placed = 0;
+    let mut addresses: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut entry = false;
+    let mut by_name: FxHashMap<String, *const u8> = FxHashMap::default();
+    for file in by_file(program, functions) {
+        let literals = literals_reached(&file, &all);
+        let content = content_of(&file, &literals);
+        let outside = externals(&file, &literals, resolve);
+        let kept = shareable
+            .and_then(|prior| prior.files.get(&content))
+            .filter(|code| code.generation == placement.generation)
+            .filter(|code| outside.is_some_and(|outside| outside == code.externals))
+            .cloned();
+        let code = if let Some(code) = kept {
+            code
+        } else {
+            let mut slots = Vec::new();
+            let mut symbol = |name: &str| {
+                if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) {
+                    let slot = placement.slot(name);
+                    slots.push(slot);
+                    return slot.checked_mul(size_of::<usize>());
+                }
+                resolve(name).map(<*const u8>::expose_provenance)
+            };
+            let pieces: Vec<(&str, &Piece)> =
+                file.iter().map(|(_, name, piece)| (*name, *piece)).collect();
+            let (pages, starts) = map_code(&pieces, &literals, &mut symbol)?;
+            slots.sort_unstable();
+            slots.dedup();
+            MAPPINGS.fetch_add(1, Ordering::Relaxed);
+            placed += pages.len();
+            Arc::new(FileCode {
+                pages,
+                starts: starts.into_boxed_slice(),
+                slots: slots.into_boxed_slice(),
+                generation: placement.generation,
+                externals: outside.unwrap_or_default(),
+            })
+        };
+        for ((index, name, _), start) in file.iter().zip(&code.starts) {
+            entry |= *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL;
+            addresses.insert(
+                nvs_codegen::function_symbol(*index, name),
+                (files.len(), *start),
+            );
+            by_name.insert(
+                nvs_codegen::table_function_symbol(name),
+                code.pages.as_ptr().wrapping_add(*start),
+            );
+        }
+        placement.files.insert(content, Arc::clone(&code));
+        files.push(code);
+    }
+    if !entry {
+        return Err(Unloadable::NoEntry);
+    }
+    let table = calls_table(&placement.names, &by_name, resolve);
+    let mut used = vec![false; table.len()];
+    for code in &files {
+        for slot in &code.slots {
+            if table.get(*slot).copied().flatten().is_none() {
+                let name = placement.names.get(*slot).cloned().unwrap_or_default();
+                return Err(Unloadable::Unresolved(name));
+            }
+            used[*slot] = true;
+        }
+    }
+    placement.used = used.iter().filter(|used| **used).count();
+    let table: Arc<[usize]> = table.into_iter().map(|word| word.unwrap_or(0)).collect();
+    let loaded = Loaded {
+        code: Code::Files(files.into_boxed_slice()),
+        functions: addresses,
+        calls: Some(table),
+        placed,
+    };
+    Ok((loaded, placement))
+}
+
+/// The call table of one version: at each slot, the address of the function or the value of
+/// the symbol its name gives, or `None` for a name this version does not have. A base number
+/// may be `0`, so `0` is not the empty slot.
+fn calls_table(
+    names: &[String],
+    functions: &FxHashMap<String, *const u8>,
+    resolve: &dyn Fn(&str) -> Option<*const u8>,
+) -> Vec<Option<usize>> {
+    names
+        .iter()
+        .map(|name| {
+            let address = functions.get(name).copied().or_else(|| {
+                name.strip_prefix(nvs_codegen::TABLE_SLOT_PREFIX)
+                    .and_then(resolve)
+            });
+            address.map(<*const u8>::expose_provenance)
+        })
+        .collect()
 }
 
 /// The program's functions out of `pieces` by name, in program order, each with its index; `None`
@@ -751,11 +1138,21 @@ pub(crate) fn warm_list(
     // Built from the IR the front end has just lowered, for the reason `warm_hit` always gave:
     // no payload carries a descriptor (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
     let descriptors = nvs_codegen::Descriptors::of(program);
-    let loaded = place(&functions, &literals, &this_process(&descriptors)).ok()?;
+    let reused = functions.len();
+    let (loaded, placement) = if keep {
+        let (loaded, placement) =
+            place_files(program, functions, &literals, &this_process(&descriptors), None).ok()?;
+        (loaded, Some(placement))
+    } else {
+        let loaded = place(&functions, &literals, &this_process(&descriptors)).ok()?;
+        (loaded, None)
+    };
     let work = Work {
-        reused: functions.len(),
+        reused,
         descriptors: descriptors.built(),
-        placed: loaded.bytes(),
+        placed: loaded.placed(),
+        code: loaded.code(),
+        shared: loaded.code() - loaded.placed(),
         ..Work::default()
     };
     let layouts = keep.then(|| descriptors.layouts().clone());
@@ -773,6 +1170,7 @@ pub(crate) fn warm_list(
             nvs_codegen::pieces::Records::default(),
             literals,
             layouts,
+            placement.unwrap_or_default(),
         ))
     } else {
         None
@@ -827,9 +1225,16 @@ pub(crate) fn compile_and_store(
     let prior = kept.map_or(&none, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
-    let mut compiled =
-        nvs_codegen::compile_pieces(program, &|key| index.contains_key(key), prior, layouts)
-            .map_err(|_| 0_usize)?;
+    // A unit this process keeps is placed per source file, so its code reaches the program's
+    // functions through the version's call table.
+    let mut compiled = nvs_codegen::compile_pieces_placed(
+        program,
+        &|key| index.contains_key(key),
+        prior,
+        layouts,
+        keep,
+    )
+    .map_err(|_| 0_usize)?;
     // A function that was not emitted wrote none of its literals, so they come from the last
     // compile's.
     if let Some(kept) = kept {
@@ -875,8 +1280,19 @@ pub(crate) fn compile_and_store(
         .collect();
     let all: Vec<&Piece> = owned.iter().collect();
     let literals = compiled.literals_for(&all);
-    let loaded = place(&functions, &literals, &this_process(&descriptors)).map_err(|_| done)?;
-    let placed = loaded.bytes();
+    let resolve = this_process(&descriptors);
+    let (loaded, placement) = if keep {
+        let prior = kept.map(|kept| &kept.placement);
+        let (loaded, placement) =
+            place_files(program, functions, &literals, &resolve, prior).map_err(|_| done)?;
+        (loaded, Some(placement))
+    } else {
+        let loaded = place(&functions, &literals, &resolve).map_err(|_| done)?;
+        (loaded, None)
+    };
+    drop(resolve);
+    let placed = loaded.placed();
+    let code = loaded.code();
 
     // Only placed code is stored, so the store never holds an entry this loader refuses.
     let ask = kept.is_none();
@@ -889,6 +1305,8 @@ pub(crate) fn compile_and_store(
         reused: owned.len() - done,
         descriptors: descriptors.built(),
         placed,
+        code,
+        shared: code - placed,
         written: pending.as_ref().map_or(0, |pending| pending.entries.len()),
         probed,
     };
@@ -904,7 +1322,14 @@ pub(crate) fn compile_and_store(
             .iter()
             .map(|literal| (literal.digest, (*literal).clone()))
             .collect();
-        Kept::of(owned, known, records, literals, layouts)
+        Kept::of(
+            owned,
+            known,
+            records,
+            literals,
+            layouts,
+            placement.unwrap_or_default(),
+        )
     });
     Ok(Built {
         unit,

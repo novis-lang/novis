@@ -1191,6 +1191,8 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             reused,
             descriptors,
             placed,
+            code,
+            shared,
             written,
             probed,
             held,
@@ -1219,6 +1221,18 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 // The class descriptors the compile built, which a reload builds once.
                 ("descriptors".to_string(), count(descriptors)),
                 ("placed".to_string(), count(placed)),
+                // The bytes of code the new version runs, and of those the bytes it shares with
+                // the version before: `placed` and `shared` add up to `code`. Under
+                // `[opcache] incremental` an unchanged file's code is shared.
+                ("code".to_string(), count(code)),
+                ("shared".to_string(), count(shared)),
+                // The code mappings this process holds now, every program's: one per source
+                // file of each version in use under `incremental`, so a count that grows with
+                // edits is a leak. One relaxed load per record.
+                (
+                    "mappings".to_string(),
+                    count(&crate::cache::mappings()),
+                ),
                 ("written".to_string(), count(written)),
                 // The store entries the compile asked the disk about, and the source files whose
                 // lowered IR the process still holds: both `0` on a reload with code kept.

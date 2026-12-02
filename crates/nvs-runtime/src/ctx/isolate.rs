@@ -322,6 +322,28 @@ impl Ctx {
         self.unit_statics = Some(defaults);
     }
 
+    /// Arms this context with a program version's call table: the address of
+    /// each function, class descriptor and base number its code reaches
+    /// through the table, by slot. Code placed per source file under
+    /// `[opcache] incremental` loads every such address from here, so the
+    /// code of a file that did not change is the same in every version.
+    ///
+    /// The table is shared with the unit, not copied, and a child of this
+    /// context that runs the same unit's code gets it with the statics
+    /// recipes. Cost is one atomic increment per arming.
+    pub fn install_calls(&mut self, table: std::sync::Arc<[usize]>) {
+        self.calls = table.as_ptr();
+        self.unit_calls = Some(table);
+    }
+
+    /// The call table this context was armed with ([`Self::install_calls`]),
+    /// as a handle a child is armed with. `None` for a unit placed as one
+    /// mapping.
+    #[must_use]
+    pub fn unit_calls(&self) -> Option<std::sync::Arc<[usize]>> {
+        self.unit_calls.clone()
+    }
+
     /// The recipes this context was armed with, as a **handle that outlives
     /// this borrow** — what [`Self::method_isolate`] hands a child, for a
     /// caller that will arm a context it is not holding yet.
@@ -710,6 +732,9 @@ impl Ctx {
         if let Some(defaults) = self.unit_statics.clone() {
             isolate.install_statics(defaults);
         }
+        if let Some(table) = self.unit_calls.clone() {
+            isolate.install_calls(table);
+        }
         isolate
     }
 
@@ -826,6 +851,7 @@ impl Ctx {
             runtime_error_class: self.runtime_error_class.clone(),
             core_classes: self.core_classes,
             unit_statics: self.unit_statics.clone(),
+            unit_calls: self.unit_calls.clone(),
             deadline: std::sync::Arc::clone(&self.deadline),
             tree: self.tree_handle(),
             memory_limit: remains.memory,
@@ -1131,6 +1157,7 @@ pub struct PlacedIsolate {
     runtime_error_class: Option<ErrorClass>,
     core_classes: Option<crate::ctx::CoreClasses>,
     unit_statics: Option<std::sync::Arc<[Option<FieldDefault>]>>,
+    unit_calls: Option<std::sync::Arc<[usize]>>,
     deadline: std::sync::Arc<std::sync::atomic::AtomicU64>,
     tree: std::sync::Arc<TreeState>,
     memory_limit: usize,
@@ -1241,9 +1268,13 @@ impl PlacedIsolate {
     #[must_use]
     pub fn build_method(self, output: OutputSink) -> Ctx {
         let defaults = self.unit_statics.clone();
+        let table = self.unit_calls.clone();
         let mut child = self.build(output);
         if let Some(defaults) = defaults {
             child.install_statics(defaults);
+        }
+        if let Some(table) = table {
+            child.install_calls(table);
         }
         child
     }
