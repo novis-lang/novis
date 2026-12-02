@@ -41,7 +41,7 @@ stages:
     context: [tools/nv/cmd/lsp-start.ts]
   - id: 10
     title: "the feature proofs and the website"
-    status: open
+    status: done
     context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/editor/the-vs-code-extension/about.md, website/src/data/changes.json]
   - id: 11
     title: "the goal is verified once, and every failure is fixed"
@@ -316,7 +316,10 @@ because they need the graph's recorded reads (`crates/nvs-lsp/src/graph.rs`). St
 
 **Website.** `changed` entries: `nvs lsp` stops work that a newer edit outdates; `nvs lsp` answers
 references, renames and symbol searches without waiting for the whole project; the VS Code extension
-sends fewer requests while you type.
+sends fewer requests while you type. Stage 10 made the third a `faster` entry: a feature's behaviour
+hash is its Rust tests, the extension's stage 8 tests are its headless TypeScript tier, so `site
+--check changes` reads the extension as unmoved, and only `faster`, `highlight` or `security` may name
+an unmoved feature. It is a speed change, so `faster` is its true kind.
 
 ## Stages
 
@@ -405,14 +408,14 @@ sends fewer requests while you type.
 
 ### 10. the feature proofs and the website
 
-- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and
+- [x] `docs/examples/tools/editor/nvs-lsp/about.md:1` and
   `docs/examples/tools/editor/the-vs-code-extension/about.md:1`: what a newer edit does to running work.
-- [ ] `website/src/data/changes.json:1`: the three entries of § *Standing decisions*.
-- [ ] `bun nv proofs --owed --goal editor-at-speed` names nothing.
+- [x] `website/src/data/changes.json:1`: the three entries of § *Standing decisions*.
+- [x] `bun nv proofs --owed --goal editor-at-speed` names nothing.
 
 ### 11. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
@@ -421,8 +424,16 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 9 are done. d25 is closed. Nightly CI's reds (run 46735696529) were on 97d8395a9b, the
-0.0.6 release commit, and are fixed on main (7df06f482b and the changelog's links).
+Stages 1 to 10 are done. d25 is closed. Nightly CI's reds (run 46735696529) were on 97d8395a9b, the
+0.0.6 release commit, and are fixed on main: 7df06f482b fixes the aarch64 process test, and `bun nv
+links` is green on main (checked this session).
+
+- **Stage 10 landed.** Both `about.md` files, `tools/editor/index.mdx` and both help cards in
+  `docs/reference/tools/40-editor.md` say what a newer edit does to running work. The card no
+  longer says the editor sends the whole document, and it lists semantic tokens by range and by
+  delta. `changes.json` has the three entries (the extension's is `faster`, see § *Website*). Two
+  newcomer reviews ran and every finding in a new passage was fixed. `site --check stale`, `changes`,
+  `review`, `prose` and `proofs --gate --goal editor-at-speed` are green.
 
 - **Stage 9 is green on both systems** (`--walk 400 --warm 200`). Windows: live heap growth 0.001 MB
   a walk, rise 17.6 MB. Linux: 0.004 MB a walk, rise 17.2 MB. p95 on Linux: completion 951 ms,
@@ -438,16 +449,16 @@ Stages 1 to 9 are done. d25 is closed. Nightly CI's reds (run 46735696529) were 
 
 ### Next
 
-Stage 10. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing` in
-`crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else. `target/release/nvs` is current with
-this session's runtime change.
+Stage 11. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing` in
+`crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else. The `flat-requests` acceptance check
+must run it, so stage 11 either fixes `didOpen` of an unchanged file (Backlog's third item) or
+finds why the test is wrong. `target/release/nvs` predates this session's help-card text.
 
-- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and
-  `docs/examples/tools/editor/the-vs-code-extension/about.md:1`: what a newer edit does to running
-  work, under § *Text an end user reads*.
-- [ ] `website/src/data/changes.json:1`: the three entries of § *Standing decisions* § *Website*.
-- [ ] `tools/nv/cmd/proofs.ts:1`: `bun nv proofs --owed --goal editor-at-speed` names nothing, and `bun nv site --check stale`
-  and `changes` are green.
+- [ ] `crates/nvs-lsp/tests/walk.rs:1`: run the check the pack names for stage 11 (`looper verify`
+  at a full gate, or a build and this goal's tests by name at a close).
+- [ ] `crates/nvs-lsp/src/server.rs:1`: make `opening_a_file_of_a_settled_tree_checks_nothing`
+  pass, then fix every other red in one pass and run the check once more.
+- [ ] `tools/nv/cmd/close.ts:1`: `bun nv close --goal editor-at-speed`, each red fixed.
 
 ### Backlog
 

@@ -1753,8 +1753,8 @@
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": "f0ee692916f6ac50",
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/01-where-a-setting-comes-from.nvs": "aa7303661f14e0de",
   "docs/examples/tools/config/trust/01-what-a-program-can-change.nvs": "e900f09ff1259285",
-  "docs/examples/tools/editor/nvs-lsp/about.md": "d9df348ed919df6d",
-  "docs/examples/tools/editor/the-vs-code-extension/about.md": "ab93ac70a063ee3a",
+  "docs/examples/tools/editor/nvs-lsp/about.md": "20c6ddc730449a76",
+  "docs/examples/tools/editor/the-vs-code-extension/about.md": "6f8bb8e00ac0fcc7",
   "docs/examples/tools/install/what-novis-checks/01-list-the-paths-each-command-checks.nvs": "bf35aba0bb20a71a",
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/about.md": "f1eb7f68f0aaee33",
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/details.md": "6f8e1a33c64cc213",
@@ -2395,8 +2395,8 @@
   "help:tools:config/secrets-from-files": "81dd623c22f5b84a",
   "help:tools:config/the-blocks-the-binary-accepts": "7ad332d153d3a51e",
   "help:tools:config/the-file-and-where-it-is-read-from": "25e58f866a2eda81",
-  "help:tools:editor/nvs-lsp": "e9a8a0ca8863a927",
-  "help:tools:editor/the-vs-code-extension": "5def3470b07a2b89",
+  "help:tools:editor/nvs-lsp": "e0479f9417d9049d",
+  "help:tools:editor/the-vs-code-extension": "52dfb59fc446f2a7",
   "help:tools:install/the-layout": "0422833e7819a146",
   "help:tools:packages/nvs-pkg-update-and-nvs-pkg-outdated": "4b4ccbe92ab79421",
   "help:tools:packages/restrictions-where-a-class-or-method-may-be-used": "90e3441b0e5d11a8",
@@ -2859,8 +2859,8 @@
   "website/src/content/docs/tools/api-document/index.mdx": "3f87a1064fddeacd",
   "website/src/content/docs/tools/cli/index.mdx": "96f7c2e390965029",
   "website/src/content/docs/tools/debug-viewer/index.mdx": "a8f61ad4e30b89ef",
-  "website/src/content/docs/tools/editor/index.mdx": "b87436e04c818bdd",
+  "website/src/content/docs/tools/editor/index.mdx": "ab7429e56716a702",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "45d778040ee466bb",
-  "website/src/data/changes.json": "912515384df62c6e"
+  "website/src/data/changes.json": "a05eb59f0baab36a"
 }

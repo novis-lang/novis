@@ -34,6 +34,8 @@ these requests.
 | `textDocument/completion` | the methods of a value whose class is known, and the static methods and constants of a class name. After `Type::`, the list has the cases of an enum. Where nothing is written before the cursor, the list has the keywords that are allowed there and the variables in scope. A row looks like the declaration. A method is `name(params)` with the return type on the right, a constant is `NAME = value`, and a class shows its namespace in brackets. When you accept a method, the editor writes its parentheses and opens signature help. Inside the path of a `require`, an `autoload` root or an `autoload discover` glob, the list has folders and files. They are the folders and `.nvs` files in the folder the path names so far. The path is relative to the file you are editing. An `autoload` path offers folders only. The list opens when you type the opening quote or a `/`. When you accept a folder, it opens again for the next part of the path. Inside the prefix of an `autoload` line, the list has the namespaces your code declares. Inside the string of `'App\User' as class<Model>`, the list has the classes your program declares that are a `Model`. Inside a class name you pass to `Core\Reflect::forClass`, the list has every class your program declares. For `Core\Test::assertThrows`, it has the error classes. These lists give whole names, such as `App\Blog`. Inside a path you pass to a function that reads or writes a file, the list has the files and folders of that folder. The path is relative to the file you are editing. This works for a `Core` function such as `Core\IO::read`, and for your own function whose parameter has `#[Core\Path]`. A path that starts at a root, such as `/srv/data/`, lists that folder. Inside the name you pass to `Core\Config::set` or `Core\Config::restore`, the list has the settings a request may change. It gives one part of the name at a time, such as `limits` and then `memory` |
 | `completionItem/resolve` | the description of the one row the editor shows. It is the reference card of a `Core` method, the line of a class or enum, or the `///` comment above your own declaration. The server reads it only when the editor needs it, so the list stays small. In VS Code, press Ctrl+Space a second time while the list is open to show this description. It stays open after that |
 | `textDocument/semanticTokens/full` | what each name in the document is, such as a class, a method or a variable. The editor uses it for colours that a regular expression cannot choose |
+| `textDocument/semanticTokens/range` | the colour data of `semanticTokens/full`, for the lines the editor shows |
+| `textDocument/semanticTokens/full/delta` | the colour data of `semanticTokens/full`, as the changes since the server's last colour answer for that document |
 | `textDocument/documentSymbol` | the outline of the entry file: every declaration in it, as a tree |
 | `textDocument/selectionRange` | the syntax nodes around the cursor, innermost first. Expand selection uses it to select the next larger node |
 | `textDocument/foldingRange` | every construct that is three lines or longer, and the comment blocks |
@@ -131,9 +133,15 @@ server takes `utf-8` when the client offers it.** A client that offers nothing g
 protocol's default. The server converts each column to the encoding of that client. So a line with
 characters of several bytes gives the same place in both encodings.
 
-The editor sends the whole document after each change, not only the changed part. The server parses
-the whole document again for each check. So sending only the changed part would not make it
-faster. It would also add one more place where the copy of the text could be wrong.
+The editor sends only the changed part of the document after each change. The server keeps a copy of
+each open document and changes that copy. It then parses the whole document again, which takes a few milliseconds for
+one file.
+
+When you type while the server works on a request, the server stops that request. It returns the
+protocol's error `ContentModified`, and the editor sends the request again if it still needs the
+answer. When the editor cancels a request with `$/cancelRequest`, the server stops it in the same
+way and returns the error `RequestCancelled`. When you edit a file while the server checks it, the
+server stops that check. It then checks the newest text of the file.
 
 ## Semantic tokens
 
@@ -622,6 +630,10 @@ uncovers it, for exactly as long as the cursor is there** — moving out covers 
 records that it was open. Each way uncovers the one range: a second secret on the same line stays
 covered, the reveal is this window's and not the file's, and nothing is written down, so closing the
 editor ends it.
+
+The extension asks the server for these ranges with one `nvs/redactions` request per document at a
+time. When you type before the answer arrives, the extension sends one more request with the newest
+text after that answer.
 
 ### What the concealment does not reach
 

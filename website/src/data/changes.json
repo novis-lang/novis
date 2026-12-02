@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "When you type while `nvs lsp` works on a request, the server stops that work. It starts again with your new text. Before, it finished the old work first, and the editor waited for it."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "Find all references, rename and the type and call hierarchies in `nvs lsp` now check only the files that use the name. A search for a class or method name in the whole project checks no file and returns at once. Before, each of them waited until the server had checked every file of the project."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:editor/the-vs-code-extension"
+      ],
+      "text": "While you type, the VS Code extension sends fewer requests to `nvs lsp` and waits for one answer before it asks again. In the file list, it updates only the `C` (class) and `R` (routes) letters that changed. It notices a new `nvs` binary at once, without checking it every second."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [
