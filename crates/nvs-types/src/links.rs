@@ -58,6 +58,19 @@
 //! (`rule:core-api/parameters-are-callable-by-name`). So the two states above
 //! stay the only two. A `$params` the call leaves out is `[]`.
 //!
+//! # Where a link goes
+//!
+//! A `Core` link to a class this program compiled reads the features of the
+//! class's folder ([`reach`], `rule:programs/autoload`). With `links` and
+//! `routes`, the link is to this program's own table. With `links` and no
+//! `routes`, another program serves the route: the row is read from
+//! [`nvs_hir::LinkTargets::served_elsewhere`], and the link goes to the mount
+//! that serves it, as a link to a links-only class does
+//! (`rule:routing/a-link-reaches-another-module`). Without `links`, the link
+//! is `E_LINK_NEEDS_LINKS`, with a fix that writes `links: true` beside the
+//! line's `routes: true`. `Match::is` and a `Target` call read this program's
+//! own table, because neither is a link.
+//!
 //! # A method that takes a route
 //!
 //! `rule:routing/a-route-target-parameter-is-checked-like-a-link`: a user
@@ -610,6 +623,7 @@ fn resolve(
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
     left_out: &dyn Fn(&str) -> bool,
+    reach: &dyn Fn(&str) -> Reach,
     types: &mut Types<'_>,
     exprs: &ExprTypeTable,
     records: &mut Vec<(Span, ExprInfo)>,
@@ -617,8 +631,31 @@ fn resolve(
 ) {
     for site in sites {
         let foreign_row;
+        let mut elsewhere = site.foreign.is_some();
         let row = match &site.foreign {
-            None => routes.handled_by(&site.handler),
+            None => match reach_of(site, reach) {
+                Reach::Here => routes.handled_by(&site.handler),
+                Reach::Elsewhere(class, method) => {
+                    elsewhere = true;
+                    foreign_row = targets.served_elsewhere(&class).and_then(|target| {
+                        foreign_route(target, &method, &site.handler, site.target_span)
+                    });
+                    foreign_row.as_ref()
+                }
+                Reach::NotLinkable {
+                    served_here,
+                    routes_key,
+                } => {
+                    if served_here && routes.handled_by(&site.handler).is_none() {
+                        if !left_out(&site.handler) {
+                            report_no_route(site, diags);
+                        }
+                    } else {
+                        report_not_linkable(site, routes_key, diags);
+                    }
+                    continue;
+                }
+            },
             Some((class, method)) => {
                 // A class no links root declares was reported as undeclared,
                 // and a method the class does not declare as undefined.
@@ -633,7 +670,7 @@ fn resolve(
             }
         };
         let Some(row) = row else {
-            if site.foreign.is_none() && left_out(&site.handler) {
+            if !elsewhere && left_out(&site.handler) {
                 continue;
             }
             report_no_route(site, diags);
@@ -700,7 +737,7 @@ fn resolve(
                 signed: (site.member == SIGNED).then(|| row.path.clone()),
                 params_at: site.params_at,
                 settings_at: site.settings_at,
-                handler: site.foreign.as_ref().map(|_| site.handler.clone()),
+                handler: elsewhere.then(|| site.handler.clone()),
             },
         ));
     }
@@ -723,6 +760,7 @@ pub(crate) fn resolve_files(
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
     left_out: &dyn Fn(&str) -> bool,
+    reach: &dyn Fn(&str) -> Reach,
     types: &mut Types<'_>,
     kept: Option<&mut crate::partial::KeptLinks>,
     exprs: &mut ExprTypeTable,
@@ -735,6 +773,7 @@ pub(crate) fn resolve_files(
             targets,
             sites,
             left_out,
+            reach,
             types,
             exprs,
             &mut records,
@@ -755,9 +794,11 @@ pub(crate) fn resolve_files(
             .unwrap_or(rest.len());
         let (own, after) = rest.split_at(run);
         rest = after;
-        let key = read_key(routes, targets, own, left_out, types, exprs, graph);
+        let key = read_key(routes, targets, own, left_out, reach, types, exprs, graph);
         let part = kept.part(file, key, |records, diags| {
-            resolve(routes, targets, own, left_out, types, exprs, records, diags);
+            resolve(
+                routes, targets, own, left_out, reach, types, exprs, records, diags,
+            );
         });
         records.extend(part.records.iter().cloned());
         diags.extend(part.diags.iter().cloned());
@@ -777,11 +818,16 @@ pub(crate) fn resolve_files(
 /// through it. A value of a class, shape or other type whose assignability
 /// reads the signatures beyond the handler's is not covered, so its file is
 /// resolved on every check.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "every input resolve reads, and the class graph's hash"
+)]
 fn read_key(
     routes: &RouteTable,
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
     left_out: &dyn Fn(&str) -> bool,
+    reach: &dyn Fn(&str) -> Reach,
     types: &Types<'_>,
     exprs: &ExprTypeTable,
     graph: [u64; 2],
@@ -801,6 +847,11 @@ fn read_key(
         key.write(format_args!("{site:?}"));
         key.write(format_args!("{:?}", exprs.lookup(site.span)));
         key.write(format_args!("{}", left_out(&site.handler)));
+        let reached = reach_of(site, reach);
+        if let Reach::Elsewhere(class, _) = &reached {
+            key.write(format_args!("{:?}", targets.served_elsewhere(class)));
+        }
+        key.write(format_args!("{reached:?}"));
         match &site.foreign {
             None => key.write(format_args!("{:?}", routes.handled_by(&site.handler))),
             Some((class, _)) => key.write(format_args!("{:?}", targets.get(class))),
@@ -929,6 +980,89 @@ fn foreign_route(
         operation_id: None,
         span,
     })
+}
+
+/// Where a link to a route of a class this program compiled goes, read from
+/// the features of the folder that declares the class (`rule:programs/autoload`,
+/// `rule:routing/a-link-reaches-another-module`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// The folder has `links` and `routes`, or the file has every feature, as
+    /// the entry and a `require`d file do: this program serves the route.
+    Here,
+    /// The folder has `links` and no `routes`: another program serves the
+    /// route. The class and the method.
+    Elsewhere(QName, String),
+    /// The folder does not have `links`, so no link may name the route.
+    NotLinkable {
+        /// Whether the folder has `routes`, so this program's table is where
+        /// the route would be.
+        served_here: bool,
+        /// The `routes: true` key the fix writes `links: true` beside.
+        routes_key: Option<Span>,
+    },
+}
+
+/// Where a link to `handler`, a `Class::method` that resolved to a class this
+/// program declares, goes. Reads the class's folder through `features`.
+pub(crate) fn reach(module: &nvs_hir::Module, handler: &str) -> Reach {
+    use nvs_hir::autoload::Feature;
+    let Some((class, method)) = handler.rsplit_once("::") else {
+        return Reach::Here;
+    };
+    let class = QName::parse(class);
+    let Some(symbol) = module.symbols.get(&class) else {
+        return Reach::Here;
+    };
+    let file = symbol.decl_span.file;
+    let features = module.features.of(file);
+    match (features.has(Feature::Links), features.has(Feature::Routes)) {
+        (true, true) => Reach::Here,
+        (true, false) => Reach::Elsewhere(class, method.to_owned()),
+        (false, served_here) => Reach::NotLinkable {
+            served_here,
+            routes_key: module.features.routes_key(file),
+        },
+    }
+}
+
+/// [`Reach`] for `site`. Only a `Core` link reads the folder: `Match::is`
+/// compares a route this program matched, and a `Target` method receives a
+/// callable value, so both read this program's own table.
+fn reach_of(site: &LinkSite, reach: &dyn Fn(&str) -> Reach) -> Reach {
+    match site.kind {
+        SiteKind::Link if site.member != IS => reach(&site.handler),
+        _ => Reach::Here,
+    }
+}
+
+/// `E_LINK_NEEDS_LINKS` for a link to a route whose folder does not have
+/// `links`, with a fix that writes `links: true` beside `routes_key`.
+fn report_not_linkable(site: &LinkSite, routes_key: Option<Span>, diags: &mut Diagnostics) {
+    let mut diagnostic = Diagnostic::error(
+        code::E_LINK_NEEDS_LINKS,
+        format!(
+            "a link cannot name `{}`, because its folder does not have `links`",
+            site.handler
+        ),
+    )
+    .with_primary(
+        site.target_span,
+        "the folder of this class does not have `links`",
+    )
+    .with_help(
+        "add `links: true` to the `autoload` line of the folder. A link to a route of this \
+         program needs it too",
+    );
+    if let Some(key) = routes_key {
+        let at = Span {
+            file: key.file,
+            start: key.end,
+            end: key.end,
+        };
+        diagnostic = diagnostic.with_fix(at, ", links: true", "add `links: true` to the line");
+    }
+    diags.report(diagnostic);
 }
 
 /// `E0754` for a site whose method has no `#[Route]`, worded for the member

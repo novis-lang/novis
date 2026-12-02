@@ -373,4 +373,11 @@ codes! {
         "An `autoload` path without a `*` names one folder, and its classes need a namespace. \
          Add a `prefix`, such as `prefix: 'App'`.",
     );
+    /// `Core\Router::url`, `urlAbsolute` or `urlSigned` names a route of a
+    /// class whose folder does not have `links` (`rule:programs/autoload`). A
+    /// link to a route of the same program needs it too.
+    pub const E_LINK_NEEDS_LINKS: Code = Code::new("E0344").card(
+        "A link can name a route only if the folder of the route's class has the `links` \
+         feature. Add `links: true` to the `autoload` line of that folder.",
+    );
 }

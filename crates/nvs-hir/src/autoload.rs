@@ -242,26 +242,53 @@ impl FromIterator<Feature> for Features {
 ///
 /// A file that is not here has every feature: the entry, and each file a
 /// `require` names, since `require` names the file directly. So does a file of
-/// a single-file check, which has no map at all. One byte per autoloaded file,
-/// held for one compile.
+/// a single-file check, which has no map at all.
+///
+/// A file whose folder has `routes` and no `links` also keeps the `routes: true`
+/// key of a line that reaches it, because a link to one of its routes does not
+/// compile and the fix adds `links: true` beside that key.
+///
+/// - **Memory:** one byte per autoloaded file, and one span per file with
+///   `routes` and no `links`, held for one compile.
 #[derive(Clone, Debug, Default)]
-pub struct FileFeatures(FxHashMap<SourceId, Features>);
+pub struct FileFeatures {
+    features: FxHashMap<SourceId, Features>,
+    routes_keys: FxHashMap<SourceId, Span>,
+}
 
 impl FileFeatures {
     /// The features `file` has.
     #[must_use]
     pub fn of(&self, file: SourceId) -> Features {
-        self.0.get(&file).copied().unwrap_or_else(Features::every)
+        self.features
+            .get(&file)
+            .copied()
+            .unwrap_or_else(Features::every)
     }
 
-    /// `file` was loaded out of a folder with `features`.
-    pub(crate) fn set(&mut self, file: SourceId, features: Features) {
-        self.0.insert(file, features);
+    /// The `routes: true` key of a line that reaches `file`, where its folder
+    /// has `routes` and no `links`.
+    #[must_use]
+    pub fn routes_key(&self, file: SourceId) -> Option<Span> {
+        self.routes_keys.get(&file).copied()
+    }
+
+    /// `file` was loaded from `path`, and has the features `map` gives it.
+    pub(crate) fn set(&mut self, file: SourceId, map: &AutoloadMap, path: &Path) {
+        let features = map.features_at(path);
+        self.features.insert(file, features);
+        if features.has(Feature::Routes)
+            && !features.has(Feature::Links)
+            && let Some(key) = map.routes_key_at(path)
+        {
+            self.routes_keys.insert(file, key);
+        }
     }
 
     /// A `require` names `file`, so it has every feature.
     pub(crate) fn named_directly(&mut self, file: SourceId) {
-        self.0.remove(&file);
+        self.features.remove(&file);
+        self.routes_keys.remove(&file);
     }
 }
 
@@ -932,6 +959,19 @@ impl AutoloadMap {
             .flat_map(|entry| entry.roots.iter().zip(&entry.folder))
             .filter(|(root, _)| path.starts_with(root))
             .fold(Features::NONE, |all, (_, features)| all.union(*features))
+    }
+
+    /// The `routes: true` key of a line of this program that reaches the file
+    /// at `path`, or `None` where none adds `routes` to a folder it lies in.
+    /// `path` is compared as [`Self::features_at`] compares it.
+    #[must_use]
+    pub fn routes_key_at(&self, path: &Path) -> Option<Span> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.roots.iter().any(|root| path.starts_with(root)))
+            .flat_map(|entry| &entry.needs)
+            .find(|(feature, _)| *feature == Feature::Routes)
+            .map(|(_, span)| *span)
     }
 
     /// Whether no folder of the map has `code`, so it loads no file at all.

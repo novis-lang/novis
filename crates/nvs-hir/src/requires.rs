@@ -205,6 +205,23 @@ pub trait Parses {
 /// the load tree and its canonical path.
 type Queued = (SourceId, Arc<Vec<Stmt>>, usize, Option<PathBuf>);
 
+/// What a link reads of `name`, the class of the autoloaded file `file`, when
+/// its folder has `links` and no `routes`: this program compiles the class, and
+/// another program serves its routes (`rule:routing/a-link-reaches-another-module`).
+/// `None` for every other folder.
+fn read_served_elsewhere(
+    features: &autoload::FileFeatures,
+    stmts: &[Stmt],
+    map: &SourceMap,
+    file: SourceId,
+    name: &QName,
+    path: &Path,
+) -> Option<crate::link_targets::LinkTarget> {
+    let has = features.of(file);
+    (has.has(autoload::Feature::Links) && !has.has(autoload::Feature::Routes))
+        .then(|| crate::link_targets::read(stmts, map.file(file), name, file, path.to_path_buf()))
+}
+
 /// `src` parsed through `parses`, or parsed and checked here when the caller
 /// handed in none.
 fn parse_fresh(
@@ -619,9 +636,14 @@ fn walk(
                     continue;
                 };
                 by_path.insert(path.clone(), new_id);
-                features.set(new_id, built.features_at(&path));
+                features.set(new_id, built, &path);
                 let new_stmts = parse_fresh(&mut parses, map.file(new_id), diags);
                 autoload::check_file_shape(&new_stmts, map.file(new_id), &name, site, diags);
+                if let Some(target) =
+                    read_served_elsewhere(&features, &new_stmts, map, new_id, &name, &path)
+                {
+                    link_targets.insert_served_elsewhere(name, target);
+                }
                 work.push((new_id, new_stmts, 0, Some(path)));
             }
             continue;
@@ -683,9 +705,14 @@ fn walk(
         // An autoloaded file is reachable by a written `require` too, and such
         // a site owns the same edge a first-loading one does.
         by_path.insert(path.clone(), new_id);
-        features.set(new_id, built.features_at(&path));
+        features.set(new_id, built, &path);
         let new_stmts = parse_fresh(&mut parses, map.file(new_id), diags);
         autoload::check_file_shape(&new_stmts, map.file(new_id), &name, span, diags);
+        if let Some(target) =
+            read_served_elsewhere(&features, &new_stmts, map, new_id, &name, &path)
+        {
+            link_targets.insert_served_elsewhere(name, target);
+        }
         work.push((new_id, new_stmts, 0, Some(path)));
     }
 

@@ -762,11 +762,13 @@ fn after_walk(
                 .and_then(|(class, _)| module.symbols.get(&QName::parse(class)))
                 .is_some_and(|symbol| left_out.contains(&symbol.decl_span.file))
     };
+    let reach = |handler: &str| crate::links::reach(module, handler);
     crate::links::resolve_files(
         &routes,
         &module.link_targets,
         links,
         &declared_left_out,
+        &reach,
         &mut types,
         kept_links,
         exprs,

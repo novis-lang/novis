@@ -461,8 +461,11 @@ impl Unlinked {
 /// Which row a link from row `from` to `handler` goes through
 /// (`rule:http-server/a-canonical-mount-breaks-a-tie`).
 ///
-/// The candidates are the rows `serves` says hold `handler` as an ordinary route. A row whose
-/// unit did not compile serves nothing. The first step with a candidate decides:
+/// A row `from` that serves `handler` itself is the row the link goes through, so a program that
+/// both serves and links a route never links it through another mount.
+///
+/// Otherwise the candidates are the rows `serves` says hold `handler` as an ordinary route. A row
+/// whose unit did not compile serves nothing. The first step with a candidate decides:
 ///
 /// 1. rows from the same `[[server.mount]]` block as `from`, so every row of one `scan` counts;
 /// 2. rows on the same host as `from`, or with no host where `from` has none;
@@ -486,6 +489,14 @@ pub fn link(
     let Some(here) = rows.get(from) else {
         return Err(Unlinked::Unserved);
     };
+    if serves(from, handler) {
+        return Ok(Link {
+            prefix: here.prefix.clone(),
+            origin: here.origin.clone(),
+            elsewhere: None,
+            row: from,
+        });
+    }
     let candidates: Vec<usize> = (0..rows.len()).filter(|&at| serves(at, handler)).collect();
     let steps: [&dyn Fn(&Mounted) -> bool; 3] = [
         &|row| row.block == here.block,

@@ -1,7 +1,10 @@
 //! The classes a program links to under an `autoload links` root
 //! (`rule:programs/autoload`), and what a link needs to know about each.
 //!
-//! A links root is read for routes and never compiled. When the walk in
+//! A folder with `links` and no `code` is read for routes and never compiled.
+//! A folder with `links`, `code` and no `routes` is compiled, and each class the
+//! walk loads from it is read here too, because another program serves its
+//! routes ([`LinkTargets::served_elsewhere`]). When the walk in
 //! [`crate::requires`] finds a name the ordinary map cannot place and the
 //! links half of [`crate::AutoloadMap`] can, it loads and parses that one file
 //! and keeps what [`read`] takes out of it: the class's methods, and each
@@ -42,9 +45,15 @@ const ROUTE: &str = r"Core\Route";
 const QUERY: &str = r"Core\Query";
 
 /// Every class this program links to under a links root, by its full name.
+///
+/// A class compiled out of a folder with `links` and no `routes` is kept apart,
+/// in [`Self::served_elsewhere`]. Its code runs in this program, so it is
+/// declared and nothing about its name is rewritten, and another program serves
+/// its routes, so a link to one reads it from here.
 #[derive(Clone, Debug, Default)]
 pub struct LinkTargets {
     targets: FxHashMap<QName, LinkTarget>,
+    elsewhere: FxHashMap<QName, LinkTarget>,
 }
 
 /// One class under a links root, as a link reads it.
@@ -108,6 +117,19 @@ impl LinkTargets {
     #[must_use]
     pub fn get(&self, name: &QName) -> Option<&LinkTarget> {
         self.targets.get(name)
+    }
+
+    /// Records the target of `name`, a class this program compiled out of a
+    /// folder with `links` and no `routes`.
+    pub(crate) fn insert_served_elsewhere(&mut self, name: QName, target: LinkTarget) {
+        self.elsewhere.insert(name, target);
+    }
+
+    /// The target of `name`, where this program compiled it out of a folder
+    /// with `links` and no `routes`, so another program serves its routes.
+    #[must_use]
+    pub fn served_elsewhere(&self, name: &QName) -> Option<&LinkTarget> {
+        self.elsewhere.get(name)
     }
 
     /// Whether no name resolved through a links root.

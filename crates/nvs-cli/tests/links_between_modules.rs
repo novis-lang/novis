@@ -1,14 +1,16 @@
 //! `rule:http-server/a-canonical-mount-breaks-a-tie` and
 //! `rule:routing/link-carries-the-mount-prefix` under `nvs serve`, from outside
 //! the process: two modules, `Blog` and `Shop`, each link to a route of the
-//! other through `autoload links`, and the built server picks the mount each
-//! link goes through.
+//! other through the `links` feature of `rule:programs/autoload`, and the
+//! built server picks the mount each link goes through.
 //!
 //! The table has three blocks. A `scan` mounts every module at
 //! `/base/{1:lower}` with an origin, a second block mounts `Shop`'s entry again
 //! at `/shop.second`, and a third mounts it on the host `shop.example.com`.
 //! Both modules share one entry file byte for byte, and their routes live
-//! under `src/`, where the other module reads them for links only.
+//! under `src/`, where the other module reads them for links only. One case
+//! gives `Blog` an entry of its own that also adds `code` to `Shop`'s folder,
+//! and one checks a program whose own folder has no `links`.
 //!
 //! The harness is `per_mount_config.rs`'s, with the request's `Host` header
 //! chosen per request. The program lives under `CARGO_TARGET_TMPDIR`, inside
@@ -48,11 +50,12 @@ entry = "Shop/public/index.nvs"
 origin = "https://shop.example.com"
 "#;
 
-/// The entry both modules share: its own root, every module's root for links
-/// only, and a gate that lets every request through and prints what failed.
+/// The entry both modules share: its own folder with code, routes and links,
+/// every module's folder with links alone, and a gate that lets every request
+/// through and prints what failed.
 const ENTRY: &str = r"<?nvs
-autoload 'Framework\{..}' from '../src';
-autoload links discover 'Framework' from '../../*/src';
+autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, links: true});
+autoload('../../*/src', {prefix: 'Framework', links: true});
 
 class Open implements Core\Router\Gate
 {
@@ -106,6 +109,57 @@ class Index
     {
         echo Core\Router::url(Index::show, ['id' => $id]), ' ', Core\Router::url(Post::show, ['id' => 5]);
     }
+
+    public static function title(): string
+    {
+        return 'shop';
+    }
+}
+";
+
+/// `Blog`'s entry when it also runs `Shop`'s code: a third line adds `code` to
+/// `Shop`'s folder, which the glob already gives `links`.
+const BLOG_USING_SHOP: &str = r"<?nvs
+autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, links: true});
+autoload('../../*/src', {prefix: 'Framework', links: true});
+autoload('../../Shop/src', {prefix: 'Framework\Shop', code: true});
+
+class Open implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'refused';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'failed: ', $error?->message ?? 'no error';
+    }
+}
+
+Core\Router::dispatch(new Open());
+";
+
+/// `Blog`'s route when it runs `Shop`'s code: it calls a method of `Shop`'s
+/// class, then links to that class's route.
+const POST_USING_SHOP: &str = r"<?nvs
+namespace Framework\Blog\View;
+
+use Framework\Shop\View\Index;
+
+class Post
+{
+    #[Core\Route(path: '/post/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo Index::title(), ' ', Core\Router::url(Index::show, ['id' => 3]);
+    }
 }
 ";
 
@@ -136,14 +190,18 @@ impl Server {
     /// line within [`nvs_test::serve::BOOT`]; the message carries what it wrote to standard
     /// error.
     fn start(case: &str) -> Self {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("links-{case}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        Self::start_with(case, ENTRY, POST)
+    }
+
+    /// [`Self::start`] with `Blog`'s entry and its route file replaced by
+    /// `blog_entry` and `post`.
+    fn start_with(case: &str, blog_entry: &str, post: &str) -> Self {
+        let dir = project(case);
         for (path, text) in [
             ("nvs.toml", CONFIG),
-            ("Blog/public/index.nvs", ENTRY),
+            ("Blog/public/index.nvs", blog_entry),
             ("Shop/public/index.nvs", ENTRY),
-            ("Blog/src/View/Post.nvs", POST),
+            ("Blog/src/View/Post.nvs", post),
             ("Shop/src/View/Index.nvs", INDEX),
         ] {
             write_file(&dir.join(path), text);
@@ -219,6 +277,14 @@ impl Server {
     }
 }
 
+/// A fresh, empty directory for `case`, under the build directory.
+fn project(case: &str) -> std::path::PathBuf {
+    let dir =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("links-{case}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
 /// Writes `text` to `path`, creating any directory it needs.
 fn write_file(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -272,5 +338,93 @@ fn a_link_to_a_module_on_another_host_carries_its_origin() {
         server.body("shop.example.com", "/item/3"),
         "/item/3 https://www.example.com/base/blog/post/5",
         "the link to `Blog` on another host did not carry its origin"
+    );
+}
+
+/// `Shop`'s folder has `links` and no `routes` in `Blog`'s program, so
+/// `Blog`'s link to it goes to the mount that serves `Shop`.
+// covers: tools:server/links-between-modules
+#[test]
+fn a_link_to_a_folder_with_links_and_no_routes_goes_to_another_mount() {
+    let server = Server::start("elsewhere");
+    let body = server.body("localhost", "/base/blog/post/5");
+    assert_eq!(
+        body.split_once(' ').map(|(_, other)| other),
+        Some("/base/shop/item/3"),
+        "the link to `Shop` did not go to `Shop`'s mount: {body}"
+    );
+}
+
+/// A folder with `code` and `routes` and no `links`: a link to its own route
+/// does not compile, and the fix writes `links: true` beside `routes: true`.
+// covers: tools:server/links-between-modules
+#[test]
+fn a_link_to_an_own_route_without_links_does_not_compile() {
+    let dir = project("unlinked");
+    write_file(&dir.join("nvs.toml"), "[mode]\ndefault = \"development\"\n");
+    write_file(
+        &dir.join("App/public/index.nvs"),
+        "<?nvs\nautoload('../src', {prefix: 'App', code: true, routes: true});\n\n\
+         echo Core\\Router::url(App\\Post::show, ['id' => 5]);\n",
+    );
+    write_file(
+        &dir.join("App/src/Post.nvs"),
+        "<?nvs\nnamespace App;\n\nclass Post\n{\n    \
+         #[Core\\Route(path: '/post/{id}', method: Core\\Http\\Method::Get)]\n    \
+         #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+         public static function show(int $id): void\n    {\n        echo $id;\n    }\n}\n",
+    );
+    let data = nvs_repo::scratch_private("nvsdata");
+    let output = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&*data)
+        .args(["check", "index.nvs"])
+        .current_dir(dir.join("App/public"))
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!output.status.success(), "the link compiled: {said}");
+    assert!(said.contains("E0344"), "the link was not E0344: {said}");
+    assert!(
+        said.contains("links: true"),
+        "the report does not say to add `links: true`: {said}"
+    );
+}
+
+/// `Blog`'s own folder has `routes` and `links`, so its link to its own route
+/// stays in its own mount.
+// covers: tools:server/links-between-modules
+#[test]
+fn a_link_to_an_own_route_with_links_stays_in_the_program() {
+    let server = Server::start("own");
+    let body = server.body("localhost", "/base/blog/post/5");
+    assert_eq!(
+        body.split_once(' ').map(|(own, _)| own),
+        Some("/base/blog/post/5"),
+        "`Blog`'s link to its own route left its mount: {body}"
+    );
+}
+
+/// `Blog` adds `code` to `Shop`'s folder, which already has `links`: `Blog`
+/// runs `Shop`'s method, and its link to `Shop`'s route still goes to the
+/// mount that serves `Shop`.
+// covers: tools:server/links-between-modules
+#[test]
+fn a_folder_with_code_and_links_runs_its_code_and_links_elsewhere() {
+    let server = Server::start_with("code-and-links", BLOG_USING_SHOP, POST_USING_SHOP);
+    assert_eq!(
+        server.body("localhost", "/base/blog/post/5"),
+        "shop /base/shop/item/3",
+        "`Blog` did not run `Shop`'s code and link to `Shop`'s mount"
+    );
+    assert_eq!(
+        server.body("localhost", "/base/shop/item/3"),
+        "/base/shop/item/3 /base/blog/post/5",
+        "`Shop`'s own links changed when `Blog` ran its code"
     );
 }
