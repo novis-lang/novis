@@ -295,20 +295,20 @@ have landed. It gets the list and the new `programs/autoload.md`.
 
 ### 2. the call form parses, and the map adds up the features of every line per folder
 
-- [ ] `crates/nvs-syntax/src/parser/decl.rs:747`: `parse_autoload_decl` parses
+- [x] `crates/nvs-syntax/src/parser/decl.rs:747`: `parse_autoload_decl` parses
   `autoload(<path or list>, {<key>: <literal>, ...});`. `crates/nvs-syntax/src/ast.rs:2304`:
   `AutoloadDecl` keeps the paths, the prefix and each key with its span, so every diagnostic and the
   editor point at one key. The old form still parses in this stage and maps to the full set (stage 5
   removes it). The literal-only check at `decl.rs:816` covers every value, and a value not written
   directly is E0123 widened.
-- [ ] `crates/nvs-hir/src/autoload.rs:117`: `Site` carries a feature set in place of `links: bool`.
+- [x] `crates/nvs-hir/src/autoload.rs:117`: `Site` carries a feature set in place of `links: bool`.
   `AutoloadMap::build` (`:392`) builds one map in which each folder has the added features of every
   line that reaches it. The links half, `links_shadowed` (`:300`) and the glob shadowing in `fill`
   (`:515`) are removed. `resolve` only answers for folders with `code`. `resolve_link` (`:675`)
   answers for folders with `links`.
-- [ ] The diagnostics of § *Diagnostics*, each on the span of the key or line it is about, and each
+- [x] The diagnostics of § *Diagnostics*, each on the span of the key or line it is about, and each
   error about adding up names every line involved. `crates/nvs-diagnostics/src/code/names.rs:111`.
-- [ ] `render` (`autoload.rs:856`): `nvs check --autoload-map` prints each folder with its features,
+- [x] `render` (`autoload.rs:856`): `nvs check --autoload-map` prints each folder with its features,
   and keeps the `missing` section.
 - [ ] The tests of the check `map`, in a `mod autoload_features` beside the map tests at
   `crates/nvs-hir/src/requires.rs:2180`. The old helpers `links`, `discover` and `discover_under`
@@ -448,28 +448,42 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stage 1 is done, and the check `rules` is green. `rule:programs/autoload` is rewritten whole in the
-call form, with the feature table, the adding up, the bag checks, the glob, one home per prefix, the
-rows from a folder, the listed folders and the Declined list. The link, route table, implementing,
-test, package, cache-key and IDE rules say the same, and a sweep moved nine more fragments off
-`discover` and `autoload links`. Fifteen rules are `designed`, owned by this goal (see § *Decided in
-stage 1*). The sweep was ten lines, so the session wrote it itself and spawned no subagent.
+Stage 2's code is written, with build and clippy green. Its tests are written and **not run yet**.
 
-The nightly failures the acceptance sweep named ran on the release commit `97d8395a9b`. Both are
-fixed on `main` already: the `docs` job's four absolute links by `50d6fc8a09`, and the aarch64 race in
-`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by `6f007f09c5` and `7df06f482b`.
-
-Nothing in `crates/` has changed. The corpus count when the goal was written was 262 lines: 161 in
-`.nvs` files, 80 in `.nvst` files, 21 in `.lspt` files, and inline fixtures in 53 Rust files.
+- Parser (`crates/nvs-syntax/src/parser/decl.rs`, `parse_autoload_decl`): `autoload(<path or
+  list>, {..})`. `AutoloadDecl` (`ast.rs`) now has `paths`, `listed`, `prefix`, `keys:
+  Vec<AutoloadKey>` and `old: Option<OldAutoload>`. `AutoloadKind` is gone. The keyword form parses
+  into the same node with `old` set (`Every` or `Links`). A non-literal feature value is E0123 at the
+  value. A second `prefix` is kept as a key, so the map reports it as written twice.
+- Map (`crates/nvs-hir/src/autoload.rs`): `Feature`, `Features` (a one-byte set, `Display` sorts
+  alphabetically) and `Key`. `Site` has `keys` and `listed` in place of `links`, and
+  `SiteKind::NoPrefix` is new. `check_line` judges each line alone. `add_line` merges same prefix and
+  same folders and reports E0315 otherwise. `add_up` fills each `Entry::folder` from every line at or
+  above the folder, and reports E0342. The links half and all shadowing are removed. `resolve`,
+  `claims`, `name_at`, `loads_file`, `prefixes` and `enumerate` read folders with `code`, and
+  `resolve_link` reads folders with `links`. `render` prints `prefix  folder  features`, then
+  `skipped` and `missing`.
+- Codes: E0339 no feature, E0340 false, E0341 unknown or twice, E0342 needs code, E0343 needs
+  prefix. E0315 and E0318 are widened. The link-without-`links` code is left to stage 4.
+- Decided: the bag checks live in `nvs-hir` (`check_line`), because `AutoloadMap::build` needs the
+  features. Stage 6's doc table in `nvs-types` keys on `nvs_hir::autoload::Feature`. The nightly
+  failures the sweep named are fixed on `main` (`50d6fc8a09`, `7df06f482b`).
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-syntax/src/parser/decl.rs:747` (`parse_autoload_decl`), then
-`crates/nvs-hir/src/autoload.rs:117` (`Site`). Take the new codes from
-`crates/nvs-diagnostics/src/code/names.rs` at the next free number, and pull before the commit. The
-old form keeps parsing until stage 5, so the tree builds between stages. Expect no test to go red from
-stage 1. `rule:programs/autoload`'s `guardedBy` names
-`tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst`, which stage 5
-rewrites or replaces, since an explicit line no longer overrides a glob.
+1. Run `cargo test --lib autoload_features` once (the 11 tests at the end of
+   `crates/nvs-hir/src/requires.rs`, `mod autoload_features`). Then run, once by name, the tests this
+   stage rewrote: `cargo test --lib an_autoload_call_parses
+   the_keyword_form_of_autoload_still_parses a_feature_value_not_written_directly_is_reported`
+   (nvs-syntax), and `a_links_only_folder_loads_nothing` and
+   `the_map_says_which_indexed_file_it_loads` (nvs-hir). Render column widths in
+   `two_lines_that_reach_one_folder_add_their_features` and
+   `the_autoload_map_prints_each_folders_features` were typed by hand, so check them first.
+2. Then stage 3 from its first item.
+
+Tests expected red until stage 5: every conformance case and CLI test that prints
+`--autoload-map` (the old `explicit`/`discover`/`links`/`shadowed` columns are gone), and
+`tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst` (now E0315).
+Any fixture whose explicit prefix repeats a glob's prefix at another folder is now E0315.
 
 ### Backlog
