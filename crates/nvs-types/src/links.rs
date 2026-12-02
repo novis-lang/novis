@@ -1688,8 +1688,9 @@ mod tests {
             std::fs::write(path, text).expect("write a file");
         }
         let entry = dir.join("main.nvs");
-        let src =
-            format!("<?nvs\nautoload('./Shop/src', {{prefix: 'Framework\\Shop', links: true}});\n{roots}\n{body}");
+        let src = format!(
+            "<?nvs\nautoload('./Shop/src', {{prefix: 'Framework\\Shop', links: true}});\n{roots}\n{body}"
+        );
         std::fs::write(&entry, src).expect("write the entry");
 
         let mut map = SourceMap::new();

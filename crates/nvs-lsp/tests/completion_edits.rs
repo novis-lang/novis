@@ -447,7 +447,11 @@ fn a_path_item_replaces_the_segment_being_written() {
 
     // The crate's directory holds `Cargo.toml` beside `src` and `tests`, and a
     // root names a directory, so the file is not offered.
-    let items = offered_in(&here, EDITOR, "<?nvs\nautoload('sr<|>', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});");
+    let items = offered_in(
+        &here,
+        EDITOR,
+        "<?nvs\nautoload('sr<|>', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});",
+    );
     let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
     assert_eq!(
         labels,

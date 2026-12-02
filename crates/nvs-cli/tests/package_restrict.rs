@@ -239,7 +239,9 @@ class Sender
     }
 }
 ";
-    let plain = format!("<?nvs\nautoload('../src', {{prefix: 'Framework\\{{..}}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n{UPPER}");
+    let plain = format!(
+        "<?nvs\nautoload('../src', {{prefix: 'Framework\\{{..}}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n{UPPER}"
+    );
     let loaded = format!(
         "<?nvs\nautoload('../../Mail/src', {{prefix: 'Framework\\Mail', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
          autoload('../src', {{prefix: 'Framework\\{{..}}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n\

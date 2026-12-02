@@ -232,8 +232,7 @@ fn editing_the_declaring_file_reaches_the_documents_that_borrowed_from_it() {
 
 /// A program whose open class links to the route of a class in another file.
 /// `Index::own` links to a method of its own file that has no route.
-const LINKING_BOOT: &str =
-    "<?nvs\nautoload('../src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Blog\\Index;\n\nnew Index();\n";
+const LINKING_BOOT: &str = "<?nvs\nautoload('../src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Blog\\Index;\n\nnew Index();\n";
 const LINKING_INDEX: &str = "<?nvs\nnamespace Blog;\n\nclass Index {\n    \
                              public function link(): string {\n        \
                              return Core\\Router::url(Pages::show);\n    }\n\n    \
@@ -282,7 +281,9 @@ fn a_link_to_a_route_of_a_file_the_analysis_left_out_is_not_an_error() {
 fn the_first_program_in_path_order_is_the_one_that_lends() {
     let dir = temp("two-programs");
     let boot = |lib: &str| {
-        format!("<?nvs\nautoload('../src', {{prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\nautoload('../{lib}', {{prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n")
+        format!(
+            "<?nvs\nautoload('../src', {{prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\nautoload('../{lib}', {{prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n"
+        )
     };
     dir.write("app/a/boot.nvs", &boot("lib-a"));
     dir.write("app/b/boot.nvs", &boot("lib-b"));

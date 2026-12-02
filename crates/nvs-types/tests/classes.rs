@@ -817,7 +817,10 @@ fn a_string_becomes_a_class_reference_only_through_as() {
 /// an `autoload` root, and a root holding an interface, two classes that
 /// implement it and one that does not. Nothing `require`s the root's files.
 const CLASS_NAME_ROOT: [(&str, &str); 5] = [
-    ("Bootstrap.nvs", "<?nvs\nautoload('./src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n"),
+    (
+        "Bootstrap.nvs",
+        "<?nvs\nautoload('./src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
+    ),
     (
         "src/Animal.nvs",
         "<?nvs\nnamespace Shop;\ninterface Animal {}\n",

@@ -99,8 +99,7 @@ fn a_package_file_that_declares_a_namespace_outside_its_package_does_not_compile
 #[test]
 fn a_relative_entry_path_still_places_files_in_their_package() {
     let class = "<?nvs\nnamespace App;\n\nclass Client {}\n";
-    let entry =
-        "<?nvs\nautoload('vendor/acme/http/src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nvar $client = new App\\Client();\n";
+    let entry = "<?nvs\nautoload('vendor/acme/http/src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nvar $client = new App\\Client();\n";
     let (_root, app) = layout(&[
         ("main.nvs", entry),
         ("vendor/acme/http/src/Client.nvs", class),
@@ -193,14 +192,17 @@ fn a_require_path_that_leaves_the_package_does_not_compile() {
 
 #[test]
 fn an_autoload_path_that_leaves_the_package_does_not_compile() {
-    let (stderr, ok) = boot("<?nvs\nnamespace Acme\\Http;\n\nautoload('src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
+    let (stderr, ok) = boot(
+        "<?nvs\nnamespace Acme\\Http;\n\nautoload('src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
+    );
     assert!(
         ok,
         "an autoload root inside the package compiles:\n{stderr}"
     );
 
-    let (stderr, ok) =
-        boot("<?nvs\nnamespace Acme\\Http;\n\nautoload('../../../lib', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
+    let (stderr, ok) = boot(
+        "<?nvs\nnamespace Acme\\Http;\n\nautoload('../../../lib', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
+    );
     assert!(
         !ok && stderr.contains("E0661"),
         "`..` leaves the package:\n{stderr}"
