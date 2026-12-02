@@ -1,6 +1,6 @@
 {
   "title": "A `#[Core\\Router\\Target]` parameter takes a route as `Core\\Router::url` does, and a call that writes the route is checked like a link and stays an ordinary call",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "routing/link-target-and-params-are-checked",
     "routing/a-leftover-link-key-is-a-query-string",
@@ -15,6 +15,5 @@
     "tests/conformance/reject/route-params-without-a-route-target-does-not-compile.nvst",
     "tests/conformance/reject/a-second-route-target-in-one-method-does-not-compile.nvst",
     "tests/conformance/reject/a-route-target-on-a-method-does-not-compile.nvst"
-  ],
-  "goal": "autoload-features"
+  ]
 }

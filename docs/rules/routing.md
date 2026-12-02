@@ -3,11 +3,9 @@
 
 # Routing
 
-*5 of 33 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="routing-routes-are-compiled-not-registered"></a>
 
-## A route is a `#[Route]` compiled into the unit's table, its three runtime bugs are compile errors, and one method's routes share one path  *(designed — owned by goal autoload-features)*
+## A route is a `#[Route]` compiled into the unit's table, its three runtime bugs are compile errors, and one method's routes share one path
 
 `rule:routing/routes-are-compiled-not-registered`
 
@@ -864,7 +862,7 @@ from the request target.
 
 <a id="routing-link-target-and-params-are-checked"></a>
 
-## `Core\Router::url` is a launderer that takes its route as a method reference, and a reference and `$params` written in the code are checked against the compiled table  *(designed — owned by goal autoload-features)*
+## `Core\Router::url` is a launderer that takes its route as a method reference, and a reference and `$params` written in the code are checked against the compiled table
 
 `rule:routing/link-target-and-params-are-checked`
 
@@ -946,7 +944,7 @@ is built on is the mount-relative one ([`routing/link-carries-the-mount-prefix`]
 
 <a id="routing-a-route-target-parameter-is-checked-like-a-link"></a>
 
-## A `#[Core\Router\Target]` parameter takes a route as `Core\Router::url` does, and a call that writes the route is checked like a link and stays an ordinary call  *(designed — owned by goal autoload-features)*
+## A `#[Core\Router\Target]` parameter takes a route as `Core\Router::url` does, and a call that writes the route is checked like a link and stays an ordinary call
 
 `rule:routing/a-route-target-parameter-is-checked-like-a-link`
 
@@ -1134,7 +1132,7 @@ and the reason is logged.
 
 <a id="routing-a-link-reaches-another-module"></a>
 
-## A link needs the `links` feature on its route's folder; `routes` keeps it in this program, and without `routes` the compiler checks the method and the server picks the mount, with `canonical` breaking a tie  *(designed — owned by goal autoload-features)*
+## A link needs the `links` feature on its route's folder; `routes` keeps it in this program, and without `routes` the compiler checks the method and the server picks the mount, with `canonical` breaking a tie
 
 `rule:routing/a-link-reaches-another-module`
 
@@ -1201,7 +1199,7 @@ shared by every request of a row. Nothing is held per request. Whether a folder 
 
 <a id="routing-table-is-opt-in"></a>
 
-## The table is built by the program enumeration, and a program with no `#[Route]` builds none and pays nothing  *(designed — owned by goal autoload-features)*
+## The table is built by the program enumeration, and a program with no `#[Route]` builds none and pays nothing
 
 `rule:routing/table-is-opt-in`
 

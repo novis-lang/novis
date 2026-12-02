@@ -3,11 +3,9 @@
 
 # Testing
 
-*2 of 96 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="testing-test-attribute"></a>
 
-## A test is a method marked `#[Test]`, and its table is built while compiling  *(designed — owned by goal autoload-features)*
+## A test is a method marked `#[Test]`, and its table is built while compiling
 
 `rule:testing/test-attribute`
 
@@ -1010,7 +1008,7 @@ retry calls the method again.
 
 <a id="testing-in-process-request"></a>
 
-## A test request is dispatched in-process through the compiled route table, and its input arrives `tainted`  *(designed — owned by goal autoload-features)*
+## A test request is dispatched in-process through the compiled route table, and its input arrives `tainted`
 
 `rule:testing/in-process-request`
 

@@ -800,7 +800,8 @@ evolves ([`tooling/fmt-is-idempotent`](tooling.md#tooling-fmt-is-idempotent)).
 
 A list has two layouts: every item on one line, or one item per line. The lists are a call's
 arguments, including `new`'s; the parameter list of a function, a method or an anonymous function; an
-array literal; an anonymous object; a shape type; and an enum's case list.
+array literal; an anonymous object; a shape type; an enum's case list; and the options bag of an
+`autoload` line.
 
 A list is **broken** when a line break its author wrote sits at the list's own level: after the
 opener, between two items, or before the closer. A break inside an item — a function body, a nested
@@ -847,6 +848,19 @@ enum Permission: uint
     Read = 0b001,
     Write = 0b010,
 }
+```
+
+An `autoload` line's options bag is a list on its own, and its paths are not items of it. On one line
+it is spaced as an anonymous object is, and a broken one has one key per line:
+
+```nvs
+autoload('../src', { prefix: 'App', code: true });
+
+autoload(['../src', '../lib'], {
+    prefix: 'App',
+    code: true,
+    routes: true,
+});
 ```
 
 A comment inside a broken list stays on the line of the item it follows, or keeps a line of its own

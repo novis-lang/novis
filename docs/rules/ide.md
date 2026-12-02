@@ -3,8 +3,6 @@
 
 # The editor
 
-*2 of 90 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="ide-one-grammar-one-tree"></a>
 
 ## The resilient parse is the one grammar's AST plus a trivia layer and an offset index, never a second tree
@@ -606,7 +604,7 @@ server process's life after its first `Core` jump, and one copy on disk per serv
 
 <a id="ide-the-request-set-is-closed"></a>
 
-## The server answers twenty-three standard requests and eight of Novis's own, each admitted because a structure already built is its answer, and a test keeps the list from growing  *(designed — owned by goal autoload-features)*
+## The server answers twenty-three standard requests and eight of Novis's own, each admitted because a structure already built is its answer, and a test keeps the list from growing
 
 `rule:ide/the-request-set-is-closed`
 
@@ -737,7 +735,10 @@ sits on are the index's, the calls the checker resolved to a member that takes a
 A lens on each `#[Route]`, `#[Command]` and `#[Test]` method lists every entry point of the workspace
 that reaches its file, with what that entry does with it: "served by `Shop/public/index.nvs` · code
 only in `Blog/public/index.nvs`". A test that no entry gives `tests` says that no program runs it. The
-entries are `SymbolIndex::readers`, and each entry's folder features are index data, stored per entry
+entries are `SymbolIndex::programs_reaching`: the readers of the file that are programs, so an entry
+analysed with another program's `autoload` map is not listed. A program whose folder has only `links`
+reads no file of it and is not listed either. A method in an entry that no other program reaches gets
+no such lens, because the file is the program. Each entry's folder features are index data, stored per entry
 and kept on disk with the rest of the index ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)), so an
 edited `autoload` line moves every lens that reads it.
 
@@ -2903,7 +2904,7 @@ silence every set in a file until it is regenerated. A file under `vendor/` is a
 
 <a id="ide-a-bare-name-reaches-every-type-and-imports-the-one-accepted"></a>
 
-## A bare name is offered every type the file's program can load, by short name, and accepting one that needs an import writes its `use` line  *(designed — owned by goal autoload-features)*
+## A bare name is offered every type the file's program can load, by short name, and accepting one that needs an import writes its `use` line
 
 `rule:ide/a-bare-name-reaches-every-type-and-imports-the-one-accepted`
 
@@ -3415,7 +3416,9 @@ the token types under test; `rename` needs `to=`, the new name; `willRenameFiles
 `to=`, the file or folder that moves and where it moves to, each relative to the case's own directory;
 `workspaceSymbol` takes `query=`, the text a name has to contain, and asks for every declaration
 without it; `codeAction` takes `only=`, a kind of `nvs_lsp::CODE_ACTION_KINDS`, which is how a case
-reaches organize imports; the rest take none. A line that leaves out an argument its request needs fails the case.
+reaches organize imports; `codeLens` takes `in=<path>`, another file of the case to ask for the
+lenses of, because a class an `autoload` line loads by name lives in a file named after it, which
+`case.nvs` never is; the rest take none. A line that leaves out an argument its request needs fails the case.
 
 An unknown request or argument fails the case loudly rather than being ignored. A silently-dropped argument
 is a case that passes while testing something else.

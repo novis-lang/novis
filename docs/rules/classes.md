@@ -3,8 +3,6 @@
 
 # Classes
 
-*1 of 56 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="classes-no-free-functions-or-constants"></a>
 
 ## No `function` and no `const` may be declared outside a class body
@@ -149,7 +147,7 @@ case asks `Core\Str` for it.
 
 <a id="classes-reserved-spellings-are-lower-case"></a>
 
-## Keywords, contextual keywords and the `<?nvs` tag are lower case and nothing else  *(designed — owned by goal autoload-features)*
+## Keywords, contextual keywords and the `<?nvs` tag are lower case and nothing else
 
 `rule:classes/reserved-spellings-are-lower-case`
 

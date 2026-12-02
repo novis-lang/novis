@@ -3,8 +3,6 @@
 
 # The Core classes
 
-*1 of 137 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -5250,7 +5248,7 @@ it ([`packaging/an-owner-is-notified-without-email`](packaging.md#packaging-an-o
 
 <a id="core-classes-router-signed-url"></a>
 
-## `Core\Router` signs a route's path pattern and its parameters, so a signature survives a remount and a method rename  *(designed — owned by goal autoload-features)*
+## `Core\Router` signs a route's path pattern and its parameters, so a signature survives a remount and a method rename
 
 `rule:core-classes/router-signed-url`
 

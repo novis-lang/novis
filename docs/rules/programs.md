@@ -3,8 +3,6 @@
 
 # Programs
 
-*2 of 19 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="programs-audience"></a>
 
 ## Novis is built for web applications of every kind, with command-line tooling second
@@ -315,7 +313,7 @@ as `programs/memory-priority` says.
 
 <a id="programs-implementing"></a>
 
-## `Core\Program::implementing<T>()` lists every concrete class that is a `T`, for an interface or a class, and it expands while compiling  *(designed — owned by goal autoload-features)*
+## `Core\Program::implementing<T>()` lists every concrete class that is a `T`, for an interface or a class, and it expands while compiling
 
 `rule:programs/implementing`
 
@@ -536,7 +534,7 @@ source, not one held at run time, and is loaded while compiling ([`types/class-r
 
 <a id="programs-autoload"></a>
 
-## `autoload(path, {prefix, ...features})` maps a prefix to folders resolved from the file that declares it, and the lines that reach a folder add up its features  *(designed — owned by goal autoload-features)*
+## `autoload(path, {prefix, ...features})` maps a prefix to folders resolved from the file that declares it, and the lines that reach a folder add up its features
 
 `rule:programs/autoload`
 
@@ -563,7 +561,7 @@ autoload('../../*/src', { prefix: 'Framework', links: true });  // the same, beh
 | `commands` | Its `#[Command]` methods are commands of this program | `code` |
 | `tests` | Its `#[Test]` methods run in this program's `nvs test` | `code` |
 | `discoverable` | Its classes are listed by `implementing<T>()`, `implementingWith` and `constructors` | `code` |
-| `links` | `Core\Router::url` and `urlAbsolute` may name its routes | nothing |
+| `links` | `Core\Router` may link to its routes. `urlSigned` links only to a route this program serves | nothing |
 
 **Lines add up, and nothing removes.** A folder has the features of every line that reaches it, and
 a line reaches its folders and everything below them, so a file has the features of every folder it

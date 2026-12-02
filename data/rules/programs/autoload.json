@@ -1,6 +1,6 @@
 {
   "title": "`autoload(path, {prefix, ...features})` maps a prefix to folders resolved from the file that declares it, and the lines that reach a folder add up its features",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "programs/no-runtime-autoload",
     "programs/one-declaration-per-autoloaded-file",
@@ -19,6 +19,5 @@
     "crates/nvs-hir/src/requires.rs",
     "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/04-share-one-start-file-between-modules.nvs",
     "tests/hostile/lang/programs/autoload-find-a-class-by-its-namespace/02-build-a-namespace-from-a-folder-name.nvs"
-  ],
-  "goal": "autoload-features"
+  ]
 }

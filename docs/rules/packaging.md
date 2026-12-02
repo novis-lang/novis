@@ -3,8 +3,6 @@
 
 # Packaging
 
-*2 of 95 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="packaging-an-artifact-is-one-immutable-content-addressed-file"></a>
 
 ## Machine code is stored one immutable file per source file under a program list, each addressed by its content and its environment
@@ -401,7 +399,7 @@ does not resolve, exits non-zero.
 
 <a id="packaging-autoload-probes-fold-into-the-cache-key"></a>
 
-## A unit's cache key covers every autoload path it probed, misses included, and every directory a discovery query listed  *(designed — owned by goal autoload-features)*
+## A unit's cache key covers every autoload path it probed, misses included, and every directory a discovery query listed
 
 `rule:packaging/autoload-probes-fold-into-the-cache-key`
 
@@ -1449,7 +1447,7 @@ between a loaded file and the entry's, at compile time.
 
 <a id="packaging-a-fetched-package-is-an-autoload-line"></a>
 
-## A fetched package is reached by an ordinary `autoload` line in a committed, generated `vendor/packages.nvs`  *(designed — owned by goal autoload-features)*
+## A fetched package is reached by an ordinary `autoload` line in a committed, generated `vendor/packages.nvs`
 
 `rule:packaging/a-fetched-package-is-an-autoload-line`
 

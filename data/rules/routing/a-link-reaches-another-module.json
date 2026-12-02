@@ -1,6 +1,6 @@
 {
   "title": "A link needs the `links` feature on its route's folder; `routes` keeps it in this program, and without `routes` the compiler checks the method and the server picks the mount, with `canonical` breaking a tie",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "routing/link-target-and-params-are-checked",
     "routing/link-carries-the-mount-prefix",
@@ -10,6 +10,5 @@
   "guardedBy": [
     "crates/nvs-types/src/links.rs",
     "crates/nvs-config/tests/mount.rs"
-  ],
-  "goal": "autoload-features"
+  ]
 }
