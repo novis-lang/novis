@@ -38,7 +38,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/, docs/examples/tools/server/links-between-modules/, website/src/content/docs/guides/how-to-use/modules.mdx, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: rules
@@ -517,47 +517,36 @@ another. The two sets of files are disjoint.
 - [x] Every rule whose record says `"goal": "autoload-features"` is set back to `"status": "shipped"`,
   its `goal` key removed, and `bun nv rules --render` and `bun nv rules --check` are green.
 - [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 9's review, rules and named tests are done. One backlog item is left before `DONE`.
+Stage 9 is done, and the goal is reached. Nothing is left before `DONE`.
 
+- The backlog item landed (`d48ad4b380`). `Core\Command::run` is on the scan's member list in
+  `crates/nvs-hir/src/requires.rs` (`COMMAND_SCAN_MEMBERS`). `nvs test` asks for the scan through
+  `nvs_hir::Asked { scan: true }`, which replaced `resolve_program_linted`'s `strict_docs` flag.
+  `rule:programs/implementing` says both. The two new conformance cases
+  (`a-command-in-a-folder-with-commands-runs-when-no-name-loads-it`,
+  `a-test-in-a-folder-with-tests-runs-when-no-name-loads-it`) are red without the fix and green
+  with it.
+- E0233's conformance case still had the caret run of the old `autoload` line, and is fixed
+  (`0feb021320`).
+- Every standing decision has a home in a rule or a module doc, so the file can be deleted.
+- `bun nv close --goal autoload-features` is green after both commits.
 - The nightly's two reds (run 46735696529) ran on the release commit `97d8395a9b`, and `main` has
-  both fixes (`50d6fc8a09`, `7df06f482b`). Checked again this session with `gh run view`.
-- The newcomer review read all 39 texts in three batches. The findings are fixed (`c2bf32c45f`,
-  `8c247c68b5`): the server card's `autoload links` prose and its `/base/shop` link, the mounts
-  example's own `/blog` mount, example 07's "its line", the bench comment, the Notes page, the CSRF
-  definition and the editor page's paragraph. `bun nv site --check stale changes review questions
-  prose` is green, and the ten pages' search questions are rewritten and stamped.
-- The fifteen rules are `shipped` (`454a975e40`). The module doc of `crates/nvs-hir/src/autoload.rs:1`
-  is rewritten, and the E0314 note no longer names `autoload discover` (`102fc8c05c`).
-- `--record-perf` recorded the programs chapter again (`b469e834ae`). `bun nv proofs --owed --goal
-  autoload-features` names nothing.
-- `cargo build`, `cargo clippy --all-targets -- -D warnings`, and every test the checks `map`,
-  `scan`, `old-syntax`, `links` and `index-features` name are green. `bun nv close` was run once
-  after `b469e834ae`; its verdict is in the status line.
+  both fixes (`50d6fc8a09`, `7df06f482b`).
 
 ### Next
 
-1. The backlog item below: make `Core\Command::run` start the scan and `nvs test` scan, as the
-   safe fix says, with one conformance case each (a command and a test in a folder with `commands`
-   and `tests` that no name loads). Anchor: `crates/nvs-hir/src/requires.rs` `mod autoload_scan`,
-   and the member list that makes `Core\Router::url` ask for the scan.
-2. Move each standing decision that only this file holds into `rule:programs/autoload` or the module
-   doc of `crates/nvs-hir/src/autoload.rs` before the file is deleted. Most are in the rules already.
-3. `bun nv close --goal autoload-features` again, then `DONE`.
+1. Nothing. The acceptance checks run at `DONE`. A red one comes back with its reasons and is rerun
+   alone with `looper check --name <id>`.
 
 Tests expected red: none known.
 
 ### Backlog
 
-- **`Core\Command::run` and `nvs test` start no scan.** The feature table says `commands` and
-  `tests` make a folder's methods commands and tests of the program. Today a class in such a folder
-  counts only once a name loads it. That was also true before this goal. Owner: the next session of
-  stage 9. The safe fix adds `Core\Command::run` to the scan's members and makes `nvs test` scan,
-  and it costs those programs the directory listing.
 - `website/src/content/docs/tools/cli/index.mdx` never names `--autoload-map`. The reader of the
   `nvs-check` page found the flag through its about.md, so nothing is owed.
