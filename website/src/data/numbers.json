@@ -5,7 +5,7 @@
   "rustTests": 10000,
   "examples": 5200,
   "benchmarks": 1900,
-  "editorTests": 790,
+  "editorTests": 800,
   "crates": 23,
   "cratesWithoutUnsafe": 16,
   "fuzzTargets": 26

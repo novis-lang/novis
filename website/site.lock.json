@@ -4815,7 +4815,7 @@
     "tools:cli/nvs-check": "a01272659c024d70"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "3c5b7ea30967b45b"
+    "tools:cli/nvs-code": "194fed0f2b45c9d4"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "8647a3f55ddc7c19"
@@ -4920,7 +4920,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "b340a6fb987c6b8e"
+    "tools:editor/nvs-lsp": "1dca8adc92ca7a75"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -10139,7 +10139,7 @@
     "tools:cli/nvs-check": "ea52a1422e5c77a3"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "172b9b7c214f3e41"
+    "tools:cli/nvs-code": "3a2bba00ac056aa3"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
@@ -10244,7 +10244,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "5de336c3113c2d9f"
+    "tools:editor/nvs-lsp": "a3755107b9310c2f"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10748,7 +10748,7 @@
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "3b2f83921acf2261",
     "tools:cli/nvs-check": "ffe5b57dc94184d9",
-    "tools:cli/nvs-code": "ddd8de2d8322415c",
+    "tools:cli/nvs-code": "8266a330512a45ea",
     "tools:cli/nvs-telemetry": "7e43ba1c25912f69",
     "tools:cli/nvs-update-check": "78ba415a67550879",
     "tools:cli/one-binary": "b577d68d54c44f3a",
@@ -10764,7 +10764,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "5505108ee0a21c71",
+    "tools:editor/nvs-lsp": "c2ad7bb235049dc6",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

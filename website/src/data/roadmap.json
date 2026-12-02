@@ -12,6 +12,13 @@
       ]
     },
     {
+      "title": "Autoload lines that name what they add",
+      "text": "An `autoload` line names what it adds from its folders: code, routes, commands or tests. A module can use the classes of another module without serving its routes.",
+      "goals": [
+        "autoload-features"
+      ]
+    },
+    {
       "title": "Saved code is live at once",
       "text": "In development mode, `nvs serve` sees a saved file at once. It compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.",
       "goals": [

@@ -131,13 +131,14 @@ This section shows what comes next for Novis. There are no dates. The
 The work is in the order it is planned. The order can change.
 
 1. **A fast editor in any project.** *Working on it now.* The editor answers hover, completion, references and renames in about the same time in a small project and in a large one. If you keep typing or move the cursor before an answer is ready, the language server stops the old work.
-2. **Saved code is live at once.** In development mode, `nvs serve` sees a saved file at once. It compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.
-3. **Checks and tests start from the last run.** `nvs check`, `nvs test` and `nvs serve` reuse the work of the last run for every file that did not change. A second check of a large project takes about as long as the change.
-4. **Memory goes back to the system.** `nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work. No request, reload or edit leaves memory behind.
-5. **Options checked like arguments.** An option, such as `headers` in `Core\Http\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.
-6. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
-7. **A faster `Core\Arr::contains`.** `Core\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.
-8. **Compare text without case.** `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
+2. **Autoload lines that name what they add.** An `autoload` line names what it adds from its folders: code, routes, commands or tests. A module can use the classes of another module without serving its routes.
+3. **Saved code is live at once.** In development mode, `nvs serve` sees a saved file at once. It compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.
+4. **Checks and tests start from the last run.** `nvs check`, `nvs test` and `nvs serve` reuse the work of the last run for every file that did not change. A second check of a large project takes about as long as the change.
+5. **Memory goes back to the system.** `nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work. No request, reload or edit leaves memory behind.
+6. **Options checked like arguments.** An option, such as `headers` in `Core\Http\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.
+7. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
+8. **A faster `Core\Arr::contains`.** `Core\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.
+9. **Compare text without case.** `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
 <!-- roadmap:end -->
 
 ## Contributing
