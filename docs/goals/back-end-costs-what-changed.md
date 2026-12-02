@@ -25,7 +25,7 @@ stages:
     status: done
   - id: 6
     title: "under incremental, only changed files are placed, and unchanged code is shared between versions"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/lib.rs]
   - id: 7
     title: "the work stays flat at 110, 220 and 440 files, and memory stays flat over sixty reloads of the large tree"
@@ -370,12 +370,12 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
   what it spends.
 - [x] `crates/nvs-codegen/src/lib.rs:3447`: a call to a function in another file goes through the table
   under `incremental`, and stays direct otherwise.
-- [ ] The `shared` tests and `a_body_edit_costs_the_same_work_at_every_program_size` lose their
+- [x] The `shared` tests and `a_body_edit_costs_the_same_work_at_every_program_size` lose their
   `#[ignore]` and pass, run once by name.
 
 ### 7. the work stays flat at 110, 220 and 440 files, and memory stays flat over sixty reloads of the large tree
 
-- [ ] Run `flat` once by name, and it passes at 110, 220 and 440 files.
+- [x] Run `flat` once by name, and it passes at 110, 220 and 440 files.
 - [ ] Run `flat-reloads` on Windows and `flat-reloads-linux` in WSL. Lower `--max-rise` in both to the
   measured rise plus a quarter, and put the figures and each reload's wall time in the commit body.
 - [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed.
@@ -397,45 +397,35 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 5 are done. Stage 6 has had one session (this one): the call table and per-file
-placement landed.
+Stages 1 to 6 are done. Stage 7 has had one session (this one), which also closed stage 6.
 
-- `nvs_runtime::Ctx` has a `calls` word at `CALLS_OFFSET` (56, on the hot line) and
-  `install_calls`/`unit_calls`, carried beside the statics recipes to `method_isolate`,
-  `PlacedIsolate`'s `build_method` and the socket connection's child. `nvs_codegen::Placed::calls`
-  hands a placer's table to the `Unit`, and `Unit::install_in` installs it.
-- `nvs_codegen::compile_pieces_placed(.., through_table)`: under it the emitter
-  (`Emitter::table_value`, `callee`, `table_function`) reaches every function, class descriptor,
-  wire contract and base number through the table. The slot is a relocation against
-  `table_slot_symbol`/`table_function_symbol` (prefix `nvs_slot_`). `compile_pieces` is the
-  `false` form.
-- `per_file::place_files` maps each source file (`by_file`, the first statement's file) with the
-  literals it reaches (`literals_reached`). A `Placement` in `Kept` holds the slot numbering and
-  each file's `Arc<FileCode>` by `content_of`. A file is shared when its content, its generation and
-  its `externals` digest (every runtime address it holds) match. `MAPPINGS` counts the live
-  `FileCode`s. `Loaded` holds `Code::One` or `Code::Files`, and its `placed()` and `code()`.
-- `unit_for_kept` keys a kept unit's list and hint apart from production's.
-- The record has `code`, `shared` and `mappings` beside `placed`.
+- No `#[ignore]` of this goal is left. The `shared`, `descriptors`, `record` and `flat` tests,
+  the oracle and the swap test each passed, run once by name.
+- `per_file::tests::place_files_shares_every_unchanged_files_mapping_between_two_versions`
+  finds every unchanged group's mapping shared between two versions.
+- The record test's second edit keeps its string's length: a string is placed with its file.
+- The nightly `docs` and aarch64 failures were fixed on disk before this session.
 
-Passing, run once by name: `a_body_edit_places_only_its_own_file` (no longer ignored). Build and
-clippy are green.
+**`flat-reloads` on Windows, run once:** growth after round 20 is 0.11 MB per reload (bound
+0.75), and holds. The rise to round 60 is 387.4 MB, over the bound of 300. Private MB is 1045.6
+at round 0 and 1412.2 at round 5, then flat at 1420 to 1438. So the rise is one step in the first
+five reloads, not a leak. `data MB` is the store folder on disk. `flat-reloads-linux` has not run.
 
 ### Next
 
-Stage 6, session 2 of 2. Expected red until checked: any test that reads a development server's
-or `nvs run`'s store files by the unit key, since a kept unit's key moved; none was run.
+Stage 7, session 2 of 2. Nothing is expected red.
 
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:728` (`two_versions_share_every_unchanged_files_code`),
-  `:746` and `:764` lose `#[ignore]` and pass, run once by name.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:633`: run once by name the oracle
-  `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`,
-  `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results`,
-  `the_reload_record_counts_lowered_emitted_and_placed_work` and the `descriptors` tests.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:808`
-  (`a_body_edit_costs_the_same_work_at_every_program_size`) loses `#[ignore]` if it passes, else
-  stage 7 takes it.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:986` (`place_files`) has no unit test of `place_files` yet: one that places
-  two versions and finds every unchanged file's `Arc` shared.
+- [ ] Find what owns the 366 MB step of the first five reloads (`tools/nv/cmd/serve-mem.ts:755`).
+  Run `flat-reloads-linux` first: on Linux, `serve-mem` prints each round's resident memory by kind
+  and its threads. To see which stage added it, run the same Windows check on `fdf57a80c0` (before
+  stage 6) in a worktree. Candidates: `per_file::Kept` holds a clone of every piece and literal
+  (`crates/nvs-cli/src/cache/per_file.rs:201`); the first reload after a cold start is a full
+  compile with `keep`, and its peak may stay in the heap; the undo unit's version holds its own
+  mappings.
+- [ ] `tools/nv/cmd/serve-mem.ts:755`: fix the owner, never by raising `--max-rise`. Then run
+  `flat-reloads` and `flat-reloads-linux`,
+  lower `--max-rise` in both to the measured rise plus a quarter, and put the figures and each
+  reload's wall time in the commit body.
 
 ### Backlog
 
