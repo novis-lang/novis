@@ -523,7 +523,6 @@ fn a_body_edit_lowers_only_its_own_file() {
 /// whose IR is still in memory once the new unit serves.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 3"]
 fn no_unchanged_files_ir_is_held_after_a_reload() {
     let served = Served::start("held", &development());
     for text in [A_BODY, &A_BODY.replace("uno", "eins")] {
@@ -538,7 +537,6 @@ fn no_unchanged_files_ir_is_held_after_a_reload() {
 /// about.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 3"]
 fn a_reload_stats_no_store_entry_and_writes_after_the_swap() {
     let served = Served::start("stats", &development());
     let record = served.edit_and_reload("a.nvs", A_BODY);

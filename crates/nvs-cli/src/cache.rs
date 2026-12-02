@@ -192,7 +192,7 @@ use rand::RngExt;
 
 mod per_file;
 
-pub(crate) use per_file::{Kept, Source, Work};
+pub(crate) use per_file::{Built, Kept, Pending, Source, Work};
 
 /// The header's magic, the first four bytes of every artifact.
 pub(crate) const MAGIC: [u8; 4] = *b"NVSC";
@@ -1097,14 +1097,21 @@ pub(crate) fn unit_for_counted(
     source: Source,
     cache: Option<&Cache>,
 ) -> Result<(nvs_codegen::Unit, Provenance, Work), nvs_codegen::CodegenError> {
-    unit_for_kept(program, source, cache, None, false)
-        .map(|(unit, provenance, work, _)| (unit, provenance, work))
+    unit_for_kept(program, source, cache, None, false).map(|built| {
+        let mut work = built.work;
+        // Written here, before the unit runs: this caller swaps nothing in.
+        work.written = built.pending.map_or(0, Pending::write);
+        (built.unit, built.provenance, work)
+    })
 }
 
 /// [`unit_for_counted`] for a process that keeps each function's code between compiles of one
 /// program (`[opcache] incremental`): every piece `kept` holds is reused before the disk is read,
 /// and with `keep` the pieces of the unit built come back for the caller to hold until the next
 /// compile. With no cache and nothing kept or to keep, this is a whole-program compile.
+///
+/// The store writes come back unmade, as [`Built::pending`], for the caller to make once the
+/// unit serves.
 ///
 /// # Errors
 ///
@@ -1115,15 +1122,18 @@ pub(crate) fn unit_for_kept(
     cache: Option<&Cache>,
     kept: Option<&Kept>,
     keep: bool,
-) -> Result<(nvs_codegen::Unit, Provenance, Work, Option<Kept>), nvs_codegen::CodegenError> {
+) -> Result<Built, nvs_codegen::CodegenError> {
     let whole = |before: usize| {
-        nvs_codegen::compile(program).map(|unit| {
-            let work = Work {
+        nvs_codegen::compile(program).map(|unit| Built {
+            unit,
+            provenance: Provenance::Compiled,
+            work: Work {
                 emitted: before + program.functions.len(),
                 compiled: before + program.functions.len(),
                 ..Work::default()
-            };
-            (unit, Provenance::Compiled, work, None)
+            },
+            kept: None,
+            pending: None,
         })
     };
     // A checked process neither reads nor writes an artifact: the key does not cover the checked
@@ -1154,7 +1164,13 @@ pub(crate) fn unit_for_kept(
     if let Some(store) = store
         && let Some((unit, work, kept)) = per_file::warm_list(program, store.cache, store.key, keep)
     {
-        return Ok((unit, Provenance::Loaded, work, kept));
+        return Ok(Built {
+            unit,
+            provenance: Provenance::Loaded,
+            work,
+            kept,
+            pending: None,
+        });
     }
     match per_file::compile_and_store(program, store, kept, keep) {
         Ok(built) => Ok(built),
@@ -2161,8 +2177,9 @@ mod tests {
         fs::write(&source, text(1)).expect("a scratch directory of this test's own is writable");
         let (program, digest) = lowered(&source);
 
-        let (unit, _, work, kept) =
-            unit_for_kept(&program, digest.into(), None, None, true).expect("it compiles");
+        let Built {
+            unit, work, kept, ..
+        } = unit_for_kept(&program, digest.into(), None, None, true).expect("it compiles");
         assert_eq!(ran(&unit), "6");
         assert_eq!(work.reused, 0, "nothing was kept before the first compile");
         let kept = kept.expect("`keep` returns the unit's code");
@@ -2170,8 +2187,13 @@ mod tests {
 
         fs::write(&source, text(10)).expect("writable");
         let (edited, digest) = lowered(&source);
-        let (unit, provenance, work, again) =
-            unit_for_kept(&edited, digest.into(), None, Some(&kept), true).expect("it compiles");
+        let Built {
+            unit,
+            provenance,
+            work,
+            kept: again,
+            ..
+        } = unit_for_kept(&edited, digest.into(), None, Some(&kept), true).expect("it compiles");
         assert_eq!(ran(&unit), "15", "the edited body runs");
         assert_eq!(provenance, Provenance::Compiled);
         assert_eq!(
@@ -2184,7 +2206,7 @@ mod tests {
             "the new unit's code replaces what was kept"
         );
 
-        let (_, _, _, none) =
+        let Built { kept: none, .. } =
             unit_for_kept(&edited, digest.into(), None, Some(&kept), false).expect("it compiles");
         assert!(none.is_none(), "without `keep` nothing is held");
 

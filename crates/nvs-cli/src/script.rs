@@ -247,6 +247,10 @@ pub(crate) struct Compiled {
     /// `program reloaded` record carries: every file of the program, because the
     /// lowering runs over the whole program.
     lowered: usize,
+    /// The store writes the compile that built this unit owes, made once the
+    /// unit serves ([`Compiler::store_after_swap`]). `None` once made, and for
+    /// a unit that owes none.
+    pending: Mutex<Option<crate::cache::Pending>>,
 }
 
 /// The copy site table of `program`, whose files `map` has: one row per copy the ownership pass
@@ -482,7 +486,10 @@ pub(crate) enum Rechecked {
     /// it checked, `lowered` the files it lowered, `emitted` the functions
     /// whose Cranelift IR it built, `compiled` and `reused` the functions it
     /// compiled and took without a compile, `placed` the bytes of code it
-    /// mapped, and `written` the source-file entries it stored. `units` and `traces` are the entries the unit table and its
+    /// mapped, and `written` the source-file entries it stores after the swap.
+    /// `probed` counts the store entries it asked the disk about, and `held`
+    /// the source files whose lowered IR the process holds once it swapped.
+    /// `units` and `traces` are the entries the unit table and its
     /// trace index hold once it swapped, every path's together: a count that
     /// grows with edits is a leak, and a test outside the process reads it.
     /// `interner`, `settled` and `rebuilds` are the kept front-end session's
@@ -504,6 +511,8 @@ pub(crate) enum Rechecked {
         reused: usize,
         placed: usize,
         written: usize,
+        probed: usize,
+        held: usize,
         units: usize,
         traces: usize,
     },
@@ -1056,6 +1065,8 @@ impl Compiler {
                     reused: work.reused,
                     placed: work.placed,
                     written: work.written,
+                    probed: work.probed,
+                    held: nvs_ir::ir::held_files(),
                     units: shared(&self.units).len(),
                     traces: shared(&self.traces).len(),
                 }
@@ -1198,6 +1209,36 @@ impl Compiler {
     fn report(&self, found: &Rechecked) {
         if let Some(reports) = self.reports.get() {
             reports.program(found);
+        }
+    }
+
+    /// Makes the store writes the unit in force for `written` still owes, and
+    /// logs `program stored` with the entries it wrote, where this compiler
+    /// reports. Called once the unit serves and its swap is logged, on the
+    /// thread that compiled it, so a swap waits on no disk write. A unit that
+    /// owes none, or whose writes were made, writes nothing.
+    ///
+    /// **Cost:** the writes the compile used to make before its swap, made
+    /// after it; nothing more.
+    fn store_after_swap(&self, written: &Path) {
+        let Some(now) = self.pointer(written) else {
+            return;
+        };
+        let key = self.key_of(written, now.unit);
+        let pending = match shared(&self.units).get(&key) {
+            Some(CompileState::Ready(compiled)) => compiled
+                .pending
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+            _ => None,
+        };
+        let Some(pending) = pending else {
+            return;
+        };
+        let entries = pending.write();
+        if let Some(reports) = self.reports.get() {
+            reports.stored(written, entries);
         }
     }
 
@@ -1485,6 +1526,7 @@ impl Compiler {
                 swapped += usize::from(matches!(moved, Rechecked::Swapped { .. }));
                 found = true;
             }
+            self.store_after_swap(&written);
         }
         if found && let Some(reports) = self.reports.get() {
             reports.pass(swapped, self.failing());
@@ -1555,6 +1597,7 @@ impl Compiler {
             // reported again in the reply, and was logged when it broke.
             if let Some(moved) = self.changed_since(&written, before, now) {
                 self.report(&moved);
+                self.store_after_swap(&written);
                 found.push(moved);
             } else if let Some(failed) = now.failed {
                 let (message, first) = self
@@ -1762,6 +1805,12 @@ impl Compiler {
         // the line above never ran at all.
         drop(landing);
         self.settle_pointer(written, observed, generation, since, ready);
+        // A background check makes the writes once its swap is logged. A
+        // request compiled a path with nothing to serve, so nothing is logged
+        // and the writes follow the swap here.
+        if !background {
+            self.store_after_swap(written);
+        }
         reply
     }
 
@@ -2355,8 +2404,14 @@ impl Compiler {
                 kept.as_deref(),
                 incremental,
             )
-            .map(|(unit, _, work, kept)| (unit, work, kept))
-            .map(|(unit, work, kept)| {
+            .map(|built| {
+                let crate::cache::Built {
+                    unit,
+                    work,
+                    kept,
+                    pending,
+                    ..
+                } = built;
                 // Under `incremental` the unit's code is held for the next
                 // compile of this path; without it, whatever was held is freed.
                 self.keep(written, kept);
@@ -2380,6 +2435,7 @@ impl Compiler {
                     work,
                     checked: checked_files,
                     lowered: files.len(),
+                    pending: Mutex::new(pending),
                 })
             })
             .map_err(|error| {

@@ -1145,6 +1145,22 @@ impl Reports {
         logged_as(&config, LogSource::Compile, &program_record(found));
     }
 
+    /// Writes `program stored`: the store writes a compile owed were made after its swap, and
+    /// `written` source-file entries were published for the program whose entry file is `entry`.
+    pub(crate) fn stored(&self, entry: &std::path::Path, written: usize) {
+        let config = nvs_config::Request::new(self.current.load());
+        let mut record = Record::at(Level::Info);
+        record.envelope.message = Some(Rendered::new("program stored"));
+        record.envelope.fields = vec![
+            ("entry".to_string(), text(&entry.display().to_string())),
+            (
+                "written".to_string(),
+                Node::Scalar(Scalar::Uint(u64::try_from(written).unwrap_or(u64::MAX))),
+            ),
+        ];
+        logged_as(&config, LogSource::Compile, &record);
+    }
+
     /// Records a timed check pass that swapped or refused a program as one
     /// reload outcome. The configuration was not part of it, so it is applied.
     pub(crate) fn pass(&self, programs: usize, failed: usize) {
@@ -1175,6 +1191,8 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
             reused,
             placed,
             written,
+            probed,
+            held,
             units,
             traces,
             interner,
@@ -1199,6 +1217,10 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 ("reused".to_string(), count(reused)),
                 ("placed".to_string(), count(placed)),
                 ("written".to_string(), count(written)),
+                // The store entries the compile asked the disk about, and the source files whose
+                // lowered IR the process still holds: both `0` on a reload with code kept.
+                ("probed".to_string(), count(probed)),
+                ("held".to_string(), count(held)),
                 // The compiled units this process maps now, read as the record is written: a
                 // compile a newer change stopped leaves none behind, and a test reads it here.
                 // One relaxed load per record.

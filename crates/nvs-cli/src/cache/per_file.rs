@@ -30,8 +30,11 @@
 //! **A warm hit emits nothing.** The list under the unit key names every entry, and their pieces
 //! are placed as stored. A miss reads the hint's list and its entries, gives their keys to
 //! [`nvs_codegen::compile_pieces`] as the functions it need not compile, places every function,
-//! and only then writes each entry whose key is new, the list and the hint. A placement that fails
-//! writes nothing, so the writer never publishes code its own loader refuses.
+//! and only then prepares each entry whose key is new, the list and the hint as a [`Pending`]. A
+//! placement that fails prepares nothing, so the writer never publishes code its own loader
+//! refuses. A server makes the writes once the new unit serves, so a swap waits on no disk write;
+//! `nvs run` makes them before it runs the unit. A compile with code kept knows the store's entries
+//! ([`Kept`]) and asks the disk about none of them.
 //!
 //! **The placer** maps one private region, copies every function and each literal into it once,
 //! writes every relocation, and makes the region executable. A call to a runtime symbol goes
@@ -81,10 +84,56 @@ pub(crate) struct Work {
     /// Bytes of code, literals and stubs this call mapped. `0` for a whole-program compile,
     /// whose pages the JIT maps and does not count.
     pub(crate) placed: usize,
-    /// Source-file entries this call published: one per file whose functions' keys moved. An
+    /// Source-file entries this call publishes: one per file whose functions' keys moved. An
     /// entry the store already has is not written again, and neither is the list or the hint
-    /// counted here.
+    /// counted here. A deferred write ([`Pending`]) publishes them after the swap.
     pub(crate) written: usize,
+    /// Store entries this call asked the disk about, to learn whether each exists. A compile
+    /// with code kept from the last one knows its entries and asks about none.
+    pub(crate) probed: usize,
+}
+
+/// The store writes of one compile, made after the unit it built serves: each new source-file
+/// entry, the list under the unit's key and the hint. Built before the swap, so the swap waits
+/// on no disk write and no `stat`.
+///
+/// **Memory:** the encoded payload of each new entry and the list, from the compile until the
+/// write, which runs once the unit is swapped in. One edit's entries, never per request.
+pub(crate) struct Pending {
+    cache: Cache,
+    entries: Vec<(Digest, Vec<u8>)>,
+    key: Digest,
+    list: Vec<u8>,
+    hint: Digest,
+}
+
+impl std::fmt::Debug for Pending {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pending")
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Pending {
+    /// Publishes each entry, the list and the hint, and returns how many entries it published.
+    /// A write that fails is a cache that stays cold, and nothing else: it stops here, and the
+    /// list is not written over a missing entry.
+    pub(crate) fn write(self) -> usize {
+        let mut written = 0;
+        for (entry, payload) in &self.entries {
+            if self.cache.publish(*entry, payload).is_err() {
+                return written;
+            }
+            written += 1;
+        }
+        if self.cache.publish(self.key, &self.list).is_err() {
+            return written;
+        }
+        drop(self.cache.replace(self.hint, &encode_hint(self.key)));
+        self.cache.maybe_gc();
+        written
+    }
 }
 
 /// Each function's relocatable code for one program's unit in force, by its key: what a serving
@@ -103,16 +152,23 @@ pub(crate) struct Work {
 /// stays mapped. The next compile reuses what the last finished one
 /// kept, and the check results the stopped one finished, which the program's front-end session
 /// keeps. A burst of stopped compiles therefore holds one copy, never one per stop.
+///
+/// **It knows the store's entries too:** the key of each entry the last compile read or wrote,
+/// 32 bytes per source file. The next compile writes an entry it does not know and asks the disk
+/// about none. An entry whose write failed is known all the same, which costs reuse at the next
+/// process start, never correctness.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashMap<[u8; 32], Piece>,
+    entries: FxHashSet<Digest>,
 }
 
 impl Kept {
-    /// The pieces `pieces` gives, by key.
-    fn of(pieces: impl IntoIterator<Item = Piece>) -> Self {
+    /// The pieces `pieces` gives, by key, in the store's entries `entries`.
+    fn of(pieces: impl IntoIterator<Item = Piece>, entries: FxHashSet<Digest>) -> Self {
         Self {
             pieces: pieces.into_iter().map(|piece| (piece.key, piece)).collect(),
+            entries,
         }
     }
 
@@ -439,13 +495,15 @@ pub(crate) fn decode_hint(payload: &[u8]) -> Option<Digest> {
     Some(Digest::from_bytes(list))
 }
 
-/// Every entry the list under `key` names, each loaded and decoded, or `None` when the list or
-/// one of its entries is missing or bad.
-fn entries_of(cache: &Cache, key: Digest) -> Option<Vec<FileEntry>> {
+/// Every entry the list under `key` names, each loaded and decoded, beside the entries' keys, or
+/// `None` when the list or one of its entries is missing or bad.
+fn entries_of(cache: &Cache, key: Digest) -> Option<(Vec<Digest>, Vec<FileEntry>)> {
     let list = decode_list(cache.load(key)?.payload())?;
-    list.into_iter()
-        .map(|entry| decode_entry(cache.load(entry)?.payload()))
-        .collect()
+    let entries = list
+        .iter()
+        .map(|entry| decode_entry(cache.load(*entry)?.payload()))
+        .collect::<Option<_>>()?;
+    Some((list, entries))
 }
 
 /// Whether a relocation of `kind` against a runtime symbol goes through a stub: a call, whose
@@ -632,7 +690,7 @@ pub(crate) fn warm_list(
     key: Digest,
     keep: bool,
 ) -> Option<(nvs_codegen::Unit, Work, Option<Kept>)> {
-    let entries = entries_of(cache, key)?;
+    let (keys, entries) = entries_of(cache, key)?;
     let pieces: FxHashMap<&str, &Piece> = entries
         .iter()
         .flat_map(|entry| &entry.pieces)
@@ -655,35 +713,45 @@ pub(crate) fn warm_list(
         ..Work::default()
     };
     let unit = descriptors.into_unit(Box::new(loaded));
-    let kept = keep.then(|| Kept::of(entries.into_iter().flat_map(|entry| entry.pieces)));
+    let kept = keep.then(|| {
+        Kept::of(
+            entries.into_iter().flat_map(|entry| entry.pieces),
+            keys.into_iter().collect(),
+        )
+    });
     Some((unit, work, kept))
 }
 
 /// The miss path: reuse every function `kept` holds, or with nothing kept every function the
-/// hint's entries hold, compile the rest, and place the whole program. With a `store`, then store
-/// each new entry, the list under its key and the hint. With `keep`, the program's pieces come
-/// back for the caller to hold until its next compile. `Err` when the pieces could not be
-/// compiled or placed, which the caller answers with a whole-program compile; the count is the
-/// functions this call compiled before that.
+/// hint's entries hold, compile the rest, and place the whole program. With a `store`, the writes
+/// of each new entry, the list under its key and the hint come back as a [`Pending`], for the
+/// caller to make once the unit serves. With `keep`, the program's pieces come back for the
+/// caller to hold until its next compile. `Err` when the pieces could not be compiled or placed,
+/// which the caller answers with a whole-program compile; the count is the functions this call
+/// compiled before that.
 pub(crate) fn compile_and_store(
     program: &nvs_ir::Program,
     store_in: Option<Store<'_>>,
     kept: Option<&Kept>,
     keep: bool,
-) -> Result<(nvs_codegen::Unit, Provenance, Work, Option<Kept>), usize> {
+) -> Result<Built, usize> {
     // Kept code is read before the disk: with it, the hint and its entries are not opened.
-    let held: Vec<FileEntry> = match (kept, store_in) {
+    let (hinted, held): (Vec<Digest>, Vec<FileEntry>) = match (kept, store_in) {
         (None, Some(Store { cache, hint, .. })) => cache
             .load(hint)
             .and_then(|hint| decode_hint(hint.payload()))
             .and_then(|list| decode_list(cache.load(list)?.payload()))
             .map(|list| {
                 list.into_iter()
-                    .filter_map(|entry| decode_entry(cache.load(entry)?.payload()))
-                    .collect()
+                    .filter_map(|entry| Some((entry, decode_entry(cache.load(entry)?.payload())?)))
+                    .unzip()
             })
             .unwrap_or_default(),
-        _ => Vec::new(),
+        _ => (Vec::new(), Vec::new()),
+    };
+    let mut known: FxHashSet<Digest> = match kept {
+        Some(kept) => kept.entries.clone(),
+        None => hinted.into_iter().collect(),
     };
     let index: FxHashMap<[u8; 32], &Piece> = match kept {
         Some(kept) => kept
@@ -736,15 +804,17 @@ pub(crate) fn compile_and_store(
     let placed = loaded.bytes();
 
     // Only placed code is stored, so the store never holds an entry this loader refuses.
-    let written = store_in.map_or(0, |Store { cache, key, hint }| {
-        store(cache, program, &compiled, &all, key, hint)
+    let ask = kept.is_none();
+    let (pending, probed) = store_in.map_or((None, 0), |store| {
+        prepare(store, program, &compiled, &all, &mut known, ask)
     });
     let work = Work {
         emitted: compiled.keys.len(),
         compiled: done,
         reused: owned.len() - done,
         placed,
-        written,
+        written: pending.as_ref().map_or(0, |pending| pending.entries.len()),
+        probed,
     };
     let provenance = if done == 0 {
         Provenance::Loaded
@@ -752,20 +822,38 @@ pub(crate) fn compile_and_store(
         Provenance::Compiled
     };
     let unit = descriptors.into_unit(Box::new(loaded));
-    Ok((unit, provenance, work, keep.then(|| Kept::of(owned))))
+    Ok(Built {
+        unit,
+        provenance,
+        work,
+        kept: keep.then(|| Kept::of(owned, known)),
+        pending,
+    })
 }
 
-/// Writes each source file's entry whose key is new, the list under `key`, and the hint, and
-/// returns how many entries it published. A write that fails is a cache that stays cold, and
-/// nothing else.
-fn store(
-    cache: &Cache,
+/// What [`compile_and_store`] built: the unit, where its code came from, the work, the code to
+/// keep, and the store writes it owes.
+pub(crate) struct Built {
+    pub(crate) unit: nvs_codegen::Unit,
+    pub(crate) provenance: Provenance,
+    pub(crate) work: Work,
+    pub(crate) kept: Option<Kept>,
+    pub(crate) pending: Option<Pending>,
+}
+
+/// The writes of each source file's entry this compile does not know, the list under the store's
+/// key, and the hint, with how many entries it asked the disk about. Each entry it will write
+/// joins `known`. With `ask`, an entry `known` lacks is first looked for on the disk, because a
+/// process with no code kept knows only the hint's entries. `None` when an entry or the list
+/// cannot be encoded, which writes nothing.
+fn prepare(
+    Store { cache, key, hint }: Store<'_>,
     program: &nvs_ir::Program,
     compiled: &nvs_codegen::pieces::Pieces,
     pieces: &[&Piece],
-    key: Digest,
-    hint: Digest,
-) -> usize {
+    known: &mut FxHashSet<Digest>,
+    ask: bool,
+) -> (Option<Pending>, usize) {
     let mut files: Vec<Vec<&Piece>> = Vec::new();
     let mut by_file = FxHashMap::default();
     for (function, piece) in program.functions.iter().zip(pieces) {
@@ -777,29 +865,38 @@ fn store(
         files[at].push(*piece);
     }
     let mut list = Vec::with_capacity(files.len());
-    let mut written = 0;
+    let mut entries = Vec::new();
+    let mut probed = 0;
     for file in &files {
         let entry = entry_key(file.iter().map(|piece| &piece.key), cache.env());
-        if !cache.path(entry).exists() {
-            let Some(payload) = encode_entry(file, &compiled.literals_for(file)) else {
-                return written;
-            };
-            if cache.publish(entry, &payload).is_err() {
-                return written;
-            }
-            written += 1;
-        }
         list.push(entry);
+        if known.contains(&entry) {
+            continue;
+        }
+        if ask {
+            probed += 1;
+            if cache.path(entry).exists() {
+                known.insert(entry);
+                continue;
+            }
+        }
+        let Some(payload) = encode_entry(file, &compiled.literals_for(file)) else {
+            return (None, probed);
+        };
+        entries.push((entry, payload));
     }
     let Some(payload) = encode_list(&list) else {
-        return written;
+        return (None, probed);
     };
-    if cache.publish(key, &payload).is_err() {
-        return written;
-    }
-    drop(cache.replace(hint, &encode_hint(key)));
-    cache.maybe_gc();
-    written
+    known.extend(entries.iter().map(|(entry, _)| *entry));
+    let pending = Pending {
+        cache: cache.clone(),
+        entries,
+        key,
+        list: payload,
+        hint,
+    };
+    (Some(pending), probed)
 }
 
 /// Every entry key a list among `payloads` names: what eviction keeps.
