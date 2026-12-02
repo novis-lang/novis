@@ -139,6 +139,10 @@ again is a stub in the linked program, and the stub carries what every reader of
 of it. Its first item made a `CopyCount` site a relocation, so no reused code reads a number that
 depends on another function.
 
+**The stub record gets two more sessions in stage 4, then stage 5 follows** (the user, `d27`,
+2026-12-02). The emit skip landed in `d26`'s two sessions. The lowering skip, the per-function stub
+record, takes two more, counted from `d27`, and stage 5 comes after them.
+
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
 - **The back end joins the change graph.** A source file's lowered part is a graph query whose recorded
@@ -163,6 +167,10 @@ depends on another function.
   finds them.
 - **The ownership pass runs per function on the lowered part.** Where it reads another function's
   summary, that summary is a recorded read with early cutoff, like a row. Fallback: as above.
+- **A stub that must be emitted lowers the whole program again.** The code generator returns
+  `CodegenError::NotLowered` for it, and the reload lowers every file and compiles once more. A
+  stub never carries IR to emit, so a missing read costs one more compile, never wrong code.
+  Cost: a second lowering and emit on the rare reload where a stub's record does not hold.
 - **Emit only what may have moved; the store key stays the emitted code's hash.** A function is emitted
   and keyed only when its lowered part or a declaration its emit reads moved. Every other function keeps
   its key and its piece from the last compile. The key in the store is unchanged, so no stored piece is
@@ -268,7 +276,8 @@ goes to `### Backlog` with what blocked it.
 
 ### 4. only the functions whose lowered part or read declarations moved are emitted
 
-Its budget is two sessions from `d26`'s answer.
+Its emit half used the two sessions from `d26`'s answer. Its lowering half has two more from
+`d27`'s.
 
 - [x] `crates/nvs-codegen/src/emit.rs:1965`: a `CopyCount` site's id is the function's
   `BaseKind::Copy` base plus its rank, a relocation (`Program::copy_site_rows`).
@@ -278,6 +287,12 @@ Its budget is two sessions from `d26`'s answer.
 - [ ] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): a stub record per function of an unchanged
   file stands in for its IR. It carries each count `Base::all` reads, its `MethodShape`, its copy
   and query site rows, its file, and its synthesized classes.
+  - [x] `nvs_ir::ir::Stub` and `Function::to_stub`: the digest, the query and copy rows and the
+    extension classes. The site walks read a stub, and the code generator keeps a stub's key or
+    returns `CodegenError::NotLowered`
+    (`a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering`).
+  - [ ] `link` takes a file's stubs in place of its part, with its synthesized classes.
+  - [ ] the summary fixed point and the copy rows take a stub's records.
 - [ ] `crates/nvs-ir/src/ownership.rs:158`: `run` reads a stub's summary from its record, and a part
   whose callee's summary or lent body moved is lowered again.
 - [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part's fingerprint, kept in
@@ -334,48 +349,54 @@ Its budget is two sessions from `d26`'s answer.
 
 ### State
 
-Stages 1 to 3 are done. Stage 4 has had the two sessions `d26` gave it. Its emit half landed and
-its lowering half did not; a parked decision asks for the lowering half's budget.
+Stages 1 to 3 are done. Stage 4's emit half landed in `d26`'s two sessions. Its lowering half
+has two sessions from `d27`, and one is used: the stub type landed (`57385bea34`). One session
+is left for `link`, the passes and the reload's lower step.
 
-Landed in stage 4: a `CopyCount` site's id is a relocation (`crates/nvs-codegen/src/emit.rs:1965`),
-and the emit skip (`290ec5bb29`). A keyed function leaves a `pieces::Record`
-(`crates/nvs-codegen/src/pieces.rs:215`): its IR digest with spans printed as `_`, its key, and each
-read `emit::Reading` saw, with the answer. `UnitBuilder::kept_record`
-(`crates/nvs-codegen/src/lib.rs:3607`) skips the emit when all of them hold. `Kept`
-(`crates/nvs-cli/src/cache/per_file.rs:166`) holds the records and the literals. A warm hit keeps
-no records, so the next compile emits every function once.
+`nvs_ir::ir::Stub` (on `Function::stub`) holds the IR digest, the query and copy rows and the
+extension classes; `Function::to_stub` makes one. The site walks read it, so `Base::all`, the
+unit's tables and `script::query_sites`/`copy_sites` need no change, and the other code generator
+readers read only what a stub keeps on the `Function`. `emit_body` returns
+`CodegenError::NotLowered` for a stub, the fallback under *Standing decisions*.
+
+The emit skip (`290ec5bb29`): `UnitBuilder::kept_record` skips a function whose
+`pieces::Record` holds. `Kept` (`crates/nvs-cli/src/cache/per_file.rs:166`) holds the records.
 
 Passing: both `emitted` tests, the oracle (`incremental_reload.rs:636`), both record tests, and
 `a_function_whose_record_holds_is_not_emitted`. `a_body_edit_lowers_only_its_own_file` stays
 ignored. The record prints `lowered` (`script.rs:2437`), `emitted` and `placed`. A stage may
 rename a field with the test's read; it never loosens an assert.
 
-The nightly failures of run 46735696529 ran on `97d8395a9b`; HEAD has both fixes.
+The nightly failures of run 46735696529 (the `docs` links check and the aarch64
+`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`) ran on `97d8395a9b`. HEAD has
+both fixes: `bun nv links` is green, and `7df06f482b` changed the test.
 
 ### Next
 
-The lowering half of stage 4, once the parked decision is answered: the stub record and the skip,
-in this order. No test is expected to go red.
+The rest of stage 4's lowering half, in this order, in its last session. No test is expected to
+go red.
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1184` (`lower_part`, and `link` after it): a `Stub` in
-  `crates/nvs-ir/src/ir.rs` per function of an unchanged file, kept per file in `Kept`. It carries
-  the name, the file, the `MethodShape`, the statement, edge, query and copy site counts and rows,
-  the ownership summary, the IR digest (`pieces::Record::ir`) and the callees it lends to. `link`
-  keeps the old function order. Delegation forwards, exception constructors and lent bodies come
-  after every file's functions, and a lent body is a stub of its own. `resolve_pending_checks`
-  moves into `lower_part`. A file with a synthesized class is lowered again.
-- [ ] `crates/nvs-ir/src/ownership.rs:158` (`run`): `Summaries::of` reads a stub's summary.
-  `lend_to_callees` (`:306`) builds a lent body from the callee's IR, so a file lent to by a moved
-  part is lowered again, and so is a file whose callee's summary moved. `count_copies` needs a
-  stub's rows in `Program::copies` order. `forms::run` (`crates/nvs-ir/src/forms.rs:1194`) the same.
-- [ ] `crates/nvs-codegen/src/lib.rs:3077` (`Base::all`), `:1646` (`Descriptors::of`),
-  `declare_all` and `publish_debug_sites`, and `crates/nvs-cli/src/script.rs:264`, `:297`: each
-  reads a stub's counts and rows. `debug_unit` and `coverage::Probes::of` lower the whole program.
-- [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part is lowered again when its
-  file's check output or the program's combined row hash moved. `Compiled::lowered` counts parts.
-- [ ] `crates/nvs-codegen/src/lib.rs:3607` (`kept_record`): a stub takes its record by name.
+- [ ] `crates/nvs-ir/src/effects.rs:140` (`Summaries::of`): a stub takes part in the fixed point
+  with its own effects, the summary of its instructions with no callee joined, and the names of
+  its callees (`effects::callee` and each callable). The stub records both. It also records the
+  summary of each callee as its ownership and forms passes read it. A recorded summary that moved
+  makes the file be lowered again.
+- [ ] `crates/nvs-ir/src/ownership.rs:158` (`run`) and `crates/nvs-ir/src/forms.rs:1194`: both skip
+  a stub. A stub keeps its kept-copy rows in rank order, and `run` appends them in function order,
+  so `Program::copies` matches a fresh link, and the stub's `copy_sites` get the new row ids. A
+  stub keeps its `forms::Recorded` rows. A lent body is a stub of its own, keyed by its callee and
+  parameter. A lowered function that lends to a stub callee with no lent-body stub is the fallback.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): a new entry, `lower_program_reusing`, takes
+  each unchanged file's stubs and synthesized classes in place of `lower_part`'s. The order stays
+  methods of every file, then scripts, then exception constructors and forwards, then lent bodies.
+  The stubs come from the last linked program, `Function::to_stub` with `pieces::Record::ir`, grouped
+  by file as `per_file.rs:904` groups them, and are kept in `Kept`.
+- [ ] `crates/nvs-cli/src/script.rs:2380` (the `lower` closure): a file is lowered again when its
+  check output moved, when the program's combined row hash moved, or under debug, coverage or tests.
+  `Compiled::lowered` counts the files lowered. `CodegenError::NotLowered` lowers every file and
+  compiles once more.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:515`: `a_body_edit_lowers_only_its_own_file`
-  loses `#[ignore]` and passes, run once by name with the oracle.
+  loses `#[ignore]` and passes, run once by name with the oracle and both `emitted` tests.
 
 ### Backlog
 
