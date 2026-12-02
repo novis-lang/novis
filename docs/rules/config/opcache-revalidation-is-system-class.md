@@ -19,9 +19,12 @@ wins, because the mode supplies a default and nothing more.
 
 `opcache.incremental` is `System`-class and a startup row too: `true` in `development`, `false`
 in `production`. With it `true`, a server keeps each loaded program's checked files and function
-code between compiles, so a reload after a body edit checks one file and compiles one function
-(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). With it `false`, both are
-freed when a compile ends. A request that could turn it on would make the server hold memory no
+code between compiles, so a reload after a body edit checks one file, lowers one file, compiles one
+function and places one file
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`). It also places code per source
+file and shares an unchanged file's code between program versions, so a call between files loads
+its target from a table (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
+With it `false`, the kept results and code are freed when a compile ends, and every call is direct. A request that could turn it on would make the server hold memory no
 operator chose, and one that could turn it off would slow every later reload of a developer's
 program. A written value beside either mode wins, as `settle`'s does. With it `true`, a server keeps
 one change graph for all its programs, so a library many programs read is checked once per reload

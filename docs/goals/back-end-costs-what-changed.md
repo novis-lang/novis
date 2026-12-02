@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache.rs, crates/nvs-
 stages:
   - id: 1
     title: "the rules say a reload lowers, emits and places only what the change reached"
-    status: open
+    status: done
     context: [docs/rules/config/opcache-revalidation-is-system-class.md]
   - id: 2
     title: "the counted tests exist and fail on today's code, and the record counts the back end's work"
@@ -225,9 +225,9 @@ goes to `### Backlog` with what blocked it.
 
 ### 1. the rules say a reload lowers, emits and places only what the change reached
 
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:33`: the lowering, the
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:33`: the lowering, the
   emit and the placement cost what the change reached, and the `stat`s are the one cost left that grows.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: placement per file
+- [x] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: placement per file
   under `incremental`, the call table, shared mappings, what they spend, and § *Declined* above.
 
 ### 2. the counted tests exist and fail on today's code, and the record counts the back end's work
@@ -298,16 +298,30 @@ goes to `### Backlog` with what blocked it.
 
 ### State
 
-Nothing is built. The costs in § *Why* are read from the code and its docs, not measured: the change
-graph this goal builds on does not exist yet.
+Stage 1 is done, in one session. The reload rule now has the three back-end steps (lowering, emit,
+placement), the counts `lowered`, `emitted` and `placed`, the store written after the swap, the
+equivalence oracle, and the `stat`s as the one cost left that grows; its Declined list replaces
+"sharing code, for now" with the lowered-IR key, sharing in production and whole-program lowering.
+The packaging rule has placement per file under `incremental`, the call table, shared mappings,
+what they spend, the 1 MB packing fallback, and the three Declined items.
+`opcache-revalidation-is-system-class.md` says what `incremental` now switches. The rules describe
+code not built yet; stages 3 to 6 make them true. Nothing else is built.
+
+The nightly sweep's two reds were on sha 97d8395a9b and are fixed in HEAD already: `docs` by
+50d6fc8a09 (CHANGELOG site links as full URLs; `bun nv links` green now), and linux-aarch64's
+`process::tests::a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` race by 7df06f482b
+(the child is gated on a file the neighbour writes).
 
 ### Next
 
-Stage 1, the two rules. It needs nothing built. `rule:config/an-edit-reaches-the-next-request-without-a-restart`
+Stage 2, the counted tests and the record's counts. No test is expected to go red: the new tests
+are `#[ignore]`d until their stage.
 
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:33`: the three back-end
-  costs follow the change.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: placement per file,
-  the table and the shared mappings.
+- [ ] `crates/nvs-cli/src/script.rs:240`: `Rechecked::Swapped` carries `lowered`, `emitted` and `placed`.
+- [ ] `crates/nvs-cli/src/reload.rs:1116`: the `program reloaded` record prints the three counts.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:311`: `the_reload_record_counts_lowered_emitted_and_placed_work`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the `lowered`, `emitted`, `descriptors` and
+  `shared` tests, each ignored until its stage.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: the size test compares the three new counts.
 
 ### Backlog

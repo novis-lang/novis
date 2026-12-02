@@ -1681,16 +1681,49 @@ one incremental compile.
 by function from the store ([`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file)):
 a function whose key did not move is placed as stored, in every mode. Under `[opcache]
 incremental`, `true` in `development` and `false` in `production`
-([`config/a-startup-default-is-never-flipped`](config.md#config-a-startup-default-is-never-flipped)), the compile pool also keeps two things per
-written entry path: each function's code, so a reuse reads no disk, and each source file's checked
-result, keyed on its text and the declarations its last check read. A recompile then checks a file whose text moved and each file that reads a declaration
-whose signature moved, and no other. A body edit checks one file, compiles one function and
-writes one source-file entry at every program size. The `program reloaded` record carries those
-counts ([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)), and
-`benches/scaling/compiler/reload.nvs` holds them flat from 55 to 440 files. Two costs still grow
-with the program: every file is stamped or hashed, and the whole program's code is placed again.
-With `incremental` off, both are freed when the compile ends, so a production
-server's memory between deploys is its units alone.
+([`config/a-startup-default-is-never-flipped`](config.md#config-a-startup-default-is-never-flipped)), the compile pool also keeps three things per
+written entry path: each function's code, so a reuse reads no disk; each source file's checked
+result, keyed on its text and the declarations its last check read; and each source file's function
+keys, with the reads that decided them. A recompile then checks a file whose text moved and each
+file that reads a declaration whose signature moved, and no other. The back end follows the same
+change graph ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)), in three steps:
+
+- **Lowering.** A source file's lowered part is a query of the change graph. Its recorded reads are
+  the file's checked result and the rows its lowering read: the layouts, the enums and the
+  signatures of what it calls. A recompile lowers a file only when one of those reads moved.
+  Lowering a changed file reads the other files' declarations and layouts, never their IR, so a
+  lowered part is freed once its functions are emitted and no unchanged file's IR is kept. The
+  ownership pass runs per function on its lowered part, and another function's summary it reads is
+  a recorded read with early cutoff, like a row.
+- **Emit.** A function is emitted only when its lowered part or a declaration its emit reads moved.
+  Every other function keeps its key and its code from the last compile. The key in the store is
+  still the hash of the emitted code, so no stored code is read under a weaker key. Class
+  descriptors and the program's declarations are folds of per-file parts, so a body edit rebuilds
+  neither, and a property edit rebuilds only its own class's descriptor.
+- **Placement.** Under `incremental`, each source file's code is placed in a mapping of its own,
+  and an unchanged file's mapping is shared by every program version that uses it
+  ([`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file)). A recompile places only
+  the files whose code moved. With `incremental` off, the whole program's code is placed again as
+  one mapping with direct calls.
+
+A body edit checks one file, lowers one file, emits one function, places one file and writes one
+source-file entry at every program size. The `program reloaded` record carries those counts, with
+`lowered` in files, `emitted` in functions and `placed` in bytes
+([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)), and `benches/scaling/compiler/reload.nvs`
+holds them flat from 55 to 440 files. Every reused function is proven equal to a fresh compile's:
+after each kind of edit, a test compares every reused function's bytes and relocations with a
+whole-program compile's. A difference is a read the graph missed, and it is fixed there, never by
+emitting more by hand.
+
+**The store is written after the swap.** The compile keeps in memory the key of every entry it
+knows, 32 bytes per source file, so it asks the disk about no entry before the swap. It writes
+each new entry, the list and the hint on the compile pool once the swap is done. A write that fails
+costs reuse at the next process start, never correctness.
+
+One cost still grows with the program: every file the program read is stamped or hashed before the
+swap, including the files whose lowered part or code was reused. That compare is what keeps a
+deploy atomic, so it stays. With `incremental` off, the kept results and code are freed when the
+compile ends, so a production server's memory between deploys is its units alone.
 
 **An atomic deploy is atomic.** At the start of each compile the entry file's path is resolved
 through every symlink and junction once, and the program is read through the real directory that
@@ -1740,9 +1773,13 @@ descriptor per file.
   file. The path pointer is a second map beside the content-keyed table, one entry per entry
   file. Beyond the two units each path keeps, an older unit is freed when the last request holding
   it ends, so units stay in proportion to entry files, never to edits. Under `incremental`, each
-  entry path also keeps its files' checked results and its functions' code for the unit in force
-  only: about what `nvs check` peaks at for the program plus its machine code, about 200 MiB at
-  440 files. It is per program, never per
+  entry path also keeps its files' checked results, their function keys with the reads that
+  decided them, and its functions' code, for the unit in force only: about what `nvs check` peaks
+  at for the program plus its machine code, about 200 MiB at 440 files. No lowered IR is kept.
+  Placed code costs one mapping per source file, rounded to a page, shared by the versions that use
+  it and freed when the last one ends, and one call table per program version, one pointer per
+  function. On Windows a mapping reserves 64 KiB of address space, so 1,400 files reserve about
+  90 MB of it, of which only the written pages are committed. It is per program, never per
   request or per edit. A stopped compile leaves only the checked results and function code it
   finished, which the next compile reuses, so memory grows neither with edits nor with reloads nor
   with stops. In development the watcher costs one OS watch per watched directory, about a hundred
@@ -1795,10 +1832,15 @@ switch does not reach a server that mounts one.
 - **A file's checked result keyed on its own digest alone.** It cannot see a signature edit in
   another file that this one reads. The key holds the declarations the last check read, which the
   language server already records.
-- **Sharing unchanged code between unit versions, for now.** Placing the whole program again costs
-  29 MB at 440 files and about 1–2 s at 100 times that. Sharing needs every call between functions
-  to go through a table per version, one more load per call on the request path. It waits for a
-  measured program that needs it.
+- **A function key computed from the lowered IR in place of the emitted code.** It would key stored
+  code by a hash that might miss a read, and a wrong key serves wrong code. The change graph decides
+  what is emitted, and the emitted code stays the key.
+- **Sharing code between versions in production.** It needs the call table, one more load per call
+  between files on the request path, for a reload that happens a few times a day
+  ([`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file)).
+- **Lowering the whole program when any file moved.** At 1,400 files it is most of a reload's time,
+  for an edit that reached one file. A lowering step that cannot be split per file runs over the
+  program only when the program's combined row hash moved.
 - **Pushing an edit to every process of a fleet.** Sub-second propagation across processes or hosts
   is a distribution problem, not a concurrency one. A signal for it would feed the same pointer swap.
 
@@ -3201,9 +3243,12 @@ wins, because the mode supplies a default and nothing more.
 
 `opcache.incremental` is `System`-class and a startup row too: `true` in `development`, `false`
 in `production`. With it `true`, a server keeps each loaded program's checked files and function
-code between compiles, so a reload after a body edit checks one file and compiles one function
-([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)). With it `false`, both are
-freed when a compile ends. A request that could turn it on would make the server hold memory no
+code between compiles, so a reload after a body edit checks one file, lowers one file, compiles one
+function and places one file
+([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)). It also places code per source
+file and shares an unchanged file's code between program versions, so a call between files loads
+its target from a table ([`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file)).
+With it `false`, the kept results and code are freed when a compile ends, and every call is direct. A request that could turn it on would make the server hold memory no
 operator chose, and one that could turn it off would slow every later reload of a developer's
 program. A written value beside either mode wins, as `settle`'s does. With it `true`, a server keeps
 one change graph for all its programs, so a library many programs read is checked once per reload

@@ -40,6 +40,32 @@ hit compiles nothing: the list names every entry, and their code is placed as st
 A stale or missing hint costs reuse and never correctness: every function reused is found under
 its own key in an entry that passed its checksum.
 
+**Code is placed per source file under `[opcache] incremental`, and shared between versions.** The
+placer maps code into private memory, writes every relocation and makes it executable. With
+`incremental` off, as in production, a program's code is one mapping and every call between its
+functions is direct. Under `incremental`, as in development, each source file's functions go into a
+mapping of their own. A call to a function in the same file stays direct. A call to a function in
+another file loads its address from the program version's call table, which it reaches through the
+runtime context the call already carries. An unchanged file's bytes are then the same in every
+version, so one mapping of it is shared by every version that uses it. A mapping is counted by the
+versions that use it and freed when the last one ends. A reload places only the files whose code
+moved, and builds a new table. A call between files compiles to different code in each mode, so a
+function's key differs between the two modes, and neither mode reuses the other's code.
+
+A version is always one consistent tree. Shared mappings are keyed by content, as the stored
+entries are, so two versions never exchange code by accident. A request takes one version's table
+when it starts and keeps it to its end, so it never runs code from two versions.
+
+**What it spends,** per process under `incremental`: one call table per program version, one
+pointer per function, and one mapping per source file, rounded to a page. On Windows a mapping
+reserves 64 KiB of address space, so 1,400 files reserve about 90 MB of it, and only the pages
+written are committed. In development a call between files costs one load more. Production does not
+pay it: `incremental` is `false` there ([`config/a-startup-default-is-never-flipped`](config.md#config-a-startup-default-is-never-flipped)), because
+the load would sit on the request path, and a production reload, a few a day, places the whole
+program as one copy. If a mapping per file costs more committed memory than one copy of the
+program, files are packed into mappings of about 1 MB, and a mapping is replaced whole when one of
+its files moves.
+
 `content_hash` is BLAKE3 over every file the program
 reached, each as its name, its text and its folder. The name is there because a diagnostic and a
 throw's frame print it. The folder is there because a relative path given as a string literal compiles to an absolute
@@ -91,6 +117,12 @@ storage is paid, not whether.
 - **A key from a list of the tables a function reads, kept beside the emit.** A table the list
   forgot would reuse stale code, which is a security bug. The emitted IR is the record of what
   the emit read, and it cannot forget one.
+- **A function key computed from the lowered IR in place of the emitted code.** It would key stored
+  code by a hash that might miss a read, and a wrong key serves wrong code. The change graph decides
+  what is emitted, and the emitted code stays the key.
+- **The call table in production.** It costs a load per call between files on the request path,
+  for a reload that happens a few times a day.
+- **Patching call sites in shared code.** An older version may still be running that code.
 
 <sub>See also [`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key), [`config/opcache-file-cache-directives-are-system`](config.md#config-opcache-file-cache-directives-are-system), [`packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header`](packaging.md#packaging-an-artifact-is-a-relocatable-object-behind-a-self-describing-header).</sub>
 
