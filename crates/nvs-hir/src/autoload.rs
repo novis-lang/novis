@@ -7,83 +7,84 @@
 //! here asks "given a name nothing has declared, which file would declare
 //! it".
 //!
-//! A [`Site`] is one `autoload` declaration, already cooked out of its
-//! spans and paired with the directory of the file that wrote it — `rule:programs/autoload`'s "paths are relative to THIS file, never to the entry point".
-//! [`AutoloadMap::build`] turns a program's sites into prefix → roots, and
-//! [`AutoloadMap::resolve`] turns a [`QName`] into the file that declares it,
-//! probing each root in declaration order and returning the whole ordered
-//! trace — misses included — because `rule:packaging/autoload-probes-fold-into-the-cache-key` keys the artifact cache on
-//! it. [`AutoloadMap::enumerate`] is that map read the other way, listing
-//! every name the roots declare: `rule:programs/implementing`'s scan, which only a program calling
-//! `Core\Program::implementing<T>()` or writing a `#[Route]` ever pays for.
+//! A [`Site`] is one `autoload('<path>', { ... })` line: its paths, its
+//! `prefix` and its feature keys, paired with the directory of the file that
+//! wrote it, since `rule:programs/autoload`'s paths are relative to that file.
+//! [`AutoloadMap::build`] turns a program's lines into one entry per prefix,
+//! each with its folders in probe order and the [`Features`] each folder ends
+//! up with.
 //!
-//! These rules of `rule:programs/autoload` live here rather than in the resolver:
+//! **How the map is built** (`rule:programs/autoload`):
 //!
-//! - **An explicit prefix beats a `discover` glob** producing the same
-//!   prefix; the glob skips that name. A second explicit prefix whose
-//!   roots resolve to the same directories is the same home and adds
-//!   nothing. Every *other* duplicate is
-//!   [`code::E_DUPLICATE_AUTOLOAD_PREFIX`]. So [`AutoloadMap::build`] takes
-//!   every site at once rather than accepting them one at a time: the
-//!   explicit set has to be complete before a glob can know what to skip,
-//!   and that is exactly what makes the map order-independent.
-//! - **`autoload links` roots are a second half of the map,** built by the
-//!   same pass so its duplicates collide the same way, and read by nothing
-//!   that resolves, enumerates or claims a file. **An ordinary entry beats a
-//!   links one at the same prefix**, which is how a links glob over every
-//!   module passes over the module's own root and the framework's.
-//! - **`discover` may put a fixed prefix in front of each directory's name**,
-//!   held to the shape an explicit prefix is.
-//! - **A discovered directory whose name is not a legal namespace segment is
-//!   skipped, not diagnosed.** A glob over a filesystem inevitably sweeps
-//!   `.git`, `vendor` and `node_modules`; diagnosing them would make the form
-//!   unusable. A *malformed glob* — no `*`, more than one, or one sharing a
-//!   segment with other text — is [`code::E_AUTOLOAD_GLOB_SHAPE`], and so is
-//!   one whose base directory does not exist, since a typo that silently
-//!   autoloads nothing is the worst outcome available.
-//! - **The on-disk entry's name is compared exactly.** A case-insensitive
-//!   filesystem happily opens `mailer.nvs` for `Mailer`; that is a *miss*
-//!   here rather than a diagnostic, because nothing in the source spelled a
-//!   path to blame — the file is simply not the one the name asks for, and on
-//!   Linux it would not have been found at all (`rule:programs/path-case`).
+//! - **Each line is checked alone first** ([`check_line`]): a line with no
+//!   feature, a `false` feature, an unknown or repeated key, and a path
+//!   without `*` and without `prefix` are each a compile error at the line.
+//! - **A line reaches its folders.** A path without `*` reaches its folders
+//!   under its `prefix`. A path with one `*` reaches each folder the `*`
+//!   matches, named by the folder, with `prefix` in front when there is one.
+//!   A matched folder whose name is not a namespace segment, such as `.git`,
+//!   is skipped and kept for the printout. A malformed glob, or one whose base
+//!   folder cannot be listed, is [`code::E_AUTOLOAD_GLOB_SHAPE`].
+//! - **Lines add up, and nothing removes.** Two lines of one prefix and the
+//!   same folders add their features. One prefix on two different sets of
+//!   folders is [`code::E_DUPLICATE_AUTOLOAD_PREFIX`], naming both lines.
+//!   Then each folder gets the features of every line that reaches it or a
+//!   folder above it, and a feature that needs `code` is checked on that sum
+//!   ([`code::E_AUTOLOAD_FEATURE_NEEDS_CODE`]). No line overrides another, so
+//!   the map does not depend on the order the files were walked in.
 //!
-//! `nvs check --autoload-map` prints the result, which is why what a
-//! `discover` glob does *quietly* — passing over a directory that cannot
-//! name a namespace, and producing a prefix an explicit declaration already
-//! owns — is kept on the map rather than dropped where it happens. So is a
-//! root that does not exist: it is allowed, because a deployment leaves a
-//! module out by not shipping its directory, and it is listed, because a
-//! typo in a root looks the same. [`AutoloadMap::render`] is that printer.
-//! Its shape is a counted section per kind, one line per prefix with its
-//! roots in probe order:
+//! **How the map is read.** Each question names the feature it reads, so a
+//! folder answers only for what its lines added:
 //!
-//! ```text
-//! prefixes (3)
-//!   App       explicit  override
-//!   Billing   explicit  billing/src
-//!   Plugin    discover  Plugin/src
-//! links (1)
-//!   Shop      discover  Shop/src
-//! shadowed (2)
-//!   App       discover  App/src
-//!   Plugin    links     Plugin/src
-//! skipped (1)
-//!   vendor    not a PascalCase namespace segment
-//! missing (1)
-//!   Billing   billing/src
-//! ```
+//! - [`AutoloadMap::resolve`] turns a [`QName`] into the file that declares
+//!   it, over the folders with `code`. The longest prefix wins, its folders
+//!   are probed in order, and the first hit wins. It returns every path it
+//!   probed, misses included, because
+//!   `rule:packaging/autoload-probes-fold-into-the-cache-key` keys the
+//!   artifact cache on them.
+//! - [`AutoloadMap::resolve_link`] is the same lookup over the folders with
+//!   `links`. It finds the file a link's target class is read from, and that
+//!   file is never compiled (`crate::link_targets`).
+//! - [`AutoloadMap::features_at`] gives a file the features of every folder
+//!   it lies in. A class gets route, command and test rows and a place in
+//!   `implementing<T>()` only from these.
+//! - [`AutoloadMap::enumerate_listed`] is the scan of
+//!   `rule:programs/implementing`: every name under the folders with `code`
+//!   and one of `routes`, `commands`, `tests` or `discoverable`. A folder with
+//!   only `code` or `links` is never listed. Only a program that calls
+//!   `Core\Program::implementing<T>()` or uses the route table pays for it.
+//!
+//! **The file name is compared exactly.** A case-insensitive file system
+//! opens `mailer.nvs` for `Mailer`. That is a miss here, not a diagnostic,
+//! because no path in the source is wrong: on Linux the file would not be
+//! found at all (`rule:programs/path-case`).
 //!
 //! A prefix is checked where it is built. Each segment is a namespace
 //! segment or one `{..}`, which is replaced by the name of the directory its
-//! `.` and `..` steps reach from the declaring file; anything else is
+//! `.` and `..` steps reach from the declaring file. Anything else is
 //! [`code::E_AUTOLOAD_PREFIX_SHAPE`], since such a prefix can never match.
 //!
-//! A count sits on every header, so an empty section still says so — the
-//! answer someone reaching for the flag is usually after, since a glob that
-//! discovers nothing is the worst outcome on offer and looks exactly like a glob
-//! nobody wrote. Paths are printed relative to the directory `render` is
-//! given and with `/` separators, so both legs of the test suite render one
-//! string.
+//! `nvs check --autoload-map` prints the map through [`AutoloadMap::render`]:
+//! one row per folder, under its prefix, with the features it ends up with,
+//! then the folders a glob skipped, then the folders that do not exist. A
+//! missing folder is allowed, because a deployment leaves a module out by
+//! not shipping it, and it is listed, because a typo looks the same:
+//!
+//! ```text
+//! prefixes (3)
+//!   Blog  Blog/src  code, routes
+//!   Gone  gone      links
+//!   Shop  Shop/src  code, routes
+//! skipped (1)
+//!   .git  not a PascalCase namespace segment
+//! missing (1)
+//!   Gone  gone
+//! ```
+//!
+//! A count sits on every header, so an empty section still says so: a glob
+//! that matches nothing looks exactly like no line at all. Paths are printed
+//! relative to the directory `render` is given and with `/` separators, so
+//! every platform renders one string.
 //!
 //! A bundled executable has no directories to probe, so every path this module
 //! touches goes through [`crate::requires::canonicalize`] or [`listing`], which
@@ -405,7 +406,7 @@ pub struct Root {
 
 impl Site {
     /// Each literal this declaration wrote, paired with the directory it
-    /// names: a root, the directory a `discover` glob lists, which is the part
+    /// names: a root, the directory a path with a `*` lists, which is the part
     /// before its `*` segment, and for the prefix the first of its roots that
     /// exists, which is the first directory a name under it is probed in.
     ///
@@ -457,7 +458,7 @@ impl Site {
     }
 
     /// Each root of a prefix declaration, in probe order, as
-    /// [`AutoloadMap::build`] resolves it. Empty for a `discover` glob.
+    /// [`AutoloadMap::build`] resolves it. Empty for a path with a `*`.
     ///
     /// A missing root is kept, because an editor shows it beside the roots
     /// that exist, the way `nvs check --autoload-map` lists it under
@@ -527,7 +528,7 @@ impl Site {
 
     /// The namespace a prefix declaration maps, one segment per segment it
     /// wrote, with a `{..}` segment replaced by the name of the directory it
-    /// reaches. `None` for a `discover` glob and for a prefix of the wrong
+    /// reaches. `None` for a path with a `*` and for a prefix of the wrong
     /// shape, which is already [`code::E_AUTOLOAD_PREFIX_SHAPE`].
     ///
     /// This is the function [`AutoloadMap::build`] reads the prefix with, so an
@@ -609,8 +610,8 @@ pub struct AutoloadMap {
 /// anything the first compile hashed. The probed-and-missed path is the only
 /// record that the answer was ever a question.
 ///
-/// A discovery scan is the other way a directory's contents become part of the
-/// answer: a `discover` glob lists its base directory, and
+/// A listing is the other way a directory's contents become part of the
+/// answer: a path with a `*` lists its base directory, and
 /// [`AutoloadMap::enumerate_recording`] lists every directory under every root.
 /// Adding a module there changes the answer with no probed path to notice it,
 /// so each directory listed is kept too, with the names it held.
@@ -633,8 +634,8 @@ impl ProbeTrace {
     /// length and what makes the order a function of the program rather than of
     /// how many times something asked.
     ///
-    /// A `discover` glob adds the root it builds for each directory it matches,
-    /// so a module whose root appears later is noticed.
+    /// A path with a `*` adds the folder it builds for each directory it
+    /// matches, so a module whose folder appears later is noticed.
     #[must_use]
     pub fn probed(&self) -> &[PathBuf] {
         &self.probed
@@ -1212,8 +1213,8 @@ impl AutoloadMap {
     /// root [`Self::resolve`] would have probed first, so the two directions
     /// cannot disagree about which file declares a name. A directory or file
     /// stem that cannot name a namespace segment is passed over in silence,
-    /// for the reason `rule:programs/autoload` gives for a `discover` glob: a root inevitably
-    /// holds a `.git`, a `README.md` and a `vendor`.
+    /// for the reason `rule:programs/autoload` gives for a path with a `*`: a
+    /// folder usually holds a `.git`, a `README.md` and a `vendor`.
     ///
     /// This lists every folder with `code`: the names the program could load.
     /// The scan itself is [`Self::enumerate_listed`].
@@ -1503,7 +1504,7 @@ pub fn listed_names(dir: &Path) -> Option<Vec<String>> {
 /// directory, sorted by name, or `None` for a directory there is nothing to
 /// list.
 ///
-/// This is the listing a `discover` glob and `rule:programs/implementing`'s scan read,
+/// This is the listing a path with a `*` and `rule:programs/implementing`'s scan read,
 /// unfiltered. An
 /// editor offers names out of it while a `require` or `autoload` written path
 /// is being written, so what it offers is what resolution would find.
@@ -1771,7 +1772,7 @@ struct Discovered {
     candidates: Vec<PathBuf>,
 }
 
-/// Why a `discover` glob has no segment to match.
+/// Why a path with a `*` has no segment to match.
 enum GlobShape {
     /// No `*` is a whole segment.
     NoStar,
@@ -1926,8 +1927,8 @@ fn prefix_segments(base_dir: &Path, prefix: &str, span: Span) -> Result<Vec<Stri
         )
         .with_primary(span, label)
         .with_note(
-            "each segment of a prefix is a `PascalCase` name, or one `{..}` naming a directory; \
-             there is no wildcard, and `autoload discover` is the form that maps many directories",
+            "each part of a prefix is a `PascalCase` name, or one `{..}` for the name of a folder. \
+             A prefix has no `*`. To map many folders, write one `*` in the path",
         )
     };
 
