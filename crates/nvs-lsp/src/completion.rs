@@ -2534,7 +2534,12 @@ fn asked(analysed: &Analysed, files: &CompletionFiles, path: &NodePath, offset: 
         return bare(analysed, offset);
     }
     let class = match reach {
-        Reach::Instance => held_class(analysed, receiver.span, offset),
+        Reach::Instance => held_class(
+            analysed,
+            receiver.span,
+            offset,
+            between.is_some_and(|between| between.trim_start().starts_with("?->")),
+        ),
         Reach::Static => named_class(analysed, access, receiver.span),
     };
     class.map_or(Asked::Nothing, |class| Asked::Member(class, reach))
@@ -4760,8 +4765,16 @@ pub(crate) fn written_as(
 }
 
 /// The class the value at `span` holds.
-fn held_class(analysed: &Analysed, span: Span, offset: BytePos) -> Option<QName> {
-    let ty = receiver_ty(analysed, span, offset)?;
+///
+/// Behind `?->` (`nullsafe`), a value of type `?Box` holds a `Box`: `null` is
+/// taken out of its type, because a nullable receiver is what `?->` is written
+/// on. Behind `->` it is not, because `->` on a nullable value does not
+/// compile, and a list offered there would insert a call that does not either.
+fn held_class(analysed: &Analysed, span: Span, offset: BytePos, nullsafe: bool) -> Option<QName> {
+    let mut ty = receiver_ty(analysed, span, offset)?;
+    if nullsafe {
+        ty = without_null(&analysed.interner, ty)?;
+    }
     match analysed.interner.get(ty) {
         Ty::Class(class, _) => Some(class.clone()),
         _ => None,
@@ -5323,8 +5336,12 @@ fn declared_member(
                 takes,
             ))
         }
+        // A statement written in a class body, such as `return 0;`, parses as
+        // a property with no name, and a row with an empty label inserts
+        // nothing.
         ClassMemberKind::Property(property)
-            if property.modifiers.contains(&Modifier::Static) == statics =>
+            if property.modifiers.contains(&Modifier::Static) == statics
+                && text_of(file, property.name).len() > 1 =>
         {
             Some(typed_row(
                 owner,

@@ -1,0 +1,12 @@
+--TEST--
+a statement written straight into a class body parses as a property with no name, and completion after `->` does not offer it as a row with an empty label
+--FILE--
+<?nvs
+class Box { public int $size = 1; return 0; }
+var $b = new Box();
+$b-><|>
+if (true) {
+--REQUEST--
+completion
+--EXPECT--
+size    property  int

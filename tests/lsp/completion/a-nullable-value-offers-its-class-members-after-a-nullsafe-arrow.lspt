@@ -1,0 +1,13 @@
+--TEST--
+a value whose type is nullable offers the members of its class after `?->`, because `null` is taken out of the receiver's type there; behind a plain `->` it is not, since that access does not compile on a nullable value
+--FILE--
+<?nvs
+class Box { public int $size = 1; public function grow(): Box { return $this; } }
+?Box $maybe = null;
+$maybe?-><|>
+if (true) {
+--REQUEST--
+completion
+--EXPECT--
+grow()  method    Box
+size    property  int
