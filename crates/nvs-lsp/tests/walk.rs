@@ -256,6 +256,17 @@ impl Client {
         self.counts_of("textDocument/didOpen")
     }
 
+    /// Closes `path` and waits for the diagnostics that clear it.
+    fn close(&mut self, path: &Path) -> Counts {
+        let uri = uri(path);
+        self.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        self.wait_for(|message| published(message) == Some(uri.as_str().to_owned()));
+        self.counts_of("textDocument/didClose")
+    }
+
     /// Sends one full-text change of `path`.
     fn change(&self, path: &Path, version: i32, text: &str) {
         self.notify(
@@ -445,13 +456,20 @@ fn every_interactive_request_on_a_settled_tree_does_the_same_work_at_every_proje
     );
 }
 
+/// The workers check the tree in sessions of their own, freed once the queue
+/// is empty, so the server's thread has not checked the file the first time it
+/// is opened. That first open checks the file alone, the same at every size.
+/// Once the server's session has it, opening it again checks nothing.
 // covers: tools:editor/nvs-lsp
 #[test]
 fn opening_a_file_of_a_settled_tree_checks_nothing() {
+    let mut first_opens = Vec::new();
     for files in [20, 160] {
         let dir = tree(files);
         let mut client = Client::start(dir.root());
         let path = dir.root().join("src/Part1.nvs");
+        first_opens.push(client.open(&path, &part(1)).0);
+        client.close(&path);
         let begun = client.seen.len();
         let counts = client.open(&path, &part(1));
         assert_eq!(
@@ -467,6 +485,10 @@ fn opening_a_file_of_a_settled_tree_checks_nothing() {
             "opening an unchanged file of {files} files queues no index work"
         );
     }
+    assert_eq!(
+        first_opens[0], first_opens[1],
+        "the first open of a file does the same work at 20 and at 160 files"
+    );
 }
 
 /// The error code a response carries, and `None` for a result.

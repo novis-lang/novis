@@ -293,6 +293,14 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
   a count is exact at any size. `steady-walks` and `steady-walks-linux` run `bun nv lsp-start` on the
   large `--copies 16` tree once, as stage 9's acceptance check. They are never a CI step and never
   `floor: true`.
+- **A file's first open on the server's thread checks that file once** (stage 11). The workers check
+  the tree in sessions of their own, freed once the queue empties, and their outputs name types in
+  their own interners, so none can move to the server's session. The first open of a file checks it
+  alone, the same at 20 and at 160 files, and a reopen checks nothing: the server's session holds
+  it. VS Code asks for semantic tokens and lenses right after an open, and those read the checked
+  analysis, so keeping each file's diagnostics from the index would save no check. So
+  `opening_a_file_of_a_settled_tree_checks_nothing` measures a reopen and compares the first open
+  at both sizes. Fallback: none needed.
 
 **Declined, for the rule's list in stage 1:**
 
@@ -470,6 +478,5 @@ finds why the test is wrong. `target/release/nvs` predates this session's help-c
   its program's files: 199.7 loaded per completion on the `--copies 16` tree (stage 9's walk). It
   checks 2 files, so this is the load of kept outputs, not a check. The cost is completion's p95 of
   0.6 to 0.7 s.
-- `didOpen` of an unchanged file checks it again, and `didClose` reads the whole program (410 files
-  loaded). `opening_a_file_of_a_settled_tree_checks_nothing` names the first. Stage 5 did not reach
-  either; stage 6's kept answers per document are the next likely owner.
+- `didClose` reads the whole program on the `--copies 16` walk (410 files loaded). On the test tree
+  it loads none. A reopen checks nothing (§ *Standing decisions*, stage 11).
