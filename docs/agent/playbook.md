@@ -479,6 +479,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A memory step's baseline is the pinned binary of an earlier build, not a worktree build.** In
+  `back-end-costs-what-changed` stage 7, the old release binary was still in `target/release/` as
+  `nvs-run-<stamp>.exe`. Copied under `.agent-tmp/`, `serve-mem --exe` measured the tree before
+  the goal in five minutes, with no release build. See `tools/nv/cmd/serve-mem.ts`.
 - **Before a memory step is fixed, find out with mimalloc's own variables whether it is freed
   memory.** In `edits-at-speed` stage 6, three collects added on guesses each cost a 2.5-minute
   WSL rebuild and moved nothing. Then `MIMALLOC_ARENA_PURGE_MULT=0` and `MIMALLOC_PURGE_DELAY=0`

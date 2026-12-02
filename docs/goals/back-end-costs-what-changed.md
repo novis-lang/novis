@@ -378,7 +378,11 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 - [x] Run `flat` once by name, and it passes at 110, 220 and 440 files.
 - [ ] Run `flat-reloads` on Windows and `flat-reloads-linux` in WSL. Lower `--max-rise` in both to the
   measured rise plus a quarter, and put the figures and each reload's wall time in the commit body.
+  - [x] Both run on a binary built from the tree, with the quiet sample.
+  - [ ] `--max-rise` set from the measurement: waits on the user's call.
 - [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed.
+  - [x] The step's owners are measured, and the step predates this goal.
+  - [ ] Fixed below 300, or the bound decided by the user.
 
 ### 8. the feature proofs and the website
 
@@ -397,35 +401,36 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 6 are done. Stage 7 has had one session (this one), which also closed stage 6.
+Stages 1 to 6 are done. Stage 7 has had its two sessions, and its rise bound waits on `d29`.
 
-- No `#[ignore]` of this goal is left. The `shared`, `descriptors`, `record` and `flat` tests,
-  the oracle and the swap test each passed, run once by name.
-- `per_file::tests::place_files_shares_every_unchanged_files_mapping_between_two_versions`
-  finds every unchanged group's mapping shared between two versions.
-- The record test's second edit keeps its string's length: a string is placed with its file.
-- The nightly `docs` and aarch64 failures were fixed on disk before this session.
+No `#[ignore]` of this goal is left. The nightly failures of run 46735696529 were fixed before it.
+`serve-mem` now builds the release binary first on Windows, bounds a sample taken after 3 s of
+quiet, and prints the reloads' wall time. Sixty reloads of the `--copies 16` tree, bound 300:
 
-**`flat-reloads` on Windows, run once:** growth after round 20 is 0.11 MB per reload (bound
-0.75), and holds. The rise to round 60 is 387.4 MB, over the bound of 300. Private MB is 1045.6
-at round 0 and 1412.2 at round 5, then flat at 1420 to 1438. So the rise is one step in the first
-five reloads, not a leak. `data MB` is the store folder on disk. `flat-reloads-linux` has not run.
+| Run | Start MB | Rise MB | Growth MB per reload | Reload ms, median |
+|---|---|---|---|---|
+| Windows, this tree | 1131.3 | 362.0 | 0.30 | 3,035 |
+| Windows, `b469e834ae` (before the goal) | 1048.1 | 380.0 | 0.11 | 4,218 |
+| Windows, this tree, `--incremental false`, 20 reloads | 202.1 | 165.9 | 0.22 | 6,806 |
+| Linux, this tree | 1144.7 | 369.6 | 0.28 | 3,164 |
+
+The step predates this goal, which made it 18 MB smaller and holds 83 MB more from the start.
+With `incremental` off it is 166 MB (the undo unit, the compile's heap); the other ~190 MB is what
+`incremental` keeps after the first reload. Raising `--max-rise` was refused: `d29` asks the user,
+recommending 453 on Windows and 462 on Linux, under `edits-at-speed`'s final 460 and 498.
 
 ### Next
 
-Stage 7, session 2 of 2. Nothing is expected red.
+Stage 7 waits on `d29`. Nothing is expected red.
 
-- [ ] Find what owns the 366 MB step of the first five reloads (`tools/nv/cmd/serve-mem.ts:755`).
-  Run `flat-reloads-linux` first: on Linux, `serve-mem` prints each round's resident memory by kind
-  and its threads. To see which stage added it, run the same Windows check on `fdf57a80c0` (before
-  stage 6) in a worktree. Candidates: `per_file::Kept` holds a clone of every piece and literal
-  (`crates/nvs-cli/src/cache/per_file.rs:201`); the first reload after a cold start is a full
-  compile with `keep`, and its peak may stay in the heap; the undo unit's version holds its own
-  mappings.
-- [ ] `tools/nv/cmd/serve-mem.ts:755`: fix the owner, never by raising `--max-rise`. Then run
-  `flat-reloads` and `flat-reloads-linux`,
-  lower `--max-rise` in both to the measured rise plus a quarter, and put the figures and each
-  reload's wall time in the commit body.
+- [ ] `docs/goals/back-end-costs-what-changed.md:79`: on `d29`'s option 1, set `--max-rise` to 453
+  in `flat-reloads` and 462 in `flat-reloads-linux`
+  (`docs/goals/back-end-costs-what-changed.md:84`), tick stage 7's items, and set it done.
+- [ ] On option 2 (`crates/nvs-cli/src/cache/per_file.rs:201`): find the ~190 MB. First count `per_file::Kept`'s piece and literal bytes
+  (`crates/nvs-cli/src/cache/per_file.rs:201`), which duplicate the store's entries on disk. A
+  changed file's entry could be read back from the store in place of keeping every piece.
+- [ ] Then stage 8: `docs/examples/tools/server/nvs-reload/about.md:1` and the
+  `website/src/data/changes.json` entry of § *Standing decisions*.
 
 ### Backlog
 
