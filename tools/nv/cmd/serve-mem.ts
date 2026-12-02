@@ -52,11 +52,12 @@
 // every round whose thread count changed, it also prints the threads by name with each thread's CPU
 // seconds, and the resident anonymous memory split into mimalloc's regions, glibc's `[heap]` and the
 // rest, so a step in the figures can be matched to a thread or a heap. At the end it prints the average growth per reload
-// after round `--warm` and the rise from the start to the last round. With `--max-growth` or
+// after round `--warm`, the rise from the start to the last round, and the wall time of the first
+// `nvs reload` and the median and maximum of the rest. With `--max-growth` or
 // `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
 // passes a bound on growth alone, so a regression check takes both.
 //
-// The burst phase samples each round twice: once right after the burst's answer, and once more after
+// The reload and burst phases sample each round twice: once right after the round, and once more after
 // the server was quiet for `QUIET_MS`, which its two figures and its bounds read. mimalloc gives a
 // freed region back about 100 ms after the free, so the first sample also counts memory that is
 // already freed. On Linux, two bursts with `--incremental false` rise 1,317 MB at the first sample
@@ -700,10 +701,15 @@ function reloadEdit(app: App, original: string, kind: Args["edit"], n: number): 
   return kind === "method" ? withMethod(app, original, n, `return ${n};`) : withMethod(app, original, 0, `return ${n};`);
 }
 
+/** The wall time of each reload round's `nvs reload`, in ms, in round order. */
+const reloadMs: number[] = [];
+
 /** One reload round: one edit, `nvs reload`, and three requests. False when the reload failed. */
 async function reloadRound(exe: string, dir: string, reloadArgv: string[], server: Server, app: App, file: string, original: string, a: Args, n: number): Promise<boolean> {
   writeFileSync(file, reloadEdit(app, original, a.edit, n));
+  const started = performance.now();
   const r = spawnSync(exe, reloadArgv, { cwd: dir, encoding: "utf8", timeout: 300_000 });
+  reloadMs.push(performance.now() - started);
   if (r.status !== 0) {
     console.error(`nv serve-mem: \`nvs reload\` in round ${n} exited ${r.status ?? r.signal}:\n${r.stdout}${r.stderr}`);
     return false;
@@ -765,7 +771,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const rounds = a.bursts > 0 ? a.bursts : a.reloads;
   const roundOf = a.bursts > 0 ? burstRound : reloadRound;
   const samples = new Map<number, number>();
-  // The burst phase's bounds read a second sample, taken once the server was quiet for `QUIET_MS`.
+  // The bounds read a second sample, taken once the server was quiet for `QUIET_MS`.
   const quiet = new Map<number, number>();
   let prev = NaN;
   console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped  units  traces  interner/settled/rebuilds`);
@@ -782,7 +788,6 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
         `${mb(priv - first).padStart(13)}${String(threads(pid)).padStart(9)}${String(large.count).padStart(12)}${mb(large.bytes).padStart(10)}` +
         `${mb(folderBytes(join(dir, ".data"))).padStart(10)}${server.mapped.padStart(8)}${server.units.padStart(7)}${server.traces.padStart(8)}  ${server.interner}`,
     );
-    if (a.bursts === 0) return;
     await Bun.sleep(QUIET_MS);
     const rest = privateBytes(pid);
     quiet.set(round, rest);
@@ -809,7 +814,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     if (n === a.warm || n === rounds || now !== lastThreads) describe(n);
     lastThreads = now;
   }
-  const bounded = a.bursts > 0 ? quiet : samples;
+  const bounded = quiet;
   const from = bounded.get(a.warm)!;
   const to = bounded.get(rounds)!;
   const growth = (to - from) / (rounds - a.warm);
@@ -819,6 +824,11 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const unit = a.bursts > 0 ? "burst" : "reload";
   console.log(`growth per ${unit} after round ${a.warm}: ${(growth / 1048576).toFixed(2)} MB${bound}`);
   console.log(`rise from the start to round ${rounds}: ${mb(rise)} MB${riseBound}`);
+  if (reloadMs.length > 1) {
+    const later = reloadMs.slice(1).sort((x, y) => x - y);
+    const median = later[Math.floor(later.length / 2)]!;
+    console.log(`reload wall time: round 1 ${reloadMs[0]!.toFixed(0)} ms, then median ${median.toFixed(0)} ms and max ${later.at(-1)!.toFixed(0)} ms`);
+  }
   if (!roundsOk) console.log("a burst failed: see the lines above");
   const growthOk = Number.isNaN(a.maxGrowth) || growth / 1048576 <= a.maxGrowth;
   const riseOk = Number.isNaN(a.maxRise) || rise / 1048576 <= a.maxRise;
