@@ -37,7 +37,7 @@ stages:
     context: [editors/vscode/src/redactions.ts, editors/vscode/src/badges.ts, editors/vscode/src/shadow.ts, editors/vscode/src/extension.ts]
   - id: 9
     title: "two hundred walks hold the server's memory flat, and the walk's latency is recorded"
-    status: open
+    status: done
     context: [tools/nv/cmd/lsp-start.ts]
   - id: 10
     title: "the feature proofs and the website"
@@ -91,14 +91,14 @@ checks:
     timeout: 1800
   - id: steady-walks
     stage: 9
-    name: "two hundred walks grow the language server no more than the bound after the hundredth, on Windows"
-    run: [bun, nv, lsp-start, --copies, "16", --walk, "200", --warm, "100", --every, "10", --max-growth, "0.05", --max-rise, "50"]
-    timeout: 3600
+    name: "four hundred walks hold the language server's live heap flat and its rise under the bound after the two hundredth, on Windows"
+    run: [bun, nv, lsp-start, --copies, "16", --walk, "400", --warm, "200", --every, "10", --max-growth, "0.05", --max-rise, "22"]
+    timeout: 5400
   - id: steady-walks-linux
     stage: 9
-    name: "two hundred walks grow the language server no more than the bound after the hundredth, on Linux"
-    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "200", --warm, "100", --every, "10", --max-growth, "0.05", --max-rise, "50"]
-    timeout: 3600
+    name: "four hundred walks hold the language server's live heap flat and its rise under the bound after the two hundredth, on Linux"
+    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "400", --warm, "200", --every, "10", --max-growth, "0.05", --max-rise, "25"]
+    timeout: 5400
   - id: proofs
     stage: 10
     name: "every feature the goal's work reaches has its feature proofs"
@@ -276,9 +276,17 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
   the growth and the rise are measured after walk 200 (`--walk 400 --warm 200`), once every file was
   opened once. The bounds stay as they are. If both systems are green, that is the check. Stage 9
   gets one more session for it. Fallback: find the state a first open adds.
-  That session's runs were red on growth with every store's count flat. d25 (built on option 1,
-  unconfirmed): one more session samples mimalloc's process-wide heap beside RSS. A flat heap means the
+  That session's runs were red on growth with every store's count flat. d25's option 1, which
+  the user chose on 2026-12-02: one more session samples mimalloc's process-wide heap beside RSS. A flat heap means the
   growth is the allocator's, and the check reads the heap; a growing heap is found and fixed.
+  That session found the heap flat. The server's live bytes, summed over every thread
+  (`nvs_runtime::budget::held_outside_cores`), moved 469.7 to 469.9 MB on Windows and 480.0 to
+  480.8 MB on Linux from walk 200 to 400, while mimalloc's committed bytes rose with RSS. So the
+  growth is pages the allocator keeps. The server logs both figures with its rest line, and
+  `--max-growth 0.05` bounds the live heap's growth. `--max-rise` still bounds the private bytes,
+  lowered to the measured rise plus a quarter: 22 MB on Windows (17.6 measured) and 25 MB on Linux
+  (13.8 to 19.6 over three runs). Cost: one relaxed add per mebibyte a thread that is not a core
+  moves, and one per thread end; a core of the HTTP server pays nothing more.
 - **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
   total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
   "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because
@@ -391,9 +399,9 @@ sends fewer requests while you type.
 
 ### 9. two hundred walks hold the server's memory flat, and the walk's latency is recorded
 
-- [ ] Run `steady-walks` on Windows and `steady-walks-linux` in WSL. Lower `--max-rise` in both to the
+- [x] Run `steady-walks` on Windows and `steady-walks-linux` in WSL. Lower `--max-rise` in both to the
   measured rise plus a quarter, and put the figures and the walk's percentiles in the commit body.
-- [ ] Where a bound fails, the owner is found and fixed, and the run is repeated once.
+- [x] Where a bound fails, the owner is found and fixed, and the run is repeated once.
 
 ### 10. the feature proofs and the website
 
@@ -413,21 +421,16 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9 had the session d24 gave it (400 walks, measured after walk 200), and
-`--max-growth` is still red on both systems. Decision d25 asks what comes next, built on option 1: one
-more session that samples the process-wide heap. Nightly CI's reds (run 46735696529) were on
-97d8395a9b and are fixed on main.
+Stages 1 to 9 are done. d25 is closed. Nightly CI's reds (run 46735696529) were on 97d8395a9b, the
+0.0.6 release commit, and are fixed on main (7df06f482b and the changelog's links).
 
-- **After walk 200** (`--walk 400 --warm 200`): Windows growth 0.054 MB a walk, rise 10.8 MB; Linux
-  0.071 to 0.095 and 14 to 19 MB over three runs. The rise is green, the growth red. Linux p95:
-  completion 732 ms, documentSymbol 717 ms, semantic tokens 200 ms, hover and definition under 1 ms.
-- **Every store's count is flat after walk 200.** `.agent-tmp/mem-trace.patch` logs at each `didOpen`
-  the sizes of `Graph`, `ParseCache`, `Documents` and every `SymbolIndex` posting. None moves from
-  walk 200 to 400. So the growth is inside entries of a flat count, or pages mimalloc keeps.
-- **`thread_live_bytes` cannot tell which:** it rises 26 MB a walk while RSS is flat, because workers
-  free what the server thread allocates. mimalloc's process-wide heap is the next figure.
-- **The trace appends to `/var/tmp/nvs-mem-trace.txt` in WSL.** Delete it first with
-  `MSYS_NO_PATHCONV=1 wsl -e rm -f /var/tmp/nvs-mem-trace.txt`, or Git Bash rewrites the path.
+- **Stage 9 is green on both systems** (`--walk 400 --warm 200`). Windows: live heap growth 0.001 MB
+  a walk, rise 17.6 MB. Linux: 0.004 MB a walk, rise 17.2 MB. p95 on Linux: completion 951 ms,
+  documentSymbol 977 ms, semantic tokens 288 ms, hover 0.5 ms, definition 0.7 ms. Windows:
+  completion 1065 ms, documentSymbol 1039 ms, semantic tokens 147 ms, hover 3.8 ms.
+- **The growth was the allocator's.** Live bytes stay flat from walk 200 to 400, and mimalloc's
+  committed bytes rise with RSS. The server's rest line now carries `; live <bytes>; committed
+  <bytes>` (`nvs_lsp::counting::RESTED`), and `lsp-start` bounds `--max-growth` on the live figure.
 - Risk for stage 11: a test client without the watch capability races the server's watcher. Make
   `tests/incremental.rs`, `index.rs`, `completion_files.rs` and `progress.rs` send
   `workspace/didChangeWatchedFiles` themselves. Watch the ranked symbol order (`tests/lsp/symbols/`,
@@ -435,20 +438,17 @@ more session that samples the process-wide heap. Nightly CI's reds (run 46735696
 
 ### Next
 
-Stage 9, built on d25's option 1. Expected red:
-`opening_a_file_of_a_settled_tree_checks_nothing` in `crates/nvs-lsp/tests/walk.rs` (Backlog), and
-nothing else. `target/release/nvs` is current with 517e5ce49c, and the index is warm on both systems.
-A 400-walk run takes about 33 minutes on each system. Run Windows and Linux side by side with
-`run_in_background`.
+Stage 10. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing` in
+`crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else. `target/release/nvs` is current with
+this session's runtime change.
 
-- [ ] `crates/nvs-runtime/src/alloc.rs:156`: add a reader of mimalloc's process-wide heap
-  (`mi_process_info`'s current commit, or the bytes `mi_stats` counts in use) beside
-  `return_freed_memory`, and print it at each `didOpen` with `.agent-tmp/mem-trace.patch` applied.
-  Run 400 walks on Linux, and compare the heap at walks 200 and 400.
-- [ ] `tools/nv/cmd/lsp-start.ts:118`: if the heap is flat, the growth is the allocator's. Have the
-  server log the heap figure where it logs that it gave memory back, and bound `--max-growth` on it.
-  Record that in *The memory bounds*. If the heap grows, find the entry that grows, fix it, and
-  rerun once. Then set both checks at `docs/goals/editor-at-speed.md:95` to `--walk 400 --warm 200`.
+- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and
+  `docs/examples/tools/editor/the-vs-code-extension/about.md:1`: what a newer edit does to running
+  work, under § *Text an end user reads*.
+- [ ] `website/src/data/changes.json:1`: the three entries of § *Standing decisions* § *Website*.
+- [ ] `tools/nv/cmd/proofs.ts:1`: `bun nv proofs --owed --goal editor-at-speed` names nothing, and `bun nv site --check stale`
+  and `changes` are green.
+
 ### Backlog
 
 - `workspace/willRenameFiles` and a type's rename still read every indexed file
