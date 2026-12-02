@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/routes.rs, crates/nvs-types/src/commands.rs, crates/nvs-types/src/testing.rs, crates/nvs-types/src/test_inherit.rs, crates/nvs-types/src/test_code.rs, crates/nvs-hir/src/requires.rs, crates/nvs-cli/src/bundle.rs, crates/nvs-cli/src/package/fetch.rs]
   - id: 4
     title: "a link reaches a route through the links feature, here or on another mount"
-    status: open
+    status: done
     context: [crates/nvs-hir/src/link_targets.rs, crates/nvs-types/src/links.rs, crates/nvs-cli/src/serve.rs, crates/nvs-config/src/mount.rs, crates/nvs-cli/tests/links_between_modules.rs]
   - id: 5
     title: "every file of the tree is rewritten, and the old syntax is gone"
@@ -351,17 +351,17 @@ have landed. It gets the list and the new `programs/autoload.md`.
 
 ### 4. a link reaches a route through the links feature, here or on another mount
 
-- [ ] `crates/nvs-hir/src/requires.rs:644`: the link walk reads targets from folders with `links`, and
+- [x] `crates/nvs-hir/src/requires.rs:644`: the link walk reads targets from folders with `links`, and
   `crates/nvs-hir/src/link_targets.rs:1` reads a class's routes when its folder has `links` and no
   `routes`, whether or not it also has `code`.
-- [ ] `crates/nvs-types/src/links.rs:700`: a link to a route in a folder with `routes` and `links` is a
+- [x] `crates/nvs-types/src/links.rs:700`: a link to a route in a folder with `routes` and `links` is a
   local link. A link to one with `links` and no `routes` is a link to another module (`foreign_route`,
   `links.rs:860`). A link to a route in a folder without `links` is the new error, with a fix that adds
   `links: true` to the line that adds `routes`.
-- [ ] `crates/nvs-cli/src/serve.rs:2815` and `crates/nvs-runtime/src/inproc.rs:227`: the boot table
+- [x] `crates/nvs-cli/src/serve.rs:2815` and `crates/nvs-runtime/src/inproc.rs:227`: the boot table
   reads the module links the same way. A row with the target handler in its own table is the
   linking row itself.
-- [ ] The four tests of the check `links` in `crates/nvs-cli/tests/links_between_modules.rs:1`. Then
+- [x] The four tests of the check `links` in `crates/nvs-cli/tests/links_between_modules.rs:1`. Then
   `cargo test --test links_between_modules` once.
 
 ### 5. every file of the tree is rewritten, and the old syntax is gone
@@ -464,30 +464,40 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stages 2 and 3 are done. `map`, `scan` and `rows` are green once each.
+Stages 2, 3 and 4 are done. `map`, `scan`, `rows` and `links` are green once each
+(`cargo test --test links_between_modules`: 7 passed).
 
-- The old E0315 cases are rewritten to the call form, and the shadowing case is renamed
-  `a-glob-and-a-prefix-that-name-one-prefix-at-two-folders-do-not-compile.nvst`.
+- Stage 4 (`49b7ae8e2a`): `nvs_types::links::reach` reads the folder of a compiled handler's
+  class. `links` and `routes` link here. `links` without `routes` reads
+  `LinkTargets::served_elsewhere`, which the walk fills at each load (`read_served_elsewhere`,
+  `requires.rs`), and links to another mount. No `links` is `E_LINK_NEEDS_LINKS` (E0344). Its fix
+  writes `, links: true` after the `routes: true` key that `FileFeatures::routes_key` keeps.
+  `Match::is` and `Target` calls still read this program's own table.
+- `nvs_config::mount::link` picks the linking row first when that row serves the handler. This
+  covers both boot tables (`serve.rs` and `inproc.rs` both call `links_of`).
+
 - The command and test cases name their classes, because `Core\Command::run` and `nvs test` start
   no scan (`requires.rs:1143`). See § Backlog.
 - `nvs_hir::FileFeatures` (`autoload.rs`, `Module::features`): a file not in it (the entry, a
   `require`d file, a carried extension's source) has every feature.
 - `Env::features` is `None` in the signature and lowering passes. `keep_rows_of_features`
   (`check.rs`) drops a class's rows. `enumerate()` still lists every `code` folder for the editor.
-- Stage 2's codes: E0339 to E0343. The link-without-`links` code is left to stage 4.
-- The sweep's nightly reds tested `97d8395a9b`, which lacks the fixes `50d6fc8a09` and
-  `7df06f482b`. `main` has both.
+- The new codes are E0339 to E0344.
+- Nightly run 46735696529 tested `97d8395a9b`. Its two reds are fixed by `50d6fc8a09` (CHANGELOG
+  links) and `7df06f482b` (a spawned child's read test), which `main` has.
 
 ### Next
 
-1. Stage 4 from its first item: `crates/nvs-hir/src/requires.rs:644` (the link walk reads targets
-   from `links` folders), then `crates/nvs-types/src/links.rs:700`, then the boot tables at
-   `crates/nvs-cli/src/serve.rs:2815` and `crates/nvs-runtime/src/inproc.rs:227`, then the four
-   tests of the check `links` in `crates/nvs-cli/tests/links_between_modules.rs`.
+1. Stage 5 from its first item: the Bun rewrite script for every old `autoload` line, then the
+   parse error at `crates/nvs-syntax/src/parser/decl.rs:747`, then `crates/nvs-fmt/src/chain.rs:236`.
+   Then the teaching files go to writing subagents, as the stage's `**Split:**` line says.
+   `crates/nvs-cli/tests/links_between_modules.rs` is already in the call form.
 
 Tests expected red until stage 5: every conformance case and CLI test that prints
-`--autoload-map` (the old `explicit`/`discover`/`links`/`shadowed` columns are gone), and
-Any fixture whose explicit prefix repeats a glob's prefix at another folder is now E0315.
+`--autoload-map` (the old `explicit`/`discover`/`links`/`shadowed` columns are gone), and any
+fixture whose explicit prefix repeats a glob's prefix at another folder, which is now E0315.
+Stage 4 adds none: an old-form line gives every feature, `links` included. When stage 5 cuts a
+teaching file down, a file that links to its own routes keeps `links: true`, or it is E0344.
 Stage 3 adds: any test that runs a package's `#[Test]` methods from an application entry (the
 package filter is gone, so they now run where the old-form line gives every feature), and
 `nvs build --compile` tests that expect a code-only folder's unloaded files in the bundle.
