@@ -275,6 +275,14 @@
 //! access arms above found no node, so a `::` the parser did build an access
 //! for is answered there and never here.
 //!
+//! **A missing node does not prove a type, so the tokens before the owner's
+//! name decide.** Where a type is written, the type's half alone is offered.
+//! Inside an expression, it is the static half, as for an access. Where a
+//! statement starts, both are offered: `Owner::` opens a static call there as
+//! often as the type of a typed local, and the parser reads
+//! `Owner::` followed by the next line's `string $x = …` as a typed local
+//! whose type is `Owner::string`.
+//!
 //! # What a member's detail column says
 //!
 //! The declaration is the home, and there are two kinds of declaration. A user
@@ -459,6 +467,16 @@ pub fn at(
     let mut items = match asked(analysed, files, &path, offset) {
         Asked::Member(class, reach) => members_of(&cursor, &class, reach),
         Asked::TypeMember(owner) => type_members_of(&cursor, &owner),
+        Asked::StatementMember(owner) => {
+            let mut items = members_of(&cursor, &owner, Reach::Static);
+            let own: FxHashSet<String> = items.iter().map(|item| item.label.clone()).collect();
+            items.extend(
+                type_members_of(&cursor, &owner)
+                    .into_iter()
+                    .filter(|item| !own.contains(&item.label)),
+            );
+            items
+        }
         Asked::Namespace(prefix) => followed(
             &cursor,
             After::of(written(&cursor)),
@@ -646,6 +664,9 @@ enum Asked {
     /// The member half of an `Owner::` written in **type** position, off the
     /// owner the name before the `::` resolved to.
     TypeMember(QName),
+    /// The member half of an `Owner::` that starts a statement, which is
+    /// either reading: the static half and the type's half together.
+    StatementMember(QName),
     /// A name reaching into the namespace these segments spell — what that
     /// namespace holds, and no word.
     Namespace(Vec<String>),
@@ -2519,11 +2540,24 @@ fn asked(analysed: &Analysed, files: &CompletionFiles, path: &NodePath, offset: 
     class.map_or(Asked::Nothing, |class| Asked::Member(class, reach))
 }
 
-/// What a cursor in no member half is asked: the members `Owner::` in type
-/// position reaches where one was written, and otherwise the position's own
-/// lists.
+/// What a cursor in no member half is asked: the members an `Owner::` written
+/// before it reaches, and otherwise the position's own lists.
+///
+/// Which members depends on what the owner's name opens, read off the tokens
+/// before it ([`placed`]). Where a type is written, it is the type's half
+/// alone. Inside an expression, it is the static half. Where a statement
+/// starts, it is both: `Owner::` there opens a static call as often as the type
+/// of a typed local, and the parser reads it, with the next line's word, as
+/// the second.
 fn bare(analysed: &Analysed, offset: BytePos) -> Asked {
-    owner_written(analysed, offset).map_or(Asked::Position, Asked::TypeMember)
+    let Some((owner, at)) = owner_written(analysed, offset) else {
+        return Asked::Position;
+    };
+    match placed(&tokens_ending_by(analysed, at as usize)) {
+        Written::Statement => Asked::StatementMember(owner),
+        Written::Expression => Asked::Member(owner, Reach::Static),
+        _ => Asked::TypeMember(owner),
+    }
 }
 
 /// The innermost access `path` runs through, and the half of a class it
@@ -3742,8 +3776,12 @@ fn written(cursor: &Cursor<'_>) -> Written {
 /// The lexer's tokens that end at or before the name being written.
 fn tokens_before(cursor: &Cursor<'_>) -> Vec<TokenKind> {
     let upto = cursor.upto();
-    let stem = upto.len() - name_run(upto).len();
-    let file = cursor.analysed.map.file(cursor.analysed.entry);
+    tokens_ending_by(cursor.analysed, upto.len() - name_run(upto).len())
+}
+
+/// The lexer's tokens of the entry document that end at or before byte `stem`.
+fn tokens_ending_by(analysed: &Analysed, stem: usize) -> Vec<TokenKind> {
+    let file = analysed.map.file(analysed.entry);
     tokenize(file, &mut Diagnostics::new())
         .iter()
         .take_while(|token| token.span.end as usize <= stem)
@@ -4797,7 +4835,8 @@ fn class_word(analysed: &Analysed, word: &str, at: BytePos) -> Option<QName> {
 }
 
 /// The owner an `Owner::` written immediately before `offset` names, where the
-/// cursor stands in no access the parser built a node for.
+/// cursor stands in no access the parser built a node for, and the byte its
+/// name starts at.
 ///
 /// The module doc's *What a `::` in type position offers* is the reasoning:
 /// the name is read off the source, and the tree is asked only whether the
@@ -4805,7 +4844,7 @@ fn class_word(analysed: &Analysed, word: &str, at: BytePos) -> Option<QName> {
 /// one — a half-written type in a parameter list is a region the parser may
 /// have given up on entirely — so what is refused here is a node whose text is
 /// not code, and not the absence of one.
-fn owner_written(analysed: &Analysed, offset: BytePos) -> Option<QName> {
+fn owner_written(analysed: &Analysed, offset: BytePos) -> Option<(QName, BytePos)> {
     let before = offset.checked_sub(1)?;
     if analysed
         .index
@@ -4832,9 +4871,11 @@ fn owner_written(analysed: &Analysed, offset: BytePos) -> Option<QName> {
         let outer_at = BytePos::try_from(outer_stem.len() - outer.len()).ok()?;
         let class = class_word(analysed, outer, outer_at)
             .or_else(|| resolved_name(analysed, outer, outer_at));
-        return class.map(|class| QName::member(&class, owner));
+        return class.map(|class| (QName::member(&class, owner), outer_at));
     }
-    class_word(analysed, owner, at).or_else(|| resolved_name(analysed, owner, at))
+    class_word(analysed, owner, at)
+        .or_else(|| resolved_name(analysed, owner, at))
+        .map(|class| (class, at))
 }
 
 /// Every name of `owner` that may be written after `Owner::` in type position:

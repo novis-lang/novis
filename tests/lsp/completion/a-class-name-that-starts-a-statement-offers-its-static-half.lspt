@@ -1,0 +1,17 @@
+--TEST--
+a class name that starts a statement, with a typed local on the next line, offers the class's static methods and its constants: the parser reads `Owner::` and the next line's `string $code` as one typed local, and the statement start is where a static call is written as well as a type
+--FILE--
+<?nvs
+function zoneOf(string $id): string
+{
+    Core\Time\Zone::<|>
+    string $code = $id;
+    return $code;
+}
+--REQUEST--
+completion
+--EXPECT--
+UTC     constant  Core\Time\Zone
+fixed(Core\Time\Duration $offset) method    Core\Time\Zone
+of(string $id) method    Core\Time\Zone
+system() method    Core\Time\Zone
