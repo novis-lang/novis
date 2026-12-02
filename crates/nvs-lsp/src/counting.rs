@@ -137,20 +137,35 @@ impl Counting {
 /// The method of the line that counts the idle work after a request.
 pub const IDLE: &str = "idle";
 
-/// The line logged when the server, at rest, gave its freed memory back to
-/// the system ([`Counting::rested`]).
+/// How the line starts that the server logs when, at rest, it gave its freed
+/// memory back to the system ([`Counting::rested`]). `; live <bytes>` follows,
+/// and `; committed <bytes>` in a build on mimalloc.
 pub const RESTED: &str = "at rest: freed memory returned";
 
 impl Counting {
     /// Logs [`RESTED`], so a client that measures memory reads it after the
-    /// server gave its freed pages back.
+    /// server gave its freed pages back, and the bytes the process's heap
+    /// holds live then ([`nvs_runtime::budget::held_outside_cores`]), and
+    /// what the heap holds from the system
+    /// ([`nvs_runtime::budget::heap_committed`]).
+    ///
+    /// The live bytes tell what the server keeps from what the allocator
+    /// keeps: a walk of `bun nv lsp-start` held them flat while the resident
+    /// memory rose by mimalloc's kept pages. The server has no core, so the
+    /// sum is the whole heap, stale by under a mebibyte for each other
+    /// thread that runs.
     pub(crate) fn rested(&self, connection: &Connection) -> Result<(), crate::ServerError> {
+        nvs_runtime::budget::publish_held();
+        let live = nvs_runtime::budget::held_outside_cores();
+        let committed = nvs_runtime::budget::heap_committed()
+            .map(|bytes| format!("; committed {bytes}"))
+            .unwrap_or_default();
         connection.sender.send(
             Notification::new(
                 LogMessage::METHOD.to_owned(),
                 LogMessageParams {
                     typ: MessageType::LOG,
-                    message: RESTED.to_owned(),
+                    message: format!("{RESTED}; live {live}{committed}"),
                 },
             )
             .into(),

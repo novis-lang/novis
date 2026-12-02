@@ -165,6 +165,40 @@ pub(crate) fn return_freed_memory() {
     }
 }
 
+/// The bytes mimalloc holds from the system for the whole process, freed
+/// pages it keeps included, or `None` on the platform heap.
+///
+/// It is mimalloc's own count of committed memory on Linux and macOS, and
+/// the process's commit charge on Windows. Beside the process's resident
+/// memory, it tells memory mimalloc holds from memory something else holds.
+/// It costs one atomic read, and one system call on Windows.
+pub(crate) fn heap_committed() -> Option<usize> {
+    #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+    {
+        let mut committed = 0usize;
+        #[expect(
+            unsafe_code,
+            reason = "`mi_process_info` writes only through the one pointer \
+                      that is not null, which points at a live local"
+        )]
+        unsafe {
+            libmimalloc_sys::mi_process_info(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                &raw mut committed,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            );
+        }
+        Some(committed)
+    }
+    #[cfg(not(all(not(debug_assertions), not(feature = "sanitizer"), not(miri))))]
+    None
+}
+
 /// Gives back to the system the freed memory whose wait is over, whichever
 /// thread freed it.
 ///

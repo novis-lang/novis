@@ -266,8 +266,8 @@ use std::cell::Cell;
 mod gauge;
 
 pub use gauge::{
-    CoreGauge, STEP as GAUGE_STEP, give_share_back, held_by_cores, held_by_this_core, hold_share,
-    process_limit, publish_held, set_process_limit,
+    CoreGauge, STEP as GAUGE_STEP, give_share_back, held_by_cores, held_by_this_core,
+    held_outside_cores, hold_share, process_limit, publish_held, set_process_limit,
 };
 
 /// What [`Accounting`] forwards to: the calling thread's block cache wherever
@@ -1429,6 +1429,17 @@ pub fn return_freed_memory() {
     crate::alloc::return_freed_memory();
 }
 
+/// The bytes the heap holds from the system for the whole process, or `None`
+/// on the platform heap. `crate::alloc`'s `heap_committed` says what it
+/// counts on each system.
+#[must_use]
+pub fn heap_committed() -> Option<usize> {
+    #[cfg(any(test, not(debug_assertions)))]
+    return crate::alloc::heap_committed();
+    #[cfg(not(any(test, not(debug_assertions))))]
+    None
+}
+
 /// Gives back the freed memory whose wait is over, whichever thread freed it.
 /// A build on the platform heap does nothing here. `crate::alloc`'s
 /// `return_due_memory` says who calls it.
@@ -1439,7 +1450,8 @@ pub fn return_due_memory() {
 
 /// Hands every block this thread's allocator cache keeps back to the heap,
 /// then gives the pages this thread's frees left empty back to the system,
-/// as [`return_freed_memory`] does. A build that has no cache does nothing.
+/// as [`return_freed_memory`] does. A build that has no cache only publishes
+/// the thread's balance, as [`publish_held`] does.
 ///
 /// A thread that is about to end calls it once, after it dropped what it
 /// held. The blocks of a thread that ended are otherwise kept until the
@@ -1450,6 +1462,9 @@ pub fn return_due_memory() {
 /// 1027 MB private after its workers ended, and the platform heap 272 MB. It
 /// costs one pass over the ending thread's heap, once per thread.
 pub fn release_pooled_blocks() {
+    // A thread that ends folds what it still holds into `held_outside_cores`,
+    // so the sum keeps the bytes it allocated and another thread frees later.
+    publish_held();
     #[cfg(any(test, not(debug_assertions)))]
     {
         crate::alloc::release_cache();

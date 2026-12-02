@@ -31,7 +31,8 @@
 //! already made. So the sum is stale by at most one step per core, and the store a publish
 //! makes goes to a cache line only that core writes.
 //!
-//! **A thread that is not a core publishes nothing.** A core claims its gauge as it starts
+//! **A thread that is not a core publishes into one shared sum instead**, [`held_outside_cores`],
+//! which admission never reads. A process with no core reads its live heap there. A core claims its gauge as it starts
 //! ([`CoreGauge::claim`], which `nvs_host::Worker::spawn` calls) and gives it back as it ends. A
 //! blocking-pool thread hands what it built to the core that waits for it
 //! ([`carry`](super::carry)), so the core's gauge counts those bytes from then on.
@@ -62,6 +63,8 @@
 //! a request is armed and the balance grew. [`IDLE`] is two more thread-local cells, and an idle
 //! tree's park pays two relaxed loads, a swap and a compare. Each tree carries three words for it.
 //! [`SHARES`] is one more thread-local cell, and admitting or ending a request one more publish.
+//! [`OUTSIDE`] is one shared atomic and [`FOLDED`] one more thread-local cell; a thread that is
+//! not a core pays one relaxed add per publish, and a core nothing.
 
 use super::{POLLED, REFUSED, Refusal, with_counters};
 use std::cell::Cell;
@@ -134,7 +137,12 @@ thread_local! {
     /// How many requests admitted on this core have not yet grown a whole [`STEP`]: the module
     /// doc's *a request admitted and not yet grown counts one step*. A publish adds a step for each.
     static SHARES: Cell<isize> = const { Cell::new(0) };
+    /// What this thread last added to [`OUTSIDE`], while it is not a core.
+    static FOLDED: Cell<isize> = const { Cell::new(0) };
 }
+
+/// What the threads that are not cores hold, each as it last published: [`held_outside_cores`].
+static OUTSIDE: AtomicIsize = AtomicIsize::new(0);
 
 /// Moves [`IDLE`] by `by`, and publishes once it has moved a whole [`STEP`] since the last
 /// publish. Called at a switch, never on the allocation path.
@@ -182,6 +190,9 @@ pub(super) fn report(grew: bool) {
         SHARES.with(|shares| shares.set((shares.get() - 1).max(0)));
     }
     let Some(gauge) = GAUGE.with(Cell::get) else {
+        let held = live.wrapping_add(detached);
+        let before = FOLDED.with(|folded| folded.replace(held));
+        OUTSIDE.fetch_add(held.wrapping_sub(before), Ordering::Relaxed);
         return;
     };
     let shares = SHARES.with(Cell::get).wrapping_mul(STEP);
@@ -256,6 +267,20 @@ pub fn held_by_cores() -> isize {
     }
 }
 
+/// What every thread that is not a core holds, as each last published, in bytes.
+///
+/// A thread with no gauge adds the change of its balance here at each [`STEP`] it crosses, and
+/// once more as it ends ([`release_pooled_blocks`](super::release_pooled_blocks)). So a block one
+/// thread allocates and another frees counts until the free, and an ended thread's balance stays in
+/// the sum. Each running thread is stale by at most one [`STEP`]; a thread that calls
+/// [`publish_held`] first reads its own share exact. A process with no core, such as the language
+/// server, reads its live heap here. It costs a thread that is not a core one relaxed add per
+/// [`STEP`], and one thread-local cell; a core pays nothing more.
+#[must_use]
+pub fn held_outside_cores() -> isize {
+    OUTSIDE.load(Ordering::Relaxed)
+}
+
 /// What this thread last published into its gauge, in bytes, or `None` on a thread that is not a
 /// core. One term of [`held_by_cores`], which a test reads to leave other cores out.
 #[must_use]
@@ -308,6 +333,10 @@ impl CoreGauge {
             return held;
         }
         let gauge = free_gauge();
+        // From now on the gauge counts this thread's whole balance, so its share of
+        // `OUTSIDE` comes out, or the sum would count it twice.
+        let folded = FOLDED.with(|folded| folded.replace(0));
+        OUTSIDE.fetch_sub(folded, Ordering::Relaxed);
         GAUGE.with(|mine| mine.set(Some(gauge)));
         held.gauge = Some(gauge);
         publish_held();

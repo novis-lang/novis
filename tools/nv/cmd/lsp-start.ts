@@ -94,6 +94,13 @@
 // searches the name index and loads no file, and its time is not in the report. A due sample then also
 // waits for the line the server logs once it was quiet for half a second and gave its freed memory back
 // (`RESTED` in `nvs_lsp::counting`), so the sample reads the server at rest.
+//
+// That line also gives the bytes the server's heap holds live, and what mimalloc holds from the system for
+// it. A sample taken with no message sent since the line prints both, as `live MB` and `heap MB`. Where the
+// samples at `--warm` and at the last step both have the live figure, `--max-growth` bounds its growth, and
+// the private bytes' otherwise. `--max-rise` always bounds the private bytes. The live heap is what the
+// server keeps. The private bytes also count the pages the allocator keeps after a free, which rose about
+// 0.07 MB a walk on Linux while the live heap stayed flat.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -509,8 +516,14 @@ async function measure(exe: string, args: Args): Promise<number> {
   const walkWork = new Map<string, { n: number; sums: Map<string, number> }>();
   // Resolves when the server next logs that it gave its freed memory back at rest.
   let atRest: (() => void) | null = null;
+  // The live and committed heap bytes of the server's last rest line, until a sample takes them.
+  let restHeap: { live: number; committed: number } | null = null;
+  // The live heap bytes at each sample that followed a rest line, which `--max-growth` bounds.
+  const liveSamples = new Map<number, number>();
 
   const send = (message: Json) => {
+    // A rest line is about the server before this message, so a sample after it no longer reads it.
+    restHeap = null;
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
     stdin?.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
@@ -564,22 +577,34 @@ async function measure(exe: string, args: Args): Promise<number> {
     const priv = privateBytes(stdin!.pid);
     const last = [...samples.values()].at(-1) ?? priv;
     const first = samples.get(0) ?? priv;
-    if (samples.size === 0) report.push(` ${stepName}  private MB   change  since start   data MB`);
+    if (samples.size === 0) {
+      report.push(` ${stepName}  private MB   change  since start   data MB   live MB   heap MB`);
+    }
     samples.set(done, priv);
+    const heap = restHeap;
+    restHeap = null;
+    if (heap) liveSamples.set(done, heap.live);
     const fixed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes / 1048576).toFixed(1));
     const signed = (bytes: number) => (bytes >= 0 ? "+" : "") + fixed(bytes);
     report.push(
       `${String(done).padStart(5)}${fixed(priv).padStart(12)}${signed(priv - last).padStart(9)}` +
-        `${signed(priv - first).padStart(13)}${fixed(folderBytes(DATA)).padStart(10)}`,
+        `${signed(priv - first).padStart(13)}${fixed(folderBytes(DATA)).padStart(10)}` +
+        `${fixed(heap?.live ?? NaN).padStart(10)}${fixed(heap?.committed ?? NaN).padStart(10)}`,
     );
   };
   /** The growth per edit or walk after `--warm`, the rise from the start, and the rise after `--warm`, which `--max-rise` bounds. */
   const bounds = () => {
-    const growth = (samples.get(steps)! - samples.get(args.warm)!) / (steps - args.warm) / 1048576;
+    // The growth reads the live heap where both samples followed a rest line, and the private bytes otherwise.
+    const onLive = liveSamples.has(steps) && liveSamples.has(args.warm);
+    const grown = onLive ? liveSamples : samples;
+    const growth = (grown.get(steps)! - grown.get(args.warm)!) / (steps - args.warm) / 1048576;
     const total = (samples.get(steps)! - samples.get(0)!) / 1048576;
     const rise = (samples.get(steps)! - samples.get(args.warm)!) / 1048576;
     const bound = (max: number) => (Number.isNaN(max) ? "" : `, bound ${max} MB`);
-    report.push(`growth per ${stepName} after ${stepName} ${args.warm}: ${growth.toFixed(3)} MB${bound(args.maxGrowth)}`);
+    const of = onLive ? "live heap" : "private bytes";
+    report.push(
+      `growth of the ${of} per ${stepName} after ${stepName} ${args.warm}: ${growth.toFixed(3)} MB${bound(args.maxGrowth)}`,
+    );
     report.push(`rise from the start to ${stepName} ${steps}: ${total.toFixed(1)} MB`);
     report.push(`rise from ${stepName} ${args.warm} to ${stepName} ${steps}: ${rise.toFixed(1)} MB${bound(args.maxRise)}`);
     const growthOk = Number.isNaN(args.maxGrowth) || growth <= args.maxGrowth;
@@ -742,7 +767,9 @@ async function measure(exe: string, args: Args): Promise<number> {
     }
     if (method === "window/logMessage") {
       const text = (message.params as Json).message as string;
-      if (text === "at rest: freed memory returned") {
+      if (text.startsWith("at rest: freed memory returned")) {
+        const figure = (name: string) => Number(new RegExp(`; ${name} (-?\\d+)`).exec(text)?.[1] ?? NaN);
+        restHeap = { live: figure("live"), committed: figure("committed") };
         const done = atRest;
         atRest = null;
         done?.();
