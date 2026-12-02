@@ -271,9 +271,14 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
   so no file is checked again. The 210/240 MB d22 assumed was read after a cold index, whose heap held
   most of it already. `--every 10` samples every ten walks, so a run shows a transient. A sample waits
   until the server handled the walk (a04c77ab2f) and, at rest, gave its freed memory back
-  (517e5ce49c). The bounds are never raised. d24 (built on option 1, unconfirmed): the walk cycles
-  200 files, so walks 100 to 200 each open a file first. The growth and the rise are measured over 400
-  walks after walk 200, once every file was opened once. Fallback: find the state a first open adds.
+  (517e5ce49c). The bounds are never raised. d24's option 1, which the user chose on 2026-12-02: the
+  walk cycles 200 files, so walks 100 to 200 each open a file first. Each run makes 400 walks, and
+  the growth and the rise are measured after walk 200 (`--walk 400 --warm 200`), once every file was
+  opened once. The bounds stay as they are. If both systems are green, that is the check. Stage 9
+  gets one more session for it. Fallback: find the state a first open adds.
+  That session's runs were red on growth with every store's count flat. d25 (built on option 1,
+  unconfirmed): one more session samples mimalloc's process-wide heap beside RSS. A flat heap means the
+  growth is the allocator's, and the check reads the heap; a growing heap is found and fixed.
 - **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
   total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
   "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because
@@ -408,23 +413,21 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9 had its d23 session: `--max-rise` is measured from walk `--warm` and
-is green on both systems, and `--max-growth` is red on both. Decision d24 asks what the growth is
-measured over, built on option 1. Nightly CI's two reds (run 46735696529, commit 97d8395a9b) were
-fixed on main already: `bun nv links` is green and 7df06f482b fixed the process test.
+Stages 1 to 8 are done. Stage 9 had the session d24 gave it (400 walks, measured after walk 200), and
+`--max-growth` is still red on both systems. Decision d25 asks what comes next, built on option 1: one
+more session that samples the process-wide heap. Nightly CI's reds (run 46735696529) were on
+97d8395a9b and are fixed on main.
 
-- **The 100 MB held at walks 110-120 and 190-200 was freed memory mimalloc kept (fixed, 517e5ce49c).**
-  The server's thread waited idle after a walk, so mimalloc never gave the pages back. Certain files
-  (walks 1, 7, 11, 30, 39, 42, 52, 59, 61, repeating every 80) left about 130 MB until the next walk.
-  The server now calls `return_freed_memory` after 500 ms at rest (`RETURN_AFTER` in `server.rs`),
-  about 5 ms each, and `lsp-start` samples after the server logs that.
-- **Figures after the fix** (517e5ce49c's body): Linux rise from walk 100 9.7 MB, growth 0.097 a
-  walk; Windows 8.3 MB and 0.083 (the index was rebuilt first, so walk 0 was 771 MB).
-- **What still grows is likely first-visit state, not walks.** The walk cycles 200 files, so walks 100
-  to 200 each open a file for the first time. A trace showed nothing else growing: the interner flat
-  at 1948 types, no rebuild, `checks` and the parse cache at the project's size. Only per-file state
-  of newly opened files grew: `Graph::warnings` (+1 entry a walk) and `Documents::entries` (10 to 18).
-  `.agent-tmp/mem-trace.patch` writes that trace to `/var/tmp/nvs-mem-trace.txt` on Linux.
+- **After walk 200** (`--walk 400 --warm 200`): Windows growth 0.054 MB a walk, rise 10.8 MB; Linux
+  0.071 to 0.095 and 14 to 19 MB over three runs. The rise is green, the growth red. Linux p95:
+  completion 732 ms, documentSymbol 717 ms, semantic tokens 200 ms, hover and definition under 1 ms.
+- **Every store's count is flat after walk 200.** `.agent-tmp/mem-trace.patch` logs at each `didOpen`
+  the sizes of `Graph`, `ParseCache`, `Documents` and every `SymbolIndex` posting. None moves from
+  walk 200 to 400. So the growth is inside entries of a flat count, or pages mimalloc keeps.
+- **`thread_live_bytes` cannot tell which:** it rises 26 MB a walk while RSS is flat, because workers
+  free what the server thread allocates. mimalloc's process-wide heap is the next figure.
+- **The trace appends to `/var/tmp/nvs-mem-trace.txt` in WSL.** Delete it first with
+  `MSYS_NO_PATHCONV=1 wsl -e rm -f /var/tmp/nvs-mem-trace.txt`, or Git Bash rewrites the path.
 - Risk for stage 11: a test client without the watch capability races the server's watcher. Make
   `tests/incremental.rs`, `index.rs`, `completion_files.rs` and `progress.rs` send
   `workspace/didChangeWatchedFiles` themselves. Watch the ranked symbol order (`tests/lsp/symbols/`,
@@ -432,16 +435,20 @@ fixed on main already: `bun nv links` is green and 7df06f482b fixed the process 
 
 ### Next
 
-Stage 9, built on d24's option 1. Expected red:
+Stage 9, built on d25's option 1. Expected red:
 `opening_a_file_of_a_settled_tree_checks_nothing` in `crates/nvs-lsp/tests/walk.rs` (Backlog), and
-nothing else. `target/release/nvs` is current with 517e5ce49c. Warm the index first with one plain
-`bun nv lsp-start --copies 16` (and `--linux`). A 400-walk run takes about 30 minutes; run Windows and
-Linux side by side with `run_in_background`.
+nothing else. `target/release/nvs` is current with 517e5ce49c, and the index is warm on both systems.
+A 400-walk run takes about 33 minutes on each system. Run Windows and Linux side by side with
+`run_in_background`.
 
-- [ ] `docs/goals/editor-at-speed.md:95`: run `bun nv lsp-start --copies 16 --walk 400 --warm 200
-  --every 10 --max-growth 0.05 --max-rise 50`, and the same with `--linux`. If the growth after walk
-  200 is within the bound on both, set both checks to those arguments, record it in *The memory
-  bounds*, and tick stage 9. If not, apply `.agent-tmp/mem-trace.patch` and find what grows per walk.
+- [ ] `crates/nvs-runtime/src/alloc.rs:156`: add a reader of mimalloc's process-wide heap
+  (`mi_process_info`'s current commit, or the bytes `mi_stats` counts in use) beside
+  `return_freed_memory`, and print it at each `didOpen` with `.agent-tmp/mem-trace.patch` applied.
+  Run 400 walks on Linux, and compare the heap at walks 200 and 400.
+- [ ] `tools/nv/cmd/lsp-start.ts:118`: if the heap is flat, the growth is the allocator's. Have the
+  server log the heap figure where it logs that it gave memory back, and bound `--max-growth` on it.
+  Record that in *The memory bounds*. If the heap grows, find the entry that grows, fix it, and
+  rerun once. Then set both checks at `docs/goals/editor-at-speed.md:95` to `--walk 400 --warm 200`.
 ### Backlog
 
 - `workspace/willRenameFiles` and a type's rename still read every indexed file
