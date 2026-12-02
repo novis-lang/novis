@@ -310,44 +310,38 @@ goes to `### Backlog` with what blocked it.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 has had **one session of its two**:
+Stages 1 and 2 are done. Stage 3 used both sessions and did not land the skip of an unchanged
+file's lowering; it waits on parked decision `d26`. `a_body_edit_lowers_only_its_own_file` stays
+ignored. Landed: `lower_part` and `link` (`crates/nvs-ir/src/lower/mod.rs:1184`, `:1453`) lower per
+file, and `Compiler::store_after_swap` (`script.rs:1223`) writes the store after the swap, so
+`probed` is `0`. The `held`, `stats` and oracle tests pass.
 
-- `lower_part` (`crates/nvs-ir/src/lower/mod.rs:1184`) and `link` (`:1453`) lower per file, with
-  unchanged output.
-- `Compiler::store_after_swap` (`script.rs:1223`) writes the `Pending` after the swap's record and
-  logs `program stored`. `Kept` knows the entry keys, so `probed` is `0`. The `held` and `stats`
-  tests pass.
+**Finding:** a stub in place of an unchanged file's IR must carry what every reader of the linked
+program reads. `### Backlog` lists the readers. One, a `CopyCount` site, is compiled in as an
+immediate program-wide index. It must become a relocation before any function is reused without
+its IR.
 
-**Finding:** an unchanged file's lowering can be skipped only if its functions' keys and pieces come
-from `Kept` without IR, which is stage 4's mechanism. `ownership::run`, `lend_to_callees`
-(`ownership.rs:299`) and `forms::run` read across functions, so a caller depends on its callees'
-parts.
+The record prints `lowered` (`script.rs:2437`), `emitted` (`Work::emitted`) and `placed`
+(`Loaded::bytes`). Stage 5 adds `descriptors`; stage 6 adds `code`, `shared` and `mappings`. A
+stage may rename a field with the test's read; it never loosens an assert.
 
-The record prints `lowered` (`Compiled::lowered`, `files.len()` today, `script.rs:2437`), `emitted`
-(`Work::emitted`, every function today, `0` on a warm hit) and `placed` (`Loaded::bytes`; `0` on the
-JIT fallback). The ignored tests read fields their stage adds:
-
-- stage 5: `descriptors` (classes whose descriptor was built again).
-- stage 6: `code` (bytes the version runs), `shared` (`shared + placed == code`), `mappings`.
-
-A stage may rename a field with the test's read; it never loosens an assert.
-
-**Decision:** `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`
-(`incremental_reload.rs:638`) runs now, not ignored: it passes in 0.2 s and is stage 4's net. Its
-fresh server runs **in the same folder**, because the code names its source paths. The size test
+**Decision:** the oracle `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`
+(`incremental_reload.rs:638`) runs, and its fresh server runs in the same folder. The size test
 (`:818`) is ignored until stage 6.
 
 ### Next
 
-Stage 3's last session: skip the lowering of unchanged files. This is the last attempt the stage
-has. No test is expected to go red. The oracle and the `held` and `stats` tests must stay green.
+The loop waits on the parked decision about how the skip continues. The recommendation is to move
+the skip into stage 4, as the stub record above, with a fresh two-session budget. Its first item
+makes a `CopyCount` site a relocation. No test is expected to go red. Once the user answers, the
+next session rewrites this list to fit the answer. The items below are the plan the two sessions
+did not land.
 
 - [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part's fingerprint is the file's
   check output hash and the hash of the rows its lowering reads (layouts, enums, signatures). Start
   with the program's combined row hash, as the fallback allows, and keep the fingerprints in `Kept`.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): it takes the parts that moved and, for each
-  unchanged file, the names of its functions, so the program lists every function in the same
-  order. Each function with no IR is a stub the codegen does not emit.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): it takes the parts that moved and the names of
+  each unchanged file's functions. The program then lists every function in the same order. Each function with no IR is a stub the codegen does not emit.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:732`: a function with no IR takes its key and piece
   from `Kept` by name. This is stage 4's first item, and it lands here.
 - [ ] `crates/nvs-ir/src/ownership.rs:158` and `lend_to_callees` (`:299`): a part whose callee's
@@ -355,7 +349,16 @@ has. No test is expected to go red. The oracle and the `held` and `stats` tests 
 - [ ] `script.rs:2437`: `Compiled::lowered` counts the parts lowered.
 - [ ] `incremental_reload.rs:515` loses `#[ignore]` and passes, run once by name with the oracle.
 
-If this does not land in this session, end `BLOCKED stage 3 not landed in two sessions`, as
-§ *What stops it* says.
-
 ### Backlog
+
+- The skip of an unchanged file's lowering (stage 3's last item) waits on `d26`. A stub needs what
+  each reader of the linked program reads:
+  - `nvs_codegen::Descriptors::of` (`crates/nvs-codegen/src/lib.rs:1646`): the `MethodShape`, and
+    the statement, edge, query and index counts for `base_symbols` (`:3114`).
+  - `Program::copies`: a `CopyCount` site is an immediate (`crates/nvs-codegen/src/emit.rs:1958`).
+  - `query_sites` and `copy_sites` (`crates/nvs-cli/src/script.rs:263`, `:286`): the stub's rows.
+  - `prepare` (`crates/nvs-cli/src/cache/per_file.rs:849`): the file of the first statement.
+  - `link`'s class table: the file's synthesized classes, such as closure classes.
+  - `ownership::run` and `lend_to_callees` (`crates/nvs-ir/src/ownership.rs:158`, `:299`): callee
+    summaries, and the lent bodies a stubbed caller asks of a callee that is lowered again.
+  - `forms::run` (`crates/nvs-ir/src/forms.rs:1194`), which reads across functions.
