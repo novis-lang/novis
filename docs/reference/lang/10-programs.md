@@ -1969,7 +1969,7 @@ class Home
 <?nvs
 // Shows a module that uses the classes of another module, but not its routes.
 
-// This program is the Blog module. Its line adds its classes and its routes.
+// This program is the Blog module. The first line adds the classes and the routes of Blog.
 autoload('./modules/Blog/src', { prefix: 'Site\Blog', code: true, routes: true });
 // The Shop module is another program. This line adds only its classes.
 autoload('./modules/Shop/src', { prefix: 'Site\Shop', code: true });

@@ -182,7 +182,7 @@
   },
   "/guides/example-apps/notes/": {
     "feature": "guides/example-apps/notes.mdx",
-    "hash": "a38f38c8367d8ed8",
+    "hash": "b1db0da357d2ee99",
     "questions": [
       "Example web app with SQLite, HTML pages and a JSON API",
       "How do I download and run the Notes example app?",
@@ -312,19 +312,19 @@
   },
   "/guides/how-to-use/modules/": {
     "feature": "guides/how-to-use/modules.mdx",
-    "hash": "9b463119409e6e7e",
+    "hash": "cf93d68fbfb7308a",
     "questions": [
       "How do I run several apps on one server?",
       "Serve every folder with an index file under its own path",
       "Which address does a link use when one app has two paths?",
       "How do I link from one app to a page of another app?",
-      "Give each app its own subdomain and link between them",
+      "Use the classes of another module without serving its routes",
       "How can a framework stop every module from calling a method directly?"
     ]
   },
   "/guides/how-to-use/project-layout/": {
     "feature": "guides/how-to-use/project-layout.mdx",
-    "hash": "23e13d37982d3cca",
+    "hash": "41f87c2f1af92105",
     "questions": [
       "How should I organize the folders of a Novis web app?",
       "Where do I put the entry file, classes and tests?",
@@ -1323,12 +1323,12 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "cfd4bd54b4657faf",
+    "hash": "0cf0d6d957a4087f",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
       "Check a class file loaded by autoload from another folder",
-      "See which folders my autoload rules resolve to",
+      "See which features each autoload folder has",
       "What do error codes like E0401 in compiler output mean?",
       "Measure how much work the compiler does for a file"
     ]
@@ -12840,11 +12840,11 @@
   },
   "/reference/core/program/implementing/": {
     "feature": "Core\\Program::implementing",
-    "hash": "80a7836590141498",
+    "hash": "f780bb6d0a75d51c",
     "questions": [
       "Get an object of every class that extends a base class",
       "How do I run every health check class in my app?",
-      "List all subclasses of a class",
+      "Why is a class from an autoload folder missing from the list?",
       "Find every class of an interface at compile time",
       "Print a help page listing every command class"
     ]
@@ -14636,7 +14636,7 @@
   },
   "/reference/core/router/url/": {
     "feature": "Core\\Router::url",
-    "hash": "68e9b1a867f77d15",
+    "hash": "a3d73b5aa9b3b03d",
     "questions": [
       "How do I build a link to the method of a route?",
       "Generate a URL with path values and optional query values",
@@ -20204,7 +20204,7 @@
   },
   "/syntax/attributes/commands-and-discovery/": {
     "feature": "syntax/attributes/commands-and-discovery.mdx",
-    "hash": "023ce2d5c1bee392",
+    "hash": "6f0b62c1244f1883",
     "questions": [
       "How do I declare a command-line command with options?",
       "Add a --verbose flag to a command in Novis",
@@ -20228,14 +20228,14 @@
   },
   "/syntax/attributes/routes/": {
     "feature": "syntax/attributes/routes.mdx",
-    "hash": "80e83598b3c994db",
+    "hash": "a3c3195259f9295a",
     "questions": [
       "How do I map a URL path to a method in my web app?",
       "Declare a route with a placeholder like /users/{id}",
       "Why does my route not compile without an access rule?",
       "How do I turn off the CSRF check for one route?",
       "Read an optional value, a checkbox or a date from the query string",
-      "How can my own method take a route and its parameters, checked like a link?"
+      "Why is a route in an autoload folder not served?"
     ]
   },
   "/syntax/attributes/writing-and-reading/": {
@@ -20762,12 +20762,12 @@
   },
   "/syntax/programs/namespaces/": {
     "feature": "syntax/programs/namespaces.mdx",
-    "hash": "4fcfc4631943041f",
+    "hash": "5db56111851722ba",
     "questions": [
       "How do I put a class in a namespace?",
       "How do I import a class from another file?",
       "Load classes from a folder without listing every file",
-      "Why does a class name with a leading backslash not compile?",
+      "Load the classes of a folder without its routes or tests",
       "How does Novis find the file for a class name?",
       "Can I rename an imported class with use as?"
     ]
@@ -20994,13 +20994,13 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "b9fcc158649c05d9",
+    "hash": "3715cf1863d41a67",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
       "Grey out and delete the code that nothing uses",
-      "Open the debug viewer in a panel of VS Code",
+      "See which programs serve a route in my workspace",
       "Why does completion not suggest a class from another namespace?"
     ]
   },

@@ -238,10 +238,11 @@ Two errors in an `autoload` line have a quick fix:
 
 A class file can be loaded by many programs of your workspace. Above each `#[Route]` method, a lens
 lists the programs that serve the route. It also lists the programs that only use the code of the
-file. An example is "served by `Shop/public/index.nvs` · code only in `Blog/public/index.nvs`". When
-no program serves the route, the lens starts with "no program serves this route". A `#[Command]`
-method and a `#[Test]` method get the same lens. The lens is not shown when the method is in the entry
-file and no other program loads that file.
+file. An example is "served by `Shop/public/index.nvs` · code only in `Blog/public/index.nvs`".
+
+When no program serves the route, the lens starts with "no program serves this route". A
+`#[Command]` method and a `#[Test]` method get the same lens. The lens is not shown when the method
+is in the entry file and no other program loads that file.
 
 ## How often a method is used
 
