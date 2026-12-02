@@ -93,6 +93,13 @@
 //! that is gone gets one last empty list. Some findings compare a file with
 //! the index ([`CompletionFiles::check`]), so they are published again when an
 //! edit changes the index and changes what the check finds.
+//!
+//! **Two editor actions still load the program's files.** A completion after
+//! a keystroke first runs the open document's analysis, and that analysis
+//! loads the kept outputs of its program's files: about 200 files on the
+//! `bun nv lsp-start --copies 16` tree, with a p95 of 0.6 to 0.7 s, though it
+//! checks 2. A `didClose` reads the whole program there too, about 410 files
+//! loaded. Both grow with the program the document belongs to.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::error::Error;

@@ -33,6 +33,18 @@
 //! number of entries that read it, and a keystroke checks the document's
 //! bodies alone.
 //!
+//! # Decision: a file's first open on the server's thread checks it once
+//!
+//! The workers check the tree in sessions of their own, freed once the queue
+//! empties, and their outputs name types in their own interners, so none of
+//! them moves into this session. The first open of a file therefore checks
+//! that file alone, the same work at any project size, and a reopen checks
+//! nothing, because this session keeps the output. The editor asks for
+//! semantic tokens and code lenses right after an open, and both read the
+//! checked analysis, so taking the open's diagnostics from the index would
+//! save no check. `tests/walk.rs`'s
+//! `opening_a_file_of_a_settled_tree_checks_nothing` pins both.
+//!
 //! A file left out without a current output is missing from the analysis's
 //! expressions, diagnostics and rows. The open document's diagnostics that
 //! compare the rows of several files, such as two routes on one path, see

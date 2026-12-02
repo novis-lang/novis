@@ -116,6 +116,12 @@
 //! analyses each entry point that read a moved file once, per request, and
 //! walks the index's doc comment file targets once. It reads the text of a
 //! file only where a tag in it names a moved path.
+//!
+//! A method's rename settles only the files the index posts under its name.
+//! A file move (`workspace/willRenameFiles`) and a type's rename still read
+//! every indexed file: `moved`, `missed_sites` and `types` search a moved
+//! path's `require` lines and a type's written name across the tree, and the
+//! clash check reads every declaration. So their cost grows with the project.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
