@@ -155,8 +155,13 @@ pub use borrows::{Refusal, verify as verify_borrows};
 /// In a test or debug build it then runs the borrow verifier
 /// ([`verify_borrows`]) on every function, and panics with the first
 /// refusal.
-pub fn run(functions: &mut Vec<Function>) -> Vec<KeptCopy> {
-    let summaries = Summaries::of(functions);
+///
+/// It also returns the parts of each function's effect summary as it read them, by position, so
+/// a function a later reload does not lower again keeps them on its stub
+/// ([`crate::ir::Program::stub`]).
+pub(crate) fn run(functions: &mut Vec<Function>) -> (Vec<KeptCopy>, Vec<crate::effects::Own>) {
+    let parts: Vec<crate::effects::Own> = functions.iter().map(crate::effects::Own::of).collect();
+    let summaries = Summaries::of_parts(functions, &parts);
     let ignore = ignore_effects();
     let mut refused: Vec<(usize, ValueId, KeptCopy, Option<Count>)> = Vec::new();
     for (at, f) in functions.iter_mut().enumerate() {
@@ -180,7 +185,7 @@ pub fn run(functions: &mut Vec<Function>) -> Vec<KeptCopy> {
             panic!("the borrow verifier refused a function: {refusal}");
         }
     }
-    rows.into_iter().map(|(copy, _)| copy).collect()
+    (rows.into_iter().map(|(copy, _)| copy).collect(), parts)
 }
 
 /// One row of [`run`]'s list, with the function's index and the [`Count`]

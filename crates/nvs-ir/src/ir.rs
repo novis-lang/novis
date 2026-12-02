@@ -60,6 +60,25 @@ pub struct Program {
     /// The source files whose lowered IR this program holds, counted in
     /// [`held_files`] while it lives.
     pub held: Held,
+    /// The parts of each function's effect summary as the ownership pass read them, by the
+    /// function's position, and empty when that pass did not run. A lent body the pass appended
+    /// has none. [`Program::stub`] puts them on a stub.
+    pub(crate) effects: Vec<crate::effects::Own>,
+}
+
+impl Program {
+    /// The function at position `at` as a stub with the IR digest `ir`
+    /// ([`Function::to_stub`]), carrying the parts of its effect summary as the ownership pass
+    /// read them, before that pass changed its instructions. `None` when there is no such
+    /// function.
+    #[must_use]
+    pub fn stub(&self, at: usize, ir: [u8; 32]) -> Option<Function> {
+        let mut stub = self.functions.get(at)?.to_stub(ir);
+        if let (Some(parts), Some(record)) = (self.effects.get(at), stub.stub.as_mut()) {
+            record.effects = parts.clone();
+        }
+        Some(stub)
+    }
 }
 
 /// The source files whose lowered IR every live [`Program`] of this process holds.
@@ -341,6 +360,7 @@ impl Function {
                 query_sites: self.query_sites().map(|(_, span)| span).collect(),
                 copy_sites: self.copy_sites().collect(),
                 extension_classes,
+                effects: crate::effects::Own::of(self),
             })),
         }
     }
@@ -850,7 +870,8 @@ pub struct Function {
 /// finds none, and the compile lowers the program again.
 ///
 /// **What it spends:** per function of an unchanged file, its spans, its query and copy rows,
-/// the names of the extension classes it calls and one 32-byte digest, held until the next
+/// the names of the extension classes it calls, the slots its own instructions read and write
+/// with the names of its callees, and one 32-byte digest, held until the next
 /// compile of the program. No instruction is held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stub {
@@ -863,6 +884,9 @@ pub struct Stub {
     pub copy_sites: Vec<u32>,
     /// The class of every [`InstKind::ExtensionCall`] in the function, each once.
     pub extension_classes: Vec<String>,
+    /// The parts of the function's effect summary, so the stub takes part in the fixed point
+    /// over the call graph (`crate::effects::Own`).
+    pub(crate) effects: crate::effects::Own,
 }
 
 /// One callback form of `crate::forms` the lowering recorded: `first`,

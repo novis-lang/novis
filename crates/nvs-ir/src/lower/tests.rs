@@ -7799,3 +7799,49 @@ fn added_method_lowers_to_a_direct_call() {
     assert_eq!(insts_where(&program, late), 0);
     assert_eq!(insts_where(&program, descriptor), 0);
 }
+
+/// A stub takes part in the effect summaries' fixed point with the parts its function had when
+/// the ownership pass read it. So with any function a stub, every function's summary is the one
+/// the whole lowered program gave, a callee's writes reached through a call included.
+#[test]
+fn a_stub_keeps_every_functions_effect_summary() {
+    use crate::effects::{Own, Summaries};
+    let (program, _, _) = lower_program(concat!(
+        "<?nvs\n",
+        "class Tally {\n",
+        "  public static int $total = 0;\n",
+        "  public int $n = 0;\n",
+        "  public static function add(int $by): void { Tally::$total += $by; }\n",
+        "  public function bump(): void { $this->n += 1; Tally::add(1); }\n",
+        "  public function read(): int { return $this->n; }\n",
+        "}\n",
+        "var $t = new Tally();\n",
+        "$t->bump();\n",
+        "echo $t->read();\n",
+    ));
+    // The summaries the ownership pass solved, from the parts it recorded.
+    let whole = Summaries::of_parts(&program.functions, &program.effects);
+    let named = |summaries: &Summaries, name: &str| summaries.get(name).cloned();
+    assert!(
+        named(&whole, "Tally::bump").is_some_and(|summary| summary.writes
+            != crate::effects::Touches::default()),
+        "`bump` writes through its own body and through `add`"
+    );
+    for at in 0..program.effects.len() {
+        let mut functions = program.functions.clone();
+        functions[at] = program.stub(at, [0; 32]).expect("a function at that position");
+        assert!(functions[at].is_stub());
+        let parts: Vec<Own> = functions.iter().map(Own::of).collect();
+        assert_eq!(parts[at], program.effects[at], "the stub keeps the recorded parts");
+        let solved = Summaries::of(&functions);
+        for f in &program.functions {
+            assert_eq!(
+                named(&solved, &f.name),
+                named(&whole, &f.name),
+                "`{}` with `{}` a stub",
+                f.name,
+                program.functions[at].name
+            );
+        }
+    }
+}

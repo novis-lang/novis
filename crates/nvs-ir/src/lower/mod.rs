@@ -1798,10 +1798,10 @@ fn link(
     let hand_cuts = crate::hand_cuts::find(files, exprs);
     // The lowering decides no move; the ownership pass decides every one, and
     // the off switch skips it whole.
-    let copies = if in_place_on() {
+    let (copies, effects) = if in_place_on() {
         crate::ownership::run(&mut functions)
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     crate::ir::Program {
         functions,
@@ -1823,6 +1823,7 @@ fn link(
         rereads,
         hand_cuts,
         held,
+        effects,
     }
 }
 

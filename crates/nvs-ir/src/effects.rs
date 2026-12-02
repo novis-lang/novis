@@ -138,19 +138,29 @@ pub(crate) struct Summaries {
 impl Summaries {
     /// Solves every function's summary to a fixed point over the call graph.
     pub(crate) fn of(functions: &[Function]) -> Self {
-        let bodies: Vec<Body<'_>> = functions.iter().map(Body::new).collect();
+        let parts: Vec<Own> = functions.iter().map(Own::of).collect();
+        Self::of_parts(functions, &parts)
+    }
+
+    /// [`Self::of`] with each function's parts already taken, in the same order.
+    pub(crate) fn of_parts(functions: &[Function], parts: &[Own]) -> Self {
+        let bodies: Vec<(&str, &Own)> = functions
+            .iter()
+            .map(|f| f.name.as_str())
+            .zip(parts)
+            .collect();
         let mut by_name: FxHashMap<String, Summary> = FxHashMap::default();
-        for body in &bodies {
-            by_name.insert(body.f.name.clone(), Summary::default());
+        for (name, _) in &bodies {
+            by_name.insert((*name).to_owned(), Summary::default());
         }
         let mut summaries = Self { by_name };
         loop {
             let mut grew = false;
-            for body in &bodies {
-                let next = body.summary(&summaries);
+            for (name, parts) in &bodies {
+                let next = parts.summary(&summaries);
                 let slot = summaries
                     .by_name
-                    .get_mut(&body.f.name)
+                    .get_mut(*name)
                     .expect("every function has a summary");
                 if *slot != next {
                     *slot = next;
@@ -327,38 +337,86 @@ pub(crate) fn may_be_an_object(ty: Option<&Ty>, plain: bool) -> bool {
     }
 }
 
-/// One function with the tables its summary reads.
-struct Body<'a> {
-    f: &'a Function,
-    tys: FxHashMap<ValueId, Ty>,
-    /// Each value's defining instruction.
-    defs: FxHashMap<ValueId, &'a InstKind>,
+/// One function's summary taken apart: what its own instructions read and write, and the name
+/// of each body it calls, whose summary the fixed point joins in.
+///
+/// A function's summary is `own` joined with each callee's summary, and [`Summary::ANYTHING`]
+/// when a callee is not in the program. That is the same summary [`Summaries::of_inst`] gives
+/// instruction by instruction. A stub ([`crate::ir::Stub`]) carries the one its function had, so
+/// it takes part in the fixed point with no instruction held.
+///
+/// **What it spends:** per stub, its own slots and its callees' names, held with the stub.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Own {
+    /// What the function's instructions read and write, with no callee joined. Every slot when
+    /// one of them may park or runs code no callee names.
+    pub(crate) own: Summary,
+    /// The name of each body a call or a callback reaches, each once, in first-use order.
+    pub(crate) callees: Vec<String>,
 }
 
-impl<'a> Body<'a> {
-    fn new(f: &'a Function) -> Self {
-        Self {
-            f,
-            tys: types(f),
-            defs: f
-                .blocks
-                .iter()
-                .flat_map(|block| &block.insts)
-                .filter_map(|inst| Some((inst.result?, &inst.kind)))
-                .collect(),
+impl Own {
+    /// `f`'s parts: its stub's record, or a walk of its instructions.
+    pub(crate) fn of(f: &Function) -> Self {
+        if let Some(stub) = &f.stub {
+            return stub.effects.clone();
         }
+        let tys = types(f);
+        let defs: FxHashMap<ValueId, &InstKind> = f
+            .blocks
+            .iter()
+            .flat_map(|block| &block.insts)
+            .filter_map(|inst| Some((inst.result?, &inst.kind)))
+            .collect();
+        let mut parts = Self::default();
+        let mut call = |name: String| {
+            if !parts.callees.contains(&name) {
+                parts.callees.push(name);
+            }
+        };
+        let mut own = Summary::default();
+        for inst in f.blocks.iter().flat_map(|block| &block.insts) {
+            let kind = &inst.kind;
+            if may_park(kind) {
+                own = Summary::ANYTHING;
+                continue;
+            }
+            let effects = kind.effects();
+            match effects.user_code {
+                UserCode::No => {
+                    own.reads.add(effects.reads);
+                    own.writes.add(effects.writes);
+                }
+                UserCode::Yes => match callee(kind) {
+                    Some(name) => call(name.to_owned()),
+                    None => own = Summary::ANYTHING,
+                },
+                UserCode::ItsCallables => {
+                    own.reads.add(effects.reads);
+                    own.writes.add(effects.writes);
+                    for v in object_operands(kind, &tys) {
+                        match defs.get(&v).and_then(|kind| callback(kind)) {
+                            Some(name) => call(name),
+                            None => own = Summary::ANYTHING,
+                        }
+                    }
+                }
+            }
+        }
+        parts.own = own;
+        parts
     }
 
-    /// This function's summary, with its callees' summaries as they stand.
+    /// The summary these parts make with each callee's summary as it stands.
     fn summary(&self, summaries: &Summaries) -> Summary {
-        let mut summary = Summary::default();
-        for inst in self.f.blocks.iter().flat_map(|block| &block.insts) {
-            let one = summaries.of_inst(&inst.kind, &self.tys, |v| {
-                self.defs.get(&v).and_then(|kind| callback(kind))
-            });
-            summary.join(&one);
-            if summary.reads == Touches::Anything && summary.writes == Touches::Anything {
+        let mut summary = self.own.clone();
+        for name in &self.callees {
+            if summary == Summary::ANYTHING {
                 break;
+            }
+            match summaries.get(name) {
+                Some(callee) => summary.join(callee),
+                None => return Summary::ANYTHING,
             }
         }
         summary
