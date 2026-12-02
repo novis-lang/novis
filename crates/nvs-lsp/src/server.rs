@@ -1005,7 +1005,9 @@ enum Wants {
 /// is about: its last segment, and its class's for a member. A method whose
 /// name starts with `__` may run with no use written, such as a constructor,
 /// so it reads every entry. `workspace/symbol` reads declarations alone, and
-/// a moved file the `require` paths that write its name. CodeLens and
+/// a moved file the `require` paths that write its name. Each of them first
+/// settles the turn that indexes a file changed on disk again, because that
+/// file's declarations are what moved. CodeLens and
 /// `nvs/fileKinds` read none: each answers from what the index holds, and
 /// [`settled`] asks the client again once the queue is empty.
 fn wants(documents: &Documents, encoding: PositionEncoding, request: &Request) -> Wants {

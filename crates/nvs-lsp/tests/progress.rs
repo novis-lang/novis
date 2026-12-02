@@ -47,9 +47,13 @@ fn workspace(name: &str, progress: bool) -> (nvs_repo::Scratch, InitializeParams
     for (file, class) in [("a.nvs", "A"), ("b.nvs", "B"), ("c.nvs", "C")] {
         fs::write(dir.join(file), format!("<?nvs\nclass {class} {{}}\n")).expect("a fixture file");
     }
-    let mut capabilities = serde_json::json!({});
+    // The client watches files itself, as VS Code does. A client that cannot
+    // gets the server's own watcher, whose thread would race these exchanges.
+    let mut capabilities = serde_json::json!({
+        "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
+    });
     if progress {
-        capabilities = serde_json::json!({ "window": { "workDoneProgress": true } });
+        capabilities["window"] = serde_json::json!({ "workDoneProgress": true });
     }
     let params = InitializeParams {
         workspace_folders: Some(vec![WorkspaceFolder {
@@ -118,7 +122,7 @@ fn serve_queued(params: InitializeParams, messages: Vec<Message>) -> Vec<Message
     client.receiver.try_iter().collect()
 }
 
-/// `workspace/symbol`, which settles every waiting entry before it is answered.
+/// `workspace/symbol`, which reads the declarations the index holds.
 fn workspace_symbols() -> Message {
     Message::Request(Request::new(
         RequestId::from(2),

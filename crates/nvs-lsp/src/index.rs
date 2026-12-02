@@ -1515,6 +1515,10 @@ impl SymbolIndex {
             self.posted_files(&self.by_short, name, &mut files);
             self.posted_files(&self.by_written, name, &mut files);
         }
+        // A file changed on disk waits for its owner's turn, and until then
+        // the index holds the declarations it had before. Every request that
+        // reads declarations, `workspace/symbol` included, needs them current.
+        files.extend(self.rows_before.keys().map(PathBuf::as_path));
         files
             .into_iter()
             .filter_map(|file| {
