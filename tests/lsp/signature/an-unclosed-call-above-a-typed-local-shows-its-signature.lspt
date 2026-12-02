@@ -1,0 +1,22 @@
+--TEST--
+a call whose `(` is not closed yet shows its signature when the next line is a typed local: the parser ends the call at its `(`, so the cursor stands just past the call's node, and the call is still the one being written
+--FILE--
+<?nvs
+class Box
+{
+    public static function make(int $size): Box { return new Box(); }
+
+    public function run(): int
+    {
+        Box::make(<|>
+        string $label = "a";
+        return 0;
+    }
+}
+--REQUEST--
+signatureHelp
+--EXPECT--
+Box::make(int $size): Box
+active int $size
+param int $size | -
+doc -

@@ -1,0 +1,14 @@
+--TEST--
+after the `)` of a finished call, signature help answers none: only a call whose `)` is not written yet is still being written
+--FILE--
+<?nvs
+class Box
+{
+    public static function make(int $size): Box { return new Box(); }
+}
+
+var $b = Box::make(1) <|>;
+--REQUEST--
+signatureHelp
+--EXPECT--
+none

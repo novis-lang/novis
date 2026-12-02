@@ -1,0 +1,18 @@
+--TEST--
+inside the parentheses of a `new`, signature help shows the class's constructor, written `new Box(…)` with no return type, and the argument after the comma is active
+--FILE--
+<?nvs
+class Box
+{
+    public function constructor(int $size, string $label) { }
+}
+
+var $b = new Box(3, <|>);
+--REQUEST--
+signatureHelp
+--EXPECT--
+new Box(int $size, string $label)
+active string $label
+param int $size | -
+param string $label | -
+doc -

@@ -107,7 +107,9 @@
 //! second spelling. What it adds is which parameter the cursor is on, counted
 //! off the argument spans the parser produced rather than off commas looked
 //! for here, and each parameter's own sentence ([`parameter_sentences`]): a
-//! `Core` card's `params`, or a declared method's `@param` lines.
+//! `Core` card's `params`, or a declared method's `@param` lines. A call still
+//! being written, whose `)` is not there yet, is found as well, and so is a
+//! `new`'s constructor ([`call_written_at`]).
 //!
 //! **A user card has the `Core` card's layout.** [`markdown_in`] renders a
 //! run's prose, then its `@param`s in signature order, its `@return` and its
@@ -392,17 +394,19 @@ fn route(
 /// Inside the parentheses of `#[Name(`, where no call can be written, the
 /// row is the attribute's declaration
 /// ([`crate::attribute_decls::signature_help`]).
+///
+/// Inside the parentheses of `new Box(`, the row is the constructor's, written
+/// `new Box(int $size)`.
 #[must_use]
 pub fn help_at(analysed: &Analysed, offset: BytePos) -> Option<SignatureHelp> {
-    let Some((call, node)) = analysed.index.at(offset).nodes().iter().find_map(|node| {
-        match target_of(analysed.exprs.lookup(node.span)?)? {
-            Target::Method(call) => Some((call, *node)),
-            _ => None,
-        }
-    }) else {
+    let Some((call, node, constructs)) = call_written_at(analysed, offset) else {
         return crate::attribute_decls::signature_help(analysed, offset);
     };
-    let (label, params) = signature(&call.class.to_string(), call, &analysed.interner);
+    let (label, params) = if constructs {
+        row(format!("new {}(", call.class), call, &analysed.interner, false)
+    } else {
+        signature(&call.class.to_string(), call, &analysed.interner)
+    };
     let active = active_parameter(analysed, node, offset, call);
     let sentences = parameter_sentences(analysed, call);
     Some(SignatureHelp {
@@ -435,6 +439,89 @@ pub fn help_at(analysed: &Analysed, offset: BytePos) -> Option<SignatureHelp> {
         active_signature: Some(0),
         active_parameter: Some(active),
     })
+}
+
+/// The call whose argument list the cursor at `offset` is writing, the node it
+/// was recorded over, and whether that node is a `new`.
+///
+/// **An unclosed call is asked first.** The parser ends `Box::make(` at its
+/// `(` when the next line cannot be an argument, such as `string $x = "a";`
+/// or `return 1;`. Its node then ends at the cursor and does not contain it,
+/// so the walk outward never meets it. A call whose text does not end in `)`,
+/// with nothing but whitespace between its end and the cursor, is the one
+/// being written. It is asked first, because a call that does contain the
+/// cursor is outside it, such as `$list->map(fn($x) => Box::make(`.
+///
+/// Otherwise it is the innermost node the cursor is inside that records a
+/// call. A `new` counts only from its `(` on, so a cursor on the class name
+/// is still answered by the call around it.
+fn call_written_at(
+    analysed: &Analysed,
+    offset: BytePos,
+) -> Option<(&ResolvedCall, IndexNode, bool)> {
+    let text = analysed.map.file(analysed.entry).text();
+    let written = text.get(..offset as usize)?.trim_end();
+    if let Some(last) = written.len().checked_sub(1)
+        && let Ok(at) = BytePos::try_from(last)
+        && let Some(found) = recorded_call(analysed, analysed.index.at(at).nodes(), offset, |node| {
+            node.span.end <= offset
+                && text
+                    .get(node.span.end as usize..offset as usize)
+                    .is_some_and(|between| between.trim().is_empty())
+                && !text_of_span(analysed, node.span).trim_end().ends_with(')')
+        })
+    {
+        return Some(found);
+    }
+    recorded_call(analysed, analysed.index.at(offset).nodes(), offset, |_| true)
+}
+
+/// The innermost of `nodes` that records a call `accept` takes, as
+/// [`call_written_at`] reads it.
+fn recorded_call<'a>(
+    analysed: &'a Analysed,
+    nodes: &[IndexNode],
+    offset: BytePos,
+    accept: impl Fn(&IndexNode) -> bool,
+) -> Option<(&'a ResolvedCall, IndexNode, bool)> {
+    nodes.iter().find_map(|node| {
+        let info = analysed.exprs.lookup(node.span)?;
+        let (call, constructs) = match info {
+            ExprInfo::New {
+                ctor: Some(ctor), ..
+            } => (ctor, true),
+            _ => match target_of(info)? {
+                Target::Method(call) => (call, false),
+                _ => return None,
+            },
+        };
+        if !accept(node) {
+            return None;
+        }
+        if constructs {
+            let children: Vec<Span> = analysed
+                .index
+                .children_of(*node)
+                .into_iter()
+                .map(|child| child.span)
+                .collect();
+            let open = crate::arguments::opens_at(analysed, node.span, &children)?;
+            if offset <= open {
+                return None;
+            }
+        }
+        Some((call, *node, constructs))
+    })
+}
+
+/// The entry document's text at `span`.
+fn text_of_span(analysed: &Analysed, span: Span) -> &str {
+    analysed
+        .map
+        .file(analysed.entry)
+        .text()
+        .get(span.range())
+        .unwrap_or_default()
 }
 
 /// Each documented parameter of `call`'s declaration, without its `$`, and its
@@ -1341,8 +1428,20 @@ fn extension(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
 /// parameter located by looking its own text up again would land on the wrong
 /// one the first time `(string $search, string $s)` was declared.
 fn signature(class: &str, call: &ResolvedCall, interner: &TypeInterner) -> (String, Vec<[u32; 2]>) {
+    row(format!("{class}::{}(", call.method), call, interner, true)
+}
+
+/// [`signature`]'s row after `head`, which writes everything up to the `(`.
+/// A constructor's row leaves out the return type, because `new` returns the
+/// class it names.
+fn row(
+    head: String,
+    call: &ResolvedCall,
+    interner: &TypeInterner,
+    returns: bool,
+) -> (String, Vec<[u32; 2]>) {
     let last = call.param_tys.len().saturating_sub(1);
-    let mut row = format!("{class}::{}(", call.method);
+    let mut row = head;
     let mut params = Vec::with_capacity(call.param_tys.len());
     for (index, ty) in call.param_tys.iter().enumerate() {
         if index > 0 {
@@ -1366,7 +1465,10 @@ fn signature(class: &str, call: &ResolvedCall, interner: &TypeInterner) -> (Stri
         }
         params.push([start, utf16_len(&row)]);
     }
-    row.push_str(&format!("): {}", interner.describe(call.return_ty)));
+    row.push(')');
+    if returns {
+        row.push_str(&format!(": {}", interner.describe(call.return_ty)));
+    }
     (row, params)
 }
 
