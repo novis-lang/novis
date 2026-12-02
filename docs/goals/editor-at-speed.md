@@ -270,8 +270,10 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
   Windows and 853 MB on Linux on `--copies 16`, the parses and checked outputs `crate::session` keeps
   so no file is checked again. The 210/240 MB d22 assumed was read after a cold index, whose heap held
   most of it already. `--every 10` samples every ten walks, so a run shows a transient. A sample waits
-  until the server handled the walk (a04c77ab2f). The bounds are never raised. One more stage 9 session
-  (d23) chases the growth left after walk 100.
+  until the server handled the walk (a04c77ab2f) and, at rest, gave its freed memory back
+  (517e5ce49c). The bounds are never raised. d24 (built on option 1, unconfirmed): the walk cycles
+  200 files, so walks 100 to 200 each open a file first. The growth and the rise are measured over 400
+  walks after walk 200, once every file was opened once. Fallback: find the state a first open adds.
 - **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
   total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
   "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because
@@ -406,17 +408,23 @@ sends fewer requests while you type.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9 has had its three sessions and both checks are red; parked decision
-d23 asks the user what stage 9 holds. Nightly CI's two reds were fixed on main already.
+Stages 1 to 8 are done. Stage 9 had its d23 session: `--max-rise` is measured from walk `--warm` and
+is green on both systems, and `--max-growth` is red on both. Decision d24 asks what the growth is
+measured over, built on option 1. Nightly CI's two reds (run 46735696529, commit 97d8395a9b) were
+fixed on main already: `bun nv links` is green and 7df06f482b fixed the process test.
 
-- **The transient was a sampling race (fixed, a04c77ab2f):** the sample fell inside the analysis
-  `didClose` flushes, 175 MB in flight. No rebuild runs in a walk (traced, `rebuilds=0`).
-- **The rise is the session's O(project) fill:** walk 24 collects every signature (`known` 48 to
-  1283), about walk 75 checks every file. Warm start, at rest: Windows 247 MB at 0, 916 at 100, 945
-  at 200 (growth 0.293 a walk). Linux 136, 881, 989 (growth 1.080). The 210/240 MB the bounds assumed
-  was read after a cold index. Commit a04c77ab2f's body has every figure and the latencies.
-- **Unexplained:** Windows' 0.15 MB a walk from 120, and Linux's 100 MB held at walks 110 to 120 and
-  190 to 200 at rest. The hang report stays under `.agent-tmp/hangs/`.
+- **The 100 MB held at walks 110-120 and 190-200 was freed memory mimalloc kept (fixed, 517e5ce49c).**
+  The server's thread waited idle after a walk, so mimalloc never gave the pages back. Certain files
+  (walks 1, 7, 11, 30, 39, 42, 52, 59, 61, repeating every 80) left about 130 MB until the next walk.
+  The server now calls `return_freed_memory` after 500 ms at rest (`RETURN_AFTER` in `server.rs`),
+  about 5 ms each, and `lsp-start` samples after the server logs that.
+- **Figures after the fix** (517e5ce49c's body): Linux rise from walk 100 9.7 MB, growth 0.097 a
+  walk; Windows 8.3 MB and 0.083 (the index was rebuilt first, so walk 0 was 771 MB).
+- **What still grows is likely first-visit state, not walks.** The walk cycles 200 files, so walks 100
+  to 200 each open a file for the first time. A trace showed nothing else growing: the interner flat
+  at 1948 types, no rebuild, `checks` and the parse cache at the project's size. Only per-file state
+  of newly opened files grew: `Graph::warnings` (+1 entry a walk) and `Documents::entries` (10 to 18).
+  `.agent-tmp/mem-trace.patch` writes that trace to `/var/tmp/nvs-mem-trace.txt` on Linux.
 - Risk for stage 11: a test client without the watch capability races the server's watcher. Make
   `tests/incremental.rs`, `index.rs`, `completion_files.rs` and `progress.rs` send
   `workspace/didChangeWatchedFiles` themselves. Watch the ranked symbol order (`tests/lsp/symbols/`,
@@ -424,17 +432,16 @@ d23 asks the user what stage 9 holds. Nightly CI's two reds were fixed on main a
 
 ### Next
 
-Stage 9, after the user answers d23. Expected red:
+Stage 9, built on d24's option 1. Expected red:
 `opening_a_file_of_a_settled_tree_checks_nothing` in `crates/nvs-lsp/tests/walk.rs` (Backlog), and
-nothing else. `target/release/nvs` is current with a04c77ab2f. Warm the index first with one plain
-`bun nv lsp-start --copies 16` (and `--linux`), so a run is a warm start. Each 200-walk run takes 14
-to 16 minutes; run Windows and Linux side by side with `run_in_background`.
+nothing else. `target/release/nvs` is current with 517e5ce49c. Warm the index first with one plain
+`bun nv lsp-start --copies 16` (and `--linux`). A 400-walk run takes about 30 minutes; run Windows and
+Linux side by side with `run_in_background`.
 
-- [ ] `docs/goals/editor-at-speed.md:92`: apply d23's answer to `steady-walks` and
-  `steady-walks-linux` and to the standing decision *The memory bounds*. Under option 1, `lsp-start`
-  measures `--max-rise` from walk `--warm`, and the session traces the remaining growth: a trace in
-  `Documents::open` (`crates/nvs-lsp/src/document.rs:436`) of `Graph::known`, the parse cache's
-  length and the index's files at walks 100 to 140 on Linux, where the 100 MB is held.
+- [ ] `docs/goals/editor-at-speed.md:95`: run `bun nv lsp-start --copies 16 --walk 400 --warm 200
+  --every 10 --max-growth 0.05 --max-rise 50`, and the same with `--linux`. If the growth after walk
+  200 is within the bound on both, set both checks to those arguments, record it in *The memory
+  bounds*, and tick stage 9. If not, apply `.agent-tmp/mem-trace.patch` and find what grows per walk.
 ### Backlog
 
 - `workspace/willRenameFiles` and a type's rename still read every indexed file
