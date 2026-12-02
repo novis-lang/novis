@@ -116,6 +116,8 @@ const DATA = join(ROOT, ".agent-tmp", "lsp-start", "data");
 const TREE = join(ROOT, ".agent-tmp", "lsp-start", "tree");
 /** Longer than a cold index of this repository takes on a slow runner. */
 const TIMEOUT_MS = 20 * 60 * 1000;
+/** Added to the cap per walk, edit or close. A walk takes about 6 s on `--copies 16`, and the WSL run's cap is 2 h. */
+const STEP_MS = 10 * 1000;
 
 interface Args {
   root: string;
@@ -812,7 +814,7 @@ async function measure(exe: string, args: Args): Promise<number> {
 
   const result = await runProc([exe, "--data", DATA, "lsp"], {
     cwd: args.root,
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk + args.edits + args.closes),
     onText: (text, stream) => {
       if (stream === "stdout") read(text);
     },
