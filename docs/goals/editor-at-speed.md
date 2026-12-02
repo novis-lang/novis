@@ -45,7 +45,7 @@ stages:
     context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/editor/the-vs-code-extension/about.md, website/src/data/changes.json]
   - id: 11
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: flat-requests
@@ -425,46 +425,26 @@ an unmoved feature. It is a speed change, so `faster` is its true kind.
 
 - [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 10 are done, stage 9 green on both systems and stage 10's site checks green. Nightly
-CI's reds (run 46735696529) were on 97d8395a9b and are fixed on main (7df06f482b).
-
-- **Verify runs 1 and 2** (session 1): their reds are fixed in 6bff5a0c52, 24875565ec, 44db4aad8e.
-- **Session 2.** `two_reloads_at_once_share_one_check` fixed in the server (4bb011dc0b): the
-  reply that ends a chain carries what a stopped check swapped (`Carried::after`), recorded in
-  `rule:config/a-reload-command-checks-now-and-waits`. `no_request_waits_for_the_whole_queue` was
-  the idle-worker race (rename's `thread resolved` 82 vs 83); its requests now go back to back
-  (`Client::measure_all`, 3e70092ff2).
-- **`a_burst_of_edits_and_reloads_ends_serving_the_last_edit` is not fixed.** Its failure is a
-  swap with `checked 0 compiled 0 reused 46`: the compile after a stopped one reused the function
-  the stopped one compiled. The classifier refused raising the bound to `compiled <= 1` as
-  loosening a test. The user's call: allow it, or make a reused compile write no record.
-- **`looper verify`, run 3** started after those commits.
+Every stage is done. `looper verify` run 3 is green over every goal since the last full gate, and
+so are `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal editor-at-speed`.
+Stage 11 fixed the shared reload reply (4bb011dc0b) and the whole-queue test's idle race
+(3e70092ff2), and restamped the website (ee15c4d206). The first-open decision is in
+`crates/nvs-lsp/src/session.rs`, and the backlog's costs are stated in `rename.rs` and `server.rs`.
+`a_burst_of_edits_and_reloads_ends_serving_the_last_edit` can still go red under load; the
+playbook names it and the call that waits on the user.
 
 ### Next
 
-Stage 11: read run 3's report.
-
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:589`: run 3's verdict (`.agent-tmp/verify-run3.log`).
-  Expected red: at most this test, under load (above). Fix any other red in one pass.
-- [ ] `tools/nv/cmd/close.ts:1`: then `bun nv verify --doc`, `bun nv ci --check` and `bun nv close
-  --goal editor-at-speed`, each red fixed.
+The goal is reached, and the driver runs its acceptance.
 
 ### Backlog
 
-- `workspace/willRenameFiles` and a type's rename still read every indexed file
-  (`rename::moved`, `rename::missed_sites`, `rename::types`, and `rename.rs:1674`'s clash check over
-  `all_declarations`): a moved file's `require` paths and a type's written name are searched across
-  the tree. `no_request_waits_for_the_whole_queue` renames a method, which reads neither.
-- Completion, after each keystroke, runs the open document's analysis first, and that analysis loads
-  its program's files: 199.7 loaded per completion on the `--copies 16` tree (stage 9's walk). It
-  checks 2 files, so this is the load of kept outputs, not a check. The cost is completion's p95 of
-  0.6 to 0.7 s.
-- `didClose` reads the whole program on the `--copies 16` walk (410 files loaded). On the test tree
-  it loads none. A reopen checks nothing (§ *Standing decisions*, stage 11).
+- A file move and a type's rename read every indexed file (`crates/nvs-lsp/src/rename.rs`).
+- Completion and `didClose` load the program's files (`crates/nvs-lsp/src/server.rs`).

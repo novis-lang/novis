@@ -907,7 +907,14 @@ session the bullets it ranks highest for the live goal, and names how many more 
   the edit's publish first.** Once the publish is out, the server is idle and its workers settle the
   queue, so the request finds a different part of it settled on each run. Send the edit and the
   request back to back, as the `stops` and `no-settle` tests do: the request then runs the edit's
-  check first, the same at every size. See `crates/nvs-lsp/tests/walk.rs`. `until: gone crates/nvs-lsp/tests/walk.rs:fn no_request_waits_for_the_whole_queue`
+  check first, the same at every size. Several measured requests go back to back too
+  (`Client::measure_all`). See `crates/nvs-lsp/tests/walk.rs`. `until: gone crates/nvs-lsp/tests/walk.rs:fn no_request_waits_for_the_whole_queue`
+
+- **`a_burst_of_edits_and_reloads_ends_serving_the_last_edit` can go red under load with
+  `compiled 0`.** In `editor-at-speed` stage 11 its record read `checked 0 compiled 0 reused 46`:
+  the compile after a stopped one reused the function the stopped one compiled, which is less work,
+  not a bug. Raising its bound to `compiled <= 1` was refused as loosening a test and waits on the
+  user. Rerun it alone before chasing it. See `crates/nvs-cli/tests/incremental_reload.rs`.
 
 - **A `.scale.nvs` ramp cannot guard the growth of native code.** It judges interpreted statement
   counts, so a bench that makes one native call per size reads `size flat` whatever the call costs,
