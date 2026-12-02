@@ -3054,9 +3054,10 @@ impl UnitBuilder<ObjectModule> {
 }
 
 /// Where one function's numbers start in the program-wide tables: its index,
-/// and the count of statements, conditional edges and query sites in every
-/// function before it in `program.functions`. That is the order
-/// `nvs_ir::Program::stmt_spans`, `edge_spans` and `query_sites` list them in.
+/// and the count of statements, conditional edges, query sites and counted
+/// copy sites in every function before it in `program.functions`. That is the
+/// order `nvs_ir::Program::stmt_spans`, `edge_spans`, `query_sites` and
+/// `copy_site_rows` list them in.
 ///
 /// No function's code carries these numbers: it relocates against
 /// [`emit::BaseKind`]'s symbols, and the linker resolves each to the number
@@ -3068,6 +3069,7 @@ struct Base {
     stmt: u32,
     edge: u32,
     query: u32,
+    copy: u32,
 }
 
 impl Base {
@@ -3083,6 +3085,10 @@ impl Base {
                 .ok()
                 .and_then(|count| next.query.checked_add(count))
                 .ok_or_else(|| emit::internal("a unit with more than 2^32 query sites"))?;
+            next.copy = u32::try_from(function.copy_sites().count())
+                .ok()
+                .and_then(|count| next.copy.checked_add(count))
+                .ok_or_else(|| emit::internal("a unit with more than 2^32 copy sites"))?;
             next.stmt = u32::try_from(function.stmt_spans.len())
                 .ok()
                 .and_then(|count| next.stmt.checked_add(count))
@@ -3101,15 +3107,16 @@ impl Base {
             emit::BaseKind::Edge => self.edge,
             emit::BaseKind::Query => self.query,
             emit::BaseKind::Index => self.index,
+            emit::BaseKind::Copy => self.copy,
         }
     }
 }
 
-/// Every function's four [`Base`] symbols, each with the number it resolves
+/// Every function's five [`Base`] symbols, each with the number it resolves
 /// to. The JIT publishes them before it links a unit, and
 /// [`Descriptors::resolve`] answers them when a warm hit loads one.
 ///
-/// What it spends: four names per function, per unit while it is linked,
+/// What it spends: five names per function, per unit while it is linked,
 /// dropped once the code is placed.
 fn base_symbols(program: &Program) -> Result<Vec<(String, usize)>, CodegenError> {
     let bases = Base::all(program)?;

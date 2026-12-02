@@ -254,9 +254,10 @@ pub(crate) struct Compiled {
 }
 
 /// The copy site table of `program`, whose files `map` has: one row per copy the ownership pass
-/// keeps, by the id its compiled `CopyCount` passes, which is the row's index in
-/// [`nvs_ir::Program::copies`] plus one. A row whose file `map` does not have is skipped, so the
-/// ids stay in step. Built once per compiled program and shared by every context that runs it.
+/// the program counts, by the id its compiled `CopyCount` passes, which is the site's index in
+/// [`nvs_ir::Program::copy_site_rows`] plus one. A row whose file `map` does not have is skipped,
+/// so the ids stay in step. Built once per compiled program and shared by every context that runs
+/// it.
 ///
 /// **What it spends:** one row per kept copy, and one BLAKE3 pass over each file that has one, at
 /// compile time and never on the request path.
@@ -268,8 +269,18 @@ pub(crate) fn copy_sites(
     // `copy_table` keeps the rows' order and leaves out a row whose file is not in `map`, so
     // walking both together finds each copy's located row, or none.
     let mut located = program.copy_table(map).into_iter().peekable();
-    for copy in &program.copies {
-        match located.next_if(|row| row.span == copy.span && row.reason == copy.reason) {
+    let rows: Vec<_> = program
+        .copies
+        .iter()
+        .map(|copy| located.next_if(|row| row.span == copy.span && row.reason == copy.reason))
+        .collect();
+    // Compiled code numbers its sites in function order, which is not the table's order.
+    for site in program.copy_site_rows() {
+        let row = usize::try_from(site)
+            .ok()
+            .and_then(|site| site.checked_sub(1))
+            .and_then(|at| rows.get(at)?.as_ref());
+        match row {
             Some(row) => sites.push(&row.file, row.line, &row.text_hash, row.reason.name()),
             None => sites.skip(),
         }

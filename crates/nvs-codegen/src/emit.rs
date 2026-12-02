@@ -348,10 +348,20 @@ pub(crate) enum BaseKind {
     /// The function's index in `nvs_ir::Program::functions`, which its frame
     /// record carries under the debug switch.
     Index,
+    /// The count of counted copy sites in every function before this one, so
+    /// the function's first site is number `base + 1` — see
+    /// `nvs_ir::Program::copy_site_rows`.
+    Copy,
 }
 
 impl BaseKind {
-    pub(crate) const ALL: [Self; 4] = [Self::Stmt, Self::Edge, Self::Query, Self::Index];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Stmt,
+        Self::Edge,
+        Self::Query,
+        Self::Index,
+        Self::Copy,
+    ];
 
     fn prefix(self) -> &'static str {
         match self {
@@ -359,6 +369,7 @@ impl BaseKind {
             Self::Edge => "nvs_base_edge_",
             Self::Query => "nvs_base_query_",
             Self::Index => "nvs_base_index_",
+            Self::Copy => "nvs_base_copy_",
         }
     }
 }
@@ -406,6 +417,14 @@ fn query_ranks(f: &Function) -> Result<FxHashMap<u32, i64>, CodegenError> {
         ranks.insert(result.index(), rank);
     }
     Ok(ranks)
+}
+
+/// The rank of each counted copy site in `f`: its place in
+/// [`Function::copy_sites`] plus one. The id compiled code passes is the
+/// function's [`BaseKind::Copy`] base plus the rank. Keyed by the site's row
+/// id, which the instruction carries.
+fn copy_ranks(f: &Function) -> FxHashMap<u32, i64> {
+    (1_i64..).zip(f.copy_sites()).map(|(rank, site)| (site, rank)).collect()
 }
 
 /// Emits `f` into `ctx.func`, which the caller has already given the ABI
@@ -525,6 +544,7 @@ pub(crate) fn emit_function(
         statics,
         literals,
         query_ranks: query_ranks(f)?,
+        copy_ranks: copy_ranks(f),
         base_globals: FxHashMap::default(),
         f,
         values: FxHashMap::default(),
@@ -843,6 +863,9 @@ struct Emitter<'a, 'f> {
     /// The rank of each [`InstKind::QuerySiteConst`] that names a site, keyed
     /// by the value it defines — see [`query_ranks`].
     query_ranks: FxHashMap<u32, i64>,
+    /// The rank of each counted copy site, keyed by its row id — see
+    /// [`copy_ranks`].
+    copy_ranks: FxHashMap<u32, i64>,
     /// The same cache as `desc_globals`, for the [`BaseKind`] symbols plus
     /// each offset this function relocates against — see
     /// [`Self::base_value`].
@@ -1934,7 +1957,9 @@ impl Emitter<'_, '_> {
     /// 1 for a string, 2 for `bytes`) and both values' pointers. The runtime
     /// counts nothing unless the request counts copies, and nothing when the
     /// two pointers are equal. There is no status to check, because the call
-    /// cannot fail.
+    /// cannot fail. The site's id is the function's [`BaseKind::Copy`] base
+    /// plus its rank ([`copy_ranks`]), a relocation the linker writes, so the
+    /// bytes do not change when an earlier function's copies do.
     ///
     /// **What it spends:** one call per counted site that runs, in every
     /// build. With counting off the callee tests one context field and
@@ -1955,7 +1980,13 @@ impl Emitter<'_, '_> {
         let (before, _) = self.value(before)?;
         let (after, _) = self.value(after)?;
         let callee = self.runtime_ref("nvs_copy_count", RuntimeSig::CopyCount)?;
-        let site = self.b.ins().iconst(types::I32, i64::from(site));
+        let rank = self
+            .copy_ranks
+            .get(&site)
+            .copied()
+            .ok_or_else(|| internal("a copy site the function's walk did not count"))?;
+        let site = self.base_value(BaseKind::Copy, rank)?;
+        let site = self.b.ins().ireduce(types::I32, site);
         let kind = self.b.ins().iconst(types::I32, kind);
         self.b
             .ins()

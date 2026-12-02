@@ -311,3 +311,82 @@ fn a_function_moved_in_the_program_keeps_its_bytes() {
     assert_eq!(output_of_program(&near), "03less1");
     assert_eq!(output_of_program(&far), "0123less1");
 }
+
+/// A program with `Gate::grow`, which keeps one counted copy, after a class
+/// whose one method keeps `copies` of them. Each copy is `$l` appended to
+/// while `$l` is still read, so the ownership pass counts it. The copies
+/// share one line, so `Gate::grow` keeps its lines.
+fn copied(copies: usize) -> String {
+    let mut body = String::new();
+    for i in 0..copies {
+        body.push_str(&format!(
+            "array<int> $k{i} = Core\\Arr::append($l, $n); \
+             echo Core\\Arr::count($l), Core\\Arr::count($k{i}); "
+        ));
+    }
+    format!(
+        "<?nvs
+class Before {{
+    public static function run(int $n): int {{
+        array<int> $l = [1, 2];
+        {body}
+        return $n;
+    }}
+}}
+class Gate {{
+    public static function grow(int $n): uint {{
+        array<int> $l = [1, 2];
+        array<int> $k = Core\\Arr::append($l, $n);
+        return Core\\Arr::count($l) + Core\\Arr::count($k);
+    }}
+}}
+echo Before::run(3), Gate::grow(1);
+"
+    )
+}
+
+/// Whether `symbol` is the one the compiler names `Gate::grow` by.
+fn is_gate_grow(symbol: &str) -> bool {
+    let symbol = symbol.trim_start_matches('_');
+    symbol
+        .strip_prefix("nvs")
+        .and_then(|rest| rest.split_once('_'))
+        .is_some_and(|(index, name)| {
+            !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit()) && name == "Gate__grow"
+        })
+}
+
+#[test]
+fn a_function_keeps_its_bytes_when_an_earlier_function_keeps_more_copies() {
+    let few = lower(&copied(1));
+    let many = lower(&copied(4));
+    assert!(
+        few.copy_site_rows().len() < many.copy_site_rows().len(),
+        "the fixture's copies are not counted"
+    );
+    let few_object = nvs_codegen::compile_object(&few).expect("the small fixture compiles");
+    let many_object = nvs_codegen::compile_object(&many).expect("the large fixture compiles");
+
+    let file = object::File::parse(&few_object[..]).expect("an object");
+    assert!(
+        file.symbols().any(|symbol| symbol
+            .name()
+            .is_ok_and(|name| name.trim_start_matches('_') == "nvs_base_copy_Gate_3a_3agrow")),
+        "`Gate::grow` does not relocate against its copy base"
+    );
+
+    assert_eq!(
+        function_bytes(&few_object, is_gate_grow),
+        function_bytes(&many_object, is_gate_grow),
+        "`Gate::grow` compiled to other bytes when the function before it kept more copies"
+    );
+    let few_keys = nvs_codegen::function_keys(&few).expect("the small fixture emits");
+    let many_keys = nvs_codegen::function_keys(&many).expect("the large fixture emits");
+    assert_eq!(
+        key_of(&few_keys, "Gate::grow"),
+        key_of(&many_keys, "Gate::grow")
+    );
+
+    assert_eq!(output_of_program(&few), "2335");
+    assert_eq!(output_of_program(&many), "2323232335");
+}

@@ -193,6 +193,20 @@ impl Program {
             .collect()
     }
 
+    /// The row id in [`Self::copies`] of every counted copy site, in the
+    /// order compiled code numbers them: each function's
+    /// [`Function::copy_sites`], in [`Self::functions`] order. The id a
+    /// compiled `CopyCount` passes is its index here plus one, so a function's
+    /// ids are its own base plus its own rank, and code compiled for one
+    /// function does not change when another function's copies do.
+    #[must_use]
+    pub fn copy_site_rows(&self) -> Vec<u32> {
+        self.functions
+            .iter()
+            .flat_map(Function::copy_sites)
+            .collect()
+    }
+
     /// The program's query site table: the file, the 1-based line and the
     /// file's text hash of each [`Self::query_sites`] entry, indexed the same
     /// way. A site whose file is not in `map` has an empty name, line 0 and an
@@ -251,6 +265,19 @@ impl Function {
                 InstKind::QuerySiteConst {
                     site: Some(span), ..
                 } => Some((inst.result, span)),
+                _ => None,
+            })
+        })
+    }
+
+    /// The row id of every [`InstKind::CopyCount`] in this function, in block
+    /// order and then instruction order. Its position in this walk is the
+    /// site's rank inside the function, which [`Program::copy_site_rows`] and
+    /// `nvs-codegen` both count the same way.
+    pub fn copy_sites(&self) -> impl Iterator<Item = u32> + '_ {
+        self.blocks.iter().flat_map(|block| {
+            block.insts.iter().filter_map(|inst| match inst.kind {
+                InstKind::CopyCount { site, .. } => Some(site),
                 _ => None,
             })
         })
@@ -1566,6 +1593,8 @@ pub enum InstKind {
     /// reads both values, writes nothing, runs no user code and cannot fail.
     CopyCount {
         /// The row's id in [`crate::ir::Program::copies`], its index plus one.
+        /// Compiled code passes another id: the site's place in
+        /// [`crate::ir::Program::copy_site_rows`] plus one.
         site: u32,
         /// `before`'s and `after`'s type: [`Ty::Array`], [`Ty::Str`] or
         /// [`Ty::Bytes`].
