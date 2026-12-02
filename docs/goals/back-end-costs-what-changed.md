@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-codegen/src/pool.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-ir/src/ownership.rs]
   - id: 5
     title: "class descriptors and declarations are folds of per-file parts"
-    status: open
+    status: done
   - id: 6
     title: "under incremental, only changed files are placed, and unchanged code is shared between versions"
     status: open
@@ -237,6 +237,15 @@ flat test both need a body edit to lower one file.
   writes, reflection and dynamic access by name, never a typed field access. Fallback: if that
   load shows in a request-path bench, the layout is cloned into the descriptor, the count stays,
   and the shared layout goes to `### Backlog`.
+  As built, the part is kept per class, under BLAKE3 over the IR class's layout facts
+  (`layout_digest`), which is finer than per file. `ClassDesc` reads its layout through `Deref`,
+  so its readers did not change.
+- **A function's declaration is not kept between compiles** (stage 5, session 2). Each compile
+  makes a new Cranelift module, and every function has to be declared in it, so the declaration
+  itself cannot be reused. What could be kept is the `MethodShape`, a few words per function and
+  two lists only for a function whose parameters carry checks. Keeping it would add a map per
+  loaded program to save that small allocation, so the fold of declarations is declined. Stage 6's
+  per-file placement is where an unchanged file's declarations stop costing anything.
 
 **Declined, for the rule's list in stage 1:**
 
@@ -340,9 +349,12 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### 5. class descriptors and declarations are folds of per-file parts
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1571` and `lib.rs:3310`: each file's descriptors and declarations
+- [x] `crates/nvs-codegen/src/lib.rs:1571` and `lib.rs:3310`: each file's descriptors and declarations
   are a part with its own hash, and the fold runs again only where a part moved.
-- [ ] The `descriptors` tests lose their `#[ignore]` and pass, run once by name.
+  - [x] A class's pointer-free layout is an `Arc<ClassLayout>` its descriptors share.
+  - [x] `Kept` keeps each class's layout under its digest, and `Classes::build` builds only moved ones.
+  - [x] Declarations: declined under `## Standing decisions`.
+- [x] The `descriptors` tests lose their `#[ignore]` and pass, run once by name.
 
 ### 6. under incremental, only changed files are placed, and unchanged code is shared between versions
 
@@ -378,23 +390,24 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 4 are done. Stage 5 has had one session of its two (`be7535b7b5`).
+Stages 1 to 5 are done. Stage 5 took its two sessions (`be7535b7b5` and this one).
 
-An incremental compile builds each class descriptor once. `compile_pieces` hands back the class
-table its declarations built (`Pieces::descriptors`), and `per_file::compile_and_store` places
-and binds the unit against it, where it built the table a second time with `Descriptors::of`.
-The record's `descriptors` counts the descriptors a compile built (`Work::descriptors`,
-`Descriptors::built`). A body edit still builds one per class, so both `descriptors` tests stay
-ignored. The oracle, the record test and `a_body_edit_emits_one_function` pass, run once by name.
-The design of the part kept between compiles is decided under `## Standing decisions` (*A
-class's part is its layout*).
+A compile builds a class's layout only where the class moved. `nvs_runtime::ClassLayout` is the
+pointer-free part of a descriptor: name, fields, the per-slot lists, constants, attributes and
+parent. `ClassDesc` holds it as an `Arc` and reads it through `Deref`. `ClassTable::define_layout`
+defines a class with a layout another descriptor has, `ClassTable::layout` gives one, and every
+`set_*` of a layout fact writes through `Arc::make_mut`. In `nvs-codegen`, `Classes::build` takes
+`pieces::Layouts` (label to digest and layout) and shares a kept layout whose `layout_digest`
+holds. `Descriptors::built` counts the layouts built, and `Descriptors::layouts` hands them to
+`per_file::Kept`, which passes them to `compile_pieces` on the next compile. A warm hit keeps its
+layouts too.
 
-A reload under `incremental` lowers only the files whose key moved. `script::lowering_keys` keys
-each file by BLAKE3 over the session's rows hash (`Graph::rows`, carried by `Looked::rows`), the
-environment, the file's id, its text digest and whether it is the entry. A debugged, counted or
-checked build lowers the whole program. `Kept::keep_lowering` keeps each file's stubs after the
-compile. A compile with stubs that fails lowers the whole program and compiles once more.
-`Compiled::lowered` is the count of files lowered.
+The flags (`set_callable`, `set_no_instances`, `set_revocable`, `set_responder`), the codecs, the
+defaults and the method rows stay per descriptor and are set on every compile.
+
+Passing, each run once by name: both `descriptors` tests (no longer ignored), the oracle, the
+record test and `a_body_edit_emits_one_function`. Build and clippy are green.
+
 
 Passing, each run once by name: `a_body_edit_lowers_only_its_own_file` (no longer ignored), the
 oracle, both `emitted` tests, `no_unchanged_files_ir_is_held_after_a_reload`,
@@ -403,25 +416,26 @@ oracle, both `emitted` tests, `no_unchanged_files_ir_is_held_after_a_reload`,
 
 ### Next
 
-Stage 5's last session. No test is expected to go red. A full `cargo test` of `nvs-ir` has not
-run over `379598475e`, which changed `forms::run` and `ownership::run` for every program, so the
-next gate may name an `nvs-ir` test. Run 46735696529's nightly failures (`docs`'s links,
-aarch64's spawned-child read) were fixed by `50d6fc8a09`, `7df06f482b` and `6f007f09c5`, and
-`bun nv links` is green.
+Stage 6, session 1 of 2. No test is expected to go red. A full `cargo test` has not run over
+`379598475e` (`forms::run` and `ownership::run` for every program) nor over this session's
+`ClassDesc` change, which every test that defines a class reaches, so the next gate may name an
+`nvs-ir` or `nvs-runtime` test. Run 46735696529's nightly failures (`docs`'s links, aarch64's
+spawned-child read) were fixed by `50d6fc8a09`, `7df06f482b` and `6f007f09c5`, which are on
+`main`; the sweep names that run again until a newer nightly runs.
 
-- [x] An incremental compile builds each descriptor once, and the record counts them.
-- [ ] `crates/nvs-runtime/src/object.rs:369` (`ClassDesc`): the pointer-free fields move into an
-  `Arc<ClassLayout>`, with a `ClassTable::define` that takes one. Its readers are its own methods,
-  so the move stays in that file. `crates/nvs-codegen/src/lib.rs` `Classes::define` builds the
-  layout from the IR class.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:173` (`Kept`) keeps each class's IR digest and layout by label. `Classes::build` takes
-  them and builds a layout only where the digest moved; `Descriptors::built` counts those.
-- [ ] `crates/nvs-codegen/src/lib.rs:3387` (`declare_all`): each function's
-  `MethodShape` and symbol come from the kept part where its record holds, in the same way.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:683` (`a_body_edit_rebuilds_no_class_descriptor`)
-  and `a_property_edit_rebuilds_only_its_classs_descriptor` lose `#[ignore]` and pass, run once by
-  name with the oracle. If they do not pass this session, they stay ignored, the findings go here,
-  and the session ends `BLOCKED stage 5 not landed in two sessions`.
+- [ ] `crates/nvs-codegen/src/emit.rs:3876` (`emit_call`): under `incremental`, a call to a
+  function in another source file loads its address from the version's call table, reached
+  through the `Ctx` the call carries. A call in the same file and every call without
+  `incremental` stay direct. An unchanged file's bytes must not depend on the version.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:569` (`place`): under `incremental`, one mapping per
+  source file, a call table per version, and a file whose code did not move shares the last
+  version's mapping, counted by the versions that use it. The module doc's *Not built: shared
+  code between unit versions* becomes what it spends.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:76` (`Work`): the record gains `code` and `shared`
+  beside `placed`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:713` (`a_body_edit_places_only_its_own_file`),
+  `:729`, `:748` and `:766` lose `#[ignore]` and pass, run once by name with the oracle and
+  `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results`.
 
 ### Backlog
 
@@ -440,3 +454,6 @@ aarch64's spawned-child read) were fixed by `50d6fc8a09`, `7df06f482b` and `6f00
   Taking the class part from the checker's layout row would make it O(change).
 - **`rereads::find` and `hand_cuts::find`** walk every file's syntax tree on each link. They are
   not lowering, but they are O(program) per reload.
+- **A descriptor's pointers and rows are built for every class on each compile**: its conforms
+  list, codecs, defaults, method rows and flags. They are bound to one version's code, so they
+  cannot be shared. They allocate per class, never per field.
