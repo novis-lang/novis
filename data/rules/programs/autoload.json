@@ -10,7 +10,7 @@
     "tests/conformance/lang/an-autoload-in-the-entry-point-resolves-a-class.nvst",
     "tests/conformance/lang/an-autoload-prefix-probes-its-second-root-only-after-the-first-misses.nvst",
     "tests/conformance/lang/an-autoload-probe-compares-the-on-disk-spelling-exactly.nvst",
-    "tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst",
+    "tests/conformance/lang/a-class-of-a-code-only-folder-runs-where-it-is-named.nvst",
     "tests/conformance/lang/a-duplicate-autoload-prefix-is-a-compile-error.nvst",
     "tests/conformance/lang/an-autoload-inside-an-autoloaded-file-is-a-compile-error.nvst",
     "tests/conformance/lang/a-directory-segment-names-the-prefix-after-a-directory.nvst",
