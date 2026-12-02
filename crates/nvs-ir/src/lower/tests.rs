@@ -7823,16 +7823,21 @@ fn a_stub_keeps_every_functions_effect_summary() {
     let whole = Summaries::of_parts(&program.functions, &program.effects);
     let named = |summaries: &Summaries, name: &str| summaries.get(name).cloned();
     assert!(
-        named(&whole, "Tally::bump").is_some_and(|summary| summary.writes
-            != crate::effects::Touches::default()),
+        named(&whole, "Tally::bump")
+            .is_some_and(|summary| summary.writes != crate::effects::Touches::default()),
         "`bump` writes through its own body and through `add`"
     );
     for at in 0..program.effects.len() {
         let mut functions = program.functions.clone();
-        functions[at] = program.stub(at, [0; 32]).expect("a function at that position");
+        functions[at] = program
+            .stub(at, [0; 32])
+            .expect("a function at that position");
         assert!(functions[at].is_stub());
         let parts: Vec<Own> = functions.iter().map(Own::of).collect();
-        assert_eq!(parts[at], program.effects[at], "the stub keeps the recorded parts");
+        assert_eq!(
+            parts[at], program.effects[at],
+            "the stub keeps the recorded parts"
+        );
         let solved = Summaries::of(&functions);
         for f in &program.functions {
             assert_eq!(
@@ -7844,4 +7849,92 @@ fn a_stub_keeps_every_functions_effect_summary() {
             );
         }
     }
+}
+
+/// A file whose key did not move is linked from its stubs, and the program the link gives has
+/// the same functions in the same order, the same copy rows and form rows, and the same site
+/// rows as a fresh lowering. A file whose key moved is lowered again.
+#[test]
+fn a_file_under_the_same_key_is_linked_from_its_stubs_as_a_fresh_lowering_links_it() {
+    let src = concat!(
+        "<?nvs\n",
+        "final class Box {\n",
+        "  public function keep(int $x): void {\n",
+        "    array<int> $l = [1, 2];\n",
+        "    array<int> $k = Core\\Arr::append($l, $x);\n",
+        "    echo Core\\Arr::count($l), Core\\Arr::count($k);\n",
+        "  }\n",
+        "}\n",
+        "var $box = new Box();\n",
+        "$box->keep(3);\n",
+    );
+    let mut map = SourceMap::new();
+    let file = map.add("t.nvs", src);
+    let mut diags = Diagnostics::new();
+    let stmts = parse_file(map.file(file), &mut diags);
+    let module = nvs_hir::resolve_file(&stmts, map.file(file), &mut diags);
+    let mut checked_types = TypeInterner::new();
+    let mut exprs = ExprTypeTable::new();
+    let files = [nvs_types::ProgramFile {
+        src: map.file(file),
+        stmts: &stmts,
+    }];
+    let enums =
+        nvs_types::check_program(&files, &module, &mut checked_types, &mut exprs, &mut diags);
+    assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
+    let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
+    let lower =
+        || super::lower_program("<script>", &files, &exprs, &checked_types, &enums, &layouts);
+    let fresh = lower();
+    assert!(!fresh.copies.is_empty(), "the fixture keeps a copy");
+    let key = [[1; 32]];
+    let reusable = fresh.reusable(&key, |_| Some([7; 32]));
+    assert_eq!(reusable.len(), 1, "the one file is kept");
+    let relink = |keys: &[[u8; 32]]| {
+        super::lower_program_reusing(
+            "<script>",
+            &files,
+            &exprs,
+            &checked_types,
+            &enums,
+            &layouts,
+            keys,
+            &reusable,
+        )
+    };
+    let (linked, lowered) = relink(&key).expect("nothing in the fixture needs a stub's blocks");
+    assert_eq!(lowered, 0, "no file is lowered again");
+    let names = |p: &crate::ir::Program| -> Vec<String> {
+        p.functions.iter().map(|f| f.name.clone()).collect()
+    };
+    let again = lower();
+    assert_eq!(names(&linked), names(&again));
+    assert_eq!(linked.copies, again.copies);
+    assert_eq!(linked.forms, again.forms);
+    assert_eq!(linked.copy_site_rows(), again.copy_site_rows());
+    assert_eq!(linked.query_sites(), again.query_sites());
+    assert_eq!(linked.linked, again.linked, "every function's link record");
+    let part = &linked.shape.files[0];
+    for (at, (f, fresh)) in linked.functions.iter().zip(&again.functions).enumerate() {
+        let in_file = part.methods.contains(&at) || part.script.contains(&at);
+        assert_eq!(
+            f.is_stub(),
+            in_file,
+            "`{}` is a stub only in the kept file",
+            f.name
+        );
+        if !f.is_stub() {
+            assert_eq!(
+                print_function(f, map.file(file)),
+                print_function(fresh, map.file(file)),
+                "`{}`",
+                f.name
+            );
+        }
+    }
+    // Under a key that moved, the file is lowered again.
+    let (moved, lowered) = relink(&[[2; 32]]).expect("a file lowered again needs no stub");
+    assert_eq!(lowered, 1);
+    assert!(moved.functions.iter().all(|f| !f.is_stub()));
+    assert_eq!(moved.copies, again.copies);
 }

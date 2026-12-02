@@ -23,6 +23,7 @@
 //! | [`checked`] | the checked build's type test after each typed read, behind [`check_types`] |
 //! | [`anon_fn`] | `rule:types/anonymous-function`'s anonymous functions, method references and their captured-environment class |
 //! | [`mutate`] | `rule:testing/mutation-testing`'s mutants: the survey of every site, and the one change an armed lowering makes |
+//! | [`reuse`] | a reload's link of the unchanged files' stubs with the files lowered again |
 //!
 //! # Control flow (`if`/`while`)
 //!
@@ -129,7 +130,10 @@ pub(crate) mod generator;
 pub(crate) mod mutate;
 pub(crate) mod operand;
 pub(crate) mod operator;
+pub(crate) mod reuse;
 pub(crate) mod stmt;
+
+pub use reuse::{Reusable, lower_program_reusing};
 
 // `call`, `control`, `expr` and `stmt` only add methods to the one
 // `impl Lowering` below, so they export nothing to import. The ones named
@@ -1157,7 +1161,17 @@ fn lower_program_as(
             )
         })
         .collect();
-    link(parts, files, exprs, checked_types, enums, layouts, tests)
+    link(
+        parts,
+        files,
+        exprs,
+        checked_types,
+        enums,
+        layouts,
+        tests,
+        reuse::Reused::none(files.len()),
+    )
+    .expect("a program with no stub is never lowered again")
 }
 
 /// One source file's lowered part: the functions of its declarations, its top-level script
@@ -1165,7 +1179,7 @@ fn lower_program_as(
 ///
 /// The two lists of functions stay apart so [`link`] puts every file's declarations before every
 /// file's script, which is the program order the store's entries and keys were written in.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct FilePart {
     /// The functions of the file's methods, hooks and added accessors, with the anonymous
     /// functions inside them.
@@ -1450,6 +1464,13 @@ fn lower_part(
 /// Joins the lowered parts of `files`, in the same order, into one program: the class table,
 /// the delegation forwards, the cheaper forms and the ownership pass, which read every
 /// function and every layout.
+///
+/// A part may be an unchanged file's stubs ([`reuse`]). `None` when a pass needs a stub's
+/// instructions or a stub's record no longer holds, and the program is lowered again whole.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the front end's tables, the test switch and what is reused"
+)]
 fn link(
     parts: Vec<FilePart>,
     files: &[nvs_types::ProgramFile<'_>],
@@ -1458,20 +1479,42 @@ fn link(
     enums: &EnumTable,
     layouts: &ClassLayoutTable,
     tests: Tests,
-) -> crate::ir::Program {
+    reused: reuse::Reused,
+) -> Option<crate::ir::Program> {
     let mut functions = Vec::new();
     let mut synthesized = Vec::new();
     let mut scripts = Vec::new();
     let mut script_classes = Vec::new();
+    let mut shape = reuse::Shape::default();
+    let mut stubbed = Vec::with_capacity(parts.len());
+    let mut script_lens = Vec::with_capacity(parts.len());
     for part in parts {
+        stubbed.push(
+            part.methods
+                .iter()
+                .chain(&part.script)
+                .any(Function::is_stub),
+        );
+        shape.files.push(reuse::PartShape {
+            methods: functions.len()..functions.len() + part.methods.len(),
+            script: 0..0,
+            method_classes: part.method_classes.clone(),
+            script_classes: part.script_classes.clone(),
+        });
+        script_lens.push(part.script.len());
         functions.extend(part.methods);
         synthesized.extend(part.method_classes);
         scripts.extend(part.script);
         script_classes.extend(part.script_classes);
     }
+    let mut at = functions.len();
+    for (file, len) in shape.files.iter_mut().zip(script_lens) {
+        file.script = at..at + len;
+        at += len;
+    }
     functions.extend(scripts);
     synthesized.extend(script_classes);
-    let held = crate::ir::Held::of(files.len());
+    let held = crate::ir::Held::of(reused.lowered);
     let scope = SlotScope {
         layouts,
         exprs,
@@ -1788,9 +1831,12 @@ fn link(
     // `crate::forms::run` decides every one before the ownership pass sees
     // the instructions.
     let forms = if cheaper_forms_on() {
-        crate::forms::run(&mut functions)
+        crate::forms::run(&mut functions)?
     } else {
-        Vec::new()
+        crate::forms::Ran {
+            recorded: Vec::new(),
+            by_function: Vec::new(),
+        }
     };
     // The same value read twice is a warning alone, so it is found on the
     // written tree and changes nothing that is compiled.
@@ -1798,12 +1844,27 @@ fn link(
     let hand_cuts = crate::hand_cuts::find(files, exprs);
     // The lowering decides no move; the ownership pass decides every one, and
     // the off switch skips it whole.
-    let (copies, effects) = if in_place_on() {
-        crate::ownership::run(&mut functions)
+    let reusing = stubbed.contains(&true);
+    let (copies, effects, mut linked) = if in_place_on() {
+        let owned = crate::ownership::run(&mut functions, reused.lent)?;
+        shape.lent_from = owned.lent_from;
+        shape.lent_callees = if reusing {
+            reused.lent_callees
+        } else {
+            owned.lent_callees
+        };
+        (owned.copies, owned.effects, owned.linked)
     } else {
-        (Vec::new(), Vec::new())
+        (Vec::new(), Vec::new(), Vec::new())
     };
-    crate::ir::Program {
+    for (linked, (rows, reads)) in linked.iter_mut().zip(forms.by_function) {
+        linked.forms = rows;
+        linked.form_reads = reads;
+    }
+    if reusing && !reuse::still_holds(&functions, &linked, &shape, &stubbed, &reused.old) {
+        return None;
+    }
+    Some(crate::ir::Program {
         functions,
         classes,
         statics: static_props(layouts, exprs, checked_types)
@@ -1819,12 +1880,14 @@ fn link(
         cheaper_forms: cheaper_forms_on(),
         mutant_switch: false,
         copies,
-        forms,
+        forms: forms.recorded,
         rereads,
         hand_cuts,
         held,
         effects,
-    }
+        linked,
+        shape,
+    })
 }
 
 /// Every enum the checker resolved, as the list `nvs-codegen` hands to

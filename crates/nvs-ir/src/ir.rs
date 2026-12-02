@@ -64,18 +64,47 @@ pub struct Program {
     /// function's position, and empty when that pass did not run. A lent body the pass appended
     /// has none. [`Program::stub`] puts them on a stub.
     pub(crate) effects: Vec<crate::effects::Own>,
+    /// What the link decided for each function that its blocks alone do not show, by the
+    /// function's position: its copy rows, its form rows, its summary and whether it lends.
+    /// [`Program::stub`] puts them on a stub. Empty when the program was not linked.
+    pub(crate) linked: Vec<Linked>,
+    /// Where each source file's functions and synthesized classes are, and where the lent bodies
+    /// start, so a later reload takes an unchanged file's stubs ([`Program::reusable`]).
+    pub(crate) shape: crate::lower::reuse::Shape,
+}
+
+/// What the link decided for one function that its blocks alone do not show
+/// ([`Program::linked`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Linked {
+    /// Each row of [`Program::copies`] the function keeps, with its id: its index plus one.
+    pub(crate) copies: Vec<(u32, crate::copies::KeptCopy)>,
+    /// Each row of [`Program::forms`] the function's forms gave.
+    pub(crate) forms: Vec<crate::forms::Recorded>,
+    /// The name of every body the forms pass read the instructions of, to judge this
+    /// function's forms.
+    pub(crate) form_reads: Vec<String>,
+    /// The function's effect summary as the ownership pass solved it.
+    pub(crate) summary: crate::effects::Summary,
+    /// Whether the ownership pass lent one of its calls a value, through a lent body.
+    pub(crate) lends: bool,
 }
 
 impl Program {
     /// The function at position `at` as a stub with the IR digest `ir`
     /// ([`Function::to_stub`]), carrying the parts of its effect summary as the ownership pass
-    /// read them, before that pass changed its instructions. `None` when there is no such
-    /// function.
+    /// read them, before that pass changed its instructions, and what the link decided for it
+    /// ([`Linked`]). `None` when there is no such function.
     #[must_use]
     pub fn stub(&self, at: usize, ir: [u8; 32]) -> Option<Function> {
         let mut stub = self.functions.get(at)?.to_stub(ir);
-        if let (Some(parts), Some(record)) = (self.effects.get(at), stub.stub.as_mut()) {
-            record.effects = parts.clone();
+        if let Some(record) = stub.stub.as_mut() {
+            if let Some(parts) = self.effects.get(at) {
+                record.effects = parts.clone();
+            }
+            if let Some(linked) = self.linked.get(at) {
+                record.linked = linked.clone();
+            }
         }
         Some(stub)
     }
@@ -335,6 +364,14 @@ impl Function {
     /// each row its blocks gave. A stub's stub is itself with the new digest.
     #[must_use]
     pub fn to_stub(&self, ir: [u8; 32]) -> Self {
+        if let Some(stub) = &self.stub {
+            let mut again = self.clone();
+            again.stub = Some(Box::new(Stub {
+                ir,
+                ..(**stub).clone()
+            }));
+            return again;
+        }
         let mut extension_classes: Vec<String> = Vec::new();
         for class in self.extension_classes() {
             if !extension_classes.iter().any(|seen| seen == class) {
@@ -361,6 +398,7 @@ impl Function {
                 copy_sites: self.copy_sites().collect(),
                 extension_classes,
                 effects: crate::effects::Own::of(self),
+                linked: Linked::default(),
             })),
         }
     }
@@ -871,8 +909,9 @@ pub struct Function {
 ///
 /// **What it spends:** per function of an unchanged file, its spans, its query and copy rows,
 /// the names of the extension classes it calls, the slots its own instructions read and write
-/// with the names of its callees, and one 32-byte digest, held until the next
-/// compile of the program. No instruction is held.
+/// with the names of its callees, its solved summary, its copy and form rows with the names its
+/// forms read, and one 32-byte digest, held until the next compile of the program. No
+/// instruction is held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stub {
     /// The digest of the function's IR, with spans hidden, that the code generator recorded
@@ -887,6 +926,10 @@ pub struct Stub {
     /// The parts of the function's effect summary, so the stub takes part in the fixed point
     /// over the call graph (`crate::effects::Own`).
     pub(crate) effects: crate::effects::Own,
+    /// What the last link decided for the function ([`Linked`]). Its copy rows carry their ids
+    /// in that link, and [`Self::copy_sites`] names those ids until the next link numbers them
+    /// again.
+    pub(crate) linked: Linked,
 }
 
 /// One callback form of `crate::forms` the lowering recorded: `first`,

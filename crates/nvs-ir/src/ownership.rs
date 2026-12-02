@@ -156,36 +156,155 @@ pub use borrows::{Refusal, verify as verify_borrows};
 /// ([`verify_borrows`]) on every function, and panics with the first
 /// refusal.
 ///
-/// It also returns the parts of each function's effect summary as it read them, by position, so
-/// a function a later reload does not lower again keeps them on its stub
-/// ([`crate::ir::Program::stub`]).
-pub(crate) fn run(functions: &mut Vec<Function>) -> (Vec<KeptCopy>, Vec<crate::effects::Own>) {
+/// It also returns, by position, the parts of each function's effect summary as it read them,
+/// the summary it solved, each function's copy rows and whether it lends, so a function a
+/// later reload does not lower again keeps them on its stub ([`crate::ir::Program::stub`]).
+///
+/// **A stub** ([`crate::ir::Stub`]) is not decided again: its rows go into the list at its
+/// position, and its copy sites are numbered with their new ids. `lent` is the stubs of the
+/// lent bodies the last link appended, which go after every function as a fresh link puts
+/// them. A lowered function that lends to a callee while a stub is in the program gives
+/// `None`, and the program is lowered again whole.
+pub(crate) fn run(functions: &mut Vec<Function>, lent: Vec<Function>) -> Option<Owned> {
     let parts: Vec<crate::effects::Own> = functions.iter().map(crate::effects::Own::of).collect();
     let summaries = Summaries::of_parts(functions, &parts);
     let ignore = ignore_effects();
-    let mut refused: Vec<(usize, ValueId, KeptCopy, Option<Count>)> = Vec::new();
+    let mut refused: Vec<(usize, Decided, KeptCopy)> = Vec::new();
     for (at, f) in functions.iter_mut().enumerate() {
+        if let Some(stub) = &f.stub {
+            refused.extend(
+                stub.linked
+                    .copies
+                    .iter()
+                    .map(|&(id, copy)| (at, Decided::Kept(id), copy)),
+            );
+            continue;
+        }
         refused.extend(
             run_function(f, &summaries, ignore)
                 .into_iter()
-                .map(|(value, copy, count)| (at, value, copy, count)),
+                .map(|(value, copy, count)| (at, Decided::Now(value, count), copy)),
         );
     }
-    let (lent, lent_rows) = lend_to_callees(functions, &summaries, ignore);
-    let rows: Vec<Row> = refused
-        .into_iter()
-        .filter(|(at, value, ..)| !lent.contains(&(*at, *value)))
-        .map(|(at, _, copy, count)| (copy, count.map(|count| (at, count))))
-        .chain(lent_rows)
-        .collect();
+    let (lent_values, lent_rows, lent_from) = lend_to_callees(functions, &summaries, ignore)?;
+    let mut owners: Vec<usize> = Vec::new();
+    let mut kept_ids: Vec<Option<u32>> = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
+    for (at, decided, copy) in refused {
+        match decided {
+            Decided::Now(value, _) if lent_values.contains(&(at, value)) => continue,
+            Decided::Now(_, count) => {
+                rows.push((copy, count.map(|count| (at, count))));
+                kept_ids.push(None);
+            }
+            Decided::Kept(id) => {
+                rows.push((copy, None));
+                kept_ids.push(Some(id));
+            }
+        }
+        owners.push(at);
+    }
+    for (at, copy, count) in lent_rows {
+        rows.push((copy, count.map(|count| (at, count))));
+        kept_ids.push(None);
+        owners.push(at);
+    }
+    let lent_callees = lent_from.1;
+    let lent_from = lent_from.0.min(functions.len());
+    for body in lent {
+        let at = functions.len();
+        if let Some(stub) = &body.stub {
+            for &(id, copy) in &stub.linked.copies {
+                rows.push((copy, None));
+                kept_ids.push(Some(id));
+                owners.push(at);
+            }
+        }
+        functions.push(body);
+    }
     count_copies(functions, &rows);
+    // Each stub's copy sites named the ids of its last link, and take this one's.
+    let mut renumbered: FxHashMap<(usize, u32), u32> = FxHashMap::default();
+    let mut by_function: Vec<Vec<(u32, KeptCopy)>> = vec![Vec::new(); functions.len()];
+    for (index, ((copy, _), (owner, kept))) in
+        rows.iter().zip(owners.iter().zip(&kept_ids)).enumerate()
+    {
+        let id = u32::try_from(index + 1).ok()?;
+        if let Some(old) = kept {
+            renumbered.insert((*owner, *old), id);
+        }
+        by_function.get_mut(*owner)?.push((id, *copy));
+    }
+    for (at, f) in functions.iter_mut().enumerate() {
+        if let Some(stub) = f.stub.as_mut() {
+            for site in &mut stub.copy_sites {
+                *site = *renumbered.get(&(at, *site))?;
+            }
+        }
+    }
     #[cfg(any(test, debug_assertions))]
-    for f in functions.iter() {
+    for f in functions.iter().filter(|f| !f.is_stub()) {
         if let Err(refusal) = verify_borrows(f) {
             panic!("the borrow verifier refused a function: {refusal}");
         }
     }
-    (rows.into_iter().map(|(copy, _)| copy).collect(), parts)
+    let lends: FxHashSet<usize> = lent_values.iter().map(|(caller, _)| *caller).collect();
+    let solved = functions
+        .iter()
+        .enumerate()
+        .map(|(at, f)| {
+            if at >= lent_from {
+                crate::effects::Summary::default()
+            } else {
+                summaries.get(&f.name).cloned().unwrap_or_default()
+            }
+        })
+        .collect::<Vec<_>>();
+    let linked = by_function
+        .into_iter()
+        .zip(solved)
+        .enumerate()
+        .map(|(at, (copies, summary))| crate::ir::Linked {
+            copies,
+            forms: Vec::new(),
+            form_reads: Vec::new(),
+            summary,
+            lends: lends.contains(&at)
+                || functions[at]
+                    .stub
+                    .as_ref()
+                    .is_some_and(|stub| stub.linked.lends),
+        })
+        .collect();
+    Some(Owned {
+        copies: rows.into_iter().map(|(copy, _)| copy).collect(),
+        effects: parts,
+        linked,
+        lent_from,
+        lent_callees,
+    })
+}
+
+/// What [`run`] decided, beside the instructions it changed.
+pub(crate) struct Owned {
+    /// Every copy it keeps, in id order.
+    pub(crate) copies: Vec<KeptCopy>,
+    /// The parts of each function's effect summary as it read them, by position.
+    pub(crate) effects: Vec<crate::effects::Own>,
+    /// What it decided for each function, by position, with no form rows.
+    pub(crate) linked: Vec<crate::ir::Linked>,
+    /// The position of the first lent body.
+    pub(crate) lent_from: usize,
+    /// The callee of each lent body that this run built, in order. A lent body kept from the
+    /// last link is not in it.
+    pub(crate) lent_callees: Vec<String>,
+}
+
+/// How one copy row was decided: now, on the value and with its count, or by the last link,
+/// under its id there.
+enum Decided {
+    Now(ValueId, Option<Count>),
+    Kept(u32),
 }
 
 /// One row of [`run`]'s list, with the function's index and the [`Count`]
@@ -300,19 +419,29 @@ struct Site {
 /// own moves, so it copies the callee as it runs.
 ///
 /// Returns each caller's index and argument it lent, and the copies the lent
-/// bodies keep, each with its body's index once the bodies are appended.
+/// bodies keep, each with its body's index once the bodies are appended, the
+/// index of the first body and the callee of each body.
+///
+/// A stub lends nothing here: its calls were retargeted by the link that
+/// lowered it. A lowered function that lends while a stub is in the program
+/// gives `None`, because the body may need the stub's instructions and the
+/// slots every caller lends it.
 fn lend_to_callees(
     functions: &mut Vec<Function>,
     summaries: &Summaries,
     ignore: bool,
-) -> (FxHashSet<(usize, ValueId)>, Vec<Row>) {
+) -> Option<LentBodies> {
     let by_name: FxHashMap<&str, usize> = functions
         .iter()
         .enumerate()
         .map(|(at, f)| (f.name.as_str(), at))
         .collect();
+    let reusing = functions.iter().any(Function::is_stub);
     let mut sites = Vec::new();
     for (caller, f) in functions.iter().enumerate() {
+        if f.is_stub() {
+            continue;
+        }
         let tys = types(f);
         let index: FxHashMap<u32, usize> = f
             .blocks
@@ -382,6 +511,9 @@ fn lend_to_callees(
             }
         }
     }
+    if reusing && !sites.is_empty() {
+        return None;
+    }
     // The slots each body is lent, so it copies before a read of any of them.
     let mut slots: FxHashMap<(usize, usize), FxHashSet<OwnedSlot>> = FxHashMap::default();
     for site in &sites {
@@ -393,6 +525,7 @@ fn lend_to_callees(
     let mut bodies: FxHashMap<(usize, usize), Option<String>> = FxHashMap::default();
     let mut built = Vec::new();
     let mut copies = Vec::new();
+    let mut callees = Vec::new();
     let mut keys: Vec<_> = slots.keys().copied().collect();
     keys.sort_unstable();
     for key in keys {
@@ -402,10 +535,8 @@ fn lend_to_callees(
             // Its index once `functions.extend(built)` below has run.
             let at = functions.len() + built.len();
             built.push(body);
-            copies.extend(
-                kept.into_iter()
-                    .map(|(copy, count)| (copy, count.map(|count| (at, count)))),
-            );
+            callees.push(functions[key.0].name.clone());
+            copies.extend(kept.into_iter().map(|(copy, count)| (at, copy, count)));
         }
     }
     let mut lent_values = FxHashSet::default();
@@ -435,9 +566,19 @@ fn lend_to_callees(
         }
         rebuild(f, &removed, before, after, &FxHashMap::default());
     }
+    let from = functions.len();
     functions.extend(built);
-    (lent_values, copies)
+    Some((lent_values, copies, (from, callees)))
 }
+
+/// What [`lend_to_callees`] returns: each caller and argument it lent, each
+/// body's copies with the body's index, and the index of the first body with
+/// the callee of each.
+type LentBodies = (
+    FxHashSet<(usize, ValueId)>,
+    Vec<(usize, KeptCopy, Option<Count>)>,
+    (usize, Vec<String>),
+);
 
 /// A local lent to the Novis call at `call`, where the move into it was
 /// refused only because the call's error edge reads the local, as a `catch`

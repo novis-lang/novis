@@ -1189,32 +1189,54 @@ pub struct Recorded {
 /// - [`Outcome::Warning`]: the form stays, and its row is returned.
 /// - [`Outcome::AsWritten`]: the form stays, and nothing is returned.
 ///
+/// A stub ([`crate::ir::Stub`]) keeps the rows its last link gave it. A form whose judgement
+/// would read a stub's instructions gives `None`, and the program is lowered again whole.
+///
 /// **What it spends:** while compiling, one effect summary for each function
-/// when some function recorded a candidate, and nothing otherwise.
-pub(crate) fn run(functions: &mut [Function]) -> Vec<Recorded> {
-    if functions.iter().all(|f| f.form_candidates.is_empty()) {
-        return Vec::new();
+/// when some function recorded a candidate, and nothing otherwise, and one
+/// empty pair of lists per function.
+pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
+    let mut ran = Ran {
+        recorded: Vec::new(),
+        by_function: vec![(Vec::new(), Vec::new()); functions.len()],
+    };
+    if functions.iter().all(|f| {
+        f.form_candidates.is_empty()
+            && f.stub
+                .as_ref()
+                .is_none_or(|stub| stub.linked.forms.is_empty())
+    }) {
+        return Some(ran);
     }
     let summaries = Summaries::of(functions);
     let by_name: FxHashMap<&str, &Function> =
         functions.iter().map(|f| (f.name.as_str(), f)).collect();
-    let mut recorded = Vec::new();
     let mut fast: Vec<(usize, Rewrite)> = Vec::new();
     let mut retargets: Vec<(usize, Retarget)> = Vec::new();
     for (at, f) in functions.iter().enumerate() {
+        let (rows, reads) = &mut ran.by_function[at];
+        // A stub's forms were decided by the link that lowered it, and its rows stay in
+        // function order.
+        if let Some(stub) = &f.stub {
+            rows.clone_from(&stub.linked.forms);
+            reads.clone_from(&stub.linked.form_reads);
+            ran.recorded.extend(stub.linked.forms.iter().cloned());
+            continue;
+        }
         for candidate in &f.form_candidates {
+            let row = || Recorded {
+                span: candidate.span,
+                row: candidate.row,
+                fast: candidate.text.clone(),
+            };
             if let Some(twin) = &candidate.by {
                 let Some(retarget) = Retarget::of(f, candidate.result, twin) else {
                     continue;
                 };
                 let by = format!("{}::invoke", twin.class);
-                match judge(&by, &by_name, &summaries) {
+                match judge(&by, &by_name, &summaries, reads)? {
                     Outcome::Fast => retargets.push((at, retarget)),
-                    Outcome::Warning => recorded.push(Recorded {
-                        span: candidate.span,
-                        row: candidate.row,
-                        fast: candidate.text.clone(),
-                    }),
+                    Outcome::Warning => rows.push(row()),
                     Outcome::AsWritten => {}
                 }
                 continue;
@@ -1222,16 +1244,13 @@ pub(crate) fn run(functions: &mut [Function]) -> Vec<Recorded> {
             let Some(rewrite) = Rewrite::of(f, candidate) else {
                 continue;
             };
-            match judge(&rewrite.callback, &by_name, &summaries) {
+            match judge(&rewrite.callback, &by_name, &summaries, reads)? {
                 Outcome::Fast => fast.push((at, rewrite)),
-                Outcome::Warning => recorded.push(Recorded {
-                    span: candidate.span,
-                    row: candidate.row,
-                    fast: candidate.text.clone(),
-                }),
+                Outcome::Warning => rows.push(row()),
                 Outcome::AsWritten => {}
             }
         }
+        ran.recorded.extend(rows.iter().cloned());
     }
     for (at, rewrite) in fast {
         rewrite.apply(&mut functions[at]);
@@ -1242,7 +1261,14 @@ pub(crate) fn run(functions: &mut [Function]) -> Vec<Recorded> {
     for f in functions.iter_mut() {
         f.form_candidates.clear();
     }
-    recorded
+    Some(ran)
+}
+
+/// What [`run`] decided: every row in function order, and each function's own rows with the
+/// name of every body it read to judge them, by the function's position.
+pub(crate) struct Ran {
+    pub(crate) recorded: Vec<Recorded>,
+    pub(crate) by_function: Vec<(Vec<Recorded>, Vec<String>)>,
 }
 
 /// The `W1034` warning of each recorded form: the written form is its span,
@@ -1520,22 +1546,34 @@ impl Retarget {
 /// callback at one depth for every entry, and the fast member makes that first
 /// call too. A poll that ends a request at its time limit ends it sooner or
 /// not at all in the fast form, as the memory ceiling does.
-fn judge(callback: &str, bodies: &FxHashMap<&str, &Function>, summaries: &Summaries) -> Outcome {
+fn judge(
+    callback: &str,
+    bodies: &FxHashMap<&str, &Function>,
+    summaries: &Summaries,
+    reads: &mut Vec<String>,
+) -> Option<Outcome> {
     let Some(summary) = summaries.get(callback) else {
-        return Outcome::AsWritten;
+        return Some(Outcome::AsWritten);
     };
     if summary.reads == Touches::Anything || summary.writes != Touches::default() {
-        return Outcome::AsWritten;
+        return Some(Outcome::AsWritten);
     }
     let mut can_fail = false;
     let mut seen: FxHashSet<String> = FxHashSet::default();
     let mut stack = vec![callback.to_owned()];
     while let Some(name) = stack.pop() {
         let Some(body) = bodies.get(name.as_str()) else {
-            return Outcome::AsWritten;
+            return Some(Outcome::AsWritten);
         };
-        if !seen.insert(name) {
+        // A stub has no instructions to read, so the file it is in is lowered again.
+        if body.is_stub() {
+            return None;
+        }
+        if !seen.insert(name.clone()) {
             continue;
+        }
+        if !reads.contains(&name) {
+            reads.push(name);
         }
         let tys = crate::effects::types(body);
         for block in &body.blocks {
@@ -1547,16 +1585,16 @@ fn judge(callback: &str, bodies: &FxHashMap<&str, &Function>, summaries: &Summar
                 match quiet(&inst.kind, &tys) {
                     Quiet::Yes => {}
                     Quiet::Calls(callee) => stack.push(callee.to_owned()),
-                    Quiet::No => return Outcome::AsWritten,
+                    Quiet::No => return Some(Outcome::AsWritten),
                 }
             }
         }
     }
-    if can_fail {
+    Some(if can_fail {
         Outcome::Warning
     } else {
         Outcome::Fast
-    }
+    })
 }
 
 /// Whether the `Core` member at `symbol` throws no error a program can catch:

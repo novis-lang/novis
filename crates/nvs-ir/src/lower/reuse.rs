@@ -1,0 +1,297 @@
+//! A reload that lowers only the files whose lowering may have moved: every other file's
+//! functions are stubs ([`crate::ir::Stub`]) taken from the last linked program.
+//!
+//! [`crate::ir::Program::reusable`] takes, after a compile, each file's stubs under a key its
+//! caller gives, and the stubs of the lent bodies. [`lower_program_reusing`] lowers each file
+//! whose key is not among them, puts the stubs of every other file in its place, and links. The
+//! caller's key is what decides a file's lowering: its text, its id and every declaration of the
+//! program, so a file under the same key lowers to the same IR.
+//!
+//! **What the link reads of a stub** is its record: its copy rows and its form rows in function
+//! order, its effect summary parts, and the lent bodies the last link appended. Each pass skips a
+//! stub's instructions, and a pass that would need them gives up. The link then gives `None`,
+//! and the caller lowers the whole program:
+//!
+//! - a form of a lowered function whose judgement reads a stub's instructions;
+//! - a lowered function that lends a call a value, which may need a new lent body;
+//! - a stub that calls a function of a lowered file whose summary moved, or whose forms read the
+//!   instructions of a function a lowered file has;
+//! - a lent body whose callee is in a lowered file, or a lowered file whose function lent;
+//! - unchanged files in another order.
+//!
+//! Each of these is rare on a body edit. Giving up costs one more lowering of the program and
+//! never wrong code.
+//!
+//! **What it spends:** per function of a kept file, its stub; per kept file, the classes its
+//! lowering synthesized. Held with the program's kept code until the next compile replaces it.
+
+use std::ops::Range;
+
+use nvs_types::EnumTable;
+use nvs_types::expr_table::ExprTypeTable;
+use nvs_types::layout::ClassLayoutTable;
+use nvs_types::ty::TypeInterner;
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use super::{FilePart, Tests, in_place_on, link, lower_part};
+use crate::effects::Summary;
+use crate::ir::{Function, Linked, Program};
+
+/// Where each source file's functions and synthesized classes are in a linked program, and its
+/// lent bodies.
+#[derive(Debug, Default)]
+pub(crate) struct Shape {
+    /// One entry per source file, in file order.
+    pub(crate) files: Vec<PartShape>,
+    /// The position of the first lent body.
+    pub(crate) lent_from: usize,
+    /// The callee of each lent body, in order.
+    pub(crate) lent_callees: Vec<String>,
+}
+
+/// Where one file's functions are, and the classes its lowering synthesized.
+#[derive(Debug)]
+pub(crate) struct PartShape {
+    pub(crate) methods: Range<usize>,
+    pub(crate) script: Range<usize>,
+    pub(crate) method_classes: Vec<crate::ir::Class>,
+    pub(crate) script_classes: Vec<crate::ir::Class>,
+}
+
+/// What a later reload of a program can take in place of lowering a file: each file's stubs
+/// under its key, and the stubs of the lent bodies.
+#[derive(Debug, Default)]
+pub struct Reusable {
+    /// Each file's key, in file order.
+    order: Vec<[u8; 32]>,
+    /// Each file's stubs, by its key. A file with a function the code generator kept no record
+    /// of is missing.
+    files: FxHashMap<[u8; 32], FilePart>,
+    /// The lent bodies' stubs with their callees, or `None` when one has no record.
+    lent: Option<(Vec<Function>, Vec<String>)>,
+}
+
+/// What [`link`] takes from a [`Reusable`].
+pub(crate) struct Reused {
+    /// How many files are lowered now.
+    pub(crate) lowered: usize,
+    /// The lent bodies' stubs.
+    pub(crate) lent: Vec<Function>,
+    /// Their callees.
+    pub(crate) lent_callees: Vec<String>,
+    /// The summary each function of a file lowered now had in the last link, by name.
+    pub(crate) old: FxHashMap<String, Summary>,
+}
+
+impl Reused {
+    /// Nothing reused, with `files` files lowered.
+    pub(crate) fn none(files: usize) -> Self {
+        Self {
+            lowered: files,
+            lent: Vec::new(),
+            lent_callees: Vec::new(),
+            old: FxHashMap::default(),
+        }
+    }
+}
+
+impl Program {
+    /// What a later reload can reuse of this program: each source file's stubs under `keys`,
+    /// one key per file in file order, and the stubs of the lent bodies. `ir` gives the digest
+    /// the code generator recorded for a function's IR (`nvs_codegen::pieces::Record`), and a
+    /// file with a function it has none for is not kept.
+    #[must_use]
+    pub fn reusable(&self, keys: &[[u8; 32]], ir: impl Fn(&str) -> Option<[u8; 32]>) -> Reusable {
+        if keys.len() != self.shape.files.len() || self.linked.len() != self.functions.len() {
+            return Reusable::default();
+        }
+        let stubs = |range: &Range<usize>| -> Option<Vec<Function>> {
+            range
+                .clone()
+                .map(|at| self.stub(at, ir(&self.functions.get(at)?.name)?))
+                .collect()
+        };
+        let mut files = FxHashMap::default();
+        for (key, part) in keys.iter().zip(&self.shape.files) {
+            let (Some(methods), Some(script)) = (stubs(&part.methods), stubs(&part.script)) else {
+                continue;
+            };
+            files.insert(
+                *key,
+                FilePart {
+                    methods,
+                    method_classes: part.method_classes.clone(),
+                    script,
+                    script_classes: part.script_classes.clone(),
+                },
+            );
+        }
+        let lent = stubs(&(self.shape.lent_from..self.functions.len()))
+            .map(|bodies| (bodies, self.shape.lent_callees.clone()));
+        Reusable {
+            order: keys.to_vec(),
+            files,
+            lent,
+        }
+    }
+}
+
+impl Reusable {
+    /// How many files this keeps the stubs of.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    /// Whether this keeps no file's stubs.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// The parts of a program over files under `keys` this can give, one per file, and what the
+    /// link checks them against. `None` when nothing can be reused: the lent bodies have no
+    /// stubs, the files kept are in another order, or a file lowered now lent a value.
+    fn reuse(&self, keys: &[[u8; 32]]) -> Option<(Vec<Option<FilePart>>, Reused)> {
+        let (lent, lent_callees) = self.lent.clone()?;
+        let new: FxHashSet<&[u8; 32]> = keys.iter().collect();
+        let kept_order = self.order.iter().filter(|key| new.contains(key));
+        let old: FxHashSet<&[u8; 32]> = self.order.iter().collect();
+        if !kept_order.eq(keys.iter().filter(|key| old.contains(key))) {
+            return None;
+        }
+        // A file lowered now, as the last link had it.
+        let mut summaries = FxHashMap::default();
+        for key in self.order.iter().filter(|key| !new.contains(key)) {
+            let Some(part) = self.files.get(key) else {
+                // A file with no stubs kept: what it lent and its summaries are not known.
+                return None;
+            };
+            for f in part.methods.iter().chain(&part.script) {
+                let record = f.stub.as_ref()?;
+                if record.linked.lends {
+                    return None;
+                }
+                summaries.insert(f.name.clone(), record.linked.summary.clone());
+            }
+        }
+        let parts: Vec<Option<FilePart>> = keys
+            .iter()
+            .map(|key| self.files.get(key).cloned())
+            .collect();
+        let lowered = parts.iter().filter(|part| part.is_none()).count();
+        Some((
+            parts,
+            Reused {
+                lowered,
+                lent,
+                lent_callees,
+                old: summaries,
+            },
+        ))
+    }
+}
+
+/// [`super::lower_program`] that takes each file `reusable` keeps under the same key as stubs,
+/// and lowers every other file. `keys` is one key per file of `files`, in the same order. It
+/// gives the program and how many files it lowered, or `None` when the program must be lowered
+/// whole ([`self`]).
+#[must_use]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "lower_program's tables, with the keys and what is reused"
+)]
+pub fn lower_program_reusing(
+    script: &str,
+    files: &[nvs_types::ProgramFile<'_>],
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+    enums: &EnumTable,
+    layouts: &ClassLayoutTable,
+    keys: &[[u8; 32]],
+    reusable: &Reusable,
+) -> Option<(Program, usize)> {
+    if !in_place_on() || keys.len() != files.len() || files.is_empty() {
+        return None;
+    }
+    let (kept, reused) = reusable.reuse(keys)?;
+    let lowered = reused.lowered;
+    let parts = files
+        .iter()
+        .enumerate()
+        .zip(kept)
+        .map(|((at, file), kept)| {
+            kept.unwrap_or_else(|| {
+                lower_part(
+                    script,
+                    at,
+                    file,
+                    exprs,
+                    checked_types,
+                    enums,
+                    layouts,
+                    Tests::Omit,
+                )
+            })
+        })
+        .collect();
+    let program = link(
+        parts,
+        files,
+        exprs,
+        checked_types,
+        enums,
+        layouts,
+        Tests::Omit,
+        reused,
+    )?;
+    Some((program, lowered))
+}
+
+/// Whether every stub's record still holds against the functions lowered now: each function of
+/// a lowered file a stub calls has the summary it had in the last link, no stub's forms read a
+/// function of a lowered file, and no lent body's callee is in one.
+pub(crate) fn still_holds(
+    functions: &[Function],
+    linked: &[Linked],
+    shape: &Shape,
+    stubbed: &[bool],
+    old: &FxHashMap<String, Summary>,
+) -> bool {
+    let mut fresh: FxHashMap<&str, usize> = FxHashMap::default();
+    for (part, stubbed) in shape.files.iter().zip(stubbed) {
+        if *stubbed {
+            continue;
+        }
+        for at in part.methods.clone().chain(part.script.clone()) {
+            if let Some(f) = functions.get(at) {
+                fresh.insert(f.name.as_str(), at);
+            }
+        }
+    }
+    let summary_holds = |name: &str| {
+        fresh.get(name).is_none_or(|&at| {
+            old.get(name)
+                .is_some_and(|summary| linked.get(at).is_some_and(|now| now.summary == *summary))
+        })
+    };
+    let stubs_hold = functions
+        .iter()
+        .filter_map(|f| f.stub.as_ref())
+        .all(|stub| {
+            stub.effects
+                .callees
+                .iter()
+                .all(|callee| summary_holds(callee))
+                && stub
+                    .linked
+                    .form_reads
+                    .iter()
+                    .all(|read| !fresh.contains_key(read.as_str()))
+        });
+    stubs_hold
+        && shape
+            .lent_callees
+            .iter()
+            .all(|callee| !fresh.contains_key(callee.as_str()))
+}
