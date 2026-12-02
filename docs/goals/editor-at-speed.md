@@ -432,41 +432,40 @@ an unmoved feature. It is a speed change, so `faster` is its true kind.
 
 ### State
 
-Stages 1 to 10 are done. d25 is closed. Nightly CI's reds (run 46735696529) were on 97d8395a9b, the
-0.0.6 release commit, and are fixed on main: 7df06f482b fixes the aarch64 process test, and `bun nv
-links` is green on main (checked this session).
+Stages 1 to 10 are done, stage 9 green on both systems and stage 10's site checks green. Nightly
+CI's reds (run 46735696529) were on 97d8395a9b and are fixed on main (7df06f482b).
 
-- **Stage 10 landed.** Both `about.md` files, `tools/editor/index.mdx` and both help cards in
-  `docs/reference/tools/40-editor.md` say what a newer edit does to running work. The card no
-  longer says the editor sends the whole document, and it lists semantic tokens by range and by
-  delta. `changes.json` has the three entries (the extension's is `faster`, see § *Website*). Two
-  newcomer reviews ran and every finding in a new passage was fixed. `site --check stale`, `changes`,
-  `review`, `prose` and `proofs --gate --goal editor-at-speed` are green.
-
-- **Stage 9 is green on both systems** (`--walk 400 --warm 200`). Windows: live heap growth 0.001 MB
-  a walk, rise 17.6 MB. Linux: 0.004 MB a walk, rise 17.2 MB. p95 on Linux: completion 951 ms,
-  documentSymbol 977 ms, semantic tokens 288 ms, hover 0.5 ms, definition 0.7 ms. Windows:
-  completion 1065 ms, documentSymbol 1039 ms, semantic tokens 147 ms, hover 3.8 ms.
-- **The growth was the allocator's.** Live bytes stay flat from walk 200 to 400, and mimalloc's
-  committed bytes rise with RSS. The server's rest line now carries `; live <bytes>; committed
-  <bytes>` (`nvs_lsp::counting::RESTED`), and `lsp-start` bounds `--max-growth` on the live figure.
-- Risk for stage 11: a test client without the watch capability races the server's watcher. Make
-  `tests/incremental.rs`, `index.rs`, `completion_files.rs` and `progress.rs` send
-  `workspace/didChangeWatchedFiles` themselves. Watch the ranked symbol order (`tests/lsp/symbols/`,
-  `code_find_*`), fewer lens refreshes (`tests/lens*.rs`) and completion in name order.
+- **Stage 11, session 1.** `opening_a_file_of_a_settled_tree_checks_nothing` was wrong, not the
+  server: a fresh server's first open is its thread's first check of the file (§ *Standing
+  decisions*). The test now requires a reopen to check nothing and the first open to match at 20
+  and 160 files, and it is green (65df420e2d).
+- **`looper verify`, run 1:** red at `rules --render --check` (`docs/rules/ide.md` stale since
+  9cfd093594), rendered in 6bff5a0c52. **Run 2:** 13 reds in 9 binaries. Fixed in this pass:
+  `check_command` (2, the count line gained `loaded visited`), `code` (2, `filesWithErrors`),
+  `completion` (`prefixes` reads `.types()`), `scratch` (the watcher unit test used
+  `temp_dir`), `publish` (settles through references, since `workspace/symbol` settles no names),
+  and `progress` (2). One of `progress`'s was a real bug: `workspace/symbol` answered from the
+  declarations a file changed on disk had before; `next_reading` now takes the owner turns in
+  `rows_before` first (24875565ec). The others are in 44db4aad8e.
 
 ### Next
 
-Stage 11. Expected red: `opening_a_file_of_a_settled_tree_checks_nothing` in
-`crates/nvs-lsp/tests/walk.rs` (Backlog), and nothing else. The `flat-requests` acceptance check
-must run it, so stage 11 either fixes `didOpen` of an unchanged file (Backlog's third item) or
-finds why the test is wrong. `target/release/nvs` predates this session's help-card text.
+Stage 11, the same fix pass, then `looper verify` once more. Expected red: the three below.
 
-- [ ] `crates/nvs-lsp/tests/walk.rs:1`: run the check the pack names for stage 11 (`looper verify`
-  at a full gate, or a build and this goal's tests by name at a close).
-- [ ] `crates/nvs-lsp/src/server.rs:1`: make `opening_a_file_of_a_settled_tree_checks_nothing`
-  pass, then fix every other red in one pass and run the check once more.
-- [ ] `tools/nv/cmd/close.ts:1`: `bun nv close --goal editor-at-speed`, each red fixed.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:599`: `two_reloads_at_once_share_one_check` fails
+  alone too. When a reload arrives while a check runs, `Rounds::shared` drops that check's reply,
+  but the check already swapped the program, so the next check finds nothing new and every reply
+  says `programs: 0`. The fix carries a stopped check's swapped programs into the reply that ends
+  the chain (a design call: decide it and record it in `rule:config/a-reload-command-checks-now-and-waits`).
+  It is not the file watcher: the server is not in development mode.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:589`: `a_burst_of_edits_and_reloads_ends_serving_the_last_edit`
+  failed beside other binaries, passed alone ("a compile of the burst did more than its edit",
+  `reused 46`). Likely the same `Rounds` path; recheck after the fix above.
+- [ ] `crates/nvs-lsp/tests/walk.rs:718`: `no_request_waits_for_the_whole_queue` failed under load,
+  passed alone. The references counts matched, a later request's differed: find what the idle
+  workers settle between them (playbook: send the edit and the request back to back).
+- [ ] `tools/nv/cmd/close.ts:1`: `looper verify` once more, then `bun nv verify --doc`, `bun nv ci
+  --check` and `bun nv close --goal editor-at-speed`, each red fixed.
 
 ### Backlog
 
