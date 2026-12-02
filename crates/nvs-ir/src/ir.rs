@@ -259,28 +259,96 @@ impl Function {
     /// with the value it defines, in block order and then instruction order.
     /// Its position in this walk is the site's rank inside the function, which
     /// [`Program::query_sites`] and `nvs-codegen` both count the same way.
+    ///
+    /// A stub has no blocks and gives its recorded spans, with no value.
     pub fn query_sites(&self) -> impl Iterator<Item = (Option<ValueId>, Span)> + '_ {
-        self.blocks.iter().flat_map(|block| {
+        let stub = self
+            .stub
+            .iter()
+            .flat_map(|stub| stub.query_sites.iter().map(|&span| (None, span)));
+        stub.chain(self.blocks.iter().flat_map(|block| {
             block.insts.iter().filter_map(|inst| match inst.kind {
                 InstKind::QuerySiteConst {
                     site: Some(span), ..
                 } => Some((inst.result, span)),
                 _ => None,
             })
-        })
+        }))
     }
 
     /// The row id of every [`InstKind::CopyCount`] in this function, in block
     /// order and then instruction order. Its position in this walk is the
     /// site's rank inside the function, which [`Program::copy_site_rows`] and
     /// `nvs-codegen` both count the same way.
+    ///
+    /// A stub has no blocks and gives its recorded row ids.
     pub fn copy_sites(&self) -> impl Iterator<Item = u32> + '_ {
-        self.blocks.iter().flat_map(|block| {
+        let stub = self
+            .stub
+            .iter()
+            .flat_map(|stub| stub.copy_sites.iter().copied());
+        stub.chain(self.blocks.iter().flat_map(|block| {
             block.insts.iter().filter_map(|inst| match inst.kind {
                 InstKind::CopyCount { site, .. } => Some(site),
                 _ => None,
             })
-        })
+        }))
+    }
+
+    /// The class of every [`InstKind::ExtensionCall`] in this function, in
+    /// block order and then instruction order. A stub gives its recorded
+    /// classes.
+    pub fn extension_classes(&self) -> impl Iterator<Item = &str> + '_ {
+        let stub = self
+            .stub
+            .iter()
+            .flat_map(|stub| stub.extension_classes.iter().map(String::as_str));
+        stub.chain(self.blocks.iter().flat_map(|block| {
+            block.insts.iter().filter_map(|inst| match &inst.kind {
+                InstKind::ExtensionCall { class, .. } => Some(class.as_str()),
+                _ => None,
+            })
+        }))
+    }
+
+    /// This function as a stub with the IR digest `ir`: the same name,
+    /// parameters, return type, spans and parameter checks, no blocks, and
+    /// each row its blocks gave. A stub's stub is itself with the new digest.
+    #[must_use]
+    pub fn to_stub(&self, ir: [u8; 32]) -> Self {
+        let mut extension_classes: Vec<String> = Vec::new();
+        for class in self.extension_classes() {
+            if !extension_classes.iter().any(|seen| seen == class) {
+                extension_classes.push(class.to_owned());
+            }
+        }
+        Self {
+            name: self.name.clone(),
+            params: self.params.clone(),
+            ret: self.ret,
+            blocks: Vec::new(),
+            entry: self.entry,
+            stmt_spans: self.stmt_spans.clone(),
+            edge_spans: self.edge_spans.clone(),
+            debug_slots: None,
+            debug_returns_secret: false,
+            debug_catches: Vec::new(),
+            param_checks: self.param_checks.clone(),
+            own_entry_loops: Vec::new(),
+            form_candidates: Vec::new(),
+            stub: Some(Box::new(Stub {
+                ir,
+                query_sites: self.query_sites().map(|(_, span)| span).collect(),
+                copy_sites: self.copy_sites().collect(),
+                extension_classes,
+            })),
+        }
+    }
+
+    /// Whether this function is a stub ([`Self::to_stub`]).
+    #[must_use]
+    pub fn is_stub(&self) -> bool {
+        self.stub.is_some()
     }
 }
 
@@ -768,6 +836,33 @@ pub struct Function {
     /// `crate::forms::run` decides and then empties. The lowering records the
     /// form and decides nothing.
     pub form_candidates: Vec<FormCandidate>,
+    /// What stands in for the blocks of a function whose source file a reload did not lower
+    /// again, and `None` for a function lowered now. A stub has no blocks: every reader of the
+    /// linked program reads its counts and rows from here ([`Function::to_stub`]).
+    pub stub: Option<Box<Stub>>,
+}
+
+/// The record of a function whose file was not lowered again: what every reader of a linked
+/// program reads of its blocks, taken from the function as the last compile linked it.
+///
+/// The name, the parameters, the return type, the statement and edge spans and the parameter
+/// checks stay on the [`Function`] itself. A reader that needs the blocks, the emit above all,
+/// finds none, and the compile lowers the program again.
+///
+/// **What it spends:** per function of an unchanged file, its spans, its query and copy rows,
+/// the names of the extension classes it calls and one 32-byte digest, held until the next
+/// compile of the program. No instruction is held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stub {
+    /// The digest of the function's IR, with spans hidden, that the code generator recorded
+    /// with its key. A stub keeps its key only while this digest is the recorded one.
+    pub ir: [u8; 32],
+    /// [`Function::query_sites`]' spans, in that walk's order.
+    pub query_sites: Vec<Span>,
+    /// [`Function::copy_sites`]' row ids, in that walk's order.
+    pub copy_sites: Vec<u32>,
+    /// The class of every [`InstKind::ExtensionCall`] in the function, each once.
+    pub extension_classes: Vec<String>,
 }
 
 /// One callback form of `crate::forms` the lowering recorded: `first`,

@@ -1361,6 +1361,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         debug_catches: Vec::new(),
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        stub: None,
         param_checks: crate::ir::ParamChecks::default(),
     }
 }

@@ -1807,6 +1807,7 @@ pub(crate) fn delegation_forward(
         debug_catches: Vec::new(),
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        stub: None,
         param_checks: crate::ir::ParamChecks::default(),
     })
 }

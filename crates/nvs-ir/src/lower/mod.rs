@@ -5147,6 +5147,7 @@ impl<'a> Lowering<'a> {
                 debug_catches,
                 own_entry_loops,
                 form_candidates,
+                stub: None,
                 param_checks: crate::ir::ParamChecks::default(),
             },
             anon_fns,

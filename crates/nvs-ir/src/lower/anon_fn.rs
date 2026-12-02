@@ -313,6 +313,7 @@ pub(crate) fn lower_anon_fn(
             debug_catches,
             own_entry_loops,
             form_candidates,
+            stub: None,
             param_checks: crate::ir::ParamChecks {
                 pending: declared,
                 ..crate::ir::ParamChecks::default()
@@ -871,6 +872,7 @@ pub(crate) fn lower_callable(
                     debug_catches,
                     own_entry_loops: Vec::new(),
                     form_candidates: Vec::new(),
+                    stub: None,
                     param_checks: crate::ir::ParamChecks {
                         pending,
                         ..crate::ir::ParamChecks::default()
@@ -1132,6 +1134,7 @@ pub(crate) fn lower_callable(
             debug_catches,
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
+            stub: None,
             param_checks: crate::ir::ParamChecks {
                 pending,
                 ..crate::ir::ParamChecks::default()

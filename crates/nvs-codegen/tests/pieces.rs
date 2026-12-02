@@ -139,6 +139,51 @@ echo (new B())->get();
     );
 }
 
+/// A stub stands in for a function whose file was not lowered again: with its record holding,
+/// it keeps its key and gives the same unit tables as the function. A stub whose record does
+/// not hold cannot be emitted, and the compile says which function needs lowering.
+#[test]
+fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering() {
+    let before = lower(&program("", "$n + 1"));
+    let mut after = lower(&program("", "$n + 1 + $n * 7"));
+    let all = nvs_codegen::compile_pieces(&before, &|_| false, &Records::default())
+        .expect("the fixture compiles");
+    let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
+    let fresh = nvs_codegen::function_keys(&after).expect("the edit emits");
+    let (sites, copies) = (after.query_sites(), after.copy_site_rows());
+    for function in &mut after.functions {
+        if function.name != "A::first" {
+            let ir = all.records[&function.name].ir;
+            *function = function.to_stub(ir);
+        }
+    }
+    assert_eq!(
+        (after.query_sites(), after.copy_site_rows()),
+        (sites, copies),
+        "a stub gives other rows than its function"
+    );
+    let edited = nvs_codegen::compile_pieces(&after, &|key| held.contains(key), &all.records)
+        .expect("a program of stubs and one lowered function compiles");
+    assert_eq!(edited.emitted, 1, "a stub was emitted");
+    assert_eq!(edited.keys, fresh, "a stub's key is not a fresh emit's");
+
+    // A stub whose digest is not the recorded one has no record that holds. It must be
+    // emitted, and a stub has no blocks to emit.
+    let mut unrecorded = lower(&program("", "$n + 1"));
+    let first = unrecorded
+        .functions
+        .iter_mut()
+        .find(|function| function.name == "A::first")
+        .expect("the fixture has `A::first`");
+    *first = first.to_stub([0; 32]);
+    let error = nvs_codegen::compile_pieces(&unrecorded, &|key| held.contains(key), &all.records)
+        .expect_err("a stub with no record holding was compiled");
+    assert!(
+        matches!(&error, nvs_codegen::CodegenError::NotLowered(name) if name == "A::first"),
+        "the compile did not ask for `A::first` to be lowered: {error}"
+    );
+}
+
 #[test]
 fn a_piece_is_the_same_wherever_its_function_sits() {
     let near = lower(&program("", "$n + 1"));

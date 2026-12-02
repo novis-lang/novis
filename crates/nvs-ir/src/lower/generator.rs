@@ -815,6 +815,7 @@ pub(crate) fn lower_generator_factory(
         debug_catches,
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        stub: None,
         param_checks: crate::ir::ParamChecks::default(),
         debug_returns_secret: true,
     }
@@ -974,6 +975,7 @@ pub(crate) fn lower_generator_advance(
                 debug_catches,
                 own_entry_loops,
                 form_candidates,
+                stub: None,
                 param_checks: crate::ir::ParamChecks::default(),
                 debug_returns_secret: true,
             },
@@ -1134,6 +1136,7 @@ pub(crate) fn lower_generator_current(
         debug_catches,
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        stub: None,
         param_checks: crate::ir::ParamChecks::default(),
         debug_returns_secret: true,
     }
@@ -1288,6 +1291,7 @@ pub(crate) fn lower_generator_unwind(
         debug_catches,
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        stub: None,
         param_checks: crate::ir::ParamChecks::default(),
         debug_returns_secret: true,
     }

@@ -353,6 +353,12 @@ pub enum CodegenError {
     /// failure of the program, and nothing reports it.
     #[error("the compile was stopped by a newer change")]
     Stopped,
+    /// A stub ([`nvs_ir::ir::Stub`]) that must be emitted: its record no
+    /// longer holds, and a stub has no blocks to emit. The caller lowers the
+    /// program again, every file of it, and compiles once more. It is not a
+    /// failure of the program.
+    #[error("internal error: `{0}` must be emitted, and its file was not lowered")]
+    NotLowered(String),
 }
 
 /// One compiled compilation unit: the addresses of its native code, and the
@@ -472,13 +478,9 @@ pub struct Unit {
 fn extension_classes(program: &Program) -> Box<[String]> {
     let mut classes: Vec<String> = Vec::new();
     for function in &program.functions {
-        for block in &function.blocks {
-            for inst in &block.insts {
-                if let nvs_ir::ir::InstKind::ExtensionCall { class, .. } = &inst.kind
-                    && !classes.contains(class)
-                {
-                    classes.push(class.clone());
-                }
+        for class in function.extension_classes() {
+            if !classes.iter().any(|seen| seen == class) {
+                classes.push(class.to_owned());
             }
         }
     }
@@ -3511,6 +3513,9 @@ impl<M: Backend> UnitBuilder<M> {
         ir: Option<[u8; 32]>,
         ctx: &mut codegen::Context,
     ) -> Result<cranelift_module::FuncId, CodegenError> {
+        if function.is_stub() {
+            return Err(CodegenError::NotLowered(function.name.clone()));
+        }
         let id =
             *self
                 .functions
@@ -3574,7 +3579,7 @@ impl<M: Backend> UnitBuilder<M> {
     /// line a backtrace prints is a literal in the IR, and stays in the digest.
     ///
     /// What it spends: one formatting of the function's IR, streamed into the
-    /// hasher, so nothing is allocated for it.
+    /// hasher, so nothing is allocated for it. A stub formats nothing.
     fn ir_digest(&self, function: &nvs_ir::Function) -> Option<[u8; 32]> {
         /// A `fmt::Write` that feeds BLAKE3.
         struct Feed(blake3::Hasher);
@@ -3585,6 +3590,10 @@ impl<M: Backend> UnitBuilder<M> {
             }
         }
         self.records.as_ref()?;
+        // A stub carries the digest its function had when it was lowered.
+        if let Some(stub) = &function.stub {
+            return Some(stub.ir);
+        }
         let mut feed = Feed(blake3::Hasher::new());
         feed.0.update(b"nvs function ir 1\n");
         feed.0
