@@ -224,6 +224,12 @@ pub struct Record {
 /// Each function's [`Record`], by its Novis name.
 pub type Records = FxHashMap<String, Record>;
 
+/// Each class's layout, by label, with the digest of the IR class it was built from. A compile
+/// handed the last compile's builds a layout only for a class whose digest moved, and shares
+/// every other one with the last compile's descriptor. **Memory:** 32 bytes and a pointer per
+/// class, per loaded program, beside the layout the unit already has.
+pub type Layouts = FxHashMap<String, ([u8; 32], std::sync::Arc<nvs_runtime::ClassLayout>)>;
+
 /// What [`crate::compile_pieces`] returns.
 #[derive(Debug, Default)]
 pub struct Pieces {

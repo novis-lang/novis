@@ -1552,6 +1552,7 @@ pub fn compile_pieces(
     program: &Program,
     reuse: &dyn Fn(&[u8; 32]) -> bool,
     prior: &pieces::Records,
+    layouts: &pieces::Layouts,
 ) -> Result<pieces::Pieces, CodegenError> {
     if program.is_debug() || program.mutant_switch {
         return Err(CodegenError::Internal(
@@ -1565,6 +1566,7 @@ pub fn compile_pieces(
     unit.literals.pieces = Some(Vec::new());
     unit.pieces = Some(Vec::new());
     unit.records = Some(pieces::Records::default());
+    unit.prior_layouts.clone_from(layouts);
     unit.compile_some(program, reuse, prior)?;
     let literals = unit
         .literals
@@ -1658,14 +1660,27 @@ impl Descriptors {
     pub fn of(program: &Program) -> Self {
         Self::with(
             program,
-            Classes::build(&program.classes, &program.shape_codecs, &program.enums),
+            Classes::build(
+                &program.classes,
+                &program.shape_codecs,
+                &program.enums,
+                &pieces::Layouts::default(),
+            ),
         )
     }
 
-    /// How many class descriptors this table built: one per class the program declares.
+    /// How many class layouts this table built. A class whose layout the compile was handed
+    /// under the same digest shares it and is not counted.
     #[must_use]
     pub fn built(&self) -> usize {
-        self.classes.by_label.len()
+        self.classes.built
+    }
+
+    /// Each class's layout, with the digest of the IR class it was built from, to hand to the
+    /// next compile.
+    #[must_use]
+    pub fn layouts(&self) -> &pieces::Layouts {
+        &self.classes.layouts
     }
 
     /// The table of `program` around `classes`, which [`Classes::build`] built from the same
@@ -1968,6 +1983,9 @@ struct UnitBuilder<M> {
     records: Option<pieces::Records>,
     /// How many functions this unit emitted.
     emitted: usize,
+    /// Set only by [`compile_pieces`]: each class's layout from the last compile, which
+    /// [`Classes::build`] shares where the class did not move. Empty is the ordinary compile.
+    prior_layouts: pieces::Layouts,
 }
 
 /// Every class the compiled unit declares, in the two forms emitted code
@@ -2021,6 +2039,11 @@ struct Classes {
     /// [`ClassEntry::conforms`], for the life of the compiled unit — never per
     /// request, and freed with the unit.
     conforming: FxHashMap<String, Vec<(String, *const nvs_runtime::ClassDesc)>>,
+    /// Each class's layout as this table defined it, with the digest of its IR class.
+    layouts: pieces::Layouts,
+    /// How many layouts this table built, where [`Self::build`] was handed none under the
+    /// class's digest.
+    built: usize,
 }
 
 /// One compiled function's declared shape, as
@@ -2128,10 +2151,14 @@ impl Classes {
     /// an error: an `extends` the front end already diagnosed leaves one
     /// behind, and a second unexplained failure here would only bury the
     /// first.
+    ///
+    /// A class whose [`layout_digest`] `prior` holds shares the layout kept
+    /// under it, and only the descriptor's pointers and rows are built.
     fn build(
         classes: &[nvs_ir::ir::Class],
         shapes: &[nvs_ir::ir::ShapeCodec],
         enums: &[nvs_ir::ir::Enum],
+        prior: &pieces::Layouts,
     ) -> Self {
         let mut out = Self::default();
         let by_label: FxHashMap<&str, &nvs_ir::ir::Class> = classes
@@ -2139,7 +2166,7 @@ impl Classes {
             .map(|class| (class.label.as_str(), class))
             .collect();
         for class in classes {
-            out.define(class, &by_label);
+            out.define(class, &by_label, prior);
         }
         // `rule:core-classes/derive-property-list`'s nested field names a class
         // that may be defined after the one holding it — or be that same class,
@@ -2388,7 +2415,12 @@ impl Classes {
             .collect()
     }
 
-    fn define(&mut self, class: &nvs_ir::ir::Class, source: &FxHashMap<&str, &nvs_ir::ir::Class>) {
+    fn define(
+        &mut self,
+        class: &nvs_ir::ir::Class,
+        source: &FxHashMap<&str, &nvs_ir::ir::Class>,
+        prior: &pieces::Layouts,
+    ) {
         if self.by_label.contains_key(&class.label) {
             return;
         }
@@ -2401,13 +2433,26 @@ impl Classes {
                 continue;
             };
             if !self.by_label.contains_key(label) {
-                self.define(parent, source);
+                self.define(parent, source, prior);
             }
             if let Some(id) = self.ids.get(label) {
                 parents.push(*id);
             }
         }
-        let id = self.table.define(&class.label, &class.fields, &parents);
+        let digest = layout_digest(class);
+        let id = match prior.get(&class.label) {
+            Some((kept, layout)) if *kept == digest => {
+                self.table.define_layout(Arc::clone(layout), &parents)
+            }
+            _ => {
+                self.built += 1;
+                let id = self.table.define(&class.label, &class.fields, &parents);
+                self.tell_layout(id, class);
+                id
+            }
+        };
+        self.layouts
+            .insert(class.label.clone(), (digest, self.table.layout(id)));
         // `rule:types/callable-values`'s bit, carried down rather than
         // recomputed: `nvs_runtime::ClassDesc::is_callable` is what decides
         // whether a value may be called as a `callable` and whether
@@ -2441,7 +2486,30 @@ impl Classes {
         {
             self.table.set_responder(id);
         }
+        let slots = class
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.clone(), index))
+            .collect();
+        self.ids.insert(class.label.clone(), id);
+        self.by_label.insert(
+            class.label.clone(),
+            ClassEntry {
+                desc: self.table.desc(id),
+                slots,
+                id,
+                methods: class.methods.clone(),
+                hooks: class.hooks.clone(),
+                conforms: class.conforms.clone(),
+            },
+        );
+    }
 
+    /// Tells the new layout of `id` every per-slot fact, constant, attribute
+    /// and parent `class` carries. A layout kept from the last compile already
+    /// has them.
+    fn tell_layout(&mut self, id: nvs_runtime::ClassId, class: &nvs_ir::ir::Class) {
         // `rule:types/erased-member-access`'s write check, at the one granularity the runtime can
         // hold: a representation with no single tag — `Ty::Tagged`, `Ty::Void`
         // — becomes `None`, which `nvs_runtime::nvs_object_slot_set` reads as
@@ -2548,24 +2616,6 @@ impl Classes {
         if let Some(parent) = &class.parent {
             self.table.set_parent(id, parent.clone());
         }
-        let slots = class
-            .fields
-            .iter()
-            .enumerate()
-            .map(|(index, name)| (name.clone(), index))
-            .collect();
-        self.ids.insert(class.label.clone(), id);
-        self.by_label.insert(
-            class.label.clone(),
-            ClassEntry {
-                desc: self.table.desc(id),
-                slots,
-                id,
-                methods: class.methods.clone(),
-                hooks: class.hooks.clone(),
-                conforms: class.conforms.clone(),
-            },
-        );
     }
 
     /// Every class this unit declares that **is a** `base`, as
@@ -2652,6 +2702,48 @@ fn runtime_slot_check(check: &nvs_ir::ir::SlotCheck) -> nvs_runtime::SlotCheck {
 /// `nvs_runtime::ConstantValue` has, so nothing here can pick a wrong one or
 /// lose a value. It runs once per declared constant per compiled unit, at the
 /// same point in `define_class` as the field rosters beside it.
+/// BLAKE3 over every part of `class` its [`nvs_runtime::ClassLayout`] is built
+/// from, in [`Classes::tell_layout`]'s order: its label, its fields, each
+/// slot's representation and per-slot lists, its constants, its attributes and
+/// its parent. Each part is written as its `Debug` text, which spells every
+/// string quoted, so two parts never run together. A layout kept under the
+/// same digest is the layout the same IR would build again.
+///
+/// **Cost:** one pass over each class's layout facts per compile, with no
+/// allocation.
+fn layout_digest(class: &nvs_ir::ir::Class) -> [u8; 32] {
+    struct Sink(blake3::Hasher);
+    impl std::fmt::Write for Sink {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.update(text.as_bytes());
+            Ok(())
+        }
+    }
+    let parts: [&dyn std::fmt::Debug; 15] = [
+        &class.label,
+        &class.fields,
+        &class.field_reprs,
+        &class.secret_fields,
+        &class.secret_returns,
+        &class.public_fields,
+        &class.protected_fields,
+        &class.readonly_fields,
+        &class.lateinit_fields,
+        &class.field_types,
+        &class.field_classes,
+        &class.field_checks,
+        &class.constants,
+        &class.attributes,
+        &class.parent,
+    ];
+    let mut sink = Sink(blake3::Hasher::new_derive_key("nvs class layout"));
+    for part in parts {
+        // Writing into a hasher cannot fail, and `Sink` never returns an error.
+        let _ = std::fmt::Write::write_fmt(&mut sink, format_args!("{part:?};"));
+    }
+    *sink.0.finalize().as_bytes()
+}
+
 fn constant_desc(constant: &nvs_ir::ClassConstant) -> nvs_runtime::ConstantDesc {
     nvs_runtime::ConstantDesc {
         name: constant.name.clone(),
@@ -3228,6 +3320,7 @@ impl<M: Backend> UnitBuilder<M> {
             pieces: None,
             records: None,
             emitted: 0,
+            prior_layouts: pieces::Layouts::default(),
         }
     }
 
@@ -3387,7 +3480,12 @@ impl<M: Backend> UnitBuilder<M> {
     fn declare_all(&mut self, program: &Program) -> Result<(), CodegenError> {
         self.extension_classes = extension_classes(program);
         self.copies = program.copies.clone().into_boxed_slice();
-        self.classes = Classes::build(&program.classes, &program.shape_codecs, &program.enums);
+        self.classes = Classes::build(
+            &program.classes,
+            &program.shape_codecs,
+            &program.enums,
+            &self.prior_layouts,
+        );
         // Publish every descriptor before any body is emitted, for the same
         // reason the function declarations below come first: a lowering may
         // name a class declared further down, and by relocation time every
@@ -4515,9 +4613,14 @@ mod tests {
         let program = lower("<?nvs\nint $x = 1;\n");
         assert_eq!(Descriptors::of(&program).resolve(&name), Some(published));
         assert!(
-            Classes::build(&program.classes, &program.shape_codecs, &program.enums)
-                .desc(nvs_runtime::CARRIER_HTML_MARKUP)
-                .is_none(),
+            Classes::build(
+                &program.classes,
+                &program.shape_codecs,
+                &program.enums,
+                &pieces::Layouts::default()
+            )
+            .desc(nvs_runtime::CARRIER_HTML_MARKUP)
+            .is_none(),
             "the unit's own table answers for the carrier, so the import is not one"
         );
     }

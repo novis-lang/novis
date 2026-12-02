@@ -679,7 +679,6 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
 /// descriptor the compile built again.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 5"]
 fn a_body_edit_rebuilds_no_class_descriptor() {
     let served = Served::start("descriptors", &development());
     let record = served.edit_and_reload("a.nvs", A_BODY);
@@ -689,7 +688,6 @@ fn a_body_edit_rebuilds_no_class_descriptor() {
 /// A property edit rebuilds the descriptor of the class it is in, and no other.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 5"]
 fn a_property_edit_rebuilds_only_its_classs_descriptor() {
     let tree = [
         ("a.nvs", ORACLE_A),

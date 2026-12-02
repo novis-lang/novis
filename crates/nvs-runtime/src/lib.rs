@@ -343,7 +343,7 @@ pub use identity::{
 pub use nvs_config::mount::Links as ModuleLinks;
 pub use object::{
     ADDED_SLOT_NAME, AllowedValues, AttributeDesc, COMPARE_TO, CONSTRUCTOR, ClassAddr, ClassDesc,
-    ClassId, ClassTable, CodecElement, CodecField, CodecTy, ConstantDesc, ConstantValue,
+    ClassId, ClassLayout, ClassTable, CodecElement, CodecField, CodecTy, ConstantDesc, ConstantValue,
     Constructor, Door, EnumCases, EnumDesc, FIELD_STRIDE, FIELDS_OFFSET, FORMAT, FieldDefault,
     FreeState, HookRow, KeysPrivate, MethodRow, NvsObj, OBJ_ALIGN, OBJ_CLASS_OFFSET,
     OBJ_REFCOUNT_OFFSET, ObjHeader, Refusal, Rekey, ShapeCheck, ShapeCodec, SlotCheck, SlotType,

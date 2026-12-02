@@ -360,13 +360,20 @@ fn no_instances_sentence(name: &str) -> String {
     format!("`{name}` is `abstract` or an interface, so it has no instances")
 }
 
-/// What every instance of one class shares: its name, how many field slots it
-/// has, and which other classes and interfaces it is a subtype of.
+/// The part of a class's descriptor that holds no pointer: its name, its
+/// field slots and every per-slot fact the checker decided, its constants,
+/// its attributes and its parent's name.
 ///
-/// Opaque to compiled code — see this module's docs. Never constructed
-/// directly: a [`ClassTable`] owns every descriptor, so the `conforms`
-/// pointers below always refer to descriptors that outlive this one.
-pub struct ClassDesc {
+/// Built once per class and shared behind an [`std::sync::Arc`] by every
+/// [`ClassDesc`] that has the same layout, so a compile whose class did not
+/// move keeps the layout the last compile built and allocates nothing per
+/// field (`nvs_codegen`'s `Classes::build`). A descriptor's pointers and rows
+/// are bound to one version's code, so they stay in [`ClassDesc`] itself.
+/// **Cost:** one more dependent load on each read through the layout: an
+/// erased slot write, reflection and access by name, never a typed field
+/// access.
+#[derive(Clone, Debug)]
+pub struct ClassLayout {
     /// The class's rendered name, as `nvs_ir` labels it (`Class` or
     /// `Ns\Class`). Used by diagnostics and by `Core\Reflect` later; never by
     /// dispatch, which is resolved at compile time.
@@ -384,99 +391,6 @@ pub struct ClassDesc {
     /// static shape is not the concrete value's own layout. **Cost:** one
     /// `String` per field per class, once per process, not per instance.
     fields: Vec<String>,
-    /// Every *other* class and interface an instance of this one also is,
-    /// flattened at definition time so a class test is one linear scan of a
-    /// short slice rather than a chain walk plus a per-level interface search.
-    /// Does not include this descriptor itself; [`ClassDesc::conforms_to`]
-    /// checks identity first.
-    conforms: Vec<*const ClassDesc>,
-    /// Every method callable on an instance of this class — its own plus
-    /// every inherited one — as a [`MethodRow`], sorted by name so
-    /// [`ClassDesc::method`] is a binary search. Empty until
-    /// [`ClassTable::set_methods`] fills it, which `nvs-codegen` does after
-    /// the unit is finalized: see this module's docs for why a name and not a
-    /// slot index.
-    methods: Vec<MethodRow>,
-    /// Every property hook an instance of this class answers — its own plus
-    /// every inherited one — as a [`HookRow`], sorted by property name and
-    /// then by accessor so [`ClassDesc::hook_row`] is a binary search. Empty
-    /// until [`ClassTable::set_hooks`] fills it, on
-    /// [`ClassTable::set_methods`]' terms exactly.
-    ///
-    /// Beside the method table rather than in it: `rule:classes/property-hooks`
-    /// makes a hook an accessor of a property and not a method, so it is
-    /// unreachable by `Class::name()` and invisible to
-    /// `Core\Reflect\ClassInfo::methods`. What reaches it is an access through
-    /// an *erased* receiver, where the site that wrote `$obj->prop` had no
-    /// class to resolve the hook against — the same read
-    /// [`ClassDesc::field_slot`] answers, which is why the roster rides here.
-    hooks: Vec<HookRow>,
-    /// `rule:core-classes/derive-attribute`'s derived JSON
-    /// field list, in declaration order — empty for every class not carrying
-    /// `#[Json\Derive]`, which is the default and costs one empty `Vec` per
-    /// descriptor.
-    ///
-    /// Compiled in rather than reflected: `nvs_types::derive` reads the
-    /// attribute, `nvs-codegen` copies the answer here, and
-    /// `nvs_stdlib::json`'s encoder and decoder walk it. Filled by
-    /// [`ClassTable::set_codec`].
-    codec: Vec<CodecField>,
-    /// One entry per [`Self::codec`] field: the descriptor a
-    /// [`CodecTy::Class`] field decodes into, and a null pointer for every
-    /// other wire type.
-    ///
-    /// A parallel vector rather than a pointer inside [`CodecField`] because
-    /// that struct crosses the front-end crates, which have no descriptor to
-    /// put there — the label they *can* write is [`CodecField::class`], and
-    /// this is the resolved half, filled by the same
-    /// [`ClassTable::set_codec`] call and on exactly [`Self::conforms`]'
-    /// terms.
-    codec_classes: Vec<*const ClassDesc>,
-    /// One entry per [`Self::codec`] field: the contract a [`CodecTy::Shape`]
-    /// field decodes against, and a null pointer for every other wire type.
-    ///
-    /// [`Self::codec_classes`]' terms exactly, for the half a class label
-    /// cannot carry. There is no row twin: `rule:core-classes/db-column-types`
-    /// maps no column to an object, so `nvs_types::derive` refuses an inline
-    /// shape at the declaration of a `#[Db\Derive]` field.
-    codec_shapes: Vec<*const ShapeCodec>,
-    /// `rule:core-classes/derive-attribute`'s derived **row**
-    /// field list — [`Self::codec`]'s twin for `#[Db\Derive]`, and empty for
-    /// every class not carrying it.
-    ///
-    /// A second list rather than a second reading of the first, because the
-    /// two formats are only usually the same: `#[Json\Field(name: "userId")]`
-    /// and `#[Db\Field(name: "user_id")]` are both legal on one property, and
-    /// `rule:core-classes/derive-property-list`'s `skip` is per format too. A class carrying one attribute pays one
-    /// empty `Vec` for the other, which is the footprint `rule:programs/memory-priority`'s ordering
-    /// spends to keep the two mappings from having to agree.
-    db_codec: Vec<CodecField>,
-    /// One entry per [`Self::db_codec`] field, on [`Self::codec_classes`]'
-    /// exact terms and filled by [`ClassTable::set_db_codec`].
-    db_codec_classes: Vec<*const ClassDesc>,
-    /// How many parameters this class's `constructor` declares — what a
-    /// derived *decoder* has to fill before it can run one, and zero for
-    /// every class with no codec.
-    ///
-    /// Carried beside [`Self::codec`] rather than derived from it because a
-    /// skipped field (`rule:core-classes/derive-property-list`) leaves a parameter no field names, and a decoder that silently
-    /// shortened its argument list would call the constructor with the wrong
-    /// arity.
-    ctor_arity: usize,
-    /// Each field slot this class arms at construction, as `(slot, recipe)`
-    /// in slot order — empty for a class that arms none, which is most of
-    /// them. Filled by [`ClassTable::set_defaults`].
-    ///
-    /// Two kinds of entry, and [`FieldDefault::Unset`] says why they share
-    /// one list: a declared `= expr` default, and the never-written marker
-    /// `rule:classes/an-unwritten-property-read-throws` owes a `lateinit` slot.
-    ///
-    /// This is the whole of what a property initializer *is* at run time:
-    /// [`NvsObj::new`] writes these slots straight after nulling them, so a
-    /// default reaches an instance however it was built — a compiled `new`,
-    /// [`construct`] from native code, or `rule:core-classes/derive-attribute`'s derived decoder. Compiled
-    /// code emits no initializer at all; `nvs_types::defaults` owns why.
-    defaults: Vec<(usize, FieldDefault)>,
     /// The one [`Tag`] each field slot's *declared* type admits, in slot
     /// order, or `None` for a slot whose declared type admits more than one —
     /// a union, a `?T`, a `mixed`. **Empty** for a class nothing has told —
@@ -658,6 +572,119 @@ pub struct ClassDesc {
     /// [`ConstantValue`] per payload field, once per process, not per instance
     /// and not per request.
     attributes: Vec<AttributeDesc>,
+    /// The full name of the class this one extends, or `None` for a class
+    /// that extends none, for an interface and for every class the compiler
+    /// or a native test makes. `nvs_ir::ir::Class::parent` carries it down,
+    /// [`ClassTable::set_parent`] writes it, and `Core\Reflect\ClassInfo::parent`
+    /// is the reader. **Cost:** one `String` per class that extends one, once
+    /// per layout, not per instance.
+    parent: Option<String>,
+}
+
+/// What every instance of one class shares: its [`ClassLayout`], and which
+/// other classes and interfaces it is a subtype of, and the rows and pointers
+/// bound to its own unit's code.
+///
+/// Opaque to compiled code — see this module's docs. Never constructed
+/// directly: a [`ClassTable`] owns every descriptor, so the `conforms`
+/// pointers below always refer to descriptors that outlive this one.
+pub struct ClassDesc {
+    /// Everything about the class that holds no pointer, shared with every
+    /// other descriptor built from the same layout.
+    layout: std::sync::Arc<ClassLayout>,
+    /// Every *other* class and interface an instance of this one also is,
+    /// flattened at definition time so a class test is one linear scan of a
+    /// short slice rather than a chain walk plus a per-level interface search.
+    /// Does not include this descriptor itself; [`ClassDesc::conforms_to`]
+    /// checks identity first.
+    conforms: Vec<*const ClassDesc>,
+    /// Every method callable on an instance of this class — its own plus
+    /// every inherited one — as a [`MethodRow`], sorted by name so
+    /// [`ClassDesc::method`] is a binary search. Empty until
+    /// [`ClassTable::set_methods`] fills it, which `nvs-codegen` does after
+    /// the unit is finalized: see this module's docs for why a name and not a
+    /// slot index.
+    methods: Vec<MethodRow>,
+    /// Every property hook an instance of this class answers — its own plus
+    /// every inherited one — as a [`HookRow`], sorted by property name and
+    /// then by accessor so [`ClassDesc::hook_row`] is a binary search. Empty
+    /// until [`ClassTable::set_hooks`] fills it, on
+    /// [`ClassTable::set_methods`]' terms exactly.
+    ///
+    /// Beside the method table rather than in it: `rule:classes/property-hooks`
+    /// makes a hook an accessor of a property and not a method, so it is
+    /// unreachable by `Class::name()` and invisible to
+    /// `Core\Reflect\ClassInfo::methods`. What reaches it is an access through
+    /// an *erased* receiver, where the site that wrote `$obj->prop` had no
+    /// class to resolve the hook against — the same read
+    /// [`ClassDesc::field_slot`] answers, which is why the roster rides here.
+    hooks: Vec<HookRow>,
+    /// `rule:core-classes/derive-attribute`'s derived JSON
+    /// field list, in declaration order — empty for every class not carrying
+    /// `#[Json\Derive]`, which is the default and costs one empty `Vec` per
+    /// descriptor.
+    ///
+    /// Compiled in rather than reflected: `nvs_types::derive` reads the
+    /// attribute, `nvs-codegen` copies the answer here, and
+    /// `nvs_stdlib::json`'s encoder and decoder walk it. Filled by
+    /// [`ClassTable::set_codec`].
+    codec: Vec<CodecField>,
+    /// One entry per [`Self::codec`] field: the descriptor a
+    /// [`CodecTy::Class`] field decodes into, and a null pointer for every
+    /// other wire type.
+    ///
+    /// A parallel vector rather than a pointer inside [`CodecField`] because
+    /// that struct crosses the front-end crates, which have no descriptor to
+    /// put there — the label they *can* write is [`CodecField::class`], and
+    /// this is the resolved half, filled by the same
+    /// [`ClassTable::set_codec`] call and on exactly [`Self::conforms`]'
+    /// terms.
+    codec_classes: Vec<*const ClassDesc>,
+    /// One entry per [`Self::codec`] field: the contract a [`CodecTy::Shape`]
+    /// field decodes against, and a null pointer for every other wire type.
+    ///
+    /// [`Self::codec_classes`]' terms exactly, for the half a class label
+    /// cannot carry. There is no row twin: `rule:core-classes/db-column-types`
+    /// maps no column to an object, so `nvs_types::derive` refuses an inline
+    /// shape at the declaration of a `#[Db\Derive]` field.
+    codec_shapes: Vec<*const ShapeCodec>,
+    /// `rule:core-classes/derive-attribute`'s derived **row**
+    /// field list — [`Self::codec`]'s twin for `#[Db\Derive]`, and empty for
+    /// every class not carrying it.
+    ///
+    /// A second list rather than a second reading of the first, because the
+    /// two formats are only usually the same: `#[Json\Field(name: "userId")]`
+    /// and `#[Db\Field(name: "user_id")]` are both legal on one property, and
+    /// `rule:core-classes/derive-property-list`'s `skip` is per format too. A class carrying one attribute pays one
+    /// empty `Vec` for the other, which is the footprint `rule:programs/memory-priority`'s ordering
+    /// spends to keep the two mappings from having to agree.
+    db_codec: Vec<CodecField>,
+    /// One entry per [`Self::db_codec`] field, on [`Self::codec_classes`]'
+    /// exact terms and filled by [`ClassTable::set_db_codec`].
+    db_codec_classes: Vec<*const ClassDesc>,
+    /// How many parameters this class's `constructor` declares — what a
+    /// derived *decoder* has to fill before it can run one, and zero for
+    /// every class with no codec.
+    ///
+    /// Carried beside [`Self::codec`] rather than derived from it because a
+    /// skipped field (`rule:core-classes/derive-property-list`) leaves a parameter no field names, and a decoder that silently
+    /// shortened its argument list would call the constructor with the wrong
+    /// arity.
+    ctor_arity: usize,
+    /// Each field slot this class arms at construction, as `(slot, recipe)`
+    /// in slot order — empty for a class that arms none, which is most of
+    /// them. Filled by [`ClassTable::set_defaults`].
+    ///
+    /// Two kinds of entry, and [`FieldDefault::Unset`] says why they share
+    /// one list: a declared `= expr` default, and the never-written marker
+    /// `rule:classes/an-unwritten-property-read-throws` owes a `lateinit` slot.
+    ///
+    /// This is the whole of what a property initializer *is* at run time:
+    /// [`NvsObj::new`] writes these slots straight after nulling them, so a
+    /// default reaches an instance however it was built — a compiled `new`,
+    /// [`construct`] from native code, or `rule:core-classes/derive-attribute`'s derived decoder. Compiled
+    /// code emits no initializer at all; `nvs_types::defaults` owns why.
+    defaults: Vec<(usize, FieldDefault)>,
     /// The address of the **native** function that renders an instance of this
     /// class as a `string`, or null for every class that has none — which is
     /// every class a program declares, and every `Core` class the registry gives
@@ -809,13 +836,6 @@ pub struct ClassDesc {
     /// **Cost:** one `Option<usize>` per class, once per compiled unit, not
     /// per instance.
     added_slot: Option<usize>,
-    /// The full name of the class this one extends, or `None` for a class
-    /// that extends none, for an interface and for every class the compiler
-    /// or a native test makes. `nvs_ir::ir::Class::parent` carries it down,
-    /// [`ClassTable::set_parent`] writes it, and `Core\Reflect\ClassInfo::parent`
-    /// is the reader. **Cost:** one `String` per class that extends one, once
-    /// per compiled unit, not per instance.
-    parent: Option<String>,
     /// Whether a `Core` class stated the type of each of its slots, in the
     /// three tables [`Self::check_slot`] reads. [`ClassTable::set_slot_types`]
     /// writes it, and a class a program declares has its tables from the
@@ -1788,6 +1808,41 @@ impl ShapeCodec {
     }
 }
 
+impl ClassLayout {
+    /// A layout with `name` and `fields` and nothing else told: every per-slot
+    /// list empty, no constant, no attribute and no parent.
+    fn new(name: String, fields: Vec<String>) -> Self {
+        Self {
+            name,
+            fields,
+            field_tags: Vec::new(),
+            secret_fields: Vec::new(),
+            secret_returns: Vec::new(),
+            public_fields: Vec::new(),
+            protected_fields: Vec::new(),
+            readonly_fields: Vec::new(),
+            lateinit_fields: Vec::new(),
+            field_types: Vec::new(),
+            field_classes: Vec::new(),
+            field_checks: Vec::new(),
+            constants: Vec::new(),
+            attributes: Vec::new(),
+            parent: None,
+        }
+    }
+}
+
+/// A descriptor reads its layout's facts as its own: `desc.fields` is the
+/// shared layout's. A write goes through [`ClassTable`], which copies a
+/// shared layout before it writes.
+impl std::ops::Deref for ClassDesc {
+    type Target = ClassLayout;
+
+    fn deref(&self) -> &ClassLayout {
+        &self.layout
+    }
+}
+
 impl ClassDesc {
     /// The class's rendered name.
     #[must_use]
@@ -2437,7 +2492,7 @@ impl ClassDesc {
             || self
                 .conforms
                 .iter()
-                .any(|&other| unsafe { (*other).name == name })
+                .any(|&other| unsafe { (&*other).name == name })
     }
 
     /// Whether some other class or interface an instance of this one also is
@@ -2816,6 +2871,27 @@ impl ClassTable {
         fields: &[impl AsRef<str>],
         parents: &[ClassId],
     ) -> ClassId {
+        let layout = ClassLayout::new(
+            name.into(),
+            fields.iter().map(|f| f.as_ref().to_owned()).collect(),
+        );
+        self.define_layout(std::sync::Arc::new(layout), parents)
+    }
+
+    /// [`ClassTable::define`] with the layout another descriptor already
+    /// has, which [`ClassTable::layout`] gave. The new descriptor shares
+    /// it, so the layout is not built again. Its rows, codecs, defaults and
+    /// flags are this table's own and start empty, as after
+    /// [`ClassTable::define`].
+    ///
+    /// # Panics
+    ///
+    /// If a `parents` entry does not belong to this table.
+    pub fn define_layout(
+        &mut self,
+        layout: std::sync::Arc<ClassLayout>,
+        parents: &[ClassId],
+    ) -> ClassId {
         let mut conforms: Vec<*const ClassDesc> = Vec::new();
         for parent in parents {
             let desc = self
@@ -2832,11 +2908,31 @@ impl ClassTable {
                 }
             }
         }
-        self.push_class(
-            name.into(),
-            fields.iter().map(|f| f.as_ref().to_owned()).collect(),
-            conforms,
-        )
+        self.push_class(layout, conforms)
+    }
+
+    /// The layout of `id`, to keep for a later [`ClassTable::define_layout`].
+    ///
+    /// # Panics
+    ///
+    /// If `id` does not belong to this table.
+    #[must_use]
+    pub fn layout(&self, id: ClassId) -> std::sync::Arc<ClassLayout> {
+        let desc = self
+            .classes
+            .get(id.0)
+            .expect("a class id always belongs to the table that handed it out");
+        std::sync::Arc::clone(&desc.layout)
+    }
+
+    /// The layout of `id`, to write. A layout another descriptor shares is
+    /// copied first, so no other descriptor sees the write.
+    fn layout_mut(&mut self, id: ClassId) -> &mut ClassLayout {
+        let desc = self
+            .classes
+            .get_mut(id.0)
+            .expect("a class id always belongs to the table that handed it out");
+        std::sync::Arc::make_mut(&mut desc.layout)
     }
 
     /// [`ClassTable::define`], with the classes an instance also is named by
@@ -2885,28 +2981,29 @@ impl ClassTable {
                 }
             }
         }
-        self.push_class(
+        let layout = ClassLayout::new(
             name.into(),
             fields.iter().map(|f| f.as_ref().to_owned()).collect(),
-            conforms,
-        )
+        );
+        self.push_class(std::sync::Arc::new(layout), conforms)
     }
 
     /// The descriptor itself, once its flattened class set is in hand — the
-    /// one place a [`ClassDesc`] is built, so the two entry points above
-    /// cannot come to disagree about what an empty one holds.
+    /// one place a [`ClassDesc`] is built, so the entry points above cannot
+    /// come to disagree about what an empty one holds.
     fn push_class(
         &mut self,
-        name: String,
-        fields: Vec<String>,
+        layout: std::sync::Arc<ClassLayout>,
         conforms: Vec<*const ClassDesc>,
     ) -> ClassId {
         let id = ClassId(self.classes.len());
-        let compiler_made = name.contains('$') && !name.starts_with("$shape{");
-        let added_slot = fields.iter().position(|field| field == ADDED_SLOT_NAME);
+        let compiler_made = layout.name.contains('$') && !layout.name.starts_with("$shape{");
+        let added_slot = layout
+            .fields
+            .iter()
+            .position(|field| field == ADDED_SLOT_NAME);
         self.classes.push(Box::new(ClassDesc {
-            name,
-            fields,
+            layout,
             conforms,
             methods: Vec::new(),
             hooks: Vec::new(),
@@ -2917,18 +3014,6 @@ impl ClassTable {
             db_codec_classes: Vec::new(),
             ctor_arity: 0,
             defaults: Vec::new(),
-            field_tags: Vec::new(),
-            secret_fields: Vec::new(),
-            secret_returns: Vec::new(),
-            public_fields: Vec::new(),
-            protected_fields: Vec::new(),
-            readonly_fields: Vec::new(),
-            lateinit_fields: Vec::new(),
-            field_types: Vec::new(),
-            field_classes: Vec::new(),
-            field_checks: Vec::new(),
-            constants: Vec::new(),
-            attributes: Vec::new(),
             render: std::ptr::null(),
             compare: std::ptr::null(),
             format: std::ptr::null(),
@@ -2942,7 +3027,6 @@ impl ClassTable {
             no_instances: false,
             revocable: false,
             added_slot,
-            parent: None,
             states_slot_types: false,
             bytes_refusal: None,
             free: None,
@@ -3085,11 +3169,12 @@ impl ClassTable {
             checks.push(slot.check);
             spelled.push(slot.spelled);
         }
-        desc.field_tags = tags;
-        desc.field_classes = classes;
-        desc.field_checks = checks;
-        desc.field_types = spelled;
         desc.states_slot_types = true;
+        let layout = std::sync::Arc::make_mut(&mut desc.layout);
+        layout.field_tags = tags;
+        layout.field_classes = classes;
+        layout.field_checks = checks;
+        layout.field_types = spelled;
     }
 
     /// Records why `id`, a `Core` class, is not written to bytes or read from
@@ -3205,10 +3290,7 @@ impl ClassTable {
     /// per slot — a length disagreement would silently check one field against
     /// another's type, which is worse than checking nothing.
     pub fn set_field_tags(&mut self, id: ClassId, tags: Vec<Option<Tag>>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             tags.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared tags",
@@ -3233,10 +3315,7 @@ impl ClassTable {
     /// per slot — a length disagreement would redact one property in place of
     /// another, which discloses the value it was meant to hide.
     pub fn set_secret_fields(&mut self, id: ClassId, secret: Vec<bool>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             secret.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared `secret` bits",
@@ -3255,10 +3334,7 @@ impl ClassTable {
     ///
     /// If `id` does not belong to this table.
     pub fn set_secret_returns(&mut self, id: ClassId, mut names: Vec<String>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         names.sort_unstable();
         names.dedup();
         desc.secret_returns = names;
@@ -3277,10 +3353,7 @@ impl ClassTable {
     /// per slot — a length disagreement would answer one property's visibility
     /// with another's, which opens the member `rule:security/reflection-enforces-visibility` exists to keep shut.
     pub fn set_public_fields(&mut self, id: ClassId, public: Vec<bool>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             public.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared visibility bits",
@@ -3306,10 +3379,7 @@ impl ClassTable {
     /// level with another's, which opens the member
     /// `rule:security/reflection-enforces-visibility` exists to keep shut.
     pub fn set_protected_fields(&mut self, id: ClassId, protected: Vec<bool>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             protected.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared `protected` bits",
@@ -3329,10 +3399,7 @@ impl ClassTable {
     /// entry per slot — a length disagreement would let an erased write reach
     /// a `readonly` slot.
     pub fn set_readonly_fields(&mut self, id: ClassId, readonly: Vec<bool>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             readonly.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared `readonly` bits",
@@ -3351,10 +3418,7 @@ impl ClassTable {
     /// If `id` does not belong to this table, or if `lateinit` is not one
     /// entry per slot, which would describe another class's slots.
     pub fn set_lateinit_fields(&mut self, id: ClassId, lateinit: Vec<bool>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             lateinit.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared `lateinit` bits",
@@ -3377,10 +3441,7 @@ impl ClassTable {
     ///
     /// If `id` does not belong to this table.
     pub fn set_class_constants(&mut self, id: ClassId, constants: Vec<ConstantDesc>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         desc.constants = constants;
     }
 
@@ -3394,10 +3455,7 @@ impl ClassTable {
     ///
     /// If `id` does not belong to this table.
     pub fn set_class_attributes(&mut self, id: ClassId, attributes: Vec<AttributeDesc>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         desc.attributes = attributes;
     }
 
@@ -3409,10 +3467,7 @@ impl ClassTable {
     ///
     /// If `id` does not belong to this table.
     pub fn set_parent(&mut self, id: ClassId, parent: String) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         desc.parent = Some(parent);
     }
 
@@ -3432,10 +3487,7 @@ impl ClassTable {
     /// another's, which is the same misreport a name-keyed roster exists to
     /// prevent.
     pub fn set_field_types(&mut self, id: ClassId, types: Vec<String>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             types.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared type names",
@@ -3455,10 +3507,7 @@ impl ClassTable {
     /// per slot — a length disagreement would check one field against another
     /// field's classes, which refuses a legal write and admits an unsafe one.
     pub fn set_field_classes(&mut self, id: ClassId, classes: Vec<Option<Vec<String>>>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             classes.len() == desc.fields.len(),
             "`{}` has {} field slots but {} admitted-class entries",
@@ -3477,10 +3526,7 @@ impl ClassTable {
     /// If `id` does not belong to this table, or if `checks` is not one entry
     /// per slot, on [`Self::set_field_classes`]' terms.
     pub fn set_field_checks(&mut self, id: ClassId, checks: Vec<Option<SlotCheck>>) {
-        let desc = self
-            .classes
-            .get_mut(id.0)
-            .expect("a class id always belongs to the table that handed it out");
+        let desc = self.layout_mut(id);
         assert!(
             checks.len() == desc.fields.len(),
             "`{}` has {} field slots but {} declared-type entries",
@@ -4519,7 +4565,7 @@ fn field_count(ptr: *mut ObjHeader) -> usize {
                   so its descriptor is live too"
     )]
     unsafe {
-        (*NvsObj::class_of(ptr)).fields.len()
+        (&*NvsObj::class_of(ptr)).fields.len()
     }
 }
 
@@ -4798,7 +4844,7 @@ impl NvsObj {
     )]
     unsafe fn alloc(class: *const ClassDesc) -> Self {
         #[expect(unsafe_code, reason = "the caller guarantees the descriptor is live")]
-        let field_count = unsafe { (*class).fields.len() };
+        let field_count = unsafe { (&*class).fields.len() };
         let layout = obj_layout(field_count);
         #[expect(
             unsafe_code,
@@ -4891,7 +4937,7 @@ impl NvsObj {
                       safety contract"
         )]
         unsafe {
-            (*self.class()).fields.len()
+            (&*self.class()).fields.len()
         }
     }
 
@@ -5461,7 +5507,7 @@ pub(crate) unsafe fn dismantle(ptr: *mut ObjHeader, work: &mut crate::release::W
             (hooks.unlink_all)(Value::from_obj_ptr(ptr));
         }
         unlink(ptr);
-        let field_count = (*class).fields.len();
+        let field_count = (&*class).fields.len();
         for index in 0..field_count {
             if let Some(dying) = crate::release::step_field(*field_ptr(ptr, index)) {
                 work.push(dying);

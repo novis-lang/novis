@@ -169,6 +169,11 @@ impl Pending {
 /// lowering read, so the next compile lowers only the files whose key moved. A stub is its
 /// function's record with no IR. **Memory:** one stub per function, and the classes each file's
 /// lowering synthesized, per loaded program.
+///
+/// **And each class's layout** under the digest of the IR it was built from
+/// ([`nvs_codegen::pieces::Layouts`]), so the next compile builds a layout only for a class that
+/// moved, and its descriptor shares every other one. **Memory:** 32 bytes and a pointer per
+/// class, per loaded program; the layout itself is the unit's.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashMap<[u8; 32], Piece>,
@@ -176,16 +181,18 @@ pub(crate) struct Kept {
     records: nvs_codegen::pieces::Records,
     literals: FxHashMap<[u8; 32], LiteralPiece>,
     reusable: nvs_ir::lower::Reusable,
+    layouts: nvs_codegen::pieces::Layouts,
 }
 
 impl Kept {
     /// The pieces `pieces` gives, by key, in the store's entries `entries`, with each function's
-    /// record and the literals the pieces reach.
+    /// record, the literals the pieces reach and each class's layout.
     fn of(
         pieces: impl IntoIterator<Item = Piece>,
         entries: FxHashSet<Digest>,
         records: nvs_codegen::pieces::Records,
         literals: FxHashMap<[u8; 32], LiteralPiece>,
+        layouts: nvs_codegen::pieces::Layouts,
     ) -> Self {
         Self {
             pieces: pieces.into_iter().map(|piece| (piece.key, piece)).collect(),
@@ -193,6 +200,7 @@ impl Kept {
             records,
             literals,
             reusable: nvs_ir::lower::Reusable::default(),
+            layouts,
         }
     }
 
@@ -750,10 +758,11 @@ pub(crate) fn warm_list(
         placed: loaded.bytes(),
         ..Work::default()
     };
+    let layouts = keep.then(|| descriptors.layouts().clone());
     let unit = descriptors.into_unit(Box::new(loaded));
     // A warm hit emitted nothing, so it has no record of any function: the next compile emits
     // every function once, and keeps the records from then on.
-    let kept = if keep {
+    let kept = if let Some(layouts) = layouts {
         let literals = literals
             .iter()
             .map(|literal| (literal.digest, (*literal).clone()))
@@ -763,6 +772,7 @@ pub(crate) fn warm_list(
             keys.into_iter().collect(),
             nvs_codegen::pieces::Records::default(),
             literals,
+            layouts,
         ))
     } else {
         None
@@ -815,8 +825,11 @@ pub(crate) fn compile_and_store(
     };
     let none = nvs_codegen::pieces::Records::default();
     let prior = kept.map_or(&none, |kept| &kept.records);
-    let mut compiled = nvs_codegen::compile_pieces(program, &|key| index.contains_key(key), prior)
-        .map_err(|_| 0_usize)?;
+    let no_layouts = nvs_codegen::pieces::Layouts::default();
+    let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
+    let mut compiled =
+        nvs_codegen::compile_pieces(program, &|key| index.contains_key(key), prior, layouts)
+            .map_err(|_| 0_usize)?;
     // A function that was not emitted wrote none of its literals, so they come from the last
     // compile's.
     if let Some(kept) = kept {
@@ -884,13 +897,14 @@ pub(crate) fn compile_and_store(
     } else {
         Provenance::Compiled
     };
+    let layouts = keep.then(|| descriptors.layouts().clone());
     let unit = descriptors.into_unit(Box::new(loaded));
-    let kept = keep.then(|| {
+    let kept = layouts.map(|layouts| {
         let literals = literals
             .iter()
             .map(|literal| (literal.digest, (*literal).clone()))
             .collect();
-        Kept::of(owned, known, records, literals)
+        Kept::of(owned, known, records, literals, layouts)
     });
     Ok(Built {
         unit,
