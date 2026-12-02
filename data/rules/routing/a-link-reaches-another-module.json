@@ -1,6 +1,6 @@
 {
-  "title": "A link to another module (another program on the server) names its route through an `autoload links` root; the compiler checks the method and the server picks the mount, with `canonical` breaking a tie",
-  "status": "shipped",
+  "title": "A link needs the `links` feature on its route's folder; `routes` keeps it in this program, and without `routes` the compiler checks the method and the server picks the mount, with `canonical` breaking a tie",
+  "status": "designed",
   "seeAlso": [
     "routing/link-target-and-params-are-checked",
     "routing/link-carries-the-mount-prefix",
@@ -10,5 +10,6 @@
   "guardedBy": [
     "crates/nvs-types/src/links.rs",
     "crates/nvs-config/tests/mount.rs"
-  ]
+  ],
+  "goal": "autoload-features"
 }

@@ -3,6 +3,8 @@
 
 # The editor
 
+*2 of 90 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="ide-one-grammar-one-tree"></a>
 
 ## The resilient parse is the one grammar's AST plus a trivia layer and an offset index, never a second tree
@@ -604,7 +606,7 @@ server process's life after its first `Core` jump, and one copy on disk per serv
 
 <a id="ide-the-request-set-is-closed"></a>
 
-## The server answers twenty-three standard requests and eight of Novis's own, each admitted because a structure already built is its answer, and a test keeps the list from growing
+## The server answers twenty-three standard requests and eight of Novis's own, each admitted because a structure already built is its answer, and a test keeps the list from growing  *(designed — owned by goal autoload-features)*
 
 `rule:ide/the-request-set-is-closed`
 
@@ -617,7 +619,8 @@ method outside it is answered `MethodNotFound`. Each is named because "minimal" 
 scope grows. The first nine: `publishDiagnostics` (the existing `nvs check` pipeline, at
 the negotiated encoding, `code` set, phase-gated per [`ide/diagnostics-are-phase-gated`](ide.md#ide-diagnostics-are-phase-gated)); `hover`
 (the declared type, a `Core` member's registry signature row, a declaration's doc-comment run as
-Markdown, an `autoload` prefix's namespace and roots, the class the string of `as class<T>` or a
+Markdown, an `autoload` prefix's namespace and roots, an `autoload` feature key's text out of the
+feature table, what the feature adds and what it needs, the class the string of `as class<T>` or a
 class-name argument names, the absolute path a path argument names and whether anything is there, a `@see`
 member target as the member's own hover, and a `@see` file target as its path and, when it names a
 heading, that heading's section up to the next heading, at most 20 lines); `definition` (the declaring
@@ -627,7 +630,8 @@ argument included, and each doc-tag target: a `@see` member target to the member
 line, and an `@example` path to the file); `completion` (keywords by position, members off a resolved
 receiver including `Core` classes, enum cases after `Type::`, in-scope variables, inside a `require` or
 `autoload` path string or a path argument the entries of the directory its text reaches, inside an
-`autoload` prefix the namespaces the workspace declares, inside the string of `as class<T>` the classes
+`autoload` prefix the namespaces the workspace declares, inside an `autoload` bag the features the
+line does not write yet, inside the string of `as class<T>` the classes
 that are a `T`, inside a class-name argument the classes the program declares, and inside a `@see`
 argument the members as before and, once the text holds `/` or `.`, the files of the project relative
 to the writing file, with the heading slugs of a Markdown file after `#` — no workspace symbol search);
@@ -636,7 +640,7 @@ class), one request in three methods, `full`, `full/delta` and `range`, which an
 ([`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous)); `documentSymbol`; and three that are projections of data the tree already
 holds rather than features built on it — `selectionRange` (the index's ancestor list is the response),
 `foldingRange` (the same walk plus comment blocks out of the trivia layer) and `documentLink` (the
-resolved path string of a `require`, each `autoload` root and `discover` glob, which name the directory
+resolved path string of a `require`, each `autoload` path and glob, which name the directory
 each resolves to and list, an `autoload` prefix, which names the first of its roots that exists, and a
 path argument, which names the file or directory the checker resolved it to, each `@see` file target,
 opened at its heading's line, and each `@example` path). A path argument is a string
@@ -661,6 +665,14 @@ class<T>` and a class-name argument hover and jump as the class whose whole name
 as written, because the run-time lookup resolves no `use` line, so `'\App\User'` and a short name
 answer nothing.
 
+**The `autoload` bag is explained from one table.** The feature keys, their types, what each adds and
+what each needs are one table in `crates/nvs-types`, the way `#[Test]`'s roster and the attribute docs
+are. The checker reads it to judge a bag, and `hover`, `completion`, `signatureHelp` and `nvs help`
+read it for their text, so no second copy of the text exists. `signatureHelp` on an `autoload` call
+shows the path, `prefix` and every feature with what it adds. The quick fixes on a bag, such as adding
+`code: true` to a feature that needs it or deleting a `false` key, are the `Suggestion`s of the
+diagnostics, under [`ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows`](ide.md#ide-a-code-action-ships-only-a-fix-a-diagnostic-already-knows).
+
 A doc-tag target is read the same way. The checker's `check_see`, `check_example` and the `@throws`
 check record what each tag resolved to in `nvs_hir::doc_targets::DocTargets`, keyed by the argument's
 span, and `definition`, `hover`, `documentLink`, `semanticTokens`, the index and `willRenameFiles` read
@@ -671,7 +683,8 @@ gets no link, no hover and no jump; its diagnostic and its quick fix are the ans
   resolved call, per compile, the `Vec` not allocated for a method that marks nothing. In the server,
   one existence test per literal, root or path argument per link or hover request, and one resolved
   target per doc tag for as long as the file's analysis is kept. A hover on an anchored file target
-  reads that Markdown file once. Nothing at run time.
+  reads that Markdown file once. The index keeps one feature set per folder per entry. Nothing at run
+  time.
 
 The first non-standard request is `nvs/redactions`
 ([`ide/redaction-ranges-come-from-the-server`](ide.md#ide-redaction-ranges-come-from-the-server)), non-standard because LSP has no shape for "do not
@@ -693,9 +706,12 @@ the twenty-first, is admitted the same way: it searches the same index's declara
 that rule's reader too. A `.lspt` case renders it one line per declaration, `file:L:C kind name`, then
 `in` and the class or namespace it is declared in. `signatureHelp`,
 `typeDefinition` and `implementation` read what `hover` and `definition` already resolve. `inlayHint` is the
-eighth, and it is admitted for two idioms that are settled and no others: a `var` declaration's
-inferred type and a bare literal argument's parameter name, both read out of the type phase's own tables
-and never re-derived. A site those tables hold nothing for gets no hint: an editor draws a hint as if the
+eighth, and it is admitted for three shapes that are settled and no others: a `var` declaration's
+inferred type, a bare literal argument's parameter name, and, after each `autoload` line, the folders
+the line reaches with the added features of each, such as `App\Blog: code, links, routes`. The first
+two are read out of the type phase's own tables and the third out of the autoload map the compile
+built, and none is re-derived. The third shows the sum of every line, so a reader sees what a folder
+ends up with where they edit one of its lines. A site those tables hold nothing for gets no hint: an editor draws a hint as if the
 source said it, so a re-derived one is a confident lie. `nvs.inlayHints.parameterNames`, on by default,
 turns the parameter-name hints off and keeps the type hints. The server drops them from its answer and
 asks a client that supports it to fetch its hints again, so no restart is needed. `hints::for_document`
@@ -717,6 +733,13 @@ single target for it, and neither is a method taken as a callable value.
 report's per-test lines for a "used by" count, and `nvs debug`'s index, read-only, for the query lens
 of [`ide/a-query-lens-shows-what-one-recorded-request-ran-at-a-site`](ide.md#ide-a-query-lens-shows-what-one-recorded-request-ran-at-a-site). The query calls the lens
 sits on are the index's, the calls the checker resolved to a member that takes a query site id.
+
+A lens on each `#[Route]`, `#[Command]` and `#[Test]` method lists every entry point of the workspace
+that reaches its file, with what that entry does with it: "served by `Shop/public/index.nvs` · code
+only in `Blog/public/index.nvs`". A test that no entry gives `tests` says that no program runs it. The
+entries are `SymbolIndex::readers`, and each entry's folder features are index data, stored per entry
+and kept on disk with the rest of the index ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)), so an
+edited `autoload` line moves every lens that reads it.
 
 The second non-standard request is `nvs/regions`
 ([`ide/a-template-region-gets-the-editors-services-and-formatter`](ide.md#ide-a-template-region-gets-the-editors-services-and-formatter)), and it passes the same test the
@@ -813,8 +836,8 @@ binaries. It is non-standard because LSP has no shape for a local page an editor
 - **`textDocument/declaration`.** It is refused rather than deferred: Novis has no declaration that is
   not the definition, so it would answer identically to `textDocument/definition`. That is two
   capabilities and two menu entries for one answer, and the crate names neither spelling of it.
-- **Inlay hints for everything an editor could annotate.** Every shape but the two shows an idiom that
-  is not settled. A third shape — a `foreach` variable, a
+- **Inlay hints for everything an editor could annotate.** Every shape but the three shows an idiom
+  that is not settled. A fourth shape — a `foreach` variable, a
   chained call's intermediate type, a closure's return — is a decision on the same test a new request
   is.
 - **Parameter-name hints off by default.** A literal argument is the one place a reader cannot see
@@ -2632,7 +2655,7 @@ which `bun nv directives --check-template` holds to the parser that refuses an u
 ([`config/a-duplicate-key-is-an-error-and-so-is-an-unknown-one`](config.md#config-a-duplicate-key-is-an-error-and-so-is-an-unknown-one)), so completion, hover with type and
 default, and "no such directive" are three readings of one registry, and `[[include]]`'s `path` and `dir`
 complete as paths — scoped to the workspace's config tree, never to every TOML file; a `require` path,
-an `autoload` root or `discover` glob, and a string argument at a parameter the registry or
+an `autoload` path or glob, and a string argument at a parameter the registry or
 `#[Core\Path]` marks as a path, which complete as the entries of the one directory the text before the
 cursor reaches, read through the listing the compiler resolves a glob with; an `autoload` prefix, which
 completes as the namespaces of the declarations the workspace index and the analysis already hold; the
@@ -2880,7 +2903,7 @@ silence every set in a file until it is regenerated. A file under `vendor/` is a
 
 <a id="ide-a-bare-name-reaches-every-type-and-imports-the-one-accepted"></a>
 
-## A bare name is offered every type the file's program can load, by short name, and accepting one that needs an import writes its `use` line
+## A bare name is offered every type the file's program can load, by short name, and accepting one that needs an import writes its `use` line  *(designed — owned by goal autoload-features)*
 
 `rule:ide/a-bare-name-reaches-every-type-and-imports-the-one-accepted`
 
@@ -2903,10 +2926,10 @@ no conversion. A type declared inside a class, `Shop\Cart::State`, is tested by 
 it is loaded with that class. Where two roots of one prefix both hold the file, it is offered: the label
 is keyed by name and appears once. `Core` is always offered, since no program autoloads into it.
 
-**An `autoload links` root loads nothing** ([`programs/autoload`](programs.md#programs-autoload)), so its types are not offered at a
-bare name, a `Ns\` list, `use` or `new`. **A file whose map has no ordinary entry is offered every
-type**, as before the narrowing: a file no program loads, a new class file before any entry maps it, a
-program that only uses `require`, and a map of `links` lines alone. An empty list there would offer
+**A folder without `code` loads nothing** ([`programs/autoload`](programs.md#programs-autoload)), so its types are not offered at a
+bare name, a `Ns\` list, `use` or `new`. **A file whose map has no folder with `code` is offered every
+type**: a file no program loads, a new class file before any entry maps it, a program that only uses
+`require`, and a map of `{links: true}` lines alone. An empty list there would offer
 nothing to start from.
 
 **Four lists stay workspace-wide.** The namespaces offered inside an `autoload` prefix or path string,

@@ -3,9 +3,11 @@
 
 # Testing
 
+*2 of 96 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="testing-test-attribute"></a>
 
-## A test is a method marked `#[Test]`, and its table is built while compiling
+## A test is a method marked `#[Test]`, and its table is built while compiling  *(designed — owned by goal autoload-features)*
 
 `rule:testing/test-attribute`
 
@@ -22,17 +24,18 @@ shape a test method has, asked once. Each row also carries the span of its metho
 about that test already points — because that is the one fact about a test nothing downstream can
 recompute, and it is what locates a test in a report and in an editor's test tree.
 
-**The table keeps no `#[Test]` or `#[Property]` row for a class whose file lies in a package below
-the entry's folder** ([`packaging/a-package-file-stays-under-its-declared-prefix`](packaging.md#packaging-a-package-file-stays-under-its-declared-prefix) places the
-file). A program loads a dependency to call it, not to test it, and a failing or slow test of
-somebody else's code would otherwise fail or slow the application's suite, whether the class came
-through `require`, `autoload` or a `discover` glob. The rows leave once every class is checked, in
-the step that drops an abstract class's tests, so the package's fixtures and hooks stay, and a
-subclass in the application runs every test it inherits ([`testing/hook-inheritance`](testing.md#testing-hook-inheritance)). A
-package's tests run when its folder, or a file in it, is the entry, because a `package.toml` in the
-entry's folder or above it is the application's. The editor places no file in a package, so its
-test tree keeps the rows. Cost: one symbol lookup and one file lookup per class that has a row, once
-per compile; nothing at run time.
+**The table keeps a `#[Test]` or `#[Property]` row only for a class whose folder has `tests`**
+([`programs/autoload`](programs.md#programs-autoload)), or whose file is the entry or one it `require`s. A program loads a
+dependency to call it, not to test it, and a failing or slow test of somebody else's code would
+otherwise fail or slow the application's suite. The line `nvs pkg fetch` writes adds `code` alone
+([`packaging/a-fetched-package-is-an-autoload-line`](packaging.md#packaging-a-fetched-package-is-an-autoload-line)), so a package's tests stay out of the
+application's suite with no rule about packages. A package's tests run when the package's folder is
+the entry, through its own line with `tests: true`. The rows leave once every class is checked, in the
+step that drops an abstract class's tests, so a folder's fixtures and hooks stay, and a subclass in a
+folder with `tests` runs every test it inherits ([`testing/hook-inheritance`](testing.md#testing-hook-inheritance)). The editor's test
+tree keeps every row, and the lens of a test that no entry gives `tests` says that no program runs
+it ([`ide/the-request-set-is-closed`](ide.md#ide-the-request-set-is-closed)). Cost: one feature lookup per class
+that has a row, once per compile; nothing at run time.
 
 `#[Test]`'s payload is an options bag — `skip`, `at`, `seed`, `db`, `server`, `retries`,
 `because`, `timeout` ([`testing/a-test-has-a-wall-time-limit`](testing.md#testing-a-test-has-a-wall-time-limit)), `tags`
@@ -1007,7 +1010,7 @@ retry calls the method again.
 
 <a id="testing-in-process-request"></a>
 
-## A test request is dispatched in-process through the compiled route table, and its input arrives `tainted`
+## A test request is dispatched in-process through the compiled route table, and its input arrives `tainted`  *(designed — owned by goal autoload-features)*
 
 `rule:testing/in-process-request`
 
@@ -1068,7 +1071,7 @@ such, as a task left running does ([`testing/task-tree-and-virtual-clock`](testi
 work stays detached from the response.
 
 **A test request gives the link to another module that `nvs serve` gives.** Where the unit links to
-a route of an `autoload links` root and the configuration the test run reads writes a
+a route served on another mount, one whose folder has `links` and no `routes`, and the configuration the test run reads writes a
 `[[server.mount]]` table, the run expands that table and compiles each row's entry once, as the boot
 does. The `mount` key picks the served row by its prefix, the row with no host first, and each link
 is resolved by the function the server calls ([`routing/a-link-reaches-another-module`](routing.md#routing-a-link-reaches-another-module)). With

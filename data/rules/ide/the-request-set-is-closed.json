@@ -1,6 +1,6 @@
 {
   "title": "The server answers twenty-three standard requests and eight of Novis's own, each admitted because a structure already built is its answer, and a test keeps the list from growing",
-  "status": "shipped",
+  "status": "designed",
   "seeAlso": [
     "ide/redaction-ranges-come-from-the-server",
     "ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows",
@@ -21,5 +21,6 @@
     "tests/lsp/hover/an-autoload-prefix-answers-its-namespace-and-its-roots.lspt",
     "crates/nvs-lsp/tests/autoload.rs",
     "editors/vscode/test/client/links.test.ts"
-  ]
+  ],
+  "goal": "autoload-features"
 }

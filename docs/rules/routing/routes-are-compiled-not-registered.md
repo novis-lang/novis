@@ -1,7 +1,10 @@
 A route is declared where its handler is: `#[Route(path: "/users/{id}", method: Http\Method::Get)]`
 on a method, and the method is the route's identity. The compiler reads every such attribute, through the program
 enumeration `rule:programs/implementing` already built, into a route table baked into the compiled
-unit. Nothing registers a route at run time — there is no routes file, no `$router->get(...)`, and no
+unit. **The table holds the routes of the folders with `routes`** (`rule:programs/autoload`), and of
+the entry and the files it `require`s. A `#[Route]` in a folder whose lines do not add `routes` gets no
+row, even when the class is loaded by name or as a parent class, so a program that uses another
+module's code never serves that module's URLs. Nothing registers a route at run time — there is no routes file, no `$router->get(...)`, and no
 generated cache to warm or go stale, because the work that cache exists to save is done while compiling.
 
 Three bugs every runtime router discovers late are compile errors here, each naming both sites. **Two

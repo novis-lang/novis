@@ -37,9 +37,10 @@ its own class. A written reference to an instance method needs the receiver
 `expressions/method-reference` asks for: inside an instance method of its own class it carries `$this`,
 and from anywhere else the route method is `static`, or the link is written with `Core\Router::url`.
 
-**The table is the program's own.** A reference to a class under an `autoload links` root stays
-`E0897` (`routing/a-link-reaches-another-module`): that class is not compiled into the program, so no
-callable value of it exists. A link to another module is written with `Core\Router::url` directly.
+**The table is the program's own.** A reference to a class under a folder with `links` and no
+`code` stays `E0897` (`routing/a-link-reaches-another-module`): that class is not compiled into the
+program, so no callable value of it exists. A route of a folder without `routes` is served on another
+mount, so it is not a `Target` either. A link to another module is written with `Core\Router::url` directly.
 
 **The marks are read from the signature the call resolves to**, as `#[Core\Path]`'s are. An override
 neither inherits nor needs them, and a call through an override with no marks is not checked while
@@ -55,6 +56,6 @@ run time and nothing per request.
 - **Skipping the visibility check for a `Target` argument.** The method receives a real callable and
   can call it, so skipping the check would let any class take another class's `private` method and
   call it. Security and request isolation outranks the convenience.
-- **A links-root route at a `Target` argument.** It needs a new run-time value that names a route
+- **A route served on another mount at a `Target` argument.** It needs a new run-time value that names a route
   without a callable, and the run time does not change for this feature. A link to another module is
   `Core\Router::url`'s.

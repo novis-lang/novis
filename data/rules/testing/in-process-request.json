@@ -1,6 +1,6 @@
 {
   "title": "A test request is dispatched in-process through the compiled route table, and its input arrives `tainted`",
-  "status": "shipped",
+  "status": "designed",
   "seeAlso": [
     "testing/isolate-per-test",
     "testing/task-tree-and-virtual-clock",
@@ -13,5 +13,6 @@
     "tests/conformance/core/an-in-process-responses-status-is-the-programs-own-or-200.nvst",
     "tests/conformance/core/a-program-with-no-ephemeral-listener-reads-no-address.nvst",
     "crates/nvs-cli/src/runner.rs"
-  ]
+  ],
+  "goal": "autoload-features"
 }

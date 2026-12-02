@@ -1,6 +1,6 @@
 {
   "title": "A bare name is offered every type the file's program can load, by short name, and accepting one that needs an import writes its `use` line",
-  "status": "shipped",
+  "status": "designed",
   "seeAlso": [
     "ide/completion-offers-only-what-the-compiler-derived",
     "ide/check-scope-defaults-to-the-workspace",
@@ -15,5 +15,6 @@
     "tests/lsp/completion/a-bare-name-reaches-a-core-class-by-its-last-segment.lspt",
     "tests/lsp/completion/the-end-of-an-unresolved-receiver-offers-the-types.lspt",
     "tests/lsp/completion/an-argument-position-in-a-static-call-offers-the-position-list.lspt"
-  ]
+  ],
+  "goal": "autoload-features"
 }

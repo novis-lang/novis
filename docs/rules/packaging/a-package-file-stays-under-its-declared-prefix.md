@@ -27,7 +27,7 @@ The file's package is found from its real path: the outermost `package.toml` wit
 between the file and the entry's directory. A manifest with no name ends nothing, and one inside a
 package's directory is never read, so it makes no second package and no hole in the first: every file
 under the package's directory is checked against the package's name. A package kept inside another
-package's directory moves beside it. An autoloaded file, a file a `discover` glob found and a file a
+package's directory moves beside it. An autoloaded file, a file an `autoload` glob found and a file a
 `require` loaded are placed by this one rule (`crates/nvs-types/src/package.rs`). The diagnostic is
 `E0660`, and a manifest whose name is not `Vendor\Package` is `E0659`. Cost: one `stat` per directory
 between a loaded file and the entry's, at compile time.

@@ -17,10 +17,10 @@ no conversion. A type declared inside a class, `Shop\Cart::State`, is tested by 
 it is loaded with that class. Where two roots of one prefix both hold the file, it is offered: the label
 is keyed by name and appears once. `Core` is always offered, since no program autoloads into it.
 
-**An `autoload links` root loads nothing** (`rule:programs/autoload`), so its types are not offered at a
-bare name, a `Ns\` list, `use` or `new`. **A file whose map has no ordinary entry is offered every
-type**, as before the narrowing: a file no program loads, a new class file before any entry maps it, a
-program that only uses `require`, and a map of `links` lines alone. An empty list there would offer
+**A folder without `code` loads nothing** (`rule:programs/autoload`), so its types are not offered at a
+bare name, a `Ns\` list, `use` or `new`. **A file whose map has no folder with `code` is offered every
+type**: a file no program loads, a new class file before any entry maps it, a program that only uses
+`require`, and a map of `{links: true}` lines alone. An empty list there would offer
 nothing to start from.
 
 **Four lists stay workspace-wide.** The namespaces offered inside an `autoload` prefix or path string,

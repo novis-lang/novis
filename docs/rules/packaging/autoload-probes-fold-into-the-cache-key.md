@@ -8,9 +8,10 @@ as a file the unit compiled, by the same background check and under the same rat
 folds into the unit's cache key exactly as the target triple does.
 
 A **discovery query** (`rule:programs/implementing`) makes a unit depend on directory *contents*:
-adding a module that nothing references must change the generated list. So every directory listed
-during the scan — not just the roots, since a directory's `mtime` does not propagate upward — joins
-the check, and the sorted list of discovered names hashes into the key, so a listing that changes
+adding a module that nothing references must change the generated list. A scan lists only the folders with
+`routes`, `commands`, `tests` or `discoverable`, so a folder with only `code` or `links` is never a
+listed directory and changes no key by its contents. Every directory listed during the scan — not
+just the folders, since a directory's `mtime` does not propagate upward — joins the check, and the sorted list of discovered names hashes into the key, so a listing that changes
 without changing the discovered set recompiles nothing.
 
 **No new directive.** Both ride the existing revalidation directives, which are `System`-class

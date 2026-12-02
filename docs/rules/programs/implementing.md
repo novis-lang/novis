@@ -23,8 +23,15 @@ walks `extends` as well as `implements` and counts a declaration as reaching its
 every command, `nvs test` included (`rule:testing/a-test-only-declaration-is-test-code`), so a test
 sees the classes production runs.
 
-Answering the query means parsing and collecting declarations from every file under every autoload root
-— the one place resolution is not lazy, and the only thing in Novis that makes a compiled unit depend
+**Only a class whose folder has `discoverable` is listed** (`rule:programs/autoload`), and so is a
+class of the entry or of a file it `require`s. A class loaded by name from a folder without
+`discoverable` is a value the program can create and is still never listed. A class that nothing
+loaded can never be a value, because nothing loads a class at run time
+(`rule:programs/no-runtime-autoload`).
+
+Answering the query means parsing and collecting declarations from every file under every listed
+folder — a folder with `routes`, `commands`, `tests` or `discoverable`. A folder with only `code` or
+`links` is never listed. This is the one place resolution is not lazy, and the only thing in Novis that makes a compiled unit depend
 on a *directory's contents* rather than a file's bytes. It is therefore opt-in: **a program that calls
 no `Core\Program` enumeration member — this one, `implementingWith` or `constructors` — nor a
 `Core\Router` or `Core\Request` member whose answer comes from the compile-time route table performs no
@@ -32,7 +39,7 @@ scan at all**, and a program calling any of them pays the directory-listing depe
 many it calls. Type checking and lowering stay lazy regardless — a discovered class nobody calls is
 never checked past its declaration and never reaches codegen.
 
-- **Memory:** the scan's symbol entries are O(declarations under the autoload roots), held per host and
+- **Memory:** the scan's symbol entries are O(declarations under the listed folders), held per host and
   only by a program that runs a scan. A class selector is compile-time only and adds nothing to the
   request path.
 

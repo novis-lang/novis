@@ -816,7 +816,7 @@ therefore narrow what `[grants]` gives and never widen it.
 The key is a namespace because a path is the one thing about third-party code a developer is invited
 to change. Overriding one class of a dependency by putting a file in an earlier autoload root is a
 supported pattern, and under a path key that file would hold the application's authority. Code the
-package manager never fetched, such as a git submodule, a `discover` glob or a pasted file, has no
+package manager never fetched, such as a git submodule, an `autoload` glob or a pasted file, has no
 package path at all, and most untrusted code arrives that way. A namespace is stable exactly where the
 path is not: an override must declare the namespace it overrides, and hand-copied code keeps the
 namespace its own source declares.
@@ -841,7 +841,7 @@ namespace that inherits the standard library's own authority.
 - **A `grants` clause on the `autoload` declaration.** A `require`d file may declare a namespace with
   no `autoload` line involved, so grants on the import site protect only code that arrived by that
   route. For a fetched package the clause would also sit in a generated file marked *do not edit*,
-  it would state a fact `[grants]` already states, and one `discover` line covers many prefixes, so
+  it would state a fact `[grants]` already states, and one `autoload` glob covers many prefixes, so
   the clause has no single namespace to attach to.
 
 <sub>See also [`security/authority-is-the-enclosing-namespace`](security.md#security-authority-is-the-enclosing-namespace), [`security/capability-roster-is-closed`](security.md#security-capability-roster-is-closed), [`security/longest-prefix-wins`](security.md#security-longest-prefix-wins), [`packaging/package-toml-is-a-tool-input`](packaging.md#packaging-package-toml-is-a-tool-input), [`packaging/a-package-name-is-vendor-slash-name`](packaging.md#packaging-a-package-name-is-vendor-slash-name).</sub>

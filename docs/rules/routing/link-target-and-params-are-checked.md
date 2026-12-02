@@ -29,8 +29,8 @@ when its type is the parameter's or a subtype of it, when it is a `string` of an
 or when it is a scalar whose text the parameter's conversion reads: `int` and `uint` for `int`, `uint`
 and `decimal`, `float` for `decimal`, any scalar or enum for `string`, and its backing type for an
 enum. The `null` part of a value's type is not judged here: a `null` query value writes no key
-(`rule:routing/a-leftover-link-key-is-a-query-string`). A route of another module's links root has no
-signature in this program, so its values are not type-checked. **What it spends:** compile time only,
+(`rule:routing/a-leftover-link-key-is-a-query-string`). A route under a folder with `links` and no `code`
+has no signature in this program, so its values are not type-checked. **What it spends:** compile time only,
 one type comparison per written key.
 
 **A literal value is then held to the conversion of the parameter it supplies**, and one the

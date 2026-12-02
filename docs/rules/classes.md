@@ -3,6 +3,8 @@
 
 # Classes
 
+*1 of 56 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="classes-no-free-functions-or-constants"></a>
 
 ## No `function` and no `const` may be declared outside a class body
@@ -147,17 +149,16 @@ case asks `Core\Str` for it.
 
 <a id="classes-reserved-spellings-are-lower-case"></a>
 
-## Keywords, contextual keywords and the `<?nvs` tag are lower case and nothing else
+## Keywords, contextual keywords and the `<?nvs` tag are lower case and nothing else  *(designed — owned by goal autoload-features)*
 
 `rule:classes/reserved-spellings-are-lower-case`
 
 Keywords are matched exactly: `if` is a keyword, `IF` and `If` are not. The same holds for the
-contextual keywords — `spawn`, `script`, `with`, `await`, `type`, `from`, `by`, `get`, `set`,
-`discover`, `links` — for the `true`/`false`/`null` literals, and for the `<?nvs` open tag.
+contextual keywords — `spawn`, `script`, `with`, `await`, `type`, `from`, `by`, `get`, `set`
+— for the `true`/`false`/`null` literals, and for the `<?nvs` open tag.
 
 A contextual keyword lexes as an ordinary identifier and is read as a keyword only where what follows
-it fits its production: `script` after `spawn`, an operand after `await`, `links` directly after
-`autoload`, `discover` directly after `autoload` or `autoload links`. So a program that already uses one of these spellings as a constant, a function, a method or
+it fits its production: `script` after `spawn`, an operand after `await`. So a program that already uses one of these spellings as a constant, a function, a method or
 a class name still parses. The one reading this claims is `await($x)`, which is the operator over a
 parenthesised operand and not a call to a function named `await`.
 

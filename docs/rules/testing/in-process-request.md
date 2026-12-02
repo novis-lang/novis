@@ -55,7 +55,7 @@ such, as a task left running does (`rule:testing/task-tree-and-virtual-clock`). 
 work stays detached from the response.
 
 **A test request gives the link to another module that `nvs serve` gives.** Where the unit links to
-a route of an `autoload links` root and the configuration the test run reads writes a
+a route served on another mount, one whose folder has `links` and no `routes`, and the configuration the test run reads writes a
 `[[server.mount]]` table, the run expands that table and compiles each row's entry once, as the boot
 does. The `mount` key picks the served row by its prefix, the row with no host first, and each link
 is resolved by the function the server calls (`rule:routing/a-link-reaches-another-module`). With

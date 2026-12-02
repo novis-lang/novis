@@ -6,7 +6,7 @@ context: [crates/nvs-hir/src/autoload.rs, docs/rules/programs/autoload.md]
 stages:
   - id: 1
     title: "the rules say what each autoload feature adds"
-    status: open
+    status: done
     context: [docs/rules/routing/a-link-reaches-another-module.md, docs/rules/routing/routes-are-compiled-not-registered.md, docs/rules/programs/implementing.md, docs/rules/testing/test-attribute.md, docs/rules/packaging/a-fetched-package-is-an-autoload-line.md, docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md, docs/rules/ide/the-request-set-is-closed.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "the call form parses, and the map adds up the features of every line per folder"
@@ -236,6 +236,19 @@ map gains a small set per folder, O(prefixes) as before. Programs whose other mo
 scan fewer folders, so they compile faster and their cache keys depend on fewer directories. The
 editor index stores one feature set per folder per entry.
 
+**Decided in stage 1, by the priority ordering.**
+- The fifteen rules stage 1 changed are `"status": "designed"` with `"goal": "autoload-features"` in
+  their record under `data/rules/`, because they state behaviour the compiler does not have yet. Stage
+  9 sets each back to `shipped`. `grep -l '"goal": "autoload-features"' data/rules -r` lists them.
+- A file has the features of every folder it lies in, so nested folders of two lines add up too.
+- A glob is written alone, never inside a list of paths: `E_AUTOLOAD_GLOB_SHAPE`. The probe order
+  between two globs would need a rule of its own (Declined in `rule:programs/autoload`).
+- A key written twice in one bag does not compile, with the unknown-key error's family.
+- Only a folder with `code` is probed for a name. A `{links: true}` folder is read only for a link's
+  target file.
+- `discover` and `links` leave the contextual keywords of
+  `rule:classes/reserved-spellings-are-lower-case` once stage 5 removes the old form.
+
 **What stops it.** One attempt per item, and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -247,7 +260,7 @@ Nothing runs as a side goal.
 
 ### 1. the rules say what each autoload feature adds
 
-- [ ] `docs/rules/programs/autoload.md:1` is rewritten whole: the call form, the six features and the
+- [x] `docs/rules/programs/autoload.md:1` is rewritten whole: the call form, the six features and the
   table, the adding up, `false`, the glob in the path, `prefix`, the errors, and what it spends. The
   Declined list adds:
   - a row of keywords after `autoload`
@@ -260,19 +273,19 @@ Nothing runs as a side goal.
   - `searchable` and `listed` as names for `discoverable`
 
   The old Declined items about `for links` and a separate `link` declaration stay, reworded.
-- [ ] `docs/rules/routing/a-link-reaches-another-module.md:1` and
+- [x] `docs/rules/routing/a-link-reaches-another-module.md:1` and
   `docs/rules/routing/routes-are-compiled-not-registered.md:3`: the route table holds the routes of
   folders with `routes`. A link needs `links`, and `routes` decides where it goes. The Declined item
   "compiling the linked module into the linking program" is rewritten: `code` and `links` together now
   allow it, and routes still stay out.
-- [ ] `docs/rules/programs/implementing.md:26`: a scan lists only folders with a listing feature, and
+- [x] `docs/rules/programs/implementing.md:26`: a scan lists only folders with a listing feature, and
   only `discoverable` puts a class in the list. `docs/rules/testing/test-attribute.md:14`: the package
   paragraph is replaced by `tests`. `docs/rules/packaging/a-fetched-package-is-an-autoload-line.md:1`:
   the generated line adds `code`. `docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md:1`:
   only listed folders are listed directories.
-- [ ] `docs/rules/ide/the-request-set-is-closed.md:9`: the hover, completion and signature help of the
+- [x] `docs/rules/ide/the-request-set-is-closed.md:9`: the hover, completion and signature help of the
   autoload bag, the third inlay hint shape, and the lens of every entry that reaches a route's file.
-- [ ] An `Explore` subagent lists every fragment under `docs/rules/` that shows the old syntax in a
+- [x] An `Explore` subagent lists every fragment under `docs/rules/` that shows the old syntax in a
   code sample or prose (21 fragments mention `discover` or `autoload links`, among 85 that mention
   `autoload`). Each is rewritten to the call form. The `docs/ground-rules.md` lines of every changed
   title agree. Then `bun nv rules --check`.
@@ -426,6 +439,8 @@ another. The two sets of files are disjoint.
 
 - [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, and
   `bun nv site --check review` green.
+- [ ] Every rule whose record says `"goal": "autoload-features"` is set back to `"status": "shipped"`,
+  its `goal` key removed, and `bun nv rules --render` and `bun nv rules --check` are green.
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
@@ -433,16 +448,28 @@ another. The two sets of files are disjoint.
 
 ### State
 
-An interactive session wrote this goal on 2026-12-01, after designing it with the user. Nothing is
-built yet. Read-only searches found every anchor above on that day. The corpus count was 262 lines:
-- 161 in `.nvs` files
-- 80 in `.nvst` files
-- 21 in `.lspt` files
-- inline fixtures in 53 Rust files
+Stage 1 is done, and the check `rules` is green. `rule:programs/autoload` is rewritten whole in the
+call form, with the feature table, the adding up, the bag checks, the glob, one home per prefix, the
+rows from a folder, the listed folders and the Declined list. The link, route table, implementing,
+test, package, cache-key and IDE rules say the same, and a sweep moved nine more fragments off
+`discover` and `autoload links`. Fifteen rules are `designed`, owned by this goal (see § *Decided in
+stage 1*). The sweep was ten lines, so the session wrote it itself and spawned no subagent.
+
+The nightly failures the acceptance sweep named ran on the release commit `97d8395a9b`. Both are
+fixed on `main` already: the `docs` job's four absolute links by `50d6fc8a09`, and the aarch64 race in
+`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` by `6f007f09c5` and `7df06f482b`.
+
+Nothing in `crates/` has changed. The corpus count when the goal was written was 262 lines: 161 in
+`.nvs` files, 80 in `.nvst` files, 21 in `.lspt` files, and inline fixtures in 53 Rust files.
 
 ### Next
 
-Stage 1 from its first item. The check `rules` is green before the stage starts. The stage keeps it
-green.
+Stage 2 from its first item: `crates/nvs-syntax/src/parser/decl.rs:747` (`parse_autoload_decl`), then
+`crates/nvs-hir/src/autoload.rs:117` (`Site`). Take the new codes from
+`crates/nvs-diagnostics/src/code/names.rs` at the next free number, and pull before the commit. The
+old form keeps parsing until stage 5, so the tree builds between stages. Expect no test to go red from
+stage 1. `rule:programs/autoload`'s `guardedBy` names
+`tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst`, which stage 5
+rewrites or replaces, since an explicit line no longer overrides a glob.
 
 ### Backlog

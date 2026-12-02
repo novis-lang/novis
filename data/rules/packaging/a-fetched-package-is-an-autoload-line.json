@@ -1,6 +1,6 @@
 {
   "title": "A fetched package is reached by an ordinary `autoload` line in a committed, generated `vendor/packages.nvs`",
-  "status": "shipped",
+  "status": "designed",
   "seeAlso": [
     "programs/no-runtime-autoload",
     "programs/autoload",
@@ -10,5 +10,6 @@
   ],
   "guardedBy": [
     "crates/nvs-cli/tests/package_fetch.rs"
-  ]
+  ],
+  "goal": "autoload-features"
 }

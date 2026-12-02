@@ -14,7 +14,7 @@ which `bun nv directives --check-template` holds to the parser that refuses an u
 (`rule:config/a-duplicate-key-is-an-error-and-so-is-an-unknown-one`), so completion, hover with type and
 default, and "no such directive" are three readings of one registry, and `[[include]]`'s `path` and `dir`
 complete as paths — scoped to the workspace's config tree, never to every TOML file; a `require` path,
-an `autoload` root or `discover` glob, and a string argument at a parameter the registry or
+an `autoload` path or glob, and a string argument at a parameter the registry or
 `#[Core\Path]` marks as a path, which complete as the entries of the one directory the text before the
 cursor reaches, read through the listing the compiler resolves a glob with; an `autoload` prefix, which
 completes as the namespaces of the declarations the workspace index and the analysis already hold; the

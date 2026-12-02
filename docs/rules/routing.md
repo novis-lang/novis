@@ -3,16 +3,21 @@
 
 # Routing
 
+*5 of 33 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="routing-routes-are-compiled-not-registered"></a>
 
-## A route is a `#[Route]` compiled into the unit's table, its three runtime bugs are compile errors, and one method's routes share one path
+## A route is a `#[Route]` compiled into the unit's table, its three runtime bugs are compile errors, and one method's routes share one path  *(designed — owned by goal autoload-features)*
 
 `rule:routing/routes-are-compiled-not-registered`
 
 A route is declared where its handler is: `#[Route(path: "/users/{id}", method: Http\Method::Get)]`
 on a method, and the method is the route's identity. The compiler reads every such attribute, through the program
 enumeration [`programs/implementing`](programs.md#programs-implementing) already built, into a route table baked into the compiled
-unit. Nothing registers a route at run time — there is no routes file, no `$router->get(...)`, and no
+unit. **The table holds the routes of the folders with `routes`** ([`programs/autoload`](programs.md#programs-autoload)), and of
+the entry and the files it `require`s. A `#[Route]` in a folder whose lines do not add `routes` gets no
+row, even when the class is loaded by name or as a parent class, so a program that uses another
+module's code never serves that module's URLs. Nothing registers a route at run time — there is no routes file, no `$router->get(...)`, and no
 generated cache to warm or go stale, because the work that cache exists to save is done while compiling.
 
 Three bugs every runtime router discovers late are compile errors here, each naming both sites. **Two
@@ -859,7 +864,7 @@ from the request target.
 
 <a id="routing-link-target-and-params-are-checked"></a>
 
-## `Core\Router::url` is a launderer that takes its route as a method reference, and a reference and `$params` written in the code are checked against the compiled table
+## `Core\Router::url` is a launderer that takes its route as a method reference, and a reference and `$params` written in the code are checked against the compiled table  *(designed — owned by goal autoload-features)*
 
 `rule:routing/link-target-and-params-are-checked`
 
@@ -894,8 +899,8 @@ when its type is the parameter's or a subtype of it, when it is a `string` of an
 or when it is a scalar whose text the parameter's conversion reads: `int` and `uint` for `int`, `uint`
 and `decimal`, `float` for `decimal`, any scalar or enum for `string`, and its backing type for an
 enum. The `null` part of a value's type is not judged here: a `null` query value writes no key
-([`routing/a-leftover-link-key-is-a-query-string`](routing.md#routing-a-leftover-link-key-is-a-query-string)). A route of another module's links root has no
-signature in this program, so its values are not type-checked. **What it spends:** compile time only,
+([`routing/a-leftover-link-key-is-a-query-string`](routing.md#routing-a-leftover-link-key-is-a-query-string)). A route under a folder with `links` and no `code`
+has no signature in this program, so its values are not type-checked. **What it spends:** compile time only,
 one type comparison per written key.
 
 **A literal value is then held to the conversion of the parameter it supplies**, and one the
@@ -941,7 +946,7 @@ is built on is the mount-relative one ([`routing/link-carries-the-mount-prefix`]
 
 <a id="routing-a-route-target-parameter-is-checked-like-a-link"></a>
 
-## A `#[Core\Router\Target]` parameter takes a route as `Core\Router::url` does, and a call that writes the route is checked like a link and stays an ordinary call
+## A `#[Core\Router\Target]` parameter takes a route as `Core\Router::url` does, and a call that writes the route is checked like a link and stays an ordinary call  *(designed — owned by goal autoload-features)*
 
 `rule:routing/a-route-target-parameter-is-checked-like-a-link`
 
@@ -984,9 +989,10 @@ its own class. A written reference to an instance method needs the receiver
 `expressions/method-reference` asks for: inside an instance method of its own class it carries `$this`,
 and from anywhere else the route method is `static`, or the link is written with `Core\Router::url`.
 
-**The table is the program's own.** A reference to a class under an `autoload links` root stays
-`E0897` (`routing/a-link-reaches-another-module`): that class is not compiled into the program, so no
-callable value of it exists. A link to another module is written with `Core\Router::url` directly.
+**The table is the program's own.** A reference to a class under a folder with `links` and no
+`code` stays `E0897` (`routing/a-link-reaches-another-module`): that class is not compiled into the
+program, so no callable value of it exists. A route of a folder without `routes` is served on another
+mount, so it is not a `Target` either. A link to another module is written with `Core\Router::url` directly.
 
 **The marks are read from the signature the call resolves to**, as `#[Core\Path]`'s are. An override
 neither inherits nor needs them, and a call through an override with no marks is not checked while
@@ -1002,7 +1008,7 @@ run time and nothing per request.
 - **Skipping the visibility check for a `Target` argument.** The method receives a real callable and
   can call it, so skipping the check would let any class take another class's `private` method and
   call it. Security and request isolation outranks the convenience.
-- **A links-root route at a `Target` argument.** It needs a new run-time value that names a route
+- **A route served on another mount at a `Target` argument.** It needs a new run-time value that names a route
   without a callable, and the run time does not change for this feature. A link to another module is
   `Core\Router::url`'s.
 
@@ -1128,20 +1134,29 @@ and the reason is logged.
 
 <a id="routing-a-link-reaches-another-module"></a>
 
-## A link to another module (another program on the server) names its route through an `autoload links` root; the compiler checks the method and the server picks the mount, with `canonical` breaking a tie
+## A link needs the `links` feature on its route's folder; `routes` keeps it in this program, and without `routes` the compiler checks the method and the server picks the mount, with `canonical` breaking a tie  *(designed — owned by goal autoload-features)*
 
 `rule:routing/a-link-reaches-another-module`
 
-A link to another module (another program on the same server) names that module's route the way a
-local link does: `Core\Router::url(Shop\View\Index::render)`. The route's class sits under a root the
-linking program declares with `autoload links` ([`programs/autoload`](programs.md#programs-autoload)), which is read for its
-routes and never compiled.
+A link names a route by its method: `Core\Router::url(Shop\View\Index::render)`. **A link needs
+`links`, and `routes` decides where it goes** ([`programs/autoload`](programs.md#programs-autoload)). `Core\Router::url` and
+`urlAbsolute` may name a route only when the folder of its class has the `links` feature; a link to
+a route in any other folder does not compile, and the message suggests `links: true` on that folder's
+line. A link to a route whose folder also has `routes` stays in this program, through the local path
+of [`routing/link-carries-the-mount-prefix`](routing.md#routing-link-carries-the-mount-prefix). A link to a route whose folder has `links` and no
+`routes` goes to the mount that serves it, another program on the same server, through the steps
+below. That includes a folder with `code` and `links`: its classes run here, and its routes are served
+elsewhere. Linking to a program's own routes needs `links` too, so one rule says where every link may
+point.
+
+`{links: true}` alone is the folder of a module that only links: none of its code runs in this
+program, and the compiler reads its files only for their routes.
 
 **The compiler checks which method, and the server picks which mount.** The call is checked exactly
 as a local link is ([`routing/link-target-and-params-are-checked`](routing.md#routing-link-target-and-params-are-checked)): the method, its `#[Route]`,
 the captures and the keys. The compiler reads only the file that declares the target class, and only
-its attributes and capture types. A capture whose type is a class or enum of the links root is not
-value-checked, like a computed value. The site lowers to the mount-relative path and the target's
+its attributes and capture types. A capture whose type is a class or enum of a folder without `code` is
+not value-checked, like a computed value. The site lowers to the mount-relative path and the target's
 handler name, never to a finished URL, so compiling never reads `nvs.toml`. A path belongs to the
 source and a mount belongs to the deployment, the same split as
 [`routing/link-carries-the-mount-prefix`](routing.md#routing-link-carries-the-mount-prefix).
@@ -1161,25 +1176,32 @@ deployment compiles. **A target row that did not compile does not stop the serve
 logged at boot and throws when it runs, naming the handler and the mount, until a pass compiles the
 target ([`http-server/a-mount-table-expands-at-boot`](http-server.md#http-server-a-mount-table-expands-at-boot)).
 
-A links-root name may be written in two places: the route argument of `url` and `urlAbsolute`, and
-a `use` import of a class the program links to, so a namespaced file links by the short name. An
-import calls nothing. Anywhere else the name is `E0897`, and `urlSigned` and `signedRoute` never take
-one ([`core-classes/router-signed-url`](core-classes.md#core-classes-router-signed-url)).
+A name under a folder with `links` and no `code` may be written in two places: the route argument of
+`url` and `urlAbsolute`, and a `use` import of a class the program links to, so a namespaced file
+links by the short name. An import calls nothing. Anywhere else the name is `E0897`. A name under a
+folder with `code` is an ordinary name everywhere. `urlSigned` and `signedRoute` never take a route
+served on another mount ([`core-classes/router-signed-url`](core-classes.md#core-classes-router-signed-url)).
 
-**What it spends:** O(rows × links-root handlers) per expansion of the mount table, shared by every
-request of a row. Nothing is held per request.
+**What it spends:** O(rows × handlers linked to another mount) per expansion of the mount table,
+shared by every request of a row. Nothing is held per request. Whether a folder has `links` and
+`routes` is read once per link site while compiling.
 
 **Declined:**
 - **A link that lowers to a finished URL.** The compiler would read the deployment's mount table,
   and one compiled unit could no longer serve under two mounts.
-- **Compiling the linked module into the linking program.** Its classes would join the route table
-  and `implementing<T>()`, and one program would run another's code inside its own isolate.
+- **Serving the routes of a linked module whose code this program runs.** `code` and `links` together
+  compile the module's classes into this program, and its routes still stay out of the route table
+  unless the folder also has `routes`. Serving them here would make one program answer another's
+  URLs, and the link could no longer tell which mount owns a route.
+- **Linking to the program's own routes without `links`.** Two rules for where a link may point, one
+  for here and one for elsewhere, would make the same `url` call compile or fail depending on which
+  program serves the route.
 
 <sub>See also [`routing/link-target-and-params-are-checked`](routing.md#routing-link-target-and-params-are-checked), [`routing/link-carries-the-mount-prefix`](routing.md#routing-link-carries-the-mount-prefix), [`http-server/a-canonical-mount-breaks-a-tie`](http-server.md#http-server-a-canonical-mount-breaks-a-tie), [`programs/autoload`](programs.md#programs-autoload).</sub>
 
 <a id="routing-table-is-opt-in"></a>
 
-## The table is built by the program enumeration, and a program with no `#[Route]` builds none and pays nothing
+## The table is built by the program enumeration, and a program with no `#[Route]` builds none and pays nothing  *(designed — owned by goal autoload-features)*
 
 `rule:routing/table-is-opt-in`
 
@@ -1209,12 +1231,13 @@ The table is a compile product carried by the unit and installed before the prog
 command table and the configuration snapshot; the match against it is taken once at the door, and
 the door dispatches nothing ([`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching)).
 
-**A root declared with `autoload links` is never scanned, and its routes never join the table.** A
-link to a route there reads only the file that declares the target class, for that class's routes,
-and compiles nothing in it ([`programs/autoload`](programs.md#programs-autoload)). That file joins the revalidation set, so a
-changed or removed route recompiles the linking program. The other module's handlers stay that
-module's: this program's door never matches them, and its CSRF check never needs to cover them. A
-link to a route under an ordinary root still needs that module compiled, the consequence
+**Only the routes of folders with `routes` join the table** ([`programs/autoload`](programs.md#programs-autoload)). A folder
+whose lines add `links` and no `routes` is never scanned for routes. A link to a route there reads
+only the file that declares the target class, for that class's routes, and compiles nothing in it
+unless the folder also has `code`. That file joins the revalidation set, so a changed or removed route
+recompiles the linking program. The other module's handlers stay that module's: this program's door
+never matches them, and its CSRF check never needs to cover them. A class of another module that this
+program names in code needs `code` on that module's folder, the consequence
 [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload) records for a hard cross-module reference.
 
 - **Memory:** the table costs O(routes in compiled code) in the artifact, not per request and not
