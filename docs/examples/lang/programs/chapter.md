@@ -15,5 +15,6 @@ keywords: <?nvs, <?=, ?>, inline HTML, shebang, nvs run, echo, print, comments, 
 # Namespaces and `use`
 # `require`: run another file in this frame
 # `autoload`: find a class by its namespace
+<!-- generated: autoload -->
 # File paths: a relative path starts at the folder of its file
 # Ending a program

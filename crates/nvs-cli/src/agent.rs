@@ -867,6 +867,14 @@ fn generated(roster: &str, document: &Value) -> String {
     for row in array(document, roster) {
         let line = match roster {
             "attributes" => format!("- `#[{}]`", row.as_str().unwrap_or_default()),
+            "autoload" => match row["needs"].as_str() {
+                Some(needs) => format!(
+                    "- `{}: true`: {} It needs `{needs}: true`.",
+                    text(row, "key"),
+                    text(row, "adds")
+                ),
+                None => format!("- `{}: true`: {}", text(row, "key"), text(row, "adds")),
+            },
             "exceptions" => match row["parent"].as_str() {
                 Some(parent) => format!("- `{}` extends `{parent}`", text(row, "name")),
                 None => format!("- `{}`", text(row, "name")),

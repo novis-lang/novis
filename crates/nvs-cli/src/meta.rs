@@ -248,6 +248,7 @@ pub(crate) fn document() -> Value {
             .chain(nvs_stdlib::registry::CONTRACTS.iter().map(contract_json))
             .collect::<Vec<_>>(),
         "attributes": nvs_types::derive::ATTRIBUTES.iter().map(|name| Value::from(*name)).collect::<Vec<_>>(),
+        "autoload": nvs_types::autoload_features::FEATURE_DOCS.iter().map(autoload_feature_json).collect::<Vec<_>>(),
         "directives": nvs_config::DIRECTIVES.iter().map(|row| directive_json(row, &cards)).collect::<Vec<_>>(),
         "settable": nvs_config::settable::SETTABLE.iter().map(|row| json!({ "key": row.key, "how": row.how.name() })).collect::<Vec<_>>(),
         "capabilities": CAPABILITIES.iter().map(capability_json).collect::<Vec<_>>(),
@@ -309,6 +310,17 @@ fn core_alias_json(alias: &CoreAlias) -> Value {
 
 /// One exception class of the compiler-declared tree: its name, its parent
 /// when it has one, and the properties it declares of its own.
+/// One key of an `autoload` line's options bag: the key, what it adds to a
+/// folder, and the key it needs, from the table the editor reads
+/// (`rule:programs/autoload`).
+fn autoload_feature_json(row: &nvs_types::autoload_features::FeatureDoc) -> Value {
+    json!({
+        "key": row.key(),
+        "adds": row.adds,
+        "needs": row.needs().map(nvs_hir::autoload::Feature::key),
+    })
+}
+
 fn exception_json(row: &(&str, Option<&str>)) -> Value {
     let (name, parent) = *row;
     let own: &[&str] = nvs_hir::errors::OWN_PROPERTIES
@@ -1915,6 +1927,7 @@ mod tests {
             "exceptions",
             "interfaces",
             "attributes",
+            "autoload",
             "directives",
             "settable",
         ] {

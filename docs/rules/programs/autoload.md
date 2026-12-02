@@ -21,7 +21,7 @@ autoload('../../*/src', { prefix: 'Framework', links: true });  // the same, beh
 | `commands` | Its `#[Command]` methods are commands of this program | `code` |
 | `tests` | Its `#[Test]` methods run in this program's `nvs test` | `code` |
 | `discoverable` | Its classes are listed by `implementing<T>()`, `implementingWith` and `constructors` | `code` |
-| `links` | `Core\Router::url` and `urlAbsolute` may name its routes | nothing |
+| `links` | `Core\Router` may link to its routes. `urlSigned` links only to a route this program serves | nothing |
 
 **Lines add up, and nothing removes.** A folder has the features of every line that reaches it, and
 a line reaches its folders and everything below them, so a file has the features of every folder it

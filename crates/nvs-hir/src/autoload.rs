@@ -125,7 +125,7 @@ pub enum Feature {
     Tests,
     /// Its classes are listed by `implementing<T>()` and its siblings.
     Discoverable,
-    /// `Core\Router::url` and `urlAbsolute` may name its routes.
+    /// `Core\Router` may link to its routes.
     Links,
 }
 

@@ -10,8 +10,8 @@
 // `website/public/llms-full.txt` (`renderers/website-llms.ts`), which `--check` compares like every
 // other rendered file. The text is written for a reader who has never seen this repository. Its inputs
 // are `nvs meta --json` from the built binary (every `Core` class, member, card,
-// constant and enum, the exception tree, the global interfaces, the attributes and the `nvs.toml`
-// directives), so the reference cannot describe a member that does not run; one chapter per topic
+// constant and enum, the exception tree, the global interfaces, the attributes, the keys of an
+// `autoload` line and the `nvs.toml` directives), so the reference cannot describe a member that does not run; one chapter per topic
 // under `docs/reference/lang/` (written by `bun nv render`) and `docs/reference/tools/` (hand-written),
 // in filename order, in the format
 // `docs/reference/README.md` gives; and an optional introduction per class under
@@ -359,6 +359,11 @@ const TABLES: Record<string, (reg: Json) => string> = {
     return lines.join("\n");
   },
   attributes: (reg) => reg.attributes.map((a: string) => `- \`#[${a}]\``).join("\n"),
+  autoload: (reg) => {
+    const lines = ["| Key | Adds | Needs |", "|---|---|---|"];
+    for (const f of reg.autoload) lines.push(`| \`${f.key}\` | ${esc(f.adds)} | ${f.needs ? code(f.needs) : "nothing"} |`);
+    return lines.join("\n");
+  },
   directives: (reg) => {
     const lines = ["| Key | Applies |", "|---|---|"];
     for (const d of reg.directives) {
