@@ -476,7 +476,8 @@ fn the_reload_record_counts_compiled_and_reused_functions() {
 
 /// The record of a swap counts the back end's work: the files lowered, the functions emitted and
 /// the bytes of code placed. Every function compiled was emitted first, and two body edits of
-/// one function do the same work.
+/// one function do the same work. The second edit keeps the string's length, because the string
+/// is placed with its file's code.
 // covers: tools:server/nvs-reload
 #[test]
 fn the_reload_record_counts_lowered_emitted_and_placed_work() {
@@ -500,7 +501,7 @@ fn the_reload_record_counts_lowered_emitted_and_placed_work() {
         "every function compiled is emitted, and no function twice: {first}"
     );
     assert!(placed > 0, "the edited function's code is placed: {first}");
-    let again = served.edit_and_reload("a.nvs", &A_BODY.replace("uno", "eins"));
+    let again = served.edit_and_reload("a.nvs", &A_BODY.replace("uno", "une"));
     assert_eq!(
         work(&again),
         [lowered, emitted, placed],
@@ -724,7 +725,6 @@ fn a_body_edit_places_only_its_own_file() {
 /// `code`.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 6"]
 fn two_versions_share_every_unchanged_files_code() {
     let served = Served::start_over("shared", &development(), &generated_program(SIZE));
     let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
@@ -743,7 +743,6 @@ fn two_versions_share_every_unchanged_files_code() {
 /// undo, and in the one a request may still run.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 6"]
 fn a_shared_file_is_freed_when_its_last_version_ends() {
     let served = Served::start_over("freed", &development(), &generated_program(SIZE));
     let mut record = String::new();
@@ -761,7 +760,6 @@ fn a_shared_file_is_freed_when_its_last_version_ends() {
 /// direct calls, so `placed` is the whole program's code.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 6"]
 fn a_production_server_places_one_mapping_with_direct_calls() {
     let config =
         format!("[mode]\ndefault = \"production\"\n\n[log]\nformat = \"json\"\n\n{HOURLY}");
@@ -806,7 +804,6 @@ fn generated_program(size: usize) -> Vec<(String, String)> {
 /// source-file entry, and places the same bytes.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 6"]
 fn a_body_edit_costs_the_same_work_at_every_program_size() {
     let mut placed_at = Vec::new();
     for size in [110, 220, 440] {

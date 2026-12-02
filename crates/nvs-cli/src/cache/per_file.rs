@@ -1416,3 +1416,70 @@ pub(crate) fn named_entries<'a>(payloads: impl IntoIterator<Item = &'a [u8]>) ->
         .flatten()
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use super::*;
+
+    const A: &str = "<?nvs\nclass A {\n    public static function one(): string {\n        return \"uno\";\n    }\n}\n";
+    const B: &str = "<?nvs\nclass B {\n    public static function two(): int {\n        return 2;\n    }\n}\n";
+    const APP: &str = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\necho A::one() . B::two();\n";
+
+    /// The program whose entry is `entry`, lowered whole.
+    fn lowered(entry: &Path) -> nvs_ir::Program {
+        let checked = crate::front_end(entry).expect("a program with no error diagnostics");
+        nvs_ir::lower::lower_program(
+            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+            &checked.program_files(),
+            &checked.exprs,
+            &checked.interner,
+            &checked.enums,
+            &checked.layouts,
+        )
+    }
+
+    /// Two versions of a program placed under `incremental`, one file edited between them: the
+    /// second places that file alone and shares every other group's mapping with the first,
+    /// while the first is still alive.
+    #[test]
+    fn place_files_shares_every_unchanged_files_mapping_between_two_versions() {
+        let dir = nvs_repo::scratch_private("place-files-shared");
+        for (name, text) in [("a.nvs", A), ("b.nvs", B), ("app.nvs", APP)] {
+            fs::write(dir.join(name), text).expect("a scratch directory of this test's own");
+        }
+        let entry = dir.join("app.nvs");
+        let first = compile_and_store(&lowered(&entry), None, None, true)
+            .unwrap_or_else(|done| panic!("the first version placed, after {done} compiled"));
+        let first_kept = first.kept.as_ref().expect("a kept compile keeps its code");
+        assert_eq!(first.work.shared, 0, "nothing before it to share");
+
+        fs::write(dir.join("a.nvs"), A.replace("uno", "une")).expect("the same file again");
+        let second = compile_and_store(&lowered(&entry), None, Some(first_kept), true)
+            .unwrap_or_else(|done| panic!("the second version placed, after {done} compiled"));
+        let second_kept = second.kept.as_ref().expect("a kept compile keeps its code");
+
+        let before: Vec<&Arc<FileCode>> = first_kept.placement.files.values().collect();
+        let (shared, placed): (Vec<_>, Vec<_>) = second_kept
+            .placement
+            .files
+            .values()
+            .partition(|code| before.iter().any(|old| Arc::ptr_eq(old, code)));
+        // The code the compiler adds with no source file of its own is a group too.
+        assert_eq!(placed.len(), 1, "`a.nvs` alone is placed again");
+        assert!(
+            shared.len() >= 2,
+            "`b.nvs` and `app.nvs` are shared with the first version"
+        );
+        let shared_bytes: usize = shared.iter().map(|code| code.len()).sum();
+        assert_eq!(second.work.shared, shared_bytes, "{:?}", second.work);
+        assert_eq!(
+            second.work.shared + second.work.placed,
+            second.work.code,
+            "{:?}",
+            second.work
+        );
+    }
+}
