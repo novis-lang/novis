@@ -403,7 +403,12 @@ pub fn help_at(analysed: &Analysed, offset: BytePos) -> Option<SignatureHelp> {
         return crate::attribute_decls::signature_help(analysed, offset);
     };
     let (label, params) = if constructs {
-        row(format!("new {}(", call.class), call, &analysed.interner, false)
+        row(
+            format!("new {}(", call.class),
+            call,
+            &analysed.interner,
+            false,
+        )
     } else {
         signature(&call.class.to_string(), call, &analysed.interner)
     };
@@ -463,17 +468,20 @@ fn call_written_at(
     let written = text.get(..offset as usize)?.trim_end();
     if let Some(last) = written.len().checked_sub(1)
         && let Ok(at) = BytePos::try_from(last)
-        && let Some(found) = recorded_call(analysed, analysed.index.at(at).nodes(), offset, |node| {
-            node.span.end <= offset
-                && text
-                    .get(node.span.end as usize..offset as usize)
-                    .is_some_and(|between| between.trim().is_empty())
-                && !text_of_span(analysed, node.span).trim_end().ends_with(')')
-        })
+        && let Some(found) =
+            recorded_call(analysed, analysed.index.at(at).nodes(), offset, |node| {
+                node.span.end <= offset
+                    && text
+                        .get(node.span.end as usize..offset as usize)
+                        .is_some_and(|between| between.trim().is_empty())
+                    && !text_of_span(analysed, node.span).trim_end().ends_with(')')
+            })
     {
         return Some(found);
     }
-    recorded_call(analysed, analysed.index.at(offset).nodes(), offset, |_| true)
+    recorded_call(analysed, analysed.index.at(offset).nodes(), offset, |_| {
+        true
+    })
 }
 
 /// The innermost of `nodes` that records a call `accept` takes, as
