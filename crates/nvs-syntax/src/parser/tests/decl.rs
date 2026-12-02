@@ -1078,10 +1078,10 @@ $page->links();
                  links: true";
     let calls = [
         Some(format!(
-            r"autoload(['../vendor/acme/lib', '../vendor/acme/compat'], {{prefix: 'Acme\Legacy', {every}}});"
+            r"autoload(['../vendor/acme/lib', '../vendor/acme/compat'], {{ prefix: 'Acme\Legacy', {every} }});"
         )),
-        Some("autoload('../../*/src', {prefix: 'Framework', links: true});".to_owned()),
-        Some(format!("autoload('../*/src', {{{every}}});")),
+        Some("autoload('../../*/src', { prefix: 'Framework', links: true });".to_owned()),
+        Some(format!("autoload('../*/src', {{ {every} }});")),
         None,
     ];
     for ((stmt, diag), call) in stmts.iter().zip(diags.iter()).zip(calls) {
@@ -1096,7 +1096,10 @@ $page->links();
                 assert_eq!(diag.suggestions[0].span, stmt.span);
             }
             None => {
-                assert!(help.contains("autoload('../src', {prefix: 'App', code: true});"), "{help}");
+                assert!(
+                    help.contains("autoload('../src', { prefix: 'App', code: true });"),
+                    "{help}"
+                );
                 assert_eq!(fix, None);
             }
         }

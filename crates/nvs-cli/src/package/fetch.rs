@@ -599,7 +599,7 @@ pub(crate) fn autoloads(lock: &Lock) -> String {
     );
     for entry in &lock.packages {
         text.push_str(&format!(
-            "autoload('./{}/src', {{prefix: '{}', code: true}});\n",
+            "autoload('./{}/src', {{ prefix: '{}', code: true }});\n",
             entry.name.slug(),
             entry.name
         ));

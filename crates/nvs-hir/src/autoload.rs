@@ -1612,7 +1612,7 @@ fn canonical(base_dir: &Path, root: &str) -> PathBuf {
     }
 }
 
-/// What one `autoload discover '<glob>'` expanded to.
+/// What the glob path of one `autoload('<glob>', ..)` line expanded to.
 ///
 /// The skipped half is not resolution's business — nothing probes it — but
 /// `nvs check --autoload-map` prints it, and this is the only
@@ -1667,7 +1667,7 @@ fn glob_base(base_dir: &Path, parts: &[&str], star: usize) -> PathBuf {
     scanned
 }
 
-/// Expands `autoload discover '<glob>'` into its `(prefix, root)` pairs.
+/// Expands the glob path of an `autoload('<glob>', ..)` line into its `(prefix, root)` pairs.
 fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) -> Discovered {
     let parts = glob_parts(glob);
     let star = match star_segment(&parts) {

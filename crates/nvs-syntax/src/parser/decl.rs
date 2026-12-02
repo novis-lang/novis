@@ -873,7 +873,9 @@ impl<'src, 'd> Parser<'src, 'd> {
                      needs"
                 ))
                 .with_fix(span, call, "write the line as a call"),
-            None => error.with_help("write it as `autoload('../src', {prefix: 'App', code: true});`"),
+            None => {
+                error.with_help("write it as `autoload('../src', { prefix: 'App', code: true });`")
+            }
         });
         Stmt {
             span,
@@ -937,7 +939,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             .chain(features.iter().map(|feature| format!("{feature}: true")))
             .collect::<Vec<_>>()
             .join(", ");
-        Some(format!("autoload({path}, {{{bag}}});"))
+        Some(format!("autoload({path}, {{ {bag} }});"))
     }
 
     /// One quoted string inside an `autoload` declaration — its prefix, one

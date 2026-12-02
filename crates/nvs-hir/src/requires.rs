@@ -4487,7 +4487,7 @@ class Unreached {}
             );
             dir.write(
                 "vendor/packages.nvs",
-                "<?nvs\nautoload('./acme/http/src', {prefix: 'Acme\\Http', code: true});\n",
+                "<?nvs\nautoload('./acme/http/src', { prefix: 'Acme\\Http', code: true });\n",
             );
             let (module, built, map, diags) = scan_with(
                 &dir,
