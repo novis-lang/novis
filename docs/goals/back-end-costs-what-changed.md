@@ -150,7 +150,10 @@ lowering, the emit and the placement, which is why those costs were not visible.
   set of entry keys it knows in memory, 32 bytes per source file, and writes the new entries, the list and
   the hint on the compile pool after the swap. A write that fails costs reuse at the next process start,
   never correctness, as now. `a_reload_stats_no_store_entry_and_writes_after_the_swap` counts the `stat`s
-  and the order.
+  and the order. As built, the writes run on the thread that compiled, right after the swap's
+  record. That thread is the revalidate thread or the request's. No other thread is started, so
+  `nvs reload` returns once its writes are made, and a test that reads the store after a reload
+  finds them.
 - **The ownership pass runs per function on the lowered part.** Where it reads another function's
   summary, that summary is a recorded read with early cutoff, like a row. Fallback: as above.
 - **Emit only what may have moved; the store key stays the emitted code's hash.** A function is emitted
@@ -243,13 +246,22 @@ goes to `### Backlog` with what blocked it.
 
 ### 3. each source file is lowered as its own part of the change graph
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:897`: `lower_program` becomes per-file parts and a link step.
+- [x] `crates/nvs-ir/src/lower/mod.rs:897`: `lower_program` becomes per-file parts and a link step.
+  - [x] `lower_part` lowers one file into a `FilePart`, and `link` joins the parts in the old order.
+  - [x] A linked `Program` counts its files in `nvs_ir::ir::held_files`.
 - [ ] `crates/nvs-ir/src/ownership.rs:158`: `run` takes one file's functions, and what it reads of
   another function is a recorded read.
 - [ ] `crates/nvs-lsp/src/graph.rs:1`: the lowered part is a query, and `script.rs:1949` asks for it.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:764`: the known entry keys in memory, and the writes on the
+- [x] `crates/nvs-cli/src/cache/per_file.rs:764`: the known entry keys in memory, and the writes on the
   compile pool after the swap.
+  - [x] `Kept` holds the entry keys, and `prepare` asks the disk only without kept code (`probed`).
+  - [x] `Pending` is written by `Compiler::store_after_swap` after the swap's record, which logs
+    `program stored`.
+  - [x] The record carries `probed` and `held`.
 - [ ] The three `lowered` tests lose their `#[ignore]` and pass, run once by name.
+  - [x] `no_unchanged_files_ir_is_held_after_a_reload` and
+    `a_reload_stats_no_store_entry_and_writes_after_the_swap` run and pass.
+  - [ ] `a_body_edit_lowers_only_its_own_file` runs and passes.
 
 ### 4. only the functions whose lowered part or read declarations moved are emitted
 
@@ -298,14 +310,23 @@ goes to `### Backlog` with what blocked it.
 
 ### State
 
-Stages 1 and 2 are done. The nightly reds (sha 97d8395a9b) were already fixed in HEAD.
+Stages 1 and 2 are done. Stage 3 has had **one session of its two**:
 
-The record prints `lowered` (`Compiled::lowered`, `files.len()` today, `script.rs:2382`), `emitted`
+- `lower_part` (`crates/nvs-ir/src/lower/mod.rs:1184`) and `link` (`:1453`) lower per file, with
+  unchanged output.
+- `Compiler::store_after_swap` (`script.rs:1223`) writes the `Pending` after the swap's record and
+  logs `program stored`. `Kept` knows the entry keys, so `probed` is `0`. The `held` and `stats`
+  tests pass.
+
+**Finding:** an unchanged file's lowering can be skipped only if its functions' keys and pieces come
+from `Kept` without IR, which is stage 4's mechanism. `ownership::run`, `lend_to_callees`
+(`ownership.rs:299`) and `forms::run` read across functions, so a caller depends on its callees'
+parts.
+
+The record prints `lowered` (`Compiled::lowered`, `files.len()` today, `script.rs:2437`), `emitted`
 (`Work::emitted`, every function today, `0` on a warm hit) and `placed` (`Loaded::bytes`; `0` on the
 JIT fallback). The ignored tests read fields their stage adds:
 
-- stage 3: `held` (files whose IR is in memory after the swap), `probed` (store entries asked of the
-  disk), and a `program stored` record with `written`, logged after `program reloaded`.
 - stage 5: `descriptors` (classes whose descriptor was built again).
 - stage 6: `code` (bytes the version runs), `shared` (`shared + placed == code`), `mappings`.
 
@@ -318,15 +339,23 @@ fresh server runs **in the same folder**, because the code names its source path
 
 ### Next
 
-Stage 3: each source file is lowered as its own part of the change graph. No test is expected to go
-red; the oracle above must stay green.
+Stage 3's last session: skip the lowering of unchanged files. This is the last attempt the stage
+has. No test is expected to go red. The oracle and the `held` and `stats` tests must stay green.
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:897`: `lower_program` split into per-file parts and a link step.
-- [ ] `crates/nvs-ir/src/ownership.rs:158`: per-file `run`, reads of other summaries recorded.
-- [ ] `crates/nvs-lsp/src/graph.rs:1`: the lowered part is a query; `script.rs:2320` (the `lower`
-  closure in the backend) asks for it, and `Compiled::lowered` counts the parts lowered.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:761` (`store`): known entry keys in memory, writes on the
-  pool after the swap, the `probed`, `held` and `program stored` record fields.
-- [ ] `incremental_reload.rs:515` and the two after it lose `#[ignore]` and pass, run once by name.
+- [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part's fingerprint is the file's
+  check output hash and the hash of the rows its lowering reads (layouts, enums, signatures). Start
+  with the program's combined row hash, as the fallback allows, and keep the fingerprints in `Kept`.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): it takes the parts that moved and, for each
+  unchanged file, the names of its functions, so the program lists every function in the same
+  order. Each function with no IR is a stub the codegen does not emit.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:732`: a function with no IR takes its key and piece
+  from `Kept` by name. This is stage 4's first item, and it lands here.
+- [ ] `crates/nvs-ir/src/ownership.rs:158` and `lend_to_callees` (`:299`): a part whose callee's
+  summary or lent body moved is lowered again. Record each summary a function read in its part.
+- [ ] `script.rs:2437`: `Compiled::lowered` counts the parts lowered.
+- [ ] `incremental_reload.rs:515` loses `#[ignore]` and passes, run once by name with the oracle.
+
+If this does not land in this session, end `BLOCKED stage 3 not landed in two sessions`, as
+§ *What stops it* says.
 
 ### Backlog
