@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn an_event_counts_for_a_read_file_and_a_new_source_in_a_listed_directory() {
-        let dir = std::env::temp_dir();
+        let dir = nvs_repo::scratch("watcher-filter");
         let filter = Filter {
             files: [key(&dir.join("read.nvs"))].into_iter().collect(),
             listed: [key_of_dir(&dir)].into_iter().collect(),

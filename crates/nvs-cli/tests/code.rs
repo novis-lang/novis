@@ -1837,6 +1837,7 @@ fn code_find_calls_and_reach_json_have_every_key() {
             "routes": ["GET /cart"],
             "tests": ["ShopTest::cartLoads"],
             "atLeast": true,
+            "filesWithErrors": [],
         }),
         "{out}"
     );
@@ -1910,13 +1911,13 @@ fn several_methods_in_json_are_a_methods_list() {
     let mut base = parsed(&code(&dir, &["reach", "--json", "Prices::base"]).0);
     let mut plain = parsed(&code(&dir, &["reach", "--json", "Prices::plain"]).0);
     for one in [&mut base, &mut plain] {
-        one.as_object_mut()
-            .expect("an object")
-            .remove("schemaVersion");
+        let one = one.as_object_mut().expect("an object");
+        one.remove("schemaVersion");
+        one.remove("filesWithErrors");
     }
     assert_eq!(
         parsed(&out),
-        serde_json::json!({ "schemaVersion": 1, "methods": [base, plain] }),
+        serde_json::json!({ "schemaVersion": 1, "methods": [base, plain], "filesWithErrors": [] }),
         "{out}"
     );
 

@@ -290,7 +290,7 @@ fn check_count_prints_what_each_phase_produced() {
         names,
         [
             "tokens", "nodes", "names", "exprs", "resolved", "read", "listed", "settings",
-            "programs"
+            "programs", "loaded", "visited"
         ],
         "{stderr}"
     );
@@ -364,7 +364,9 @@ fn count_reports_file_system_work() {
             ("read", 2),
             ("listed", 0),
             ("settings", 1),
-            ("programs", 0)
+            ("programs", 0),
+            ("loaded", 2),
+            ("visited", 0)
         ],
         "{stderr}"
     );

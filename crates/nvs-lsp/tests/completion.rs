@@ -601,7 +601,7 @@ const SOURCED: [(&str, &str); 56] = [
     ("param_targets", "documented_at("),
     ("throws_targets", "hierarchy::implements_interface("),
     ("paths", "autoload::entries_of("),
-    ("prefixes", "declarations_in("),
+    ("prefixes", ".types()"),
     ("class_names", "hierarchy::implements_interface("),
     ("routed_methods", "exprs.routes()"),
     ("route_keys", "exprs.routes()"),
