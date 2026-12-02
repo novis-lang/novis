@@ -511,7 +511,6 @@ fn the_reload_record_counts_lowered_emitted_and_placed_work() {
 /// A body edit lowers the one file it is in, and none of the files it did not touch.
 // covers: tools:server/nvs-reload
 #[test]
-#[ignore = "fails until back-end-costs-what-changed stage 3"]
 fn a_body_edit_lowers_only_its_own_file() {
     let served = Served::start("lowered", &development());
     let record = served.edit_and_reload("a.nvs", A_BODY);

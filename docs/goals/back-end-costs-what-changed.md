@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-ir/src/lower/mod.rs, crates/nvs-ir/src/ownership.rs]
   - id: 4
     title: "only the functions whose lowered part or read declarations moved are emitted"
-    status: open
+    status: done
     context: [crates/nvs-codegen/src/pool.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-ir/src/ownership.rs]
   - id: 5
     title: "class descriptors and declarations are folds of per-file parts"
@@ -289,7 +289,7 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
   - [x] `Base::all` counts each function's copy sites, and `script::copy_sites` lists rows in
     that order.
   - [x] `a_function_keeps_its_bytes_when_an_earlier_function_keeps_more_copies` passes.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): a stub record per function of an unchanged
+- [x] `crates/nvs-ir/src/lower/mod.rs:1453` (`link`): a stub record per function of an unchanged
   file stands in for its IR. It carries each count `Base::all` reads, its `MethodShape`, its copy
   and query site rows, its file, and its synthesized classes.
   - [x] `nvs_ir::ir::Stub` and `Function::to_stub`: the digest, the query and copy rows and the
@@ -307,8 +307,11 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 - [x] `crates/nvs-ir/src/ownership.rs:162`: `run` reads a stub's summary from its record, and a
   link whose stub read a moved summary, or whose lent body's callee was lowered, gives `None`
   (`reuse::still_holds`).
-- [ ] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part's fingerprint, kept in
+- [x] `crates/nvs-cli/src/script.rs:2369` (the `lower` closure): a part's fingerprint, kept in
   `Kept`, decides which files are lowered again. `Compiled::lowered` counts them.
+  - [x] `Graph::rows` gives the rows hash, and `Looked::rows` carries it to the compile.
+  - [x] `script::lowering_keys` keys each file, and `Kept::keep_lowering` keeps its stubs.
+  - [x] a compile with stubs that fails lowers the whole program and compiles once more.
 - [x] `crates/nvs-codegen/src/lib.rs:3238`: `compile_some` emits only the functions whose lowered IR
   or read declarations moved, and takes every other function's key and piece from the last compile.
   - [x] `pieces::Record` (`crates/nvs-codegen/src/pieces.rs:215`): the IR digest with spans
@@ -318,7 +321,7 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
     passes, each kept key equal to a fresh emit's.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:757`: `compile_and_store` hands `Kept`'s records to the
   codegen, and `Kept` holds the records and the literals.
-- [ ] `a_body_edit_lowers_only_its_own_file` loses its `#[ignore]` and passes, run once by name
+- [x] `a_body_edit_lowers_only_its_own_file` loses its `#[ignore]` and passes, run once by name
   with the oracle. The two `emitted` tests pass, run with the oracle.
 
 ### 5. class descriptors and declarations are folds of per-file parts
@@ -361,47 +364,35 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 3 are done. Stage 4's emit half landed in `d26`'s two sessions. Its lowering half
-used `d27`'s two sessions and the first of `d28`'s two. One session is left, and stage 5 comes
-after it.
+Stages 1 to 4 are done. Stage 4's lowering skip landed in the last session of `d28`'s two, so
+stage 5 is next.
 
-The `nvs-ir` half of the lowering skip landed (`379598475e`). `Program::reusable(keys, ir)`
-takes each file's stubs under the caller's key, with the stubs of the lent bodies.
-`lower_program_reusing(.., keys, &reusable)` lowers each file whose key is not kept, links the
-rest from stubs, and returns the program with the count of files lowered. It returns `None` when
-the program must be lowered whole. `crates/nvs-ir/src/lower/reuse.rs`'s module doc lists each
-case. The forms pass and the ownership pass skip a stub and keep its rows in function order
-(`ir::Linked`). A stub's copy sites get the new row ids. `reuse::still_holds` checks each summary
-a stub read from a lowered file.
+A reload under `incremental` lowers only the files whose key moved. `script::lowering_keys` keys
+each file by BLAKE3 over the session's rows hash (`Graph::rows`, carried by `Looked::rows`), the
+environment, the file's id, its text digest and whether it is the entry. A debugged, counted or
+checked build lowers the whole program. `Kept::keep_lowering` keeps each file's stubs after the
+compile. A compile with stubs that fails lowers the whole program and compiles once more.
+`Compiled::lowered` is the count of files lowered.
 
-Only the reload's lower step in `nvs-cli` is left, so `a_body_edit_lowers_only_its_own_file`
-stays ignored. Passing: `a_file_under_the_same_key_is_linked_from_its_stubs_as_a_fresh_lowering_links_it`
-(new), and every test the last handoff named. Run 46735696529's nightly failures are fixed at
-HEAD. `bun nv links` is green, and `50d6fc8a09` fixed the `docs` job. The aarch64 failure was
-`a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core`, an order race. `7df06f482b`
-and `6f007f09c5` rewrote that test, and it was not run here.
+Passing, each run once by name: `a_body_edit_lowers_only_its_own_file` (no longer ignored), the
+oracle, both `emitted` tests, `no_unchanged_files_ir_is_held_after_a_reload`,
+`a_reload_stats_no_store_entry_and_writes_after_the_swap` and
+`the_reload_record_counts_lowered_emitted_and_placed_work`. Build and clippy are green.
 
 ### Next
 
-The last session of `d28`'s two, in this order. No test is expected to go red. A full `cargo test`
-of `nvs-ir` has not run over `379598475e`. It changed `forms::run` and `ownership::run` for every
-program, so the next gate may name an `nvs-ir` test.
+Stage 5, in its two sessions. No test is expected to go red. A full `cargo test` of `nvs-ir`
+has not run over `379598475e`, which changed `forms::run` and `ownership::run` for every program,
+so the next gate may name an `nvs-ir` test. Run 46735696529's nightly failures were fixed before
+this session (`50d6fc8a09`, `7df06f482b`, `6f007f09c5`).
 
-- [ ] `crates/nvs-lsp/src/graph.rs:164` (`Digests`): a `pub fn rows(&self) -> Option<[u8; 32]>` on
-  the graph gives `digests.whole` without taking it. `crates/nvs-cli/src/main.rs:1509` reads it
-  from the session after `check_all`, and `Looked` carries it to `script.rs`.
-- [ ] `crates/nvs-cli/src/script.rs:2380` (the `lower` closure): each file's key is BLAKE3 over
-  the rows hash, the file's `SourceId` index, its text digest (`cache::unit_digests`) and whether
-  it is the entry. Under `incremental`, outside debug, coverage and tests, and with a rows hash,
-  call `lower_program_reusing` with `Kept`'s `Reusable`. `Compiled::lowered` is its count, and
-  `files.len()` otherwise.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:166` (`Kept`): it holds a `nvs_ir::lower::Reusable`,
-  built after the compile by `program.reusable(&keys, |name| records.ir_of(name))`.
-  `nvs_codegen::pieces::Records` may need a lookup of a function's `ir` by name. A compile with
-  stubs that fails, `CodegenError::NotLowered` among the causes, lowers the whole program and
-  compiles once more.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:515`: `a_body_edit_lowers_only_its_own_file`
-  loses `#[ignore]` and passes, run once by name with the oracle and both `emitted` tests.
+- [ ] `crates/nvs-codegen/src/lib.rs:1654` (`Descriptors::of`): each file's class descriptors are
+  a part under a hash of its classes, and a compile builds again only the parts whose hash moved.
+  The record's `descriptors` counts the classes built again.
+- [ ] `crates/nvs-codegen/src/lib.rs:3369` (`declare_all`): each file's declarations are a part in
+  the same way, kept in `crates/nvs-cli/src/cache/per_file.rs`'s `Kept` beside the stubs.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:683` and `:693`: both `descriptors` tests lose
+  `#[ignore]` and pass, run once by name with the oracle.
 
 ### Backlog
 

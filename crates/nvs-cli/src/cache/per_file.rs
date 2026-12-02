@@ -162,12 +162,18 @@ impl Pending {
 /// compile emits only the functions whose lowered IR or read declarations moved, and the literals
 /// the code reaches, which a function that is not emitted does not write again. **Memory:** 64
 /// bytes and the emit's reads per function, and one copy of the literals, per loaded program.
+///
+/// **And what each file lowers to:** its stubs ([`nvs_ir::lower::Reusable`]) under the key its
+/// lowering read, so the next compile lowers only the files whose key moved. A stub is its
+/// function's record with no IR. **Memory:** one stub per function, and the classes each file's
+/// lowering synthesized, per loaded program.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pieces: FxHashMap<[u8; 32], Piece>,
     entries: FxHashSet<Digest>,
     records: nvs_codegen::pieces::Records,
     literals: FxHashMap<[u8; 32], LiteralPiece>,
+    reusable: nvs_ir::lower::Reusable,
 }
 
 impl Kept {
@@ -184,7 +190,21 @@ impl Kept {
             entries,
             records,
             literals,
+            reusable: nvs_ir::lower::Reusable::default(),
         }
+    }
+
+    /// Keeps what a later compile can take of `program`'s lowering in place of lowering a file
+    /// again: each file's stubs under its key in `keys`, one per file in file order. A function
+    /// with no record keeps its file out.
+    pub(crate) fn keep_lowering(&mut self, program: &nvs_ir::Program, keys: &[[u8; 32]]) {
+        let records = &self.records;
+        self.reusable = program.reusable(keys, |name| records.get(name).map(|record| record.ir));
+    }
+
+    /// What the last compile's lowering left to reuse ([`Self::keep_lowering`]).
+    pub(crate) const fn reusable(&self) -> &nvs_ir::lower::Reusable {
+        &self.reusable
     }
 
     /// How many functions this holds the code of.

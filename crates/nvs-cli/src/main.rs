@@ -1280,6 +1280,9 @@ pub(crate) struct Looked {
     /// How many files' bodies the run checked: every file without a session,
     /// and only the files whose key moved with one.
     pub(crate) checked: usize,
+    /// The session's hash of every row of the program after its check, which
+    /// each file's lowering reads besides its own text. `None` without a session.
+    pub(crate) rows: Option<[u8; 32]>,
 }
 
 impl Looked {
@@ -1449,6 +1452,9 @@ fn front_end_in(
     let plain = nvs_hir::lenders::is_plain(map.file(id).text());
     let mut lent: Option<nvs_hir::lenders::Lender> = None;
     let mut checked;
+    // The session's hash of every row, read after this run's check: what each
+    // file's lowering reads besides its own text.
+    let mut rows;
     let (mut diags, module, loaded, autoload, interner, exprs, enums, layouts) = loop {
         let borrowed = lent
             .as_ref()
@@ -1538,6 +1544,7 @@ fn front_end_in(
                     )
                 });
             checked = session.walked() - walked;
+            rows = session.rows();
             (enums, session.shared_interner())
         } else {
             let mut interner = nvs_types::TypeInterner::new();
@@ -1554,6 +1561,7 @@ fn front_end_in(
                 &mut diags,
             );
             checked = files.len();
+            rows = None;
             (enums, std::sync::Arc::new(interner))
         };
         mark.end(phases::Phase::Check);
@@ -1600,6 +1608,7 @@ fn front_end_in(
     if let Some(looked) = looked {
         looked.take(&mut map, Some(&autoload));
         looked.checked = checked;
+        looked.rows = rows;
     }
     // `nvs check`'s alone (`rule:statements/an-unused-use-is-a-warning`): a
     // program that runs prints nothing about a line it never needed. A file

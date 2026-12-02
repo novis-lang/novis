@@ -450,6 +450,18 @@ impl Graph {
         self.digests.take()
     }
 
+    /// The hash of every row of the last request's program, with what every
+    /// file shares, without taking it. A file's lowering reads its own text and
+    /// these rows, so a compile keys each file's lowered part on both. `None`
+    /// before the first request and once [`take_digests`](Self::take_digests)
+    /// took it.
+    #[must_use]
+    pub fn rows(&self) -> Option<[u8; 32]> {
+        self.digests
+            .as_ref()
+            .map(|digests| *digests.whole.as_bytes())
+    }
+
     /// The `W1026` warnings of `entry`, kept while its text and every row of
     /// its program are what they were (`crate::diagnostics::unused_uses`
     /// reads nothing else), or computed by `compute` and kept.

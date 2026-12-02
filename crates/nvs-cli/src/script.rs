@@ -2331,6 +2331,7 @@ impl Compiler {
         let session = looked.session.take();
         let read = std::mem::take(&mut looked.program);
         let checked_files = looked.checked;
+        let rows = looked.rows;
         let Looks {
             answers,
             reads,
@@ -2377,85 +2378,137 @@ impl Compiler {
         let source = crate::cache::program_source(&files);
         let program = source.digest;
         let backend = || {
-            let lower = || {
-                nvs_ir::lower::lower_program(
-                    nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                    &files,
-                    &checked.exprs,
-                    &checked.interner,
-                    &checked.enums,
-                    &checked.layouts,
-                )
+            let whole = || {
+                let lower = || {
+                    nvs_ir::lower::lower_program(
+                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                        &files,
+                        &checked.exprs,
+                        &checked.interner,
+                        &checked.enums,
+                        &checked.layouts,
+                    )
+                };
+                if self.debug.is_some() {
+                    nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
+                } else {
+                    crate::in_place::lower(lower)
+                }
             };
-            let lowered = if self.debug.is_some() {
-                nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
-            } else {
-                crate::in_place::lower(lower)
-            };
-            // A stop point after the lowering. The caller reads the stop from
-            // `wanted` again, so this error is never reported.
-            if self.outdated(under) {
-                return Err(String::new());
-            }
-            let id: Arc<str> =
-                nvs_config::cache::program_id(&crate::cache::unit_digests(&files), self.env())
-                    .to_string()
-                    .into();
-            let cache = shared(&self.cache).clone();
+            let texts = crate::cache::unit_digests(&files);
             let incremental = self.revalidation().incremental;
             let kept = if incremental {
                 self.kept_for(written)
             } else {
                 None
             };
-            crate::cache::unit_for_kept(
-                &lowered,
-                source,
-                cache.as_ref(),
-                kept.as_deref(),
-                incremental,
-            )
-            .map(|built| {
-                let crate::cache::Built {
-                    unit,
-                    work,
-                    kept,
-                    pending,
-                    ..
-                } = built;
-                // Under `incremental` the unit's code is held for the next
-                // compile of this path; without it, whatever was held is freed.
-                self.keep(written, kept);
-                let debug = self.debug.as_ref().and_then(|debugger| {
-                    let unit = debug_unit(&unit, &lowered, &checked.map, crate::dap::file_key)?;
-                    debugger.load(&unit);
-                    Some((debugger.clone(), unit))
-                });
-                let coverage = self.counts.then(|| {
-                    let probes = crate::coverage::Probes::of(&lowered);
-                    crate::coverage::Sites::of(probes, &checked.map).table()
-                });
-                Arc::new(Compiled {
-                    unit: Arc::new(unit),
-                    routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
-                    id,
-                    debug,
-                    coverage,
-                    query_sites: query_sites(&lowered, &checked.map),
-                    copy_sites: copy_sites(&lowered, &checked.map),
-                    work,
-                    checked: checked_files,
-                    lowered: files.len(),
-                    pending: Mutex::new(pending),
+            // Under `incremental`, each file is lowered under a key over its text
+            // and every row of the program, and a file whose key the last compile
+            // kept is linked from its stubs. A debugged, counted or checked build
+            // lowers the whole program, as a program with no rows hash does.
+            let keys = rows
+                .filter(|_| {
+                    incremental
+                        && self.debug.is_none()
+                        && !self.counts
+                        && !nvs_codegen::is_checking_types()
                 })
-            })
-            .map_err(|error| {
-                // A compile the code generator stopped is not a failure.
-                if !self.outdated(under) {
-                    crate::report_internal(format!("`{path}`: {error}"));
+                .map(|rows| lowering_keys(rows, self.env(), &files, &texts));
+            let reused = keys
+                .as_deref()
+                .zip(kept.as_deref())
+                .and_then(|(keys, kept)| {
+                    crate::in_place::lower(|| {
+                        nvs_ir::lower::lower_program_reusing(
+                            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                            &files,
+                            &checked.exprs,
+                            &checked.interner,
+                            &checked.enums,
+                            &checked.layouts,
+                            keys,
+                            kept.reusable(),
+                        )
+                    })
+                });
+            let (lowered, count, stubs) = match reused {
+                Some((program, count)) => (program, count, true),
+                None => (whole(), files.len(), false),
+            };
+            // A stop point after the lowering. The caller reads the stop from
+            // `wanted` again, so this error is never reported.
+            if self.outdated(under) {
+                return Err(String::new());
+            }
+            let id: Arc<str> = nvs_config::cache::program_id(&texts, self.env())
+                .to_string()
+                .into();
+            let cache = shared(&self.cache).clone();
+            let compile = |lowered: &nvs_ir::Program| {
+                crate::cache::unit_for_kept(
+                    lowered,
+                    source,
+                    cache.as_ref(),
+                    kept.as_deref(),
+                    incremental,
+                )
+            };
+            // A stub the code generator must emit, or any other failure of a
+            // program with stubs, lowers the whole program and compiles again.
+            let built = compile(&lowered);
+            let (lowered, count, built) = match built {
+                Err(_) if stubs => {
+                    let lowered = whole();
+                    let built = compile(&lowered);
+                    (lowered, files.len(), built)
                 }
-                format!("`{path}` could not be compiled; see the errors above")
-            })
+                built => (lowered, count, built),
+            };
+            built
+                .map(|built| {
+                    let crate::cache::Built {
+                        unit,
+                        work,
+                        mut kept,
+                        pending,
+                        ..
+                    } = built;
+                    if let (Some(kept), Some(keys)) = (kept.as_mut(), keys.as_deref()) {
+                        kept.keep_lowering(&lowered, keys);
+                    }
+                    // Under `incremental` the unit's code is held for the next
+                    // compile of this path; without it, whatever was held is freed.
+                    self.keep(written, kept);
+                    let debug = self.debug.as_ref().and_then(|debugger| {
+                        let unit = debug_unit(&unit, &lowered, &checked.map, crate::dap::file_key)?;
+                        debugger.load(&unit);
+                        Some((debugger.clone(), unit))
+                    });
+                    let coverage = self.counts.then(|| {
+                        let probes = crate::coverage::Probes::of(&lowered);
+                        crate::coverage::Sites::of(probes, &checked.map).table()
+                    });
+                    Arc::new(Compiled {
+                        unit: Arc::new(unit),
+                        routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
+                        id,
+                        debug,
+                        coverage,
+                        query_sites: query_sites(&lowered, &checked.map),
+                        copy_sites: copy_sites(&lowered, &checked.map),
+                        work,
+                        checked: checked_files,
+                        lowered: count,
+                        pending: Mutex::new(pending),
+                    })
+                })
+                .map_err(|error| {
+                    // A compile the code generator stopped is not a failure.
+                    if !self.outdated(under) {
+                        crate::report_internal(format!("`{path}`: {error}"));
+                    }
+                    format!("`{path}` could not be compiled; see the errors above")
+                })
         };
         let backend = || match under {
             Some(started) => nvs_codegen::stopping(self.stop_test(started), backend),
@@ -2513,6 +2566,37 @@ struct Looks {
 
 /// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
 /// stamp is kept only where it can vouch for a read that began at `started`.
+/// The key of each file's lowered part, one per file of `files` in order: BLAKE3 over `rows`,
+/// the hash of every row of the program, the environment, the file's id, its text digest from
+/// `texts` and whether it is the entry file. A file's lowering reads its own text and those rows
+/// alone, so a file under the same key lowers to the same IR (`nvs_ir::lower::reuse`).
+fn lowering_keys(
+    rows: [u8; 32],
+    env: EnvHash,
+    files: &[nvs_types::ProgramFile<'_>],
+    texts: &[Digest],
+) -> Vec<[u8; 32]> {
+    files
+        .iter()
+        .zip(texts)
+        .enumerate()
+        .map(|(at, (file, text))| {
+            let mut hasher = blake3::Hasher::new();
+            hasher.update(b"nvs lowered part\0");
+            hasher.update(&rows);
+            hasher.update(env.digest().as_bytes());
+            hasher.update(
+                &u64::try_from(file.src.id().index())
+                    .unwrap_or(u64::MAX)
+                    .to_le_bytes(),
+            );
+            hasher.update(text.as_bytes());
+            hasher.update(&[u8::from(at == 0)]);
+            *hasher.finalize().as_bytes()
+        })
+        .collect()
+}
+
 fn looks(looked: crate::Looked, skip: Option<&Path>, started: SystemTime) -> Looks {
     let answers = looked
         .probed
