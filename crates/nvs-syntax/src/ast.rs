@@ -2292,54 +2292,61 @@ pub struct UseDecl {
     pub alias: Option<Span>,
 }
 
-/// `autoload 'Prefix' from 'a', 'b';` or `autoload discover 'glob';` — the
-/// two forms of `rule:programs/autoload` — each of which may be written
-/// `autoload links ...`.
+/// `autoload('../src', {prefix: 'App', code: true, routes: true});`, the
+/// declaration of `rule:programs/autoload`: a path or a list of paths, and an
+/// options bag with a `prefix` and the features the line adds.
 ///
 /// Every string here is a *span*, not a cooked value, exactly as
 /// [`ExprKind::Str`]'s is: the parser records what was written and
 /// `nvs_hir` decodes it when it builds the map, so one decoder
-/// (`nvs_hir::requires`'s) serves this and `require` alike.
+/// (`nvs_hir::requires`'s) serves this and `require` alike. Which key names a
+/// feature is `nvs_hir`'s question too: the parser keeps every key but
+/// `prefix` with its span, so a diagnostic and the editor point at one key.
+///
+/// The keyword form, `autoload 'P' from '..'`, `autoload discover` and
+/// `autoload links`, still parses into this node with [`Self::old`] set, until
+/// the tree is rewritten.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AutoloadDecl {
     /// The whole declaration, `autoload` through the `;`.
     pub span: Span,
-    /// Whether `links` was written after `autoload`: the roots are read for the
-    /// routes a link names, and never compiled.
-    pub links: bool,
-    /// Which of the two forms was written.
-    pub kind: AutoloadKind,
+    /// The path literals, quotes included, in the order written. Never empty
+    /// in a well-formed declaration. A malformed one that reported
+    /// [`code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY`](nvs_diagnostics::code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY)
+    /// keeps what it could read.
+    pub paths: Vec<Span>,
+    /// Whether the paths were written as a list, `['a', 'b']`. A glob may not
+    /// be one, which needs the cooked string, so `nvs_hir` checks it.
+    pub listed: bool,
+    /// The `prefix` value's literal, quotes included, when one was written.
+    pub prefix: Option<Span>,
+    /// Every other key of the bag, in the order written.
+    pub keys: Vec<AutoloadKey>,
+    /// `Some` for the keyword form, and which features it meant.
+    pub old: Option<OldAutoload>,
 }
 
-/// The two shapes an [`AutoloadDecl`] takes.
-#[derive(Clone, Debug, PartialEq)]
-pub enum AutoloadKind {
-    /// `autoload 'Prefix' from 'root', 'root2';` — one namespace prefix and
-    /// one or more roots, probed in the order written (`rule:programs/autoload`'s
-    /// Composer rule).
-    Prefix {
-        /// The namespace prefix's literal, quotes included.
-        prefix: Span,
-        /// The root paths' literals, quotes included, in declaration order.
-        /// Never empty in a well-formed declaration; a malformed one that
-        /// reported [`code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY`](nvs_diagnostics::code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY)
-        /// still records what it could read.
-        roots: Vec<Span>,
-    },
-    /// `autoload discover '../../*/src';` or `autoload discover 'Prefix' from
-    /// '../../*/src';` — each directory the glob matches becomes a root whose
-    /// matched segment is its own prefix, behind the fixed prefix when one is
-    /// written. `discover` is contextual, not a reserved word: it means this
-    /// only after `autoload`.
-    Discover {
-        /// The fixed prefix's literal, quotes included, when `'Prefix' from`
-        /// was written before the glob.
-        prefix: Option<Span>,
-        /// The glob's literal, quotes included. Whether it holds exactly one
-        /// `*` occupying a whole segment is `nvs_hir`'s check, not the
-        /// parser's — the answer needs the cooked string.
-        glob: Span,
-    },
+/// One key of an [`AutoloadDecl`]'s bag other than `prefix`, such as
+/// `routes: true`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoloadKey {
+    /// The key and its value, `routes: true`.
+    pub span: Span,
+    /// The key's name, `routes`.
+    pub name: Span,
+    /// The value, `true` or `false`. Any other value is
+    /// [`code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY`](nvs_diagnostics::code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY)
+    /// in the parser, and the key is not kept.
+    pub value: bool,
+}
+
+/// What a keyword-form `autoload` meant, in features.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OldAutoload {
+    /// `autoload 'P' from ..` and `autoload discover ..`: every feature.
+    Every,
+    /// `autoload links ..`: `links` alone.
+    Links,
 }
 
 /// `type Name = TypeExpr;` (`rule:types/grammar`.5 / `rule:types/type-alias`), at

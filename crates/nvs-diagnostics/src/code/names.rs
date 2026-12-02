@@ -103,14 +103,13 @@ codes! {
          disk. This works on Windows and macOS but fails on Linux. Write the name exactly as it \
          is on disk.",
     );
-    /// Two `autoload` declarations in one program claim the same namespace
-    /// prefix — `rule:programs/autoload`'s "one prefix has one home". An explicit prefix deliberately does
-    /// *not* collide with a `discover` glob that would produce the same one:
-    /// there the glob skips the name, which is what makes a vendor override
-    /// work.
+    /// Two `autoload` lines in one program map the same namespace prefix to
+    /// different folders — `rule:programs/autoload`'s "one prefix has one
+    /// home", whether each came from a path or from a glob. Two lines of one
+    /// prefix and the same folders are one home, and their features add up.
     pub const E_DUPLICATE_AUTOLOAD_PREFIX: Code = Code::new("E0315").card(
-        "Two `autoload` declarations use the same namespace prefix. A prefix can load from only \
-         one place, so delete one of them.",
+        "Two `autoload` lines map the same namespace prefix to different folders. A prefix can \
+         load from only one place. Change one prefix, or give both lines the same folders.",
     );
     /// An `autoload` declaration in a file that was itself reached through
     /// the autoload map — `rule:programs/autoload`, which honors a declaration only in a
@@ -128,15 +127,16 @@ codes! {
         "A file that autoload loads must contain exactly one declaration, and its name must match \
          the file name. Move each other declaration into a file of its own.",
     );
-    /// An `autoload discover` glob that is not one `*` occupying a whole path
-    /// segment, or whose base directory does not exist — `rule:programs/autoload`. A
-    /// *matched* directory with an unusable name is skipped in silence (a
-    /// glob over a filesystem always sweeps `.git` and `vendor`); the glob
-    /// itself is diagnosed, since one that silently discovers nothing is the
-    /// worst outcome on offer.
+    /// An `autoload` glob that is not one `*` occupying a whole path segment,
+    /// that is written inside a list of paths, or whose base directory does
+    /// not exist — `rule:programs/autoload`. A *matched* directory with an
+    /// unusable name is skipped in silence (a glob over a filesystem always
+    /// sweeps `.git` and `vendor`); the glob itself is diagnosed, since one
+    /// that silently reaches nothing is the worst outcome on offer.
     pub const E_AUTOLOAD_GLOB_SHAPE: Code = Code::new("E0318").card(
-        "An `autoload discover` pattern needs exactly one `*`, and the `*` must be a whole \
-         directory name, as in `vendor/*`. The directory before the `*` must also exist.",
+        "An `autoload` path with a `*` needs exactly one `*`, and the `*` must be a whole \
+         directory name, as in `'../vendor/*'`. The directory before the `*` must exist. Write \
+         such a path alone, not in a list.",
     );
     /// A bare name used where a value is expected — `PHP_EOL`, `MY_LIMIT` —
     /// which in PHP would be a global constant fetch.
@@ -339,5 +339,38 @@ codes! {
          and properties. It cannot add a constructor, a `protected`, `abstract` or `final` \
          member, or a `static` property. Write a static method that creates the object in \
          place of a constructor.",
+    );
+    /// An `autoload` line whose bag adds no feature
+    /// (`rule:programs/autoload`): it would reach folders and add nothing.
+    pub const E_AUTOLOAD_NO_FEATURE: Code = Code::new("E0339").card(
+        "An `autoload` line must add at least one feature to its folders, such as `code: true`. \
+         Add the features the folders need, or delete the line.",
+    );
+    /// A feature of an `autoload` bag written `false`
+    /// (`rule:programs/autoload`). A line can only add, so `false` would read
+    /// as a removal that does not happen.
+    pub const E_AUTOLOAD_FALSE_FEATURE: Code = Code::new("E0340").card(
+        "An `autoload` feature can only be `true`. A line adds features and never removes one. \
+         Delete the key to leave the feature out.",
+    );
+    /// A key of an `autoload` bag that names no feature and is not `prefix`,
+    /// or a key written twice in one bag (`rule:programs/autoload`).
+    pub const E_AUTOLOAD_UNKNOWN_KEY: Code = Code::new("E0341").card(
+        "An `autoload` line takes `prefix` and the features `code`, `routes`, `commands`, \
+         `tests`, `discoverable` and `links`. Each key is written once.",
+    );
+    /// `routes`, `commands`, `tests` or `discoverable` on a folder that no
+    /// line gives `code` (`rule:programs/autoload`). The check reads every
+    /// line that reaches the folder, never the one line.
+    pub const E_AUTOLOAD_FEATURE_NEEDS_CODE: Code = Code::new("E0342").card(
+        "The features `routes`, `commands`, `tests` and `discoverable` need the classes of the \
+         folder. Add `code: true` to this line, or to another line for the same folder.",
+    );
+    /// An `autoload` path without a `*` and a line without a `prefix`
+    /// (`rule:programs/autoload`): nothing else gives the folder's classes a
+    /// namespace.
+    pub const E_AUTOLOAD_PATH_NEEDS_PREFIX: Code = Code::new("E0343").card(
+        "An `autoload` path without a `*` names one folder, and its classes need a namespace. \
+         Add a `prefix`, such as `prefix: 'App'`.",
     );
 }

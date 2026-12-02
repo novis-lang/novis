@@ -725,32 +725,139 @@ impl<'src, 'd> Parser<'src, 'd> {
         );
     }
 
-    /// `autoload 'Prefix' from 'a', 'b';` and `autoload discover 'glob';` —
-    /// `rule:programs/autoload`'s two forms, spelled the way
-    /// [`docs/reference/lang/10-programs.md`](/docs/reference/lang/10-programs.md)
-    /// writes them.
+    /// `autoload('../src', {prefix: 'App', code: true});`,
+    /// `rule:programs/autoload`'s declaration: a path or a list of paths, then
+    /// an optional options bag.
     ///
     /// A file-scope form that is not a statement, exactly like
     /// [`Self::parse_use_decl`] beside it: it declares a rule the whole
     /// compilation reads, and reaches `parse_statement` only because that is
     /// where the token stream arrives. Whether it sits at a file's top level,
     /// and whether that file is reachable by `require` from the entry point,
-    /// are `nvs_hir`'s checks — the parser can see neither.
+    /// are `nvs_hir`'s checks — the parser can see neither. So are which keys
+    /// name a feature, a key written twice and a line with no feature: the
+    /// parser keeps every key with its span and judges only that each value is
+    /// written directly.
+    ///
+    /// Without a `(`, the keyword form is read instead
+    /// ([`Self::parse_old_autoload_decl`]).
+    pub(super) fn parse_autoload_decl(&mut self, start: Span) -> Stmt {
+        self.bump(); // 'autoload'
+        if !self.at(TokenKind::LParen) {
+            return self.parse_old_autoload_decl(start);
+        }
+        self.bump(); // '('
+        let mut decl = AutoloadDecl {
+            span: start,
+            paths: Vec::new(),
+            listed: false,
+            prefix: None,
+            keys: Vec::new(),
+            old: None,
+        };
+        if self.eat(TokenKind::LBracket).is_some() {
+            decl.listed = true;
+            while !self.at(TokenKind::RBracket) {
+                let Some(path) = self.parse_written_autoload_path("a quoted path") else {
+                    return self.recover_autoload_decl(start);
+                };
+                decl.paths.push(path);
+                if self.eat(TokenKind::Comma).is_none() {
+                    break;
+                }
+            }
+            self.expect(TokenKind::RBracket, "`]`");
+        } else {
+            let Some(path) = self.parse_written_autoload_path("a quoted path or a list of paths")
+            else {
+                return self.recover_autoload_decl(start);
+            };
+            decl.paths.push(path);
+        }
+        if self.eat(TokenKind::Comma).is_some() && self.at(TokenKind::LBrace) {
+            self.bump(); // '{'
+            while !self.at(TokenKind::RBrace) {
+                if !self.parse_autoload_key(&mut decl) {
+                    return self.recover_autoload_decl(start);
+                }
+                if self.eat(TokenKind::Comma).is_none() {
+                    break;
+                }
+            }
+            self.expect(TokenKind::RBrace, "`}`");
+            self.eat(TokenKind::Comma);
+        }
+        self.expect(TokenKind::RParen, "`)`");
+        self.expect(TokenKind::Semicolon, "`;`");
+        decl.span = start.to(self.last_span);
+        Stmt {
+            span: decl.span,
+            kind: StmtKind::AutoloadDecl(decl),
+        }
+    }
+
+    /// One `key: value` of an `autoload` bag, added to `decl`. `prefix` takes
+    /// a quoted string, and every other key `true` or `false`. A value written
+    /// any other way is reported, and `false` comes back only when the rest of
+    /// the declaration cannot be read.
+    fn parse_autoload_key(&mut self, decl: &mut AutoloadDecl) -> bool {
+        let name = self.peek();
+        if !matches!(name.kind, TokenKind::Ident | TokenKind::Keyword(_)) {
+            self.error_expected("a key such as `prefix` or `code`");
+            return false;
+        }
+        self.bump();
+        self.expect(TokenKind::Colon, "`:`");
+        if self.ident_text(name.span) == "prefix" {
+            let Some(prefix) = self.parse_written_autoload_path("a quoted namespace prefix") else {
+                return false;
+            };
+            if decl.prefix.is_some() {
+                // A second `prefix` is kept as a key, so `nvs_hir` reports it
+                // as a key written twice, beside every other.
+                decl.keys.push(AutoloadKey {
+                    span: name.span.to(prefix),
+                    name: name.span,
+                    value: true,
+                });
+            } else {
+                decl.prefix = Some(prefix);
+            }
+            return true;
+        }
+        let value = match self.peek().kind {
+            TokenKind::Keyword(Keyword::True) => true,
+            TokenKind::Keyword(Keyword::False) => false,
+            _ => {
+                let expr = self.parse_expr();
+                self.report_autoload_not_written(expr.span, "write `true` here");
+                return true;
+            }
+        };
+        self.bump();
+        decl.keys.push(AutoloadKey {
+            span: name.span.to(self.last_span),
+            name: name.span,
+            value,
+        });
+        true
+    }
+
+    /// `autoload 'Prefix' from 'a', 'b';`, `autoload discover 'glob';` and
+    /// `autoload links ...`, the keyword form, read into the same
+    /// [`AutoloadDecl`] with [`AutoloadDecl::old`] set to the features it
+    /// meant.
     ///
     /// `discover` and `links` are **contextual**: ordinary identifiers
     /// everywhere else, meaning a form only straight after `autoload` (and
     /// `discover` after `autoload links`), so no existing member or class of
-    /// either name stops compiling. A prefix is always a quoted string, so a
-    /// bare word in that position cannot be anything else.
-    ///
-    /// `discover` takes its glob alone, or a fixed prefix, `from` and the glob.
-    pub(super) fn parse_autoload_decl(&mut self, start: Span) -> Stmt {
-        self.bump(); // 'autoload'
+    /// either name stops compiling.
+    fn parse_old_autoload_decl(&mut self, start: Span) -> Stmt {
         let links = self.at_contextual("links");
         if links {
             self.bump();
         }
-        let kind = if self.at_contextual("discover") {
+        let (prefix, paths) = if self.at_contextual("discover") {
             self.bump();
             let Some(first) = self.parse_written_autoload_path("a quoted glob or prefix") else {
                 return self.recover_autoload_decl(start);
@@ -758,17 +865,11 @@ impl<'src, 'd> Parser<'src, 'd> {
             if self.at_contextual("from") {
                 self.bump();
                 match self.parse_written_autoload_path("a quoted glob") {
-                    Some(glob) => AutoloadKind::Discover {
-                        prefix: Some(first),
-                        glob,
-                    },
+                    Some(glob) => (Some(first), vec![glob]),
                     None => return self.recover_autoload_decl(start),
                 }
             } else {
-                AutoloadKind::Discover {
-                    prefix: None,
-                    glob: first,
-                }
+                (None, vec![first])
             }
         } else {
             let Some(prefix) = self.parse_written_autoload_path("a quoted namespace prefix") else {
@@ -790,13 +891,24 @@ impl<'src, 'd> Parser<'src, 'd> {
                     break;
                 }
             }
-            AutoloadKind::Prefix { prefix, roots }
+            (Some(prefix), roots)
         };
         self.expect(TokenKind::Semicolon, "`;`");
         let span = start.to(self.last_span);
         Stmt {
             span,
-            kind: StmtKind::AutoloadDecl(AutoloadDecl { span, links, kind }),
+            kind: StmtKind::AutoloadDecl(AutoloadDecl {
+                span,
+                listed: paths.len() > 1,
+                paths,
+                prefix,
+                keys: Vec::new(),
+                old: Some(if links {
+                    OldAutoload::Links
+                } else {
+                    OldAutoload::Every
+                }),
+            }),
         }
     }
 
@@ -847,12 +959,12 @@ impl<'src, 'd> Parser<'src, 'd> {
         self.diags.report(
             Diagnostic::error(
                 code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY,
-                "an `autoload` declaration needs strings written directly in the code",
+                "an `autoload` line needs its values written directly in the code",
             )
             .with_primary(span, label)
             .with_help(
-                "write the path as a plain string. The path is read at compile time, relative \
-                 to this file",
+                "write a path or a prefix as a plain string, and a feature as `true`. The line \
+                 is read when the program compiles, and each path is relative to this file",
             ),
         );
     }

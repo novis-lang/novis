@@ -998,117 +998,143 @@ fn short_echo_tag_semicolon_before_close_tag_is_optional_but_allowed() {
 // `autoload` — `rule:programs/autoload`
 // ========================================================================
 
-/// Both file-scope forms, spelled exactly as `rule:programs/autoload`
-/// writes them, plus the one thing adding a second word to the grammar could
-/// have broken: `discover` stays an ordinary identifier everywhere else.
+/// The call form, spelled the way `rule:programs/autoload` writes it: one path
+/// or a list, then a bag with a `prefix` and the features. The parser keeps
+/// every key with its span and its value, and judges no key's name.
 #[test]
-fn an_autoload_declaration_parses() {
+fn an_autoload_call_parses() {
     let mut map = SourceMap::new();
     let id = map.add(
         "t.nvs",
         r"<?nvs
-autoload 'Framework' from './';
-autoload 'Acme\Legacy' from '../vendor/acme/lib', '../vendor/acme/compat';
-autoload discover '../../*/src';
-$registry->discover();
+autoload('./', {prefix: 'Framework', code: true});
+autoload(['../vendor/acme/lib', '../vendor/acme/compat'], {prefix: 'Acme\Legacy', code: true,});
+autoload('../../*/src', {routes: true, colour: false});
 ",
     );
     let mut diags = Diagnostics::new();
     let stmts = parse_file(map.file(id), &mut diags);
     assert!(!diags.has_errors(), "unexpected diagnostics: {diags:?}");
-    assert_eq!(stmts.len(), 4);
+    assert_eq!(stmts.len(), 3);
 
     let StmtKind::AutoloadDecl(one) = &stmts[0].kind else {
         panic!("expected an autoload decl: {:?}", stmts[0]);
     };
-    let AutoloadKind::Prefix { prefix, roots } = &one.kind else {
-        panic!("expected the prefix form: {one:?}");
-    };
-    assert_eq!(text(&map, id, *prefix), "'Framework'");
-    assert_eq!(roots.len(), 1);
-    assert_eq!(text(&map, id, roots[0]), "'./'");
+    assert_eq!(one.old, None);
+    assert!(!one.listed);
+    assert_eq!(text(&map, id, one.prefix.expect("a prefix")), "'Framework'");
+    assert_eq!(one.paths.len(), 1);
+    assert_eq!(text(&map, id, one.paths[0]), "'./'");
+    assert_eq!(one.keys.len(), 1);
+    assert_eq!(text(&map, id, one.keys[0].name), "code");
+    assert_eq!(text(&map, id, one.keys[0].span), "code: true");
+    assert!(one.keys[0].value);
 
     let StmtKind::AutoloadDecl(two) = &stmts[1].kind else {
         panic!("expected an autoload decl: {:?}", stmts[1]);
     };
-    let AutoloadKind::Prefix { prefix, roots } = &two.kind else {
-        panic!("expected the prefix form: {two:?}");
-    };
-    assert_eq!(text(&map, id, *prefix), r"'Acme\Legacy'");
-    assert_eq!(roots.len(), 2);
-    assert_eq!(text(&map, id, roots[1]), "'../vendor/acme/compat'");
+    assert!(two.listed);
+    assert_eq!(
+        text(&map, id, two.prefix.expect("a prefix")),
+        r"'Acme\Legacy'"
+    );
+    assert_eq!(two.paths.len(), 2);
+    assert_eq!(text(&map, id, two.paths[1]), "'../vendor/acme/compat'");
 
     let StmtKind::AutoloadDecl(three) = &stmts[2].kind else {
         panic!("expected an autoload decl: {:?}", stmts[2]);
     };
-    let AutoloadKind::Discover { prefix, glob } = &three.kind else {
-        panic!("expected the discover form: {three:?}");
-    };
-    assert_eq!(*prefix, None);
-    assert_eq!(text(&map, id, *glob), "'../../*/src'");
-    assert!(!three.links);
-
-    // `discover` is contextual: it means the second form only straight after
-    // `autoload`, and is an ordinary member name anywhere else.
-    assert!(matches!(stmts[3].kind, StmtKind::Expr(_)));
+    assert_eq!(three.prefix, None);
+    assert_eq!(text(&map, id, three.paths[0]), "'../../*/src'");
+    let keys: Vec<(&str, bool)> = three
+        .keys
+        .iter()
+        .map(|key| (text(&map, id, key.name), key.value))
+        .collect();
+    assert_eq!(keys, [("routes", true), ("colour", false)]);
 }
 
-/// `autoload links` takes both forms, and `discover` takes a fixed prefix
-/// before `from` and its glob. `links` stays an ordinary name everywhere else.
+/// The keyword form still parses into the same node until the tree is
+/// rewritten, with what it meant in `old`. `discover` and `links` stay
+/// ordinary names everywhere else.
 #[test]
-fn a_links_declaration_parses_in_both_forms() {
+fn the_keyword_form_of_autoload_still_parses() {
     let mut map = SourceMap::new();
     let id = map.add(
         "t.nvs",
         r"<?nvs
-autoload links 'Framework\Shop' from '../../Shop/src';
+autoload 'Acme\Legacy' from '../vendor/acme/lib', '../vendor/acme/compat';
 autoload links discover 'Framework' from '../../*/src';
-autoload discover 'Framework' from '../*/src';
+autoload discover '../*/src';
+$registry->discover();
 $page->links();
 ",
     );
     let mut diags = Diagnostics::new();
     let stmts = parse_file(map.file(id), &mut diags);
     assert!(!diags.has_errors(), "unexpected diagnostics: {diags:?}");
-    assert_eq!(stmts.len(), 4);
+    assert_eq!(stmts.len(), 5);
 
     let StmtKind::AutoloadDecl(one) = &stmts[0].kind else {
         panic!("expected an autoload decl: {:?}", stmts[0]);
     };
-    assert!(one.links);
-    let AutoloadKind::Prefix { prefix, roots } = &one.kind else {
-        panic!("expected the prefix form: {one:?}");
-    };
-    assert_eq!(text(&map, id, *prefix), r"'Framework\Shop'");
-    assert_eq!(text(&map, id, roots[0]), "'../../Shop/src'");
+    assert_eq!(one.old, Some(OldAutoload::Every));
+    assert!(one.listed);
+    assert_eq!(
+        text(&map, id, one.prefix.expect("a prefix")),
+        r"'Acme\Legacy'"
+    );
+    assert_eq!(text(&map, id, one.paths[1]), "'../vendor/acme/compat'");
 
     let StmtKind::AutoloadDecl(two) = &stmts[1].kind else {
         panic!("expected an autoload decl: {:?}", stmts[1]);
     };
-    assert!(two.links);
-    let AutoloadKind::Discover {
-        prefix: Some(prefix),
-        glob,
-    } = &two.kind
-    else {
-        panic!("expected the discover form with a prefix: {two:?}");
-    };
-    assert_eq!(text(&map, id, *prefix), "'Framework'");
-    assert_eq!(text(&map, id, *glob), "'../../*/src'");
+    assert_eq!(two.old, Some(OldAutoload::Links));
+    assert_eq!(text(&map, id, two.prefix.expect("a prefix")), "'Framework'");
+    assert_eq!(text(&map, id, two.paths[0]), "'../../*/src'");
 
     let StmtKind::AutoloadDecl(three) = &stmts[2].kind else {
         panic!("expected an autoload decl: {:?}", stmts[2]);
     };
-    assert!(!three.links);
-    assert!(matches!(
-        three.kind,
-        AutoloadKind::Discover {
-            prefix: Some(_),
-            ..
-        }
-    ));
+    assert_eq!(three.old, Some(OldAutoload::Every));
+    assert_eq!(three.prefix, None);
 
     assert!(matches!(stmts[3].kind, StmtKind::Expr(_)));
+    assert!(matches!(stmts[4].kind, StmtKind::Expr(_)));
+}
+
+/// A feature written as anything but `true` or `false` is
+/// `E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY` at the value, and the rest of the
+/// line still parses.
+#[test]
+fn a_feature_value_not_written_directly_is_reported_at_the_value() {
+    let mut map = SourceMap::new();
+    let id = map.add(
+        "t.nvs",
+        r"<?nvs
+autoload('../src', {prefix: 'App', code: $on, routes: true});
+",
+    );
+    let mut diags = Diagnostics::new();
+    let stmts = parse_file(map.file(id), &mut diags);
+    assert_eq!(diags.iter().count(), 1, "{diags:?}");
+    assert!(
+        diags
+            .iter()
+            .all(|d| d.code == Some(code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY)),
+        "{diags:?}"
+    );
+    let primary = diags
+        .iter()
+        .next()
+        .and_then(|d| d.labels.first())
+        .map(|l| l.span);
+    assert_eq!(text(&map, id, primary.expect("a label")), "$on");
+    let StmtKind::AutoloadDecl(decl) = &stmts[0].kind else {
+        panic!("expected an autoload decl: {:?}", stmts[0]);
+    };
+    assert_eq!(decl.keys.len(), 1);
+    assert_eq!(text(&map, id, decl.keys[0].name), "routes");
 }
 
 /// `rule:programs/autoload`'s literal-only restriction, which is `require`'s

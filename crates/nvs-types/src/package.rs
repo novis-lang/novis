@@ -146,6 +146,7 @@ pub fn check(
                 .map(|root| (root.literal, root.dir))
                 .collect(),
             SiteKind::Discover { .. } => site.directories(),
+            SiteKind::NoPrefix { .. } => Vec::new(),
         };
         for (span, dir) in reached {
             if !within(package.dir(), &dir, nvs_hir::requires::canonicalize) {

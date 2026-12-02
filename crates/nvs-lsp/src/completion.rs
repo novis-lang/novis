@@ -393,8 +393,8 @@ use nvs_stdlib::registry::{
     self, CoreClass, CoreConst, CoreEnum, CoreMethod, CoreOption, ParamText,
 };
 use nvs_syntax::ast::{
-    AttributeDecl, AttributeSite, AutoloadKind, ClassMember, ClassMemberKind, DocComment,
-    DocTagKind, EnumCase, ExtendDecl, MethodMember, Modifier, PropertyMember, StmtKind, Visibility,
+    AttributeDecl, AttributeSite, ClassMember, ClassMemberKind, DocComment, DocTagKind, EnumCase,
+    ExtendDecl, MethodMember, Modifier, PropertyMember, StmtKind, Visibility,
 };
 use nvs_syntax::{IndexNode, Keyword, NodePath, OPEN_TAGS, Token, TokenKind, tokenize};
 use nvs_types::deprecated::Member;
@@ -1093,10 +1093,9 @@ fn literal_at(
         .stmts;
     let (prefix, literals): (Option<Span>, Vec<Span>) =
         stmts.iter().find_map(|stmt| match &stmt.kind {
-            StmtKind::AutoloadDecl(found) if found.span == decl.span => Some(match &found.kind {
-                AutoloadKind::Prefix { prefix, roots } => (Some(*prefix), roots.clone()),
-                AutoloadKind::Discover { prefix, glob } => (*prefix, vec![*glob]),
-            }),
+            StmtKind::AutoloadDecl(found) if found.span == decl.span => {
+                Some((found.prefix, found.paths.clone()))
+            }
             _ => None,
         })?;
     if let Some(text_start) = prefix.and_then(inside) {

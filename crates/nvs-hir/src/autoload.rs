@@ -111,6 +111,141 @@ use crate::symbol::{SymbolKind, SymbolTable};
 /// The file extension every autoloaded declaration lives in.
 const SOURCE_EXTENSION: &str = "nvs";
 
+/// One feature an `autoload` line adds to the folders it reaches
+/// (`rule:programs/autoload`'s table). Nothing else is a feature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Feature {
+    /// Classes under the folder load by name and compile where they are used.
+    Code,
+    /// Its `#[Route]` methods are served by this program.
+    Routes,
+    /// Its `#[Command]` methods are commands of this program.
+    Commands,
+    /// Its `#[Test]` methods run in this program's `nvs test`.
+    Tests,
+    /// Its classes are listed by `implementing<T>()` and its siblings.
+    Discoverable,
+    /// `Core\Router::url` and `urlAbsolute` may name its routes.
+    Links,
+}
+
+impl Feature {
+    /// Every feature, in the order the rule's table lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Code,
+        Self::Routes,
+        Self::Commands,
+        Self::Tests,
+        Self::Discoverable,
+        Self::Links,
+    ];
+
+    /// The key a bag writes the feature with.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Code => "code",
+            Self::Routes => "routes",
+            Self::Commands => "commands",
+            Self::Tests => "tests",
+            Self::Discoverable => "discoverable",
+            Self::Links => "links",
+        }
+    }
+
+    /// The feature a bag's key names, if it names one.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|feature| feature.key() == key)
+    }
+
+    /// Whether the folder must also have [`Feature::Code`]: every feature
+    /// that reads the folder's classes does.
+    #[must_use]
+    pub const fn needs_code(self) -> bool {
+        matches!(
+            self,
+            Self::Routes | Self::Commands | Self::Tests | Self::Discoverable
+        )
+    }
+
+    const fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+/// A set of [`Feature`]s: what a line adds, or what a folder ends up with.
+/// One byte.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Features(u8);
+
+impl Features {
+    /// No feature.
+    pub const NONE: Self = Self(0);
+
+    /// Every feature: what the keyword form `autoload 'P' from ..` meant.
+    #[must_use]
+    pub fn every() -> Self {
+        Feature::ALL.into_iter().collect()
+    }
+
+    /// Whether `feature` is in the set.
+    #[must_use]
+    pub const fn has(self, feature: Feature) -> bool {
+        self.0 & feature.bit() != 0
+    }
+
+    /// The set with `feature` added.
+    #[must_use]
+    pub const fn with(self, feature: Feature) -> Self {
+        Self(self.0 | feature.bit())
+    }
+
+    /// Both sets added together.
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// Whether the set has no feature.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The features in the set, in [`Feature::ALL`]'s order.
+    pub fn iter(self) -> impl Iterator<Item = Feature> {
+        Feature::ALL.into_iter().filter(move |f| self.has(*f))
+    }
+}
+
+impl FromIterator<Feature> for Features {
+    fn from_iter<I: IntoIterator<Item = Feature>>(iter: I) -> Self {
+        iter.into_iter().fold(Self::NONE, Self::with)
+    }
+}
+
+/// The keys in alphabetical order and joined by `, `, as `--autoload-map` and
+/// the editor print a folder's features: `code, links, routes`.
+impl std::fmt::Display for Features {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut keys: Vec<&str> = self.iter().map(Feature::key).collect();
+        keys.sort_unstable();
+        f.write_str(&keys.join(", "))
+    }
+}
+
+/// One key of a line's bag other than its first `prefix`, as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key {
+    /// The key's name, such as `routes`.
+    pub name: String,
+    /// The key and its value, for a diagnostic to point at.
+    pub span: Span,
+    /// Whether the value is `true`.
+    pub value: bool,
+}
+
 /// One `autoload` declaration, cooked out of its
 /// [`nvs_syntax::ast::AutoloadDecl`] spans by [`crate::requires`].
 #[derive(Clone, Debug)]
@@ -118,19 +253,22 @@ pub struct Site {
     /// The directory of the file that wrote the declaration; every path in
     /// it resolves against this.
     pub base_dir: PathBuf,
-    /// Which form was written.
+    /// Which shape its paths take.
     pub kind: SiteKind,
     /// The whole declaration, for a diagnostic to point at.
     pub span: Span,
-    /// Whether it was written `autoload links`: its roots go to the map's
-    /// links half, which nothing compiles.
-    pub links: bool,
+    /// The keys of its bag, in the order written. The keyword form has one
+    /// per feature it meant, each at [`Self::span`].
+    pub keys: Vec<Key>,
+    /// Whether its paths were written as a list, where a glob may not be.
+    pub listed: bool,
 }
 
-/// The forms a [`Site`] takes, with every literal already decoded.
+/// The shapes a [`Site`]'s paths take, with every literal already decoded.
 #[derive(Clone, Debug)]
 pub enum SiteKind {
-    /// `autoload 'Prefix' from 'root', ...;`
+    /// `autoload('root', {prefix: 'Prefix', ..})` or a list of roots: one
+    /// prefix and the folders it is probed in, in order.
     Prefix {
         /// The namespace prefix, written without a trailing separator.
         prefix: String,
@@ -140,7 +278,8 @@ pub enum SiteKind {
         /// that wrote it, quotes included.
         roots: Vec<(String, Span)>,
     },
-    /// `autoload discover '<glob>';` or `autoload discover 'Prefix' from '<glob>';`
+    /// `autoload('../../*/src', {..})`: a path with a `*`, where each folder
+    /// it matches names its own prefix, behind `prefix` when one is written.
     Discover {
         /// The fixed prefix each matched directory's name is put behind, with
         /// its literal, quotes included.
@@ -148,6 +287,12 @@ pub enum SiteKind {
         /// The glob, containing exactly one `*` occupying a whole segment.
         glob: String,
         /// The glob's literal, quotes included.
+        literal: Span,
+    },
+    /// A path without a `*` on a line without a `prefix`, which is
+    /// [`code::E_AUTOLOAD_PATH_NEEDS_PREFIX`] and reaches nothing.
+    NoPrefix {
+        /// The first path's literal, quotes included.
         literal: Span,
     },
 }
@@ -203,7 +348,20 @@ impl Site {
                     .map(|base| vec![(*literal, base)])
                     .unwrap_or_default()
             }
+            SiteKind::NoPrefix { .. } => Vec::new(),
         }
+    }
+
+    /// The features this line adds: each key that names one and is `true`.
+    /// A key that names none, a `false` and a key written twice are reported
+    /// by [`AutoloadMap::build`] and add nothing.
+    #[must_use]
+    pub fn features(&self) -> Features {
+        self.keys
+            .iter()
+            .filter(|key| key.value)
+            .filter_map(|key| Feature::from_key(&key.name))
+            .collect()
     }
 
     /// Each root of a prefix declaration, in probe order, as
@@ -260,16 +418,34 @@ struct Entry {
     segments: Vec<String>,
     /// The roots, canonicalized where the filesystem allowed it.
     roots: Vec<PathBuf>,
+    /// The features of each root, in [`Self::roots`]' order: what every line
+    /// that reaches the folder adds, a line of a folder above it included.
+    /// Filled once every line is in ([`AutoloadMap::add_up`]).
+    folder: Vec<Features>,
+    /// The features the lines of this prefix and these roots add.
+    features: Features,
     /// Where the declaration that introduced this prefix was written.
     span: Span,
-    /// Whether it came from an explicit `'Prefix' from ...`, which is what
-    /// decides whether a `discover` glob producing the same prefix skips the
-    /// name or collides with it.
-    explicit: bool,
+    /// Every line of this program that adds to the entry, in the order met,
+    /// so an error about adding up names each of them.
+    lines: Vec<Span>,
+    /// Each key of those lines that names a feature needing [`Feature::Code`].
+    needs: Vec<(Feature, Span)>,
     /// Whether another program's declaration introduced it
     /// ([`AutoloadMap::build_borrowing`]). Resolution reads a borrowed entry
     /// like any other; [`AutoloadMap::claims`] answers for this program's own.
     borrowed: bool,
+}
+
+impl Entry {
+    /// The roots whose folder has `feature`, in probe order.
+    fn roots_with(&self, feature: Feature) -> impl Iterator<Item = &PathBuf> {
+        self.roots
+            .iter()
+            .zip(&self.folder)
+            .filter(move |(_, features)| features.has(feature))
+            .map(|(root, _)| root)
+    }
 }
 
 /// Every `autoload` declaration in a program, resolved into prefix → roots.
@@ -281,23 +457,10 @@ pub struct AutoloadMap {
     /// program autoloads ([`Self::sites`]). One [`Site`] per `autoload`
     /// statement in the bootstrap chain, released with the map.
     sites: Vec<Site>,
-    /// Every directory a `discover` glob matched and did not turn into a
-    /// prefix, with the reason, kept only so [`Self::render`] can print it:
-    /// resolution never consults this.
+    /// Every directory a glob matched and did not turn into a prefix, with
+    /// the reason, kept only so [`Self::render`] can print it: resolution
+    /// never consults this.
     skipped: Vec<(PathBuf, &'static str)>,
-    /// Every prefix a `discover` glob produced that an explicit declaration
-    /// already owned, with the root the glob would have given it — the
-    /// vendor-override rule, made visible.
-    shadowed: Vec<(String, PathBuf)>,
-    /// The prefixes `autoload links` declarations map, apart from
-    /// [`Self::entries`] so nothing that resolves, enumerates or claims a file
-    /// ever reads one. A link names a route under one of them, and that is all
-    /// they are for.
-    links: Vec<Entry>,
-    /// Every prefix an `autoload links` declaration produced that an ordinary
-    /// entry already owned, with its first root: the module's own root and the
-    /// framework's are ordinary, and a links glob over every module skips them.
-    links_shadowed: Vec<(String, PathBuf)>,
     /// What *this program's* resolution probed, as opposed to what the
     /// declarations above say it could: written only by
     /// [`Self::resolve_recording`].
@@ -384,10 +547,15 @@ pub struct Probe {
 
 impl AutoloadMap {
     /// Builds the map out of every declaration in the program's `require`
-    /// chain — the union `rule:programs/autoload` describes, with its duplicate rule
-    /// applied. Explicit prefixes are taken first so a `discover` glob knows
-    /// which names to skip, which is what makes the result independent of the
-    /// order the files were walked in.
+    /// chain — the union `rule:programs/autoload` describes.
+    ///
+    /// Each line's bag is checked on its own first ([`check_line`]). Then
+    /// every line is added to the prefix and folders it reaches, and two lines
+    /// of one prefix and the same folders add their features up. Last, each
+    /// folder gets the features of every line that reaches it or a folder
+    /// above it, and a feature that needs `code` is checked on that sum
+    /// ([`Self::add_up`]). No line overrides another, so the result does not
+    /// depend on the order the files were walked in.
     #[must_use]
     pub fn build(sites: &[Site], diags: &mut Diagnostics) -> Self {
         Self::build_borrowing(sites, &[], diags)
@@ -408,131 +576,178 @@ impl AutoloadMap {
     /// where those are already reported.
     #[must_use]
     pub fn build_borrowing(own: &[Site], borrowed: &[Site], diags: &mut Diagnostics) -> Self {
-        let ordered: Vec<(&Site, bool)> = own
-            .iter()
-            .map(|site| (site, false))
-            .chain(borrowed.iter().map(|site| (site, true)))
-            .collect();
-        let (ordinary, links): (Vec<_>, Vec<_>) =
-            ordered.into_iter().partition(|(site, _)| !site.links);
-
         let mut map = Self::default();
-        map.fill(&ordinary, diags);
-        map.sites = own.to_vec();
-
-        // The links half is built by the same pass, so two links declarations
-        // of one prefix collide exactly as two ordinary ones do. Then an
-        // ordinary entry beats a links one at the same prefix.
-        let mut half = Self::default();
-        half.fill(&links, diags);
-        map.skipped.extend(half.skipped);
-        map.trace.probed.extend(half.trace.probed);
-        map.trace.listed.extend(half.trace.listed);
-        for entry in half.entries {
-            if map.entry(&entry.segments).is_some() {
-                if !entry.borrowed {
-                    let root = entry.roots.first().cloned().unwrap_or_default();
-                    map.links_shadowed.push((entry.segments.join("\\"), root));
-                }
-            } else {
-                map.links.push(entry);
+        for site in own {
+            if check_line(site, diags) {
+                map.add_line(site, false, diags);
             }
         }
+        let mut unreported = Diagnostics::new();
+        for site in borrowed {
+            if check_line(site, &mut unreported) {
+                map.add_line(site, true, &mut unreported);
+            }
+        }
+        map.sites = own.to_vec();
+        map.add_up(diags);
         map
     }
 
-    /// Adds the entries of `ordered`'s declarations to this map: every
-    /// explicit prefix first, then every `discover` glob, which skips a prefix
-    /// an explicit one already owns.
-    fn fill(&mut self, ordered: &[(&Site, bool)], diags: &mut Diagnostics) {
-        let map = self;
-        let mut unreported = Diagnostics::new();
-        for &(site, is_borrowed) in ordered {
-            let SiteKind::Prefix { prefix, roots, .. } = &site.kind else {
-                continue;
-            };
-            let segments = match prefix_segments(&site.base_dir, prefix, site.span) {
-                Ok(segments) => segments,
-                Err(diagnostic) => {
-                    if !is_borrowed {
+    /// Adds one checked line to the map: its prefix and folders, or for a glob
+    /// each folder it matches under the name the folder gives it.
+    fn add_line(&mut self, site: &Site, borrowed: bool, diags: &mut Diagnostics) {
+        let reached: Vec<(Vec<String>, Vec<PathBuf>)> = match &site.kind {
+            SiteKind::Prefix { prefix, roots, .. } => {
+                match prefix_segments(&site.base_dir, prefix, site.span) {
+                    Ok(segments) => vec![(
+                        segments,
+                        roots
+                            .iter()
+                            .map(|(root, _)| canonical(&site.base_dir, root))
+                            .collect(),
+                    )],
+                    Err(diagnostic) => {
                         diags.report(diagnostic);
+                        return;
                     }
-                    continue;
                 }
-            };
-            let resolved: Vec<PathBuf> = roots
+            }
+            SiteKind::Discover { glob, prefix, .. } => {
+                // The fixed prefix is held to the shape of any other.
+                let fixed = match prefix {
+                    None => Vec::new(),
+                    Some((prefix, _)) => match prefix_segments(&site.base_dir, prefix, site.span) {
+                        Ok(segments) => segments,
+                        Err(diagnostic) => {
+                            diags.report(diagnostic);
+                            return;
+                        }
+                    },
+                };
+                let expanded = discover(&site.base_dir, glob, site.span, diags);
+                if !borrowed {
+                    self.skipped.extend(expanded.skipped);
+                    self.trace.probed.extend(expanded.candidates);
+                    self.trace.listed.extend(expanded.listed);
+                }
+                expanded
+                    .found
+                    .into_iter()
+                    .map(|(name, root)| {
+                        let mut segments = fixed.clone();
+                        segments.push(name);
+                        (segments, vec![root])
+                    })
+                    .collect()
+            }
+            SiteKind::NoPrefix { .. } => return,
+        };
+        let features = site.features();
+        let needs: Vec<(Feature, Span)> = if borrowed {
+            Vec::new()
+        } else {
+            site.keys
                 .iter()
-                .map(|(root, _)| canonical(&site.base_dir, root))
-                .collect();
-            if let Some(previous) = map.entry(&segments) {
-                // Two entry files of one application, such as a request entry and a
-                // scheduled script, may both write the line: the same roots are one place.
-                let same = previous.explicit && previous.roots == resolved;
-                if !is_borrowed && !same {
-                    report_duplicate(prefix, previous.span, site.span, diags);
+                .filter(|key| key.value)
+                .filter_map(|key| Some((Feature::from_key(&key.name)?, key.span)))
+                .filter(|(feature, _)| feature.needs_code())
+                .collect()
+        };
+        for (segments, roots) in reached {
+            if let Some(entry) = self.entries.iter_mut().find(|e| e.segments == segments) {
+                // Two entry files of one application, such as a request entry
+                // and a scheduled script, may each write a line for one folder:
+                // the same prefix and folders are one home, and the lines add up.
+                if entry.roots == roots {
+                    entry.features = entry.features.union(features);
+                    if !borrowed {
+                        entry.lines.push(site.span);
+                        entry.needs.extend(needs.iter().copied());
+                    }
+                } else if !borrowed {
+                    report_duplicate(&segments.join("\\"), entry.span, site.span, diags);
                 }
                 continue;
             }
-            map.entries.push(Entry {
+            self.entries.push(Entry {
                 segments,
-                roots: resolved,
+                folder: Vec::new(),
+                roots,
+                features,
                 span: site.span,
-                explicit: true,
-                borrowed: is_borrowed,
+                lines: if borrowed {
+                    Vec::new()
+                } else {
+                    vec![site.span]
+                },
+                needs: needs.clone(),
+                borrowed,
             });
         }
+    }
 
-        for &(site, is_borrowed) in ordered {
-            let SiteKind::Discover { glob, prefix, .. } = &site.kind else {
+    /// Gives each folder the features of every line that reaches it or a
+    /// folder above it, then reports each feature that needs `code` on a
+    /// folder without it, naming every line that reaches the folder.
+    ///
+    /// O(folders²) path comparisons while compiling, over the few folders a
+    /// program writes.
+    fn add_up(&mut self, diags: &mut Diagnostics) {
+        let lines: Vec<(PathBuf, Features)> = self
+            .entries
+            .iter()
+            .flat_map(|entry| {
+                entry
+                    .roots
+                    .iter()
+                    .map(|root| (root.clone(), entry.features))
+            })
+            .collect();
+        for entry in &mut self.entries {
+            entry.folder = entry
+                .roots
+                .iter()
+                .map(|root| {
+                    lines
+                        .iter()
+                        .filter(|(above, _)| root.starts_with(above))
+                        .fold(Features::NONE, |sum, (_, features)| sum.union(*features))
+                })
+                .collect();
+        }
+        for entry in &self.entries {
+            let Some(at) = entry.needs.first() else {
                 continue;
             };
-            let sink = if is_borrowed {
-                &mut unreported
-            } else {
-                &mut *diags
-            };
-            // The fixed prefix is held to the shape an explicit one is.
-            let fixed = match prefix {
-                None => Vec::new(),
-                Some((prefix, _)) => match prefix_segments(&site.base_dir, prefix, site.span) {
-                    Ok(segments) => segments,
-                    Err(diagnostic) => {
-                        sink.report(diagnostic);
-                        continue;
-                    }
-                },
-            };
-            let expanded = discover(&site.base_dir, glob, site.span, sink);
-            if !is_borrowed {
-                map.skipped.extend(expanded.skipped);
-                map.trace.probed.extend(expanded.candidates);
-                map.trace.listed.extend(expanded.listed);
+            if entry
+                .folder
+                .iter()
+                .all(|features| features.has(Feature::Code))
+            {
+                continue;
             }
-            for (name, root) in expanded.found {
-                let mut segments = fixed.clone();
-                segments.push(name);
-                let name = segments.join("\\");
-                match map.entry(&segments).map(|e| (e.span, e.explicit)) {
-                    // A borrowed glob that repeats a prefix already taken adds
-                    // nothing and says nothing.
-                    Some(_) if is_borrowed => {}
-                    // `rule:programs/autoload`: an explicit prefix beats a glob
-                    // that would produce
-                    // the same one, and the glob skips the name rather than
-                    // colliding with it — the rule a vendor override rides on.
-                    Some((_, true)) => map.shadowed.push((name, root)),
-                    Some((first, false)) => {
-                        report_duplicate(&name, first, site.span, diags);
-                    }
-                    None => map.entries.push(Entry {
-                        segments,
-                        roots: vec![root],
-                        span: site.span,
-                        explicit: false,
-                        borrowed: is_borrowed,
-                    }),
-                }
+            let prefix = entry.segments.join("\\");
+            let mut diagnostic = Diagnostic::error(
+                code::E_AUTOLOAD_FEATURE_NEEDS_CODE,
+                format!(
+                    "`{}` needs `code`, and no `autoload` line adds `code` to the folder of `{prefix}`",
+                    at.0.key()
+                ),
+            )
+            .with_primary(at.1, "this feature reads the classes of the folder")
+            .with_help("add `code: true` to this line, or to another line for the same folder");
+            for (feature, span) in &entry.needs[1..] {
+                diagnostic = diagnostic
+                    .with_secondary(*span, format!("`{}` needs `code` too", feature.key()));
             }
+            for line in entry
+                .lines
+                .iter()
+                .filter(|line| line.file != at.1.file || !line.contains(at.1.start))
+            {
+                diagnostic = diagnostic.with_secondary(*line, "this line also reaches the folder");
+            }
+            diags.report(diagnostic);
         }
     }
 
@@ -544,14 +759,15 @@ impl AutoloadMap {
     }
 
     /// Every prefix this program's own declarations map, as `Acme\Legacy`,
-    /// with its roots in probe order. A prefix a `discover` glob produced is
-    /// here, and a borrowed one is not. `nvs pkg audit` reads it to find a
+    /// with its roots in probe order. Only a prefix with a folder that has
+    /// `code` is here, since no other loads a class. A prefix a glob produced
+    /// is here, and a borrowed one is not. `nvs pkg audit` reads it to find a
     /// namespace no grant line matches.
     #[must_use]
     pub fn prefixes(&self) -> Vec<(String, &[PathBuf])> {
         self.entries
             .iter()
-            .filter(|entry| !entry.borrowed)
+            .filter(|entry| !entry.borrowed && entry.roots_with(Feature::Code).next().is_some())
             .map(|entry| (entry.segments.join("\\"), entry.roots.as_slice()))
             .collect()
     }
@@ -573,7 +789,7 @@ impl AutoloadMap {
         self.entries
             .iter()
             .filter(|entry| !entry.borrowed)
-            .flat_map(|entry| &entry.roots)
+            .flat_map(|entry| entry.roots_with(Feature::Code))
             .any(|root| path.starts_with(root))
     }
 
@@ -593,7 +809,11 @@ impl AutoloadMap {
             .entries
             .iter()
             .filter(|entry| !entry.borrowed)
-            .flat_map(|entry| entry.roots.iter().map(move |root| (entry, root)))
+            .flat_map(|entry| {
+                entry
+                    .roots_with(Feature::Code)
+                    .map(move |root| (entry, root))
+            })
             .filter(|(_, root)| path.starts_with(root))
             .max_by_key(|(_, root)| root.components().count())?;
         let rest = path.strip_prefix(root).ok()?;
@@ -614,29 +834,31 @@ impl AutoloadMap {
 
     /// Whether any declaration was collected at all — the fast exit for a
     /// program that never wrote one, which is every program until it needs a
-    /// framework. A map with only `autoload links` entries is not empty: a
-    /// link may still need one of them.
+    /// framework. A map whose folders only have `links` is not empty: a link
+    /// may still need one of them.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty() && self.links.is_empty()
+        self.entries.is_empty()
     }
 
     /// The file that declares `name`, and every path probed on the way to it.
     ///
+    /// Only a folder with `code` is probed, so a name under a folder whose
+    /// lines add only `links` is never loaded (`rule:programs/autoload`).
     /// Longest matching prefix wins; within a prefix, roots are probed in
     /// declaration order and the first hit wins (`rule:programs/autoload`'s Composer
     /// rule). The remaining segments are directories and the last is the file
     /// name plus `.nvs`, compared to the on-disk entry exactly.
     #[must_use]
     pub fn resolve(&self, name: &QName) -> Probe {
-        probe_entries(&self.entries, name)
+        probe_entries(&self.entries, name, Feature::Code)
     }
 
     /// Whether [`Self::resolve`] would land `name` on `path`, read off the
     /// path alone, with no file-system call.
     ///
-    /// The ordinary entries answer, the borrowed ones included, and the
-    /// `autoload links` half never does, since a links root loads nothing
+    /// The folders with `code` answer, the borrowed ones included, and a
+    /// folder with only `links` never does, since it loads nothing
     /// (`rule:programs/autoload`). Under the longest matching prefix, each
     /// root gives the path the name would be probed at, and the answer is
     /// whether one of them is `path`. `path` is compared as given, so a caller
@@ -650,30 +872,32 @@ impl AutoloadMap {
     #[must_use]
     pub fn loads_file(&self, name: &QName, path: &Path) -> bool {
         let segments = name.segments();
-        let Some(entry) = longest_entry(&self.entries, segments) else {
+        let Some(entry) = longest_entry(&self.entries, segments, Feature::Code) else {
             return false;
         };
         let suffix = &segments[entry.segments.len()..];
         entry
-            .roots
-            .iter()
+            .roots_with(Feature::Code)
             .any(|root| candidate_at(root, suffix) == path)
     }
 
-    /// Whether the map has no ordinary entry, so it loads no file at all.
-    /// An `autoload links` entry does not count, since it loads nothing.
+    /// Whether no folder of the map has `code`, so it loads no file at all.
+    /// A folder with only `links` does not count, since it loads nothing.
     #[must_use]
     pub fn loads_nothing(&self) -> bool {
-        self.entries.is_empty()
+        !self
+            .entries
+            .iter()
+            .any(|entry| entry.roots_with(Feature::Code).next().is_some())
     }
 
-    /// [`Self::resolve`] over the `autoload links` half alone: the file a
-    /// link's target class is read from, never compiled
-    /// (`crate::link_targets`). The longest prefix wins, and the file name must
-    /// be spelled exactly, as for [`Self::resolve`].
+    /// [`Self::resolve`] over the folders with `links`: the file a link's
+    /// target class is read from, never compiled (`crate::link_targets`). The
+    /// longest prefix wins, and the file name must be spelled exactly, as for
+    /// [`Self::resolve`].
     #[must_use]
     pub fn resolve_link(&self, name: &QName) -> Probe {
-        probe_entries(&self.links, name)
+        probe_entries(&self.entries, name, Feature::Links)
     }
 
     /// [`Self::resolve_link`], keeping what it probed in this map's
@@ -699,7 +923,7 @@ impl AutoloadMap {
     /// root, on a failed compile only. It goes through [`Self::resolve`], so the
     /// cache key's trace does not change.
     pub fn note_searched_roots(&self, diags: &mut Diagnostics, base: &Path) {
-        if self.entries.is_empty() {
+        if self.loads_nothing() {
             return;
         }
         let base = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
@@ -715,6 +939,7 @@ impl AutoloadMap {
                 let mut prefixes: Vec<String> = self
                     .entries
                     .iter()
+                    .filter(|entry| entry.roots_with(Feature::Code).next().is_some())
                     .map(|entry| format!("`{}`", entry.segments.join("\\")))
                     .collect();
                 prefixes.sort();
@@ -834,7 +1059,7 @@ impl AutoloadMap {
         let mut found: Vec<(QName, PathBuf)> = Vec::new();
         let mut walked: FxHashSet<PathBuf> = FxHashSet::default();
         for entry in &self.entries {
-            for root in &entry.roots {
+            for root in entry.roots_with(Feature::Code) {
                 collect_declared(root, &entry.segments, &mut found, &mut walked, listed);
             }
         }
@@ -847,8 +1072,10 @@ impl AutoloadMap {
         found
     }
 
-    /// Renders the resolved map for `nvs check --autoload-map` — `rule:programs/autoload`'s last sentence, which asks for what was *skipped* and what was
-    /// *shadowed* beside the prefixes that resolve.
+    /// Renders the resolved map for `nvs check --autoload-map`: each prefix
+    /// with its folders in probe order and the features of each folder, then
+    /// what a glob skipped and the folders that do not exist
+    /// (`rule:programs/autoload`).
     ///
     /// Paths are shown relative to `base` where they sit under it. The module
     /// docs hold the shape, and why every header carries a count.
@@ -859,19 +1086,23 @@ impl AutoloadMap {
 
         let mut entries: Vec<&Entry> = self.entries.iter().collect();
         entries.sort_by(|a, b| a.segments.cmp(&b.segments));
-        let mut links: Vec<&Entry> = self.links.iter().collect();
-        links.sort_by(|a, b| a.segments.cmp(&b.segments));
-        let mut shadowed: Vec<(String, PathBuf, &str)> = self
-            .shadowed
+        let rows: Vec<(String, String, String)> = entries
             .iter()
-            .map(|(prefix, root)| (prefix.clone(), root.clone(), "discover"))
-            .chain(
-                self.links_shadowed
-                    .iter()
-                    .map(|(prefix, root)| (prefix.clone(), root.clone(), "links")),
-            )
+            .flat_map(|entry| {
+                let prefix = entry.segments.join("\\");
+                let base = &base;
+                entry.roots.iter().zip(&entry.folder).enumerate().map(
+                    move |(at, (root, features))| {
+                        let shown = if at == 0 {
+                            prefix.clone()
+                        } else {
+                            String::new()
+                        };
+                        (shown, show(root, base), features.to_string())
+                    },
+                )
+            })
             .collect();
-        shadowed.sort_by(|a, b| (&a.0, a.2).cmp(&(&b.0, b.2)));
         let skipped: Vec<(String, &str)> = self
             .skipped
             .iter()
@@ -880,40 +1111,19 @@ impl AutoloadMap {
 
         let width = entries
             .iter()
-            .chain(&links)
             .map(|entry| entry.segments.join("\\").chars().count())
-            .chain(shadowed.iter().map(|(prefix, ..)| prefix.chars().count()))
+            .max()
+            .unwrap_or(0);
+        let folder_width = rows
+            .iter()
+            .map(|(_, folder, _)| folder.chars().count())
             .max()
             .unwrap_or(0);
 
         let mut out = String::new();
-        let row = |out: &mut String, entry: &Entry| {
-            let roots: Vec<String> = entry.roots.iter().map(|root| show(root, &base)).collect();
-            let _ = writeln!(
-                out,
-                "  {:width$}  {}  {}",
-                entry.segments.join("\\"),
-                if entry.explicit {
-                    "explicit"
-                } else {
-                    "discover"
-                },
-                roots.join(", "),
-            );
-        };
         let _ = writeln!(out, "prefixes ({})", entries.len());
-        for entry in &entries {
-            row(&mut out, entry);
-        }
-
-        let _ = writeln!(out, "links ({})", links.len());
-        for entry in &links {
-            row(&mut out, entry);
-        }
-
-        let _ = writeln!(out, "shadowed ({})", shadowed.len());
-        for (prefix, root, kind) in &shadowed {
-            let _ = writeln!(out, "  {prefix:width$}  {kind:8}  {}", show(root, &base));
+        for (prefix, folder, features) in &rows {
+            let _ = writeln!(out, "  {prefix:width$}  {folder:folder_width$}  {features}");
         }
 
         let _ = writeln!(out, "skipped ({})", skipped.len());
@@ -928,7 +1138,6 @@ impl AutoloadMap {
 
         let missing: Vec<(String, String)> = entries
             .iter()
-            .chain(&links)
             .flat_map(|entry| {
                 entry
                     .roots
@@ -943,10 +1152,6 @@ impl AutoloadMap {
         }
 
         out
-    }
-
-    fn entry(&self, segments: &[String]) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.segments == segments)
     }
 }
 
@@ -1147,12 +1352,105 @@ fn report_duplicate(prefix: &str, first: Span, second: Span, diags: &mut Diagnos
     diags.report(
         Diagnostic::error(
             code::E_DUPLICATE_AUTOLOAD_PREFIX,
-            format!("`{prefix}` is already autoloaded from somewhere else"),
+            format!("`{prefix}` is already autoloaded from another folder"),
         )
-        .with_primary(second, "declared again here")
-        .with_secondary(first, "first declared here")
-        .with_note("each prefix can be autoloaded from only one place"),
+        .with_primary(second, "this line maps it to another folder")
+        .with_secondary(first, "this line maps it first")
+        .with_note("a prefix loads from one place. Lines with the same prefix and folders add up"),
     );
+}
+
+/// Checks one line on its own, as `rule:programs/autoload` lists: each key
+/// names a feature and is written once, no feature is `false`, the line adds
+/// at least one feature, a glob is not in a list, and a path without a `*`
+/// has a `prefix`. Whether the line is added to the map comes back: a line
+/// that reaches no folder or adds nothing is not.
+fn check_line(site: &Site, diags: &mut Diagnostics) -> bool {
+    let mut seen: Vec<&str> = Vec::new();
+    for key in &site.keys {
+        let name = key.name.as_str();
+        if name == "prefix" || seen.contains(&name) {
+            diags.report(
+                Diagnostic::error(
+                    code::E_AUTOLOAD_UNKNOWN_KEY,
+                    format!("`{name}` is written twice in this `autoload` line"),
+                )
+                .with_primary(key.span, "written again here")
+                .with_help("delete one of them"),
+            );
+            continue;
+        }
+        seen.push(name);
+        match Feature::from_key(name) {
+            None => {
+                let closest = Feature::ALL
+                    .into_iter()
+                    .map(Feature::key)
+                    .chain(["prefix"])
+                    .min_by_key(|known| crate::members::edit_distance(name, known))
+                    .unwrap_or("code");
+                diags.report(
+                    Diagnostic::error(
+                        code::E_AUTOLOAD_UNKNOWN_KEY,
+                        format!("`{name}` is not a key of an `autoload` line"),
+                    )
+                    .with_primary(key.span, "unknown key")
+                    .with_help(format!("the closest key is `{closest}`")),
+                );
+            }
+            Some(feature) if !key.value => diags.report(
+                Diagnostic::error(
+                    code::E_AUTOLOAD_FALSE_FEATURE,
+                    format!("`{}: false` does not remove a feature", feature.key()),
+                )
+                .with_primary(key.span, "a feature can only be `true`")
+                .with_help(format!(
+                    "delete `{}: false`. A line only adds features, so a missing key leaves the \
+                     feature out",
+                    feature.key()
+                )),
+            ),
+            Some(_) => {}
+        }
+    }
+    if site.features().is_empty() {
+        diags.report(
+            Diagnostic::error(
+                code::E_AUTOLOAD_NO_FEATURE,
+                "this `autoload` line adds no feature",
+            )
+            .with_primary(site.span, "no feature is `true` here")
+            .with_help(
+                "add the features the folders need, such as `code: true`, or delete the line",
+            ),
+        );
+        return false;
+    }
+    match &site.kind {
+        SiteKind::NoPrefix { literal } => {
+            diags.report(
+                Diagnostic::error(
+                    code::E_AUTOLOAD_PATH_NEEDS_PREFIX,
+                    "this `autoload` path needs a `prefix`",
+                )
+                .with_primary(*literal, "a path without `*` names one folder")
+                .with_help("add a namespace for its classes, such as `prefix: 'App'`"),
+            );
+            false
+        }
+        SiteKind::Discover { literal, .. } if site.listed => {
+            diags.report(
+                Diagnostic::error(
+                    code::E_AUTOLOAD_GLOB_SHAPE,
+                    "a path with a `*` is written alone, not in a list",
+                )
+                .with_primary(*literal, "this path is in a list")
+                .with_help("write one `autoload` line for this path"),
+            );
+            false
+        }
+        _ => true,
+    }
 }
 
 /// Resolves one written root against the declaring file's directory,
@@ -1264,7 +1562,7 @@ fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) ->
                     format!("`{glob}` is not a discovery glob"),
                 )
                 .with_primary(span, "no `*` occupying a whole path segment")
-                .with_note("a `discover` glob holds exactly one `*`, and it is a whole segment"),
+                .with_note("a path with a `*` has exactly one, and the `*` is a whole folder name"),
             );
             return Discovered::default();
         }
@@ -1275,7 +1573,7 @@ fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) ->
                     format!("`{glob}` holds more than one `*`"),
                 )
                 .with_primary(span, "only one segment may be matched")
-                .with_note("a `discover` glob holds exactly one `*`, and it is a whole segment"),
+                .with_note("a path with a `*` has exactly one, and the `*` is a whole folder name"),
             );
             return Discovered::default();
         }
@@ -1432,11 +1730,19 @@ fn is_namespace_segment(name: &str) -> bool {
 }
 
 /// The entry whose prefix is the longest one `segments` starts with and is
-/// longer than, which is the one entry a name is ever probed under.
-fn longest_entry<'a>(entries: &'a [Entry], segments: &[String]) -> Option<&'a Entry> {
+/// longer than, among the entries with a folder that has `feature`, which is
+/// the one entry a name is ever probed under.
+fn longest_entry<'a>(
+    entries: &'a [Entry],
+    segments: &[String],
+    feature: Feature,
+) -> Option<&'a Entry> {
     let mut best: Option<&Entry> = None;
     for entry in entries {
         if entry.segments.len() >= segments.len() {
+            continue;
+        }
+        if entry.roots_with(feature).next().is_none() {
             continue;
         }
         if !segments.starts_with(&entry.segments) {
@@ -1462,16 +1768,17 @@ fn candidate_at(root: &Path, suffix: &[String]) -> PathBuf {
 }
 
 /// The file among `entries` that declares `name`, and every path probed on the
-/// way to it: [`AutoloadMap::resolve`]'s probe, over either half of the map.
-fn probe_entries(entries: &[Entry], name: &QName) -> Probe {
+/// way to it: [`AutoloadMap::resolve`]'s probe, over the folders with
+/// `feature`.
+fn probe_entries(entries: &[Entry], name: &QName, feature: Feature) -> Probe {
     let mut probe = Probe::default();
     let segments = name.segments();
-    let Some(entry) = longest_entry(entries, segments) else {
+    let Some(entry) = longest_entry(entries, segments, feature) else {
         return probe;
     };
 
     let suffix = &segments[entry.segments.len()..];
-    for root in &entry.roots {
+    for root in entry.roots_with(feature) {
         let candidate = candidate_at(root, suffix);
         probe.tried.push(candidate.clone());
 

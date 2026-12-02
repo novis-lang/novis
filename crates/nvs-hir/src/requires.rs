@@ -121,10 +121,10 @@ use std::sync::Arc;
 
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, Span, code};
 use nvs_syntax::ast::{
-    Arg, ArrayItem, AttributeGroup, AutoloadDecl, AutoloadKind, BinaryOp, Block, CallArgs,
-    ClassMember, ClassMemberKind, ConstMember, DestructureElement, DestructureTarget, Expr,
-    ExprKind, FnBody, ImplementsClause, MemberName, MethodMember, Name, NamespaceDecl, NewTarget,
-    Param, PropertyHook, PropertyHookBody, Stmt, StmtKind, StringPart, TestOperand, Type, TypeAtom,
+    Arg, ArrayItem, AttributeGroup, AutoloadDecl, BinaryOp, Block, CallArgs, ClassMember,
+    ClassMemberKind, ConstMember, DestructureElement, DestructureTarget, Expr, ExprKind, FnBody,
+    ImplementsClause, MemberName, MethodMember, Name, NamespaceDecl, NewTarget, OldAutoload, Param,
+    PropertyHook, PropertyHookBody, Stmt, StmtKind, StringPart, TestOperand, Type, TypeAtom,
     TypeKind,
 };
 use nvs_syntax::{check_declarations, parse_file};
@@ -475,11 +475,9 @@ fn walk(
                 let file_sites: Vec<Site> = harvest
                     .autoloads
                     .into_iter()
-                    .map(|(kind, span, links)| Site {
+                    .map(|site| Site {
                         base_dir: base_dir.clone(),
-                        kind,
-                        span,
-                        links,
+                        ..site
                     })
                     .collect();
                 // The map is fixed the moment it is first consulted. A
@@ -1013,9 +1011,9 @@ struct Harvest {
     /// `code::E_REQUIRE_PATH_NOT_STATIC`.
     dynamic: Vec<Span>,
     /// Each `autoload` declaration, cooked, still needing the declaring
-    /// file's own directory bound to it — [`autoload::Site`]'s `base_dir` —
-    /// with its span and whether it was written `autoload links`.
-    autoloads: Vec<(autoload::SiteKind, Span, bool)>,
+    /// file's own directory bound to it — [`autoload::Site`]'s `base_dir`.
+    /// That field is a placeholder until then.
+    autoloads: Vec<Site>,
     /// Every name used where a class, interface, enum or `type` alias is
     /// meant, already resolved through the namespace and imports in force
     /// where it was written.
@@ -1495,60 +1493,83 @@ fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest) {
     }
 }
 
-/// Cooks one `autoload` declaration's spans into an [`autoload::SiteKind`].
+/// Cooks one `autoload` declaration's spans into an [`autoload::Site`].
 ///
 /// The parser records spans rather than values — `ExprKind::Str`'s own shape
-/// — so this is where a prefix and its roots become strings, through the same
-/// [`cook_quoted`] a `require` path goes through. A literal that will not
-/// cook (a heredoc) is dropped: the parser already reported
-/// `E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY` for every path that is not a plain string.
+/// — so this is where a prefix, its paths and its keys become strings, through
+/// the same [`cook_quoted`] a `require` path goes through. A literal that will
+/// not cook (a heredoc) is dropped: the parser already reported
+/// `E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY` for every value not written directly.
+///
+/// A path with a `*` makes the line a glob. Every other path is a folder of
+/// the `prefix`, or of no prefix, which `AutoloadMap::build` reports. The
+/// keyword form gets one key per feature it meant, at the whole line.
 fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest) {
     let cook = |span: Span| cook_quoted(src, span);
-    let kind = match &decl.kind {
-        AutoloadKind::Prefix {
-            prefix: literal,
-            roots,
-        } => {
-            let Some(prefix) = cook(*literal) else {
+    let paths: Vec<(String, Span)> = decl
+        .paths
+        .iter()
+        .filter_map(|literal| Some((cook(*literal)?, *literal)))
+        .collect();
+    let Some(first) = paths.first() else {
+        return;
+    };
+    let prefix = match decl.prefix {
+        None => None,
+        Some(written) => {
+            let Some(prefix) = cook(written) else {
                 return;
             };
-            let roots: Vec<(String, Span)> = roots
-                .iter()
-                .filter_map(|literal| Some((cook(*literal)?, *literal)))
-                .collect();
-            if roots.is_empty() {
-                return;
-            }
-            autoload::SiteKind::Prefix {
-                prefix,
-                literal: *literal,
-                roots,
-            }
-        }
-        AutoloadKind::Discover {
-            prefix,
-            glob: literal,
-        } => {
-            let Some(glob) = cook(*literal) else {
-                return;
-            };
-            let prefix = match prefix {
-                None => None,
-                Some(written) => {
-                    let Some(prefix) = cook(*written) else {
-                        return;
-                    };
-                    Some((prefix, *written))
-                }
-            };
-            autoload::SiteKind::Discover {
-                prefix,
-                glob,
-                literal: *literal,
-            }
+            Some((prefix, written))
         }
     };
-    out.autoloads.push((kind, decl.span, decl.links));
+    let kind = if let Some((glob, literal)) = paths.iter().find(|(path, _)| path.contains('*')) {
+        autoload::SiteKind::Discover {
+            prefix,
+            glob: glob.clone(),
+            literal: *literal,
+        }
+    } else if let Some((prefix, literal)) = prefix {
+        autoload::SiteKind::Prefix {
+            prefix,
+            literal,
+            roots: paths,
+        }
+    } else {
+        autoload::SiteKind::NoPrefix { literal: first.1 }
+    };
+    let keys = match decl.old {
+        Some(old) => {
+            let features = match old {
+                OldAutoload::Every => autoload::Features::every(),
+                OldAutoload::Links => autoload::Features::NONE.with(autoload::Feature::Links),
+            };
+            features
+                .iter()
+                .map(|feature| autoload::Key {
+                    name: feature.key().to_owned(),
+                    span: decl.span,
+                    value: true,
+                })
+                .collect()
+        }
+        None => decl
+            .keys
+            .iter()
+            .map(|key| autoload::Key {
+                name: src.span_text(key.name).unwrap_or_default().to_owned(),
+                span: key.span,
+                value: key.value,
+            })
+            .collect(),
+    };
+    out.autoloads.push(Site {
+        base_dir: PathBuf::new(),
+        kind,
+        span: decl.span,
+        keys,
+        listed: decl.listed,
+    });
 }
 
 /// Records every name a method declaration mentions: its attribute groups,
@@ -2907,24 +2928,35 @@ class Unreached {}
 
     // --- `rule:programs/no-runtime-autoload`: the autoload map ----------------------------------------
 
-    /// A [`Site`] over `dir`, with one throwaway span for the declaration and
-    /// each of its literals: every assertion below is about which file was
-    /// found, never about where the declaration sat.
+    /// A [`Site`] over `dir` that adds every feature, with one throwaway span
+    /// for the declaration and each of its literals: every assertion below is
+    /// about which file was found, never about where the declaration sat.
     fn site(dir: &TempDir, id: SourceId, kind: impl FnOnce(Span) -> autoload::SiteKind) -> Site {
+        line(dir, id, &autoload::Feature::ALL, kind)
+    }
+
+    /// A [`Site`] over `dir` whose bag adds `features`, each a key written
+    /// `true` at the line's span.
+    fn line(
+        dir: &TempDir,
+        id: SourceId,
+        features: &[autoload::Feature],
+        kind: impl FnOnce(Span) -> autoload::SiteKind,
+    ) -> Site {
         let span = Span::at(id, 0);
         Site {
             base_dir: dir.path.to_path_buf(),
             kind: kind(span),
             span,
-            links: false,
-        }
-    }
-
-    /// [`site`], written `autoload links`.
-    fn links(dir: &TempDir, id: SourceId, kind: impl FnOnce(Span) -> autoload::SiteKind) -> Site {
-        Site {
-            links: true,
-            ..site(dir, id, kind)
+            keys: features
+                .iter()
+                .map(|feature| autoload::Key {
+                    name: feature.key().to_owned(),
+                    span,
+                    value: true,
+                })
+                .collect(),
+            listed: false,
         }
     }
 
@@ -2938,21 +2970,12 @@ class Unreached {}
         }
     }
 
-    fn discover(glob: &str) -> impl FnOnce(Span) -> autoload::SiteKind {
+    /// A path with a `*`, behind `prefix` when one is given.
+    fn glob(prefix: Option<&str>, glob: &str) -> impl FnOnce(Span) -> autoload::SiteKind {
+        let prefix = prefix.map(str::to_owned);
         let glob = glob.to_owned();
         move |literal| autoload::SiteKind::Discover {
-            prefix: None,
-            glob,
-            literal,
-        }
-    }
-
-    /// [`discover`], with `'Prefix' from` written before the glob.
-    fn discover_under(prefix: &str, glob: &str) -> impl FnOnce(Span) -> autoload::SiteKind {
-        let prefix = prefix.to_owned();
-        let glob = glob.to_owned();
-        move |literal| autoload::SiteKind::Discover {
-            prefix: Some((prefix, literal)),
+            prefix: prefix.map(|prefix| (prefix, literal)),
             glob,
             literal,
         }
@@ -2988,8 +3011,13 @@ class Unreached {}
             &[
                 site(&dir, id, prefix("Framework", &["./fw"])),
                 site(&dir, id, prefix(r"Framework\Http", &["./http"])),
-                links(&dir, id, prefix("Blog", &["./blog"])),
-                site(&dir, id, discover("./mods/*/src")),
+                line(
+                    &dir,
+                    id,
+                    &[autoload::Feature::Links],
+                    prefix("Blog", &["./blog"]),
+                ),
+                site(&dir, id, glob(None, "./mods/*/src")),
             ],
             &mut diags,
         );
@@ -3011,8 +3039,15 @@ class Unreached {}
         assert!(!built.loads_nothing());
 
         let mut diags = Diagnostics::new();
-        let only_links =
-            AutoloadMap::build(&[links(&dir, id, prefix("Blog", &["./blog"]))], &mut diags);
+        let only_links = AutoloadMap::build(
+            &[line(
+                &dir,
+                id,
+                &[autoload::Feature::Links],
+                prefix("Blog", &["./blog"]),
+            )],
+            &mut diags,
+        );
         assert!(only_links.loads_nothing());
         assert!(!only_links.is_empty());
     }
@@ -3354,7 +3389,7 @@ class Unreached {}
             &[
                 site(&dir, id, prefix("Acme", &["./lent"])),
                 site(&dir, id, prefix("Other", &["./other"])),
-                site(&dir, id, discover("./missing/*/src")),
+                site(&dir, id, glob(None, "./missing/*/src")),
             ],
             &mut diags,
         );
@@ -3372,101 +3407,7 @@ class Unreached {}
         assert!(!built.claims(&dir.path.join("other/Part.nvs")));
     }
 
-    /// `rule:programs/autoload`: an explicit prefix beats a `discover` glob that would produce the
-    /// same one — the glob skips the name rather than colliding with it — and
-    /// a matched directory that is not a legal namespace segment is skipped
-    /// in silence.
-    #[test]
-    fn an_explicit_prefix_shadows_a_discover_glob_that_would_repeat_it() {
-        let dir = TempDir::new("autoload-discover");
-        for module in ["Acme", "Other", ".git", "vendor"] {
-            fs::create_dir_all(dir.path.join(module).join("src")).expect("create module");
-        }
-        dir.write(
-            "Acme/src/Thing.nvs",
-            "<?nvs\nnamespace Acme;\nclass Thing {}\n",
-        );
-        dir.write(
-            "Other/src/Thing.nvs",
-            "<?nvs\nnamespace Other;\nclass Thing {}\n",
-        );
-        fs::create_dir_all(dir.path.join("override")).expect("create override");
-        dir.write(
-            "override/Thing.nvs",
-            "<?nvs\nnamespace Acme;\nclass Thing {}\n",
-        );
-
-        let mut map = SourceMap::new();
-        let id = scratch_id(&mut map);
-        let mut diags = Diagnostics::new();
-        let built = AutoloadMap::build(
-            &[
-                site(&dir, id, prefix("Acme", &["./override"])),
-                site(&dir, id, discover("./*/src")),
-            ],
-            &mut diags,
-        );
-        assert!(!diags.has_errors(), "{diags:?}");
-
-        let acme = built.resolve(&QName::parse(r"Acme\Thing"));
-        assert!(
-            acme.hit
-                .expect("explicit root wins")
-                .ends_with(Path::new("override").join("Thing.nvs"))
-        );
-        assert!(built.resolve(&QName::parse(r"Other\Thing")).hit.is_some());
-    }
-
-    /// The module doc of [`crate::autoload`]: `nvs check --autoload-map` prints the resolved
-    /// map *including what was skipped and what was shadowed*, which is the
-    /// only way to tell a glob that discovered nothing from a glob nobody
-    /// wrote. The whole rendering is asserted rather than sampled, since its
-    /// shape is the contract — `crate::autoload`'s module doc owns it.
-    #[test]
-    fn the_rendered_map_names_what_was_skipped_and_what_was_shadowed() {
-        let dir = TempDir::new("autoload-render");
-        for module in ["Acme", "Other", ".git", "vendor"] {
-            fs::create_dir_all(dir.path.join(module).join("src")).expect("create module");
-        }
-        fs::create_dir_all(dir.path.join("override")).expect("create override");
-
-        let mut map = SourceMap::new();
-        let id = scratch_id(&mut map);
-        let mut diags = Diagnostics::new();
-        let built = AutoloadMap::build(
-            &[
-                site(&dir, id, prefix("Acme", &["./override"])),
-                site(&dir, id, prefix("Gone", &["./absent"])),
-                site(&dir, id, discover("./*/src")),
-            ],
-            &mut diags,
-        );
-        assert!(!diags.has_errors(), "{diags:?}");
-
-        // `override` is swept by the glob like any other directory and passed
-        // over for the same reason `.git` and `vendor` are; that it is also
-        // `Acme`'s explicit root is not something the glob knows.
-        assert_eq!(
-            built.render(&dir.path),
-            concat!(
-                "prefixes (3)\n",
-                "  Acme   explicit  override\n",
-                "  Gone   explicit  absent\n",
-                "  Other  discover  Other/src\n",
-                "links (0)\n",
-                "shadowed (1)\n",
-                "  Acme   discover  Acme/src\n",
-                "skipped (3)\n",
-                "  .git      not a PascalCase namespace segment\n",
-                "  override  not a PascalCase namespace segment\n",
-                "  vendor    not a PascalCase namespace segment\n",
-                "missing (1)\n",
-                "  Gone   absent\n",
-            )
-        );
-    }
-
-    /// `autoload discover 'Framework' from './*/src';` maps `Shop/src` to
+    /// `autoload('./*/src', {prefix: 'Framework', ..})` maps `Shop/src` to
     /// `Framework\Shop`, and the bare directory name maps nothing.
     #[test]
     fn discover_puts_its_prefix_in_front_of_each_folder() {
@@ -3480,7 +3421,7 @@ class Unreached {}
         let id = scratch_id(&mut map);
         let mut diags = Diagnostics::new();
         let built = AutoloadMap::build(
-            &[site(&dir, id, discover_under("Framework", "./*/src"))],
+            &[site(&dir, id, glob(Some("Framework"), "./*/src"))],
             &mut diags,
         );
         assert!(!diags.has_errors(), "{diags:?}");
@@ -3500,7 +3441,7 @@ class Unreached {}
         // The fixed prefix is held to the shape an explicit one is.
         let mut diags = Diagnostics::new();
         let _ = AutoloadMap::build(
-            &[site(&dir, id, discover_under("App\\*", "./*/src"))],
+            &[site(&dir, id, glob(Some("App\\*"), "./*/src"))],
             &mut diags,
         );
         assert!(
@@ -3511,11 +3452,12 @@ class Unreached {}
         );
     }
 
-    /// The module's own root is ordinary, so a links glob over every module
-    /// skips it. A links root never resolves a name, and two links
-    /// declarations of one prefix with different roots collide.
+    /// A links glob over every module and a line with every feature for one
+    /// of them add up at that folder. A folder with only `links` never
+    /// resolves or lists a name, and two links lines of one prefix with
+    /// different folders collide.
     #[test]
-    fn an_ordinary_root_beats_a_links_root_at_the_same_prefix() {
+    fn a_links_only_folder_loads_nothing_and_adds_up_with_a_code_line() {
         let dir = TempDir::new("autoload-links-beaten");
         for module in ["Blog", "Shop"] {
             dir.write(
@@ -3529,7 +3471,12 @@ class Unreached {}
         let mut diags = Diagnostics::new();
         let built = AutoloadMap::build(
             &[
-                links(&dir, id, discover_under("Framework", "./*/src")),
+                line(
+                    &dir,
+                    id,
+                    &[autoload::Feature::Links],
+                    glob(Some("Framework"), "./*/src"),
+                ),
                 site(&dir, id, prefix(r"Framework\Blog", &["./Blog/src"])),
             ],
             &mut diags,
@@ -3559,8 +3506,18 @@ class Unreached {}
         let mut diags = Diagnostics::new();
         let _ = AutoloadMap::build(
             &[
-                links(&dir, id, prefix(r"Framework\Shop", &["./Shop/src"])),
-                links(&dir, id, prefix(r"Framework\Shop", &["./Blog/src"])),
+                line(
+                    &dir,
+                    id,
+                    &[autoload::Feature::Links],
+                    prefix(r"Framework\Shop", &["./Shop/src"]),
+                ),
+                line(
+                    &dir,
+                    id,
+                    &[autoload::Feature::Links],
+                    prefix(r"Framework\Shop", &["./Blog/src"]),
+                ),
             ],
             &mut diags,
         );
@@ -3569,46 +3526,6 @@ class Unreached {}
                 .iter()
                 .any(|d| d.code == Some(code::E_DUPLICATE_AUTOLOAD_PREFIX)),
             "{diags:?}"
-        );
-    }
-
-    /// `nvs check --autoload-map` lists links roots in their own section, a
-    /// links prefix an ordinary one owns under `shadowed`, and a missing links
-    /// root under `missing`.
-    #[test]
-    fn the_autoload_map_lists_links_roots_apart() {
-        let dir = TempDir::new("autoload-links-render");
-        for module in ["Blog", "Shop"] {
-            fs::create_dir_all(dir.path.join(module).join("src")).expect("create module");
-        }
-
-        let mut map = SourceMap::new();
-        let id = scratch_id(&mut map);
-        let mut diags = Diagnostics::new();
-        let built = AutoloadMap::build(
-            &[
-                site(&dir, id, prefix(r"Framework\Blog", &["./Blog/src"])),
-                links(&dir, id, discover_under("Framework", "./*/src")),
-                links(&dir, id, prefix(r"Framework\Gone", &["./Gone/src"])),
-            ],
-            &mut diags,
-        );
-        assert!(!diags.has_errors(), "{diags:?}");
-
-        assert_eq!(
-            built.render(&dir.path),
-            concat!(
-                "prefixes (1)\n",
-                "  Framework\\Blog  explicit  Blog/src\n",
-                "links (2)\n",
-                "  Framework\\Gone  explicit  Gone/src\n",
-                "  Framework\\Shop  discover  Shop/src\n",
-                "shadowed (1)\n",
-                "  Framework\\Blog  links     Blog/src\n",
-                "skipped (0)\n",
-                "missing (1)\n",
-                "  Framework\\Gone  Gone/src\n",
-            )
         );
     }
 
@@ -3717,7 +3634,8 @@ class Unreached {}
                 ],
             },
             span: at(0, 38),
-            links: false,
+            keys: Vec::new(),
+            listed: false,
         };
         assert_eq!(
             roots.directories(),
@@ -3750,7 +3668,8 @@ class Unreached {}
                 roots: vec![(".".to_owned(), at(25, 28))],
             },
             span: at(0, 29),
-            links: false,
+            keys: Vec::new(),
+            listed: false,
         };
         assert_eq!(
             braced.namespace(),
@@ -3758,16 +3677,16 @@ class Unreached {}
         );
 
         // A glob names the directory it lists, the part before its `*`.
-        let glob = site(&dir, id, discover("./modules/*/src"));
+        let modules = site(&dir, id, glob(None, "./modules/*/src"));
         assert_eq!(
-            glob.directories(),
+            modules.directories(),
             vec![(Span::at(id, 0), canonical("modules"))]
         );
 
         // A glob of the wrong shape lists nothing, so it names nothing.
-        let malformed = site(&dir, id, discover("./modules/src"));
+        let malformed = site(&dir, id, glob(None, "./modules/src"));
         assert_eq!(malformed.directories(), Vec::new());
-        let missing = site(&dir, id, discover("./gone/*"));
+        let missing = site(&dir, id, glob(None, "./gone/*"));
         assert_eq!(missing.directories(), Vec::new());
     }
 
@@ -3779,7 +3698,7 @@ class Unreached {}
         let mut map = SourceMap::new();
         let id = scratch_id(&mut map);
         let mut diags = Diagnostics::new();
-        let _ = AutoloadMap::build(&[site(&dir, id, discover("./src"))], &mut diags);
+        let _ = AutoloadMap::build(&[site(&dir, id, glob(None, "./src"))], &mut diags);
         assert!(
             diags
                 .iter()
@@ -4112,5 +4031,328 @@ class Unreached {}
         let (module, diags) = resolve_entry(&dir, "main.nvs");
         assert!(!diags.has_errors(), "{diags:?}");
         assert!(!module.symbols.contains(&QName::parse(r"Framework\Core")));
+    }
+
+    /// `rule:programs/autoload`'s call form and its bag: what each line adds,
+    /// how the lines that reach a folder add up, and the error each wrong line
+    /// is. Each case writes a bootstrap file and walks the program from
+    /// `main.nvs`, so the parser, the cooking and the map run as a compile
+    /// runs them.
+    mod autoload_features {
+        use super::*;
+
+        /// Walks `main.nvs`, which requires `Bootstrap.nvs` holding `lines`,
+        /// and hands back the map, the files and the diagnostics.
+        fn walk_lines(dir: &TempDir, lines: &str) -> (Module, AutoloadMap, SourceMap, Diagnostics) {
+            dir.write("Bootstrap.nvs", &format!("<?nvs\n{lines}\n"));
+            if !dir.path.join("main.nvs").exists() {
+                dir.write("main.nvs", "<?nvs\nrequire './Bootstrap.nvs';\n");
+            }
+            let mut map = SourceMap::new();
+            let entry_id = map.load(dir.path.join("main.nvs")).expect("load entry");
+            let mut diags = Diagnostics::new();
+            let stmts = parse_file(map.file(entry_id), &mut diags);
+            let (module, _loaded, autoload) =
+                resolve_program(entry_id, stmts, &mut map, CoreRoster::Trusted, &mut diags);
+            (module, autoload, map, diags)
+        }
+
+        /// The diagnostics of `code`, each with the text of every label.
+        fn reported(
+            map: &SourceMap,
+            diags: &Diagnostics,
+            code: nvs_diagnostics::Code,
+        ) -> Vec<Vec<String>> {
+            diags
+                .iter()
+                .filter(|d| d.code == Some(code))
+                .map(|d| {
+                    d.labels
+                        .iter()
+                        .map(|label| {
+                            map.get(label.span.file)
+                                .and_then(|file| file.span_text(label.span))
+                                .unwrap_or_default()
+                                .to_owned()
+                        })
+                        .collect()
+                })
+                .collect()
+        }
+
+        fn only(diags: &Diagnostics, code: nvs_diagnostics::Code) -> bool {
+            diags.iter().count() > 0 && diags.iter().all(|d| d.code == Some(code))
+        }
+
+        #[test]
+        fn a_line_with_no_feature_does_not_compile() {
+            let dir = TempDir::new("features-none");
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            let (_, built, map, diags) = walk_lines(&dir, "autoload('./src', {prefix: 'App'});");
+            assert!(only(&diags, code::E_AUTOLOAD_NO_FEATURE), "{diags:?}");
+            let found = reported(&map, &diags, code::E_AUTOLOAD_NO_FEATURE);
+            assert_eq!(found[0][0], "autoload('./src', {prefix: 'App'});");
+            assert!(built.is_empty());
+        }
+
+        #[test]
+        fn a_false_feature_does_not_compile() {
+            let dir = TempDir::new("features-false");
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            let (_, _, map, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'App', code: true, routes: false});",
+            );
+            assert!(only(&diags, code::E_AUTOLOAD_FALSE_FEATURE), "{diags:?}");
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_FALSE_FEATURE),
+                [["routes: false"]]
+            );
+            let help: String = diags
+                .iter()
+                .flat_map(|d| d.notes.clone())
+                .filter(|n| n.starts_with("help:"))
+                .collect();
+            assert!(help.contains("delete `routes: false`"), "{help}");
+        }
+
+        #[test]
+        fn an_unknown_feature_does_not_compile() {
+            let dir = TempDir::new("features-unknown");
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            let (_, _, map, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'App', code: true, rotes: true});\n\
+                 autoload('./src', {prefix: 'App', code: true, code: true, prefix: 'App'});",
+            );
+            assert!(only(&diags, code::E_AUTOLOAD_UNKNOWN_KEY), "{diags:?}");
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_UNKNOWN_KEY),
+                [["rotes: true"], ["code: true"], ["prefix: 'App'"]]
+            );
+            let help: String = diags
+                .iter()
+                .flat_map(|d| d.notes.clone())
+                .filter(|n| n.starts_with("help:"))
+                .collect();
+            assert!(help.contains("`routes`"), "{help}");
+        }
+
+        #[test]
+        fn a_feature_value_not_written_directly_does_not_compile() {
+            let dir = TempDir::new("features-not-written");
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            let (_, _, map, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'App', code: 1, links: true});",
+            );
+            assert!(
+                only(&diags, code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY),
+                "{diags:?}"
+            );
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY),
+                [["1"]]
+            );
+        }
+
+        /// `routes` alone does not compile, and it does once another line
+        /// adds `code` to the same folder or to a folder above it. The error
+        /// names every line that reaches the folder.
+        #[test]
+        fn a_feature_that_needs_code_is_checked_on_the_added_features() {
+            let dir = TempDir::new("features-needs-code");
+            fs::create_dir_all(dir.path.join("src/Blog")).expect("create root");
+            let (_, _, map, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'App', routes: true});\n\
+                 autoload('./src', {prefix: 'App', tests: true});",
+            );
+            assert!(
+                only(&diags, code::E_AUTOLOAD_FEATURE_NEEDS_CODE),
+                "{diags:?}"
+            );
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_FEATURE_NEEDS_CODE),
+                [[
+                    "routes: true",
+                    "tests: true",
+                    "autoload('./src', {prefix: 'App', tests: true});"
+                ]]
+            );
+
+            let (_, _, _, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'App', routes: true});\n\
+                 autoload('./src', {prefix: 'App', code: true});\n\
+                 autoload('./src/Blog', {prefix: 'Blog', discoverable: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+        }
+
+        /// Two lines of one prefix and one folder are one home with the
+        /// features of both, and a line for a folder below it gets them too.
+        #[test]
+        fn two_lines_that_reach_one_folder_add_their_features() {
+            let dir = TempDir::new("features-add-up");
+            fs::create_dir_all(dir.path.join("src/Blog")).expect("create root");
+            dir.write("src/Thing.nvs", "<?nvs\nnamespace App;\nclass Thing {}\n");
+            let (_, built, _, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'App', code: true});\n\
+                 autoload('./src', {prefix: 'App', routes: true, links: true});\n\
+                 autoload('./src/Blog', {prefix: 'Blog', tests: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert_eq!(
+                built.render(&dir.path),
+                concat!(
+                    "prefixes (2)\n",
+                    "  App   src       code, links, routes\n",
+                    "  Blog  src/Blog  code, links, routes, tests\n",
+                    "skipped (0)\n",
+                    "missing (0)\n",
+                )
+            );
+            assert!(built.resolve(&QName::parse(r"App\Thing")).hit.is_some());
+        }
+
+        /// A glob and a path that give one prefix two folders do not compile,
+        /// and the error names both lines. Neither line wins.
+        #[test]
+        fn one_prefix_on_two_folders_does_not_compile() {
+            let dir = TempDir::new("features-one-home");
+            fs::create_dir_all(dir.path.join("Acme/src")).expect("create module");
+            fs::create_dir_all(dir.path.join("override")).expect("create override");
+            let (_, _, map, diags) = walk_lines(
+                &dir,
+                "autoload('./override', {prefix: 'Acme', code: true});\n\
+                 autoload('./*/src', {code: true});",
+            );
+            assert!(only(&diags, code::E_DUPLICATE_AUTOLOAD_PREFIX), "{diags:?}");
+            assert_eq!(
+                reported(&map, &diags, code::E_DUPLICATE_AUTOLOAD_PREFIX),
+                [[
+                    "autoload('./*/src', {code: true});",
+                    "autoload('./override', {prefix: 'Acme', code: true});"
+                ]]
+            );
+        }
+
+        #[test]
+        fn a_path_without_a_star_needs_a_prefix() {
+            let dir = TempDir::new("features-needs-prefix");
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            let (_, built, map, diags) = walk_lines(&dir, "autoload('./src', {code: true});");
+            assert!(
+                only(&diags, code::E_AUTOLOAD_PATH_NEEDS_PREFIX),
+                "{diags:?}"
+            );
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_PATH_NEEDS_PREFIX),
+                [["'./src'"]]
+            );
+            assert!(built.is_empty());
+        }
+
+        /// Each folder a glob matches names its own prefix, behind `prefix`
+        /// when the line writes one. A glob in a list does not compile.
+        #[test]
+        fn a_star_in_the_path_names_each_folder() {
+            let dir = TempDir::new("features-glob");
+            dir.write(
+                "Shop/src/Cart.nvs",
+                "<?nvs\nnamespace Shop;\nclass Cart {}\n",
+            );
+            dir.write(
+                "main.nvs",
+                "<?nvs\nrequire './Bootstrap.nvs';\nvar $cart = new Shop\\Cart();\n",
+            );
+            let (module, _, _, diags) = walk_lines(&dir, "autoload('./*/src', {code: true});");
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert!(module.symbols.contains(&QName::parse(r"Shop\Cart")));
+
+            let (_, built, _, diags) = walk_lines(
+                &dir,
+                "autoload('./*/src', {prefix: 'Framework', code: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert!(
+                built
+                    .resolve(&QName::parse(r"Framework\Shop\Cart"))
+                    .hit
+                    .is_some()
+            );
+
+            let (_, _, map, diags) = walk_lines(
+                &dir,
+                "autoload(['./lib', './*/src'], {prefix: 'App', code: true});",
+            );
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_GLOB_SHAPE),
+                [["'./*/src'"]]
+            );
+        }
+
+        /// The folders of a list are probed in the order written, and the
+        /// first that has the file wins.
+        #[test]
+        fn a_list_of_paths_probes_in_order() {
+            let dir = TempDir::new("features-list");
+            dir.write(
+                "override/Thing.nvs",
+                "<?nvs\nnamespace App;\nclass Thing {}\n",
+            );
+            dir.write("src/Thing.nvs", "<?nvs\nnamespace App;\nclass Thing {}\n");
+            dir.write("src/Other.nvs", "<?nvs\nnamespace App;\nclass Other {}\n");
+            let (_, built, _, diags) = walk_lines(
+                &dir,
+                "autoload(['./override', './src'], {prefix: 'App', code: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            let thing = built.resolve(&QName::parse(r"App\Thing"));
+            assert!(
+                thing
+                    .hit
+                    .expect("the first folder wins")
+                    .ends_with(Path::new("override").join("Thing.nvs"))
+            );
+            let other = built.resolve(&QName::parse(r"App\Other"));
+            assert_eq!(other.tried.len(), 2);
+            assert!(other.hit.is_some());
+        }
+
+        /// `nvs check --autoload-map` prints each folder with its features,
+        /// then what a glob skipped and what is missing.
+        #[test]
+        fn the_autoload_map_prints_each_folders_features() {
+            let dir = TempDir::new("features-render");
+            for module in ["Blog/src", "Shop/src", ".git", "vendor", "lib"] {
+                fs::create_dir_all(dir.path.join(module)).expect("create module");
+            }
+            let (_, built, _, diags) = walk_lines(
+                &dir,
+                "autoload('./*/src', {code: true, routes: true});\n\
+                 autoload('./lib', {prefix: 'Lib', code: true});\n\
+                 autoload('./gone', {prefix: 'Gone', links: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert_eq!(
+                built.render(&dir.path),
+                concat!(
+                    "prefixes (4)\n",
+                    "  Blog  Blog/src  code, routes\n",
+                    "  Gone  gone      links\n",
+                    "  Lib   lib       code\n",
+                    "  Shop  Shop/src  code, routes\n",
+                    "skipped (3)\n",
+                    "  .git    not a PascalCase namespace segment\n",
+                    "  lib     not a PascalCase namespace segment\n",
+                    "  vendor  not a PascalCase namespace segment\n",
+                    "missing (1)\n",
+                    "  Gone  gone\n",
+                )
+            );
+        }
     }
 }

@@ -154,16 +154,16 @@ codes! {
          `private`. Nothing is public by default, and `var` is not allowed. Write, for example, \
          `public int $count;`.",
     );
-    /// An `autoload` prefix, root or glob written as anything but a plain
-    /// string literal — an interpolated `"$dir"`, a concatenation, a
-    /// variable. Every path resolves at compile time, relative to the file
-    /// the declaration appears in, so there is nothing to interpolate from;
-    /// see `rule:programs/autoload`, which carries `require`'s string-literal-only restriction for
-    /// the same reason.
+    /// An `autoload` path, prefix or feature written as anything but a
+    /// literal: an interpolated `"$dir"`, a concatenation, a variable, or a
+    /// feature that is not `true` or `false`. The line is read at compile
+    /// time, relative to the file it appears in, so there is nothing to
+    /// evaluate; see `rule:programs/autoload`, which carries `require`'s
+    /// string-literal-only restriction for the same reason.
     pub const E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY: Code = Code::new("E0123").card(
-        "An `autoload` path must be a plain string, such as `\"src/\"`. It cannot contain a \
-         variable or be built from parts. The path is read when the program compiles, relative \
-         to this file.",
+        "Every value of an `autoload` line must be written directly. A path or a prefix is a \
+         plain string, such as `'../src'`, and a feature is `true`. A value cannot contain a \
+         variable or be built from parts, because the line is read when the program compiles.",
     );
     /// A `for` init clause holding a declaration *and* an expression, in
     /// either order — `for (int $i = 0, $j = 1; …)` and
