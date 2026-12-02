@@ -61,7 +61,7 @@ use crate::ast::{
     DestructureElement, DestructureTarget, DocComment, DocTag, DocTagKind, EnumCase, EnumDecl,
     Expr, ExprKind, ExtendDecl, FnBody, FnExpr, ForInit, ForeachBinding, ForeachBindingTy, IfArm,
     ImplementsClause, IncDecOp, InterfaceDecl, MatchArm, MemberName, MethodMember, Modifier, Name,
-    NamespaceDecl, NewTarget, OldAutoload, Param, PropertyHook, PropertyHookBody, PropertyHookKind,
+    NamespaceDecl, NewTarget, Param, PropertyHook, PropertyHookBody, PropertyHookKind,
     PropertyMember, ShapeField, SpawnOption, SpawnOptionKey, StaticVar, Stmt, StmtKind, StringPart,
     SwitchCase, TestOperand, Type, TypeAliasDecl, TypeAtom, TypeKind, UnaryOp, UseDecl, Visibility,
     WrittenModifier,

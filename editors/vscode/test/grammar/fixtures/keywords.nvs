@@ -35,8 +35,7 @@ $flag = true;
 $job = spawn script "worker.nvs";
 await $job;
 $rest = yield from $rows;
-autoload "App\\" from "src/";
-autoload discover "modules/*.nvs";
+autoload('src/', {prefix: 'App', code: true});
 class IF extends TRUE {}
 $member = $order->list;
 $constant = Order::class;

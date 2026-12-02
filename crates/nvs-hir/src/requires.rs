@@ -123,7 +123,7 @@ use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, 
 use nvs_syntax::ast::{
     Arg, ArrayItem, AttributeGroup, AutoloadDecl, BinaryOp, Block, CallArgs, ClassMember,
     ClassMemberKind, ConstMember, DestructureElement, DestructureTarget, Expr, ExprKind, FnBody,
-    ImplementsClause, MemberName, MethodMember, Name, NamespaceDecl, NewTarget, OldAutoload, Param,
+    ImplementsClause, MemberName, MethodMember, Name, NamespaceDecl, NewTarget, Param,
     PropertyHook, PropertyHookBody, Stmt, StmtKind, StringPart, TestOperand, Type, TypeAtom,
     TypeKind,
 };
@@ -1572,31 +1572,15 @@ fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest) {
     } else {
         autoload::SiteKind::NoPrefix { literal: first.1 }
     };
-    let keys = match decl.old {
-        Some(old) => {
-            let features = match old {
-                OldAutoload::Every => autoload::Features::every(),
-                OldAutoload::Links => autoload::Features::NONE.with(autoload::Feature::Links),
-            };
-            features
-                .iter()
-                .map(|feature| autoload::Key {
-                    name: feature.key().to_owned(),
-                    span: decl.span,
-                    value: true,
-                })
-                .collect()
-        }
-        None => decl
-            .keys
-            .iter()
-            .map(|key| autoload::Key {
-                name: src.span_text(key.name).unwrap_or_default().to_owned(),
-                span: key.span,
-                value: key.value,
-            })
-            .collect(),
-    };
+    let keys = decl
+        .keys
+        .iter()
+        .map(|key| autoload::Key {
+            name: src.span_text(key.name).unwrap_or_default().to_owned(),
+            span: key.span,
+            value: key.value,
+        })
+        .collect();
     out.autoloads.push(Site {
         base_dir: PathBuf::new(),
         kind,
@@ -3094,7 +3078,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Core.nvs",
@@ -3118,7 +3102,7 @@ class Unreached {}
     fn a_written_class_name_conversion_loads_its_class() {
         let dir = TempDir::new("autoload-written-class-name");
         fs::create_dir_all(dir.path.join("src")).expect("create root");
-        dir.write("Bootstrap.nvs", "<?nvs\nautoload 'Shop' from './src';\n");
+        dir.write("Bootstrap.nvs", "<?nvs\nautoload('./src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
         dir.write(
             "src/Animal.nvs",
             "<?nvs\nnamespace Shop;\ninterface Animal {}\n",
@@ -3159,7 +3143,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write("src/Row.nvs", "<?nvs\nnamespace Framework;\nclass Row {}\n");
         dir.write(
@@ -3184,7 +3168,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("vendor")).expect("create vendor root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src', './vendor';\n",
+            "<?nvs\nautoload(['./src', './vendor'], {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "vendor/Core.nvs",
@@ -3256,7 +3240,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Core.nvs",
@@ -3588,11 +3572,11 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Core.nvs",
-            "<?nvs\nnamespace Framework;\nautoload 'Extra' from './more';\nclass Core {}\n",
+            "<?nvs\nnamespace Framework;\nautoload('./more', {prefix: 'Extra', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nclass Core {}\n",
         );
         dir.write(
             "main.nvs",
@@ -3617,7 +3601,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Core.nvs",
@@ -3853,7 +3837,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Mailer.nvs",
@@ -3898,7 +3882,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Mailer.nvs",
@@ -3929,7 +3913,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write(
             "src/Mailer.nvs",
@@ -3965,7 +3949,7 @@ class Unreached {}
         fs::create_dir_all(dir.path.join("src")).expect("create root");
         dir.write(
             "Bootstrap.nvs",
-            "<?nvs\nautoload 'Framework' from './src';\nclass Users { public static function show(): void {} }\n",
+            "<?nvs\nautoload('./src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nclass Users { public static function show(): void {} }\n",
         );
         dir.write(
             "src/Mailer.nvs",

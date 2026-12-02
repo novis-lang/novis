@@ -2302,10 +2302,6 @@ pub struct UseDecl {
 /// (`nvs_hir::requires`'s) serves this and `require` alike. Which key names a
 /// feature is `nvs_hir`'s question too: the parser keeps every key but
 /// `prefix` with its span, so a diagnostic and the editor point at one key.
-///
-/// The keyword form, `autoload 'P' from '..'`, `autoload discover` and
-/// `autoload links`, still parses into this node with [`Self::old`] set, until
-/// the tree is rewritten.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AutoloadDecl {
     /// The whole declaration, `autoload` through the `;`.
@@ -2322,8 +2318,6 @@ pub struct AutoloadDecl {
     pub prefix: Option<Span>,
     /// Every other key of the bag, in the order written.
     pub keys: Vec<AutoloadKey>,
-    /// `Some` for the keyword form, and which features it meant.
-    pub old: Option<OldAutoload>,
 }
 
 /// One key of an [`AutoloadDecl`]'s bag other than `prefix`, such as
@@ -2338,15 +2332,6 @@ pub struct AutoloadKey {
     /// [`code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY`](nvs_diagnostics::code::E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY)
     /// in the parser, and the key is not kept.
     pub value: bool,
-}
-
-/// What a keyword-form `autoload` meant, in features.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OldAutoload {
-    /// `autoload 'P' from ..` and `autoload discover ..`: every feature.
-    Every,
-    /// `autoload links ..`: `links` alone.
-    Links,
 }
 
 /// `type Name = TypeExpr;` (`rule:types/grammar`.5 / `rule:types/type-alias`), at

@@ -135,11 +135,10 @@ describe("the contextual spellings, each beside what makes it one", () => {
     coloured("script", CONTROL);
   });
 
-  it("colours a type alias, a delegation and the autoload roots", () => {
+  it("colours a type alias, a delegation and yield from", () => {
     coloured("type", TYPE);
     coloured("by", OTHER);
     coloured("from", OTHER);
-    coloured("discover", OTHER);
   });
 
   it("colours a property hook and the visibility that names one", () => {

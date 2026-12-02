@@ -753,7 +753,6 @@ impl<'src, 'd> Parser<'src, 'd> {
             listed: false,
             prefix: None,
             keys: Vec::new(),
-            old: None,
         };
         if self.eat(TokenKind::LBracket).is_some() {
             decl.listed = true;
@@ -844,72 +843,101 @@ impl<'src, 'd> Parser<'src, 'd> {
     }
 
     /// `autoload 'Prefix' from 'a', 'b';`, `autoload discover 'glob';` and
-    /// `autoload links ...`, the keyword form, read into the same
-    /// [`AutoloadDecl`] with [`AutoloadDecl::old`] set to the features it
-    /// meant.
+    /// `autoload links ...`, the keyword form `rule:programs/autoload` removed.
+    /// It is read only far enough to report it once, as
+    /// [`code::E_EXPECTED_TOKEN`] with the same line in the call form, which
+    /// is also a fix. The call form is the set of features the keyword form
+    /// meant: every feature, and `links` alone after `links`.
     ///
-    /// `discover` and `links` are **contextual**: ordinary identifiers
-    /// everywhere else, meaning a form only straight after `autoload` (and
-    /// `discover` after `autoload links`), so no existing member or class of
-    /// either name stops compiling.
+    /// A keyword form that cannot be read to its `;` is the same error
+    /// without the rewritten line.
     fn parse_old_autoload_decl(&mut self, start: Span) -> Stmt {
+        let call = self.old_autoload_as_call();
+        while !matches!(
+            self.peek().kind,
+            TokenKind::Semicolon | TokenKind::Eof | TokenKind::CloseTag
+        ) {
+            self.bump();
+        }
+        self.eat(TokenKind::Semicolon);
+        let span = start.to(self.last_span);
+        let error = Diagnostic::error(
+            code::E_EXPECTED_TOKEN,
+            "`autoload` is a call: write its path and options in parentheses",
+        )
+        .with_primary(span, "this way to write `autoload` no longer works");
+        self.diags.report(match call {
+            Some(call) => error
+                .with_help(format!(
+                    "this line in the new syntax is `{call}`. Keep only the features the folder \
+                     needs"
+                ))
+                .with_fix(span, call, "write the line as a call"),
+            None => error.with_help("write it as `autoload('../src', {prefix: 'App', code: true});`"),
+        });
+        Stmt {
+            span,
+            kind: StmtKind::Error,
+        }
+    }
+
+    /// The keyword form after `autoload`, read up to its `;` and written as
+    /// the call form, or `None` when the tokens are not one of its three
+    /// shapes. Nothing is reported here.
+    fn old_autoload_as_call(&mut self) -> Option<String> {
         let links = self.at_contextual("links");
         if links {
             self.bump();
         }
-        let (prefix, paths) = if self.at_contextual("discover") {
+        let discover = self.at_contextual("discover");
+        if discover {
             self.bump();
-            let Some(first) = self.parse_written_autoload_path("a quoted glob or prefix") else {
-                return self.recover_autoload_decl(start);
-            };
-            if self.at_contextual("from") {
-                self.bump();
-                match self.parse_written_autoload_path("a quoted glob") {
-                    Some(glob) => (Some(first), vec![glob]),
-                    None => return self.recover_autoload_decl(start),
-                }
-            } else {
-                (None, vec![first])
-            }
-        } else {
-            let Some(prefix) = self.parse_written_autoload_path("a quoted namespace prefix") else {
-                return self.recover_autoload_decl(start);
-            };
-            if self.at_contextual("from") {
-                self.bump();
-            } else {
-                self.error_expected("`from`");
-                return self.recover_autoload_decl(start);
-            }
-            let mut roots = Vec::new();
+        }
+        let first = self.eat(TokenKind::SingleQuotedString)?;
+        let mut paths = Vec::new();
+        let prefix = if self.at_contextual("from") {
+            self.bump();
             loop {
-                let Some(root) = self.parse_written_autoload_path("a quoted root path") else {
-                    return self.recover_autoload_decl(start);
-                };
-                roots.push(root);
-                if self.eat(TokenKind::Comma).is_none() {
+                paths.push(self.eat(TokenKind::SingleQuotedString)?);
+                if discover || self.eat(TokenKind::Comma).is_none() {
                     break;
                 }
             }
-            (Some(prefix), roots)
+            Some(first)
+        } else if discover {
+            paths.push(first);
+            None
+        } else {
+            return None;
         };
-        self.expect(TokenKind::Semicolon, "`;`");
-        let span = start.to(self.last_span);
-        Stmt {
-            span,
-            kind: StmtKind::AutoloadDecl(AutoloadDecl {
-                span,
-                listed: paths.len() > 1,
-                paths,
-                prefix,
-                keys: Vec::new(),
-                old: Some(if links {
-                    OldAutoload::Links
-                } else {
-                    OldAutoload::Every
-                }),
-            }),
+        if !self.at(TokenKind::Semicolon) {
+            return None;
         }
+        let text = |span: Span| self.file.span_text(span).unwrap_or_default();
+        let written = paths.iter().map(|path| text(*path)).collect::<Vec<_>>();
+        let path = match written.as_slice() {
+            [one] => (*one).to_owned(),
+            many => format!("[{}]", many.join(", ")),
+        };
+        let features: &[&str] = if links {
+            &["links"]
+        } else {
+            &[
+                "code",
+                "routes",
+                "commands",
+                "tests",
+                "discoverable",
+                "links",
+            ]
+        };
+        let bag = prefix
+            .map(|prefix| format!("prefix: {}", text(prefix)))
+            .into_iter()
+            .chain(features.iter().map(|feature| format!("{feature}: true")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Some(format!("autoload({path}, {{{bag}}});"))
     }
 
     /// One quoted string inside an `autoload` declaration — its prefix, one

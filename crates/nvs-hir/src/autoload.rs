@@ -183,7 +183,7 @@ impl Features {
     /// No feature.
     pub const NONE: Self = Self(0);
 
-    /// Every feature: what the keyword form `autoload 'P' from ..` meant.
+    /// Every feature: what a file reached by `require` has.
     #[must_use]
     pub fn every() -> Self {
         Feature::ALL.into_iter().collect()

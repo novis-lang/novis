@@ -1020,7 +1020,6 @@ autoload('../../*/src', {routes: true, colour: false});
     let StmtKind::AutoloadDecl(one) = &stmts[0].kind else {
         panic!("expected an autoload decl: {:?}", stmts[0]);
     };
-    assert_eq!(one.old, None);
     assert!(!one.listed);
     assert_eq!(text(&map, id, one.prefix.expect("a prefix")), "'Framework'");
     assert_eq!(one.paths.len(), 1);
@@ -1054,11 +1053,11 @@ autoload('../../*/src', {routes: true, colour: false});
     assert_eq!(keys, [("routes", true), ("colour", false)]);
 }
 
-/// The keyword form still parses into the same node until the tree is
-/// rewritten, with what it meant in `old`. `discover` and `links` stay
-/// ordinary names everywhere else.
+/// The keyword form is one parse error per line. The error's help and its
+/// fix write the same line as a call with the features the old line meant.
+/// `discover` and `links` stay ordinary names everywhere else.
 #[test]
-fn the_keyword_form_of_autoload_still_parses() {
+fn the_old_autoload_syntax_does_not_parse_and_shows_the_call_form() {
     let mut map = SourceMap::new();
     let id = map.add(
         "t.nvs",
@@ -1066,41 +1065,44 @@ fn the_keyword_form_of_autoload_still_parses() {
 autoload 'Acme\Legacy' from '../vendor/acme/lib', '../vendor/acme/compat';
 autoload links discover 'Framework' from '../../*/src';
 autoload discover '../*/src';
+autoload 'App';
 $registry->discover();
 $page->links();
 ",
     );
     let mut diags = Diagnostics::new();
     let stmts = parse_file(map.file(id), &mut diags);
-    assert!(!diags.has_errors(), "unexpected diagnostics: {diags:?}");
-    assert_eq!(stmts.len(), 5);
-
-    let StmtKind::AutoloadDecl(one) = &stmts[0].kind else {
-        panic!("expected an autoload decl: {:?}", stmts[0]);
-    };
-    assert_eq!(one.old, Some(OldAutoload::Every));
-    assert!(one.listed);
-    assert_eq!(
-        text(&map, id, one.prefix.expect("a prefix")),
-        r"'Acme\Legacy'"
-    );
-    assert_eq!(text(&map, id, one.paths[1]), "'../vendor/acme/compat'");
-
-    let StmtKind::AutoloadDecl(two) = &stmts[1].kind else {
-        panic!("expected an autoload decl: {:?}", stmts[1]);
-    };
-    assert_eq!(two.old, Some(OldAutoload::Links));
-    assert_eq!(text(&map, id, two.prefix.expect("a prefix")), "'Framework'");
-    assert_eq!(text(&map, id, two.paths[0]), "'../../*/src'");
-
-    let StmtKind::AutoloadDecl(three) = &stmts[2].kind else {
-        panic!("expected an autoload decl: {:?}", stmts[2]);
-    };
-    assert_eq!(three.old, Some(OldAutoload::Every));
-    assert_eq!(three.prefix, None);
-
-    assert!(matches!(stmts[3].kind, StmtKind::Expr(_)));
+    assert_eq!(stmts.len(), 6);
+    assert_eq!(diags.iter().count(), 4, "{diags:?}");
+    let every = "code: true, routes: true, commands: true, tests: true, discoverable: true, \
+                 links: true";
+    let calls = [
+        Some(format!(
+            r"autoload(['../vendor/acme/lib', '../vendor/acme/compat'], {{prefix: 'Acme\Legacy', {every}}});"
+        )),
+        Some("autoload('../../*/src', {prefix: 'Framework', links: true});".to_owned()),
+        Some(format!("autoload('../*/src', {{{every}}});")),
+        None,
+    ];
+    for ((stmt, diag), call) in stmts.iter().zip(diags.iter()).zip(calls) {
+        assert!(matches!(stmt.kind, StmtKind::Error), "{stmt:?}");
+        assert_eq!(diag.code, Some(code::E_EXPECTED_TOKEN), "{diag:?}");
+        let help = diag.notes.join("\n");
+        let fix = diag.suggestions.first().map(|fix| fix.replacement.clone());
+        match call {
+            Some(call) => {
+                assert!(help.contains(&call), "{help}");
+                assert_eq!(fix, Some(call));
+                assert_eq!(diag.suggestions[0].span, stmt.span);
+            }
+            None => {
+                assert!(help.contains("autoload('../src', {prefix: 'App', code: true});"), "{help}");
+                assert_eq!(fix, None);
+            }
+        }
+    }
     assert!(matches!(stmts[4].kind, StmtKind::Expr(_)));
+    assert!(matches!(stmts[5].kind, StmtKind::Expr(_)));
 }
 
 /// A feature written as anything but `true` or `false` is
@@ -1145,10 +1147,10 @@ autoload('../src', {prefix: 'App', code: $on, routes: true});
 #[test]
 fn an_autoload_path_that_is_not_a_literal_is_a_compile_error() {
     for src in [
-        "autoload 'App' from $dir;",
-        "autoload 'App' from './' . $sub;",
-        "autoload discover \"$root/*/src\";",
-        "autoload \"App{$n}\" from './';",
+        "autoload($dir, {prefix: 'App', code: true});",
+        "autoload('./' . $sub, {prefix: 'App', code: true});",
+        "autoload(\"$root/*/src\", {code: true});",
+        "autoload('./', {prefix: \"App{$n}\", code: true});",
     ] {
         let (stmt, diags) = parse_stmt_with_diags(src);
         assert!(
@@ -1165,12 +1167,11 @@ fn an_autoload_path_that_is_not_a_literal_is_a_compile_error() {
     }
 }
 
-/// The prefix form owes a `from` and at least one root; both misses are
-/// ordinary "expected" parse errors rather than a silently accepted
-/// half-declaration.
+/// A call owes a path before its bag. Both misses are parse errors, and the
+/// line is not kept.
 #[test]
-fn an_autoload_declaration_owes_a_from_and_a_root() {
-    for src in ["autoload 'App';", "autoload 'App' from;"] {
+fn an_autoload_call_owes_a_path() {
+    for src in ["autoload();", "autoload({prefix: 'App', code: true});"] {
         let (stmt, diags) = parse_stmt_with_diags(src);
         assert!(diags.has_errors(), "expected an error for {src:?}");
         assert!(
