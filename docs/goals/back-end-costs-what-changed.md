@@ -143,6 +143,11 @@ depends on another function.
 2026-12-02). The emit skip landed in `d26`'s two sessions. The lowering skip, the per-function stub
 record, takes two more, counted from `d27`, and stage 5 comes after them.
 
+**The lowering skip gets two more sessions, then stage 5 follows** (the user, `d28`, 2026-12-02).
+`d27`'s two sessions landed the stub type and the stub's effect summary. The rest, mapped in
+`### Backlog`, takes two more sessions counted from `d28`. A goal's reached-when and stage 7's
+flat test both need a body edit to lower one file.
+
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
 - **The back end joins the change graph.** A source file's lowered part is a graph query whose recorded
@@ -357,8 +362,7 @@ Stages 1 to 3 are done. Stage 4's emit half landed in `d26`'s two sessions. Its 
 used both sessions of `d27` and did not land: the stub type landed (`57385bea34`), and the
 effect summaries take a stub (`6ba16790ef`). `link`, the copy and forms rows, the lent bodies
 and the reload's lower step are not built, so `a_body_edit_lowers_only_its_own_file` stays
-ignored. Per *What stops it*, the loop is held on the user's call `d28`: two more sessions for
-the lowering skip (recommended), or stage 5 with the lowering half in `### Backlog`.
+ignored. `d28` gives the lowering skip two more sessions, neither used yet, then stage 5.
 
 `nvs_ir::ir::Stub` holds the IR digest, the query and copy rows, the extension classes and the
 effect parts; `Program::stub` makes one. `emit_body` returns `CodegenError::NotLowered` for a
@@ -370,8 +374,8 @@ and `a_stub_keeps_every_functions_effect_summary`. Run 46735696529's nightly fai
 
 ### Next
 
-Held on the user's call. If more sessions are given, the rest of stage 4's lowering half, in
-this order. No test is expected to go red. If stage 5 follows, this list moves to `### Backlog`.
+The rest of stage 4's lowering half, in `d28`'s two sessions, in this order. No test is expected
+to go red.
 
 - [x] `crates/nvs-ir/src/effects.rs:140` (`Summaries::of`): a stub takes part in the fixed point
   with its own effects and the names of its callees (`effects::Own`, `6ba16790ef`).
