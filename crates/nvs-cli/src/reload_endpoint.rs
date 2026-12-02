@@ -50,7 +50,9 @@
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
 //! A reload that arrives while a reload's check runs stops it: the compiles of that check stop at
 //! their next unit ([`crate::script::Compiler::want`]), the next check starts at once, and every
-//! reload that arrived meanwhile shares that check and its reply ([`Rounds`]). A timed
+//! reload that arrived meanwhile shares that check and its reply ([`Rounds`]). A stopped check
+//! may have swapped a program already, so the reply that ends the chain counts that swap too
+//! ([`Carried::after`]). A timed
 //! check runs beside a reload: the configuration half waits on the one reload lock, and a program
 //! both compile is compiled once and waited behind.
 //!
@@ -436,43 +438,134 @@ fn refused(limit: Option<&str>, message: &str) -> serde_json::Value {
 /// Cost: one more thread per process, blocked on its channel between reloads.
 struct Checker {
     /// Each check sends the sender of its reply.
-    checks: mpsc::Sender<mpsc::Sender<String>>,
+    checks: mpsc::Sender<mpsc::Sender<Checked>>,
 }
 
 impl Checker {
     /// Starts the thread, which checks `process` once per message.
     fn start(process: Arc<Process>) -> std::io::Result<Self> {
-        let (checks, received) = mpsc::channel::<mpsc::Sender<String>>();
+        let (checks, received) = mpsc::channel::<mpsc::Sender<Checked>>();
         std::thread::Builder::new()
             .name("nvs-reload-check".to_owned())
             .spawn(move || {
                 for reply in received {
                     // A panic in a check is that check's failure, and the thread goes on.
-                    let line =
+                    let checked =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&process)))
-                            .unwrap_or_else(|_| PANICKED.to_owned());
-                    drop(reply.send(line));
+                            .unwrap_or(Checked::Line(PANICKED));
+                    drop(reply.send(checked));
                 }
             })?;
         Ok(Self { checks })
     }
 
-    /// Runs one check on the thread and returns its reply line. A thread that is gone replies
+    /// Runs one check on the thread and returns what it found. A thread that is gone replies
     /// [`PANICKED`].
-    fn check(&self) -> String {
+    fn check(&self) -> Checked {
         let (reply, received) = mpsc::channel();
         if self.checks.send(reply).is_err() {
-            return PANICKED.to_owned();
+            return Checked::Line(PANICKED);
         }
-        received.recv().unwrap_or_else(|_| PANICKED.to_owned())
+        received.recv().unwrap_or(Checked::Line(PANICKED))
     }
 }
 
-/// One reload: the configuration, then every loaded program, as the reply line. A process that
-/// is draining replies [`STOPPING`].
-fn check(process: &Process) -> String {
+/// What one check found, before it is a reply line.
+#[derive(Debug)]
+enum Checked {
+    /// A fixed reply: [`STOPPING`] or [`PANICKED`].
+    Line(&'static str),
+    /// The configuration, then each loaded program that moved.
+    Ran {
+        configured: Configured,
+        programs: Vec<Rechecked>,
+    },
+}
+
+/// A check's result that [`Rounds::shared`] can carry past a stopped check.
+trait Carried: Sized {
+    /// The result of a check that panicked.
+    fn panicked() -> Self;
+    /// This check's result with what the check `stopped` before it changed and this one did not
+    /// report again.
+    #[must_use]
+    fn after(self, stopped: Self) -> Self;
+    /// The reply line.
+    fn line(self) -> Arc<str>;
+}
+
+impl Carried for Checked {
+    fn panicked() -> Self {
+        Self::Line(PANICKED)
+    }
+
+    /// A stopped check may have swapped a program or applied a configuration already, and the
+    /// next check then finds nothing new there. So the reply that ends the chain counts each
+    /// such swap and keeps the applied configuration. Where both checks report a program, or
+    /// the later one changed or refused the configuration, the later one is the reply.
+    fn after(self, stopped: Self) -> Self {
+        let (configured, mut programs, before, earlier) = match (self, stopped) {
+            (
+                Self::Ran {
+                    configured,
+                    programs,
+                },
+                Self::Ran {
+                    configured: before,
+                    programs: earlier,
+                },
+            ) => (configured, programs, before, earlier),
+            // A fixed reply on either side carries nothing: the later result is the reply.
+            (later, _) => return later,
+        };
+        let configured = match (configured, before) {
+            (Configured::Unchanged, applied @ Configured::Applied { .. }) => applied,
+            (Configured::Applied { mut restart }, Configured::Applied { restart: earlier }) => {
+                for key in earlier {
+                    if !restart.contains(&key) {
+                        restart.push(key);
+                    }
+                }
+                Configured::Applied { restart }
+            }
+            (later, _) => later,
+        };
+        for program in earlier {
+            if let Rechecked::Swapped { entry, .. } = &program
+                && !programs.iter().any(|later| entry_of(later) == entry)
+            {
+                programs.push(program);
+            }
+        }
+        Self::Ran {
+            configured,
+            programs,
+        }
+    }
+
+    fn line(self) -> Arc<str> {
+        match self {
+            Self::Line(line) => Arc::from(line),
+            Self::Ran {
+                configured,
+                programs,
+            } => Arc::from(reply(&configured, &programs)),
+        }
+    }
+}
+
+/// The entry file a program's result names.
+fn entry_of(program: &Rechecked) -> &PathBuf {
+    match program {
+        Rechecked::Swapped { entry, .. } | Rechecked::Failed { entry, .. } => entry,
+    }
+}
+
+/// One reload: the configuration, then every loaded program. A process that is draining replies
+/// [`STOPPING`].
+fn check(process: &Process) -> Checked {
     let Some(configured) = process.reload_now() else {
-        return STOPPING.to_owned();
+        return Checked::Line(STOPPING);
     };
     let programs = process.compiler().revalidate_now();
     let swapped = programs
@@ -480,7 +573,10 @@ fn check(process: &Process) -> String {
         .filter(|program| matches!(program, Rechecked::Swapped { .. }))
         .count();
     process.reloaded(&configured, swapped, programs.len() - swapped);
-    reply(&configured, &programs)
+    Checked::Ran {
+        configured,
+        programs,
+    }
 }
 
 /// The reply line of one reload, ending in a newline.
@@ -572,9 +668,11 @@ impl Rounds {
     /// A reload that arrives while a check runs stops it: the check may have read the files
     /// before the caller wrote them. The caller raises the compiler's `wanted` generation before
     /// this call, so the check's compiles stop at their next unit, and `run` runs again at once
-    /// as the next check. The stopped check's reply reaches nobody, and every reload waiting,
-    /// the one that started it included, takes the reply of the check that ends.
-    fn shared(&self, run: impl Fn() -> String) -> Arc<str> {
+    /// as the next check. Every reload waiting, the one that started it included, takes the
+    /// reply of the check that ends. That reply carries what each stopped check changed and the
+    /// next did not report again ([`Carried::after`]): a stopped check may have swapped a program
+    /// already, and the next check then finds nothing new there.
+    fn shared<T: Carried>(&self, run: impl Fn() -> T) -> Arc<str> {
         let mut round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         round.arrived += 1;
         let mine = round.started + 1;
@@ -585,23 +683,28 @@ impl Rounds {
             if !round.running && round.started < mine {
                 round.running = true;
                 let mut number = mine;
+                let mut stopped: Option<T> = None;
                 loop {
                     round.started = number;
                     let seen = round.arrived;
                     drop(round);
                     // A panic in a check is that check's failure, replied as one, and ends no
                     // waiter.
-                    let reply = Arc::<str>::from(
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(&run))
-                            .unwrap_or_else(|_| PANICKED.to_owned()),
-                    );
+                    let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&run))
+                        .unwrap_or_else(|_| T::panicked());
+                    let checked = match stopped.take() {
+                        Some(stopped) => checked.after(stopped),
+                        None => checked,
+                    };
                     round = self.state.lock().unwrap_or_else(PoisonError::into_inner);
                     if round.arrived != seen {
                         // Every reload that arrived meanwhile waits for a number above this
                         // check's, and the next check takes it.
                         number = round.started + 1;
+                        stopped = Some(checked);
                         continue;
                     }
+                    let reply = checked.line();
                     round.running = false;
                     round.finished = number;
                     round.reply.clone_from(&reply);
@@ -624,6 +727,72 @@ impl Rounds {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    /// A test's check replies a line, and a stopped check's line reaches nobody.
+    impl Carried for String {
+        fn panicked() -> Self {
+            PANICKED.to_owned()
+        }
+
+        fn after(self, _stopped: Self) -> Self {
+            self
+        }
+
+        fn line(self) -> Arc<str> {
+            Arc::from(self)
+        }
+    }
+
+    fn swapped(entry: &str) -> Rechecked {
+        Rechecked::Swapped {
+            entry: PathBuf::from(entry),
+            program: nvs_config::cache::Digest::from_bytes([1; 32]),
+            checked: 1,
+            compiled: 1,
+            reused: 0,
+            written: 1,
+            units: 1,
+            traces: 1,
+            interner: 0,
+            settled: 0,
+            rebuilds: 0,
+            editing: 0,
+        }
+    }
+
+    /// A stopped check that swapped a program leaves nothing new for the next check there, so
+    /// the reply that ends the chain counts that swap, and keeps the configuration it applied.
+    #[test]
+    fn the_reply_that_ends_a_chain_counts_what_a_stopped_check_swapped() {
+        let stopped = Checked::Ran {
+            configured: Configured::Applied {
+                restart: vec!["server.workers".to_owned()],
+            },
+            programs: vec![swapped("a.nvs"), swapped("b.nvs")],
+        };
+        let next = Checked::Ran {
+            configured: Configured::Unchanged,
+            programs: vec![Rechecked::Failed {
+                entry: PathBuf::from("b.nvs"),
+                message: "`b.nvs` could not be compiled".to_owned(),
+                first: None,
+            }],
+        };
+        let line = next.after(stopped).line();
+        let doc: serde_json::Value = serde_json::from_str(&line).expect("the reply is JSON");
+        assert_eq!(doc["config"], "applied", "{doc}");
+        assert_eq!(doc["restart"][0], "server.workers", "{doc}");
+        assert_eq!(
+            doc["programs"], 1,
+            "a.nvs, swapped by the stopped check: {doc}"
+        );
+        assert_eq!(doc["failed"], 1, "b.nvs, as the next check found it: {doc}");
+        let stopping = Checked::Line(STOPPING).after(Checked::Ran {
+            configured: Configured::Unchanged,
+            programs: vec![swapped("a.nvs")],
+        });
+        assert_eq!(&*stopping.line(), STOPPING);
+    }
 
     #[test]
     fn a_request_is_one_line_of_at_most_line_bytes() {
@@ -697,7 +866,7 @@ mod tests {
     #[test]
     fn a_check_that_panics_is_a_reply() {
         let rounds = Rounds::default();
-        let reply = rounds.shared(|| panic!("a check failed"));
+        let reply = rounds.shared(|| -> String { panic!("a check failed") });
         let doc: serde_json::Value = serde_json::from_str(&reply).expect("the reply is JSON");
         assert_eq!(doc["config"], "error");
         assert_eq!(doc["refusals"][0]["kind"], "server");

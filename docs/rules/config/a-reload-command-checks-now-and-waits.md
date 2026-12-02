@@ -61,7 +61,12 @@ check runs, a timed pass or another reload's, raises the compiler's `wanted` gen
 one unit of work, keeps what it finished, and the next check starts at once. Every reload waiting
 replies from the check that ends. So a burst of N reloads finishes one check and stops at most N-1,
 each within one unit of work. A stopped check sends no reply, and a timed pass and a reload never
-wait for each other.
+wait for each other. A stopped check may have swapped a program or applied the configuration before
+it stopped, and the next check then finds nothing new there. So the reply that ends the chain counts
+each program a stopped check swapped and the next did not report, and keeps a configuration a stopped
+check applied. Where both report a program, the later one's result is the reply. Without that, every
+reply of a burst could say `programs: 0` while the edit serves. Cost: one stopped check's results
+kept on the checking thread until the next ends.
 
 **The command.** `nvs reload [--config <path>]... [--data <dir>] [--json]` resolves the data folder
 as `nvs serve` does and reaches every endpoint in it, so several servers that share one data folder
