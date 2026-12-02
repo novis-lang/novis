@@ -148,6 +148,21 @@ fn a_shape_types_fields_follow_the_list_rule() {
     );
 }
 
+/// An `autoload` line's options bag is one list. On one line it is spaced as
+/// an anonymous object is, and a break inside it puts each key on a line of
+/// its own. The commas of a list of paths are not the bag's.
+#[test]
+fn an_autoload_bag_follows_the_list_rule() {
+    formats_to(
+        "<?nvs\nautoload(['../a', '../b'],{prefix:'App\\Lib' , code:true,});\n",
+        "<?nvs\nautoload(['../a', '../b'], { prefix: 'App\\Lib', code: true });\n",
+    );
+    formats_to(
+        "<?nvs\nautoload(['../a', '../b'], {prefix: 'App',\n  code: true, routes: true});\n",
+        "<?nvs\nautoload(['../a', '../b'], {\n    prefix: 'App',\n    code: true,\n    routes: true,\n});\n",
+    );
+}
+
 #[test]
 fn an_enum_on_one_line_keeps_its_brace_on_the_enum_line() {
     let canonical = "<?nvs\nenum AxisPosition { Left, Right }\n";

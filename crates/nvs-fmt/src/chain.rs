@@ -203,6 +203,7 @@ pub const LAID_OUT: &[(&str, &str)] = &[
     ("AnonObject", LIST_RULE),
     ("ArrayLiteral", LIST_RULE),
     ("Attribute", LIST_RULE),
+    ("AutoloadDecl", LIST_RULE),
     ("Binary", OPERATOR_RULE),
     ("Call", LIST_RULE),
     ("DoWhile", HEADER_RULE),
@@ -233,7 +234,6 @@ pub const LAID_OUT: &[(&str, &str)] = &[
 pub const AUTHORS_BREAKS: &[&str] = &[
     "Assign",
     "AttributeDecl",
-    "AutoloadDecl",
     "Await",
     "Block",
     "Bool",

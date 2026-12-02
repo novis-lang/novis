@@ -126,8 +126,9 @@ const CALLS: &[&str] = &[
 
 /// The node kinds whose own `:` has nothing before it and one space after it:
 /// a return type, a named argument, an anonymous object's or a shape's field,
-/// and an enum's backing type.
+/// an enum's backing type and a key of an `autoload` line's bag.
 const COLONS: &[&str] = &[
+    "AutoloadDecl",
     "Function",
     "Method",
     "Fn",

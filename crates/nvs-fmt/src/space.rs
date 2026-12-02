@@ -45,6 +45,9 @@
 //! A shape type's braces are the same layout in the same rule: `{ a: string }`
 //! goes out as `{ a: string }`. Its node starts at a qualifier written in front
 //! of it, so the brace is the node's first `{` rather than its first byte.
+//! An `autoload` line's options bag is the same layout too:
+//! `autoload('../src', { prefix: 'App', code: true });`. Its braces are the
+//! bag [`crate::list`] finds inside the line's `(`.
 //!
 //! # A `match` arm list written across lines
 //!
@@ -62,6 +65,7 @@ use nvs_syntax::{SyntaxIndex, Trivia};
 
 use crate::brace::is_word;
 use crate::indent::{ARM_LIST, Indent, UNIT, arm_starts};
+use crate::list::{self, List};
 
 /// What this stage ever requires.
 const SPACE: &str = " ";
@@ -162,9 +166,9 @@ fn qualifier(
     wanted.push((at, SPACE.to_owned()));
 }
 
-/// Records the two spaces the anonymous object or shape type opened at
-/// `offset` requires inside its braces, where one is written there on a single
-/// line.
+/// Records the two spaces the anonymous object, shape type or `autoload` bag
+/// opened at `offset` requires inside its braces, where one is written there
+/// on a single line.
 fn anon_object(
     wanted: &mut Vec<(usize, String)>,
     index: &SyntaxIndex,
@@ -179,15 +183,15 @@ fn anon_object(
         return;
     };
     let start = node.span.start as usize;
-    let opens = match node.kind {
-        "AnonObject" => start == offset,
-        "ShapeType" => !text[start..offset].contains('{'),
-        _ => false,
+    let end = match node.kind {
+        "AnonObject" if start == offset => node.span.end as usize,
+        "ShapeType" if !text[start..offset].contains('{') => node.span.end as usize,
+        list::AUTOLOAD => match List::of(index, text, trivia, node) {
+            Some(bag) if bag.opener == offset => bag.closer + 1,
+            _ => return,
+        },
+        _ => return,
     };
-    if !opens {
-        return;
-    }
-    let end = node.span.end as usize;
     if text.as_bytes().get(end - 1) != Some(&b'}') {
         return;
     }

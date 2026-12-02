@@ -30,7 +30,9 @@
 //! read the same way from its braces, because a field is no node either and a
 //! field's type can write a comma of its own, as `Map<string, int>` does. A
 //! string a type writes, such as the literal type `'get'`, is no node either,
-//! and its quotes are followed so a bracket inside one never counts.
+//! and its quotes are followed so a bracket inside one never counts. An
+//! `autoload` line's options bag is read the same way ([`bag`]): its keys and
+//! paths are no nodes, and the bag is the `{` written inside the line's `(`.
 //!
 //! # Broken
 //!
@@ -98,10 +100,14 @@ const ENUM: &str = "EnumDecl";
 /// The production whose braces are its field list.
 const SHAPE: &str = "ShapeType";
 
+/// The production whose options bag is a list: an `autoload` line.
+pub(crate) const AUTOLOAD: &str = "AutoloadDecl";
+
 /// Whether a node of `kind` writes a list this module lays out.
 pub(crate) fn writes_a_list(kind: &str) -> bool {
     kind == ENUM
         || kind == SHAPE
+        || kind == AUTOLOAD
         || PARAMETERS.contains(&kind)
         || LISTS.iter().any(|(list, ..)| *list == kind)
 }
@@ -147,6 +153,8 @@ impl List {
             bracketed(bytes, trivia, node, &children, b'(')?
         } else if node.kind == SHAPE {
             bracketed(bytes, trivia, node, &children, b'{')?
+        } else if node.kind == AUTOLOAD {
+            bag(bytes, trivia, node, &children)?
         } else if node.kind == ENUM {
             cases(bytes, trivia, node, &children)?
         } else {
@@ -426,6 +434,41 @@ fn bracketed(
                 }
             }
             b',' if depth == 1 && opener.is_some() => commas.push(at),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// An `autoload` line's options bag: the `{` written inside the line's `(`,
+/// the `}` that matches it, and the commas at the bag's own level. A path
+/// list's `[...]` before it is passed over, and its commas are not the bag's.
+fn bag(
+    bytes: &[u8],
+    trivia: &[Trivia],
+    node: IndexNode,
+    children: &[IndexNode],
+) -> Option<(usize, usize, Vec<usize>)> {
+    let mut depth = 0_usize;
+    let mut opener = None;
+    let mut commas = Vec::new();
+    let span = node.span.start as usize..node.span.end as usize;
+    for at in own_code(bytes, trivia, children, span) {
+        match bytes[at] {
+            b'{' if depth == 1 && opener.is_none() => {
+                opener = Some(at);
+                depth = 2;
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 1
+                    && let Some(opener) = opener
+                {
+                    return Some((opener, at, commas));
+                }
+            }
+            b',' if depth == 2 && opener.is_some() => commas.push(at),
             _ => {}
         }
     }
