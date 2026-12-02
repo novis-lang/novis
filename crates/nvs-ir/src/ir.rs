@@ -57,6 +57,39 @@ pub struct Program {
     /// Every prefix or suffix cut written by hand, in the order of each file
     /// ([`crate::hand_cuts::find`]).
     pub hand_cuts: Vec<crate::hand_cuts::HandCut>,
+    /// The source files whose lowered IR this program holds, counted in
+    /// [`held_files`] while it lives.
+    pub held: Held,
+}
+
+/// The source files whose lowered IR every live [`Program`] of this process holds.
+static HELD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many source files' lowered IR the live programs of this process hold: the `held` count
+/// of the `program reloaded` record. A reload that kept an unchanged file's IR at rest would show
+/// here. One relaxed load.
+#[must_use]
+pub fn held_files() -> usize {
+    HELD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A program's share of [`held_files`], added when the program is linked and taken off when it
+/// is dropped. A [`Program`] built by default holds no file.
+#[derive(Debug, Default)]
+pub struct Held(usize);
+
+impl Held {
+    /// The share of a program over `files` source files.
+    pub(crate) fn of(files: usize) -> Self {
+        HELD.fetch_add(files, std::sync::atomic::Ordering::Relaxed);
+        Self(files)
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.fetch_sub(self.0, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl Program {

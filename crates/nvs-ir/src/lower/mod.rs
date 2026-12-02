@@ -1137,6 +1137,60 @@ fn lower_program_as(
     layouts: &ClassLayoutTable,
     tests: Tests,
 ) -> crate::ir::Program {
+    assert!(
+        !files.is_empty(),
+        "a program is its entry file plus whatever that reached"
+    );
+    let parts = files
+        .iter()
+        .enumerate()
+        .map(|(at, file)| {
+            lower_part(
+                script,
+                at,
+                file,
+                exprs,
+                checked_types,
+                enums,
+                layouts,
+                tests,
+            )
+        })
+        .collect();
+    link(parts, files, exprs, checked_types, enums, layouts, tests)
+}
+
+/// One source file's lowered part: the functions of its declarations, its top-level script
+/// function, and the classes their lowering synthesized.
+///
+/// The two lists of functions stay apart so [`link`] puts every file's declarations before every
+/// file's script, which is the program order the store's entries and keys were written in.
+#[derive(Debug, Default)]
+struct FilePart {
+    /// The functions of the file's methods, hooks and added accessors, with the anonymous
+    /// functions inside them.
+    methods: Vec<Function>,
+    /// The classes the methods' lowering synthesized.
+    method_classes: Vec<crate::ir::Class>,
+    /// The file's script function, with the anonymous functions inside it.
+    script: Vec<Function>,
+    /// The classes the script's lowering synthesized.
+    script_classes: Vec<crate::ir::Class>,
+}
+
+/// Lowers the file at position `at` of a program alone: what it reads of the other files is the
+/// checker's tables, never their IR. Position zero is the entry and takes `script` as its name.
+#[allow(clippy::too_many_arguments)]
+fn lower_part(
+    script: &str,
+    at: usize,
+    file: &nvs_types::ProgramFile<'_>,
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+    enums: &EnumTable,
+    layouts: &ClassLayoutTable,
+    tests: Tests,
+) -> FilePart {
     #[allow(clippy::too_many_arguments)]
     fn walk(
         stmts: &[Stmt],
@@ -1354,57 +1408,76 @@ fn lower_program_as(
         }
     }
 
-    let mut functions = Vec::new();
-    let mut synthesized = Vec::new();
-    for file in files {
-        walk(
+    let mut part = FilePart::default();
+    walk(
+        file.stmts,
+        file.src,
+        exprs,
+        checked_types,
+        enums,
+        layouts,
+        tests,
+        &mut part.methods,
+        &mut part.method_classes,
+    );
+    // Position zero is the runtime's entry point and keeps the name it
+    // was handed; every other file is entered from the `require` site
+    // that named it, under the label that site computes from the same
+    // `SourceId`. That is also the whole of what [`ScriptRole`] asks, so
+    // the two are decided together.
+    let (name, role) = if at == 0 {
+        (script.to_owned(), ScriptRole::Entry)
+    } else {
+        (file_script_label(file.src.id()), ScriptRole::Required)
+    };
+    let lowered = mutate::within(&name, false, || {
+        lower_script(
+            &name,
             file.stmts,
             file.src,
             exprs,
             checked_types,
             enums,
-            layouts,
-            tests,
-            &mut functions,
-            &mut synthesized,
-        );
+            role,
+        )
+    });
+    part.script.push(lowered.function);
+    part.script.extend(lowered.anon_fns);
+    part.script_classes.extend(lowered.classes);
+    part
+}
+
+/// Joins the lowered parts of `files`, in the same order, into one program: the class table,
+/// the delegation forwards, the cheaper forms and the ownership pass, which read every
+/// function and every layout.
+fn link(
+    parts: Vec<FilePart>,
+    files: &[nvs_types::ProgramFile<'_>],
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+    enums: &EnumTable,
+    layouts: &ClassLayoutTable,
+    tests: Tests,
+) -> crate::ir::Program {
+    let mut functions = Vec::new();
+    let mut synthesized = Vec::new();
+    let mut scripts = Vec::new();
+    let mut script_classes = Vec::new();
+    for part in parts {
+        functions.extend(part.methods);
+        synthesized.extend(part.method_classes);
+        scripts.extend(part.script);
+        script_classes.extend(part.script_classes);
     }
+    functions.extend(scripts);
+    synthesized.extend(script_classes);
+    let held = crate::ir::Held::of(files.len());
     let scope = SlotScope {
         layouts,
         exprs,
         checked_types,
         enums,
     };
-    assert!(
-        !files.is_empty(),
-        "a program is its entry file plus whatever that reached"
-    );
-    for (i, file) in files.iter().enumerate() {
-        // Position zero is the runtime's entry point and keeps the name it
-        // was handed; every other file is entered from the `require` site
-        // that named it, under the label that site computes from the same
-        // `SourceId`. That is also the whole of what [`ScriptRole`] asks, so
-        // the two are decided together rather than re-derived.
-        let (name, role) = if i == 0 {
-            (script.to_owned(), ScriptRole::Entry)
-        } else {
-            (file_script_label(file.src.id()), ScriptRole::Required)
-        };
-        let lowered = mutate::within(&name, false, || {
-            lower_script(
-                &name,
-                file.stmts,
-                file.src,
-                exprs,
-                checked_types,
-                enums,
-                role,
-            )
-        });
-        functions.push(lowered.function);
-        functions.extend(lowered.anon_fns);
-        synthesized.extend(lowered.classes);
-    }
     // An anonymous function's and a method reference's `invoke` recorded its
     // declared types alone, because its lowering has no class layouts.
     for function in &mut functions {
@@ -1749,6 +1822,7 @@ fn lower_program_as(
         forms,
         rereads,
         hand_cuts,
+        held,
     }
 }
 
