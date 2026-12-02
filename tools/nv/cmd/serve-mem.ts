@@ -98,8 +98,10 @@
 // that round, and what the raw connection saw last: the version of a `200`, or the status of any other
 // answer. It exits 1 when any answer was not a `200`.
 //
-// The binary is the release build, so run `bun nv relink --build` first when the tree changed. `--exe`
-// runs another binary, so one boot measures a build of an earlier commit and the current one; with
+// The binary is the release build of the tree, which it builds first with `relink`'s cargo line, so a
+// run never measures a binary older than the tree. Inside WSL the `--linux` runner has built it
+// already. `--exe` runs another binary and builds nothing, so one boot measures a build of an earlier
+// commit and the current one; with
 // `--linux` the path is a Linux path, read inside WSL. The
 // server's own output is in `.agent-tmp/serve-mem/<app>/server.log` while it runs, and is kept as
 // `.agent-tmp/serve-mem/<app>.log` once it ends; whoever reads it deletes it.
@@ -109,7 +111,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { connect, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
-import { releaseCli } from "../lib/relink.ts";
+import { linked, RELEASE_ARGV, releaseCli } from "../lib/relink.ts";
+import { run as runProc } from "../lib/proc.ts";
+import { cargoLines } from "../lib/progress.ts";
 import { folderBytes, privateBytes } from "../lib/memory.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
@@ -935,6 +939,14 @@ export async function run(args: string[]): Promise<number> {
   if (onLinux !== null) return await runOnLinux("serve-mem", onLinux);
   // The path is resolved here, not in `parse`: with `--linux` it is a Linux path, read inside WSL.
   const exe = a.exe === "" ? releaseCli() : resolve(a.exe);
+  if (a.exe === "" && process.platform !== "linux") {
+    const r = await linked(exe, () => runProc(RELEASE_ARGV, { timeoutMs: 60 * 60 * 1000, onLine: cargoLines("nv serve-mem") }), (r) => r.stderr);
+    if (r.code !== 0) {
+      const tail = r.stderr.trimEnd().split("\n").slice(-15).join("\n");
+      console.error(`nv serve-mem: \`${RELEASE_ARGV.join(" ")}\` failed (exit ${r.code}):\n${tail}`);
+      return 1;
+    }
+  }
   if (!existsSync(exe)) {
     const fix = a.exe === "" ? "; run `bun nv relink --build` first" : "";
     console.error(`nv serve-mem: ${rel(exe)} does not exist${fix}`);
