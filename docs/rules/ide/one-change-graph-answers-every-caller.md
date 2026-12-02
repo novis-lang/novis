@@ -119,7 +119,7 @@ and full, are in
 full on Windows, with the process's fixed part counted in. A warm start peaks no higher than a cold
 one: 136 MB against 1185 MB paged on Windows, and 136 MB against about 960 MB resident on Linux. Two
 hundred public edits after the fiftieth stay within `bun nv lsp-start --max-growth 0.05` (MB an edit),
-and from a cold start the whole run rises no more than `--max-rise 10` (MB).
+and from a cold start the whole run rises no more than 10 MB.
 
 **Declined:**
 - **A coarse invalidation, dropping every result a changed file is related to.** It costs the whole

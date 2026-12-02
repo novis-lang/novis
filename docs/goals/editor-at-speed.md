@@ -92,12 +92,12 @@ checks:
   - id: steady-walks
     stage: 9
     name: "two hundred walks grow the language server no more than the bound after the hundredth, on Windows"
-    run: [bun, nv, lsp-start, --copies, "16", --walk, "200", --warm, "100", --every, "10", --max-growth, "0.05", --max-rise, "260"]
+    run: [bun, nv, lsp-start, --copies, "16", --walk, "200", --warm, "100", --every, "10", --max-growth, "0.05", --max-rise, "50"]
     timeout: 3600
   - id: steady-walks-linux
     stage: 9
     name: "two hundred walks grow the language server no more than the bound after the hundredth, on Linux"
-    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "200", --warm, "100", --every, "10", --max-growth, "0.05", --max-rise, "300"]
+    run: [bun, nv, lsp-start, --linux, --copies, "16", --walk, "200", --warm, "100", --every, "10", --max-growth, "0.05", --max-rise, "50"]
     timeout: 3600
   - id: proofs
     stage: 10
@@ -261,14 +261,17 @@ watch: two threads and one recursive watch. Fallback: a `select!` on a second re
   99th percentile and the work counts. The counts are the figures to compare
   (`rule:testing/bench-counters`). `--warm`, `--max-growth` and `--max-rise` come from
   `one-change-graph` stage 11. `--copies 16` is the tree `edits-at-speed` serves.
-- **The memory bounds** (stage 9, decision d22's option 1, which the user chose on 2026-12-01: one
-  more stage 9 session finds and fixes the owner of the periodic transient, and the bounds stay).
-  `--max-growth 0.05` per walk, as `one-change-graph`'s `steady-edits` has it, measured after walk
-  100 (`--warm 100`), because the server fills to the whole project's session by about walk 80. That
-  fill is O(project), not O(walks): about 210 MB on Windows and 240 MB on Linux on `--copies 16`, the
-  parses and checked outputs `crate::session` keeps so no file is checked again. `--max-rise` is that
-  fill plus a quarter: 260 MB on Windows, 300 MB on Linux. `--every 10` samples every ten walks, so a
-  run shows a transient. The bounds are never raised.
+- **The memory bounds** (stage 9, decision d23's option 1, which the user chose on 2026-12-02).
+  `--max-growth 0.05` per walk, as `one-change-graph`'s `steady-edits` has it, and `--max-rise 50`
+  MB, on Windows and on Linux. Both are measured from walk 100 (`--warm 100`): `lsp-start` bounds the
+  rise from walk `--warm`, and prints the rise from the start beside it. The server first fills to the
+  whole project's session, in two steps: walk 24 collects every file's signatures, and by about walk 75
+  every file is checked. That fill is O(project), not O(walks): from a warm start, at rest, 698 MB on
+  Windows and 853 MB on Linux on `--copies 16`, the parses and checked outputs `crate::session` keeps
+  so no file is checked again. The 210/240 MB d22 assumed was read after a cold index, whose heap held
+  most of it already. `--every 10` samples every ten walks, so a run shows a transient. A sample waits
+  until the server handled the walk (a04c77ab2f). The bounds are never raised. One more stage 9 session
+  (d23) chases the growth left after walk 100.
 - **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
   total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
   "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because

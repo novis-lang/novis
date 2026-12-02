@@ -65,8 +65,10 @@
 // at edit `--warm` and at the last edit: the server's private bytes, the change since the sample before, the change since the
 // start, and the size of the data folder on disk, so a long run shows disk growth beside memory. Private
 // bytes are `PrivateMemorySize64` on Windows and `RssAnon` on Linux, as `bun nv serve-mem` reads them.
-// Then it prints the growth per edit after edit `--warm` (0 by default) and the rise from the start to the
-// last edit. With `--max-growth <MB>` or `--max-rise <MB>` it exits 1 when that figure is above the bound.
+// Then it prints the growth per edit after edit `--warm` (0 by default), the rise from the start to the
+// last edit, and the rise from edit `--warm` to the last. With `--max-growth <MB>` it exits 1 when the
+// growth is above the bound, and with `--max-rise <MB>` when the rise from edit `--warm` is. A rise is
+// bounded after `--warm` because a session fills to the project's size first, and that fill is not growth.
 // `--burst` sends every edit in one round, so it takes neither.
 //
 // `--walk <w>` needs that tree too, and takes no `--edits` and no `--closes`. It starts the server with
@@ -563,13 +565,15 @@ async function measure(exe: string, args: Args): Promise<number> {
         `${signed(priv - first).padStart(13)}${fixed(folderBytes(DATA)).padStart(10)}`,
     );
   };
-  /** The growth per edit or walk after `--warm` and the rise from the start, each checked against its bound. */
+  /** The growth per edit or walk after `--warm`, the rise from the start, and the rise after `--warm`, which `--max-rise` bounds. */
   const bounds = () => {
     const growth = (samples.get(steps)! - samples.get(args.warm)!) / (steps - args.warm) / 1048576;
-    const rise = (samples.get(steps)! - samples.get(0)!) / 1048576;
+    const total = (samples.get(steps)! - samples.get(0)!) / 1048576;
+    const rise = (samples.get(steps)! - samples.get(args.warm)!) / 1048576;
     const bound = (max: number) => (Number.isNaN(max) ? "" : `, bound ${max} MB`);
     report.push(`growth per ${stepName} after ${stepName} ${args.warm}: ${growth.toFixed(3)} MB${bound(args.maxGrowth)}`);
-    report.push(`rise from the start to ${stepName} ${steps}: ${rise.toFixed(1)} MB${bound(args.maxRise)}`);
+    report.push(`rise from the start to ${stepName} ${steps}: ${total.toFixed(1)} MB`);
+    report.push(`rise from ${stepName} ${args.warm} to ${stepName} ${steps}: ${rise.toFixed(1)} MB${bound(args.maxRise)}`);
     const growthOk = Number.isNaN(args.maxGrowth) || growth <= args.maxGrowth;
     const riseOk = Number.isNaN(args.maxRise) || rise <= args.maxRise;
     if (!growthOk) report.push(`the growth per ${stepName} is above --max-growth ${args.maxGrowth}`);
