@@ -23,7 +23,8 @@
 //! `Core\Router` link or of `Match::is`, a bare position offers the methods
 //! that carry a `#[Route]` first ([`routed_methods`]). Outside a string, a
 //! field name in the `{…}` options bag a `Core` member takes last is offered
-//! that member's options ([`option_key_at`]), and a field name in an
+//! that member's options ([`option_key_at`]), a key in an `autoload` line's
+//! bag the keys not yet written ([`crate::autoload_bag::keys_at`]), and a field name in an
 //! attribute's payload the keys of the declaration its name resolved to, each
 //! with its doc ([`attribute_key_at`]). A field name in any `{…}` written at a
 //! shape type is offered that shape's keys, each with the `///` doc the shape
@@ -502,6 +503,18 @@ pub fn at(
         }
         Asked::Literal(Literal::Scheme(text_start)) => scheme_names(&cursor, text_start),
         Asked::OptionKey(written, options) => option_keys(&cursor, written, options),
+        Asked::AutoloadKey(written, keys) => keys
+            .into_iter()
+            .map(|offered| CompletionItem {
+                text_edit: Some(cursor.replacing(written, offered.insert)),
+                documentation: Some(offered.doc),
+                ..item(
+                    offered.key.to_owned(),
+                    CompletionItemKind::FIELD,
+                    offered.detail.to_owned(),
+                )
+            })
+            .collect(),
         Asked::AttributeKey(written, Fields::Declared(keys)) => {
             attribute_keys(&cursor, written, &keys)
         }
@@ -681,6 +694,9 @@ enum Asked {
     /// last, this many bytes of it written, and the options that member
     /// declares.
     OptionKey(usize, &'static [CoreOption]),
+    /// The name half of a key in an `autoload` call's bag, this many bytes of
+    /// it written, and the keys not yet written.
+    AutoloadKey(usize, Vec<crate::autoload_bag::Offered>),
     /// The name half of a field in an attribute's payload, this many bytes of
     /// it written, and where its fields are listed.
     AttributeKey(usize, Fields),
@@ -2494,6 +2510,9 @@ fn asked(analysed: &Analysed, files: &CompletionFiles, path: &NodePath, offset: 
     }
     if let Some((written, options)) = option_key_at(analysed, path, offset) {
         return Asked::OptionKey(written, options);
+    }
+    if let Some((written, keys)) = crate::autoload_bag::keys_at(analysed, offset) {
+        return Asked::AutoloadKey(written, keys);
     }
     if let Some((written, fields)) = attribute_key_at(analysed, path, offset) {
         return Asked::AttributeKey(written, fields);

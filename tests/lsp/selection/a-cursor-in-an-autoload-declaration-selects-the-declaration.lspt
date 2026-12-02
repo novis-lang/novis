@@ -10,4 +10,4 @@ class User { }
 --REQUEST--
 selectionRange
 --EXPECT--
-2:1-2:27
+2:1-2:122

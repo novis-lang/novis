@@ -1,0 +1,22 @@
+--TEST--
+hover on an `autoload` path with a `*` says what the path is and lists each folder it matches with the namespace the folder maps, behind the line's `prefix` — `rule:programs/autoload`
+--FILE--
+<?nvs
+autoload('modules/*/s<|>rc', { prefix: 'App', code: true });
+--FILE modules/Blog/src/Post.nvs--
+<?nvs
+namespace App\Blog;
+class Post { }
+--FILE modules/Shop/src/Cart.nvs--
+<?nvs
+namespace App\Shop;
+class Cart { }
+--REQUEST--
+hover
+--EXPECT--
+The folder to load classes from, relative to this file. A list of folders is searched in the order written. A path with one `*` matches every folder at that place, and the name of each folder is its namespace.
+
+This path matches these folders:
+
+- `App\Blog` in `modules/Blog/src`
+- `App\Shop` in `modules/Shop/src`

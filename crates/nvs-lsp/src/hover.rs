@@ -11,7 +11,9 @@
 //!
 //! **Some string literals are answered as what they name.** An `autoload`
 //! prefix's literal answers the namespace it maps and the directories a name
-//! under it is looked for in ([`autoload_prefix`]). The operand of `as
+//! under it is looked for in ([`autoload_prefix`]). A key of the `autoload`
+//! bag answers what its feature adds, and a path with a `*` the folders it
+//! matches ([`crate::autoload_bag`]). The operand of `as
 //! class<T>`, and an argument at a class-name parameter, answer the class
 //! their text names, the way that class's name does ([`written_class_name`]). An
 //! argument at a path parameter answers the absolute path it names and
@@ -191,6 +193,7 @@ pub fn answer(
         .or_else(|| route(analysed, offset, data))
         .or_else(|| linked_route(analysed, offset))
         .or_else(|| autoload_prefix(analysed, offset))
+        .or_else(|| crate::autoload_bag::hover(analysed, offset))
         .or_else(|| written_class_name(analysed, offset))
         .or_else(|| property_segment(analysed, offset))
         .or_else(|| path_argument(analysed, offset))
@@ -400,7 +403,8 @@ fn route(
 #[must_use]
 pub fn help_at(analysed: &Analysed, offset: BytePos) -> Option<SignatureHelp> {
     let Some((call, node, constructs)) = call_written_at(analysed, offset) else {
-        return crate::attribute_decls::signature_help(analysed, offset);
+        return crate::attribute_decls::signature_help(analysed, offset)
+            .or_else(|| crate::autoload_bag::signature_help(analysed, offset));
     };
     let (label, params) = if constructs {
         row(

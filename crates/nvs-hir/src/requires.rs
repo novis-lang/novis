@@ -1578,6 +1578,7 @@ fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest) {
         .map(|key| autoload::Key {
             name: src.span_text(key.name).unwrap_or_default().to_owned(),
             span: key.span,
+            removal: key_removal(src.text(), key.span),
             value: key.value,
         })
         .collect();
@@ -1588,6 +1589,46 @@ fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest) {
         keys,
         listed: decl.listed,
     });
+}
+
+/// The text a fix deletes to take the bag key at `span` out: the key, and the
+/// comma and spaces after it, or, for the last key, the comma and spaces
+/// before it. A key that is the only one in its bag is deleted alone.
+fn key_removal(text: &str, span: Span) -> Span {
+    let bytes = text.as_bytes();
+    let (start, end) = (span.start as usize, span.end as usize);
+    let mut after = end;
+    while bytes
+        .get(after)
+        .is_some_and(|byte| *byte == b' ' || *byte == b'\t')
+    {
+        after += 1;
+    }
+    if bytes.get(after) == Some(&b',') {
+        after += 1;
+        while bytes.get(after).is_some_and(u8::is_ascii_whitespace) {
+            after += 1;
+        }
+        // The next thing is a key, so the comma was a separator, not a
+        // trailing one.
+        if bytes.get(after).is_some_and(|byte| *byte != b'}') {
+            return Span {
+                end: u32::try_from(after).unwrap_or(span.end),
+                ..span
+            };
+        }
+    }
+    let mut before = start;
+    while before > 0 && bytes[before - 1].is_ascii_whitespace() {
+        before -= 1;
+    }
+    if before > 0 && bytes[before - 1] == b',' {
+        return Span {
+            start: u32::try_from(before - 1).unwrap_or(span.start),
+            ..span
+        };
+    }
+    span
 }
 
 /// Records every name a method declaration mentions: its attribute groups,
@@ -2971,6 +3012,7 @@ class Unreached {}
                 .map(|feature| autoload::Key {
                     name: feature.key().to_owned(),
                     span,
+                    removal: span,
                     value: true,
                 })
                 .collect(),

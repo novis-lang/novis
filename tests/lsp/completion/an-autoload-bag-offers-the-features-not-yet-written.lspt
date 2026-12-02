@@ -1,0 +1,22 @@
+--TEST--
+inside the options of an `autoload` line, completion offers each key the line has not written yet, `prefix` first and then the features in the rule's order — `rule:programs/autoload`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', code: true, <|> });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--REQUEST--
+completion
+--EXPECT--
+commands field     true
+  doc: The `#[Command]` methods of the classes in the folder are commands of this program.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
+discoverable field     true
+  doc: `Core\Program::implementing<T>()`, `implementingWith` and `constructors` list the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
+links   field     true
+  doc: `Core\Router` can link to the routes of the folder. If the folder has no `routes`, the link goes to the program that serves them.
+routes  field     true
+  doc: This program serves the `#[Route]` methods of the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
+tests   field     true
+  doc: `nvs test` runs the `#[Test]` methods of the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.

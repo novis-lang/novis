@@ -1,0 +1,14 @@
+--TEST--
+a feature that needs `code` on a folder no line gives `code` offers to add `code: true` to the line — `rule:programs/autoload`, `rule:ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', rou<|>tes: true });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--REQUEST--
+codeAction
+--EXPECT--
+2:17-2:48 refactor.rewrite Put on separate lines -> "{\n    prefix: 'App',\n    routes: true,\n}"
+2:46-2:46 quickfix add `code: true` to the line -> ", code: true"

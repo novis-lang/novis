@@ -10,5 +10,5 @@ class User { }
 --REQUEST--
 documentLink
 --EXPECT--
-2:10-2:15 -> src/
-2:29-2:34 -> src/
+2:19-2:24 -> src/
+2:36-2:41 -> src/

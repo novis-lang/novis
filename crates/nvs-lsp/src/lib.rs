@@ -98,6 +98,7 @@
 pub mod actions;
 mod arguments;
 mod attribute_decls;
+mod autoload_bag;
 pub mod calls;
 mod capabilities;
 pub mod card;

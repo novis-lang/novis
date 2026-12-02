@@ -26,7 +26,7 @@ stages:
     context: [editors/vscode/syntaxes/nvs.tmLanguage.json, crates/nvs-fmt/src/chain.rs, crates/nvs-lsp/src/completion.rs, docs/agent/prose.md]
   - id: 6
     title: "the editor says what every feature does"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/hover.rs, crates/nvs-lsp/src/completion.rs, crates/nvs-lsp/src/arguments.rs, crates/nvs-lsp/src/attribute_decls.rs, crates/nvs-types/src/derive.rs, crates/nvs-lsp/src/actions.rs, crates/nvs-diagnostics/src/diagnostic.rs]
   - id: 7
     title: "the editor shows what each folder ends up with, and which programs serve a route"
@@ -270,6 +270,20 @@ editor index stores one feature set per folder per entry.
   breaks.
 - `from` stays a keyword colour in the VS Code grammar only before a `$`, for `yield from`.
 
+**Decided in stage 6.**
+- The table is `crates/nvs-types/src/autoload_features.rs`: `FEATURE_DOCS`, one row per `Feature`
+  with what it adds, and `PATH_DOC` and `PREFIX_DOC`. What a feature needs is not a column: a row's
+  `needs()` reads `Feature::needs_code`, the function the bag check in `nvs-hir` reads. `nvs-hir`
+  cannot depend on `nvs-types`, so this is how "the check reads the table" holds without a second
+  copy of the fact.
+- The editor reads the `autoload` call off the statement's text (`crates/nvs-lsp/src/autoload_bag.rs`),
+  because the bag's keys are no nodes and a half-typed key makes the statement an `Error` node. The
+  attribute path and the shape-key path both need nodes, so neither fits.
+- The `links` row says "`Core\Router` can link to the routes", naming no method, so it stays true
+  whichever of `url`, `urlAbsolute` and `urlSigned` the backlog item finds.
+- A `false` key's fix deletes the key with its separating comma (`autoload::Key::removal`), so the
+  line still parses after the fix.
+
 **What stops it.** One attempt per item, and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -398,17 +412,17 @@ Each batch is held to AGENTS.md § *Text an end user reads*. The session builds 
 
 ### 6. the editor says what every feature does
 
-- [ ] The feature table of § *The editor explains every feature from one table*, in `crates/nvs-types`
+- [x] The feature table of § *The editor explains every feature from one table*, in `crates/nvs-types`
   beside `ATTRIBUTE_DOCS` (`derive.rs:223`). The bag check of stage 2 reads it.
-- [ ] `crates/nvs-lsp/src/hover.rs:187`: hover on a key gives what it adds and what it needs. Hover on
+- [x] `crates/nvs-lsp/src/hover.rs:187`: hover on a key gives what it adds and what it needs. Hover on
   `prefix` and on a path keeps today's answer (`hover.rs:945`). Hover on a glob path lists the folders
   it matched.
-- [ ] `crates/nvs-lsp/src/completion.rs:1685`: inside the bag, the keys not yet written, each with its
+- [x] `crates/nvs-lsp/src/completion.rs:1685`: inside the bag, the keys not yet written, each with its
   text. `crates/nvs-lsp/src/hover.rs:394`: signature help on the call lists the path, `prefix` and
   every feature.
-- [ ] Each new diagnostic carries its `Suggestion`. A feature without `code` gets "add `code: true`",
+- [x] Each new diagnostic carries its `Suggestion`. A feature without `code` gets "add `code: true`",
   `false` gets "delete the key", and a link without `links` gets "add `links: true`".
-- [ ] The five `.lspt` cases of the check `editor-docs`. The old cases that pin "nothing" on an
+- [x] The five `.lspt` cases of the check `editor-docs`. The old cases that pin "nothing" on an
   autoload line are rewritten for the call form:
   - `tests/lsp/hover/an-autoload-declaration-has-no-hover.lspt`
   - `tests/lsp/signature/an-autoload-declaration-answers-none.lspt`
@@ -475,38 +489,36 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stage 5 is done. The old syntax no longer parses, and every file of the tree is in the call form.
+Stage 6 is done, and `editor-docs` is green.
 
-- `3ee2251deb`: a one-off script (deleted) rewrote 414 old lines in 263 files to the full set the old
-  form meant. Inline fixtures in Rust tests keep the full set, and those inside `format!` double the
-  braces. `tools/nv/cmd/scaling.ts` moves each path of a call, and `serve-mem.ts` writes
-  `code, routes`.
-- `98ab611ed1`: the old form is one `E_EXPECTED_TOKEN` with a help and a safe fix showing the call
-  (`parse_old_autoload_decl`, `old_autoload_as_call`, `decl.rs`). `AutoloadDecl::old` and
-  `OldAutoload` are gone. `after_autoload` left `completion.rs`. The VS Code grammar colours `from`
-  only before `$`.
-- `446eb8ee55`: the bag is a list for `nvs fmt` (`list::bag`, `AUTOLOAD`), spaced like an anonymous
-  object on one line. See § Standing decisions, *Decided in stage 5*.
-- `71344b607c`: `nvs package fetch` and the parse error's fix write `{ prefix: .., code: true }`.
-- The last commit: writing subagents cut the teaching files (`docs/examples/`, `docs/rules/`,
-  `website/src/content/`, `website/snippets/`, `apps/`, `benches/`, `examples/`, `viewer/`,
-  `packages/`) to the features each program uses. Each changed entry passed `nvs check`. Then
-  `bun nv nvs-fmt` reformatted the corpus (50 files, 16 blocks in `docs/reference/`).
-- `old-syntax` is green once. `cargo clippy --all-targets -- -D warnings` is green.
-- `30fd3a92c2`: two rule records named a case stage 3 deleted; `bun nv rules --check` is green.
+- The nightly's two reds (`docs` links in `CHANGELOG.md`, and the aarch64 read-order test in
+  `crates/nvs-stdlib/src/process.rs`) ran on the release commit `97d8395a9b`. `main` already had
+  both fixes (`50d6fc8a09`, `7df06f482b`), and `bun nv links` is green here.
+- `crates/nvs-types/src/autoload_features.rs` is the one table (§ *Decided in stage 6*).
+- `crates/nvs-lsp/src/autoload_bag.rs` answers hover on a key and on a glob path, completion in the
+  bag and signature help on the call. `hover.rs`'s `answer` and `help_at`, and `completion.rs`'s
+  `Asked::AutoloadKey`, call it. `Site::matched` (`nvs-hir/src/autoload.rs`) lists a glob's folders.
+- E0340 deletes the key and its comma, and E0342 inserts `, code: true` after the key. E0344's
+  `links: true` fix was already there from stage 4.
+- New cases: the five of `editor-docs` and `hover/an-autoload-glob-lists-the-folders-it-matches.lspt`.
+  The three old "nothing" cases and four stale `links/` and `selection/` cases are in the call form.
+  The whole `tests/lsp` tree is green (815 cases).
+- `cargo clippy --all-targets -- -D warnings` is green.
 
 ### Next
 
-1. Stage 6 from its first item: the feature table in `crates/nvs-types` keyed on
-   `nvs_hir::autoload::Feature`, then hover (`crates/nvs-lsp/src/hover.rs:187`), completion inside
-   the bag (`completion.rs:1685`), signature help, and a `Suggestion` on each new diagnostic.
+1. Stage 7 from its first item: per-entry folder features in `SymbolIndex` (`crates/nvs-lsp/src/index.rs:718`)
+   and `disk_index.rs:97`, then the third hint shape (`hints.rs:93`), then the lens
+   (`server.rs:2905`) from `SymbolIndex::readers` (`index.rs:2104`).
 2. `bun nv render && bun nv render --website` is owed: the examples changed, so the reference
    chapters, `core.json` and `llms-full.txt` are stale. Stage 8 or the gate runs it.
+3. Stage 8's `nvs help` text for `autoload` reads `FEATURE_DOCS`, `PATH_DOC` and `PREFIX_DOC`.
 
 Tests expected red until stage 9: any `.out`/`.err` expectation beside a reformatted program that
 quotes a line or column (`bun nv nvs-fmt --bless` writes them again); the CLI and conformance cases
 that print `--autoload-map` with the old columns; fixtures whose explicit prefix repeats a glob's prefix
-at another folder (now E0315). Website pages edited here need `bun nv site --check stale` stamps.
+at another folder (now E0315); an `.err` or JSON expectation of E0340 or E0342 that prints the
+diagnostic's fixes. Website pages edited here need `bun nv site --check stale` stamps.
 
 ### Backlog
 

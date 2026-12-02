@@ -1,0 +1,14 @@
+--TEST--
+a feature written `false` offers to delete the key with its comma, because a line only adds features — `rule:programs/autoload`, `rule:ide/a-code-action-ships-only-a-fix-a-diagnostic-already-knows`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', code: true, rou<|>tes: false, links: true });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--REQUEST--
+codeAction
+--EXPECT--
+2:17-2:74 refactor.rewrite Put on separate lines -> "{\n    prefix: 'App',\n    code: true,\n    routes: false,\n    links: true,\n}"
+2:46-2:61 quickfix delete `routes: false` -> ""

@@ -309,6 +309,10 @@ pub struct Key {
     pub name: String,
     /// The key and its value, for a diagnostic to point at.
     pub span: Span,
+    /// [`Self::span`] with the comma that separates it from the next key, or
+    /// from the one before when it is the last: the text a fix deletes to
+    /// leave a bag that still parses.
+    pub removal: Span,
     /// Whether the value is `true`.
     pub value: bool,
 }
@@ -458,6 +462,44 @@ impl Site {
                     exists: is_dir(&dir),
                     dir,
                 }
+            })
+            .collect()
+    }
+
+    /// Each folder a path with a `*` matches, as the namespace it maps and
+    /// the folder the way `nvs check --autoload-map` prints it, in the order
+    /// the map holds them. Empty for any other line, and for a glob or a
+    /// prefix of the wrong shape, which [`AutoloadMap::build`] reports.
+    ///
+    /// It expands the glob with the function the map is built with, so an
+    /// editor lists the folders the map holds. Nothing calls this while
+    /// compiling: it costs one directory listing, paid by the caller that
+    /// asks.
+    #[must_use]
+    pub fn matched(&self) -> Vec<(String, String)> {
+        let SiteKind::Discover { glob, prefix, .. } = &self.kind else {
+            return Vec::new();
+        };
+        let fixed = match prefix {
+            None => Vec::new(),
+            Some((prefix, _)) => match prefix_segments(&self.base_dir, prefix, self.span) {
+                Ok(segments) => segments,
+                Err(_) => return Vec::new(),
+            },
+        };
+        let mut ignored = Diagnostics::new();
+        nvs_footprint::exists(&self.base_dir);
+        let base = self
+            .base_dir
+            .canonicalize()
+            .unwrap_or_else(|_| self.base_dir.clone());
+        discover(&self.base_dir, glob, self.span, &mut ignored)
+            .found
+            .into_iter()
+            .map(|(name, root)| {
+                let mut segments = fixed.clone();
+                segments.push(name);
+                (segments.join("\\"), show(&root, &base))
             })
             .collect()
     }
@@ -802,7 +844,15 @@ impl AutoloadMap {
                 ),
             )
             .with_primary(at.1, "this feature reads the classes of the folder")
-            .with_help("add `code: true` to this line, or to another line for the same folder");
+            .with_help("add `code: true` to this line, or to another line for the same folder")
+            .with_fix(
+                Span {
+                    start: at.1.end,
+                    ..at.1
+                },
+                ", code: true",
+                "add `code: true` to the line",
+            );
             for (feature, span) in &entry.needs[1..] {
                 diagnostic = diagnostic
                     .with_secondary(*span, format!("`{}` needs `code` too", feature.key()));
@@ -1525,7 +1575,12 @@ fn check_line(site: &Site, diags: &mut Diagnostics) -> bool {
                     "delete `{}: false`. A line only adds features, so a missing key leaves the \
                      feature out",
                     feature.key()
-                )),
+                ))
+                .with_fix(
+                    key.removal,
+                    "",
+                    format!("delete `{}: false`", feature.key()),
+                ),
             ),
             Some(_) => {}
         }

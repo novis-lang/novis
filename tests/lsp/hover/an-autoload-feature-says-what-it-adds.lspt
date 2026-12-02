@@ -1,0 +1,19 @@
+--TEST--
+hover on a feature key of an `autoload` line says what the feature adds to the folder and what it needs, read from the one table of features — `rule:programs/autoload`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', code: true, rou<|>tes: true });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--REQUEST--
+hover
+--EXPECT--
+```nvs
+routes: true
+```
+
+This program serves the `#[Route]` methods of the classes in the folder.
+
+It needs `code: true` for the same folder. This line or another `autoload` line can add it.

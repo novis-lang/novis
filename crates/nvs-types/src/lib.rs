@@ -161,6 +161,7 @@
 //!   the way an `if` does.
 
 pub(crate) mod attributes;
+pub mod autoload_features;
 pub(crate) mod callables;
 pub(crate) mod capability;
 pub mod check;
