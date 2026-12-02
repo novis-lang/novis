@@ -236,6 +236,43 @@ impl Client {
         found.unwrap_or_else(|| panic!("the server logged no work for `{method}`"))
     }
 
+    /// Asks every request back to back, then the marker of [`Self::counts_of`], and returns
+    /// each request's counts in order. The server takes a queued message before it does idle
+    /// work, so no idle settle runs between two of them, and each count is the same on every
+    /// run.
+    fn measure_all(&mut self, requests: Vec<(&str, Value)>) -> Vec<(String, Counts)> {
+        for (method, params) in &requests {
+            self.ask(method, params.clone());
+        }
+        let marker = self.ask(
+            "textDocument/foldingRange",
+            json!({ "textDocument": { "uri": "file:///never-opened.nvs" } }),
+        );
+        let mut lines = Vec::new();
+        loop {
+            let message = self.receive();
+            if let Some(line) =
+                log_line(&message).and_then(|line| line.strip_prefix(nvs_lsp::counting::PREFIX))
+            {
+                lines.push(line.to_owned());
+            }
+            if matches!(&message, Message::Response(r) if r.id == marker) {
+                break;
+            }
+        }
+        requests
+            .iter()
+            .map(|(method, _)| {
+                let prefix = format!("{method}; ");
+                let counts = lines
+                    .iter()
+                    .find_map(|line| line.strip_prefix(&prefix))
+                    .unwrap_or_else(|| panic!("the server logged no work for `{method}`"));
+                ((*method).to_owned(), Counts(counts.to_owned()))
+            })
+            .collect()
+    }
+
     /// Asks `method` and returns its answer and its counts.
     fn measure(&mut self, method: &str, params: Value) -> (Response, Counts) {
         let answer = self.call(method, params);
@@ -686,7 +723,10 @@ fn no_request_waits_for_the_whole_queue() {
         let document = json!({ "uri": uri(&helper) });
         let twice = at(HELPER, "twice(", 1);
         let class = at(HELPER, "class Helper", 7);
-        [
+        // Sent back to back with the edit: a request answered alone leaves the server idle,
+        // and its workers settle a different part of the queue before the next one on each
+        // run.
+        client.measure_all(vec![
             (
                 "textDocument/references",
                 json!({ "textDocument": document, "position": twice,
@@ -708,10 +748,7 @@ fn no_request_waits_for_the_whole_queue() {
                 "textDocument/rename",
                 json!({ "textDocument": document, "position": twice, "newName": "double" }),
             ),
-        ]
-        .into_iter()
-        .map(|(method, params)| (method.to_owned(), client.measure(method, params).1))
-        .collect()
+        ])
     };
     let small = counts(20);
     let large = counts(160);
