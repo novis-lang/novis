@@ -330,7 +330,7 @@ fn a_fetched_package_compiles_only_with_its_grant_line() {
     assert!(tree.app().join("vendor/acme/http/src/Main.nvs").is_file());
     assert!(
         tree.read("vendor/packages.nvs")
-            .contains("autoload 'Acme\\Http' from './acme/http/src';"),
+            .contains("autoload('./acme/http/src', {prefix: 'Acme\\Http', code: true});"),
         "{}",
         tree.read("vendor/packages.nvs")
     );

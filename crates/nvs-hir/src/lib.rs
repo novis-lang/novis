@@ -73,7 +73,7 @@ pub mod symbol;
 pub mod uses;
 
 pub use aliases::{AliasResolver, AliasSite, AliasTable, AttributeDef};
-pub use autoload::{AutoloadMap, Probe};
+pub use autoload::{AutoloadMap, FileFeatures, Probe};
 pub use doc_targets::DocTargets;
 pub use hierarchy::{
     ClassGraph, ClassLinks, CoreRoster, HierarchyResolver, KeptLinks, Undeclared,

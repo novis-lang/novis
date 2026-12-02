@@ -427,6 +427,11 @@ impl CommandTable {
         &self.rows
     }
 
+    /// Keeps the first `len` rows and drops the rest.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.rows.truncate(len);
+    }
+
     /// The row a command line's first word names, or `None` where the program
     /// declares no such command — which is the one lookup `rule:tooling/commands-are-compiled`'s dispatch makes.
     ///

@@ -388,13 +388,16 @@ pub(crate) fn build(entry: &Path, out: Option<&Path>, config: &[PathBuf]) -> Exi
         sources.push((path, src.text().to_owned()));
     }
 
-    // `enumerate` is sorted by name and canonicalizes what it finds, as the
-    // loop above does, so the payload's tail is the same list in the same order
-    // on every host that builds it and a file the graph walk already loaded is
-    // recognised rather than embedded twice. A program that declared no
-    // `autoload` walks no directory here.
+    // The files of every folder a scan lists, beside the ones the compile
+    // loaded. A folder with only `code` adds only the files the compile loaded
+    // from it, since nothing at run time loads a class (`rule:programs/no-runtime-autoload`).
+    // `enumerate_listed` is sorted by name and canonicalizes what it finds, as
+    // the loop above does, so the payload's tail is the same list in the same
+    // order on every host that builds it and a file the graph walk already
+    // loaded is recognised rather than embedded twice. A program that declared
+    // no `autoload` walks no directory here.
     let mut seen: HashSet<PathBuf> = sources.iter().map(|(path, _)| path.clone()).collect();
-    for (_, path) in checked.autoload.enumerate() {
+    for (_, path) in checked.autoload.enumerate_listed() {
         if !seen.insert(path.clone()) {
             continue;
         }

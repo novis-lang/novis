@@ -505,6 +505,10 @@ pub(crate) struct Env<'a> {
     /// package lists as `optional` compiles to a guard where its grant line
     /// does not list it ([`crate::capability::reject_ungranted_call`]).
     pub packages: Option<&'a crate::package::Packages>,
+    /// The features of each file loaded out of an `autoload` folder, or `None`
+    /// for a pass that reads no rows, where every file has every feature
+    /// ([`nvs_hir::FileFeatures`]).
+    pub features: Option<&'a nvs_hir::FileFeatures>,
     /// The program's `[[restrict]]` entries, indexed, or `None` when it has none
     /// (`rule:packaging/a-restriction-limits-where-a-declaration-is-used`).
     /// [`crate::deprecated::window`] checks each body's uses against it.

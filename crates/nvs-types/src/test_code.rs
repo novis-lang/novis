@@ -150,10 +150,26 @@ pub(crate) fn record_type(qname: &QName, env: &mut Env<'_>) {
 /// The classes `Core\Program::implementing`, `implementingWith` and `constructors` list for
 /// `selector`: [`nvs_hir::implementors`] without the test-only ones, in every build. A program
 /// then lists the same classes under `nvs test` as in production.
+///
+/// Only a class whose file has `discoverable` is listed (`rule:programs/implementing`). The
+/// entry and a file a `require` names have every feature. A class whose declaration cannot be
+/// found is not listed.
 pub(crate) fn listed_implementors(selector: &QName, env: &Env<'_>) -> Vec<QName> {
     let mut classes = nvs_hir::implementors(selector, env.graph);
-    classes.retain(|class| !env.test_code.is_test_only_type(class));
+    classes.retain(|class| !env.test_code.is_test_only_type(class) && discoverable(class, env));
     classes
+}
+
+/// Whether `class`'s file has `discoverable`.
+fn discoverable(class: &QName, env: &Env<'_>) -> bool {
+    let Some(features) = env.features else {
+        return true;
+    };
+    env.symbols.get(class).is_some_and(|symbol| {
+        features
+            .of(symbol.decl_span.file)
+            .has(nvs_hir::autoload::Feature::Discoverable)
+    })
 }
 
 /// `E1019` at a `#[Route]` or `#[Command]` (`what`) on method `method` of `class` when the

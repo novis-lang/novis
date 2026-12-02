@@ -1369,6 +1369,7 @@ pub(crate) fn collect_file(
         backtracking: nvs_config::regex::Backtracking::Allow,
         namespace_grants: &nvs_config::grants::EMPTY,
         packages: None,
+        features: None,
         restricted: None,
         src: file.src,
         stmts: file.stmts,

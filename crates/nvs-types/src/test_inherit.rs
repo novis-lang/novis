@@ -25,12 +25,11 @@
 //! Two kinds of class then lose their `#[Test]` and `#[Property]` rows, and
 //! keep their fixtures and hooks for their subclasses to read. An abstract
 //! class loses them because the runner never constructs one. A class whose
-//! file lies in a package below the entry's folder loses them because a
-//! package's tests run from the package's own folder
-//! (`rule:testing/test-attribute`). In both cases each concrete subclass of
-//! the application runs the tests it inherits under its own name. A package's
-//! class keeps its rows where no [`Packages`] is passed, as the editor passes
-//! none, and where its symbol cannot be found.
+//! file's folder does not have `tests` loses them, because only that feature
+//! runs a folder's tests in this program (`rule:testing/test-attribute`). In
+//! both cases each concrete subclass in a folder with `tests` runs the tests it
+//! inherits under its own name. The entry and a file a `require` names have
+//! every feature. A class whose symbol cannot be found loses them too.
 //!
 //! An inherited fixture or class hook is `static`, and its compiled function
 //! is the declaring class's, so each row names that class
@@ -43,12 +42,13 @@
 //! class with no marked ancestor records nothing.
 
 use nvs_diagnostics::{Code, Diagnostic, code};
-use nvs_hir::{ClassGraph, QName, SymbolTable};
+use nvs_hir::autoload::Feature;
+use nvs_hir::{ClassGraph, FileFeatures, QName, SymbolTable};
 use nvs_syntax::ast::{ClassDecl, ClassMemberKind};
 use rustc_hash::FxHashSet;
 
 use crate::expr_table::ExprTypeTable;
-use crate::package::Packages;
+
 use crate::property::PropertyCase;
 use crate::test_hooks::TestHooks;
 use crate::testing::{Fixture, TestCase, attribute_named};
@@ -253,15 +253,14 @@ pub(crate) fn check_class(
 
 /// Builds every recorded subclass's tables out of its ancestors' and its own,
 /// then removes the tests of each abstract class and of each class whose file
-/// `packages` places in a package. See the module docs.
+/// does not have `tests`. See the module docs.
 ///
 /// **What it spends:** one symbol lookup and one file lookup per class that has
-/// a `#[Test]` or `#[Property]` row, once per compile, where `packages` is
-/// given. Nothing at run time.
+/// a `#[Test]` or `#[Property]` row, once per compile. Nothing at run time.
 pub(crate) fn merge(
     graph: &ClassGraph,
     symbols: &SymbolTable,
-    packages: Option<&Packages>,
+    features: &FileFeatures,
     exprs: &mut ExprTypeTable,
 ) {
     let mut built = Vec::new();
@@ -297,14 +296,12 @@ pub(crate) fn merge(
         .into_iter()
         .filter(|label| {
             let name = QName::parse(label);
-            let in_a_package = || {
-                packages.is_some_and(|packages| {
-                    symbols
-                        .get(&name)
-                        .is_some_and(|symbol| packages.of(symbol.decl_span.file).is_some())
-                })
+            let without_tests = || {
+                symbols
+                    .get(&name)
+                    .is_none_or(|symbol| !features.of(symbol.decl_span.file).has(Feature::Tests))
             };
-            graph.get(&name).is_some_and(|links| !links.concrete) || in_a_package()
+            graph.get(&name).is_some_and(|links| !links.concrete) || without_tests()
         })
         .map(str::to_owned)
         .collect();

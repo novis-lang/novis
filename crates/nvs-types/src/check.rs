@@ -501,7 +501,6 @@ fn check_files(
             decode: &decode_sites,
             encode: &encode_sites,
         },
-        packages,
         interner,
         exprs,
         diags,
@@ -515,6 +514,34 @@ fn check_files(
         crate::partial::keep_fold(cache, files, module, extensions, signatures);
     }
     enums
+}
+
+/// Drops the command and route rows a class added after `before`, the lengths
+/// of the two tables before it, when its file's folder does not have
+/// `commands` or `routes` (`rule:programs/autoload`). The checks of each
+/// declaration have already run, so a mistake in a class is reported however
+/// its folder is used. A class that added no row pays no lookup.
+fn keep_rows_of_features(before: (usize, usize), env: &mut Env<'_>) {
+    let (commands, routes) = before;
+    if env.commands.rows().len() == commands && env.routes.rows().len() == routes {
+        return;
+    }
+    let features = file_features(env);
+    if !features.has(nvs_hir::autoload::Feature::Commands) {
+        env.commands.truncate(commands);
+    }
+    if !features.has(nvs_hir::autoload::Feature::Routes) {
+        env.routes.truncate(routes);
+    }
+}
+
+/// The features of the file `env` checks, every feature where the pass reads
+/// no autoload map.
+pub(crate) fn file_features(env: &Env<'_>) -> nvs_hir::autoload::Features {
+    env.features
+        .map_or_else(nvs_hir::autoload::Features::every, |features| {
+            features.of(env.src.id())
+        })
 }
 
 /// The whole-program tables every file's walk reads, built once before the
@@ -607,6 +634,7 @@ fn file_env<'a>(
         backtracking: shared.backtracking,
         namespace_grants: shared.namespace_grants,
         packages: shared.packages,
+        features: Some(&module.features),
         restricted: shared.restricted,
         src,
         stmts,
@@ -675,7 +703,6 @@ fn after_walk(
     links: &[crate::links::LinkSite],
     left_out: &FxHashSet<nvs_diagnostics::SourceId>,
     sites: &Sites<'_>,
-    packages: Option<&crate::package::Packages>,
     interner: &mut TypeInterner,
     exprs: &mut ExprTypeTable,
     diags: &mut Diagnostics,
@@ -714,7 +741,7 @@ fn after_walk(
     // `rule:testing/hook-inheritance`'s tables are built once every class has
     // recorded its own, since a base class may be declared in a later file.
     // `rule:testing/test-attribute`'s package classes lose their tests here too.
-    crate::test_inherit::merge(&module.graph, &module.symbols, packages, exprs);
+    crate::test_inherit::merge(&module.graph, &module.symbols, &module.features, exprs);
     // The slots a constructor may leave unset while a hook or an observer
     // runs, for the same reason: they combine each class's constructor with
     // every constructor its ancestors declare.
@@ -986,8 +1013,10 @@ pub(crate) fn check_stmts(
                 crate::derive::check_class_derive(decl, &qname, &ctx, env);
                 crate::testing::check_class_tests(decl, &qname, &ctx, env);
                 crate::test_hooks::check_class_hooks(decl, &qname, &ctx, env);
+                let rows = (env.commands.rows().len(), env.routes.rows().len());
                 crate::commands::check_class_commands(decl, &qname, &ctx, env);
                 crate::routes::check_class_routes(decl, &qname, &ctx, env);
+                keep_rows_of_features(rows, env);
                 record_property_defaults(&qname, env);
                 record_lateinit_properties(&qname, env);
                 record_static_properties(&qname, env);

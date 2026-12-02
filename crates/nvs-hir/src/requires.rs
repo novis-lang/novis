@@ -391,6 +391,9 @@ fn walk(
     // can be marked done and then fail to load, and an entry with no id is
     // exactly what such a `require` must not be handed.
     let mut by_path: FxHashMap<PathBuf, SourceId> = FxHashMap::default();
+    // The features of each file loaded out of an `autoload` folder. A file a
+    // `require` names, and the entry, are never here, so they have every one.
+    let mut features = crate::autoload::FileFeatures::default();
     if let Some(path) = &entry_path {
         done.insert(path.clone());
         by_path.insert(path.clone(), entry_id);
@@ -550,6 +553,7 @@ fn walk(
                         // runs that file's frame.
                         if let Some(&already) = by_path.get(&canonical) {
                             file_requires.push((span, already));
+                            features.named_directly(already);
                         }
                         continue;
                     }
@@ -615,6 +619,7 @@ fn walk(
                     continue;
                 };
                 by_path.insert(path.clone(), new_id);
+                features.set(new_id, built.features_at(&path));
                 let new_stmts = parse_fresh(&mut parses, map.file(new_id), diags);
                 autoload::check_file_shape(&new_stmts, map.file(new_id), &name, site, diags);
                 work.push((new_id, new_stmts, 0, Some(path)));
@@ -678,6 +683,7 @@ fn walk(
         // An autoloaded file is reachable by a written `require` too, and such
         // a site owns the same edge a first-loading one does.
         by_path.insert(path.clone(), new_id);
+        features.set(new_id, built.features_at(&path));
         let new_stmts = parse_fresh(&mut parses, map.file(new_id), diags);
         autoload::check_file_shape(&new_stmts, map.file(new_id), &name, span, diags);
         work.push((new_id, new_stmts, 0, Some(path)));
@@ -714,6 +720,7 @@ fn walk(
     }
     module.uses = uses;
     module.doc_targets = doc_targets;
+    module.features = features;
     module.members = members.into_table();
     module.aliases = aliases.resolve(diags);
     link_targets.mark_links_only(diags);
@@ -4353,6 +4360,135 @@ class Unreached {}
                     "  Gone  gone\n",
                 )
             );
+        }
+    }
+
+    /// `rule:programs/implementing`'s scan lists only the folders with
+    /// `routes`, `commands`, `tests` or `discoverable`. Each case writes a
+    /// bootstrap file with its lines and a route, and an entry whose router
+    /// call asks for the scan.
+    mod autoload_scan {
+        use super::*;
+        use crate::autoload::{Feature, Features};
+
+        /// Walks `main.nvs`, which requires `Bootstrap.nvs` holding `lines`
+        /// and calls `Core\Router::url`, which asks for the scan.
+        fn scan_with(dir: &TempDir, lines: &str) -> (Module, AutoloadMap, SourceMap, Diagnostics) {
+            dir.write(
+                "Bootstrap.nvs",
+                &format!(
+                    "<?nvs\n{lines}\nclass Users {{ public static function show(): void {{}} }}\n"
+                ),
+            );
+            dir.write(
+                "main.nvs",
+                "<?nvs\nrequire './Bootstrap.nvs';\nvar $x = Core\\Router::url(Users::show);\n",
+            );
+            let mut map = SourceMap::new();
+            let entry_id = map.load(dir.path.join("main.nvs")).expect("load entry");
+            let mut diags = Diagnostics::new();
+            let stmts = parse_file(map.file(entry_id), &mut diags);
+            let (module, _loaded, autoload) =
+                resolve_program(entry_id, stmts, &mut map, CoreRoster::Trusted, &mut diags);
+            (module, autoload, map, diags)
+        }
+
+        /// The features of the loaded file whose path ends with `tail`.
+        fn features_of(module: &Module, map: &SourceMap, tail: &str) -> Features {
+            let id = map
+                .files()
+                .find(|file| file.path().is_some_and(|path| path.ends_with(tail)))
+                .map(nvs_diagnostics::SourceFile::id)
+                .unwrap_or_else(|| panic!("{tail} was not loaded"));
+            module.features.of(id)
+        }
+
+        fn mailer(dir: &TempDir) {
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            dir.write(
+                "src/Mailer.nvs",
+                "<?nvs\nnamespace Framework;\nclass Mailer {}\n",
+            );
+        }
+
+        #[test]
+        fn a_code_only_folder_is_never_listed() {
+            let dir = TempDir::new("scan-code-only");
+            mailer(&dir);
+            let (module, built, _, diags) = scan_with(
+                &dir,
+                "autoload('./src', {prefix: 'Framework', code: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert!(!module.symbols.contains(&QName::parse(r"Framework\Mailer")));
+            assert!(built.probe_trace().listed().is_empty());
+            assert!(built.enumerate_listed().is_empty());
+            assert_eq!(built.enumerate().len(), 1);
+        }
+
+        #[test]
+        fn a_links_only_folder_is_never_listed() {
+            let dir = TempDir::new("scan-links-only");
+            mailer(&dir);
+            let (module, built, _, diags) = scan_with(
+                &dir,
+                "autoload('./src', {prefix: 'Framework', links: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert!(!module.symbols.contains(&QName::parse(r"Framework\Mailer")));
+            assert!(built.probe_trace().listed().is_empty());
+            assert!(built.enumerate().is_empty());
+        }
+
+        /// A folder with `routes` is listed, and the file the scan loaded has
+        /// the features of its folder and no other.
+        #[test]
+        fn a_folder_with_routes_is_listed_by_a_router_call() {
+            let dir = TempDir::new("scan-routes");
+            mailer(&dir);
+            let (module, built, map, diags) = scan_with(
+                &dir,
+                "autoload('./src', {prefix: 'Framework', code: true, routes: true});",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert!(module.symbols.contains(&QName::parse(r"Framework\Mailer")));
+            assert_eq!(built.probe_trace().listed().len(), 1);
+            assert_eq!(
+                features_of(&module, &map, "Mailer.nvs"),
+                Features::NONE.with(Feature::Code).with(Feature::Routes)
+            );
+            assert_eq!(
+                features_of(&module, &map, "Bootstrap.nvs"),
+                Features::every()
+            );
+        }
+
+        /// The line `nvs pkg fetch` writes into `vendor/packages.nvs`, as
+        /// `fetch::autoloads` spells it: the package's classes load by name,
+        /// with `code` alone, and its folder is never listed.
+        #[test]
+        fn a_fetched_package_line_adds_code_only() {
+            let dir = TempDir::new("scan-fetched-package");
+            fs::create_dir_all(dir.path.join("vendor/acme/http/src")).expect("create root");
+            dir.write(
+                "vendor/acme/http/src/Client.nvs",
+                "<?nvs\nnamespace Acme\\Http;\nclass Client {}\n",
+            );
+            dir.write(
+                "vendor/packages.nvs",
+                "<?nvs\nautoload('./acme/http/src', {prefix: 'Acme\\Http', code: true});\n",
+            );
+            let (module, built, map, diags) = scan_with(
+                &dir,
+                "require './vendor/packages.nvs';\nvar $client = new Acme\\Http\\Client();",
+            );
+            assert!(!diags.has_errors(), "{diags:?}");
+            assert!(module.symbols.contains(&QName::parse(r"Acme\Http\Client")));
+            assert_eq!(
+                features_of(&module, &map, "Client.nvs"),
+                Features::NONE.with(Feature::Code)
+            );
+            assert!(built.probe_trace().listed().is_empty());
         }
     }
 }

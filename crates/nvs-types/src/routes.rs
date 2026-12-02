@@ -881,6 +881,11 @@ impl RouteTable {
         &self.rows
     }
 
+    /// Keeps the first `len` rows and drops the rest.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.rows.truncate(len);
+    }
+
     /// Every declared security scheme, in load order. The emitter sorts them
     /// by name.
     #[must_use]

@@ -100,9 +100,9 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceMap, Span, code};
+use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, Span, code};
 use nvs_syntax::ast::{NamespaceDecl, Stmt, StmtKind};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hierarchy::{ClassLinks, CoreRoster, HierarchyResolver};
 use crate::qname::QName;
@@ -213,6 +213,17 @@ impl Features {
         self.0 == 0
     }
 
+    /// Whether a scan lists the folder: it has `routes`, `commands`, `tests`
+    /// or `discoverable`. A folder with only `code` or `links` is never
+    /// listed (`rule:programs/implementing`).
+    #[must_use]
+    pub const fn is_listed(self) -> bool {
+        self.has(Feature::Routes)
+            || self.has(Feature::Commands)
+            || self.has(Feature::Tests)
+            || self.has(Feature::Discoverable)
+    }
+
     /// The features in the set, in [`Feature::ALL`]'s order.
     pub fn iter(self) -> impl Iterator<Item = Feature> {
         Feature::ALL.into_iter().filter(move |f| self.has(*f))
@@ -222,6 +233,35 @@ impl Features {
 impl FromIterator<Feature> for Features {
     fn from_iter<I: IntoIterator<Item = Feature>>(iter: I) -> Self {
         iter.into_iter().fold(Self::NONE, Self::with)
+    }
+}
+
+/// The features of each file a program loaded out of an `autoload` folder
+/// (`rule:programs/autoload`). A class gets route, command and test rows, and
+/// a place in `implementing<T>()`, only from the features of its file.
+///
+/// A file that is not here has every feature: the entry, and each file a
+/// `require` names, since `require` names the file directly. So does a file of
+/// a single-file check, which has no map at all. One byte per autoloaded file,
+/// held for one compile.
+#[derive(Clone, Debug, Default)]
+pub struct FileFeatures(FxHashMap<SourceId, Features>);
+
+impl FileFeatures {
+    /// The features `file` has.
+    #[must_use]
+    pub fn of(&self, file: SourceId) -> Features {
+        self.0.get(&file).copied().unwrap_or_else(Features::every)
+    }
+
+    /// `file` was loaded out of a folder with `features`.
+    pub(crate) fn set(&mut self, file: SourceId, features: Features) {
+        self.0.insert(file, features);
+    }
+
+    /// A `require` names `file`, so it has every feature.
+    pub(crate) fn named_directly(&mut self, file: SourceId) {
+        self.0.remove(&file);
     }
 }
 
@@ -881,6 +921,19 @@ impl AutoloadMap {
             .any(|root| candidate_at(root, suffix) == path)
     }
 
+    /// The features of a file at `path`: those of every folder it lies in,
+    /// added up, since a line reaches its folders and everything below them.
+    /// `path` is compared as given, so a caller passes it made canonical the
+    /// way the roots are, as every path the graph walk loads is.
+    #[must_use]
+    pub fn features_at(&self, path: &Path) -> Features {
+        self.entries
+            .iter()
+            .flat_map(|entry| entry.roots.iter().zip(&entry.folder))
+            .filter(|(root, _)| path.starts_with(root))
+            .fold(Features::NONE, |all, (_, features)| all.union(*features))
+    }
+
     /// Whether no folder of the map has `code`, so it loads no file at all.
     /// A folder with only `links` does not count, since it loads nothing.
     #[must_use]
@@ -1004,17 +1057,31 @@ impl AutoloadMap {
     /// stem that cannot name a namespace segment is passed over in silence,
     /// for the reason `rule:programs/autoload` gives for a `discover` glob: a root inevitably
     /// holds a `.git`, a `README.md` and a `vendor`.
+    ///
+    /// This lists every folder with `code`: the names the program could load.
+    /// The scan itself is [`Self::enumerate_listed`].
     #[must_use]
     pub fn enumerate(&self) -> Vec<(QName, PathBuf)> {
-        self.enumerate_into(&mut Vec::new())
+        self.enumerate_into(&mut Vec::new(), false)
     }
 
-    /// [`Self::enumerate`], keeping every directory it listed in this map's
-    /// [`ProbeTrace`] — the graph walk's scan, for the reason
+    /// [`Self::enumerate`] over the folders a scan lists alone, those with
+    /// `routes`, `commands`, `tests` or `discoverable` ([`Features::is_listed`]).
+    /// A folder with only `code` or `links` is never listed, so a module whose
+    /// classes a program only uses adds no directory to its cache key, and
+    /// `nvs build --compile` bundles only the files of these folders beside
+    /// the ones the compile loaded.
+    #[must_use]
+    pub fn enumerate_listed(&self) -> Vec<(QName, PathBuf)> {
+        self.enumerate_into(&mut Vec::new(), true)
+    }
+
+    /// [`Self::enumerate_listed`], keeping every directory it listed in this
+    /// map's [`ProbeTrace`] — the graph walk's scan, for the reason
     /// [`Self::resolve_recording`] is the graph walk's resolve.
     pub fn enumerate_recording(&mut self) -> Vec<(QName, PathBuf)> {
         let mut listed = Vec::new();
-        let found = self.enumerate_into(&mut listed);
+        let found = self.enumerate_into(&mut listed, true);
         self.trace.listed.extend(listed);
         found
     }
@@ -1055,11 +1122,21 @@ impl AutoloadMap {
             .collect()
     }
 
-    fn enumerate_into(&self, listed: &mut Vec<Listing>) -> Vec<(QName, PathBuf)> {
+    /// Every name under the folders with `code`, or with `scan` under the
+    /// folders [`Features::is_listed`] keeps.
+    fn enumerate_into(&self, listed: &mut Vec<Listing>, scan: bool) -> Vec<(QName, PathBuf)> {
         let mut found: Vec<(QName, PathBuf)> = Vec::new();
         let mut walked: FxHashSet<PathBuf> = FxHashSet::default();
         for entry in &self.entries {
-            for root in entry.roots_with(Feature::Code) {
+            let roots = entry
+                .roots
+                .iter()
+                .zip(&entry.folder)
+                .filter(|(_, features)| {
+                    features.has(Feature::Code) && (!scan || features.is_listed())
+                })
+                .map(|(root, _)| root);
+            for root in roots {
                 collect_declared(root, &entry.segments, &mut found, &mut walked, listed);
             }
         }

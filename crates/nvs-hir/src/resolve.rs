@@ -62,6 +62,9 @@ pub struct Module {
     /// What each doc comment tag that names something resolved to
     /// (`crate::doc_targets`). It records on the same road as [`Self::uses`].
     pub doc_targets: crate::doc_targets::DocTargets,
+    /// The features of each file loaded out of an `autoload` folder
+    /// ([`crate::autoload::FileFeatures`]). Every other file has every feature.
+    pub features: crate::autoload::FileFeatures,
 }
 
 /// Resolves parsed files' top-level namespace/`use`/declaration structure
