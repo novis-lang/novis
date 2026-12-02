@@ -27,11 +27,16 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A compile ladder finds quadratic work a unit test never shows.** In `autoload-features`, every
+  test of `AutoloadMap` passed, and the first run of a ladder with 1024 folders grew with slope 1.8,
+  because `add_up` compared every folder with every other one. A pass over "the few folders a
+  program writes" is a ladder's first target. See `benches/scaling/compiler/autoload-lines.nvs`.
 - **A handoff written by matching `### Backlog` can match prose that quotes it.** In
   `autoload-features`, *What stops it* says "goes to `### Backlog` with what blocked it", and one
   session's handoff edit landed there. The goal file then held its stages and handoff twice, and the
   pack showed the stale second handoff. `looper lint` passed it. Anchor a handoff edit on the
-  `## Handoff` heading and the end of the file, and grep `^## Handoff` for one match after it.
+  `## Handoff` heading and the end of the file, and grep `^## Handoff` for one match after it. See
+  `docs/agent/conventions.md`.
 - **Git Bash rewrites a Linux path given to `wsl -e`.** `wsl -e rm -f /var/tmp/x` removed
   `C:/Program Files/Git/var/tmp/x` and said nothing, so a trace file kept its old lines and a run was
   read wrongly. Prefix the call with `MSYS_NO_PATHCONV=1`, as in

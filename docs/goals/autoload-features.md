@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-lsp/src/hints.rs, crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/disk_index.rs, docs/rules/ide/the-request-set-is-closed.md]
   - id: 8
     title: "the feature proofs, the help and the website"
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/, docs/examples/tools/server/links-between-modules/, website/src/content/docs/guides/how-to-use/modules.mdx, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
@@ -481,13 +481,14 @@ Each batch is held to AGENTS.md § *Text an end user reads*. The session builds 
   `docs/examples/tools/server/links-between-modules/about.md:1` says a link needs `links`.
 - [x] An attack under `tests/hostile/lang/programs/`: a module tries to get another module's routes
   served, its tests run, or its classes listed by naming one of its classes. Every attempt should fail.
-- [ ] A bench under `benches/members/lang/`: building the map for many lines over many folders, with its
+- [x] A bench under `benches/members/lang/`: building the map for many lines over many folders, with its
   growth.
   - [x] the run-time member's `.scale.nvs` sibling: a class reached through 16 to 512 lines, flat
-  - [ ] a `compile` ladder under `benches/scaling/` that times building the map itself
+  - [x] a `compile` ladder under `benches/scaling/` that times building the map itself
+    (`benches/scaling/compiler/autoload-lines.nvs`, linear after the fix of `add_up`)
 - [ ] `bun nv proofs --owed --goal autoload-features` names nothing.
   - [x] `about`, examples, attack and comments owe nothing for the two features
-  - [ ] `perf` re-recorded for the 38 features whose chapter changed (`--record-perf`)
+  - [x] `perf` re-recorded for the 38 features whose chapter changed (`--record-perf`)
   - [ ] `reviewed`: stage 9's newcomer review pays it
 - [x] Each page is reread and stamped:
   - `website/src/content/docs/guides/how-to-use/modules.mdx:1`
@@ -522,34 +523,29 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stage 8 is mostly done. A bench ladder and two kinds of owed proof remain (### Next).
+Stage 8 is done. Stage 9 is next, and it is a close, not a full gate.
 
-- The nightly's two reds ran on the release commit `97d8395a9b`, and `main` has both fixes
-  (`50d6fc8a09`, `7df06f482b`). Nothing more is owed for them.
-- The help card reads the table: `meta::document` has an `autoload` roster from `FEATURE_DOCS`,
-  `agent.rs`'s `generated` prints it, and `bun nv reference`'s `TABLES.autoload` writes it into
-  `llms-full.txt`. `docs/examples/lang/programs/chapter.md` places it with `<!-- generated: autoload -->`.
-- The autoload feature has examples 06 to 08 (own line, another module's code only, a package's
-  routes by a second line), a shorter `about.md`, and a rewritten `details.md`. The attack is
-  `tests/hostile/lang/programs/autoload-find-a-class-by-its-namespace/03-name-a-class-of-another-module.nvs`.
-  `bun nv proofs --run --only` passes its 11 examples and 6 attacks.
-- The pages of stage 8 and every about.md naming `autoload` are reread and stamped, and
-  `bun nv site --check stale changes` is green. Seven features whose tests moved only by the syntax
-  rewrite have `unseen` records.
-- `bun nv render` and `render --website` ran, and the release binary is relinked from this tree.
-- The goal file had a second copy of the stages and of stage 7's handoff, written when a handoff
-  matched `### Backlog` inside *What stops it*. The copy is deleted.
-- `cargo build`, `cargo clippy --all-targets -- -D warnings` and the `meta` roster test are green.
+- The nightly's two reds (run 46735696529) ran on the release commit `97d8395a9b`, and `main` has
+  both fixes (`50d6fc8a09`, `7df06f482b`). Nothing more is owed for them.
+- The compile ladder `benches/scaling/compiler/autoload-lines.nvs` prints two lines for each of 64
+  to 1024 folders. On its first run it grew with slope 1.8: `AutoloadMap::add_up` compared every
+  folder with every other one. `dc8a415317` makes it look up each folder's ancestors in a hash map,
+  and indexes `add_line`'s prefix search. 8192 folders went from 13 s to 0.6 s, and the ladder is
+  flat. `printedFiles` in `tools/nv/cmd/scaling.ts` now takes a file name with folders.
+- `--record-perf` re-recorded 48 features into `data/perf/members.ndjson`. `bun nv proofs --owed
+  --goal autoload-features` now lists only `reviewed`, for 12 features.
+- The help card, examples 06 to 08, the attack, the pages and `changes.json` are done and stamped,
+  and `bun nv site --check stale changes` is green.
+- `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib autoload` and
+  `bun test tools/nv/test/scaling.test.ts` are green.
 
 ### Next
 
-1. The compile ladder: a `compile` ladder under `benches/scaling/` timing `AutoloadMap::build` for
-   many lines over many folders (read `benches/scaling/`'s README first). The member's
-   `.scale.nvs` measures only the run-time cost, which is flat.
-2. `bun nv proofs --record-perf --goal autoload-features` (or `--only` per feature): 38 features
-   owe `perf`, stale because their reference chapter changed. It runs the benches, so expect a long run.
-3. Then stage 9: the newcomer review pays the `reviewed` proofs (`Core\Router::url`,
-   the autoload feature, the two route attributes, mounts, links, and the two packages features).
+1. Stage 9's newcomer review (`docs/agent/prose.md` § *A newcomer reads it*) pays the `reviewed`
+   proofs of the 12 features `bun nv proofs --owed --goal autoload-features` lists.
+2. Rewrite the module doc of `crates/nvs-hir/src/autoload.rs:1` (Backlog), and set the fifteen
+   `"goal": "autoload-features"` rules under `data/rules/` back to `shipped`.
+3. Close: build, clippy, the goal's named tests, and `bun nv close --goal autoload-features`.
 
 Tests expected red until stage 9: any `.out`/`.err` expectation beside a reformatted program that
 quotes a line or column (`bun nv nvs-fmt --bless` writes them again); the CLI and conformance cases
