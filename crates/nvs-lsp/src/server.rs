@@ -339,6 +339,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     // The store's revision and the index's generation at the last turn that
     // checked whether a lens moved ([`refresh_moved_lenses`]).
     let mut lenses_at = (documents.revision(), index.generation());
+    // Whether the freed memory went back to the system since the last
+    // message was taken ([`RETURN_AFTER`]).
+    let mut returned = true;
 
     loop {
         // Every way the queue shrinks or empties ends in a turn of this loop,
@@ -459,13 +462,31 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                             &mut lenses_at,
                         )?;
                     }
-                    match connection.receiver.recv() {
-                        Ok(message) => message,
-                        Err(_) => return Ok(()),
+                    if returned {
+                        match connection.receiver.recv() {
+                            Ok(message) => message,
+                            Err(_) => return Ok(()),
+                        }
+                    } else {
+                        match connection.receiver.recv_timeout(RETURN_AFTER) {
+                            Ok(message) => message,
+                            Err(error) if error.is_timeout() => {
+                                // Quiet for `RETURN_AFTER`, so the work before
+                                // it is over. Its freed pages go back now.
+                                nvs_runtime::budget::return_freed_memory();
+                                returned = true;
+                                if let Some(counting) = counting.as_ref() {
+                                    counting.rested(connection)?;
+                                }
+                                continue;
+                            }
+                            Err(_) => return Ok(()),
+                        }
                     }
                 }
             }
         };
+        returned = false;
         if let Some(counting) = counting.as_mut() {
             counting.next(connection, &index, &message)?;
         }
@@ -1443,6 +1464,19 @@ fn configure(
     }
     Ok(())
 }
+
+/// How long the server waits at rest, after a message, before it gives the
+/// memory that message's work freed back to the system.
+///
+/// mimalloc gives a freed page back only when the thread that freed it
+/// allocates or collects again, and a server at rest does neither. On Linux,
+/// after a walk of `bun nv lsp-start --copies 16` closed some files, the
+/// server kept about 130 MB of freed pages until the next walk. Half a second
+/// is longer than the gap between two keystrokes, so typing and a run of
+/// requests never wait for the collect. **Cost:** one pass over this
+/// thread's heap per quiet period after work, about 5 ms on that tree's
+/// 900 MB, and nothing while the server is busy or already at rest.
+const RETURN_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The start of the id of each `workspace/applyEdit` a command sends. Its
 /// answer is read and dropped: an edit the client did not apply shows as an

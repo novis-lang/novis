@@ -91,7 +91,9 @@
 // messages in order, so the answer comes once it has handled the close and the edit the close flushes.
 // Without the wait, a sample could fall inside that edit's analysis, which holds about 175 MB on
 // `--copies 16` while it runs, and a walk read as that much higher than the walks around it. The request
-// searches the name index and loads no file, and its time is not in the report.
+// searches the name index and loads no file, and its time is not in the report. A due sample then also
+// waits for the line the server logs once it was quiet for half a second and gave its freed memory back
+// (`RESTED` in `nvs_lsp::counting`), so the sample reads the server at rest.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -503,6 +505,8 @@ async function measure(exe: string, args: Args): Promise<number> {
   const latency = new Map<string, number[]>();
   const errors = new Map<string, number>();
   const walkWork = new Map<string, { n: number; sums: Map<string, number> }>();
+  // Resolves when the server next logs that it gave its freed memory back at rest.
+  let atRest: (() => void) | null = null;
 
   const send = (message: Json) => {
     const body = JSON.stringify({ jsonrpc: "2.0", ...message });
@@ -549,10 +553,12 @@ async function measure(exe: string, args: Args): Promise<number> {
     report.push(`memory after ${what}: ${memory(stdin!.pid)}`);
     report.push(`cpu time after ${what}: ${cpu(stdin!.pid)}`);
   };
-  /** Samples the memory after `done` edits or walks: before the first, every `--every`, at `--warm` and at the last. */
+  /** Whether the memory is sampled after `done` edits or walks: before the first, every `--every`, at `--warm` and at the last. */
+  const due = (done: number) =>
+    sampling && (done === 0 || done % args.every === 0 || done === args.warm || done === steps);
+  /** Samples the memory after `done` edits or walks, when it is due. */
   const sample = (done: number) => {
-    const due = done === 0 || done % args.every === 0 || done === args.warm || done === steps;
-    if (!sampling || !due || samples.has(done)) return;
+    if (!due(done) || samples.has(done)) return;
     const priv = privateBytes(stdin!.pid);
     const last = [...samples.values()].at(-1) ?? priv;
     const first = samples.get(0) ?? priv;
@@ -626,6 +632,10 @@ async function measure(exe: string, args: Args): Promise<number> {
       send({ id, method: "workspace/symbol", params: { query: "Publish" } });
     });
   };
+  /** Waits until the server, quiet since the last answer, has given its freed memory back. */
+  const rested = (): Promise<void> => new Promise((done) => {
+    atRest = done;
+  });
   /** One walk: open `path`, ask what an editor asks of a file it shows, type into a method, and close it. */
   const walkOnce = async (path: string) => {
     const text = readFileSync(path, "utf8");
@@ -671,9 +681,11 @@ async function measure(exe: string, args: Args): Promise<number> {
       sample(done);
       await walkOnce(files[done % files.length]!);
       await handled();
+      if (due(done + 1) && done + 1 < args.walk) await rested();
     }
     // One more answer, so the last walk's close is taken and its work line sent.
     await ask("textDocument/documentSymbol", { textDocument: { uri: pathToFileURL(files[0]!).href } });
+    if (due(args.walk)) await rested();
     sample(args.walk);
     report.push(`after ${args.walk} walks: ${at()}`);
     report.push(...walkReport(latency, errors, walkWork));
@@ -728,6 +740,12 @@ async function measure(exe: string, args: Args): Promise<number> {
     }
     if (method === "window/logMessage") {
       const text = (message.params as Json).message as string;
+      if (text === "at rest: freed memory returned") {
+        const done = atRest;
+        atRest = null;
+        done?.();
+        return;
+      }
       if (text.startsWith("message work: ")) {
         const { method: counted, counts } = workCounts(text);
         const entry = walkWork.get(counted) ?? { n: 0, sums: new Map<string, number>() };

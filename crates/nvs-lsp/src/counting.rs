@@ -137,6 +137,28 @@ impl Counting {
 /// The method of the line that counts the idle work after a request.
 pub const IDLE: &str = "idle";
 
+/// The line logged when the server, at rest, gave its freed memory back to
+/// the system ([`Counting::rested`]).
+pub const RESTED: &str = "at rest: freed memory returned";
+
+impl Counting {
+    /// Logs [`RESTED`], so a client that measures memory reads it after the
+    /// server gave its freed pages back.
+    pub(crate) fn rested(&self, connection: &Connection) -> Result<(), crate::ServerError> {
+        connection.sender.send(
+            Notification::new(
+                LogMessage::METHOD.to_owned(),
+                LogMessageParams {
+                    typ: MessageType::LOG,
+                    message: RESTED.to_owned(),
+                },
+            )
+            .into(),
+        )?;
+        Ok(())
+    }
+}
+
 /// What the work grew by from `before` to `after`, spelled
 /// `parsed=… checked=… <the file counts>`. A count of the index that went down
 /// belongs to an index built again since `before`, and its whole value is the
