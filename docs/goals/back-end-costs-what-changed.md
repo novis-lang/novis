@@ -247,6 +247,13 @@ flat test both need a body edit to lower one file.
   loaded program to save that small allocation, so the fold of declarations is declined. Stage 6's
   per-file placement is where an unchanged file's declarations stop costing anything.
 
+- **Every call goes through the table under `incremental`, the same file's too** (stage 6, session
+  1). Knowing a callee's file in the emit would be one more recorded read per call, and a function
+  that moves between files would have to re-emit its callers. Development's requests are not the
+  latency the ordering ranks, so the simpler form is taken. Descriptors, wire contracts and base
+  numbers go through the table too, because each is the version's. Fallback: if a development
+  bench shows the extra load, a same-file call is made direct with a `Read` of the callee's file.
+
 **Declined, for the rule's list in stage 1:**
 
 - **A function key computed from the lowered IR in place of the emitted code.** It would key stored code
@@ -358,10 +365,10 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### 6. under incremental, only changed files are placed, and unchanged code is shared between versions
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:454`: `place` maps per file under `incremental`, writes the
+- [x] `crates/nvs-cli/src/cache/per_file.rs:454`: `place` maps per file under `incremental`, writes the
   version's call table, and shares the mapping of every file whose code did not move. Its module doc says
   what it spends.
-- [ ] `crates/nvs-codegen/src/lib.rs:3447`: a call to a function in another file goes through the table
+- [x] `crates/nvs-codegen/src/lib.rs:3447`: a call to a function in another file goes through the table
   under `incremental`, and stays direct otherwise.
 - [ ] The `shared` tests and `a_body_edit_costs_the_same_work_at_every_program_size` lose their
   `#[ignore]` and pass, run once by name.
@@ -390,55 +397,53 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 took its two sessions (`be7535b7b5` and this one).
+Stages 1 to 5 are done. Stage 6 has had one session (this one): the call table and per-file
+placement landed.
 
-A compile builds a class's layout only where the class moved. `nvs_runtime::ClassLayout` is the
-pointer-free part of a descriptor: name, fields, the per-slot lists, constants, attributes and
-parent. `ClassDesc` holds it as an `Arc` and reads it through `Deref`. `ClassTable::define_layout`
-defines a class with a layout another descriptor has, `ClassTable::layout` gives one, and every
-`set_*` of a layout fact writes through `Arc::make_mut`. In `nvs-codegen`, `Classes::build` takes
-`pieces::Layouts` (label to digest and layout) and shares a kept layout whose `layout_digest`
-holds. `Descriptors::built` counts the layouts built, and `Descriptors::layouts` hands them to
-`per_file::Kept`, which passes them to `compile_pieces` on the next compile. A warm hit keeps its
-layouts too.
+- `nvs_runtime::Ctx` has a `calls` word at `CALLS_OFFSET` (56, on the hot line) and
+  `install_calls`/`unit_calls`, carried beside the statics recipes to `method_isolate`,
+  `PlacedIsolate`'s `build_method` and the socket connection's child. `nvs_codegen::Placed::calls`
+  hands a placer's table to the `Unit`, and `Unit::install_in` installs it.
+- `nvs_codegen::compile_pieces_placed(.., through_table)`: under it the emitter
+  (`Emitter::table_value`, `callee`, `table_function`) reaches every function, class descriptor,
+  wire contract and base number through the table. The slot is a relocation against
+  `table_slot_symbol`/`table_function_symbol` (prefix `nvs_slot_`). `compile_pieces` is the
+  `false` form.
+- `per_file::place_files` maps each source file (`by_file`, the first statement's file) with the
+  literals it reaches (`literals_reached`). A `Placement` in `Kept` holds the slot numbering and
+  each file's `Arc<FileCode>` by `content_of`. A file is shared when its content, its generation and
+  its `externals` digest (every runtime address it holds) match. `MAPPINGS` counts the live
+  `FileCode`s. `Loaded` holds `Code::One` or `Code::Files`, and its `placed()` and `code()`.
+- `unit_for_kept` keys a kept unit's list and hint apart from production's.
+- The record has `code`, `shared` and `mappings` beside `placed`.
 
-The flags (`set_callable`, `set_no_instances`, `set_revocable`, `set_responder`), the codecs, the
-defaults and the method rows stay per descriptor and are set on every compile.
-
-Passing, each run once by name: both `descriptors` tests (no longer ignored), the oracle, the
-record test and `a_body_edit_emits_one_function`. Build and clippy are green.
-
-
-Passing, each run once by name: `a_body_edit_lowers_only_its_own_file` (no longer ignored), the
-oracle, both `emitted` tests, `no_unchanged_files_ir_is_held_after_a_reload`,
-`a_reload_stats_no_store_entry_and_writes_after_the_swap` and
-`the_reload_record_counts_lowered_emitted_and_placed_work`. Build and clippy are green.
+Passing, run once by name: `a_body_edit_places_only_its_own_file` (no longer ignored). Build and
+clippy are green.
 
 ### Next
 
-Stage 6, session 1 of 2. No test is expected to go red. A full `cargo test` has not run over
-`379598475e` (`forms::run` and `ownership::run` for every program) nor over this session's
-`ClassDesc` change, which every test that defines a class reaches, so the next gate may name an
-`nvs-ir` or `nvs-runtime` test. Run 46735696529's nightly failures (`docs`'s links, aarch64's
-spawned-child read) were fixed by `50d6fc8a09`, `7df06f482b` and `6f007f09c5`, which are on
-`main`; the sweep names that run again until a newer nightly runs.
+Stage 6, session 2 of 2. Expected red until checked: any test that reads a development server's
+or `nvs run`'s store files by the unit key, since a kept unit's key moved; none was run.
 
-- [ ] `crates/nvs-codegen/src/emit.rs:3876` (`emit_call`): under `incremental`, a call to a
-  function in another source file loads its address from the version's call table, reached
-  through the `Ctx` the call carries. A call in the same file and every call without
-  `incremental` stay direct. An unchanged file's bytes must not depend on the version.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:569` (`place`): under `incremental`, one mapping per
-  source file, a call table per version, and a file whose code did not move shares the last
-  version's mapping, counted by the versions that use it. The module doc's *Not built: shared
-  code between unit versions* becomes what it spends.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:76` (`Work`): the record gains `code` and `shared`
-  beside `placed`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:713` (`a_body_edit_places_only_its_own_file`),
-  `:729`, `:748` and `:766` lose `#[ignore]` and pass, run once by name with the oracle and
-  `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results`.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:728` (`two_versions_share_every_unchanged_files_code`),
+  `:746` and `:764` lose `#[ignore]` and pass, run once by name.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:633`: run once by name the oracle
+  `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`,
+  `the_swap_compares_every_file_the_program_read_with_the_disk_including_reused_results`,
+  `the_reload_record_counts_lowered_emitted_and_placed_work` and the `descriptors` tests.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:808`
+  (`a_body_edit_costs_the_same_work_at_every_program_size`) loses `#[ignore]` if it passes, else
+  stage 7 takes it.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:986` (`place_files`) has no unit test of `place_files` yet: one that places
+  two versions and finds every unchanged file's `Arc` shared.
 
 ### Backlog
 
+- **A literal that holds a class descriptor's address** (`emit_const_markup` through
+  `class_desc_data`) keeps a per-version address in a file's code, so `externals` refuses to share
+  that file. Only `Core` descriptors are written that way now, which are the process's own.
+- **`place_files` resolves every relocation of every file** for `externals` on each reload, and
+  fills one table word per slot. That is O(program) work per reload, without a copy of the code.
 - **A lowered function that lends** (`ownership::lend_to_callees`) gives `None` while any stub is
   in the program. Every reload then lowers the whole program. If a delegation forward or an
   exception constructor lends, that happens on every reload of a program that has one. Its fix:
