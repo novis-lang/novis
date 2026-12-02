@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "A fast editor in any project",
-      "text": "The editor answers hover, completion, references and renames in about the same time in a small project and in a large one. If you keep typing or move the cursor before an answer is ready, the language server stops the old work.",
-      "goals": [
-        "editor-at-speed"
-      ]
-    },
-    {
       "title": "Autoload lines that name what they add",
       "text": "An `autoload` line names what it adds from its folders: code, routes, commands or tests. A module can use the classes of another module without serving its routes.",
       "goals": [
