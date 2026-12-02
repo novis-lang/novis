@@ -27,6 +27,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Git Bash rewrites a Linux path given to `wsl -e`.** `wsl -e rm -f /var/tmp/x` removed
+  `C:/Program Files/Git/var/tmp/x` and said nothing, so a trace file kept its old lines and a run was
+  read wrongly. Prefix the call with `MSYS_NO_PATHCONV=1`, as in
+  `MSYS_NO_PATHCONV=1 wsl -e rm -f /var/tmp/nvs-mem-trace.txt`.
 - **A relinked `nvs` discards the language server's index file, so a warm start needs the same
   binary as the run before.** The build stamp is the executable's path, size and modification time
   (`nvs_config::cache::build_stamp`). In `one-change-graph` stage 11, every `lsp-start --linux` run
