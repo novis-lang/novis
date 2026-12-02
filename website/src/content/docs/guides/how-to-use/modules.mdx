@@ -42,12 +42,22 @@ needs it to link to these modules.
 
 ## One entry file for each module
 
-Each module has its own entry file. The line `autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});` loads the
-classes of this module from its own `src` folder.
+Each module has its own entry file, and every module has the same two `autoload` lines:
 
-The line `autoload('../../*/src', {prefix: 'Framework', links: true});` reads the classes of every module.
-Novis reads them only for their routes. It does not compile them, and your program cannot call them.
-You can import such a class with `use`, so a link can use its short name.
+- `autoload('../src', { prefix: 'Framework\{..}', code: true, routes: true });` loads the classes
+  of this module from its own `src` folder. `{..}` is replaced by the name of the module's folder,
+  so in `Blog` the prefix is `Framework\Blog`. `routes: true` serves the routes of these classes.
+- `autoload('../../*/src', { prefix: 'Framework', links: true });` names the `src` folder of every
+  module. The `*` matches each module folder, and its name is added to the prefix. `links: true`
+  reads these folders only for their routes. Novis does not compile their classes, and your program
+  cannot call them. You can import such a class with `use`, so a link can use its short name.
+
+Each folder gets the keys of every line that names it. The `src` folder of `Blog` gets `code` and
+`routes` from the first line in `Blog`, and `links` from the second line.
+
+A module can also use the classes of another module without serving its routes. Give that folder
+only `code: true`, as in `autoload('../../Shop/src', { prefix: 'Framework\Shop', code: true });`.
+Your module can then call the classes of `Shop`. The routes of `Shop` stay in the `Shop` module.
 
 ## A framework shared by every module
 

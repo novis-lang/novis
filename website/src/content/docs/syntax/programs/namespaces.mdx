@@ -13,8 +13,35 @@ the file.
 
 <FeatureSection examples="lang/programs/autoload-find-a-class-by-its-namespace" heading="Autoload" id="autoload" />
 
-The page [Many modules on one server](/guides/how-to-use/modules/) shows `autoload discover` and
-`autoload links` in a project with many modules.
+## What an autoload line gives a folder
+
+An `autoload` line has a path and a set of options, as in
+`autoload('../src', { prefix: 'App', code: true, routes: true });`. The path can also be a list of
+paths. `prefix` is the start of the class names in the folder. Each other key gives the folder one
+feature:
+
+| Key | What it gives the folder |
+|---|---|
+| `code` | Your program can use the classes in the folder by their names. |
+| `routes` | Your program serves the `#[Route]` methods of these classes. |
+| `commands` | The `#[Command]` methods of these classes are commands of your program. |
+| `tests` | `nvs test` runs the `#[Test]` methods of these classes. |
+| `discoverable` | `Core\Program::implementing`, `implementingWith` and `constructors` list these classes. |
+| `links` | `Core\Router::url`, `urlAbsolute` and `urlSigned` can name the routes of these classes. |
+
+- `routes`, `commands`, `tests` and `discoverable` need `code` on the same folder.
+- A link to a route of your own program also needs `links` on the folder of that route.
+- Each key has the value `true`. A line with `false` does not compile. To leave out a feature,
+  delete its key.
+- A line with no feature key does not compile.
+- A path with one `*` names each folder it matches. The name of the matched folder is added to the
+  end of the prefix. Without `prefix`, that name is the whole prefix. With
+  `autoload('../../*/src', { code: true })`, the classes in `Shop/src` are `Shop\...`.
+- Two lines can name the same folder. The folder then gets the keys of both lines.
+
+One module can use the classes of another module without serving its routes. Give the other
+module's folder only `code`, as in `autoload('../../Shop/src', { prefix: 'Shop', code: true });`.
+The page [Many modules on one server](/guides/how-to-use/modules/) shows a project with many modules.
 
 ## Do and don't
 

@@ -1,6 +1,6 @@
 <?nvs
 // Shows how `ClientCredentials::token` keeps a token and returns it again without a request.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 Core\Test::answerHttp('https://login.example.com/oauth/token', 200, {
     json: ['access_token' => 'at-2', 'token_type' => 'Bearer', 'expires_in' => 600],

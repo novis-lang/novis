@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program decides when it needs a new token.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // This token expires 20 seconds from now.
 Core\Time\Instant $soon = Core\Time::now()->plus(Core\Time\Duration::seconds(20));

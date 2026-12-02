@@ -1,7 +1,7 @@
 A link from one module to a page of another module on the same server.
 
-A module is one program on the server, with its own entry file. `autoload links` names the folders
-of the other modules. Your program can link to their routes with `Core\Router::url`, but it cannot
+A module is one program on the server, with its own entry file. An `autoload` line with
+`links: true` names the folders of the other modules. Your program can link to their routes with `Core\Router::url`, but it cannot
 call their code. A link to a route that does not exist does not compile.
 
 The server picks the mount that the link uses. It takes the first match of this list:

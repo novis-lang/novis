@@ -2,8 +2,8 @@
 // Shows how to build the link to a route of another program on the same server.
 // The `nvs.toml` next to this file mounts this file at `/blog` and the shop at `/shop`.
 
-// `autoload links` reads the classes of the shop only to find their routes.
-autoload('./shop/src', {prefix: 'Shop', links: true});
+// `links: true` reads the classes of the shop only to find their routes.
+autoload('./shop/src', { prefix: 'Shop', links: true });
 
 use Core\Http\Method;
 use Shop\Cart;

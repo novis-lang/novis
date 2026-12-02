@@ -2,7 +2,7 @@
 // Builds the sign-in URL for a user, as a web program does each time a user clicks "Sign in".
 // bench: iterations 256
 // bench: complexity constant
-autoload('../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 class Bench
 {

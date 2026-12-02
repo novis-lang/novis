@@ -1,7 +1,7 @@
 <?nvs
 // Shows how `canonical = true` picks one mount when a module has two.
 // The server mounts Blog at `/blog` and at `/journal`.
-autoload('*/src', {prefix: 'Framework', links: true});
+autoload('*/src', { prefix: 'Framework', links: true });
 
 use Framework\Blog\View\Post;
 

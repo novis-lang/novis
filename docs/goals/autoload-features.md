@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-hir/src/link_targets.rs, crates/nvs-types/src/links.rs, crates/nvs-cli/src/serve.rs, crates/nvs-config/src/mount.rs, crates/nvs-cli/tests/links_between_modules.rs]
   - id: 5
     title: "every file of the tree is rewritten, and the old syntax is gone"
-    status: open
+    status: done
     context: [editors/vscode/syntaxes/nvs.tmLanguage.json, crates/nvs-fmt/src/chain.rs, crates/nvs-lsp/src/completion.rs, docs/agent/prose.md]
   - id: 6
     title: "the editor says what every feature does"
@@ -259,6 +259,17 @@ editor index stores one feature set per folder per entry.
   (`packages/rest/tests/bootstrap.nvs`), and its test files are `require`d, so they have every
   feature. Stage 5 rewrites that line, and nothing more is needed for a package's own tests.
 
+**Decided in stage 5.**
+- The old form is `E_EXPECTED_TOKEN`, not a new code: one error per line, its help and a safe fix
+  writing the same line as a call with the full set the old line meant. Pre-alpha needs no more, and a
+  code only for a removed syntax would be a card nobody reads.
+- The bag's layout is the list rule, chosen by the author's line break, never by width:
+  `rule:tooling/fmt-never-reflows` forbids a width, so "on one line when it fits" was dropped. On one
+  line it is spaced as an anonymous object and a shape type are, `{ prefix: 'App', code: true }`, so
+  every one-line brace list of the language reads one way. The path list `[...]` keeps its author's
+  breaks.
+- `from` stays a keyword colour in the VS Code grammar only before a `$`, for `yield from`.
+
 **What stops it.** One attempt per item, and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -366,19 +377,19 @@ have landed. It gets the list and the new `programs/autoload.md`.
 
 ### 5. every file of the tree is rewritten, and the old syntax is gone
 
-- [ ] A Bun script under `.agent-tmp/` rewrites every old line as § *Old syntax* says, across the 262
+- [x] A Bun script under `.agent-tmp/` rewrites every old line as § *Old syntax* says, across the 262
   lines in `.nvs`, `.nvst` and `.lspt` files and the inline fixtures of 53 Rust files (the corpus
   list is in the handoff). It runs once, its diff is read, and it is deleted. `tools/nv/cmd/scaling.ts:532`
   and `tools/nv/cmd/serve-mem.ts:169` generate lines and are rewritten by hand.
-- [ ] `crates/nvs-syntax/src/parser/decl.rs:747`: the old form gives one error that shows the call
+- [x] `crates/nvs-syntax/src/parser/decl.rs:747`: the old form gives one error that shows the call
   form, and the test of the check `old-syntax` in `crates/nvs-syntax/src/parser/tests/decl.rs:1`.
   The `discover`, `links` and `from` words leave `completion.rs:3399`,
   `editors/vscode/syntaxes/nvs.tmLanguage.json:478` and its grammar fixture
   `editors/vscode/test/grammar/fixtures/keywords.nvs:1`.
-- [ ] `crates/nvs-fmt/src/chain.rs:236`: the call form gets one layout. The bag stays on one line when
+- [x] `crates/nvs-fmt/src/chain.rs:236`: the call form gets one layout. The bag stays on one line when
   it fits, and otherwise has one key per line. `bun nv nvs-fmt` reformats the corpus.
-- [ ] The teaching files are cut down to the features each uses, as § *Old syntax* says.
-- [ ] `cargo build`, `cargo clippy --all-targets -- -D warnings`, and the test of the check
+- [x] The teaching files are cut down to the features each uses, as § *Old syntax* says.
+- [x] `cargo build`, `cargo clippy --all-targets -- -D warnings`, and the test of the check
   `old-syntax` once.
 
 **Split:** the teaching files go to writing subagents in disjoint batches: `docs/examples/`, then
@@ -464,43 +475,38 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stages 2, 3 and 4 are done. `map`, `scan`, `rows` and `links` are green once each
-(`cargo test --test links_between_modules`: 7 passed).
+Stage 5 is done. The old syntax no longer parses, and every file of the tree is in the call form.
 
-- Stage 4 (`49b7ae8e2a`): `nvs_types::links::reach` reads the folder of a compiled handler's
-  class. `links` and `routes` link here. `links` without `routes` reads
-  `LinkTargets::served_elsewhere`, which the walk fills at each load (`read_served_elsewhere`,
-  `requires.rs`), and links to another mount. No `links` is `E_LINK_NEEDS_LINKS` (E0344). Its fix
-  writes `, links: true` after the `routes: true` key that `FileFeatures::routes_key` keeps.
-  `Match::is` and `Target` calls still read this program's own table.
-- `nvs_config::mount::link` picks the linking row first when that row serves the handler. This
-  covers both boot tables (`serve.rs` and `inproc.rs` both call `links_of`).
-
-- The command and test cases name their classes, because `Core\Command::run` and `nvs test` start
-  no scan (`requires.rs:1143`). See § Backlog.
-- `nvs_hir::FileFeatures` (`autoload.rs`, `Module::features`): a file not in it (the entry, a
-  `require`d file, a carried extension's source) has every feature.
-- `Env::features` is `None` in the signature and lowering passes. `keep_rows_of_features`
-  (`check.rs`) drops a class's rows. `enumerate()` still lists every `code` folder for the editor.
-- The new codes are E0339 to E0344.
-- Nightly run 46735696529 tested `97d8395a9b`. Its two reds are fixed by `50d6fc8a09` (CHANGELOG
-  links) and `7df06f482b` (a spawned child's read test), which `main` has.
+- `3ee2251deb`: a one-off script (deleted) rewrote 414 old lines in 263 files to the full set the old
+  form meant. Inline fixtures in Rust tests keep the full set, and those inside `format!` double the
+  braces. `tools/nv/cmd/scaling.ts` moves each path of a call, and `serve-mem.ts` writes
+  `code, routes`.
+- `98ab611ed1`: the old form is one `E_EXPECTED_TOKEN` with a help and a safe fix showing the call
+  (`parse_old_autoload_decl`, `old_autoload_as_call`, `decl.rs`). `AutoloadDecl::old` and
+  `OldAutoload` are gone. `after_autoload` left `completion.rs`. The VS Code grammar colours `from`
+  only before `$`.
+- `446eb8ee55`: the bag is a list for `nvs fmt` (`list::bag`, `AUTOLOAD`), spaced like an anonymous
+  object on one line. See § Standing decisions, *Decided in stage 5*.
+- `71344b607c`: `nvs package fetch` and the parse error's fix write `{ prefix: .., code: true }`.
+- The last commit: writing subagents cut the teaching files (`docs/examples/`, `docs/rules/`,
+  `website/src/content/`, `website/snippets/`, `apps/`, `benches/`, `examples/`, `viewer/`,
+  `packages/`) to the features each program uses. Each changed entry passed `nvs check`. Then
+  `bun nv nvs-fmt` reformatted the corpus (50 files, 16 blocks in `docs/reference/`).
+- `old-syntax` is green once. `cargo clippy --all-targets -- -D warnings` is green.
+- `30fd3a92c2`: two rule records named a case stage 3 deleted; `bun nv rules --check` is green.
 
 ### Next
 
-1. Stage 5 from its first item: the Bun rewrite script for every old `autoload` line, then the
-   parse error at `crates/nvs-syntax/src/parser/decl.rs:747`, then `crates/nvs-fmt/src/chain.rs:236`.
-   Then the teaching files go to writing subagents, as the stage's `**Split:**` line says.
-   `crates/nvs-cli/tests/links_between_modules.rs` is already in the call form.
+1. Stage 6 from its first item: the feature table in `crates/nvs-types` keyed on
+   `nvs_hir::autoload::Feature`, then hover (`crates/nvs-lsp/src/hover.rs:187`), completion inside
+   the bag (`completion.rs:1685`), signature help, and a `Suggestion` on each new diagnostic.
+2. `bun nv render && bun nv render --website` is owed: the examples changed, so the reference
+   chapters, `core.json` and `llms-full.txt` are stale. Stage 8 or the gate runs it.
 
-Tests expected red until stage 5: every conformance case and CLI test that prints
-`--autoload-map` (the old `explicit`/`discover`/`links`/`shadowed` columns are gone), and any
-fixture whose explicit prefix repeats a glob's prefix at another folder, which is now E0315.
-Stage 4 adds none: an old-form line gives every feature, `links` included. When stage 5 cuts a
-teaching file down, a file that links to its own routes keeps `links: true`, or it is E0344.
-Stage 3 adds: any test that runs a package's `#[Test]` methods from an application entry (the
-package filter is gone, so they now run where the old-form line gives every feature), and
-`nvs build --compile` tests that expect a code-only folder's unloaded files in the bundle.
+Tests expected red until stage 9: any `.out`/`.err` expectation beside a reformatted program that
+quotes a line or column (`bun nv nvs-fmt --bless` writes them again); the CLI and conformance cases
+that print `--autoload-map` with the old columns; fixtures whose explicit prefix repeats a glob's prefix
+at another folder (now E0315). Website pages edited here need `bun nv site --check stale` stamps.
 
 ### Backlog
 
@@ -509,3 +515,8 @@ package filter is gone, so they now run where the old-form line gives every feat
   counts only once a name loads it. That was also true before this goal. Owner: the session of
   stage 9, or a goal of its own. The safe fix adds `Core\Command::run` to the scan's members and makes
   `nvs test` scan, and it costs those programs the directory listing.
+- **The module doc of `crates/nvs-hir/src/autoload.rs:1`** still describes explicit prefixes,
+  `discover` globs, a links half and a `shadowed` section. Owner: stage 9, rewritten whole from what
+  `AutoloadMap::build` and `render` do now.
+- `docs/rules/programs/autoload.md`'s table says `links` covers `url` and `urlAbsolute`, and E0344's
+  card also names `urlSigned`. Stage 8 checks which is true and fixes the other.

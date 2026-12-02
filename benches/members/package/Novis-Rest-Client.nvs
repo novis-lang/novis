@@ -2,7 +2,7 @@
 // Requests an access token from a token server, as a server program does before it calls an API.
 // bench: iterations 128
 // bench: complexity constant
-autoload('../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 class Bench
 {

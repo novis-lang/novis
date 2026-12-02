@@ -3,7 +3,7 @@
 // bench: iterations 256
 // bench: complexity constant
 // requires: redis
-autoload('../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 class Bench
 {

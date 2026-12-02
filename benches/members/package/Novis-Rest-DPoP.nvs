@@ -2,7 +2,7 @@
 // Measures signing a DPoP proof, as a client does for every request it sends with a token.
 // bench: iterations 256
 // bench: complexity constant
-autoload('../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 class Bench
 {

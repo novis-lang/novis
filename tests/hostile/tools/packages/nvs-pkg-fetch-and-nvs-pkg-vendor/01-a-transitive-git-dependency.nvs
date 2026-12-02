@@ -7,6 +7,6 @@
 require './vendor/packages.nvs';
 
 // 1. Loads the copy of `Other\Tools` from the folder of `Acme\Http`.
-autoload('./vendor/acme/http/tools/src', {prefix: 'Other\Tools', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/http/tools/src', { prefix: 'Other\Tools', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 echo Acme\Http\Client::send(), "\n";

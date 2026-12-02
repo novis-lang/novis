@@ -1,7 +1,7 @@
 <?nvs
 // Shows a package that allows only its own namespace to call `Core\Router::urlSigned`.
 
-autoload('./vendor/acme/links/src', {prefix: 'Acme\Links', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/links/src', { prefix: 'Acme\Links', code: true });
 
 class Reports
 {

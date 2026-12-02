@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program builds the URL that sends a user to the server's sign-in page.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 Novis\Rest\Client $client = Novis\Rest\Client::withoutSecret('https://login.example.com/oauth/token', 'notes-app');
 

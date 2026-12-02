@@ -3,7 +3,7 @@
 // uses the first file it finds. Put the folder with your own fixes first.
 // A class you did not fix is still loaded from the installed package.
 
-autoload(['./fixes', './vendor'], {prefix: 'Acme', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload(['./fixes', './vendor'], { prefix: 'Acme', code: true });
 
 use Acme\Pdf\Reader;
 use Acme\Pdf\Writer;

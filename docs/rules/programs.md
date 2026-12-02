@@ -544,12 +544,14 @@ source, not one held at run time, and is loaded while compiling ([`types/class-r
 `prefix` and the **features** the line adds to the folders it reaches:
 
 ```nvs
-autoload('./', {prefix: 'Framework', code: true});           // one prefix, one folder
-autoload(['../vendor/acme/lib', '../vendor/acme/compat'],
-         {prefix: 'Acme\Legacy', code: true});               // one prefix, several folders
-autoload('../src', {prefix: 'App\{..}', code: true, routes: true, links: true});
-autoload('../../*/src', {code: true, discoverable: true});   // each folder names its own prefix
-autoload('../../*/src', {prefix: 'Framework', links: true}); // the same, behind a fixed prefix
+autoload('./', { prefix: 'Framework', code: true });           // one prefix, one folder
+autoload(['../vendor/acme/lib', '../vendor/acme/compat'], {     // one prefix, several folders
+    prefix: 'Acme\Legacy',
+    code: true,
+});
+autoload('../src', { prefix: 'App\{..}', code: true, routes: true, links: true });
+autoload('../../*/src', { code: true, discoverable: true });    // each folder names its own prefix
+autoload('../../*/src', { prefix: 'Framework', links: true });  // the same, behind a fixed prefix
 ```
 
 **The six features, and what each adds to a folder.** Nothing else is a feature.
@@ -569,7 +571,7 @@ lies in. Line order never matters. The map is the **union** of the lines in the 
 is order-independent by construction, and an application's request entry and its scheduled scripts
 may each write the line they need while `nvs check` over the folder reads them together. One line
 says `code`, another `routes`, and the folder has both. This is how a module uses another module's
-classes without serving its routes: `{code: true}` on the other module's folder adds its classes and
+classes without serving its routes: `{ code: true }` on the other module's folder adds its classes and
 nothing else.
 
 **The bag is a declaration, not an expression.** It is never evaluated at run time, and the compiler
@@ -592,8 +594,8 @@ a compile error at the line:
 
 **A path with a `*` names each folder it matches.** The glob has exactly one `*`, occupying a whole
 path segment. Every directory it matches is a folder of the line, and the matched segment is that
-folder's prefix, behind `prefix` when the line writes one: `autoload('../../*/src', {prefix:
-'Framework', code: true});` maps `Shop/src` to `Framework\Shop`. A matched directory whose name is not
+folder's prefix, behind `prefix` when the line writes one: `autoload('../../*/src', { prefix:
+'Framework', code: true });` maps `Shop/src` to `Framework\Shop`. A matched directory whose name is not
 a legal `PascalCase` namespace segment is **skipped, not diagnosed**, because a glob over a filesystem
 inevitably sweeps `.git` and `vendor`. The glob itself is held stricter: one that is not a single
 whole-segment `*`, one written inside a list, and one whose base directory does not exist are all
@@ -611,8 +613,8 @@ deployment configuration, and there is no configuration file under a document ro
 Every prefix segment is a `PascalCase` namespace segment, or the line is `E_AUTOLOAD_PREFIX_SHAPE`: a
 prefix that no name can match, such as the PSR-4 `'App\*'`, is reported where it is written. One segment
 may instead be `{` + a path of `.` and `..` steps + `}`, which is replaced while compiling by the name of
-the directory those steps reach from the declaring file, as the disk spells it. `{prefix: 'App\{..}'}`
-in `Blog/public/index.nvs` is `{prefix: 'App\Blog'}`. That name is held to the same shape, and a prefix
+the directory those steps reach from the declaring file, as the disk spells it. `{ prefix: 'App\{..}' }`
+in `Blog/public/index.nvs` is `{ prefix: 'App\Blog' }`. That name is held to the same shape, and a prefix
 takes one such segment at most. This is how many modules share one entry file byte for byte while each
 maps only its own folder.
 
@@ -688,7 +690,7 @@ interfaces the framework owns, rather than on each other's concrete classes, are
 - **`false` as a no-op.** It reads as a removal, and a line cannot remove what another line added.
 - **An `all` shortcut.** It hides which features a folder has, and a seventh feature would join every
   line that wrote `all` without anyone choosing it.
-- **A `library` modifier** for a code-only folder. `{code: true}` already says it, with no second word
+- **A `library` modifier** for a code-only folder. `{ code: true }` already says it, with no second word
   to learn.
 - **An explicit line that overrides a glob** at the same prefix. The map would depend on which line
   wins, and a module would drop features it was given silently. Two different homes for one prefix are
@@ -715,7 +717,7 @@ interfaces the framework owns, rather than on each other's concrete classes, are
   under one prefix with every feature, so each module's `#[Route]` table and `implementing<T>()` hold
   every other module's classes, and two modules that both declare `/` collide. It would also need roots
   that resolve by name without being enumerated, and still a way to name the current module.
-- **`*` instead of `{..}` inside a prefix,** such as `{prefix: 'Framework\*'}`. A reader coming from
+- **`*` instead of `{..}` inside a prefix,** such as `{ prefix: 'Framework\*' }`. A reader coming from
   PSR-4 reads `*` as a wildcard, and that is the meaning the braced segment does not have; `'App\*'` is
   the mistake `E_AUTOLOAD_PREFIX_SHAPE` names.
 - **A links feature written as a trailing clause,** such as `for links` after the paths. It would sit

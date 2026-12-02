@@ -1,6 +1,6 @@
 <?nvs
 // Shows what happens when the token server replies with an error.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // The server does not know this client, so it replies with status `401`.
 Core\Test::answerHttp('https://login.example.com/oauth/token', 401, {

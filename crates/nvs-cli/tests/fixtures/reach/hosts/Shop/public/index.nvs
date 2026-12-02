@@ -1,8 +1,8 @@
 <?nvs
 // The shop's entry and its tests. The `host` header of a test request picks
 // the mount row, so the link to the blog is the one a server gives on that host.
-autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
-autoload('../../*/src', {prefix: 'Framework', links: true});
+autoload('../src', { prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
+autoload('../../*/src', { prefix: 'Framework', links: true });
 
 use Core\Http\Method;
 

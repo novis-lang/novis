@@ -3,7 +3,7 @@
 // The variable may name any property of the class, so this program should not compile.
 // hostile: expect-refusal
 
-autoload('./vendor/acme/signing/src', {prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/signing/src', { prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 Acme\Signing\Keys $keys = new Acme\Signing\Keys();
 property<Acme\Signing\Keys> $keyName = 'key' as property<Acme\Signing\Keys>;

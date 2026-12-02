@@ -1,6 +1,6 @@
 <?nvs
 // The server runs this file for every request to the shop.
-autoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Shop', code: true, routes: true });
 
 // The gate lets every request through.
 class Open implements Core\Router\Gate

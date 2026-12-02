@@ -1,6 +1,6 @@
 <?nvs
 // Shows that `fetch` reads the OAuth 2 document when the server has no OpenID Connect document.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // The OpenID Connect document does not exist, so the server replies `404`.
 Core\Test::answerHttp('https://login.example.com/shop/.well-known/openid-configuration', 404);

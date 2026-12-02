@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a stolen token retracts a version and hopes the public log adds it at once.
 // The log should add it only after seven days, and an owner who cancels it first should leave nothing.
-autoload('../../../../../apps/registry/src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../../apps/registry/src', { prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 class Check
 {

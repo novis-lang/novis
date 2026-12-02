@@ -4622,7 +4622,7 @@ use Acme\Billing\InvoiceDates;
 use Acme\Billing\Reminder;
 use Core\Time\Date;
 
-autoload('./packages/acme-billing/src', {prefix: 'Acme\Billing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./packages/acme-billing/src', { prefix: 'Acme\Billing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 var $issued = Date::at(2026, 3, 2);
 

@@ -4,7 +4,7 @@
 // Structurally identical to the route table in `routes.nvs` with the routes swapped for
 // commands. `Core\Program::implementing<T>()` builds it, so the `autoload`
 // root is what finds the classes nothing names.
-autoload('./commands', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./commands', { prefix: 'App', code: true, commands: true, discoverable: true });
 
 // § 6's own readers of the table are `Core\Command::run`, `::help` and
 // `::completions`. This program reads the table's *classes* through the

@@ -1,6 +1,6 @@
 <?nvs
 // Shows what a DPoP proof contains for one request.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // `generate` creates a new key pair. Every proof from `$dpop` is signed with it.
 Novis\Rest\DPoP $dpop = Novis\Rest\DPoP::generate();

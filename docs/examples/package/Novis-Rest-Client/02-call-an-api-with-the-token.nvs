@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program calls an API with the access token it got from the server.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 #[Core\Json\Derive]
 class Orders

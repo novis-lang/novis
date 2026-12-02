@@ -1,7 +1,7 @@
 <?nvs
 // Shows a package that works without a capability it lists as `optional`.
 
-autoload('./vendor/acme/disk/src', {prefix: 'Acme\Disk', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/disk/src', { prefix: 'Acme\Disk', code: true });
 
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'cache.txt');
 

@@ -1,9 +1,9 @@
 <?nvs
-// A project split into packages, each with its own `src` folder. `discover`
-// takes the pattern once, and every folder that matches becomes the home of
-// the namespace the `*` stands for. Adding a package needs no new line here.
+// A project split into packages, each with its own `src` folder. The `*` in the
+// path matches every package folder. The name it matches is the namespace, so
+// `packages/Billing/src` is `Billing`. Adding a package needs no new line here.
 
-autoload('./packages/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./packages/*/src', { code: true });
 
 use Billing\Invoice;
 use Shipping\Label;

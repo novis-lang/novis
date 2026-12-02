@@ -1,8 +1,10 @@
 <?nvs
-// Shows that the route table also has the routes of every file that `autoload`
-// can reach. The class `App\Users` is in the file `routes/Users.nvs`.
+// Shows that the route table also has the routes of a folder that `autoload` names.
+// The class `App\Users` is in the file `routes/Users.nvs`.
 
-autoload('./routes', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+// `routes: true` adds the routes of the folder to this program.
+// `links: true` lets `Core\Router::url` build links to them.
+autoload('./routes', { prefix: 'App', code: true, routes: true, links: true });
 
 // This prints `/users/7` and then `/users`.
 echo Core\Router::url(App\Users::show, ['id' => 7]), "\n";

@@ -29,5 +29,5 @@ A `private` route method passed from another class is `E0471`. An instance route
 object. Inside an instance method of its own class, `Shop::show` uses `$this`. From anywhere else,
 the route method must be `static`.
 
-The route must be in your own program. A class from another module, under `autoload links`, is
-`E0897`. Write that link with `Core\Router::url`.
+The route must be in your own program. A class from another module, in a folder with only
+`links: true`, is `E0897`. Write that link with `Core\Router::url`.

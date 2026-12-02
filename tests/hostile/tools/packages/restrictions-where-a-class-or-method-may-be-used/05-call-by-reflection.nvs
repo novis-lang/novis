@@ -2,8 +2,8 @@
 // Attack: the application uses `Core\Reflect\ClassInfo` to reach restricted code by its name in a string.
 // Each step should throw a `LogicError`. Each error is caught, so the next step still runs.
 
-autoload('./vendor/acme/signing/src', {prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
-autoload('./app/shop', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/signing/src', { prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
+autoload('./app/shop', { prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 var $keys = new Acme\Signing\Keys();
 var $info = Core\Reflect::forObject($keys);

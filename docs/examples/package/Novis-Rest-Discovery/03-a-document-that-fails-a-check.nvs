@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program handles a metadata document that `fetch` does not accept.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // This document names another issuer. Somebody may have changed it.
 Core\Test::answerHttp('https://login.example.com/.well-known/openid-configuration', 200, {

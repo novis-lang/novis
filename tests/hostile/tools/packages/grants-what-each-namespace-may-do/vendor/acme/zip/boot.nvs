@@ -3,6 +3,6 @@
 namespace Acme\Zip;
 
 require '../../../app/Files.nvs';
-autoload('../disk/src', {prefix: 'Acme\Zip\Spare', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../disk/src', { prefix: 'Acme\Zip\Spare', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 echo Shop\Files::read('data/secret.txt');

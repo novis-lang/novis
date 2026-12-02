@@ -2,8 +2,8 @@
 // Attack: the application puts restricted objects in `mixed` and `object` variables, to hide their class from the compiler.
 // Each step should throw a `LogicError` when it runs. Each error is caught, so the next step still runs.
 
-autoload('./vendor/acme/signing/src', {prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
-autoload('./app/shop', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/signing/src', { prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
+autoload('./app/shop', { prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 mixed $keys = new Acme\Signing\Keys();
 

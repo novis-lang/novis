@@ -2,7 +2,7 @@
 // Attack: the application lowers its memory limit, and a package tries to reset it.
 // A package may reset only what a package set, so the lower limit should stay.
 
-autoload('./vendor/acme/limits/src', {prefix: 'Acme\Limits', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/limits/src', { prefix: 'Acme\Limits', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 // 1. The application lowers its own memory limit to `96M`.
 echo 'lowered=', (Core\Config::set('memory', '96M') ? 'true' : 'false'), "\n";

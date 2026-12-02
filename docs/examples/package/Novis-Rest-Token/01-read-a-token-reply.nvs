@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program reads the reply of a token endpoint into a `Novis\Rest\Token`.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // `Core\Test::answerHttp` gives a fixed reply, so this example uses no network.
 Core\Test::answerHttp('https://login.example.com/oauth/token', 200, {

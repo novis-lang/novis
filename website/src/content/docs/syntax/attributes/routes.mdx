@@ -16,6 +16,9 @@ A few facts the examples do not show:
 
 - `Core\Router::urlAbsolute` puts the origin in front, such as `https://example.com`. The origin is
   the `origin` setting under `[[app]]` in `nvs.toml`.
+- A link can name a route of a class that `autoload` loads. The `autoload` line for that folder
+  needs `links: true`, also when the route is in your own program. Otherwise the link does not
+  compile.
 - `Post`, `Put`, `Patch` and `Delete` requests are checked for CSRF (a request sent from another
   site). A `Get` request that opens a WebSocket from another site is not allowed.
 - `csrf: false` turns off both checks for one method: the CSRF check, and the check of a WebSocket
@@ -73,8 +76,8 @@ before it calls the method. Without `dispatch`, the CSRF check is the only check
 ## Link to another module
 
 A module is a program with its own entry file on the same server. A program can link to a route of
-another module. It declares the classes of the other modules with `autoload links`, as in
-`autoload('../../*/src', {prefix: 'Framework', links: true});`. Then
+another module. Its `autoload` line gives the folders of the other modules the key `links`, as in
+`autoload('../../*/src', { prefix: 'Framework', links: true });`. Then
 `Core\Router::url(Index::show, ['id' => 3])` returns the URL of that route in the other module.
 
 - A `use` import of such a class is allowed. Any other use of the class does not compile.

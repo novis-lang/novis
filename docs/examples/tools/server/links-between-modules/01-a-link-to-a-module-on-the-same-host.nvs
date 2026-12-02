@@ -1,9 +1,9 @@
 <?nvs
 // Shows a link from this program to a page of the Shop module.
 
-// `autoload links` reads the routes of every module in this folder.
+// `links: true` reads the routes of every module in this folder.
 // Your program can link to these routes, but it cannot call their code.
-autoload('*/src', {prefix: 'Framework', links: true});
+autoload('*/src', { prefix: 'Framework', links: true });
 
 use Framework\Shop\View\Item;
 

@@ -17,4 +17,5 @@ does not exist is allowed. `nvs check --autoload-map` prints every prefix with i
 a folder that does not exist under `missing`.
 
 The map comes from every `autoload` in every file the program reads. `Core\Program::implementing<I>()`
-uses it too: it finds each class that implements the interface `I`, even when no code names the class.
+uses it too. It finds each class that implements the interface `I` in a folder with
+`discoverable: true`, even when no code names the class.

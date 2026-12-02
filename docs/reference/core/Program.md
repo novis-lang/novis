@@ -67,7 +67,7 @@ class Casual implements Greeter
 ```
 ```nvs
 <?nvs
-autoload('./lib', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./lib', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 var $greeters = Core\Program::implementing<App\Greeter>();
 echo 'found ', Core\Arr::count($greeters), "\n";

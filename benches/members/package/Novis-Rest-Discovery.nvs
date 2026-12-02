@@ -2,7 +2,7 @@
 // Measures reading and checking the metadata document of a login server, as a program does when it starts.
 // bench: iterations 256
 // bench: complexity constant
-autoload('../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 class Bench
 {

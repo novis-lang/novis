@@ -1,7 +1,7 @@
 <?nvs
 // Shows how a sign-out page deletes the user's tokens from the session.
 // requires: redis
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 // A real program loads its keys from its configuration and gets the token from a login service.
 array<secret bytes> $keys = [Core\Crypto::generateKey()];

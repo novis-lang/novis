@@ -5,7 +5,7 @@
 // reaches `App\Spare`, which nothing names at all — the enumeration of the
 // whole root that a bundle carrying only the `require` graph would answer
 // empty on the machine that runs it.
-autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./modules', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 echo App\Widget::line(), "\n";
 

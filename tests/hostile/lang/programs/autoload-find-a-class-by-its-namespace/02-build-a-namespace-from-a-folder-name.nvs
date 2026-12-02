@@ -4,9 +4,9 @@
 // hostile: expect-refusal
 
 // `{.}` is the name of this file's folder. That name contains dashes.
-autoload('./app', {prefix: 'App\{.}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./app', { prefix: 'App\{.}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 // A prefix may take its name from one folder only. This one tries two.
-autoload('./app', {prefix: 'Site\{.}\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./app', { prefix: 'Site\{.}\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 echo App\Text\Greeter::hello('first'), "\n";

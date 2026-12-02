@@ -2,7 +2,7 @@
 // Shows how `current` gets a new token when the saved one has expired.
 // proof: test
 // requires: redis
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 use Core\Http\Method;
 use Core\Test;

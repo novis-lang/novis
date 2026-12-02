@@ -1,5 +1,5 @@
 <?nvs
-autoload('vendor/acme/http/src/Cases', {prefix: 'Acme\Http\Cases', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('vendor/acme/http/src/Cases', { prefix: 'Acme\Http\Cases', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 require 'vendor/acme/http/src/Client.nvs';
 
 use Acme\Http\Cases\ClientCase;

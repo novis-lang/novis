@@ -1,6 +1,6 @@
 <?nvs
 // A queue job. `POST /orders` pushes it after each order, and it marks the receipt as sent.
-autoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Shop', code: true });
 
 var $given = Core\Script::arguments() as array<mixed>;
 Core\Debug::dump($given);

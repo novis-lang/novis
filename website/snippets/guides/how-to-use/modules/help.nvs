@@ -1,6 +1,6 @@
 <?nvs
 // Shows a link from a program on `help.example.com` to a module on `www.example.com`.
-autoload('apps/*/src', {prefix: 'Framework', links: true});
+autoload('apps/*/src', { prefix: 'Framework', links: true });
 
 use Framework\Shop\View\Item;
 

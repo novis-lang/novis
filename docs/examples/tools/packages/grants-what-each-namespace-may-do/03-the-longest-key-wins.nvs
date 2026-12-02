@@ -1,8 +1,8 @@
 <?nvs
 // Shows which line of `[grants]` applies when several keys match a namespace.
 
-autoload('./shop/catalog', {prefix: 'Shop\Catalog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
-autoload('./shop/catalog/Prices', {prefix: 'Shop\Catalog\Prices', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./shop/catalog', { prefix: 'Shop\Catalog', code: true });
+autoload('./shop/catalog/Prices', { prefix: 'Shop\Catalog\Prices', code: true });
 
 // No line matches the namespace of this file. So it has every capability, and this prints `true`.
 echo 'this file: ', Core\Cap::has('fs.write') ? 'true' : 'false', "\n";

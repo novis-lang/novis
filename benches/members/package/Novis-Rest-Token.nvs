@@ -2,7 +2,7 @@
 // Reads the reply of a token endpoint into a token, as a program does each time it gets a new token.
 // bench: iterations 2048
 // bench: complexity constant
-autoload('../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../packages/rest/src', { prefix: 'Novis\Rest', code: true });
 
 class Bench
 {

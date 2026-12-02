@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a user comes back from the sign-in page with a forged `state` or `code`.
 // Then the server sends a changed token. Each attempt should throw a `RuntimeError` or do no harm.
-autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../../../packages/rest/src', { prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 string $tokens = 'https://login.example.com/oauth/token';
 Novis\Rest\Client $client = Novis\Rest\Client::withoutSecret($tokens, 'notes-app');

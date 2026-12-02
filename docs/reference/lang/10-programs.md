@@ -1286,7 +1286,7 @@ class Greeter
 // never a file. `App\Text\Greeter` is read from `app/Text/Greeter.nvs`: the
 // `App` prefix is dropped, and what is left becomes folders and a file name.
 
-autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./app', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 use App\Text\Greeter;
 
@@ -1355,7 +1355,7 @@ class Writer
 // uses the first file it finds. Put the folder with your own fixes first.
 // A class you did not fix is still loaded from the installed package.
 
-autoload(['./fixes', './vendor'], {prefix: 'Acme', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload(['./fixes', './vendor'], { prefix: 'Acme', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 use Acme\Pdf\Reader;
 use Acme\Pdf\Writer;
@@ -1409,7 +1409,7 @@ class Label
 // takes the pattern once, and every folder that matches becomes the home of
 // the namespace the `*` stands for. Adding a package needs no new line here.
 
-autoload('./packages/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./packages/*/src', { code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 use Billing\Invoice;
 use Shipping\Label;
@@ -1429,7 +1429,7 @@ SHIP-1042 to Lyon
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
 // In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload('../src', {prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 ```
 
 ```nvs file=modules/Blog/src/Home.nvs
@@ -1448,7 +1448,7 @@ class Home
 ```nvs file=modules/Shop/public/index.nvs
 <?nvs
 // The server runs this file for every request to the Shop module.
-autoload('../src', {prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 // The gate lets every request through.
 class Open implements Core\Router\Gate
@@ -1477,7 +1477,7 @@ Core\Router::dispatch(new Open());
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
 // In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload('../src', {prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 ```
 
 ```nvs file=modules/Shop/src/Cart.nvs
@@ -1532,7 +1532,7 @@ Shop home
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
 // In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload('../src', {prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 ```
 
 ```nvs file=modules/Blog/src/Home.nvs
@@ -1551,7 +1551,7 @@ class Home
 ```nvs file=modules/Shop/public/index.nvs
 <?nvs
 // The server runs this file for every request to the Shop module.
-autoload('../src', {prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 // The gate lets every request through.
 class Open implements Core\Router\Gate
@@ -1580,7 +1580,7 @@ Core\Router::dispatch(new Open());
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
 // In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload('../src', {prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 ```
 
 ```nvs file=modules/Shop/src/Cart.nvs
@@ -1633,7 +1633,7 @@ entry  = "modules/Shop/public/index.nvs"
 
 // `autoload links` reads the folder of each module only to find its routes.
 // The program can build a link to a route of these classes. It cannot call their methods.
-autoload('./modules/*/src', {prefix: 'Site', links: true});
+autoload('./modules/*/src', { prefix: 'Site', links: true });
 
 use Core\Http\Method;
 use Site\Shop\Cart;
