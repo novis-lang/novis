@@ -19,8 +19,8 @@ A few facts the examples do not show:
 - A link can name a route of a class that `autoload` loads. The `autoload` line for that folder
   needs `links: true`, also when the route is in your own program. Otherwise the link does not
   compile.
-- `Post`, `Put`, `Patch` and `Delete` requests are checked for CSRF (a request sent from another
-  site). A `Get` request that opens a WebSocket from another site is not allowed.
+- `Post`, `Put`, `Patch` and `Delete` requests are checked for CSRF (an attack that sends a
+  request from another site). A `Get` request that opens a WebSocket from another site is not allowed.
 - `csrf: false` turns off both checks for one method: the CSRF check, and the check of a WebSocket
   from another site. You write it in `#[Core\Access]`, as in
   `#[Core\Access(allow: Core\Audience::Public, csrf: false)]`. On `#[Core\Route]`, it does not compile.

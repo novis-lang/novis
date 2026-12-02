@@ -224,16 +224,17 @@ copy of a file.
 # Links between modules
 
 A module is one program on the server, with its own entry file. A module can link to a route of
-another module. It declares the other module's classes with `autoload links`. Novis reads those
-classes for their routes only. It does not compile them, and your program cannot call them.
+another module. It writes an `autoload` line with `links: true` for the folder of the other module.
+Novis reads those classes for their routes only. It does not compile them, and your program cannot
+call them.
 
 ```nvs
-autoload('../src', { prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true }); // this module's own classes
+autoload('../src', { prefix: 'Framework\{..}', code: true, routes: true, links: true }); // this module's own classes
 autoload('../../*/src', { prefix: 'Framework', links: true }); // every module, for links only
 
 use Framework\Shop\View\Index;
 
-echo Core\Router::url(Index::show, ['id' => 3]); // /base/shop/item/3
+echo Core\Router::url(Index::show, ['id' => 3]); // /shop/item/3
 ```
 
 The compiler checks the link the same way it checks a link inside one program. The method must

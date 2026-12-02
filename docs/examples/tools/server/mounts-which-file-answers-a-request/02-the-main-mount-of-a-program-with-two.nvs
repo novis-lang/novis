@@ -1,6 +1,7 @@
 <?nvs
 // Shows how `canonical = true` chooses the mount of a link when one program has two mounts.
-// The `nvs.toml` next to this file mounts the documentation at `/docs` and at `/help`.
+// The `nvs.toml` next to this file mounts this file at `/blog`.
+// It mounts the documentation at `/docs` and at `/help`.
 
 // `links: true` reads the classes of the documentation only to find their routes.
 autoload('./docs/src', { prefix: 'Docs', links: true });

@@ -102,8 +102,8 @@ memory, and only the tests use it. The section `[capabilities.db]` allows the ap
 databases. A database that is not in this list cannot be opened.
 
 `public/index.nvs` has two lines. The `autoload` line reads each class `Notes\...` from the folder
-`src`. Its keys also serve the routes of these classes, run their tests, and allow links to their
-routes. Then the file calls `Core\Router::dispatch(new Notes\Gate())`. `dispatch` finds the route that
+`src`. The keys of that line also serve the routes of these classes, run their tests, and allow
+links to their routes. Then the file calls `Core\Router::dispatch(new Notes\Gate())`. `dispatch` finds the route that
 matches the request and calls its method.
 
 `src/App.nvs` has one method for each route. A `#[Core\Route]` attribute gives the path and the

@@ -1,5 +1,5 @@
 <?nvs
-// Prints the `autoload` bench with two `autoload` lines for each of `$size` module folders.
+// Measures a program with two `autoload` lines for each of `$size` module folders, as in an application with many modules.
 // bench: prints
 // bench: start 8
 // bench: max 256
