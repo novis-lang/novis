@@ -1,0 +1,35 @@
+<?nvs
+// Prints a program with two `autoload` lines for each of n folders, as an application that uses the code of many modules does.
+// scaling: kind compile
+// scaling: start 64
+// scaling: max 1024
+// scaling: expect linear
+
+class Bench
+{
+    public static function run(uint $size): string
+    {
+        array<string> $lines = ['<?nvs'];
+        uint $i = 0;
+        while ($i < $size) {
+            $lines[] = "autoload('./m{$i}/src', { prefix: 'M{$i}', code: true });";
+            $lines[] = "autoload('./m{$i}/src', { prefix: 'M{$i}', links: true });";
+            $i = $i + 1;
+        }
+        uint $last = $size - 1;
+        $lines[] = "echo M0\\K0::one() + M{$last}\\K{$last}::one(), \"\\n\";";
+        $i = 0;
+        while ($i < $size) {
+            $lines[] = "// scaling: file m{$i}/src/K{$i}.nvs";
+            $lines[] = '<?nvs';
+            $lines[] = "namespace M{$i};";
+            $lines[] = "class K{$i} {";
+            $lines[] = '    public static function one(): int { return 1; }';
+            $lines[] = '}';
+            $i = $i + 1;
+        }
+        return Core\Str::join($lines, "\n") . "\n";
+    }
+}
+
+echo Bench::run(64);

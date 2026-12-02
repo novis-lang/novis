@@ -181,6 +181,12 @@ test("a printed program splits at its file lines, and one without them is the pr
   expect(split.files).toEqual([["a.nvs", "<?nvs\nclass A {}\n"], ["b-1.nvs", "<?nvs\n"]]);
 });
 
+test("a printed file may name its folders, and a folder name with a dot is no file line", () => {
+  expect(printedFiles("<?nvs\n// scaling: file m1/src/K1.nvs\n<?nvs\n").files).toEqual([["m1/src/K1.nvs", "<?nvs\n"]]);
+  expect(printedFiles("<?nvs\n// scaling: file ../out.nvs\n<?nvs\n").files).toEqual([]);
+  expect(printedFiles("<?nvs\n// scaling: file a/../b.nvs\n<?nvs\n").files).toEqual([]);
+});
+
 test("an lsp session opens the document without its cursor, edits it, and asks at the cursor", () => {
   expect(lspScript("<?nvs\necho 1;\n")).toBeNull();
   const script = lspScript("<?nvs\nécho Base::pr<|>ice(1);\n") as { id?: number; method: string; params: any }[];

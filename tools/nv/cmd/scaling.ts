@@ -156,7 +156,7 @@
 // The counts are the same on every machine, so a bench gets the same verdict everywhere. The clock is
 // taken on the release binary unless `--nvs` names another, as `--record-perf` takes it.
 
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { waitOnPurpose } from "../../looper/src/jobs/hang.ts";
 import { mirrorPath, syncMirror, wslBuildLine, wslPath } from "../accept/mirror.ts";
@@ -656,8 +656,17 @@ const RUN: Measure = {
 };
 
 /** A `// scaling: file <name>` line in a printed program: what follows it, up to the next one, is the
- * file `<name>` beside the program, which the program can `require` or read as its input. */
-const PRINTED_FILE = /^\/\/ scaling: file ([\w.-]+\.(?:nvs|nvsr|in|env)|nvs\.toml)\r?$/m;
+ * file `<name>` beside the program, which the program can `require` or read as its input. A name may
+ * start with folders, as `m1/src/K.nvs`, so a program can `autoload` many folders. A folder's name has
+ * no dot, so no name reaches outside the copy. */
+const PRINTED_FILE = /^\/\/ scaling: file ((?:\w[\w-]*\/)*[\w.-]+\.(?:nvs|nvsr|in|env)|nvs\.toml)\r?$/m;
+
+/** Writes one printed file under `dir`, making the folders its name starts with. */
+function writePrinted(dir: string, name: string, text: string): void {
+  const path = join(dir, name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
 
 /** A printed program split at its `// scaling: file` lines: the program first, then each named file. */
 export function printedFiles(stdout: string): { program: string; files: [string, string][] } {
@@ -675,7 +684,7 @@ async function generate(copy: string, bench: string, opts: Options): Promise<str
   const program = copy.replace(/\.nvs$/, ".printed.nvs");
   const printed = printedFiles(out.stdout);
   writeFileSync(abs(program), printed.program);
-  for (const [name, text] of printed.files) writeFileSync(join(dirname(abs(program)), name), text);
+  for (const [name, text] of printed.files) writePrinted(dirname(abs(program)), name, text);
   return program;
 }
 
@@ -694,7 +703,7 @@ async function printBeside(copy: string, target: string, sibling: string, opts: 
   if (out.code !== 0) throw new ProgramFailed(`${sibling} exited ${out.code} while printing its input: ${firstLine(out.stderr)}`);
   const files = printedInputs(out.stdout, target);
   if (!files.length) throw new PerfError(`${sibling} printed no \`// scaling: file\` line and no program`);
-  for (const [name, text] of files) writeFileSync(join(dirname(abs(target)), name), text);
+  for (const [name, text] of files) writePrinted(dirname(abs(target)), name, text);
 }
 
 /** The fastest of `reps` runs of `nvs check` on `program`, in nanoseconds. */
