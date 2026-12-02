@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/config/opcache-revalidation-is-system-class.md]
   - id: 2
     title: "the counted tests exist and fail on today's code, and the record counts the back end's work"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-cli/src/reload.rs]
   - id: 3
     title: "each source file is lowered as its own part of the change graph"
@@ -232,12 +232,12 @@ goes to `### Backlog` with what blocked it.
 
 ### 2. the counted tests exist and fail on today's code, and the record counts the back end's work
 
-- [ ] `crates/nvs-cli/src/script.rs:240` and `crates/nvs-cli/src/reload.rs:1116`: `Rechecked::Swapped`
+- [x] `crates/nvs-cli/src/script.rs:240` and `crates/nvs-cli/src/reload.rs:1116`: `Rechecked::Swapped`
   and the record carry `lowered`, `emitted` and `placed`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:311`: `the_reload_record_counts_lowered_emitted_and_placed_work`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the three `lowered` tests and the `emitted`, `descriptors` and
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:311`: `the_reload_record_counts_lowered_emitted_and_placed_work`.
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:267`: the three `lowered` tests and the `emitted`, `descriptors` and
   `shared` tests, each with `#[ignore = "fails until back-end-costs-what-changed stage <n>"]`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: `a_body_edit_costs_the_same_work_at_every_program_size`
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:352`: `a_body_edit_costs_the_same_work_at_every_program_size`
   runs at 110, 220 and 440 files and compares `lowered`, `emitted` and `placed` too. It is ignored until
   stage 6.
 
@@ -298,30 +298,35 @@ goes to `### Backlog` with what blocked it.
 
 ### State
 
-Stage 1 is done, in one session. The reload rule now has the three back-end steps (lowering, emit,
-placement), the counts `lowered`, `emitted` and `placed`, the store written after the swap, the
-equivalence oracle, and the `stat`s as the one cost left that grows; its Declined list replaces
-"sharing code, for now" with the lowered-IR key, sharing in production and whole-program lowering.
-The packaging rule has placement per file under `incremental`, the call table, shared mappings,
-what they spend, the 1 MB packing fallback, and the three Declined items.
-`opcache-revalidation-is-system-class.md` says what `incremental` now switches. The rules describe
-code not built yet; stages 3 to 6 make them true. Nothing else is built.
+Stages 1 and 2 are done. The nightly reds (sha 97d8395a9b) were already fixed in HEAD.
 
-The nightly sweep's two reds were on sha 97d8395a9b and are fixed in HEAD already: `docs` by
-50d6fc8a09 (CHANGELOG site links as full URLs; `bun nv links` green now), and linux-aarch64's
-`process::tests::a_spawned_childs_reads_suspend_the_coroutine_and_free_the_core` race by 7df06f482b
-(the child is gated on a file the neighbour writes).
+The record prints `lowered` (`Compiled::lowered`, `files.len()` today, `script.rs:2382`), `emitted`
+(`Work::emitted`, every function today, `0` on a warm hit) and `placed` (`Loaded::bytes`; `0` on the
+JIT fallback). The ignored tests read fields their stage adds:
+
+- stage 3: `held` (files whose IR is in memory after the swap), `probed` (store entries asked of the
+  disk), and a `program stored` record with `written`, logged after `program reloaded`.
+- stage 5: `descriptors` (classes whose descriptor was built again).
+- stage 6: `code` (bytes the version runs), `shared` (`shared + placed == code`), `mappings`.
+
+A stage may rename a field with the test's read; it never loosens an assert.
+
+**Decision:** `every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`
+(`incremental_reload.rs:638`) runs now, not ignored: it passes in 0.2 s and is stage 4's net. Its
+fresh server runs **in the same folder**, because the code names its source paths. The size test
+(`:818`) is ignored until stage 6.
 
 ### Next
 
-Stage 2, the counted tests and the record's counts. No test is expected to go red: the new tests
-are `#[ignore]`d until their stage.
+Stage 3: each source file is lowered as its own part of the change graph. No test is expected to go
+red; the oracle above must stay green.
 
-- [ ] `crates/nvs-cli/src/script.rs:240`: `Rechecked::Swapped` carries `lowered`, `emitted` and `placed`.
-- [ ] `crates/nvs-cli/src/reload.rs:1116`: the `program reloaded` record prints the three counts.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:311`: `the_reload_record_counts_lowered_emitted_and_placed_work`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:267`: the `lowered`, `emitted`, `descriptors` and
-  `shared` tests, each ignored until its stage.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:352`: the size test compares the three new counts.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:897`: `lower_program` split into per-file parts and a link step.
+- [ ] `crates/nvs-ir/src/ownership.rs:158`: per-file `run`, reads of other summaries recorded.
+- [ ] `crates/nvs-lsp/src/graph.rs:1`: the lowered part is a query; `script.rs:2320` (the `lower`
+  closure in the backend) asks for it, and `Compiled::lowered` counts the parts lowered.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:761` (`store`): known entry keys in memory, writes on the
+  pool after the swap, the `probed`, `held` and `program stored` record fields.
+- [ ] `incremental_reload.rs:515` and the two after it lose `#[ignore]` and pass, run once by name.
 
 ### Backlog
