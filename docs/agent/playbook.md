@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A handoff written by matching `### Backlog` can match prose that quotes it.** In
+  `autoload-features`, *What stops it* says "goes to `### Backlog` with what blocked it", and one
+  session's handoff edit landed there. The goal file then held its stages and handoff twice, and the
+  pack showed the stale second handoff. `looper lint` passed it. Anchor a handoff edit on the
+  `## Handoff` heading and the end of the file, and grep `^## Handoff` for one match after it.
 - **Git Bash rewrites a Linux path given to `wsl -e`.** `wsl -e rm -f /var/tmp/x` removed
   `C:/Program Files/Git/var/tmp/x` and said nothing, so a trace file kept its old lines and a run was
   read wrongly. Prefix the call with `MSYS_NO_PATHCONV=1`, as in
