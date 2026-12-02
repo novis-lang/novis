@@ -1,8 +1,8 @@
 <?nvs
 // The server runs this file for every request to its module.
 // Every module in this folder has the same file, byte for byte.
-autoload 'Framework\{..}' from '../src';
-autoload links discover 'Framework' from '../../*/src';
+autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('../../*/src', {prefix: 'Framework', links: true});
 
 // The gate lets every request through.
 class Open implements Core\Router\Gate

@@ -13,7 +13,7 @@ class ItemController {
 }
 --FILE public/index.nvs--
 <?nvs
-autoload 'Shop' from '..';
+autoload('..', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE public/nvs.toml--
 [capabilities.net]
 connect = ["api.example.com"]

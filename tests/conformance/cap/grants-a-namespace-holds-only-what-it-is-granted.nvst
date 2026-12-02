@@ -8,7 +8,7 @@ namespace Acme\Http;
 
 use Core\IO;
 
-autoload 'Acme\Cache' from './cache';
+autoload('./cache', {prefix: 'Acme\Cache', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // Code at the top of a file has the capabilities of its namespace.
 echo Core\IO::read("note.txt"), "\n";

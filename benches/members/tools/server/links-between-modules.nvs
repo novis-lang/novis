@@ -3,7 +3,7 @@
 // bench: iterations 256
 // bench: complexity constant
 
-autoload links 'Framework\Shop' from './links-between-modules/Shop/src';
+autoload('./links-between-modules/Shop/src', {prefix: 'Framework\Shop', links: true});
 
 use Framework\Shop\View\Index;
 

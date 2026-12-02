@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a token server sends replies that try to inject headers or break the token.
 // Each reply should throw a `RuntimeError` or give a safe token, and the program keeps running.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Attack
 {

@@ -15,7 +15,7 @@ use serde_json::Value;
 
 /// The program's entry point: it autoloads `Shop` and uses three of its
 /// classes. Lines 8 to 10 declare a variable each.
-const INDEX: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\
+const INDEX: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Cart;\n\
                      use Shop\\GiftCart;\nuse Shop\\Wishlist;\n\n\
                      var $cart = new Cart();\nvar $total = $cart->addItem(3);\n\
                      var $wish = new Wishlist();\n$wish->addItem(Cart::MAX);\n\
@@ -638,7 +638,7 @@ fn code_rename_renames_a_type_and_moves_the_file_named_after_it() {
 }
 
 /// A second entry point that writes `Wishlist` with its full name.
-const LIST: &str = "<?nvs\nautoload 'Shop' from '../src';\n\n\
+const LIST: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                     var $wish = new Shop\\Wishlist();\necho $wish->addItem(1);\n";
 
 // covers: tools:cli/nvs-code
@@ -719,7 +719,7 @@ const WISHLIST_INVOICE: &str = "<?nvs\nnamespace Shop;\n\nuse Shop\\Billing\\Inv
                                 return new Invoice();\n    }\n}\n";
 
 /// An entry point that loads `Refund`.
-const REFUNDS: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Billing\\Refund;\n\n\
+const REFUNDS: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Billing\\Refund;\n\n\
                        echo (new Refund())->list()->addItem(2);\n";
 
 // covers: tools:cli/nvs-code
@@ -908,7 +908,7 @@ const ORDER: &str = "<?nvs\nnamespace Shop;\n\nfinal class Order {\n    \
                      public function total(): Total {\n        return 3;\n    }\n}\n";
 
 /// A second entry point that writes the alias with its owner's name.
-const REPORT: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Order;\n\n\
+const REPORT: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Order;\n\n\
                       final class Report {\n    \
                       public static function show(Order::Total $total): void {\n        \
                       echo $total;\n    }\n}\n\n\
@@ -1024,7 +1024,7 @@ const LATE_PAGE: &str = "<?nvs\nnamespace Shop;\n\nuse LateInit;\n\nclass Page i
                          }\n}\n";
 
 /// An entry point that reads `$views` of a `Page`.
-const PAGE_ENTRY: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Page;\n\n\
+const PAGE_ENTRY: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Page;\n\n\
                           echo (new Page())->views;\n";
 
 /// The `Shop` project with `page` as `src/Page.nvs` and an entry point that
@@ -2275,7 +2275,7 @@ const BOOK_CLEARED: &str = "<?nvs\nnamespace Shop;\n\nclass Book {\n    \
                             public function total(): int {\n        return 1;\n    }\n}\n";
 
 /// An entry point that calls `Book::total`.
-const BOOKS: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Book;\n\n\
+const BOOKS: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Book;\n\n\
                      echo (new Book())->total();\n";
 
 // covers: tools:cli/nvs-code
@@ -2349,7 +2349,7 @@ const TILL: &str = "<?nvs\nnamespace Shop;\n\nclass Till {\n    \
                     return $price;\n    }\n}\n";
 
 /// An entry point that calls both methods of `Till`.
-const TILLS: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Till;\n\n\
+const TILLS: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Till;\n\n\
                      var $till = new Till();\necho $till->total(3, 4) + $till->capped(200);\n";
 
 // covers: tools:cli/nvs-code
@@ -2436,7 +2436,7 @@ const TAG: &str = "<?nvs\nnamespace Shop;\n\nclass Tag implements Priced {\n    
                    public function label(): string {\n        return 'tag';\n    }\n}\n";
 
 /// An entry point that asks a `Tag` for its price.
-const TAGS: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Tag;\n\n\
+const TAGS: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Tag;\n\n\
                     echo (new Tag())->price();\n";
 
 // covers: tools:cli/nvs-code
@@ -2483,7 +2483,7 @@ const TAXED: &str = "<?nvs\nnamespace Shop;\n\nclass Order {\n    \
                      return $amount * $rate;\n    }\n}\n";
 
 /// An entry point that prints `net(10) + gross(2)`, which is `31`.
-const ORDERS_ENTRY: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Order;\n\n\
+const ORDERS_ENTRY: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Order;\n\n\
                             var $order = new Order();\n\
                             echo $order->net(10) + $order->gross(2);\n";
 
@@ -2588,7 +2588,7 @@ fn code_inline_refuses_an_overridden_method() {
                public function rate(): int {\n        return 2;\n    }\n}\n";
     let flat = "<?nvs\nnamespace Shop;\n\nclass FlatFee extends Fee {\n    \
                 public function rate(): int {\n        return 3;\n    }\n}\n";
-    let entry = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Fee;\n\n\
+    let entry = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Fee;\n\n\
                  echo (new Fee())->rate();\n";
     let dir = project(
         "inline-overridden",
@@ -2723,7 +2723,7 @@ fn code_signature_changes_every_method_of_the_override_family() {
     let flat = "<?nvs\nnamespace Shop;\n\nclass FlatFee extends Fee {\n    \
                 public function rate(int $amount, bool $round): int {\n        \
                 return $amount + 3;\n    }\n}\n";
-    let entry = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Fee;\nuse Shop\\FlatFee;\n\n\
+    let entry = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Fee;\nuse Shop\\FlatFee;\n\n\
                  echo (new Fee())->rate(1, true) + (new FlatFee())->rate(1, false);\n";
     let dir = project(
         "signature-family",
@@ -2790,7 +2790,7 @@ const MONEY: &str = "<?nvs\nnamespace Shop\\Util;\n\nclass Money {\n    \
                      public static function zero(): int {\n        return 0;\n    }\n}\n";
 
 /// The entry point of a [`tax_project`], which prints `100`.
-const TAX_ENTRY: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Tax;\n\n\
+const TAX_ENTRY: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Tax;\n\n\
                          echo Tax::of(2) + Tax::of(3);\n";
 
 /// A project with [`TAX`] as written by `tax`, [`MONEY`] and [`TAX_ENTRY`].
@@ -2861,7 +2861,7 @@ const BILLED_INVOICE: &str = "<?nvs\nnamespace Shop;\n\nclass Invoice extends Do
 // covers: tools:cli/nvs-code
 #[test]
 fn code_move_member_pulls_an_instance_method_up_to_its_parent() {
-    let entry = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Invoice;\n\n\
+    let entry = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Invoice;\n\n\
                  echo (new Invoice())->title();\n";
     let dir = project(
         "move-member-pull-up",
@@ -2895,7 +2895,7 @@ fn code_move_member_pulls_an_instance_method_up_to_its_parent() {
 // covers: tools:cli/nvs-code
 #[test]
 fn code_move_member_pushes_a_method_down_when_nothing_reaches_it_through_the_parent() {
-    let entry = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Invoice;\n\n\
+    let entry = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Invoice;\n\n\
                  echo (new Invoice())->stamp();\n";
     let dir = project(
         "move-member-push-down",
@@ -2922,7 +2922,7 @@ fn code_move_member_pushes_a_method_down_when_nothing_reaches_it_through_the_par
 
     // A sibling still calls it, so the same move is refused.
     let receipt = "<?nvs\nnamespace Shop;\n\nclass Receipt extends Document {\n}\n";
-    let sibling = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Receipt;\n\n\
+    let sibling = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Receipt;\n\n\
                    echo (new Receipt())->stamp();\n";
     let dir = project(
         "move-member-push-down-sibling",

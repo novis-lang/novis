@@ -3,7 +3,7 @@ a call to a restricted method compiles in each place its `[[restrict]]` entry al
 --FILE--
 <?nvs
 // This file calls only classes that may call `App\Secret\Vault::open`.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Allowed\Door::open(), "\n";
 echo App\Admin\Tools\Panel::open(), "\n";

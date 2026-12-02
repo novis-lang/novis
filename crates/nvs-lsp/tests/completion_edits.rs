@@ -395,7 +395,7 @@ fn completion_in_a_written_class_name_offers_every_class_autoload_can_load() {
     for (name, text) in fixtures {
         std::fs::write(root.join(name), text).expect("a writable scratch file");
     }
-    let source = "<?nvs\nautoload 'Shop' from 'src';\n$c = 'Sh<|>' as class<Shop\\Animal>;";
+    let source = "<?nvs\nautoload('src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n$c = 'Sh<|>' as class<Shop\\Animal>;";
     let items = offered_in(&root.join("main.nvs"), EDITOR, source);
 
     for (label, kind) in [
@@ -447,7 +447,7 @@ fn a_path_item_replaces_the_segment_being_written() {
 
     // The crate's directory holds `Cargo.toml` beside `src` and `tests`, and a
     // root names a directory, so the file is not offered.
-    let items = offered_in(&here, EDITOR, "<?nvs\nautoload 'App' from 'sr<|>';");
+    let items = offered_in(&here, EDITOR, "<?nvs\nautoload('sr<|>', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});");
     let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
     assert_eq!(
         labels,

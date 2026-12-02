@@ -2506,12 +2506,12 @@ mod tests {
         for (module, source) in [
             (
                 "Shop",
-                "<?nvs\nautoload 'Framework\\Shop' from '../src';\n\n\
+                "<?nvs\nautoload('../src', {prefix: 'Framework\\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                  echo Core\\Router::url(Framework\\Shop\\View\\Index::show, ['id' => 1]);\n",
             ),
             (
                 "Blog",
-                "<?nvs\nautoload links 'Framework\\Shop' from '../../Shop/src';\n\n\
+                "<?nvs\nautoload('../../Shop/src', {prefix: 'Framework\\Shop', links: true});\n\n\
                  echo Core\\Router::url(Framework\\Shop\\View\\Index::show, ['id' => 3]);\n",
             ),
         ] {

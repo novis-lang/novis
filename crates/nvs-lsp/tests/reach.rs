@@ -115,7 +115,7 @@ fn class(class: &str) -> String {
 
 /// The text of a program that autoloads the library and runs `body`.
 fn program_text(body: &str) -> String {
-    format!("<?nvs\nautoload 'Framework' from './lib/Framework';\n\n{body}")
+    format!("<?nvs\nautoload('./lib/Framework', {{prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n{body}")
 }
 
 /// What a program of `role` runs.

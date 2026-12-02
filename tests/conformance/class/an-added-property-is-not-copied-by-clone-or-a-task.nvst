@@ -7,7 +7,7 @@ namespace App;
 use Acme\Shop\Cart;
 use App\CartNotes;
 
-autoload 'Acme\Shop' from './vendor/acme/shop/src';
+autoload('./vendor/acme/shop/src', {prefix: 'Acme\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 extend Cart as CartNotes {
     public int $views = 0;

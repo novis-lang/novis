@@ -3,7 +3,7 @@
 // Every read should return `null` or throw an error, and never return a forged token.
 // hostile: timeout-ms 60000
 // requires: redis
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 array<secret bytes> $keys = [Core\Crypto::generateKey()];
 Core\Time\Instant $later = Core\Time::now()->plus(Core\Time\Duration::seconds(3600));

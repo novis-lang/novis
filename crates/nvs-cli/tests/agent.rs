@@ -472,7 +472,7 @@ fn a_keyword_no_member_is_named_for_is_found_by_its_heading_and_shown_as_its_sec
     let (card, _, ok) = agent(&["show", symbol_of(line)]);
     assert!(ok, "the section's symbol resolves");
     assert!(
-        card.contains("autoload 'App' from './src';"),
+        card.contains("autoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});"),
         "the section is printed as the chapter has it: {card}"
     );
     assert!(
@@ -968,7 +968,7 @@ fn show_json_gives_each_part_of_the_card_by_kind() {
     let (section, _) = shown("programs#autoload-find-a-class-by-its-namespace");
     assert_eq!(section["kind"], "section");
     let body = section["text"].as_str().unwrap_or_default();
-    assert!(body.contains("autoload 'App' from './src';"), "{body}");
+    assert!(body.contains("autoload('./src', {{prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});"), "{body}");
 
     let (chapter, _) = shown("programs");
     assert_eq!(chapter["kind"], "chapter");
@@ -2778,7 +2778,7 @@ fn the_hook_gives_back_the_first_five_errors_in_each_agents_shape() {
 // covers: tools:agents/nvs-agent-init
 #[test]
 fn the_hook_checks_an_autoloaded_class_file_through_its_programs_map() {
-    let main = "<?nvs\nautoload 'App' from './app';\n\nuse App\\User;\n\nnew User();\n";
+    let main = "<?nvs\nautoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse App\\User;\n\nnew User();\n";
     let user = "<?nvs\nnamespace App;\n\nuse App\\Mailer;\n\nclass User {\n    \
                 public function send(): int {\n        return Mailer::count();\n    }\n}\n";
     let mailer = "<?nvs\nnamespace App;\n\nclass Mailer {\n    \
@@ -2811,7 +2811,7 @@ fn the_hook_checks_an_autoloaded_class_file_through_its_programs_map() {
 // covers: tools:agents/nvs-agent-init
 #[test]
 fn the_hook_searches_the_project_folder_when_its_cwd_is_a_subfolder() {
-    let main = "<?nvs\nautoload 'App' from './app';\n\nuse App\\User;\n\nnew User();\n";
+    let main = "<?nvs\nautoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse App\\User;\n\nnew User();\n";
     let user = "<?nvs\nnamespace App;\n\nuse App\\Mailer;\n\nclass User {\n    \
                 public function send(): int {\n        return Mailer::count();\n    }\n}\n";
     let mailer = "<?nvs\nnamespace App;\n\nclass Mailer {\n    \

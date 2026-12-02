@@ -4,7 +4,7 @@
 // a folder that the `autoload` line does not list. Both should fail to load.
 // hostile: expect-refusal
 
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // The folder is `Text`, so `App\text` should not load. Some file systems
 // ignore capitals, and this name should still fail there.

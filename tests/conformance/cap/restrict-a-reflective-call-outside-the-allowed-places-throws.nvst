@@ -3,7 +3,7 @@ a reflective call, read or constructor outside the places a `[[restrict]]` entry
 --FILE--
 <?nvs
 // This file is the application. It is not in `App\Allowed`.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $vault = new App\Secret\Vault();
 var $info = Core\Reflect::forObject($vault);

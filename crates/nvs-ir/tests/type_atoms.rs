@@ -488,7 +488,7 @@ const LOWERS_AT_FILE_SCOPE: &[&str] = &[
     "echo \"top\";",
     "?>tail",
     "use Core\\Time\\Zone;",
-    "autoload 'App' from './';",
+    "autoload('./', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});",
 ];
 
 /// The declarations a file may spell and the front end refuses.

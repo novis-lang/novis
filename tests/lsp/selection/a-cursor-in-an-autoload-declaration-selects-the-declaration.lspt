@@ -2,7 +2,7 @@
 an `autoload` declaration is one node whose literals are not nodes of their own, so one keypress selects the whole declaration — `rule:ide/the-index-answers-the-cursor`
 --FILE--
 <?nvs
-autoload 'App' from 's<|>rc';
+autoload('s<|>rc', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/User.nvs--
 <?nvs
 namespace App;

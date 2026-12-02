@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program checks the user's return from the sign-in page and gets a token for the code.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `Core\Test::answerHttp` gives a fixed reply, so this example uses no network.
 Core\Test::answerHttp('https://login.example.com/oauth/token', 200, {

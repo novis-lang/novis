@@ -2,7 +2,7 @@
 a call outside the places a `[[restrict]]` entry allows is published as `E0664` with where it is allowed in the message, and a related location at the entry's line in `package.toml`, `rule:packaging/a-restriction-limits-where-a-declaration-is-used`
 --FILE--
 <?nvs
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Secret\Vault::open(), "\n";
 --FILE app/Secret/Vault.nvs--

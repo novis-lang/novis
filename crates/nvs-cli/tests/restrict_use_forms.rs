@@ -11,7 +11,7 @@ use std::process::Command;
 
 /// The entry: both autoloads, then `body`.
 fn entry(body: &str) -> String {
-    format!("<?nvs\nautoload 'Framework' from 'framework';\nautoload 'Shop' from 'shop';\n\n{body}")
+    format!("<?nvs\nautoload('framework', {{prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\nautoload('shop', {{prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n{body}")
 }
 
 /// A fresh program folder with `files` written under it, each `(path, text)`.

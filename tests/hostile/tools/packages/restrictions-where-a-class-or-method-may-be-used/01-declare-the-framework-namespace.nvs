@@ -4,7 +4,7 @@
 // hostile: expect-refusal
 namespace Acme\Signing\Internal;
 
-autoload 'Acme\Signing' from './vendor/acme/signing/src', './app/forged';
+autoload(['./vendor/acme/signing/src', './app/forged'], {prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. This file says it is in `Acme\Signing\Internal`, the namespace that may call `sign`.
 echo (new Acme\Signing\Keys())->sign('page'), "\n";

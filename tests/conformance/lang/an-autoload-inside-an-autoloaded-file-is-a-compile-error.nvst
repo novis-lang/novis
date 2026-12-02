@@ -10,7 +10,7 @@ require './src/Bootstrap.nvs';
 echo App\Greeter::from(), "\n";
 --FILE src/Bootstrap.nvs--
 <?nvs
-autoload 'App' from './';
+autoload('./', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/Greeter.nvs--
 <?nvs
 namespace App;
@@ -19,7 +19,7 @@ namespace App;
 // honored. It is not `E0317` as well:
 // `rule:programs/one-declaration-per-autoloaded-file` counts declarations, and an
 // `autoload` is not one.
-autoload 'Other' from '../other';
+autoload('../other', {prefix: 'Other', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Greeter
 {

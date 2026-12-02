@@ -3,7 +3,7 @@
 // never a file. `App\Text\Greeter` is read from `app/Text/Greeter.nvs`: the
 // `App` prefix is dropped, and what is left becomes folders and a file name.
 
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use App\Text\Greeter;
 

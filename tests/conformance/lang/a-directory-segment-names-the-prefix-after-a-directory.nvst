@@ -17,13 +17,13 @@ echo App\Shop\Home::name(), "\n";
 echo App\Admin\Home::name(), "\n";
 --FILE Blog/public/boot.nvs--
 <?nvs
-autoload 'App\{..}' from '../src';
+autoload('../src', {prefix: 'App\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE Shop/public/boot.nvs--
 <?nvs
-autoload 'App\{..}' from '../src';
+autoload('../src', {prefix: 'App\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE Admin/boot.nvs--
 <?nvs
-autoload 'App\{.}' from './src';
+autoload('./src', {prefix: 'App\{.}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE Blog/src/Home.nvs--
 <?nvs
 namespace App\Blog;

@@ -8,7 +8,7 @@ NVS_CASE_PRESENT=here
 // so these four calls compile.
 namespace Acme\Http;
 
-autoload 'Acme\Cache' from './cache';
+autoload('./cache', {prefix: 'Acme\Cache', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $one = Core\Env::get("NVS_CASE_PRESENT");
 var $key = Core\Env::secret("NVS_CASE_PRESENT");

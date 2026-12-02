@@ -19,7 +19,7 @@ echo Plugin\Tool::from(), "\n";
 // One `*`, occupying a whole path segment, as `rule:programs/autoload` requires — any other shape
 // would be `E0318` here. Every matched directory names its own prefix, and
 // `Plugin\ → ./Plugin/src` is the only one this tree produces.
-autoload discover './*/src';
+autoload('./*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE Plugin/src/Tool.nvs--
 <?nvs
 namespace Plugin;

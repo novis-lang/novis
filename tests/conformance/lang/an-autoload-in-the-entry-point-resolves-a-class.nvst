@@ -14,7 +14,7 @@ echo App\Greeter::hello("world"), "\n";
 echo App\Text\Shout::at("quiet"), "\n";
 
 // Written last on purpose. A statement here would have run too late.
-autoload 'App' from './src';
+autoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/Greeter.nvs--
 <?nvs
 namespace App;

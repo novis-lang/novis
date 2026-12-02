@@ -3,7 +3,7 @@
 
 // `autoload links` reads the routes of every module in the `apps` folder.
 // Your program can link to these routes, but it cannot call their code.
-autoload links discover 'Framework' from 'apps/*/src';
+autoload('apps/*/src', {prefix: 'Framework', links: true});
 
 use Framework\Shop\View\Item;
 

@@ -29,7 +29,7 @@ echo $bird == null ? "null" : $bird as string, "\n";
 echo $again == $dog ? "same" : "different", "\n";
 --FILE src/Bootstrap.nvs--
 <?nvs
-autoload 'Shop' from './';
+autoload('./', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/Animal.nvs--
 <?nvs
 namespace Shop;

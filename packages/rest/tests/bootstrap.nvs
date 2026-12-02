@@ -1,2 +1,2 @@
 <?nvs
-autoload 'Novis\Rest' from '../src';
+autoload('../src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});

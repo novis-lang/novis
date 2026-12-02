@@ -7,7 +7,7 @@
 // `autoload` root is the only thing that can find them, which is
 // `rule:programs/implementing`'s "answering the query means parsing and
 // collecting declarations from every file under every autoload root".
-autoload 'App' from './modules';
+autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `App\Sub\Aardvark` sorts *after* `App\Beta` because the comparison is over
 // name segments, not over the rendered string and not over the directory walk

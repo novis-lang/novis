@@ -2,7 +2,7 @@
 each root literal of an `autoload` declaration links to the directory it resolves to against the declaring file, a directory spelled with a `/` after it, and the prefix links to the first of them — `rule:programs/autoload`
 --FILE--
 <?nvs
-autoload 'App' from 'src', 'lib';
+autoload(['src', 'lib'], {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/User.nvs--
 <?nvs
 namespace App;

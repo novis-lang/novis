@@ -714,7 +714,7 @@ fn audit_warns_on_an_autoload_prefix_no_grant_line_matches() {
     fs::create_dir_all(tree.app().join("lib/pdf")).unwrap();
     fs::write(
         tree.app().join("main.nvs"),
-        "<?nvs\nrequire './vendor/packages.nvs';\nautoload 'Legacy\\Pdf' from './lib/pdf';\n",
+        "<?nvs\nrequire './vendor/packages.nvs';\nautoload('./lib/pdf', {prefix: 'Legacy\\Pdf', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
     )
     .unwrap();
     let out = tree.nvs(&["pkg", "audit"]);

@@ -9,7 +9,7 @@ use Acme\Shop\Pen;
 use App\BookTools;
 use App\PenTools;
 
-autoload 'Acme\Shop' from './vendor/acme/shop/src';
+autoload('./vendor/acme/shop/src', {prefix: 'Acme\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 extend Book as BookTools {
     public function label(): string {

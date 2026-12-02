@@ -74,7 +74,7 @@ before it calls the method. Without `dispatch`, the CSRF check is the only check
 
 A module is a program with its own entry file on the same server. A program can link to a route of
 another module. It declares the classes of the other modules with `autoload links`, as in
-`autoload links discover 'Framework' from '../../*/src';`. Then
+`autoload('../../*/src', {prefix: 'Framework', links: true});`. Then
 `Core\Router::url(Index::show, ['id' => 3])` returns the URL of that route in the other module.
 
 - A `use` import of such a class is allowed. Any other use of the class does not compile.

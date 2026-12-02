@@ -3,7 +3,7 @@ an entry on a class restricts every use of it: `new`, a static call, a class con
 --FILE--
 <?nvs
 // This file is the application. It is not in `App\Billing`.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // Each line below uses `App\Billing\Ledger`, so none of them compiles.
 var $ledger = new App\Billing\Ledger();

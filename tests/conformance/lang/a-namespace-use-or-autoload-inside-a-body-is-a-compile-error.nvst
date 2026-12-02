@@ -7,7 +7,7 @@ A `use`, `autoload`, `type` or `namespace` written inside a body is `E0233`, nev
 class Outer {
     public static function run(): int {
         use App\Thing;
-        autoload 'App' from './src';
+        autoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
         return 1;
     }
 }
@@ -34,7 +34,7 @@ error[E0233]: a nested `use` declaration is not supported
 error[E0233]: a nested `autoload` declaration is not supported
   --> %s:7:9
   |
-7 |         autoload 'App' from './src';
+7 |         autoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this `autoload` would only take effect once control reached this statement
   = help: move the `autoload` to the top level of the file, above the code that needs it. It applies to the code below it
 

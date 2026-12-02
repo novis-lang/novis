@@ -13,7 +13,7 @@ echo App\Greeter::from(), "\n";
 echo App\Extra::from(), "\n";
 --FILE bootstrap.nvs--
 <?nvs
-autoload 'App' from './override', './vendor';
+autoload(['./override', './vendor'], {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE override/Greeter.nvs--
 <?nvs
 namespace App;

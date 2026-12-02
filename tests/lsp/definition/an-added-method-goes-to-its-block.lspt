@@ -2,7 +2,7 @@
 a call of a method an `extend` block adds jumps to the method inside the block, in the file the block is autoloaded from, and not to the extended `Core` class's stub — `rule:classes/an-extend-block-adds-members-to-a-type`, `rule:ide/the-index-answers-the-cursor`
 --FILE--
 <?nvs
-autoload 'Shop' from './shop';
+autoload('./shop', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Core\Time\Date;
 use Shop\BusinessDays;

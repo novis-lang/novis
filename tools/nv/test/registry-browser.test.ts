@@ -146,7 +146,7 @@ async function vapidPem(): Promise<string> {
  * never has an address, so each message to it fails at once with no network. */
 const SCRIPTS: Record<string, string> = {
   "channel.nvs": `<?nvs
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 array<tainted string> $words = Core\\Cli::arguments();
 string $account = Registry\\Accounts::idOf($words[0]) ?? '';
@@ -157,7 +157,7 @@ if (!$channels->verify($account, $added['id'], $added['code'])) {
 }
 `,
   "vendor.nvs": `<?nvs
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 array<tainted string> $words = Core\\Cli::arguments();
 string $account = Registry\\Accounts::idOf($words[0]) ?? '';
@@ -167,7 +167,7 @@ if (!new Registry\\Vendors(Registry\\Schema::open())->claim($vendor, $account)) 
 }
 `,
   "retract.nvs": `<?nvs
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 array<tainted string> $words = Core\\Cli::arguments();
 string $key = Core\\Str::lower(Core\\Taint::assertTrusted($words[0], 'the test names the package'));
@@ -179,7 +179,7 @@ if (!new Registry\\Releases(Registry\\Schema::open())->retract($key, $version, $
 }
 `,
   "release.nvs": `<?nvs
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 array<tainted string> $words = Core\\Cli::arguments();
 string $account = Registry\\Accounts::idOf($words[0]) ?? '';

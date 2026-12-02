@@ -1,5 +1,5 @@
 <?nvs
-autoload 'Framework\Auth' from '../Framework/src';
+autoload('../Framework/src', {prefix: 'Framework\Auth', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Core\Test;
 use Framework\Auth\FakeLogin;

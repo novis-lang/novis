@@ -6,7 +6,7 @@ ledger
 --FILE--
 <?nvs
 // This file is the application. It may call every extension.
-autoload 'Acme\Maps' from './maps';
+autoload('./maps', {prefix: 'Acme\Maps', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Shop\Courier::version(), "\n";
 echo Acme\Maps\Client::version(), "\n";

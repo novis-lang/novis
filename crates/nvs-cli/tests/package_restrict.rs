@@ -55,8 +55,8 @@ const UPPER: &str = "echo Core\\Str::upper('b'), \"\\n\";\n";
 /// A module's entry: the two `autoload` lines, a blank line, then `body` from line 5.
 fn module_entry(body: &str) -> String {
     format!(
-        "<?nvs\nautoload 'Framework\\Core' from '../../Framework/src';\n\
-         autoload 'Framework\\{{..}}' from '../src';\n\n{body}"
+        "<?nvs\nautoload('../../Framework/src', {{prefix: 'Framework\\Core', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
+         autoload('../src', {{prefix: 'Framework\\{{..}}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n{body}"
     )
 }
 
@@ -145,8 +145,8 @@ fn a_framework_folder_with_a_manifest_restricts_every_module_that_loads_it() {
 fn a_module_file_that_declares_the_framework_namespace_is_still_refused() {
     // The Signing namespace has two roots: Blog's folder first, then the framework's.
     let head = "<?nvs\n\
-                autoload 'Framework\\Core\\Signing' from '../src/Signing', '../../Framework/src/Signing';\n\
-                autoload 'Framework\\Core' from '../../Framework/src';\n\n";
+                autoload(['../src/Signing', '../../Framework/src/Signing'], {prefix: 'Framework\\Core\\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                autoload('../../Framework/src', {prefix: 'Framework\\Core', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n";
     let with_shim =
         format!("{head}{SIGN}echo Framework\\Core\\Signing\\Shim::sign('b'), \"\\n\";\n");
     let without_shim = format!("{head}{SIGN}");
@@ -185,12 +185,12 @@ fn a_module_file_that_declares_the_framework_namespace_is_still_refused() {
 fn the_frameworks_own_tests_read_its_manifest_as_the_application_file() {
     // The entry is inside `Framework/`, so the walk up from `Framework/tests` finds
     // `Framework/package.toml` as the application's file, and its entry matches by namespace.
-    let head = "<?nvs\nautoload 'Framework\\Core' from '../src';\n\n";
+    let head = "<?nvs\nautoload('../src', {prefix: 'Framework\\Core', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n";
     let direct = format!("{head}{SIGN}{UPPER}");
     let signed = format!("{head}{SIGN}");
     let borrowed = "<?nvs\n\
-                    autoload 'Framework\\Core\\Signing' from '../../Blog/src/Signing', '../src/Signing';\n\
-                    autoload 'Framework\\Core' from '../src';\n\n\
+                    autoload(['../../Blog/src/Signing', '../src/Signing'], {prefix: 'Framework\\Core\\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                    autoload('../src', {prefix: 'Framework\\Core', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                     echo Framework\\Core\\Signing\\Shim::sign('b'), \"\\n\";\n";
     let (_root, modules) = layout(&[
         ("package.toml", APPLICATION),
@@ -239,10 +239,10 @@ class Sender
     }
 }
 ";
-    let plain = format!("<?nvs\nautoload 'Framework\\{{..}}' from '../src';\n\n{UPPER}");
+    let plain = format!("<?nvs\nautoload('../src', {{prefix: 'Framework\\{{..}}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n{UPPER}");
     let loaded = format!(
-        "<?nvs\nautoload 'Framework\\Mail' from '../../Mail/src';\n\
-         autoload 'Framework\\{{..}}' from '../src';\n\n\
+        "<?nvs\nautoload('../../Mail/src', {{prefix: 'Framework\\Mail', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
+         autoload('../src', {{prefix: 'Framework\\{{..}}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n\
          echo Framework\\Mail\\Sender::subject('a'), \"\\n\";\n{UPPER}"
     );
     let (_root, modules) = layout(&[
@@ -282,10 +282,10 @@ fn every_restriction_on_a_declaration_must_hold() {
     // The application allows `App\*`, and the framework's own entry still holds.
     let application = "[[restrict]]\nuse   = 'Core\\Str::upper'\n\
                        allow = ['App\\*', 'Framework\\Core\\Signing\\*']\n";
-    let alone = "<?nvs\nautoload 'App' from '../app';\n\necho App\\Page::title('a'), \"\\n\";\n";
+    let alone = "<?nvs\nautoload('../app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\necho App\\Page::title('a'), \"\\n\";\n";
     let with_framework = format!(
-        "<?nvs\nautoload 'App' from '../app';\n\
-         autoload 'Framework\\Core' from '../../Framework/src';\n\n\
+        "<?nvs\nautoload('../app', {{prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
+         autoload('../../Framework/src', {{prefix: 'Framework\\Core', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\n\
          {SIGN}echo App\\Page::title('a'), \"\\n\";\n"
     );
     let (_root, modules) = layout(&[
@@ -316,7 +316,7 @@ fn every_restriction_on_a_declaration_must_hold() {
     // Two entries of the application's file on one method: a use passes both or neither.
     let application = "[[restrict]]\nuse   = 'Core\\Str::upper'\nallow = ['App\\*']\n\n\
                        [[restrict]]\nuse   = 'Core\\Str::upper'\nallow = ['App\\Admin\\*']\n";
-    let admin = "<?nvs\nautoload 'App' from '../app';\n\n\
+    let admin = "<?nvs\nautoload('../app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                  echo App\\Admin\\Page::title('a'), \"\\n\";\n";
     let (_root, modules) = layout(&[
         ("package.toml", application),

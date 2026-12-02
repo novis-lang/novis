@@ -166,7 +166,7 @@ export function writeCopies(dir: string, copies: number): void {
   }
   writeFileSync(
     join(dir, "public", "index.nvs"),
-    "<?nvs\nautoload 'App' from '../src';\n\nCore\\Router::dispatch(new App\\C1\\Gate());\n",
+    "<?nvs\nautoload('../src', {prefix: 'App', code: true, routes: true});\n\nCore\\Router::dispatch(new App\\C1\\Gate());\n",
   );
 }
 

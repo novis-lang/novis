@@ -3,8 +3,8 @@
 // A package file must use the package's own namespace, so this program should not compile.
 // hostile: expect-refusal
 
-autoload 'Shop' from './vendor/acme/disk/src';
-autoload 'Acme\Diskette' from './vendor/acme/disk/src';
+autoload('./vendor/acme/disk/src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/disk/src', {prefix: 'Acme\Diskette', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. A file of `Acme\Disk` says it is in `Shop`, which may read files.
 echo Shop\Reader::read('data/secret.txt');

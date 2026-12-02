@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a server sends a nonce on every reply, so the client might send requests without end.
 // It also sends nonces with line breaks and other bad characters. Each request should be sent at most twice.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Core\Test;
 

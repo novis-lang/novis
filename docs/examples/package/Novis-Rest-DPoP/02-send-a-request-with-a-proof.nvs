@@ -1,6 +1,6 @@
 <?nvs
 // Shows a client that adds a DPoP proof to every request it sends.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `Core\Test::answerHttp` gives a fixed reply, so this example uses no network.
 Core\Test::answerHttp('https://api.example.com/orders', 200, { json: ['count' => 3] });

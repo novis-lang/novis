@@ -2,7 +2,7 @@
 inside an `autoload` prefix literal the list is every namespace a declaration in the workspace is written in or under, each as its whole name, and no `Core` namespace — `rule:programs/autoload`
 --FILE--
 <?nvs
-autoload 'Ap<|>' from 'src';
+autoload('src', {prefix: 'Ap<|>', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/Blog/Post.nvs--
 <?nvs
 namespace App\Blog;

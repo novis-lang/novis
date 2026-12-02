@@ -4,7 +4,7 @@
 <?nvs
 // `Shop\Cart` is under the `Shop` prefix, so both of its roots were searched,
 // in the order they are written. `Blog\Post` is under no prefix at all.
-autoload 'Shop' from './lib', './vendor/shop';
+autoload(['./lib', './vendor/shop'], {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 echo Shop\Cart::total(), "\n";
 echo Blog\Post::title(), "\n";
 --FILE lib/Order.nvs--

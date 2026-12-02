@@ -1,7 +1,7 @@
 <?nvs
 // Sends the messages to the owners that no request sent yet, and the webhook messages that failed.
 // The `[[schedule]]` block in `nvs.toml` runs it every minute.
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $db = Registry\Schema::open();
 var $site = Registry\Site::load();

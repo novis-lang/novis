@@ -75,7 +75,7 @@ fn stderr(output: &Output) -> String {
 }
 
 /// The program: it maps `App` to `site/app` and uses one class from it.
-const MAIN: &str = "<?nvs\nautoload 'App' from './app';\n\nuse App\\User;\n\nnew User();\n";
+const MAIN: &str = "<?nvs\nautoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse App\\User;\n\nnew User();\n";
 
 /// A class the program autoloads, naming another one it autoloads.
 const USER: &str = "<?nvs\nnamespace App;\n\nuse App\\Mailer;\n\nclass User {\n    \
@@ -165,7 +165,7 @@ fn a_diagnostic_in_an_autoloaded_file_names_it_without_the_verbatim_prefix() {
     let project = Project::new("verbatim");
     project.write(
         "site/main.nvs",
-        "<?nvs\nautoload 'App' from './app';\n\nuse App\\Broken;\n\nnew Broken();\n",
+        "<?nvs\nautoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse App\\Broken;\n\nnew Broken();\n",
     );
     project.write(
         "site/app/Broken.nvs",
@@ -210,11 +210,11 @@ fn the_first_program_by_entry_path_lends() {
     let project = Project::new("two-lenders");
     project.write(
         "one.nvs",
-        "<?nvs\nautoload 'App' from './shared';\nautoload 'Lib' from './lib_one';\n",
+        "<?nvs\nautoload('./shared', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nautoload('./lib_one', {prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
     );
     project.write(
         "two.nvs",
-        "<?nvs\nautoload 'App' from './shared';\nautoload 'Lib' from './lib_two';\n",
+        "<?nvs\nautoload('./shared', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nautoload('./lib_two', {prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
     );
     project.write(
         "lib_one/Thing.nvs",
@@ -260,9 +260,9 @@ fn a_program_that_names_the_files_root_outranks_one_at_the_root() {
     let project = Project::new("owner-first");
     project.write(
         "app.nvs",
-        "<?nvs\nautoload 'Demo' from './demo';\n\necho 1;\n",
+        "<?nvs\nautoload('./demo', {prefix: 'Demo', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\necho 1;\n",
     );
-    project.write("bootstrap.nvs", "<?nvs\nautoload 'Lib' from './src';\n");
+    project.write("bootstrap.nvs", "<?nvs\nautoload('./src', {prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
     project.write(
         "src/Point.nvs",
         "<?nvs\nnamespace Lib;\n\nclass Point {\n    \
@@ -285,10 +285,10 @@ fn a_program_that_names_the_files_root_outranks_one_at_the_root() {
 #[test]
 fn the_nearest_program_that_holds_a_test_file_lends() {
     let project = Project::new("nearest-holder");
-    project.write("autoload.nvs", "<?nvs\nautoload 'Shop' from './src';\n");
+    project.write("autoload.nvs", "<?nvs\nautoload('./src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
     project.write(
         "examples/autoload.nvs",
-        "<?nvs\nautoload 'Shop\\Examples' from './src';\n",
+        "<?nvs\nautoload('./src', {prefix: 'Shop\\Examples', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
     );
     project.write(
         "examples/src/Example.nvs",
@@ -387,7 +387,7 @@ fn a_class_file_in_an_ignored_folder_finds_the_program_beside_it() {
     project.write(".gitignore", "/addons/\n");
     project.write(
         "addons/Shop/public/index.nvs",
-        "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\nnew Cart();\n",
+        "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Cart;\n\nnew Cart();\n",
     );
     project.write(
         "addons/Shop/src/Cart.nvs",
@@ -441,13 +441,13 @@ fn a_class_file_check_walks_each_program_once() {
     for program in ["a", "b", "c"] {
         project.write(
             &format!("{program}.nvs"),
-            "<?nvs\nautoload 'Framework' from './lib/Framework';\n\n\
+            "<?nvs\nautoload('./lib/Framework', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
              use Framework\\Alpha;\n\nnew Alpha();\n",
         );
     }
     project.write(
         "d.nvs",
-        "<?nvs\nautoload 'Framework' from './lib/Framework';\nautoload 'App' from './app';\n\n\
+        "<?nvs\nautoload('./lib/Framework', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nautoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
          use App\\User;\n\nnew User();\n",
     );
     project.write(
@@ -486,7 +486,7 @@ fn a_class_file_check_searches_only_its_own_project() {
     for other in ["one", "two", "three"] {
         project.write(
             &format!("other/{other}.nvs"),
-            "<?nvs\nautoload 'Other' from './lib';\n\necho 1;\n",
+            "<?nvs\nautoload('./lib', {prefix: 'Other', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\necho 1;\n",
         );
     }
 
@@ -504,7 +504,7 @@ fn a_file_with_its_own_autoload_never_borrows() {
     project.write("site/lib/.keep", "");
     project.write(
         "site/tool.nvs",
-        "<?nvs\nautoload 'Lib' from './lib';\n\nuse App\\User;\n\nnew User();\n",
+        "<?nvs\nautoload('./lib', {prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse App\\User;\n\nnew User();\n",
     );
 
     let output = project.check(&["site/tool.nvs"]);

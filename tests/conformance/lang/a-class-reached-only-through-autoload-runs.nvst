@@ -16,7 +16,7 @@ echo App\Text\Shout::at("quiet"), "\n";
 // Roots are relative to THIS file, never to the entry point, so './' is
 // `src/` and the file that declares the map does not have to know where it
 // was required from.
-autoload 'App' from './';
+autoload('./', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/Greeter.nvs--
 <?nvs
 namespace App;

@@ -3,7 +3,7 @@
 // takes the pattern once, and every folder that matches becomes the home of
 // the namespace the `*` stands for. Adding a package needs no new line here.
 
-autoload discover './packages/*/src';
+autoload('./packages/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Billing\Invoice;
 use Shipping\Label;

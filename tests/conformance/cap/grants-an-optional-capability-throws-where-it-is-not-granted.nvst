@@ -3,7 +3,7 @@ a capability a package lists as `optional` compiles where its namespace's `[gran
 --FILE--
 <?nvs
 // covers: tools:packages/grants-what-each-namespace-may-do
-autoload 'Acme\Disk' from './vendor/acme/disk/src';
+autoload('./vendor/acme/disk/src', {prefix: 'Acme\Disk', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Acme\Disk\Store::save("note"), "\n";
 try {

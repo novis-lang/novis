@@ -10,8 +10,8 @@ a `discover` glob whose `*` is not one whole path segment does not compile — `
 require './bootstrap.nvs';
 --FILE bootstrap.nvs--
 <?nvs
-autoload discover './plugin-*/src';
-autoload discover './*/*/src';
+autoload('./plugin-*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./*/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE Plugin/src/Tool.nvs--
 <?nvs
 namespace Plugin;

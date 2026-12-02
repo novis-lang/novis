@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a proof includes the nonce that a server sends.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // Some servers reply with a `DPoP-Nonce` header. A nonce is a value that the next proofs must contain.
 Core\Test::answerHttp('https://api.example.com/orders', 401, {

@@ -1,6 +1,6 @@
 <?nvs
 // Adds new products to the shop. Run it with `nvs run bin/import.nvs` from the app folder.
-autoload 'Shop' from '../src';
+autoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $store = Shop\Store::open();
 array<uint> $prices = ['Notebook' => 790, 'Pencil set' => 350, 'Water bottle' => 1490];

@@ -2,8 +2,8 @@
 a `[[restrict]]` entry names a member an `extend` block adds by the block, `'Block::member'`, and an entry on the extended type does not hold the members a block adds to it — `rule:packaging/a-restriction-limits-where-a-declaration-is-used`
 --FILE--
 <?nvs
-autoload 'App' from './app';
-autoload 'Acme\Shop' from './vendor/acme/shop/src';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/acme/shop/src', {prefix: 'Acme\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `App\Allowed` may call `isLarge`, so this call compiles.
 echo App\Allowed\Report::read(), "\n";

@@ -8,7 +8,7 @@ use LogicError;
 use Acme\Mail\Message;
 use App\MessageNotes;
 
-autoload 'Acme\Mail' from './vendor/acme/mail/src';
+autoload('./vendor/acme/mail/src', {prefix: 'Acme\Mail', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 extend Message as MessageNotes {
     public lateinit string $trackingId;

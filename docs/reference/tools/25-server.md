@@ -228,8 +228,8 @@ another module. It declares the other module's classes with `autoload links`. No
 classes for their routes only. It does not compile them, and your program cannot call them.
 
 ```nvs
-autoload 'Framework\{..}' from '../src'; // this module's own classes
-autoload links discover 'Framework' from '../../*/src'; // every module, for links only
+autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}); // this module's own classes
+autoload('../../*/src', {prefix: 'Framework', links: true}); // every module, for links only
 
 use Framework\Shop\View\Index;
 

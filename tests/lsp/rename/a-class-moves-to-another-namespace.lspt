@@ -2,7 +2,7 @@
 renaming an autoloaded class to a full name moves it to that namespace: its `namespace` line, each `use` line and its file, which moves to the folder the `autoload` reads for the new name — `rule:ide/a-type-moves-with-its-namespace`
 --FILE--
 <?nvs
-autoload 'Shop' from 'src';
+autoload('src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Shop\Cart;
 

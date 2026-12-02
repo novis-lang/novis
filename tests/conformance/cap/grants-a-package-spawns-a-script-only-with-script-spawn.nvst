@@ -6,7 +6,7 @@ a package namespace starts a script only where its `[grants]` line lists `script
 // so this spawn compiles.
 namespace Acme\Http;
 
-autoload 'Acme\Jobs' from './jobs';
+autoload('./jobs', {prefix: 'Acme\Jobs', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $job = spawn script 'jobs/run.nvs';
 echo Acme\Jobs\Starter::start(), "\n";

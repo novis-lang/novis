@@ -7,7 +7,7 @@
 // one query resolution is not lazy for, so the compiler parses every file
 // under every root, collects what each declares, and filters the result to the
 // non-abstract classes implementing `App\Module`.
-autoload 'App' from './program';
+autoload('./program', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // This returns a new `App\Alpha`, `App\Beta` and `App\Gamma`, sorted by full class name.
 // Each request gets new objects. `App\Base` is abstract and `App\Module` is the interface, so neither is in the list.

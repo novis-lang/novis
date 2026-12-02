@@ -45,8 +45,8 @@ impl Wire for TempDir {
 }
 
 /// The program's entry point: the only file that may declare `autoload`.
-const BOOT: &str = "<?nvs\nautoload 'Framework' from '../../Framework/src';\n\
-                    autoload 'Blog' from '../src';\n\nuse Blog\\Index;\n\nnew Index();\n";
+const BOOT: &str = "<?nvs\nautoload('../../Framework/src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                    autoload('../src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Blog\\Index;\n\nnew Index();\n";
 
 /// A class the program autoloads, naming a framework class it autoloads too.
 const INDEX: &str = "<?nvs\nnamespace Blog;\n\nuse Framework\\Kernel;\n\nclass Index {\n    \
@@ -220,7 +220,7 @@ fn editing_the_declaring_file_reaches_the_documents_that_borrowed_from_it() {
     documents.record_graph(&uri, before.files());
 
     // The framework's declaration goes, in the buffer and not on disk.
-    let edited = BOOT.replace("autoload 'Framework' from '../../Framework/src';\n", "");
+    let edited = BOOT.replace("autoload('../../Framework/src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n", "");
     let boot = dir.at("app/public/index.nvs");
     assert!(documents.change(&dir.uri("app/public/index.nvs"), 2, edited));
     documents.resurvey(&boot);
@@ -233,7 +233,7 @@ fn editing_the_declaring_file_reaches_the_documents_that_borrowed_from_it() {
 /// A program whose open class links to the route of a class in another file.
 /// `Index::own` links to a method of its own file that has no route.
 const LINKING_BOOT: &str =
-    "<?nvs\nautoload 'Blog' from '../src';\n\nuse Blog\\Index;\n\nnew Index();\n";
+    "<?nvs\nautoload('../src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Blog\\Index;\n\nnew Index();\n";
 const LINKING_INDEX: &str = "<?nvs\nnamespace Blog;\n\nclass Index {\n    \
                              public function link(): string {\n        \
                              return Core\\Router::url(Pages::show);\n    }\n\n    \
@@ -282,7 +282,7 @@ fn a_link_to_a_route_of_a_file_the_analysis_left_out_is_not_an_error() {
 fn the_first_program_in_path_order_is_the_one_that_lends() {
     let dir = temp("two-programs");
     let boot = |lib: &str| {
-        format!("<?nvs\nautoload 'App' from '../src';\nautoload 'Lib' from '../{lib}';\n")
+        format!("<?nvs\nautoload('../src', {{prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\nautoload('../{lib}', {{prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n")
     };
     dir.write("app/a/boot.nvs", &boot("lib-a"));
     dir.write("app/b/boot.nvs", &boot("lib-b"));
@@ -312,9 +312,9 @@ fn a_program_that_names_the_files_root_outranks_one_at_the_root() {
     let dir = temp("owner-first");
     dir.write(
         "app/app.nvs",
-        "<?nvs\nautoload 'Demo' from './demo';\n\necho 1;\n",
+        "<?nvs\nautoload('./demo', {prefix: 'Demo', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\necho 1;\n",
     );
-    dir.write("app/bootstrap.nvs", "<?nvs\nautoload 'Lib' from './src';\n");
+    dir.write("app/bootstrap.nvs", "<?nvs\nautoload('./src', {prefix: 'Lib', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
     dir.write(
         "app/src/Point.nvs",
         "<?nvs\nnamespace Lib;\n\nclass Point {}\n",
@@ -432,7 +432,7 @@ fn a_file_in_an_ignored_folder_borrows_the_map_of_the_program_beside_it() {
     dir.write("site/.gitignore", "/addons/\n");
     dir.write(
         "site/addons/Shop/public/index.nvs",
-        "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\nnew Cart();\n",
+        "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Cart;\n\nnew Cart();\n",
     );
     let cart = "<?nvs\nnamespace Shop;\n\nclass Cart {\n    \
                 public function total(): int {\n        return (new Price())->cents();\n    }\n}\n";
@@ -461,7 +461,7 @@ fn a_file_in_an_ignored_folder_borrows_the_map_of_the_program_beside_it() {
 #[test]
 fn a_braced_prefix_segment_hovers_as_the_directory_name_it_reaches() {
     let dir = temp("braced");
-    let boot = "<?nvs\nautoload 'App\\{..}' from 'src';\n";
+    let boot = "<?nvs\nautoload('src', {prefix: 'App\\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n";
     dir.write("Blog/public/index.nvs", boot);
     dir.write(
         "Blog/public/src/Post.nvs",

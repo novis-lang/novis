@@ -3,7 +3,7 @@
 // registry starts it, such as `nvs run jobs/withhold.nvs --config nvs.toml 'Acme\Http' 1.4.0 'Malware.'`.
 // The version stays in the index and the log with the reason. Its archive is deleted from every store,
 // and from the CDN when `hosting.json` has `purge`.
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 array<tainted string> $words = Core\Cli::arguments();
 if (Core\Arr::count($words) != 3) {

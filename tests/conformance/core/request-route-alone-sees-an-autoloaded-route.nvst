@@ -10,7 +10,7 @@
 //
 // The `if` branch is the child: the program answering an in-process request is
 // this same program, and `Core\Env::context()` is `Request` in that run.
-autoload 'Shop' from './lib';
+autoload('./lib', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 if (Core\Env::context() == Core\Env::Context::Request) {
     var $matched = Core\Request::route();

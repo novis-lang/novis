@@ -1,7 +1,7 @@
 <?nvs
 // This is the entry file. `nvs serve public/index.nvs` runs it once for each request.
 // The `autoload` line reads each class `Notes\...` from the folder `src`.
-autoload 'Notes' from '../src';
+autoload('../src', {prefix: 'Notes', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `dispatch` finds the route for the request and calls its method.
 // `Notes\Gate` decides if the method may run, and it shows the error pages.

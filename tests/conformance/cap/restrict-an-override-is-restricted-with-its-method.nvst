@@ -3,8 +3,8 @@ an entry on a method also restricts every override and every implementation of i
 --FILE--
 <?nvs
 // This file is the application. It is not in `Framework\Kernel`.
-autoload 'Framework' from './framework';
-autoload 'Blog' from './blog';
+autoload('./framework', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./blog', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `Blog\Post::boot` overrides `Framework\Kernel\Module::boot`, so this call does not compile.
 var $post = new Blog\Post();

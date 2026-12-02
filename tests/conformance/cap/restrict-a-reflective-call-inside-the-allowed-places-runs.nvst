@@ -3,7 +3,7 @@ a reflective call and read inside the places a `[[restrict]]` entry allows run a
 --FILE--
 <?nvs
 // This file is the application. It calls into `App\Allowed`, where the reflective acts are written.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Allowed\Door::open(), "\n";
 // covers: tools:packages/restrictions-where-a-class-or-method-may-be-used

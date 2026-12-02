@@ -10,7 +10,7 @@ require './src/Bootstrap.nvs';
 echo App\Pair::from(), "\n";
 --FILE src/Bootstrap.nvs--
 <?nvs
-autoload 'App' from './';
+autoload('./', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/Pair.nvs--
 <?nvs
 namespace App;

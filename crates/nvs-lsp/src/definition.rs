@@ -2118,7 +2118,7 @@ mod tests {
         std::fs::create_dir_all(&view).expect("create the target's folder");
         std::fs::write(view.join("Index.nvs"), TARGET).expect("write the target");
         let entry = dir.join("main.nvs");
-        let source = "<?nvs\nautoload links 'Framework\\Shop' from './Shop/src';\n\n\
+        let source = "<?nvs\nautoload('./Shop/src', {prefix: 'Framework\\Shop', links: true});\n\n\
                       echo Core\\Router::url(Framework\\Shop\\View\\Index::show, ['id' => 3]);\n";
         std::fs::write(&entry, source).expect("write the entry");
         let uri = uri_of(&entry).expect("a scratch path is UTF-8");

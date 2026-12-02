@@ -3,7 +3,7 @@
 // The `nvs.toml` next to this file mounts the documentation at `/docs` and at `/help`.
 
 // `autoload links` reads the classes of the documentation only to find their routes.
-autoload links 'Docs' from './docs/src';
+autoload('./docs/src', {prefix: 'Docs', links: true});
 
 use Core\Http\Method;
 use Docs\Page;

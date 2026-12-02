@@ -46,8 +46,8 @@ fn tree(name: &str) -> TempDir {
     }
     dir.write(
         "Blog/main.nvs",
-        "<?nvs\nautoload 'Framework' from '../lib/Framework';\n\
-         autoload 'Blog' from './src';\n\nuse Blog\\Home;\n\n\
+        "<?nvs\nautoload('../lib/Framework', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+         autoload('./src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Blog\\Home;\n\n\
          Home $home = new Home();\necho $home->total(3), \"\\n\";\n",
     );
     dir.write(
@@ -520,8 +520,8 @@ fn more_programs(dir: &TempDir, programs: usize) -> Vec<PathBuf> {
         dir.write(
             &format!("Shop{n}/main.nvs"),
             &format!(
-                "<?nvs\nautoload 'Framework' from '../lib/Framework';\n\
-                 autoload 'Shop{n}' from './src';\n\nuse Shop{n}\\Cart;\n\n\
+                "<?nvs\nautoload('../lib/Framework', {{prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
+                 autoload('./src', {{prefix: 'Shop{n}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\nuse Shop{n}\\Cart;\n\n\
                  Cart $cart = new Cart();\necho $cart->total(2), \"\\n\";\n"
             ),
         );

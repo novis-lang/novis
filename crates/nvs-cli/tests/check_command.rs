@@ -429,7 +429,7 @@ fn an_autoloaded_file_is_resolved_once() {
         let dir = scratch(&format!("count-autoload-{classes}"));
         fs::write(dir.join("nvs.toml"), "").unwrap();
         fs::create_dir_all(dir.join("lib")).unwrap();
-        let mut main = String::from("<?nvs\nautoload 'App' from './lib';\n");
+        let mut main = String::from("<?nvs\nautoload('./lib', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
         for at in 0..classes {
             fs::write(
                 dir.join("lib").join(format!("C{at}.nvs")),

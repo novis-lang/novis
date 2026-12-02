@@ -3,7 +3,7 @@
 // It signs every index file again and sends the index files to every store.
 // Then it counts the downloads of the day before from the access lines of the file hosts.
 // First it sends the reminders to the accounts that had no activity for a while.
-autoload 'Registry' from '../src';
+autoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $site = Registry\Site::load();
 var $db = Registry\Schema::open();

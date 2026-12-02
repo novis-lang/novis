@@ -6,7 +6,7 @@
 // constructor; a diagnostic names any that does not". The expansion is an array literal of `new` expressions, so a class
 // the call site would have to write `new App\Needy(8080)` for is not one it can
 // enumerate at all.
-autoload 'App' from './modules';
+autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // Both sides of the bound in one file, which is what makes this more than a
 // restatement of the error. The refused test is `required() > 0`, not "declares

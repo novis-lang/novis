@@ -2,7 +2,7 @@
 an `autoload` declaration names a prefix and a directory, not a declaration, so a jump from it goes nowhere; its root is a link instead — `rule:programs/autoload`
 --FILE--
 <?nvs
-autoload 'App' from 's<|>rc';
+autoload('s<|>rc', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE src/User.nvs--
 <?nvs
 namespace App;

@@ -6,7 +6,7 @@ a package's `[[restrict]]` entry holds for the application too: an entry in the 
 // but the package `Acme\Signing` allows only `Acme\Signing\Internal`.
 namespace App;
 
-autoload 'Acme\Signing' from './vendor/signing';
+autoload('./vendor/signing', {prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // The package's own code may call `Acme\Signing\Keys::sign`, so this call compiles.
 echo Acme\Signing\Internal\Signer::sign("page"), "\n";

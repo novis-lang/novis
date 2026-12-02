@@ -4,7 +4,7 @@ An attribute declared in an interface may be written `Owner::Name` on the interf
 <?nvs
 // `Page::Meta` is an attribute declared inside the interface `Page`.
 // `Home` and `News` implement `Page`, so they may use it.
-autoload 'Blog' from './lib';
+autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 interface Page {
     attribute Meta on method { title: string }

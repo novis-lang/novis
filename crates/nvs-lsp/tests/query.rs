@@ -18,7 +18,7 @@ use nvs_lsp::{Site, Workspace, analyse_file, symbol_at, workspace};
 
 /// The program's entry point: it autoloads `Shop` and uses three of its
 /// classes. Lines 8 to 10 declare a variable each.
-const INDEX: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\
+const INDEX: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Cart;\n\
                      use Shop\\GiftCart;\nuse Shop\\Wishlist;\n\n\
                      var $cart = new Cart();\nvar $total = $cart->addItem(3);\n\
                      var $wish = new Wishlist();\n$wish->addItem(Cart::MAX);\n\

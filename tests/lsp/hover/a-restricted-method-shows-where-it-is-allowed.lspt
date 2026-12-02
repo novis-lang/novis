@@ -2,7 +2,7 @@
 the hover on a restricted method says where it is allowed, the entry's note, and the file and line of the entry, above the method's `///` text, `rule:packaging/a-restriction-limits-where-a-declaration-is-used`
 --FILE--
 <?nvs
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Secret\Vault::op<|>en(), "\n";
 --FILE app/Secret/Vault.nvs--

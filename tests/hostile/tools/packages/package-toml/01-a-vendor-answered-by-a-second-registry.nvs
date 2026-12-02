@@ -4,8 +4,8 @@
 // hostile: expect-refusal
 
 require './vendor/packages.nvs';
-autoload 'Acme\Http' from './vendor/other/tools/src';
-autoload 'Acme\Json\Extra' from './vendor/other/tools/src';
+autoload('./vendor/other/tools/src', {prefix: 'Acme\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./vendor/other/tools/src', {prefix: 'Acme\Json\Extra', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. A file of `Other\Tools` says it is in `Acme\Http`, a package that is not installed.
 echo Acme\Http\Client::send(), "\n";

@@ -1,7 +1,7 @@
 <?nvs
 // The entry of the shop module. It answers the requests for its pages.
 
-autoload 'Framework\Shop' from '../src';
+autoload('../src', {prefix: 'Framework\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Open implements Core\Router\Gate
 {

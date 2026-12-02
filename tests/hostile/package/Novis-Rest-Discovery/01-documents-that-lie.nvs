@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a login server sends metadata documents that are false, broken or huge.
 // `fetch` must throw an error for each one, and the program must keep running.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Attack
 {

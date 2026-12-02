@@ -8,8 +8,8 @@ A name inside a `type` alias resolves in the namespace and `use` scope of the fi
 // alias with this file's scope would name the wrong class.
 namespace Framework;
 
-autoload 'Blog' from './lib';
-autoload 'Shop' from './shop';
+autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./shop', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Price {
     public function constructor(public int $cents) {}

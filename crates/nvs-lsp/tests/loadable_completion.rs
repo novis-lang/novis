@@ -34,15 +34,15 @@ const MAILER: &str = "<?nvs\nnamespace Acme;\n\nclass Mailer {}\n";
 
 /// `Shop`'s entry: the framework, its own classes, the package, and `Blog`
 /// for links only.
-const SHOP_ENTRY: &str = "<?nvs\nautoload 'Framework' from '../../Framework/src';\n\
-                          autoload 'Shop' from '../src';\n\
-                          autoload 'Acme' from '../../packages/acme-mail/src';\n\
-                          autoload links 'Blog' from '../../Blog/src';\n\n\
+const SHOP_ENTRY: &str = "<?nvs\nautoload('../../Framework/src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                          autoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                          autoload('../../packages/acme-mail/src', {prefix: 'Acme', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                          autoload('../../Blog/src', {prefix: 'Blog', links: true});\n\n\
                           use Shop\\Cart;\n\nnew Cart();\n";
 
 /// `Blog`'s entry: the framework and its own classes.
-const BLOG_ENTRY: &str = "<?nvs\nautoload 'Framework' from '../../Framework/src';\n\
-                          autoload 'Blog' from '../src';\n\n\
+const BLOG_ENTRY: &str = "<?nvs\nautoload('../../Framework/src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                          autoload('../src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                           use Blog\\Post;\n\nnew Post();\n";
 
 /// A `Shop` class no program has loaded yet.
@@ -240,8 +240,8 @@ fn an_unloaded_extend_block_of_another_module_is_not_offered() {
 
 #[test]
 fn an_autoload_prefix_still_offers_every_namespace() {
-    let text = "<?nvs\nautoload 'Framework' from '../../Framework/src';\n\
-                autoload 'Shop' from '../src';\nautoload '<|>' from '../lib';\n";
+    let text = "<?nvs\nautoload('../../Framework/src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                autoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nautoload('../lib', {prefix: '<|>', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n";
     let items = offered("prefix", "Shop/public/index.nvs", text);
     let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
     assert!(labels.contains(&"Blog"), "{labels:?}");

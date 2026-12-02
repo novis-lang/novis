@@ -106,7 +106,7 @@
 //! echo (new App\Greeter())->greet(), "\n";
 //! --FILE src/Bootstrap.nvs--
 //! <?nvs
-//! autoload 'App' from './';
+//! autoload('./', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 //! --FILE src/Greeter.nvs--
 //! <?nvs
 //! namespace App;

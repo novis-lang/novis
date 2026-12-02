@@ -21,7 +21,7 @@ use nvs_lsp::{Site, Workspace, workspace};
 
 /// The program's entry point: it autoloads `Shop` and calls `Cart::addItem`
 /// on line 6.
-const INDEX: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\n\
+const INDEX: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Cart;\n\n\
                      var $total = (new Cart())->addItem(3);\necho $total;\n";
 
 /// The class the edits change.

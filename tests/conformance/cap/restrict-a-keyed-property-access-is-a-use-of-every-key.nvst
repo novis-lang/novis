@@ -3,7 +3,7 @@ a keyed property access, `$object->$key`, may name any public property of the ke
 --FILE--
 <?nvs
 // This file is the application. It is not in `App\Billing`.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $ledger = new App\Billing\Ledger();
 // `owner` is free, and a direct read compiles.

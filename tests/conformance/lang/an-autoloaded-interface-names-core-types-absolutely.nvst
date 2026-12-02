@@ -5,7 +5,7 @@ A qualified `Core\...` name in an autoloaded interface's method signatures is ab
 // `Blog\Page` is declared in namespace `Blog`, and its signatures name
 // `Core\Html\Markup` and `Core\Http\Method`. Both mean the `Core` types, so
 // this class implements the interface with the same names.
-autoload 'Blog' from './lib';
+autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Home implements Blog\Page {
     public function render(Core\Http\Method $method): Core\Html\Markup {

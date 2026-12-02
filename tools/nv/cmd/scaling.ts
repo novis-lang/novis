@@ -524,14 +524,18 @@ export function rebased(text: string, fromDir: string, copyDir: string, copied: 
 }
 
 /**
- * A program as it reads from `copyDir`: the folder of each `autoload ... from '<path>'` is moved as
- * `rebased` moves a configuration's path. A bench of a package under `packages/` loads it this way, and
- * the copy is too deep in `.agent-tmp/` for the original relative path to reach it.
+ * A program as it reads from `copyDir`: each path of an `autoload('<path>', {...})` line, or of its
+ * list of paths, is moved as `rebased` moves a configuration's path. A bench of a package under
+ * `packages/` loads it this way, and the copy is too deep in `.agent-tmp/` for the original relative
+ * path to reach it.
  */
 function rebasedAutoloads(text: string, fromDir: string, copyDir: string, copied: string, root: string): string {
-  return text.replace(/(\bautoload\s+'[^'\r\n]*'\s+from\s+)'([^'\\\r\n]+)'/g, (whole, head: string, path: string) => {
-    const moved = movedPath(path, fromDir, copyDir, copied, root);
-    return moved === null ? whole : `${head}'${moved}'`;
+  return text.replace(/(\bautoload\(\s*)(\[[^\]\r\n]*\]|'[^'\r\n]*')/g, (_whole, head: string, paths: string) => {
+    const each = paths.replace(/'([^'\\\r\n]+)'/g, (literal, path: string) => {
+      const moved = movedPath(path, fromDir, copyDir, copied, root);
+      return moved === null ? literal : `'${moved}'`;
+    });
+    return `${head}${each}`;
   });
 }
 

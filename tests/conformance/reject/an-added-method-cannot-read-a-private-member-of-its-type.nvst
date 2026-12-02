@@ -7,7 +7,7 @@ namespace App;
 use Acme\Shop\Order;
 use App\OrderTools;
 
-autoload 'Acme\Shop' from './vendor/acme/shop/src';
+autoload('./vendor/acme/shop/src', {prefix: 'Acme\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 extend Order as OrderTools {
     public function secretTotal(): int {

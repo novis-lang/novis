@@ -3,7 +3,7 @@ an entry with `allow = []` allows no place, so every call to the restricted `Cor
 --FILE--
 <?nvs
 // No place may call `Core\Str::upper`, so both calls in this program do not compile.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Core\Str::upper("shop"), "\n";
 echo App\Label\Title::make("blog"), "\n";

@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a token server replies with errors, broken JSON and values with characters that are not allowed.
 // Every call should throw a `RuntimeError`, and no bad character should reach a message or a token.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // Each step has its own token server, so each one gets its own reply.
 final class Attack

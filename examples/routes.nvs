@@ -6,7 +6,7 @@
 // uses, so the `autoload` root on the next line is what finds the class
 // — and a program declaring no route and calling no `Core\Router` member
 // performs no scan at all.
-autoload 'App' from './routes';
+autoload('./routes', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // The three routes this program declares, one line each.
 //

@@ -2,7 +2,7 @@
 renaming an autoloaded class renames the file named after it, after the edits, because the `autoload` finds the class by that file name — `rule:ide/no-refactoring-introduces-an-alias`
 --FILE--
 <?nvs
-autoload 'Shop' from 'src';
+autoload('src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Shop\Cart;
 

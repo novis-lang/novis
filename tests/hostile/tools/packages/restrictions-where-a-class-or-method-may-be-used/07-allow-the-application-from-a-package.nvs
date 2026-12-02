@@ -4,7 +4,7 @@
 // hostile: expect-refusal
 namespace Shop;
 
-autoload 'Acme\Hooks' from './vendor/acme/hooks/src';
+autoload('./vendor/acme/hooks/src', {prefix: 'Acme\Hooks', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. This line uses the package, so its `package.toml` is read.
 // Each entry in that file tries one way to allow a place outside the package.

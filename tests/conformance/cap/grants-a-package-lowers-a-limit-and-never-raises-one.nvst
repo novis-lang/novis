@@ -4,7 +4,7 @@ a `Core\Config::set` in a package's namespace may lower a `[limits]` key and nev
 <?nvs
 // covers: tools:packages/grants-what-each-namespace-may-do
 // `Acme\Cache` has a line in `[grants]`, so it is a package.
-autoload 'Acme\Cache' from './cache';
+autoload('./cache', {prefix: 'Acme\Cache', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Acme\Cache\Store::tune(), "\n";
 echo "memory=", Core\Config::get("memory") ?? "unset", "\n";

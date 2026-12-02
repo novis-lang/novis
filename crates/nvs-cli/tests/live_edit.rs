@@ -499,7 +499,7 @@ fn a_new_module_under_a_discovery_directory_joins_implementing_without_a_restart
 
 /// An entry file that maps `App` to `./src` and prints what `say` returns for
 /// every class implementing `App\Said`, in the order `implementing` gives them.
-const IMPLEMENTING: &str = "<?nvs\nautoload 'App' from './src';\nforeach (Core\\Program::implementing<App\\Said>() as App\\Said $it) {\n    echo $it->say(), \";\";\n}\n";
+const IMPLEMENTING: &str = "<?nvs\nautoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\nforeach (Core\\Program::implementing<App\\Said>() as App\\Said $it) {\n    echo $it->say(), \";\";\n}\n";
 
 /// The file that declares `App\Said`.
 const SAID: &str = "<?nvs\nnamespace App;\ninterface Said { public function say(): string; }\n";
@@ -520,7 +520,11 @@ fn saying(name: &str, roots: &[&str]) -> String {
         .map(|root| format!("'{root}'"))
         .collect::<Vec<_>>()
         .join(", ");
-    format!("<?nvs\nautoload 'App' from {roots};\nvar $it = new App\\{name}();\necho $it->say();\n")
+    format!(
+        "<?nvs\nautoload([{roots}], {{prefix: 'App', code: true, routes: true, commands: true, \
+         tests: true, discoverable: true, links: true}});\nvar $it = new App\\{name}();\n\
+         echo $it->say();\n"
+    )
 }
 
 /// The file that declares `App\<name>`, whose `say` returns `word`.

@@ -4,8 +4,8 @@
 // hostile: expect-refusal
 namespace Shop;
 
-autoload 'Acme\Signing' from './vendor/acme/signing/src';
-autoload 'Shop' from './app/shop';
+autoload('./vendor/acme/signing/src', {prefix: 'Acme\Signing', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./app/shop', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. The application's file allows `Shop` to call `sign`, and this line calls it.
 echo (new Acme\Signing\Keys())->sign('page'), "\n";

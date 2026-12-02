@@ -1091,7 +1091,7 @@ const ORIGIN: &str = "http://localhost:8000";
 /// What the copy runs to give an account a verified webhook, as
 /// `Registry\BrowserTest::verifiedChannel` does in the application's own tests. A webhook under
 /// `.invalid` never has an address, so each message to it fails at once with no network.
-const CHANNEL_SCRIPT: &str = "<?nvs\nautoload 'Registry' from '../src';\n\n\
+const CHANNEL_SCRIPT: &str = "<?nvs\nautoload('../src', {prefix: 'Registry', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
 array<tainted string> $words = Core\\Cli::arguments();\n\
 string $account = Registry\\Accounts::idOf($words[0]) ?? '';\n\
 var $channels = new Registry\\Channels(Registry\\Schema::open());\n\

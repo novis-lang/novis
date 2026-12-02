@@ -11,7 +11,7 @@ use Acme\Shop\GiftOrder;
 use App\OrderNotes;
 use App\GiftNotes;
 
-autoload 'Acme\Shop' from './vendor/acme/shop/src';
+autoload('./vendor/acme/shop/src', {prefix: 'Acme\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 extend Order as OrderNotes {
     public int $visits = 0;

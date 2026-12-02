@@ -4,7 +4,7 @@
 
 // `autoload links` reads the folder of each module only to find its routes.
 // The program can build a link to a route of these classes. It cannot call their methods.
-autoload links discover 'Site' from './modules/*/src';
+autoload('./modules/*/src', {prefix: 'Site', links: true});
 
 use Core\Http\Method;
 use Site\Shop\Cart;

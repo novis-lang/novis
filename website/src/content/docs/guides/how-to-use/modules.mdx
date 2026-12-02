@@ -42,10 +42,10 @@ needs it to link to these modules.
 
 ## One entry file for each module
 
-Each module has its own entry file. The line `autoload 'Framework\{..}' from '../src';` loads the
+Each module has its own entry file. The line `autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});` loads the
 classes of this module from its own `src` folder.
 
-The line `autoload links discover 'Framework' from '../../*/src';` reads the classes of every module.
+The line `autoload('../../*/src', {prefix: 'Framework', links: true});` reads the classes of every module.
 Novis reads them only for their routes. It does not compile them, and your program cannot call them.
 You can import such a class with `use`, so a link can use its short name.
 

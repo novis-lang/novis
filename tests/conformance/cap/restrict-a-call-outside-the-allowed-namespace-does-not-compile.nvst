@@ -3,7 +3,7 @@ a call to a restricted method compiles only in the namespaces its `[[restrict]]`
 --FILE--
 <?nvs
 // This file is the application. It is not in `App\Allowed`.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `App\Allowed\Door::open` may call `App\Secret\Vault::open`.
 echo App\Allowed\Door::open(), "\n";

@@ -1,5 +1,5 @@
 <?nvs
-autoload 'Framework\{..}' from '../src';
+autoload('../src', {prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Open implements Core\Router\Gate
 {

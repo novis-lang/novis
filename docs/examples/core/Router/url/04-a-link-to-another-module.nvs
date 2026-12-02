@@ -3,7 +3,7 @@
 // The `nvs.toml` next to this file mounts this file at `/blog` and the shop at `/shop`.
 
 // `autoload links` reads the classes of the shop only to find their routes.
-autoload links 'Shop' from './shop/src';
+autoload('./shop/src', {prefix: 'Shop', links: true});
 
 use Core\Http\Method;
 use Shop\Cart;

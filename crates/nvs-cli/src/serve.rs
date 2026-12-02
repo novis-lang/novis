@@ -7520,16 +7520,16 @@ echo Core\Router::{member}(Docs::here);
         let shop = entry(
             "Shop",
             if shop_compiles {
-                "<?nvs\nautoload 'Framework\\Shop' from '../src';\n\n\
+                "<?nvs\nautoload('../src', {prefix: 'Framework\\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                  echo Core\\Router::url(Framework\\Shop\\View\\Index::show, ['id' => 1]);\n"
             } else {
-                "<?nvs\nautoload 'Framework\\Shop' from '../src';\n\necho 'shop'\n"
+                "<?nvs\nautoload('../src', {prefix: 'Framework\\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\necho 'shop'\n"
             },
         );
         let blog = entry(
             "Blog",
             &format!(
-                "<?nvs\nautoload links 'Framework\\Shop' from '../../Shop/src';\n\n\
+                "<?nvs\nautoload('../../Shop/src', {{prefix: 'Framework\\Shop', links: true}});\n\n\
                  echo Core\\Router::{member}(Framework\\Shop\\View\\Index::show, ['id' => 3]);\n"
             ),
         );

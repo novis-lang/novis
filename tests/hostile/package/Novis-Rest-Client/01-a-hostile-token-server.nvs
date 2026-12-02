@@ -1,7 +1,7 @@
 <?nvs
 // Attack: a token server sends replies that try to add headers to later requests, or to flood
 // the client. Every bad reply should throw a `RuntimeError`, and no bad value should reach a request.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Server
 {

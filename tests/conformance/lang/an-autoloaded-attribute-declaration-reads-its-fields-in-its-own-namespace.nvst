@@ -5,7 +5,7 @@ An attribute declaration in an autoloaded file checks an attribute's payload wit
 // `Blog\Meta` names `Layout` with no prefix, which is `Blog\Layout` in
 // `lib/Meta.nvs`. The attribute on `Blog\Home` and the call below both read
 // the declaration from that file.
-autoload 'Blog' from './lib';
+autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 foreach (Core\Program::implementingWith<Blog\Page, Blog\Meta>("render") as var $row) {
     echo $row->instance->render(), " ", $row->attribute?->path ?? "none", "\n";

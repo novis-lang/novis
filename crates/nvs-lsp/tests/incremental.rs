@@ -97,8 +97,8 @@ fn tree(programs: usize, library: usize) -> TempDir {
         dir.write(
             &format!("{name}/main.nvs"),
             &format!(
-                "<?nvs\nautoload 'Framework' from '../lib/Framework';\n\
-                 autoload '{name}' from './src';\n\nuse {name}\\Home;\n\n\
+                "<?nvs\nautoload('../lib/Framework', {{prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
+                 autoload('./src', {{prefix: '{name}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\nuse {name}\\Home;\n\n\
                  Home $home = new Home();\necho $home->total(3), \"\\n\";\n"
             ),
         );

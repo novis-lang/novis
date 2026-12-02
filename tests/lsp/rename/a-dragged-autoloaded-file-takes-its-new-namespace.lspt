@@ -2,7 +2,7 @@
 dragging an autoloaded file into another folder renames its class to the name the new path gives: its `namespace` line and each `use` line, `rule:tooling/nvs-code-answers-about-the-project`
 --FILE--
 <?nvs
-autoload 'Shop' from 'src';
+autoload('src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Shop\Cart;
 

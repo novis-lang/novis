@@ -5,7 +5,7 @@
 // `Shop\Catalog` is written nowhere in this program, and no other `Core\Router`
 // call appears. The table only has its route if `methodsFor` makes the program
 // scan the `Shop` root. Without the scan this prints `methods: 0`.
-autoload 'Shop' from './lib';
+autoload('./lib', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo "methods: ", Core\Arr::count(Core\Router::methodsFor("/catalog")), "\n";
 --FILE lib/Catalog.nvs--

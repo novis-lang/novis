@@ -3,7 +3,7 @@
 
 // The folder `modules/Framework` has a `package.toml`, so it is a package.
 // Its rules apply to this file, because this file loads it.
-autoload 'Framework\Core' from './modules/Framework/src';
+autoload('./modules/Framework/src', {prefix: 'Framework\Core', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class Posts
 {

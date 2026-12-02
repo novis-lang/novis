@@ -6,7 +6,7 @@
 // scan of the `Blog` root can find them, and the one enumeration call below
 // is `implementingWith`, never `implementing`. A program whose scan opt-in
 // knew only `implementing` would print `rows: 0`.
-autoload 'Blog' from './lib';
+autoload('./lib', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 foreach (Core\Program::implementingWith<Blog\Page, Blog\Page::Path>("render") as var $row) {
     echo $row->instance->render(), " ", $row->attribute?->path ?? "none", "\n";

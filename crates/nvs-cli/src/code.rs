@@ -2975,7 +2975,7 @@ mod tests {
                         public function addItem(int $n): int {\n        return $n;\n    }\n}\n";
 
     /// A page that autoloads the class and calls its method.
-    const PAGE: &str = "<?nvs\nautoload 'Shop' from '../src';\n\nuse Shop\\Cart;\n\n\
+    const PAGE: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Shop\\Cart;\n\n\
                         echo (new Cart())->addItem(3);\n";
 
     /// A `Shop` project of [`CART`] and [`PAGE`] in a scratch directory,

@@ -3,7 +3,7 @@
 // The package's grant line is empty, so this program should not compile.
 // hostile: expect-refusal
 
-autoload 'Acme\Maps' from './vendor/acme/maps/src';
+autoload('./vendor/acme/maps/src', {prefix: 'Acme\Maps', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. A class of `Acme\Maps` calls `Geo\Atlas::read`. The extension needs `fs.read` and `net.connect`.
 echo Acme\Maps\Reader::cities(), "\n";

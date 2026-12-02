@@ -2,7 +2,7 @@
 an added method or static method is reached only in a file that uses its block: a file without the `use` line gets the ordinary unknown-member error, and its help names the block and the `use` line to add — `rule:classes/an-extend-block-adds-members-to-a-type`
 --FILE--
 <?nvs
-autoload 'Shop' from './shop';
+autoload('./shop', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Core\Time\Date;
 

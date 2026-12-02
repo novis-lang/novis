@@ -6,7 +6,7 @@
 // bench: allocations 0
 // bench: complexity constant
 
-autoload 'Loaded' from './autoload-find-a-class-by-its-namespace';
+autoload('./autoload-find-a-class-by-its-namespace', {prefix: 'Loaded', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 use Loaded\Step;
 

@@ -1433,7 +1433,7 @@ hi
     #[test]
     fn auxiliary_files_keep_their_paths_and_their_order() {
         let parsed = case(
-            "--TEST--\nt\n--FILE--\n<?nvs\nrequire './src/B.nvs';\n--FILE src/B.nvs--\n<?nvs\nautoload 'App' from './';\n--FILE src/App/Greeter.nvs--\n<?nvs\nclass Greeter {}\n--EXPECT--\n\n",
+            "--TEST--\nt\n--FILE--\n<?nvs\nrequire './src/B.nvs';\n--FILE src/B.nvs--\n<?nvs\nautoload('./', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n--FILE src/App/Greeter.nvs--\n<?nvs\nclass Greeter {}\n--EXPECT--\n\n",
         )
         .expect("auxiliary files parse");
         assert_eq!(parsed.file, "<?nvs\nrequire './src/B.nvs';\n");

@@ -959,7 +959,7 @@ mod flagged {
         );
         dir.write(
             "tests/bootstrap.nvs",
-            "<?nvs\nautoload 'Shop' from '../src';\n",
+            "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         );
         dir.write("tests/main.nvs", "<?nvs\nrequire 'bootstrap.nvs';\n");
         for n in 0..TESTS {
@@ -1055,8 +1055,8 @@ mod never_stale {
             dir.write(
                 &format!("{name}/main.nvs"),
                 &format!(
-                    "<?nvs\nautoload 'Framework' from '../lib/Framework';\n\
-                     autoload '{name}' from './src';\n\nuse {name}\\Home;\n\n\
+                    "<?nvs\nautoload('../lib/Framework', {{prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\
+                     autoload('./src', {{prefix: '{name}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\nuse {name}\\Home;\n\n\
                      Home $home = new Home();\necho $home->total(3), \"\\n\";\n"
                 ),
             );

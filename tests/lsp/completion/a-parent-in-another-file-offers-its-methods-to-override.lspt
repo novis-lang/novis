@@ -6,7 +6,7 @@ namespace Shop\Admin;
 
 use Framework\Blueprint;
 
-autoload 'Framework' from './lib';
+autoload('./lib', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 class ProductBlueprint extends Blueprint
 {

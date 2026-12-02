@@ -3,7 +3,7 @@
 // checks a signed link may create it, so the program should not compile.
 // hostile: expect-refusal
 
-autoload links 'Framework\Shop' from './Shop/src';
+autoload('./Shop/src', {prefix: 'Framework\Shop', links: true});
 
 use Framework\Shop\View\Index;
 

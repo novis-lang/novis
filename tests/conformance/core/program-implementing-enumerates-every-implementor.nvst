@@ -9,7 +9,7 @@
 // recursive over `extends` and `implements` alike, so there are four distinct
 // routes a class can take to the interface and a filter that stopped at the
 // declared `implements` list would still answer plausibly for one of them.
-autoload 'App' from './modules';
+autoload('./modules', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 var $found = Core\Program::implementing<App\Module>();
 

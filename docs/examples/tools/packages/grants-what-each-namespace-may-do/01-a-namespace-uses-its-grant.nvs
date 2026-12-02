@@ -1,7 +1,7 @@
 <?nvs
 // Shows code in the namespace `Shop\Catalog` reading a file, because its line in `[grants]` lists `fs.read`.
 
-autoload 'Shop\Catalog' from './shop/catalog';
+autoload('./shop/catalog', {prefix: 'Shop\Catalog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // No line in `[grants]` matches this file, so it may write files.
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'products.txt');

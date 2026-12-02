@@ -2,8 +2,8 @@
 a `[[restrict]]` entry that names a method which overrides another one is an error at the entry, and its help names the parent's method to restrict — `rule:packaging/a-restriction-limits-where-a-declaration-is-used`
 --FILE--
 <?nvs
-autoload 'Framework' from './framework';
-autoload 'Blog' from './blog';
+autoload('./framework', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./blog', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Blog\Post::run(), "\n";
 // covers: tools:packages/restrictions-where-a-class-or-method-may-be-used

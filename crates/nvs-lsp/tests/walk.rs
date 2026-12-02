@@ -48,7 +48,7 @@ const BASE: &str = "<?nvs\nnamespace Framework;\n\nclass Base\n{\n    \
 const HELPER: &str = "<?nvs\nnamespace Framework;\n\nclass Helper\n{\n    \
     public function twice(int $n): int\n    {\n        return $n * 2;\n    }\n}\n";
 
-const ENTRY: &str = "<?nvs\nautoload 'Framework' from '../src';\n\nuse Framework\\Part1;\n\n\
+const ENTRY: &str = "<?nvs\nautoload('../src', {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nuse Framework\\Part1;\n\n\
     Part1 $part = new Part1();\necho $part->value(3), \"\\n\";\n";
 
 /// A tree of `files` files: the program's entry `public/index.nvs`, which

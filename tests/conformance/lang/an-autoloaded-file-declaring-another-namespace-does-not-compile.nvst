@@ -9,7 +9,7 @@ a file an autoload root reaches declares the name the map finds it by, namespace
 // in this program only because something enumerated the root: a lookup by
 // that name without the scan finds nothing. That is the order dependence the
 // rule exists to rule out, so the file does not compile either way.
-autoload 'Shop' from './src';
+autoload('./src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Core\Arr::count(Core\Program::implementing<Shop\View\Page>()), "\n";
 --FILE src/View/Page.nvs--

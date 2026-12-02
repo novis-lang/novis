@@ -2,7 +2,7 @@
 inside an `autoload discover` glob the list is the directories the text before the cursor reaches, resolved against the declaring file's directory, and no file — `rule:programs/autoload`
 --FILE--
 <?nvs
-autoload discover 'mod<|>/*/src';
+autoload('mod<|>/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE modules/Shop/src/Cart.nvs--
 <?nvs
 namespace Shop;

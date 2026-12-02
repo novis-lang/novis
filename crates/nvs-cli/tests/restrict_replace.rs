@@ -41,7 +41,7 @@ final class Door
 
 /// The entry: one call through the allowed class, which loads it, then one call of the restricted
 /// method, outside the allowed places.
-const MAIN: &str = "<?nvs\nautoload 'App' from './app';\n\necho App\\Allowed\\Door::open(\"you\"), \"\\n\";\n\
+const MAIN: &str = "<?nvs\nautoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\necho App\\Allowed\\Door::open(\"you\"), \"\\n\";\n\
                     echo App\\Secret\\Vault::open(\"me\"), \"\\n\";\n";
 
 /// A program whose entry restricts `App\Secret\Vault::open` with `replace` as its replacement.

@@ -3,7 +3,7 @@ a parameter type, a return type, an `is` type test and a `catch` that name a res
 --FILE--
 <?nvs
 // This file is the application. It is not in `App\Billing`.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Desk\Clerk::check(), "\n";
 echo App\Desk\Clerk::recover(), "\n";

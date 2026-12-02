@@ -1,6 +1,6 @@
 <?nvs
 // Shows how a program gets a new access token with the refresh token it already has.
-autoload 'Novis\Rest' from '../../../../packages/rest/src';
+autoload('../../../../packages/rest/src', {prefix: 'Novis\Rest', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // `Core\Test::answerHttp` gives a fixed reply, so this example uses no network.
 // This reply has no refresh token and no scope.

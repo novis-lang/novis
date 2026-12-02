@@ -16,12 +16,12 @@ require './bootstrap.nvs';
 require './modules/boot.nvs';
 --FILE bootstrap.nvs--
 <?nvs
-autoload 'App\*' from './*/src';
-autoload 'App\modules' from './modules';
+autoload('./*/src', {prefix: 'App\*', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./modules', {prefix: 'App\modules', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --FILE modules/boot.nvs--
 <?nvs
-autoload 'App\{.}' from './';
-autoload 'App\{..}\{.}' from './';
+autoload('./', {prefix: 'App\{.}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./', {prefix: 'App\{..}\{.}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 --EXPECT--
 
 --EXPECTF-ERROR--

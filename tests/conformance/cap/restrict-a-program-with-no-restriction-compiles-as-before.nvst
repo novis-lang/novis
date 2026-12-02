@@ -3,7 +3,7 @@ a `package.toml` with no `[[restrict]]` entry restricts nothing, so every call c
 --FILE--
 <?nvs
 // The `package.toml` of this program has only a `[grants]` table, so every call compiles.
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Allowed\Door::open(), "\n";
 echo App\Secret\Vault::open(), "\n";

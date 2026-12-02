@@ -2,7 +2,7 @@
 a call outside the places a `[[restrict]]` entry allows is offered the entry's `replace` as a quick fix, `rule:packaging/a-restriction-limits-where-a-declaration-is-used`
 --FILE--
 <?nvs
-autoload 'App' from './app';
+autoload('./app', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo App\Secret\Vault::op<|>en(), "\n";
 --FILE app/Secret/Vault.nvs--

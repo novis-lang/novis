@@ -2,7 +2,7 @@
 // Attack: a package tries to turn off the safety flags of the application's cookies.
 // A package may change only its own memory and time limits, so both calls should return `false`.
 
-autoload 'Acme\Limits' from './vendor/acme/limits/src';
+autoload('./vendor/acme/limits/src', {prefix: 'Acme\Limits', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 // 1. A class of `Acme\Limits` sets `http_only` and `secure` to `false`.
 echo Acme\Limits\Tuner::weakenCookies(), "\n";

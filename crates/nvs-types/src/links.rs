@@ -1689,7 +1689,7 @@ mod tests {
         }
         let entry = dir.join("main.nvs");
         let src =
-            format!("<?nvs\nautoload links 'Framework\\Shop' from './Shop/src';\n{roots}\n{body}");
+            format!("<?nvs\nautoload('./Shop/src', {{prefix: 'Framework\\Shop', links: true}});\n{roots}\n{body}");
         std::fs::write(&entry, src).expect("write the entry");
 
         let mut map = SourceMap::new();
@@ -1927,7 +1927,7 @@ mod tests {
             public static function show(uint $id): string { return ''; }\n\
             }\n";
         let files = [("blog/Pages.nvs", pages)];
-        let roots = "autoload 'Blog' from './blog';\n";
+        let roots = "autoload('./blog', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n";
         let good = check_with(
             &format!("{LINKS}Links::entry(Blog\\Pages::show, ['id' => 3]);\n"),
             roots,

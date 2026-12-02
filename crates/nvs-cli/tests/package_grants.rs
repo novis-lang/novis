@@ -57,7 +57,7 @@ fn check_from(entry: &Path, dir: Option<&Path>) -> (String, bool) {
 fn client_in(namespace: &str, manifest: Option<&str>) -> (String, bool) {
     let class = format!("<?nvs\nnamespace {namespace};\n\nclass Client {{}}\n");
     let entry = format!(
-        "<?nvs\nautoload '{namespace}' from 'vendor/acme/http/src';\n\nvar $client = new {namespace}\\Client();\n"
+        "<?nvs\nautoload('vendor/acme/http/src', {{prefix: '{namespace}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});\n\nvar $client = new {namespace}\\Client();\n"
     );
     let mut files = vec![
         ("main.nvs", entry.as_str()),
@@ -100,7 +100,7 @@ fn a_package_file_that_declares_a_namespace_outside_its_package_does_not_compile
 fn a_relative_entry_path_still_places_files_in_their_package() {
     let class = "<?nvs\nnamespace App;\n\nclass Client {}\n";
     let entry =
-        "<?nvs\nautoload 'App' from 'vendor/acme/http/src';\n\nvar $client = new App\\Client();\n";
+        "<?nvs\nautoload('vendor/acme/http/src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\nvar $client = new App\\Client();\n";
     let (_root, app) = layout(&[
         ("main.nvs", entry),
         ("vendor/acme/http/src/Client.nvs", class),
@@ -193,14 +193,14 @@ fn a_require_path_that_leaves_the_package_does_not_compile() {
 
 #[test]
 fn an_autoload_path_that_leaves_the_package_does_not_compile() {
-    let (stderr, ok) = boot("<?nvs\nnamespace Acme\\Http;\n\nautoload 'Acme\\Http' from 'src';\n");
+    let (stderr, ok) = boot("<?nvs\nnamespace Acme\\Http;\n\nautoload('src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
     assert!(
         ok,
         "an autoload root inside the package compiles:\n{stderr}"
     );
 
     let (stderr, ok) =
-        boot("<?nvs\nnamespace Acme\\Http;\n\nautoload 'Acme\\Http' from '../../../lib';\n");
+        boot("<?nvs\nnamespace Acme\\Http;\n\nautoload('../../../lib', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n");
     assert!(
         !ok && stderr.contains("E0661"),
         "`..` leaves the package:\n{stderr}"
@@ -298,7 +298,7 @@ fn reads_the_environment(grants: Option<&str>) -> (String, bool) {
         "<?nvs\nnamespace Acme\\Http;\n\nfinal class Client\n{{\n    \
          public static function read(): void\n    {{\n{ENV_READS}    }}\n}}\n"
     );
-    let entry = "<?nvs\nautoload 'Acme\\Http' from 'vendor/acme/http/src';\n\n\
+    let entry = "<?nvs\nautoload('vendor/acme/http/src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                  Acme\\Http\\Client::read();\n";
     let mut files = vec![
         ("main.nvs", entry),
@@ -353,7 +353,7 @@ fn starts_a_script(body: &str, line: &str) -> (String, bool) {
          public static function job(): void\n    {{\n    }}\n}}\n"
     );
     let grants = format!("[grants]\n'Acme\\Http\\*' = [{line}]\n");
-    let entry = "<?nvs\nautoload 'Acme\\Http' from 'vendor/acme/http/src';\n\n\
+    let entry = "<?nvs\nautoload('vendor/acme/http/src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                  Acme\\Http\\Client::start();\n";
     let (_root, app) = layout(&[
         ("main.nvs", entry),
@@ -489,7 +489,7 @@ fn check_with_extension(extension: &[u8], files: &[(&str, &str)]) -> (String, bo
 fn package_calls_meter(extension: &[u8], line: &str) -> (String, bool) {
     let class = "<?nvs\nnamespace Acme\\Http;\n\nfinal class Client\n{\n    \
                  public static function run(): void\n    {\n        Shop\\Meter::spin(1);\n    }\n}\n";
-    let entry = "<?nvs\nautoload 'Acme\\Http' from 'vendor/acme/http/src';\n\n\
+    let entry = "<?nvs\nautoload('vendor/acme/http/src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
                  Acme\\Http\\Client::run();\n";
     let grants = format!("[grants]\n'Acme\\Http\\*' = {line}\n");
     check_with_extension(

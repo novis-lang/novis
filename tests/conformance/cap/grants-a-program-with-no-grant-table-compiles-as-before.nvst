@@ -5,7 +5,7 @@ with no `package.toml`, every namespace has the application's capabilities, so a
 // covers: tools:packages/grants-what-each-namespace-may-do
 // There is no `[grants]` table, so `Acme\Cache` can read files like the
 // application can.
-autoload 'Acme\Cache' from './cache';
+autoload('./cache', {prefix: 'Acme\Cache', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
 
 echo Acme\Cache\Store::load(), "\n";
 --FILE cache/Store.nvs--

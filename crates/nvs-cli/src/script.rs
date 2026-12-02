@@ -4266,7 +4266,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("vendor")).expect("the root it hits");
         std::fs::write(
             dir.join("Bootstrap.nvs"),
-            "<?nvs\nautoload 'Framework' from './src', './vendor';\n",
+            "<?nvs\nautoload(['./src', './vendor'], {prefix: 'Framework', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
         )
         .expect("the file declaring the map");
         std::fs::write(dir.join("vendor").join("Core.nvs"), declaring("vendor"))

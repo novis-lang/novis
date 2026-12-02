@@ -31,7 +31,7 @@ It does not look in the folder of the entry file. When the folder you run `nvs` 
 
 ## Classes are found by their namespace
 
-The entry file has one `autoload` line, for example `autoload 'App' from '../src';`. With this
+The entry file has one `autoload` line, for example `autoload('../src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});`. With this
 line, the class `App\Orders\Order` is read from `src/Orders/Order.nvs`. You never write a file
 name to load a class.
 
