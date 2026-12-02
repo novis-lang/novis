@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/routing/a-link-reaches-another-module.md, docs/rules/routing/routes-are-compiled-not-registered.md, docs/rules/programs/implementing.md, docs/rules/testing/test-attribute.md, docs/rules/packaging/a-fetched-package-is-an-autoload-line.md, docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md, docs/rules/ide/the-request-set-is-closed.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "the call form parses, and the map adds up the features of every line per folder"
-    status: open
+    status: done
     context: [crates/nvs-syntax/src/parser/decl.rs, crates/nvs-syntax/src/ast.rs, crates/nvs-hir/src/requires.rs, crates/nvs-diagnostics/src/code/names.rs]
   - id: 3
     title: "a class gets rows and a place in implementing only from the features of its folder"
@@ -249,6 +249,16 @@ editor index stores one feature set per folder per entry.
 - `discover` and `links` leave the contextual keywords of
   `rule:classes/reserved-spellings-are-lower-case` once stage 5 removes the old form.
 
+**Decided in stages 2 and 3.**
+- The bag checks live in `nvs-hir` (`check_line`), because `AutoloadMap::build` needs the features.
+  Stage 6's doc table in `nvs-types` keys on `nvs_hir::autoload::Feature`.
+- A class's checks all run, and its route and command rows are dropped afterwards when its folder
+  lacks the feature, so a mistake in a class is reported however its folder is used.
+- A class whose symbol cannot be found loses its tests, the safe default.
+- A package entry already declares its own folder with a line of its own
+  (`packages/rest/tests/bootstrap.nvs`), and its test files are `require`d, so they have every
+  feature. Stage 5 rewrites that line, and nothing more is needed for a package's own tests.
+
 **What stops it.** One attempt per item, and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -310,28 +320,34 @@ have landed. It gets the list and the new `programs/autoload.md`.
   error about adding up names every line involved. `crates/nvs-diagnostics/src/code/names.rs:111`.
 - [x] `render` (`autoload.rs:856`): `nvs check --autoload-map` prints each folder with its features,
   and keeps the `missing` section.
-- [ ] The tests of the check `map`, in a `mod autoload_features` beside the map tests at
+- [x] The tests of the check `map`, in a `mod autoload_features` beside the map tests at
   `crates/nvs-hir/src/requires.rs:2180`. The old helpers `links`, `discover` and `discover_under`
   (`requires.rs:2913`) give way to one helper that takes a feature set. Then
   `cargo test --lib autoload_features` once.
 
 ### 3. a class gets rows and a place in implementing only from the features of its folder
 
-- [ ] `crates/nvs-types/src/check.rs:987`: the `ClassDecl` arm asks the map for the features of the
-  class's file once, and calls `check_class_routes`, `check_class_commands` and `check_class_tests`
-  only for the features it has. The declaration checks those functions run that are not about rows
-  still run for every class.
-- [ ] `crates/nvs-types/src/test_code.rs:153`: `listed_implementors` keeps only classes whose folder
+- [x] `crates/nvs-types/src/check.rs:987`: the `ClassDecl` arm runs every check as before, then
+  `keep_rows_of_features` drops the command and route rows the class added when its file lacks
+  `commands` or `routes`. The declaration checks still run for every class.
+- [x] `crates/nvs-types/src/test_code.rs:153`: `listed_implementors` keeps only classes whose folder
   has `discoverable` (with `require`d files and the entry always kept).
-- [ ] `crates/nvs-hir/src/requires.rs:596`: the scan lists only folders with a listing feature
+- [x] `crates/nvs-hir/src/requires.rs:596`: the scan lists only folders with a listing feature
   (`enumerate_recording`, `autoload.rs:790`). `crates/nvs-cli/src/bundle.rs:397` bundles what
   § *A scan lists only* says.
-- [ ] `crates/nvs-types/src/test_inherit.rs:296`: the package filter is removed.
+- [x] `crates/nvs-types/src/test_inherit.rs:296`: the package filter is removed.
   `crates/nvs-cli/src/package/fetch.rs:589` writes `autoload('./<slug>/src', {prefix: '<prefix>', code: true});`.
   The package entry's own line is settled as § *`tests` replaces the package test rule* says.
 - [ ] The five conformance cases of the check `rows` at `tests/conformance/lang/<name>.nvst:1`, plus
   one that a subclass in a code-only folder nothing names cannot be created. The four tests of the
   check `scan` in a `mod autoload_scan` in `requires.rs`. Then each check once.
+  - [x] The four `scan` tests, green once.
+  - [ ] `a-route-in-a-folder-without-routes-is-not-served.nvst`
+  - [ ] `a-command-in-a-folder-without-commands-is-not-a-command.nvst`
+  - [ ] `a-test-in-a-folder-without-tests-does-not-run.nvst`
+  - [ ] `a-class-in-a-folder-without-discoverable-is-not-listed.nvst`
+  - [ ] `a-class-of-a-code-only-folder-runs-where-it-is-named.nvst`, and the case that a subclass
+    in a code-only folder nothing names cannot be created. Then the check `rows` once.
 
 ### 4. a link reaches a route through the links feature, here or on another mount
 
@@ -448,42 +464,39 @@ another. The two sets of files are disjoint.
 
 ### State
 
-Stage 2's code is written, with build and clippy green. Its tests are written and **not run yet**.
+Stage 2 is done: `map`'s 11 tests and the rewritten parser and map tests are green.
 
-- Parser (`crates/nvs-syntax/src/parser/decl.rs`, `parse_autoload_decl`): `autoload(<path or
-  list>, {..})`. `AutoloadDecl` (`ast.rs`) now has `paths`, `listed`, `prefix`, `keys:
-  Vec<AutoloadKey>` and `old: Option<OldAutoload>`. `AutoloadKind` is gone. The keyword form parses
-  into the same node with `old` set (`Every` or `Links`). A non-literal feature value is E0123 at the
-  value. A second `prefix` is kept as a key, so the map reports it as written twice.
-- Map (`crates/nvs-hir/src/autoload.rs`): `Feature`, `Features` (a one-byte set, `Display` sorts
-  alphabetically) and `Key`. `Site` has `keys` and `listed` in place of `links`, and
-  `SiteKind::NoPrefix` is new. `check_line` judges each line alone. `add_line` merges same prefix and
-  same folders and reports E0315 otherwise. `add_up` fills each `Entry::folder` from every line at or
-  above the folder, and reports E0342. The links half and all shadowing are removed. `resolve`,
-  `claims`, `name_at`, `loads_file`, `prefixes` and `enumerate` read folders with `code`, and
-  `resolve_link` reads folders with `links`. `render` prints `prefix  folder  features`, then
-  `skipped` and `missing`.
-- Codes: E0339 no feature, E0340 false, E0341 unknown or twice, E0342 needs code, E0343 needs
-  prefix. E0315 and E0318 are widened. The link-without-`links` code is left to stage 4.
-- Decided: the bag checks live in `nvs-hir` (`check_line`), because `AutoloadMap::build` needs the
-  features. Stage 6's doc table in `nvs-types` keys on `nvs_hir::autoload::Feature`. The nightly
-  failures the sweep named are fixed on `main` (`50d6fc8a09`, `7df06f482b`).
+Stage 3's code is committed (`1bddcd4e01`), with build, clippy and the four `scan` tests green.
+
+- `nvs_hir::FileFeatures` (`autoload.rs`) is the features of each file loaded out of a folder,
+  `Module::features`. A file not in it has every feature: the entry, each file a `require` names
+  (`named_directly` also covers a file first autoloaded and later required), and a carried
+  extension's source. `AutoloadMap::features_at` adds up the folders a path lies in.
+- `Env::features` is `Option<&FileFeatures>`, `None` in the signature and lowering passes.
+  `check::file_features` reads it. `keep_rows_of_features` (`check.rs`) truncates the rows a class
+  added. `test_inherit::merge` takes `&FileFeatures`, and a class whose symbol is missing loses its
+  tests (the safe default). `after_walk` lost its `packages` parameter.
+- `enumerate()` still lists every `code` folder (the editor's `loadable_links`).
+  `enumerate_listed()` and `enumerate_recording()` list only `Features::is_listed` folders.
+- Stage 2's codes: E0339 to E0343. The link-without-`links` code is left to stage 4. The sweep's
+  nightly failures were already fixed on `main` (`50d6fc8a09`, `7df06f482b`), after that run.
 
 ### Next
 
-1. Run `cargo test --lib autoload_features` once (the 11 tests at the end of
-   `crates/nvs-hir/src/requires.rs`, `mod autoload_features`). Then run, once by name, the tests this
-   stage rewrote: `cargo test --lib an_autoload_call_parses
-   the_keyword_form_of_autoload_still_parses a_feature_value_not_written_directly_is_reported`
-   (nvs-syntax), and `a_links_only_folder_loads_nothing` and
-   `the_map_says_which_indexed_file_it_loads` (nvs-hir). Render column widths in
-   `two_lines_that_reach_one_folder_add_their_features` and
-   `the_autoload_map_prints_each_folders_features` were typed by hand, so check them first.
-2. Then stage 3 from its first item.
+1. Stage 3's last item: the six conformance cases under `tests/conformance/lang/`, named in its
+   checkpoints. Each writes a bootstrap with the call form, a folder that lacks the feature, and
+   shows the row is absent (a route not served, a command unknown, a test not run, a class not
+   listed). Copy the multi-file shape of an existing autoload case, such as
+   `tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst`. Then run the
+   check `rows` once (`looper check --name rows`).
+2. Then stage 4 from its first item.
 
 Tests expected red until stage 5: every conformance case and CLI test that prints
 `--autoload-map` (the old `explicit`/`discover`/`links`/`shadowed` columns are gone), and
 `tests/conformance/lang/an-explicit-autoload-prefix-shadows-a-discover-glob.nvst` (now E0315).
 Any fixture whose explicit prefix repeats a glob's prefix at another folder is now E0315.
+Stage 3 adds: any test that runs a package's `#[Test]` methods from an application entry (the
+package filter is gone, so they now run where the old-form line gives every feature), and
+`nvs build --compile` tests that expect a code-only folder's unloaded files in the bundle.
 
 ### Backlog
