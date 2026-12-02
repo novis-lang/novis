@@ -707,15 +707,18 @@ impl AutoloadMap {
     #[must_use]
     pub fn build_borrowing(own: &[Site], borrowed: &[Site], diags: &mut Diagnostics) -> Self {
         let mut map = Self::default();
+        // Each prefix's place in `entries`, so a line finds its prefix in one
+        // lookup: O(lines) while compiling, released with the build.
+        let mut at: FxHashMap<Vec<String>, usize> = FxHashMap::default();
         for site in own {
             if check_line(site, diags) {
-                map.add_line(site, false, diags);
+                map.add_line(site, false, &mut at, diags);
             }
         }
         let mut unreported = Diagnostics::new();
         for site in borrowed {
             if check_line(site, &mut unreported) {
-                map.add_line(site, true, &mut unreported);
+                map.add_line(site, true, &mut at, &mut unreported);
             }
         }
         map.sites = own.to_vec();
@@ -724,8 +727,15 @@ impl AutoloadMap {
     }
 
     /// Adds one checked line to the map: its prefix and folders, or for a glob
-    /// each folder it matches under the name the folder gives it.
-    fn add_line(&mut self, site: &Site, borrowed: bool, diags: &mut Diagnostics) {
+    /// each folder it matches under the name the folder gives it. `at` is each
+    /// prefix's index in `entries`, kept up to date here.
+    fn add_line(
+        &mut self,
+        site: &Site,
+        borrowed: bool,
+        at: &mut FxHashMap<Vec<String>, usize>,
+        diags: &mut Diagnostics,
+    ) {
         let reached: Vec<(Vec<String>, Vec<PathBuf>)> = match &site.kind {
             SiteKind::Prefix { prefix, roots, .. } => {
                 match prefix_segments(&site.base_dir, prefix, site.span) {
@@ -784,7 +794,7 @@ impl AutoloadMap {
                 .collect()
         };
         for (segments, roots) in reached {
-            if let Some(entry) = self.entries.iter_mut().find(|e| e.segments == segments) {
+            if let Some(entry) = at.get(&segments).map(|&i| &mut self.entries[i]) {
                 // Two entry files of one application, such as a request entry
                 // and a scheduled script, may each write a line for one folder:
                 // the same prefix and folders are one home, and the lines add up.
@@ -799,6 +809,7 @@ impl AutoloadMap {
                 }
                 continue;
             }
+            at.insert(segments.clone(), self.entries.len());
             self.entries.push(Entry {
                 segments,
                 folder: Vec::new(),
@@ -820,30 +831,34 @@ impl AutoloadMap {
     /// folder above it, then reports each feature that needs `code` on a
     /// folder without it, naming every line that reaches the folder.
     ///
-    /// O(folders²) path comparisons while compiling, over the few folders a
-    /// program writes.
+    /// Each folder looks up itself and each folder above it in one hash map of
+    /// the lines' folders, so the work is O(folders × depth) while compiling,
+    /// and the map is released when this returns.
     fn add_up(&mut self, diags: &mut Diagnostics) {
-        let lines: Vec<(PathBuf, Features)> = self
+        let mut lines: FxHashMap<&Path, Features> = FxHashMap::default();
+        for entry in &self.entries {
+            for root in &entry.roots {
+                let sum = lines.entry(root.as_path()).or_insert(Features::NONE);
+                *sum = sum.union(entry.features);
+            }
+        }
+        let folders: Vec<Vec<Features>> = self
             .entries
             .iter()
-            .flat_map(|entry| {
+            .map(|entry| {
                 entry
                     .roots
                     .iter()
-                    .map(|root| (root.clone(), entry.features))
+                    .map(|root| {
+                        root.ancestors()
+                            .filter_map(|above| lines.get(above))
+                            .fold(Features::NONE, |sum, features| sum.union(*features))
+                    })
+                    .collect()
             })
             .collect();
-        for entry in &mut self.entries {
-            entry.folder = entry
-                .roots
-                .iter()
-                .map(|root| {
-                    lines
-                        .iter()
-                        .filter(|(above, _)| root.starts_with(above))
-                        .fold(Features::NONE, |sum, (_, features)| sum.union(*features))
-                })
-                .collect();
+        for (entry, folder) in self.entries.iter_mut().zip(folders) {
+            entry.folder = folder;
         }
         for entry in &self.entries {
             let Some(at) = entry.needs.first() else {
