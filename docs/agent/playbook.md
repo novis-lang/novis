@@ -766,6 +766,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A `.lspt` case's own `case.nvs` can never be an autoloaded class file.** A scan and a probe
+  name a file by its stem, and `case` is no class name. In `autoload-features` stage 7, a lens on a
+  route in an autoloaded folder showed no program at all until the case asked another file with
+  `codeLens in=<path>`. A program that should serve the route also needs a router call or a name
+  that loads the class, or it never scans the folder. See `crates/nvs-lsp/src/case.rs`.
 - **A fake Windows pipe server whose client closes at once never ends its `accept` thread.** In
   `file-scan` stage 1, the nightly's Windows shard hung two hours on a `nvs reload` case: the
   client checked the pid and closed before the thread reached `ConnectNamedPipe`, which then saw
