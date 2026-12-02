@@ -1,0 +1,15 @@
+<?nvs
+// Shows a module that adds its own classes and its own routes with one line.
+
+// `code: true` loads the classes of the Shop module by their names.
+// `routes: true` adds its `#[Route]` methods to this program.
+autoload('./modules/Shop/src', { prefix: 'Site\Shop', code: true, routes: true });
+
+use Core\Http\Method;
+use Site\Shop\Home;
+
+echo Home::title(), "\n";
+
+// `Core\Router::match` finds the route for a path. This prints `/cart/3: served`.
+?Core\Router\Match $cart = Core\Router::match(Method::Get, '/cart/3');
+echo '/cart/3: ', $cart == null ? 'not served' : 'served', "\n";

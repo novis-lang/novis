@@ -6,13 +6,17 @@ description: How #[Core\Command] and #[Core\Option] declare command-line command
 import FeatureSection from '@components/FeatureSection.astro'
 
 `Core\Program::implementing<I>()` returns one new object of every class that implements `I`. You
-do not need to list the classes yourself. The compiler finds them while it compiles.
+do not need to list the classes yourself. The compiler finds them while it compiles. A class in an
+`autoload` folder is found only when the line of that folder has `discoverable: true`.
 
 <FeatureSection examples="lang/attributes/core-program-implementing-i-every-class-that-is-an-i" heading="Every class that implements an interface" id="every-class-that-implements-an-interface" />
 
 <FeatureSection examples="lang/attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute" heading="Classes with an attribute" id="classes-with-an-attribute" />
 
 <FeatureSection examples="lang/attributes/core-command-and-core-option-the-command-table" heading="Commands" id="commands" />
+
+A `#[Command]` method in an `autoload` folder is a command only when the line of that folder has
+`commands: true`.
 
 An argument or an option can be a `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime`. The user
 writes it as its ISO text, such as `2026-03-09`. A `DateTime` needs its time zone, as in

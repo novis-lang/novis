@@ -1,7 +1,8 @@
 `Core\Program::implementing<I>()` gives you one object for every class in your program that
 implements the interface `I`. Novis works that list out while it compiles your program, so nothing is
 registered while it runs and no list of classes is written anywhere. A class joins the list by
-implementing the interface.
+implementing the interface. A class under an `autoload` folder joins it only when that folder has
+`discoverable: true`.
 
 The array is sorted by the full class name. The order is the same on every machine and never depends
 on the file system. An `abstract` class is not in the list, because `new` cannot create one. Every

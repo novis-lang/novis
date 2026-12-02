@@ -1,0 +1,54 @@
+<?nvs
+// Attack: a program loads only the classes of the Shop module. It names those classes
+// to get the Shop routes served, the Shop tests run and the Shop classes listed.
+// Every attempt should fail.
+// proof: test
+
+autoload('./shop', { prefix: 'Shop', code: true });
+
+use Core\Http\Method;
+use Core\Test;
+
+// This file has every feature, so its own route, test and plug-in count.
+class LocalExport implements Shop\Plugin
+{
+    public function name(): string
+    {
+        return 'local export';
+    }
+}
+
+// This class extends a Shop class that has a route.
+class MyCart extends Shop\Cart
+{
+}
+
+class AnotherModuleTest
+{
+    #[Test]
+    public function itsRouteIsNotServed(): void
+    {
+        // 1. Calls a Shop method and extends the Shop class, then looks for the Shop route.
+        Test::assertEquals(Shop\Cart::total(2), 10);
+        Test::assertEquals(MyCart::total(3), 15);
+        Test::assertNull(Core\Router::match(Method::Get, '/cart/3'));
+    }
+
+    #[Test]
+    public function itsClassIsNotListed(): void
+    {
+        // 2. Creates a Shop plug-in, then lists every plug-in of the program.
+        Shop\Plugin $made = new Shop\Export();
+        Test::assertEquals($made->name(), 'shop export');
+        array<Shop\Plugin> $listed = Core\Program::implementing<Shop\Plugin>();
+        Test::assertCount($listed, 1);
+        Test::assertEquals($listed[0]->name(), 'local export');
+    }
+
+    #[Test]
+    public function itsTestsDoNotRun(): void
+    {
+        // 3. Calls a method of the Shop test class. Its failing test should still not run.
+        Test::assertEquals(Shop\CartTest::label(), 'shop tests');
+    }
+}

@@ -729,11 +729,7 @@
         },
         {
           "name": "keyword.other.nvs",
-          "match": "(?<![$\\w])(?:from|discover)\\b(?=\\s*['\"$])"
-        },
-        {
-          "name": "keyword.other.nvs",
-          "match": "(?<![$\\w])(?<!->)(?<!::)links\\b(?=\\s+(?:discover\\b|['\"]))"
+          "match": "(?<![$\\w])(?<!->)(?<!::)from\\b(?=\\s*\\$)"
         },
         {
           "name": "keyword.other.nvs",

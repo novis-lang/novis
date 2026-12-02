@@ -8,7 +8,9 @@ arguments, use `Core\Program::constructors`. A framework uses this to find its p
 checks, so nobody has to keep a list of them up to date.
 
 **Good to know:** Novis finds the classes when it compiles your program, so nothing is searched while
-the program runs. Every call creates new objects.
+the program runs. A class under an `autoload` folder is found only when that folder has
+`discoverable: true`. Every call creates new objects.
 
-**The examples below** run every health check of a service, pick an export format by its name, print
-a help page that lists every command, and find every class that extends a base class.
+**The examples below** run every health check of a service and pick an export format by its name.
+They also print a help page that lists every command, and find every class that extends a base
+class.

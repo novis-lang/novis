@@ -80,8 +80,13 @@ another module. Its `autoload` line gives the folders of the other modules the k
 `autoload('../../*/src', { prefix: 'Framework', links: true });`. Then
 `Core\Router::url(Index::show, ['id' => 3])` returns the URL of that route in the other module.
 
-- A `use` import of such a class is allowed. Any other use of the class does not compile.
-- The class is not compiled into your program. Your program cannot call its methods.
+- A folder with `links` and no `routes` is served by another module. A link to one of its routes
+  goes to that module.
+- When the folder has only `links`, its classes are not compiled into your program. Your program
+  cannot call their methods. A `use` import of such a class is allowed. Any other use of the class
+  does not compile.
+- A folder can have `code` and `links` without `routes`. Your program can then call its classes, and
+  a link to one of its routes still goes to the other module.
 - The compiler checks the link as it checks a local link. The method must exist and have a
   `#[Core\Route]`, and every capture needs a value.
 - `nvs.toml` says where each module is served, such as under the path `/shop`. This place is called

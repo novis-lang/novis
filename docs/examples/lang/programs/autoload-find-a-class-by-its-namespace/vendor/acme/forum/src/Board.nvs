@@ -1,0 +1,12 @@
+<?nvs
+namespace Acme\Forum;
+
+class Board
+{
+    #[Core\Route(path: '/forum', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function index(): void
+    {
+        echo 'all topics';
+    }
+}

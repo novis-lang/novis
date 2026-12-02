@@ -1,0 +1,18 @@
+<?nvs
+// Shows how a program serves the routes of a package that it installed.
+
+// `nvs pkg fetch` writes `vendor/packages.nvs`. Its lines load the classes of each package.
+require './vendor/packages.nvs';
+
+// This second line adds the routes of the forum package. Two lines for one folder add up.
+autoload('./vendor/acme/forum/src', { prefix: 'Acme\Forum', routes: true });
+
+use Core\Http\Method;
+
+// The mailer package has no second line, so its route is not served.
+// This prints `/forum: served`, then `/unsubscribe: not served`.
+array<string> $paths = ['/forum', '/unsubscribe'];
+foreach ($paths as string $path) {
+    ?Core\Router\Match $found = Core\Router::match(Method::Get, $path);
+    echo $path, ': ', $found == null ? 'not served' : 'served', "\n";
+}

@@ -1,0 +1,10 @@
+<?nvs
+namespace Shop;
+
+class Export implements Plugin
+{
+    public function name(): string
+    {
+        return 'shop export';
+    }
+}

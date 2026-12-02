@@ -4,7 +4,8 @@ the capture with the same name in the path. The other values become the query st
 a string such as `/articles/42?page=2`.
 
 Every value is percent-encoded, so a visitor's text cannot change where the link goes. A method
-written in the call must have a `#[Route]`, or the program does not compile.
+written in the call must have a `#[Route]`, or the program does not compile. When its class is
+under an `autoload` folder, that folder needs `links: true`.
 
 The method can also be a variable, such as an item of an `array<callable>` menu. For an instance
 method, write `$shop->order(...)`. When the variable is not a method with a `#[Route]`, `url`

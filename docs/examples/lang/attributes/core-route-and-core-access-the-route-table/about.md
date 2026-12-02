@@ -1,6 +1,8 @@
 `#[Core\Route]` on a method gives it a path and an HTTP method. `#[Core\Access]` says who may
 use it. A route needs both.
 
+A route of a class under an `autoload` folder is served only when that folder has `routes: true`.
+
 A path has fixed segments and captures. `{id}` matches one segment, `{id?}` one or none, and
 `{path...}` all remaining segments. Each capture goes to the parameter with the same name, converted
 to its type. A parameter with `#[Core\Query]` gets its value from the query string. A bad query

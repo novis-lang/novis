@@ -39471,7 +39471,7 @@
           "lang": "nvs"
         },
         {
-          "code": "<?nvs\nautoload 'App' from './lib';\n\nvar $greeters = Core\\Program::implementing<App\\Greeter>();\necho 'found ', Core\\Arr::count($greeters), \"\\n\";\nforeach ($greeters as App\\Greeter $greeter) {\n    echo $greeter->greet(), \"\\n\";\n}\n\n// The id is a digest of these very files, so no example can print it and stay\n// reproducible. Its shape is what holds from run to run.\nstring $id = Core\\Program::id();\necho 'id is ', Core\\Str::length($id), ' characters, and stable within the run: ', Core\\Program::id() == $id ? 'yes' : 'no', \"\\n\";",
+          "code": "<?nvs\nautoload('./lib', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });\n\nvar $greeters = Core\\Program::implementing<App\\Greeter>();\necho 'found ', Core\\Arr::count($greeters), \"\\n\";\nforeach ($greeters as App\\Greeter $greeter) {\n    echo $greeter->greet(), \"\\n\";\n}\n\n// The id is a digest of these very files, so no example can print it and stay\n// reproducible. Its shape is what holds from run to run.\nstring $id = Core\\Program::id();\necho 'id is ', Core\\Str::length($id), ' characters, and stable within the run: ', Core\\Program::id() == $id ? 'yes' : 'no', \"\\n\";",
           "lang": "nvs"
         },
         {

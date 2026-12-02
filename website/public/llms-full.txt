@@ -35,7 +35,7 @@ Conventions the whole file uses:
 
 ### Part A — The language
 
-- A.1 [Programs, files and names](#lang-programs) — what a `.nvs` file is, how it runs, how names are spelled and resolved, and how one file reaches another *(<?nvs, <?=, ?>, inline HTML, shebang, nvs run, echo, print, comments, doc comment, ///, docblock, @see, @example, exit, namespace, use, require, autoload, discover, class name, casing, constructor, visibility, top-level statements, main)*
+- A.1 [Programs, files and names](#lang-programs) — what a `.nvs` file is, how it runs, how names are spelled and resolved, and how one file reaches another *(<?nvs, <?=, ?>, inline HTML, shebang, nvs run, echo, print, comments, doc comment, ///, docblock, @see, @example, exit, namespace, use, require, autoload, prefix, class name, casing, constructor, visibility, top-level statements, main)*
 - A.2 [Types, declarations and conversions](#lang-types) — every type, how a binding declares one, every value written in the code, the `as` conversion and its table, implicit widening, narrowing, truthiness, and the `tainted`/`secret` qualifiers *(bool, int, uint, float, decimal, string, bytes, array<T>, callable, class<T>, class reference, property<T>, property key, property name, propertyPath<T>, property path, field path, dynamic property, mixed, object, nullable, ?T, union, single-value type, enum, shape, anonymous object, type alias, void, never, self, static, iterable, intersection, var, declaration, inout, variadic, default parameter, constant, string literal, numeric literal, heredoc, nowdoc, interpolation, duration, html, markup, template, html template, page, escape, xss, as, conversion, cast, convert to int, convert to string, type check, type of a value, widening, narrowing, is, truthy, falsy, tainted, secret)*
 - A.3 [Expressions and operators](#lang-expressions) — every operator with its precedence and what it accepts, calls, anonymous functions and method references, `match`, arrays and anonymous objects in expression position, and the operators and forms that do not parse *(operators, precedence, associativity, arithmetic, +, -, *, /, %, **, power, concatenation, ., .=, ==, !=, ===, !==, <>, <=>, spaceship, comparison, <, <=, >, >=, &&, ||, !, and, or, xor, ??, ??=, ??+=, ??-=, ??.=, defaulting assignment, ?:, elvis, ternary, ?->, nullsafe, match, is, new, clone, throw expression, print, isset, empty, unset, anonymous function, fn, function, use, callable, method reference, named arguments, spread, ..., variadic, inout, array literal, subscript, append, [], destructuring, anonymous object, shape, ++, --, increment, bitwise, &, |, ^, ~, <<, >>, shift, overflow, ArithmeticError, division by zero, @, backticks, eval, reference, |>, pipeline, pipe, $_, hole, substitution)*
 - A.4 [Statements and control flow](#lang-statements) — expression statements, blocks and local declarations, `if`, the four loops, `switch`, `break`/`continue` with levels, `return`, `catch` as an expression, `echo`, `unset`, and the statement forms that do not parse *(statement, block, scope, definite assignment, if, elseif, else if, else, endif, alternative syntax, while, endwhile, do while, for, foreach, endforeach, as, key, value, inout, by reference, Iterator, Iterable, switch, case, default, fallthrough, break, continue, break 2, continue 2, levels, return, catch, echo, print, unset, exit, yield, goto, label, declare, global, static variable)*
@@ -309,7 +309,7 @@ Conventions the whole file uses:
 <a id="lang-programs"></a>
 ## A.1 Programs, files and names
 
-Keywords: <?nvs, <?=, ?>, inline HTML, shebang, nvs run, echo, print, comments, doc comment, ///, docblock, @see, @example, exit, namespace, use, require, autoload, discover, class name, casing, constructor, visibility, top-level statements, main
+Keywords: <?nvs, <?=, ?>, inline HTML, shebang, nvs run, echo, print, comments, doc comment, ///, docblock, @see, @example, exit, namespace, use, require, autoload, prefix, class name, casing, constructor, visibility, top-level statements, main
 
 ### A program is a file of top-level statements
 
@@ -1527,44 +1527,66 @@ Waiting on a customer
 `autoload` tells Novis which folder your classes are in, so your program uses a class by its name
 and never loads a file.
 
-One declaration connects the start of a namespace to a folder. With `autoload 'App' from './src';`,
-the class `App\Text\Greeter` is read from `./src/Text/Greeter.nvs`. `App` is removed, the middle
-parts are folders, and the last part is the file name. One prefix can have several folders, and
-they are searched in the order you wrote them.
+`autoload('./src', { prefix: 'App', code: true });` connects the namespace `App` to the folder
+`./src`. The class `App\Text\Greeter` is read from `./src/Text/Greeter.nvs`. `App` is removed, the
+middle parts are folders, and the last part is the file name.
 
-`autoload discover 'Site' from '../../*/src';` uses every folder the pattern matches. The folder
-`Shop/src` is the namespace `Site\Shop`.
+The second argument lists the features that the line adds to the folder. `code` loads its classes
+by name. `routes`, `commands` and `tests` add its `#[Route]`, `#[Command]` and `#[Test]` methods to
+your program. With `discoverable`, `Core\Program::implementing<T>()` lists its classes. With
+`links`, `Core\Router::url` can link to its routes.
 
-In `autoload 'Site\{..}' from '../src';`, `{..}` is replaced by the name of the folder that `..`
-points to. In `Blog/public`, the prefix is `Site\Blog`.
+Two lines for the same folder add up. A folder has the features of every line for it. So your
+program can use the classes of another module and leave out its routes.
 
-`autoload links` reads a folder only for its routes. Your program can link to them but cannot call
-their classes. Both forms take it, as in `autoload links discover 'Site' from '../../*/src';`.
+One prefix can have several folders: `autoload(['./fixes', './vendor'], { prefix: 'Acme', code: true });`.
+The folders are searched in the order you wrote them, and the first file found is used.
 
-**Good to know:** every `autoload` declaration is read when the program is compiled. A class that
-cannot be found stops the compile with an error. `nvs check --autoload-map` shows which folders
-each prefix uses.
-
-Every path in an `autoload` declaration is text in quotes, relative to the folder of the file that
-contains the declaration. A path in a variable does not compile (`E0123`). An `autoload` declaration
-is written at the top level of a file, and inside an `if` or a method it does not compile (`E0233`).
-It covers the whole file, so it may come after the code that uses its classes.
+A path with a `*` uses every folder the pattern matches. With
+`autoload('../../*/src', { prefix: 'Site', code: true });`, the folder `Shop/src` is the namespace
+`Site\Shop`. Without `prefix`, it is the namespace `Shop`. A folder whose name is not a valid
+namespace name, such as `.git`, is skipped. A path without a `*` needs a `prefix` (`E0343`). A
+pattern with more than one `*`, or with a `*` that is only part of a folder name, does not compile
+(`E0318`).
 
 Every part of a prefix starts with a capital letter. A prefix such as `'app'` or `'App\*'` does not
 compile (`E0327`). One part may be `{.}`, `{..}` or `{../..}`. That part is replaced by the name of
-the folder the path points to from the declaring file.
+the folder the path points to from the declaring file. In `Blog/public/index.nvs`, the prefix
+`'Site\{..}'` is `Site\Blog`.
+
+`routes`, `commands`, `tests` and `discoverable` need `code` on the same folder. `code` may come from
+another line. Without it, the program does not compile (`E0342`). `links` does not need `code`. A
+folder with only `links` is read for its routes, and your program cannot call its classes. A link to
+a route of your own program needs `links: true` on that folder too (`E0344`).
+
+A class gets its routes, commands, tests and its place in `implementing<T>()` from its own folder.
+Naming the class in your code does not add them. A file loaded with `require`, and the file you run,
+have every feature.
+
+Every value in the line is written directly in the code. A path in a variable does not compile
+(`E0123`). These lines do not compile either:
+
+- a line with no feature (`E0339`)
+- a feature set to `false` (`E0340`). Delete the key instead.
+- a key that is not a feature or `prefix`, or a key written twice (`E0341`)
+- two lines that give one prefix different folders (`E0315`)
+
+An `autoload` line is written at the top level of a file. Inside an `if` or a method it does not
+compile (`E0233`). It covers the whole file, so it may come after the code that uses its classes. A
+file that `autoload` loaded cannot contain an `autoload` line (`E0316`).
 
 A file found through `autoload` declares one class, interface, enum or type alias. Its full name,
 namespace included, must be the name the file was found by. Otherwise the program does not compile
 (`E0317`). Folder and file names are case-sensitive, so `App\text\Greeter` does not find
 `Text/Greeter.nvs`.
 
-A class that no folder has is `E0303`, the same error as any name that is not declared. A folder that
-does not exist is allowed. `nvs check --autoload-map` prints every prefix with its folders, and lists
+A class that no folder has is `E0303`, the same error as any name that is not declared. The error
+lists the files that were searched. A folder that does not exist is allowed.
+`nvs check --autoload-map` prints every prefix with its folders and the features of each, and lists
 a folder that does not exist under `missing`.
 
-The map comes from every `autoload` in every file the program reads. `Core\Program::implementing<I>()`
-uses it too: it finds each class that implements the interface `I`, even when no code names the class.
+Every `autoload` line is read when the program is compiled, from every file the program reads. The
+order of the lines does not matter.
 
 #### Example 01: find a class by its name
 
@@ -1590,7 +1612,7 @@ class Greeter
 // never a file. `App\Text\Greeter` is read from `app/Text/Greeter.nvs`: the
 // `App` prefix is dropped, and what is left becomes folders and a file name.
 
-autoload 'App' from './app';
+autoload('./app', { prefix: 'App', code: true });
 
 use App\Text\Greeter;
 
@@ -1619,6 +1641,43 @@ class Writer
         return 'writer: our patched copy';
     }
 }
+```
+
+```nvs file=vendor/acme/forum/src/Board.nvs
+<?nvs
+namespace Acme\Forum;
+
+class Board
+{
+    #[Core\Route(path: '/forum', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function index(): void
+    {
+        echo 'all topics';
+    }
+}
+```
+
+```nvs file=vendor/acme/mailer/src/Unsubscribe.nvs
+<?nvs
+namespace Acme\Mailer;
+
+class Unsubscribe
+{
+    #[Core\Route(path: '/unsubscribe', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function form(): void
+    {
+        echo 'unsubscribe form';
+    }
+}
+```
+
+```nvs file=vendor/packages.nvs
+<?nvs
+// Generated by `nvs pkg` from package.lock. Do not edit.
+autoload('./acme/forum/src', { prefix: 'Acme\Forum', code: true });
+autoload('./acme/mailer/src', { prefix: 'Acme\Mailer', code: true });
 ```
 
 ```nvs file=vendor/Pdf/Reader.nvs
@@ -1659,7 +1718,7 @@ class Writer
 // uses the first file it finds. Put the folder with your own fixes first.
 // A class you did not fix is still loaded from the installed package.
 
-autoload 'Acme' from './fixes', './vendor';
+autoload(['./fixes', './vendor'], { prefix: 'Acme', code: true });
 
 use Acme\Pdf\Reader;
 use Acme\Pdf\Writer;
@@ -1709,11 +1768,11 @@ class Label
 
 ```nvs
 <?nvs
-// A project split into packages, each with its own `src` folder. `discover`
-// takes the pattern once, and every folder that matches becomes the home of
-// the namespace the `*` stands for. Adding a package needs no new line here.
+// A project split into packages, each with its own `src` folder. The `*` in the
+// path matches every package folder. The name it matches is the namespace, so
+// `packages/Billing/src` is `Billing`. Adding a package needs no new line here.
 
-autoload discover './packages/*/src';
+autoload('./packages/*/src', { code: true });
 
 use Billing\Invoice;
 use Shipping\Label;
@@ -1733,7 +1792,7 @@ SHIP-1042 to Lyon
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
 // In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload 'Site\{..}' from '../src';
+autoload('../src', { prefix: 'Site\{..}', code: true });
 ```
 
 ```nvs file=modules/Blog/src/Home.nvs
@@ -1749,10 +1808,25 @@ class Home
 }
 ```
 
+```nvs file=modules/Blog/src/Post.nvs
+<?nvs
+namespace Site\Blog;
+
+class Post
+{
+    #[Core\Route(path: '/post/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'post ', $id;
+    }
+}
+```
+
 ```nvs file=modules/Shop/public/index.nvs
 <?nvs
 // The server runs this file for every request to the Shop module.
-autoload 'Site\{..}' from '../src';
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true });
 
 // The gate lets every request through.
 class Open implements Core\Router\Gate
@@ -1780,8 +1854,8 @@ Core\Router::dispatch(new Open());
 ```nvs file=modules/Shop/public/start.nvs
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
-// In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload 'Site\{..}' from '../src';
+// In `modules/Shop/public` that folder is `Shop`, so the prefix is `Site\Shop`.
+autoload('../src', { prefix: 'Site\{..}', code: true });
 ```
 
 ```nvs file=modules/Shop/src/Cart.nvs
@@ -1836,7 +1910,7 @@ Shop home
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
 // In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload 'Site\{..}' from '../src';
+autoload('../src', { prefix: 'Site\{..}', code: true });
 ```
 
 ```nvs file=modules/Blog/src/Home.nvs
@@ -1852,10 +1926,25 @@ class Home
 }
 ```
 
+```nvs file=modules/Blog/src/Post.nvs
+<?nvs
+namespace Site\Blog;
+
+class Post
+{
+    #[Core\Route(path: '/post/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'post ', $id;
+    }
+}
+```
+
 ```nvs file=modules/Shop/public/index.nvs
 <?nvs
 // The server runs this file for every request to the Shop module.
-autoload 'Site\{..}' from '../src';
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true });
 
 // The gate lets every request through.
 class Open implements Core\Router\Gate
@@ -1883,8 +1972,8 @@ Core\Router::dispatch(new Open());
 ```nvs file=modules/Shop/public/start.nvs
 <?nvs
 // `{..}` is the name of the folder that `..` points to from this file.
-// In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
-autoload 'Site\{..}' from '../src';
+// In `modules/Shop/public` that folder is `Shop`, so the prefix is `Site\Shop`.
+autoload('../src', { prefix: 'Site\{..}', code: true });
 ```
 
 ```nvs file=modules/Shop/src/Cart.nvs
@@ -1935,9 +2024,9 @@ entry  = "modules/Shop/public/index.nvs"
 // Shows how a program builds a link to a page of another module.
 // The `nvs.toml` next to this file mounts this file at `/blog` and the Shop module at `/shop`.
 
-// `autoload links` reads the folder of each module only to find its routes.
+// `links: true` reads the folder of each module only to find its routes.
 // The program can build a link to a route of these classes. It cannot call their methods.
-autoload links discover 'Site' from './modules/*/src';
+autoload('./modules/*/src', { prefix: 'Site', links: true });
 
 use Core\Http\Method;
 use Site\Shop\Cart;
@@ -1956,6 +2045,395 @@ if (Core\Env::context() == Core\Env::Context::Request) {
 ```output
 /shop/cart/3
 ```
+
+#### Example 06: one module adds its own routes
+
+```nvs file=modules/Blog/public/start.nvs
+<?nvs
+// `{..}` is the name of the folder that `..` points to from this file.
+// In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
+autoload('../src', { prefix: 'Site\{..}', code: true });
+```
+
+```nvs file=modules/Blog/src/Home.nvs
+<?nvs
+namespace Site\Blog;
+
+class Home
+{
+    public static function title(): string
+    {
+        return 'Blog home';
+    }
+}
+```
+
+```nvs file=modules/Blog/src/Post.nvs
+<?nvs
+namespace Site\Blog;
+
+class Post
+{
+    #[Core\Route(path: '/post/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'post ', $id;
+    }
+}
+```
+
+```nvs file=modules/Shop/public/index.nvs
+<?nvs
+// The server runs this file for every request to the Shop module.
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true });
+
+// The gate lets every request through.
+class Open implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'no page here';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'something went wrong';
+    }
+}
+
+// `dispatch` calls the method of the route that the request matched.
+Core\Router::dispatch(new Open());
+```
+
+```nvs file=modules/Shop/public/start.nvs
+<?nvs
+// `{..}` is the name of the folder that `..` points to from this file.
+// In `modules/Shop/public` that folder is `Shop`, so the prefix is `Site\Shop`.
+autoload('../src', { prefix: 'Site\{..}', code: true });
+```
+
+```nvs file=modules/Shop/src/Cart.nvs
+<?nvs
+namespace Site\Shop;
+
+class Cart
+{
+    #[Core\Route(path: '/cart/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'cart ', $id;
+    }
+}
+```
+
+```nvs file=modules/Shop/src/Home.nvs
+<?nvs
+namespace Site\Shop;
+
+class Home
+{
+    public static function title(): string
+    {
+        return 'Shop home';
+    }
+}
+```
+
+```nvs
+<?nvs
+// Shows a module that adds its own classes and its own routes with one line.
+
+// `code: true` loads the classes of the Shop module by their names.
+// `routes: true` adds its `#[Route]` methods to this program.
+autoload('./modules/Shop/src', { prefix: 'Site\Shop', code: true, routes: true });
+
+use Core\Http\Method;
+use Site\Shop\Home;
+
+echo Home::title(), "\n";
+
+// `Core\Router::match` finds the route for a path. This prints `/cart/3: served`.
+?Core\Router\Match $cart = Core\Router::match(Method::Get, '/cart/3');
+echo '/cart/3: ', $cart == null ? 'not served' : 'served', "\n";
+```
+
+```output
+Shop home
+/cart/3: served
+```
+
+#### Example 07: use the code of another module
+
+```nvs file=modules/Blog/public/start.nvs
+<?nvs
+// `{..}` is the name of the folder that `..` points to from this file.
+// In `modules/Blog/public` that folder is `Blog`, so the prefix is `Site\Blog`.
+autoload('../src', { prefix: 'Site\{..}', code: true });
+```
+
+```nvs file=modules/Blog/src/Home.nvs
+<?nvs
+namespace Site\Blog;
+
+class Home
+{
+    public static function title(): string
+    {
+        return 'Blog home';
+    }
+}
+```
+
+```nvs file=modules/Blog/src/Post.nvs
+<?nvs
+namespace Site\Blog;
+
+class Post
+{
+    #[Core\Route(path: '/post/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'post ', $id;
+    }
+}
+```
+
+```nvs file=modules/Shop/public/index.nvs
+<?nvs
+// The server runs this file for every request to the Shop module.
+autoload('../src', { prefix: 'Site\{..}', code: true, routes: true });
+
+// The gate lets every request through.
+class Open implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'no page here';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'something went wrong';
+    }
+}
+
+// `dispatch` calls the method of the route that the request matched.
+Core\Router::dispatch(new Open());
+```
+
+```nvs file=modules/Shop/public/start.nvs
+<?nvs
+// `{..}` is the name of the folder that `..` points to from this file.
+// In `modules/Shop/public` that folder is `Shop`, so the prefix is `Site\Shop`.
+autoload('../src', { prefix: 'Site\{..}', code: true });
+```
+
+```nvs file=modules/Shop/src/Cart.nvs
+<?nvs
+namespace Site\Shop;
+
+class Cart
+{
+    #[Core\Route(path: '/cart/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'cart ', $id;
+    }
+}
+```
+
+```nvs file=modules/Shop/src/Home.nvs
+<?nvs
+namespace Site\Shop;
+
+class Home
+{
+    public static function title(): string
+    {
+        return 'Shop home';
+    }
+}
+```
+
+```nvs
+<?nvs
+// Shows a module that uses the classes of another module, but not its routes.
+
+// This program is the Blog module. Its line adds its classes and its routes.
+autoload('./modules/Blog/src', { prefix: 'Site\Blog', code: true, routes: true });
+// The Shop module is another program. This line adds only its classes.
+autoload('./modules/Shop/src', { prefix: 'Site\Shop', code: true });
+
+use Core\Http\Method;
+
+// The Shop class loads by its name. This prints `Shop home`.
+echo Site\Shop\Home::title(), "\n";
+
+// This prints `/post/5: served`, then `/cart/3: not served`.
+array<string> $paths = ['/post/5', '/cart/3'];
+foreach ($paths as string $path) {
+    ?Core\Router\Match $found = Core\Router::match(Method::Get, $path);
+    echo $path, ': ', $found == null ? 'not served' : 'served', "\n";
+}
+```
+
+```output
+Shop home
+/post/5: served
+/cart/3: not served
+```
+
+#### Example 08: serve the routes of a package
+
+```nvs file=packages/Billing/src/Invoice.nvs
+<?nvs
+// The billing package. Its folder under `packages/` is what names the
+// namespace, so nothing has to be written down twice.
+
+namespace Billing;
+
+class Invoice
+{
+    public static function number(int $order): string
+    {
+        return 'INV-' . $order;
+    }
+}
+```
+
+```nvs file=packages/Shipping/src/Label.nvs
+<?nvs
+// The shipping package. Adding it needed no new line in the program: its
+// folder matched the pattern, so its namespace was found with it.
+
+namespace Shipping;
+
+class Label
+{
+    public static function forOrder(int $order, string $town): string
+    {
+        return 'SHIP-' . $order . ' to ' . $town;
+    }
+}
+```
+
+```nvs file=vendor/acme/forum/src/Board.nvs
+<?nvs
+namespace Acme\Forum;
+
+class Board
+{
+    #[Core\Route(path: '/forum', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function index(): void
+    {
+        echo 'all topics';
+    }
+}
+```
+
+```nvs file=vendor/acme/mailer/src/Unsubscribe.nvs
+<?nvs
+namespace Acme\Mailer;
+
+class Unsubscribe
+{
+    #[Core\Route(path: '/unsubscribe', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function form(): void
+    {
+        echo 'unsubscribe form';
+    }
+}
+```
+
+```nvs file=vendor/packages.nvs
+<?nvs
+// Generated by `nvs pkg` from package.lock. Do not edit.
+autoload('./acme/forum/src', { prefix: 'Acme\Forum', code: true });
+autoload('./acme/mailer/src', { prefix: 'Acme\Mailer', code: true });
+```
+
+```nvs file=vendor/Pdf/Reader.nvs
+<?nvs
+// The reader as it was installed. Nothing replaces it, so the search falls
+// through the folder of fixes and finds it here.
+
+namespace Acme\Pdf;
+
+class Reader
+{
+    public static function describe(): string
+    {
+        return 'reader: the installed copy';
+    }
+}
+```
+
+```nvs file=vendor/Pdf/Writer.nvs
+<?nvs
+// The writer as it was installed. The folder of fixes is searched before this
+// one, so this file is never the one that is read.
+
+namespace Acme\Pdf;
+
+class Writer
+{
+    public static function describe(): string
+    {
+        return 'writer: the installed copy';
+    }
+}
+```
+
+```nvs
+<?nvs
+// Shows how a program serves the routes of a package that it installed.
+
+// `nvs pkg fetch` writes `vendor/packages.nvs`. Its lines load the classes of each package.
+require './vendor/packages.nvs';
+
+// This second line adds the routes of the forum package. Two lines for one folder add up.
+autoload('./vendor/acme/forum/src', { prefix: 'Acme\Forum', routes: true });
+
+use Core\Http\Method;
+
+// The mailer package has no second line, so its route is not served.
+// This prints `/forum: served`, then `/unsubscribe: not served`.
+array<string> $paths = ['/forum', '/unsubscribe'];
+foreach ($paths as string $path) {
+    ?Core\Router\Match $found = Core\Router::match(Method::Get, $path);
+    echo $path, ': ', $found == null ? 'not served' : 'served', "\n";
+}
+```
+
+```output
+/forum: served
+/unsubscribe: not served
+```
+
+| Key | Adds | Needs |
+|---|---|---|
+| `code` | Classes in the folder load by their name. Each class is compiled where your code uses it. | nothing |
+| `routes` | This program serves the `#[Route]` methods of the classes in the folder. | `code` |
+| `commands` | The `#[Command]` methods of the classes in the folder are commands of this program. | `code` |
+| `tests` | `nvs test` runs the `#[Test]` methods of the classes in the folder. | `code` |
+| `discoverable` | `Core\Program::implementing<T>()`, `implementingWith` and `constructors` list the classes in the folder. | `code` |
+| `links` | `Core\Router` can link to the routes of the folder. If the folder has no `routes`, the link goes to the program that serves them. | nothing |
 
 ### File paths: a relative path starts at the folder of its file
 
@@ -18555,7 +19033,7 @@ use Acme\Billing\InvoiceDates;
 use Acme\Billing\Reminder;
 use Core\Time\Date;
 
-autoload 'Acme\Billing' from './packages/acme-billing/src';
+autoload('./packages/acme-billing/src', { prefix: 'Acme\Billing', code: true });
 
 var $issued = Date::at(2026, 3, 2);
 
@@ -29001,6 +29479,8 @@ day: expected a date as a string such as 2026-01-05, found a string
 `#[Core\Route]` on a method gives it a path and an HTTP method. `#[Core\Access]` says who may
 use it. A route needs both.
 
+A route of a class under an `autoload` folder is served only when that folder has `routes: true`.
+
 A path has fixed segments and captures. `{id}` matches one segment, `{id?}` one or none, and
 `{path...}` all remaining segments. Each capture goes to the parameter with the same name, converted
 to its type. A parameter with `#[Core\Query]` gets its value from the query string. A bad query
@@ -29361,10 +29841,12 @@ class Users
 
 ```nvs
 <?nvs
-// Shows that the route table also has the routes of every file that `autoload`
-// can reach. The class `App\Users` is in the file `routes/Users.nvs`.
+// Shows that the route table also has the routes of a folder that `autoload` names.
+// The class `App\Users` is in the file `routes/Users.nvs`.
 
-autoload 'App' from './routes';
+// `routes: true` adds the routes of the folder to this program.
+// `links: true` lets `Core\Router::url` build links to them.
+autoload('./routes', { prefix: 'App', code: true, routes: true, links: true });
 
 // This prints `/users/7` and then `/users`.
 echo Core\Router::url(App\Users::show, ['id' => 7]), "\n";
@@ -29896,8 +30378,8 @@ A `private` route method passed from another class is `E0471`. An instance route
 object. Inside an instance method of its own class, `Shop::show` uses `$this`. From anywhere else,
 the route method must be `static`.
 
-The route must be in your own program. A class from another module, under `autoload links`, is
-`E0897`. Write that link with `Core\Router::url`.
+The route must be in your own program. A class from another module, in a folder with only
+`links: true`, is `E0897`. Write that link with `Core\Router::url`.
 
 #### Example 01: a wrapper that builds a link
 
@@ -30627,7 +31109,8 @@ exit status 0
 `Core\Program::implementing<I>()` gives you one object for every class in your program that
 implements the interface `I`. Novis works that list out while it compiles your program, so nothing is
 registered while it runs and no list of classes is written anywhere. A class joins the list by
-implementing the interface.
+implementing the interface. A class under an `autoload` folder joins it only when that folder has
+`discoverable: true`.
 
 The array is sorted by the full class name. The order is the same on every machine and never depends
 on the file system. An `abstract` class is not in the list, because `new` cannot create one. Every
@@ -30664,8 +31147,9 @@ Each call runs every constructor again. Two calls return two different objects f
 `==` between them is `false`.
 
 The full class name includes the namespace, so `Alpha\Zebra` comes before `Middle`, and `Middle`
-before `Zed\Apple`. The list has the classes of every file in the program. It also has the classes
-under each `autoload` folder, even when no code names those classes or their files.
+before `Zed\Apple`. The list has the classes of the entry file and of every file it requires. It also has the classes
+under each `autoload` folder with `discoverable: true`, even when no code names those classes or
+their files. A class under a folder without `discoverable` is not in the list.
 
 #### Example 01: every class that implements an interface
 
@@ -33501,7 +33985,7 @@ The examples show two tests, two test classes with a filter, and a report for a 
 
 `nvs test main.nvs` runs the tests in `main.nvs` and in the files it loads. `autoload` loads only the
 classes the program uses. A test class that the program never names does not run. `nvs test .`
-runs it.
+runs it. A test class under an `autoload` folder runs only when that folder has `tests: true`.
 
 `nvs test tests/` runs every `.nvs` file in `tests/` and its subfolders as one program. One file
 there requires the entry file of your application, and its name can be anything. The statements
@@ -46480,7 +46964,7 @@ class Casual implements Greeter
 ```
 ```nvs
 <?nvs
-autoload 'App' from './lib';
+autoload('./lib', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 var $greeters = Core\Program::implementing<App\Greeter>();
 echo 'found ', Core\Arr::count($greeters), "\n";
@@ -67280,8 +67764,8 @@ another module. It declares the other module's classes with `autoload links`. No
 classes for their routes only. It does not compile them, and your program cannot call them.
 
 ```nvs
-autoload 'Framework\{..}' from '../src'; // this module's own classes
-autoload links discover 'Framework' from '../../*/src'; // every module, for links only
+autoload('../src', { prefix: 'Framework\{..}', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true }); // this module's own classes
+autoload('../../*/src', { prefix: 'Framework', links: true }); // every module, for links only
 
 use Framework\Shop\View\Index;
 
@@ -68059,7 +68543,7 @@ final class Store
 ```
 ```nvs error
 <?nvs
-autoload 'Acme\Cache' from './lib';
+autoload('./lib', { prefix: 'Acme\Cache', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 
 echo Acme\Cache\Store::load(), "\n";
 ```
@@ -68373,8 +68857,8 @@ require './vendor/packages.nvs';
 ```nvs skip
 <?nvs
 // Generated by `nvs pkg` from package.lock. Do not edit.
-autoload 'Acme\Slug' from './acme/slug/src';
-autoload 'Acme\Text' from './acme/text/src';
+autoload('./acme/slug/src', { prefix: 'Acme\Slug', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
+autoload('./acme/text/src', { prefix: 'Acme\Text', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
 ```
 
 When two packages need different versions of a third package, the higher version is used. A version

@@ -1,0 +1,18 @@
+<?nvs
+namespace Shop;
+
+// This test belongs to the Shop module. A program that loads only the Shop classes
+// should never run it, so it fails if it runs.
+class CartTest
+{
+    public static function label(): string
+    {
+        return 'shop tests';
+    }
+
+    #[Core\Test]
+    public function aShopTestRunsOnlyInTheShop(): void
+    {
+        Core\Test::assertTrue(false);
+    }
+}

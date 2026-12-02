@@ -1,0 +1,43 @@
+<?nvs
+// Prints the `autoload` bench with two `autoload` lines for each of `$size` module folders.
+// bench: prints
+// bench: start 8
+// bench: max 256
+
+class Bench
+{
+    public static function run(uint $size): string
+    {
+        array<string> $modules = Core\Arr::map(Core\Arr::range(1, $size as int), fn(int $n): string => Core\Str::join([
+            "autoload('./autoload-find-a-class-by-its-namespace/modules/M" . ($n as string)
+                . "/src', { prefix: 'Loaded\\M" . ($n as string) . "', code: true });",
+            "autoload('./autoload-find-a-class-by-its-namespace/modules/M" . ($n as string)
+                . "/src', { prefix: 'Loaded\\M" . ($n as string) . "', routes: true, links: true });",
+        ], "\n"));
+        array<string> $lines = [
+            '<?nvs',
+            '',
+            Core\Str::join($modules, "\n"),
+            "autoload('./autoload-find-a-class-by-its-namespace', { prefix: 'Loaded', code: true });",
+            '',
+            'use Loaded\Step;',
+            '',
+            'class Bench {',
+            '    public static function run(uint $rounds): uint {',
+            '        uint $total = 0;',
+            '        uint $i = 0;',
+            '        while ($i < $rounds) {',
+            '            $total = Step::next($total);',
+            '            $i = $i + 1;',
+            '        }',
+            '        return $total;',
+            '    }',
+            '}',
+            '',
+            'echo Bench::run(2048), "\n";',
+        ];
+        return Core\Str::join($lines, "\n") . "\n";
+    }
+}
+
+echo Bench::run(8);

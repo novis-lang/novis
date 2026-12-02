@@ -217,6 +217,32 @@ and `@example` path to it changes. The heading after `#` does not change.
 The compiler checks that the heading after `#` is in the file. If it is not, the line has the error
 `E0323`. The quick fix changes it to the most similar heading of the file.
 
+## Autoload lines
+
+The editor explains each part of an
+[`autoload` line](/syntax/programs/namespaces/#what-an-autoload-line-gives-a-folder). When the mouse
+pointer is over a key, such as `routes`, it shows what that key gives the folder. Over the prefix, it
+shows the folders where Novis looks for the classes of that prefix. Over a path with a `*`, it lists
+the folders that the path matches. Inside the options, the completion list offers the keys, and
+signature help shows the whole call.
+
+After each `autoload` line, a grey hint lists the folders that the line reaches. Each folder is shown
+by its prefix and its features, such as `App\Blog: code, links, routes`. The features come from every
+`autoload` line of the program. So a folder can have more features than this one line gives it.
+
+Two errors in an `autoload` line have a quick fix:
+
+- A key with the value `false` does not compile. The fix deletes the key.
+- `routes`, `commands`, `tests` and `discoverable` need `code`. When no line gives the folder `code`,
+  the fix adds `code: true` to the line.
+
+A class file can be loaded by many programs of your workspace. Above each `#[Route]` method, a lens
+lists the programs that serve the route. It also lists the programs that only use the code of the
+file. An example is "served by `Shop/public/index.nvs` · code only in `Blog/public/index.nvs`". When
+no program serves the route, the lens starts with "no program serves this route". A `#[Command]`
+method and a `#[Test]` method get the same lens. The lens is not shown when the method is in the entry
+file and no other program loads that file.
+
 ## How often a method is used
 
 Above each class and method, a grey line shows how often it is used. This line is a code lens. Above

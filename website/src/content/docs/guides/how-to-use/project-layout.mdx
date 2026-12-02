@@ -35,7 +35,8 @@ The entry file has one `autoload` line, for example
 `autoload('../src', { prefix: 'App', code: true, routes: true, tests: true });`. With this line,
 the class `App\Orders\Order` is read from `src/Orders/Order.nvs`. You never write a file name to
 load a class. `routes: true` serves the routes of the classes under `src/`. `tests: true` runs
-their tests in `nvs test`. Read [Autoload](/syntax/programs/namespaces/#autoload) for every key.
+their tests in `nvs test`. Read [What an autoload line gives a folder](/syntax/programs/namespaces/#what-an-autoload-line-gives-a-folder)
+for every key.
 
 Each file under `src/` has exactly one class, interface, enum or type. Its name must match the
 path. A class that cannot be found is a compile error, and the error names the folders Novis

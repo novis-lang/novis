@@ -21,5 +21,6 @@ Each call runs every constructor again. Two calls return two different objects f
 `==` between them is `false`.
 
 The full class name includes the namespace, so `Alpha\Zebra` comes before `Middle`, and `Middle`
-before `Zed\Apple`. The list has the classes of every file in the program. It also has the classes
-under each `autoload` folder, even when no code names those classes or their files.
+before `Zed\Apple`. The list has the classes of the entry file and of every file it requires. It also has the classes
+under each `autoload` folder with `discoverable: true`, even when no code names those classes or
+their files. A class under a folder without `discoverable` is not in the list.

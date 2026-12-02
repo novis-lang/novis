@@ -1360,6 +1360,8 @@ day: expected a date as a string such as 2026-01-05, found a string
 `#[Core\Route]` on a method gives it a path and an HTTP method. `#[Core\Access]` says who may
 use it. A route needs both.
 
+A route of a class under an `autoload` folder is served only when that folder has `routes: true`.
+
 A path has fixed segments and captures. `{id}` matches one segment, `{id?}` one or none, and
 `{path...}` all remaining segments. Each capture goes to the parameter with the same name, converted
 to its type. A parameter with `#[Core\Query]` gets its value from the query string. A bad query
@@ -1720,10 +1722,12 @@ class Users
 
 ```nvs
 <?nvs
-// Shows that the route table also has the routes of every file that `autoload`
-// can reach. The class `App\Users` is in the file `routes/Users.nvs`.
+// Shows that the route table also has the routes of a folder that `autoload` names.
+// The class `App\Users` is in the file `routes/Users.nvs`.
 
-autoload('./routes', { prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true });
+// `routes: true` adds the routes of the folder to this program.
+// `links: true` lets `Core\Router::url` build links to them.
+autoload('./routes', { prefix: 'App', code: true, routes: true, links: true });
 
 // This prints `/users/7` and then `/users`.
 echo Core\Router::url(App\Users::show, ['id' => 7]), "\n";
@@ -2255,8 +2259,8 @@ A `private` route method passed from another class is `E0471`. An instance route
 object. Inside an instance method of its own class, `Shop::show` uses `$this`. From anywhere else,
 the route method must be `static`.
 
-The route must be in your own program. A class from another module, under `autoload links`, is
-`E0897`. Write that link with `Core\Router::url`.
+The route must be in your own program. A class from another module, in a folder with only
+`links: true`, is `E0897`. Write that link with `Core\Router::url`.
 
 ## Example 01: a wrapper that builds a link
 
@@ -2986,7 +2990,8 @@ exit status 0
 `Core\Program::implementing<I>()` gives you one object for every class in your program that
 implements the interface `I`. Novis works that list out while it compiles your program, so nothing is
 registered while it runs and no list of classes is written anywhere. A class joins the list by
-implementing the interface.
+implementing the interface. A class under an `autoload` folder joins it only when that folder has
+`discoverable: true`.
 
 The array is sorted by the full class name. The order is the same on every machine and never depends
 on the file system. An `abstract` class is not in the list, because `new` cannot create one. Every
@@ -3023,8 +3028,9 @@ Each call runs every constructor again. Two calls return two different objects f
 `==` between them is `false`.
 
 The full class name includes the namespace, so `Alpha\Zebra` comes before `Middle`, and `Middle`
-before `Zed\Apple`. The list has the classes of every file in the program. It also has the classes
-under each `autoload` folder, even when no code names those classes or their files.
+before `Zed\Apple`. The list has the classes of the entry file and of every file it requires. It also has the classes
+under each `autoload` folder with `discoverable: true`, even when no code names those classes or
+their files. A class under a folder without `discoverable` is not in the list.
 
 ## Example 01: every class that implements an interface
 

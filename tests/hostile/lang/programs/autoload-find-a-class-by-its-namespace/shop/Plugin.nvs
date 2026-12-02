@@ -1,0 +1,7 @@
+<?nvs
+namespace Shop;
+
+interface Plugin
+{
+    public function name(): string;
+}

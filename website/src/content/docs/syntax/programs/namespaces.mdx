@@ -31,9 +31,11 @@ feature:
 
 - `routes`, `commands`, `tests` and `discoverable` need `code` on the same folder.
 - A link to a route of your own program also needs `links` on the folder of that route.
+- `urlSigned` can only name a route that your own program serves.
 - Each key has the value `true`. A line with `false` does not compile. To leave out a feature,
   delete its key.
 - A line with no feature key does not compile.
+- A path without a `*` needs `prefix`.
 - A path with one `*` names each folder it matches. The name of the matched folder is added to the
   end of the prefix. Without `prefix`, that name is the whole prefix. With
   `autoload('../../*/src', { code: true })`, the classes in `Shop/src` are `Shop\...`.

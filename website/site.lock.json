@@ -2364,7 +2364,7 @@
     "Core\\Program::id": "1968df2b1f5082bc"
   },
   "docs/examples/core/Program/implementing/about.md": {
-    "Core\\Program::implementing": "333207145d15ed44"
+    "Core\\Program::implementing": "cd66b43563d857d6"
   },
   "docs/examples/core/Program/implementingWith/about.md": {
     "Core\\Program::implementingWith": "4a93db638b621f5d"
@@ -2796,7 +2796,7 @@
     "Core\\Router::signedRoute": "0d6e9f6debf0b4c5"
   },
   "docs/examples/core/Router/url/about.md": {
-    "Core\\Router::url": "b9c0682b83253987"
+    "Core\\Router::url": "e532562a3860707c"
   },
   "docs/examples/core/Router/urlAbsolute/about.md": {
     "Core\\Router::urlAbsolute": "8863ccae539b5683"
@@ -3912,16 +3912,16 @@
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "5b65f7c540d4b58e"
   },
   "docs/examples/lang/attributes/core-program-implementing-i-every-class-that-is-an-i/about.md": {
-    "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "aad574ac7b5b80ac"
+    "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "d786b7945c4b17e8"
   },
   "docs/examples/lang/attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute/about.md": {
     "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute": "8b8d176a4d6317e9"
   },
   "docs/examples/lang/attributes/core-route-and-core-access-the-route-table/about.md": {
-    "lang:attributes/core-route-and-core-access-the-route-table": "b58b44227690e6dc"
+    "lang:attributes/core-route-and-core-access-the-route-table": "92edb152fe5cea7e"
   },
   "docs/examples/lang/attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route/about.md": {
-    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "b99a40e719ee7dd2"
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "14e454a91b29446c"
   },
   "docs/examples/lang/attributes/reading-attributes-back-core-attributes-get-and-all/about.md": {
     "lang:attributes/reading-attributes-back-core-attributes-get-and-all": "fe9a160f84e7b5a4"
@@ -3942,7 +3942,7 @@
     "lang:classes/declaring-a-class": "e7e29f3cb55816ff"
   },
   "docs/examples/lang/classes/extend-blocks/about.md": {
-    "lang:classes/extend-blocks": "1c9a284760d670bd"
+    "lang:classes/extend-blocks": "7d5f76b32b264289"
   },
   "docs/examples/lang/classes/inheritance/about.md": {
     "lang:classes/inheritance": "25e1eb3c6d112520"
@@ -4164,7 +4164,7 @@
     "lang:programs/a-program-is-a-file-of-top-level-statements": "ffb015a480bdd740"
   },
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md": {
-    "lang:programs/autoload-find-a-class-by-its-namespace": "0dc30c6c9dce8b1a"
+    "lang:programs/autoload-find-a-class-by-its-namespace": "6192777ce4d416ba"
   },
   "docs/examples/lang/programs/code-mode-and-html-mode/about.md": {
     "lang:programs/code-mode-and-html-mode": "1cd4a4c7e530b7b1"
@@ -4248,7 +4248,7 @@
     "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": "82fd86d65fdec82f"
   },
   "docs/examples/lang/testing/running-tests-nvs-test/about.md": {
-    "lang:testing/running-tests-nvs-test": "7508f7ee312f56ef"
+    "lang:testing/running-tests-nvs-test": "20d4fb595a532466"
   },
   "docs/examples/lang/testing/test-options/about.md": {
     "lang:testing/test-options": "4d00d1a295c9d8b4"
@@ -4758,37 +4758,37 @@
     "Novis\\Spreadsheet\\Written::constructor": "f8c9663bffcd19ce"
   },
   "docs/examples/package/Novis-Rest-AuthorizationCode/about.md": {
-    "Novis\\Rest\\AuthorizationCode": "c6d479202551e87a"
+    "Novis\\Rest\\AuthorizationCode": "aade07b4426679d6"
   },
   "docs/examples/package/Novis-Rest-Client/about.md": {
-    "Novis\\Rest\\Client": "ae5e65c055e99ddb"
+    "Novis\\Rest\\Client": "bd41174d14b339b1"
   },
   "docs/examples/package/Novis-Rest-ClientCredentials/about.md": {
-    "Novis\\Rest\\ClientCredentials": "4ebf2fa4661601fc"
+    "Novis\\Rest\\ClientCredentials": "b0b88fb50d09279b"
   },
   "docs/examples/package/Novis-Rest-Discovery/about.md": {
-    "Novis\\Rest\\Discovery": "311a69734992db4e"
+    "Novis\\Rest\\Discovery": "c384af7f2b3f3eae"
   },
   "docs/examples/package/Novis-Rest-DPoP/about.md": {
-    "Novis\\Rest\\DPoP": "9d89059657a6c181"
+    "Novis\\Rest\\DPoP": "fde26e7176937b0e"
   },
   "docs/examples/package/Novis-Rest-Session/about.md": {
-    "Novis\\Rest\\Session": "77378584940f1fff"
+    "Novis\\Rest\\Session": "3f679d17cc9fa297"
   },
   "docs/examples/package/Novis-Rest-Token/about.md": {
-    "Novis\\Rest\\Token": "23c0c7aa4aaee024"
+    "Novis\\Rest\\Token": "008e114c586cba49"
   },
   "docs/examples/tools/agents/a-worked-session/about.md": {
     "tools:agents/a-worked-session": "09b4f67eb0ecfdec"
   },
   "docs/examples/tools/agents/nvs-agent/about.md": {
-    "tools:agents/nvs-agent": "db376e15ee242312"
+    "tools:agents/nvs-agent": "757127582eed9548"
   },
   "docs/examples/tools/agents/nvs-agent-changes/about.md": {
     "tools:agents/nvs-agent-changes": "8611a6fd729be0d4"
   },
   "docs/examples/tools/agents/nvs-agent-init/about.md": {
-    "tools:agents/nvs-agent-init": "3c5c813774bf334b"
+    "tools:agents/nvs-agent-init": "87e076c7cee75ab6"
   },
   "docs/examples/tools/agents/nvs-agent-primer/about.md": {
     "tools:agents/nvs-agent-primer": "e0ac272bb4cd0079"
@@ -4812,10 +4812,10 @@
     "tools:cli/nvs-cache": "8c18676a3720e199"
   },
   "docs/examples/tools/cli/nvs-check/about.md": {
-    "tools:cli/nvs-check": "a01272659c024d70"
+    "tools:cli/nvs-check": "d6158183f7746ab2"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "194fed0f2b45c9d4"
+    "tools:cli/nvs-code": "2f0e3d7644e1912c"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "8647a3f55ddc7c19"
@@ -4884,7 +4884,7 @@
     "tools:config/capabilities": "1fcdbbe8b7e45644"
   },
   "docs/examples/tools/config/extension-grants-what-a-component-may-reach/about.md": {
-    "tools:config/extension-grants-what-a-component-may-reach": "6766bfedb46ee9ce"
+    "tools:config/extension-grants-what-a-component-may-reach": "483d144e111bb5f5"
   },
   "docs/examples/tools/config/include-a-tree-of-files/about.md": {
     "tools:config/include-a-tree-of-files": "ef87002150c0a9b6"
@@ -4947,10 +4947,10 @@
     "tools:install/windows": "dc295227a244ad10"
   },
   "docs/examples/tools/packages/grants-what-each-namespace-may-do/about.md": {
-    "tools:packages/grants-what-each-namespace-may-do": "90a6a337752b3a51"
+    "tools:packages/grants-what-each-namespace-may-do": "497504fe1352f6eb"
   },
   "docs/examples/tools/packages/nvs-pkg-add/about.md": {
-    "tools:packages/nvs-pkg-add": "abbdd0aace44ed5e"
+    "tools:packages/nvs-pkg-add": "5daba47421b375d7"
   },
   "docs/examples/tools/packages/nvs-pkg-advise/about.md": {
     "tools:packages/nvs-pkg-advise": "0bb0cc90d090a681"
@@ -4962,16 +4962,16 @@
     "tools:packages/nvs-pkg-audit": "325c6db044478efb"
   },
   "docs/examples/tools/packages/nvs-pkg-download-and-nvs-pkg-provide/about.md": {
-    "tools:packages/nvs-pkg-download-and-nvs-pkg-provide": "ec8d9ab32a6ffe30"
+    "tools:packages/nvs-pkg-download-and-nvs-pkg-provide": "97d2760bafb25e12"
   },
   "docs/examples/tools/packages/nvs-pkg-fetch-and-nvs-pkg-vendor/about.md": {
-    "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": "4ddf9fe835fc904b"
+    "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": "9763af2345277138"
   },
   "docs/examples/tools/packages/nvs-pkg-login-and-nvs-pkg-whoami/about.md": {
     "tools:packages/nvs-pkg-login-and-nvs-pkg-whoami": "7cf792f57408f279"
   },
   "docs/examples/tools/packages/nvs-pkg-pack/about.md": {
-    "tools:packages/nvs-pkg-pack": "6102a10682177bac"
+    "tools:packages/nvs-pkg-pack": "e0557c6c781380b9"
   },
   "docs/examples/tools/packages/nvs-pkg-publish/about.md": {
     "tools:packages/nvs-pkg-publish": "bdcdc345430aa79c"
@@ -4980,16 +4980,16 @@
     "tools:packages/nvs-pkg-retract-and-nvs-pkg-unlist": "038ef2e9e62a4def"
   },
   "docs/examples/tools/packages/nvs-pkg-update-and-nvs-pkg-outdated/about.md": {
-    "tools:packages/nvs-pkg-update-and-nvs-pkg-outdated": "e1dc1878a1e0ae1a"
+    "tools:packages/nvs-pkg-update-and-nvs-pkg-outdated": "d4626cf24d77a5a5"
   },
   "docs/examples/tools/packages/package-lock-and-locked/about.md": {
-    "tools:packages/package-lock-and-locked": "d94b128a2c203362"
+    "tools:packages/package-lock-and-locked": "3fd44ea414b57e96"
   },
   "docs/examples/tools/packages/package-toml/about.md": {
-    "tools:packages/package-toml": "9b353636b5c07f6f"
+    "tools:packages/package-toml": "f9f0b35202d0a684"
   },
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/about.md": {
-    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "c8796cebbfeff401"
+    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "d69d5bd0c6a292ed"
   },
   "docs/examples/tools/packages/the-registry-website/about.md": {
     "tools:packages/the-registry-website": "3df1f62336539529"
@@ -5010,10 +5010,10 @@
     "tools:server/behind-a-proxy-trusted-proxies": "10ac26b34ffe6eb3"
   },
   "docs/examples/tools/server/links-between-modules/about.md": {
-    "tools:server/links-between-modules": "1260055ddd1cc80e"
+    "tools:server/links-between-modules": "d2d703f88a78bb20"
   },
   "docs/examples/tools/server/mounts-which-file-answers-a-request/about.md": {
-    "tools:server/mounts-which-file-answers-a-request": "cdb3be28bc91fa9e"
+    "tools:server/mounts-which-file-answers-a-request": "d1deded097ed3d77"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
     "tools:server/nvs-reload": "03222e57efd95f81"
@@ -7706,7 +7706,7 @@
     "Core\\Program::id": "894ae9e6618b1ae6"
   },
   "help:Core\\Program::implementing": {
-    "Core\\Program::implementing": "760f28d7ae231500"
+    "Core\\Program::implementing": "94a56b0b1155076e"
   },
   "help:Core\\Program::implementingWith": {
     "Core\\Program::implementingWith": "e18398cf84029588"
@@ -8153,7 +8153,7 @@
     "Core\\Router::signedRoute": "a4f9da9f9ab29d1d"
   },
   "help:Core\\Router::url": {
-    "Core\\Router::url": "6df640373ff6edd5"
+    "Core\\Router::url": "da8d1a4126f06759"
   },
   "help:Core\\Router::urlAbsolute": {
     "Core\\Router::urlAbsolute": "4655170b08d1b6f7"
@@ -9836,25 +9836,25 @@
     "Novis\\Pdf\\Rendered::constructor": "68494a315d4ef717"
   },
   "help:Novis\\Rest\\AuthorizationCode": {
-    "Novis\\Rest\\AuthorizationCode": "aaf0945c85dedce0"
+    "Novis\\Rest\\AuthorizationCode": "9c4d5ec3aa8e867d"
   },
   "help:Novis\\Rest\\Client": {
-    "Novis\\Rest\\Client": "e8696c38ab550e93"
+    "Novis\\Rest\\Client": "b0359b2fd1d35394"
   },
   "help:Novis\\Rest\\ClientCredentials": {
-    "Novis\\Rest\\ClientCredentials": "6bf8aa7b4ef8cad6"
+    "Novis\\Rest\\ClientCredentials": "50dae3b1444f3a2f"
   },
   "help:Novis\\Rest\\Discovery": {
-    "Novis\\Rest\\Discovery": "0a48dbcb1ca42ad1"
+    "Novis\\Rest\\Discovery": "19a3a749caf74c06"
   },
   "help:Novis\\Rest\\DPoP": {
-    "Novis\\Rest\\DPoP": "eb6a51d5f7651873"
+    "Novis\\Rest\\DPoP": "e9d796a8d6d4a019"
   },
   "help:Novis\\Rest\\Session": {
-    "Novis\\Rest\\Session": "d0744105b4c9dca1"
+    "Novis\\Rest\\Session": "9c58b357fae01c3b"
   },
   "help:Novis\\Rest\\Token": {
-    "Novis\\Rest\\Token": "b3186c5000ce6ee3"
+    "Novis\\Rest\\Token": "3746ce1b94df0ad1"
   },
   "help:Novis\\Spreadsheet\\Cell::constructor": {
     "Novis\\Spreadsheet\\Cell::constructor": "626681d43539732c"
@@ -10106,13 +10106,13 @@
     "tools:agents/a-worked-session": "e31695857b7a7a35"
   },
   "help:tools:agents/nvs-agent": {
-    "tools:agents/nvs-agent": "82da5883031b29d8"
+    "tools:agents/nvs-agent": "02800586de814bf0"
   },
   "help:tools:agents/nvs-agent-changes": {
     "tools:agents/nvs-agent-changes": "e21977ed01940ac6"
   },
   "help:tools:agents/nvs-agent-init": {
-    "tools:agents/nvs-agent-init": "ccb285469f4414d4"
+    "tools:agents/nvs-agent-init": "70465bb816ae759f"
   },
   "help:tools:agents/nvs-agent-primer": {
     "tools:agents/nvs-agent-primer": "611e997a8a99cbad"
@@ -10136,10 +10136,10 @@
     "tools:cli/nvs-cache": "efec4a4299919413"
   },
   "help:tools:cli/nvs-check": {
-    "tools:cli/nvs-check": "ea52a1422e5c77a3"
+    "tools:cli/nvs-check": "d1c989ccefe9a4a4"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "3a2bba00ac056aa3"
+    "tools:cli/nvs-code": "e4036892192383e8"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
@@ -10208,7 +10208,7 @@
     "tools:config/capabilities": "be52c2eae5b3316c"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
-    "tools:config/extension-grants-what-a-component-may-reach": "28edf5cbee8149b9"
+    "tools:config/extension-grants-what-a-component-may-reach": "a9a5db03c66925e3"
   },
   "help:tools:config/include-a-tree-of-files": {
     "tools:config/include-a-tree-of-files": "2a6d9358b888440f"
@@ -10271,10 +10271,10 @@
     "tools:install/windows": "b69704822a59cf2b"
   },
   "help:tools:packages/grants-what-each-namespace-may-do": {
-    "tools:packages/grants-what-each-namespace-may-do": "888ab65af13c3945"
+    "tools:packages/grants-what-each-namespace-may-do": "d1d461d89ce2e107"
   },
   "help:tools:packages/nvs-pkg-add": {
-    "tools:packages/nvs-pkg-add": "f45ee59286c5719a"
+    "tools:packages/nvs-pkg-add": "8ada551d43212031"
   },
   "help:tools:packages/nvs-pkg-advise": {
     "tools:packages/nvs-pkg-advise": "2aff7116dea01aa7"
@@ -10286,16 +10286,16 @@
     "tools:packages/nvs-pkg-audit": "3199d42a6ca9b1a6"
   },
   "help:tools:packages/nvs-pkg-download-and-nvs-pkg-provide": {
-    "tools:packages/nvs-pkg-download-and-nvs-pkg-provide": "f93d5a5a6dcb726d"
+    "tools:packages/nvs-pkg-download-and-nvs-pkg-provide": "e0b0e81468a41685"
   },
   "help:tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": {
-    "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": "def32e6d7d35ba00"
+    "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": "c8b988bbe1a5df3b"
   },
   "help:tools:packages/nvs-pkg-login-and-nvs-pkg-whoami": {
     "tools:packages/nvs-pkg-login-and-nvs-pkg-whoami": "a7667a05d9400ee0"
   },
   "help:tools:packages/nvs-pkg-pack": {
-    "tools:packages/nvs-pkg-pack": "8f96e35e8ff792ba"
+    "tools:packages/nvs-pkg-pack": "7f4069651f739e51"
   },
   "help:tools:packages/nvs-pkg-publish": {
     "tools:packages/nvs-pkg-publish": "59aa996c21296eab"
@@ -10304,16 +10304,16 @@
     "tools:packages/nvs-pkg-retract-and-nvs-pkg-unlist": "70a79da4bf9952a5"
   },
   "help:tools:packages/nvs-pkg-update-and-nvs-pkg-outdated": {
-    "tools:packages/nvs-pkg-update-and-nvs-pkg-outdated": "d2182d156197f075"
+    "tools:packages/nvs-pkg-update-and-nvs-pkg-outdated": "36afaad5220c25b0"
   },
   "help:tools:packages/package-lock-and-locked": {
-    "tools:packages/package-lock-and-locked": "a5b0a4fe0ad5db62"
+    "tools:packages/package-lock-and-locked": "dd93284b5b861617"
   },
   "help:tools:packages/package-toml": {
-    "tools:packages/package-toml": "bbb9c98321fbff7e"
+    "tools:packages/package-toml": "886e6883ba608614"
   },
   "help:tools:packages/restrictions-where-a-class-or-method-may-be-used": {
-    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "d9e571a29498dfe7"
+    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "a47bdd8d1fee2f06"
   },
   "help:tools:packages/the-registry-website": {
     "tools:packages/the-registry-website": "07ca57578544d60d"
@@ -10334,10 +10334,10 @@
     "tools:server/behind-a-proxy-trusted-proxies": "63475dba602d9f5f"
   },
   "help:tools:server/links-between-modules": {
-    "tools:server/links-between-modules": "82ee25711b74eaf0"
+    "tools:server/links-between-modules": "106c742273945788"
   },
   "help:tools:server/mounts-which-file-answers-a-request": {
-    "tools:server/mounts-which-file-answers-a-request": "641769e3c81982fa"
+    "tools:server/mounts-which-file-answers-a-request": "99ee853b0ab53428"
   },
   "help:tools:server/nvs-reload": {
     "tools:server/nvs-reload": "04eb6d510f4d9175"
@@ -10365,7 +10365,7 @@
   },
   "syntax/attributes/commands-and-discovery.mdx": {
     "lang:attributes/core-command-and-core-option-the-command-table": "dee7648fcc92fbb3",
-    "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "fdd6e4a068b16d61",
+    "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "84aa9da173f833a1",
     "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute": "e4c9ab67937b5dbe"
   },
   "syntax/attributes/json.mdx": {
@@ -10377,8 +10377,8 @@
     "Core\\Router\\Refusal": "5d310be12276fd8b",
     "Core\\Router\\Responder": "655a5264b89d1db2",
     "lang:attributes/core-api-and-the-openapi-document": "dbc34a0f7cc95e98",
-    "lang:attributes/core-route-and-core-access-the-route-table": "54c275114d469f4c",
-    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "aefc12e9ea3146c5"
+    "lang:attributes/core-route-and-core-access-the-route-table": "fcd298de7d6100fc",
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "cd964e524d6a941d"
   },
   "syntax/attributes/writing-and-reading.mdx": {
     "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": "ce4bd8cfb011f986",
@@ -10410,7 +10410,7 @@
     "lang:classes/declaring-a-class": "105095d5ce39ba12"
   },
   "syntax/classes/extend-blocks.mdx": {
-    "lang:classes/extend-blocks": "187fb27f0113248d"
+    "lang:classes/extend-blocks": "82086b7c0930f576"
   },
   "syntax/classes/interfaces.mdx": {
     "lang:classes/interfaces": "c2df17e11935d2ac"
@@ -10594,7 +10594,7 @@
     "lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file": "838df9c81c7a6e1a"
   },
   "syntax/programs/namespaces.mdx": {
-    "lang:programs/autoload-find-a-class-by-its-namespace": "56405a4e34a39878",
+    "lang:programs/autoload-find-a-class-by-its-namespace": "14391d49619e6485",
     "lang:programs/namespaces-and-use": "931d7294716b845a"
   },
   "syntax/programs/require.mdx": {
@@ -10616,7 +10616,7 @@
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
     "lang:testing/bench-and-nvs-test-bench": "332d3c44e3541b39",
     "lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup": "7dc527d1065301c7",
-    "lang:testing/running-tests-nvs-test": "35ed159cdab1d562",
+    "lang:testing/running-tests-nvs-test": "1d8ac6baee34806c",
     "lang:testing/test-options": "00bf91414a4976ef"
   },
   "syntax/values/arrays.mdx": {
@@ -10747,8 +10747,8 @@
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "3b2f83921acf2261",
-    "tools:cli/nvs-check": "ffe5b57dc94184d9",
-    "tools:cli/nvs-code": "8266a330512a45ea",
+    "tools:cli/nvs-check": "315f208630d6edbe",
+    "tools:cli/nvs-code": "aa510b64508e3879",
     "tools:cli/nvs-telemetry": "7e43ba1c25912f69",
     "tools:cli/nvs-update-check": "78ba415a67550879",
     "tools:cli/one-binary": "b577d68d54c44f3a",
@@ -10780,7 +10780,7 @@
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
     "lang:testing/bench-and-nvs-test-bench": "332d3c44e3541b39",
     "lang:testing/core-test-property-generated-inputs": "ac1715e807062536",
-    "lang:testing/running-tests-nvs-test": "35ed159cdab1d562",
+    "lang:testing/running-tests-nvs-test": "1d8ac6baee34806c",
     "lang:testing/test-options": "00bf91414a4976ef",
     "tools:cli/nvs-test": "f90a19c00e0df14b",
     "tools:cli/nvs-test-mutate": "d9ceecb30e34ccc7"

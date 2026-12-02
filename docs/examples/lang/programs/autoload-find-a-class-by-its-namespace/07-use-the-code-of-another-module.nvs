@@ -1,0 +1,19 @@
+<?nvs
+// Shows a module that uses the classes of another module, but not its routes.
+
+// This program is the Blog module. Its line adds its classes and its routes.
+autoload('./modules/Blog/src', { prefix: 'Site\Blog', code: true, routes: true });
+// The Shop module is another program. This line adds only its classes.
+autoload('./modules/Shop/src', { prefix: 'Site\Shop', code: true });
+
+use Core\Http\Method;
+
+// The Shop class loads by its name. This prints `Shop home`.
+echo Site\Shop\Home::title(), "\n";
+
+// This prints `/post/5: served`, then `/cart/3: not served`.
+array<string> $paths = ['/post/5', '/cart/3'];
+foreach ($paths as string $path) {
+    ?Core\Router\Match $found = Core\Router::match(Method::Get, $path);
+    echo $path, ': ', $found == null ? 'not served' : 'served', "\n";
+}

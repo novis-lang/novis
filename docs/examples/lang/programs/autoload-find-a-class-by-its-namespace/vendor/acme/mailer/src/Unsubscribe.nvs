@@ -1,0 +1,12 @@
+<?nvs
+namespace Acme\Mailer;
+
+class Unsubscribe
+{
+    #[Core\Route(path: '/unsubscribe', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function form(): void
+    {
+        echo 'unsubscribe form';
+    }
+}

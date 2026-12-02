@@ -2,6 +2,34 @@
   "entries": [
     {
       "kind": "changed",
+      "breaking": true,
+      "features": [
+        "lang:programs/autoload-find-a-class-by-its-namespace",
+        "Core\\Program::implementing"
+      ],
+      "text": "`autoload` is now a call, as in `autoload('./src', { prefix: 'App', code: true });`. The second argument lists the features the line adds to the folder, such as `routes` or `discoverable`, and two lines for one folder add up. So a module can use the classes of another module without serving its routes.",
+      "instead": "Write `autoload('./src', { prefix: 'App', code: true });`, not `autoload 'App' from './src';`. Add the features each folder needs."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-check",
+        "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor"
+      ],
+      "text": "`nvs check --autoload-map` prints each folder with the features its `autoload` lines add to it. `nvs pkg fetch` writes an `autoload` line with only `code: true` for each package. Add a second line for a package folder to serve its routes or run its tests."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "tools:server/links-between-modules"
+      ],
+      "text": "A link to a route needs `links: true` on the `autoload` line of the route's folder. This is also true for a route of the same program. If the folder has `links` and no `routes`, the link goes to the module that serves the route.",
+      "instead": "Add `links: true` to the `autoload` line of each folder whose routes you link to."
+    },
+    {
+      "kind": "changed",
       "breaking": false,
       "features": [
         "tools:editor/nvs-lsp"
@@ -159,9 +187,37 @@
       "hash": "94266ec2c7f2229c",
       "why": "a test now waits for an event before its child writes, and no behaviour moved"
     },
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
+      "hash": "1f90996409b01a2d",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
+    "lang:classes/extend-blocks": {
+      "hash": "93adb0b76154c2e0",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
+    "tools:agents/nvs-agent": {
+      "hash": "3d06cd661223d6a0",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
+    "tools:agents/nvs-agent-init": {
+      "hash": "7cc66b9dd3a43b63",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
     "tools:cli/profiling": {
       "hash": "9acce439f3b21fbc",
       "why": "A test of the profiler moved with the watched run's stop flag. The profiler does what it did."
+    },
+    "tools:config/extension-grants-what-a-component-may-reach": {
+      "hash": "a275f02a62f00105",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
+    "tools:packages/grants-what-each-namespace-may-do": {
+      "hash": "abe80eb13d99d552",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
+    "tools:packages/restrictions-where-a-class-or-method-may-be-used": {
+      "hash": "bb117fbabeb2ae14",
+      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
     }
   }
 }

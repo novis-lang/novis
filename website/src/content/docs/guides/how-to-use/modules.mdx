@@ -49,11 +49,14 @@ Each module has its own entry file, and every module has the same two `autoload`
   so in `Blog` the prefix is `Framework\Blog`. `routes: true` serves the routes of these classes.
 - `autoload('../../*/src', { prefix: 'Framework', links: true });` names the `src` folder of every
   module. The `*` matches each module folder, and its name is added to the prefix. `links: true`
-  reads these folders only for their routes. Novis does not compile their classes, and your program
-  cannot call them. You can import such a class with `use`, so a link can use its short name.
+  allows links to the routes in these folders. Novis does not compile the classes of the other
+  modules, and your program cannot call them. You can import such a class with `use`, so a link can
+  use its short name.
 
 Each folder gets the keys of every line that names it. The `src` folder of `Blog` gets `code` and
-`routes` from the first line in `Blog`, and `links` from the second line.
+`routes` from the first line in `Blog`, and `links` from the second line. A link to a folder with
+`routes` stays in this module. A link to a folder with `links` and no `routes` goes to the module
+that serves it.
 
 A module can also use the classes of another module without serving its routes. Give that folder
 only `code: true`, as in `autoload('../../Shop/src', { prefix: 'Framework\Shop', code: true });`.
