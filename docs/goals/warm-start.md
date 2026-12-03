@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
     title: "the record's codec writes a file's check output id-free and reads it into a new interner"
-    status: open
+    status: done
     context: [crates/nvs-types/src/partial.rs, crates/nvs-types/src/expr_table.rs, crates/nvs-types/src/ty.rs]
   - id: 4
     title: "nvs check and nvs test seed their graph from each file's record"
@@ -160,14 +160,22 @@ change.
 
 **Split:** one session; the codec is one crate's, so no subagent.
 
-- [ ] `crates/nvs-types/src/partial.rs:166`: `FileOutput::encode` and `FileOutput::decode`, over every
+- [x] `crates/nvs-types/src/partial.rs:166`: `FileOutput::encode` and `FileOutput::decode`, over every
   field by an exhaustive destructuring, the expression-table part's fields
   (`crates/nvs-types/src/expr_table.rs:1761`) the same way. A type is written as its structure
   (`crates/nvs-types/src/ty.rs:37`) and interned on decode; a span as a byte range under a file
   index into a path list the caller gives. Anything that does not decode is `None`.
-- [ ] A round-trip test in `nvs-types`: check a program of several files, encode each output, decode
+  - [x] the trait, the writer and reader, and the three macros in `crates/nvs-types/src/record.rs`
+  - [x] every nested type's codec in its own module, and the foreign ones in `record.rs`
+  - [x] each `&'static str` read back from a closed list, a diagnostic code from `code::ALL`
+- [x] A round-trip test in `nvs-types`: check a program of several files, encode each output, decode
   it into a fresh interner, fold, and get the same diagnostics and the same lowered program.
-- [ ] The two rules say the record holds the check output: `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md`
+  - [x] `a_recorded_output_read_into_a_new_interner_folds_to_a_whole_check` in
+    `crates/nvs-types/tests/partial_check.rs`: no file walked, and the diagnostics and the table's
+    canonical text equal a whole check's with the new interner. The table is what lowering reads;
+    the lowered and emitted program is compared by stage 5's oracle.
+  - [x] a short record, a shifted one and a file missing from the list are each `None`
+- [x] The two rules say the record holds the check output: `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md`
   loses "a change to the checker's types is not a format change", and the format version moves with
   the codec.
 
@@ -207,19 +215,19 @@ change.
 
 ### State
 
-Stages 1 and 2 are done; each took one session. The third session (`stage 3` as first planned)
-landed no code. It found that a record of reads and diagnostics cannot replace a file's check:
-everything after the check reads each file's part of the expression table (§ *Standing decisions*,
-"The record carries the file's whole check output"). It decided the record carries the whole check
-output, id-free, and split the old stage 3 into stages 3, 4 and 5, each one session. The new stage
-3's session count starts at zero. Stage 2 landed in `74bb22c703`:
+Stages 1, 2 and 3 are done; each took one session. Stage 3 landed the codec in one session:
 
-- `crates/nvs-cli/tests/warm_start.rs`: six tests on trees of 20 and 160 parts. The four of `warm`
-  fail on the warm count alone (21 where `0` or `1` is owed). The oracle is ignored until stage 5,
-  the damaged record until stage 4; that case finds a record by `NVSR` at byte 78.
-- The counts: `--count`'s `compile:` line (`checked=`, and `lowered=`, `emitted=` under `nvs run`),
-  `nvs test --count`, and a server's `program loaded` record (`crates/nvs-cli/src/reload.rs:1152`).
-  The help of `nvs test --count` is new, so stage 6's `site --check stale` names its page.
+- `crates/nvs-types/src/record.rs`: `FileOutput::encode(&interner, &files)` and
+  `FileOutput::decode(bytes, &mut interner, &files)`, format `record::FORMAT` (1). A type is written
+  once, children first, and decoded with `make_union`/`make_intersection` so members are ordered by
+  the new ids. A file is an index into the caller's `files: &[SourceId]`; a span in a file not on
+  the list fails the encode. Decode layers an empty interner over the native types, as `seeded`
+  does. `CheckCache::insert` takes a decoded output.
+- Each type's codec is a `crate::record::codec_struct!`/`codec_enum!` list near the top of its own
+  module (about 100 types across 17 modules), so a new field or variant does not compile until the
+  list names it. `nvs_hir::Uses` gained `parts`/`from_parts` for its private fields.
+- The rule `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md` says the record holds
+  the whole check output, its size, and the declined diagnostics-only record.
 
 Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
 (`c5293170b9`), the `proofs` job's debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests on
@@ -228,14 +236,22 @@ nightly has run on a later commit yet, so the sweep's five jobs on that run need
 
 ### Next
 
-Stage 3, the codec, as § *Stages* lists it. Start from `FileOutput`
-(`crates/nvs-types/src/partial.rs:166`) and `ExprTypeTable` (`crates/nvs-types/src/expr_table.rs:1761`,
-about 70 fields). Walk the nested types first and list each one that holds a `TypeId`, a `Span` or a
-`SourceId` (`require_targets` holds one): those are the ones the codec maps, and everything else is
-written as it is. `nvs-types` has `serde_json` and not `serde`'s derive; a hand codec with exhaustive
-destructuring is the decided form, so the compiler names a field the codec misses. If the list of
-nested types is too long for one session, split it: the codec of `Ty` and the span map first, with
-their round-trip test, then the table.
+Stage 4, as § *Stages* lists it: the `NVSR` payload in `crates/nvs-cli/src/cache/per_file.rs`,
+holding the key, the reads and stamp, the list of canonical paths the record's file indices name, and
+`FileOutput::encode`'s bytes. On read, map each path to this process's `SourceId` and give that list
+to `FileOutput::decode`; a path the process did not load is a miss. Then seed the graph
+(`crates/nvs-lsp/src/graph.rs:321`) and `nvs check`/`nvs test` (`crates/nvs-cli/src/main.rs:1530`,
+`crates/nvs-cli/src/runner.rs:424`). What the stage meets:
+
+- A decoded output is checked against `anon_fn_start` as any kept one is. The signature parts, the
+  route and command passes (`Tables`) and the links (`KeptLinks`) are not in the record, so a warm
+  process collects every file's signature part and runs those passes once. None of them walks a
+  body, so `checked=` stays `0`; if a count says otherwise, that is the place to look.
+- The decode interns into the session's interner, so the graph must decode with the interner its
+  checks then use (`Graph`'s current one, not the one a rebuild is filling).
+
+Expected red until stage 5 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
+`cargo test` and in CI.
 
 Expected red until stage 5 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
 `cargo test` and in CI.
