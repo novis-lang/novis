@@ -360,6 +360,13 @@ kilobytes. What exists to build on:
   keeps its own `Arc`. Cost: one CA parse, one key parse or one token fetch per name after a
   quiet spell; a quiet process also holds no bearer token. Fallback: prune each map to the names
   the configuration in force gives, at each reload.
+- **`RESOURCES` is bounded by `RESOURCES_MAX` (1024 names), and is not freed.** An instance points
+  at its class table with no count, and `clone` makes an instance without passing
+  `ext_record::resource`, so a count kept there undercounts and a freed table is a use-after-free.
+  Counting at every object's allocation costs the allocation path a branch. Security and latency
+  outrank memory. Past the bound, a guest that returns a resource of a new class fails that call.
+  The decision's home is `RESOURCES_MAX`'s doc comment. Fallback: a count on every allocation of a
+  class that holds a host handle, and a free at the long idle of each table with none.
 
 **Declined.**
 
@@ -484,13 +491,13 @@ memory behind.
 each one with its bound. Its first five, the ones that grow with configured names and live for the
 process, are this stage's work.
 
-- [ ] Each cache the list names is bounded by a constant or freed at the long idle, and the rule's table
+- [x] Each cache the list names is bounded by a constant or freed at the long idle, and the rule's table
   names it with its bound.
   - [x] `nvs_runtime::long_idle`: a registry of free functions, one slot per cache kind, run at the
     long idle of `nvs serve` (`Compiler::rest`) and `nvs lsp` (`server.rs`'s long idle).
   - [x] `BUNDLES`, `KEYS`, `CACHE` and `WATCHES` register and are emptied there.
-  - [ ] `RESOURCES` (`crates/nvs-stdlib/src/ext_record.rs:98`) is bounded or freed.
-  - [ ] The rule's table names `RESOURCES` with its bound.
+  - [x] `RESOURCES` (`crates/nvs-stdlib/src/ext_record.rs:98`) is bounded or freed.
+  - [x] The rule's table names `RESOURCES` with its bound.
 - [ ] `.github/workflows/ci.yml:1833` and `ci.yml:1851`: `detect_leaks=1` with
   `suppressions=tools/asan/lsan.supp`. `tools/asan/lsan.supp:1`: one named entry per allocation that lives
   for the process on purpose.

@@ -120,11 +120,14 @@ use after a long idle reads its file or fetches its token again, once per quiet 
 - `crates/nvs-cli/src/worker/snapshot.rs` `WATCHES`: one entry per queue connection a worker counted.
   The next count writes the connection's snapshot again.
 
-*Grows with input and lives for the process: a leak, still open.*
+*Grows with names the configuration gives, and is bounded by a constant.*
 
-- `crates/nvs-stdlib/src/ext_record.rs:98` `RESOURCES`: an extension resource class name and a leaked
-  class table per name any loaded set ever declared. An instance points at its table with no count,
-  and a connection can keep one past the long idle, so the table cannot be freed there.
+- `crates/nvs-stdlib/src/ext_record.rs` `RESOURCES`: an extension resource class name and a leaked
+  class table per name any loaded set declared, at most `RESOURCES_MAX` (1024) names. Past it, a guest
+  that returns a resource of a new class fails that call. The table is not freed at the long idle: an
+  instance points at its table with no count, a connection can keep one past the long idle, and
+  `clone` makes an instance without passing the code that would count it, so a freed table would be a
+  use-after-free. The constant's doc comment holds the decision.
 
 *Grow with work, and are capped or freed.*
 

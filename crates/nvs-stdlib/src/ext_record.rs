@@ -94,8 +94,28 @@ pub fn built(class: &str, parts: Vec<Part>) -> Result<Value, String> {
 
 /// The descriptor of every resource class a guest has returned an instance of, by full name, as
 /// its address. One is made per name and kept for the process, so the list grows with the names
-/// the loaded sets declare and never with the requests served.
+/// the loaded sets declare and never with the requests served, and [`RESOURCES_MAX`] bounds it.
 static RESOURCES: Mutex<Vec<(String, usize)>> = Mutex::new(Vec::new());
+
+/// The most resource class names one process makes a class for.
+///
+/// # Decision: the table is bounded by a constant, and is not freed at the long idle
+///
+/// A table is freed safely only once no instance points at it, and an instance points at its
+/// table with no count. A count kept by [`resource`] and a free hook would undercount: `clone`
+/// (`nvs_runtime::object::nvs_object_clone`) makes an instance without passing here, and every
+/// later path that copies an object would have to remember to count. An undercount frees a table
+/// a live instance still reads, which is a use-after-free. Counting at every object's allocation
+/// costs the allocation path a load and a branch. Security and latency both outrank memory, so the
+/// table is kept and bounded instead.
+///
+/// **What it spends:** one class table of one class with one slot, and its name, per entry, at most
+/// [`RESOURCES_MAX`] of them for the process, whatever ran. Past the bound, a guest that returns
+/// a resource of a class not made yet is an error for that call, and the classes already made go
+/// on working. Every process loads the names of its configured sets alone, far below the bound,
+/// so only a development process that loads more than this many different names since it started
+/// reaches it, and a restart clears it.
+pub const RESOURCES_MAX: usize = 1024;
 
 /// A fresh instance of the extension resource class `class` holding `id`, the number its request
 /// keeps the resource under, which the caller owns.
@@ -103,12 +123,20 @@ static RESOURCES: Mutex<Vec<(String, usize)>> = Mutex::new(Vec::new());
 /// The class has one slot and no member a program can reach, and its instances hold a host handle
 /// (`rule:security/isolate-values-cross-by-copy`): the number means something in its own request
 /// only.
-#[must_use]
-pub fn resource(class: &str, id: u64) -> Value {
+///
+/// # Errors
+///
+/// Where `class` is new and the process already made a class for [`RESOURCES_MAX`] names.
+pub fn resource(class: &str, id: u64) -> Result<Value, String> {
     let desc = {
         let mut known = RESOURCES.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, desc)) = known.iter().find(|(name, _)| name == class) {
             *desc
+        } else if known.len() >= RESOURCES_MAX {
+            return Err(format!(
+                "This process already made {RESOURCES_MAX} extension resource classes, which is \
+                 the most it allows. Restart it to use the resource class `{class}`."
+            ));
         } else {
             let mut table = ClassTable::new();
             let id = table.define(class, &["id"], &[]);
@@ -125,7 +153,7 @@ pub fn resource(class: &str, id: u64) -> Value {
     )]
     let object = unsafe { NvsObj::new(desc as *const ClassDesc) };
     object.set_field(0, Value::uint(id));
-    Value::object(object)
+    Ok(Value::object(object))
 }
 
 /// The class and the number of the extension resource `value` is, or `None` where `value` is not
@@ -146,4 +174,24 @@ pub fn resource_of(value: Value) -> Option<(String, u64)> {
     )]
     let object = std::mem::ManuallyDrop::new(unsafe { NvsObj::from_raw(object) });
     Some((class.clone(), object.field(0).as_uint()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The one test in this crate that makes a resource class, so it alone fills the table.
+    #[test]
+    fn the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working() {
+        for index in 0..RESOURCES_MAX {
+            let made = resource(&format!("Shop\\Thing{index}"), 7).expect("under the bound");
+            assert_eq!(resource_of(made), Some((format!("Shop\\Thing{index}"), 7)));
+        }
+        let refused = resource("Shop\\OneMore", 1).expect_err("past the bound");
+        assert!(refused.contains("Shop\\OneMore"), "{refused}");
+        let again = resource("Shop\\Thing0", 9).expect("a class already made");
+        assert_eq!(resource_of(again), Some(("Shop\\Thing0".to_owned(), 9)));
+        let count = RESOURCES.lock().unwrap_or_else(PoisonError::into_inner).len();
+        assert_eq!(count, RESOURCES_MAX);
+    }
 }

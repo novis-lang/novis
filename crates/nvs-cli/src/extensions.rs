@@ -1384,10 +1384,12 @@ fn runtime(
         }
         Crossed::Object(class) => return Err(format!("a `{class}` object does not cross back")),
         Crossed::Lent { .. } => return Err("a lent source does not cross back".to_owned()),
-        Crossed::Resource { name, id } => nvs_stdlib::ext_record::resource(
-            &nvs_types::ext_lib::declared_name(manifest, &name).to_string(),
-            id,
-        ),
+        Crossed::Resource { name, id } => {
+            return nvs_stdlib::ext_record::resource(
+                &nvs_types::ext_lib::declared_name(manifest, &name).to_string(),
+                id,
+            );
+        }
     })
 }
 
