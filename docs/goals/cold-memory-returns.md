@@ -341,8 +341,9 @@ Stage 1 is done: `rule:programs/memory-comes-back-to-its-baseline` is in `docs/r
 
 The same session fixed the nightly CI sweep: `pin-project-lite` and both `nvs-lsp` failures were
 already fixed on local `main`, which is 100 commits ahead of `origin`. The macOS
-`incremental_reload` cases now run a server with no file watcher (`eec832b5d9`). The flaky
-`debug-viewer/requests.shot` is below.
+`incremental_reload` cases now run a server with no file watcher (`eec832b5d9`). The
+`debug-viewer/requests.shot` failure was fixed by `95a071d71e`, after the commit CI ran. Every one of
+the five nightly failures is fixed on local `main`, and the next CI run on a pushed `main` shows it.
 
 ### Next
 
