@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A live-heap growth that comes in equal steps is often a new core's first request, not a
+  leak.** In `cold-memory-returns` stage 8, every server kind grew by multiples of 9792 bytes: each
+  run landed on a core no run had used, which made its read scratch, stacks and timers. A
+  temporary allocation tracer found it in one run, once it captured a backtrace only for the size
+  it chased; a backtrace on every allocation made one case run past ten minutes. See
+  `crates/nvs-cli/tests/zero_growth.rs`.
 - **A probe that reads a program's output as it arrives must not also keep all of it.** In
   `cold-memory-returns` stage 3, `lsp-start --walk 100 --bursts 10` died after eight bursts and an
   hour: `runProc` kept every protocol byte in one string, Bun ran out of string room, and the server
