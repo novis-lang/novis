@@ -578,7 +578,13 @@ the old log by the test that owns each report. Its log predates both fixes.
    `lsan-by-file.ts`'s list and take the rest the same way.
 3. The discovery run again: `deep --only asan` with `detect_leaks=1` and `LSAN_OPTIONS=exitcode=0`
    set by hand in `deep.ts:468` and `:472`, then reverted (9 minutes). Fix each report left at its
-   owner.
+   owner. Possible library leaks the subagents named, at the old log's lines, each to confirm:
+   a compiled `nvs_str_concat_n` result never released (`string.rs:2428`, in
+   `borrowed_reads::every_operand_site_keeps_a_borrowed_read_alive_across_later_code`); a `get`
+   hook's concat result when the hook throws (`string.rs:2371`,
+   `property_hooks::a_throwing_property_hook_reaches_an_ordinary_catch`); the object a
+   `TypeCheckFailed` stop read (`object.rs:5599`, `checked_types::the_switch_stops_…`); a decoded
+   element in `nvs_core_json_decode_each` (`json/each.rs:607` to `json.rs:2720`, owned by no test).
 4. What lives for the process on purpose gets a `tools/asan/lsan.supp` entry with reason and
    `Bound:`: `native_callable`'s per-thread tables (`crates/nvs-runtime/src/callable.rs:1173`, used by
    `nvs-server`), the gauge chunks (`budget/gauge.rs:374`), `RESOURCES`.
