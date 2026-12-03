@@ -25,7 +25,7 @@ stages:
     context: [crates/nvs-cli/src/cache/per_file.rs, crates/nvs-lsp/src/session.rs]
   - id: 6
     title: "every connection pool closes an idle connection"
-    status: open
+    status: done
     context: [crates/nvs-db/src/conn.rs]
   - id: 7
     title: "every process-lifetime cache is bounded or freed, and LeakSanitizer runs in CI"
@@ -339,6 +339,17 @@ kilobytes. What exists to build on:
   - `idle 1 <seconds>` also wakes the watch thread (`Compiler::wake_watch`), and a skip counts as
     after the work its pass finds. Log records `program unloaded` and `program loaded` say what
     went and what the next compile read from the store.
+- **Every pool already had an idle time, so stage 6 closes on it with no request.** The shared
+  pool (database, LDAP, mail, file transfer) retires at `lifetime` after a release, and the HTTP
+  client at `pool_idle_timeout`. Both closed only on the core's next take or release. Before a
+  core waits with nothing ready, `Scheduler::idle_wait` calls `nvs_runtime::pool::close_idle` on
+  the idle clock: it closes each expired connection and bounds the wait by the next deadline. The
+  HTTP store registers itself (`register_idle_store`, two slots), since `nvs-host` cannot reach
+  `nvs-stdlib`. The configured times stay: a database connection is kept its 30 minutes, because
+  closing every one at the short idle would cost the next request a handshake. Mail's pool
+  `lifetime` is capped at its 30 s reuse limit. Redis has no pool. Cost: one scan of a handful of
+  entries per wait, and one wake per deadline. Fallback: close every pooled connection at the
+  short idle.
 
 **Declined.**
 
@@ -450,8 +461,12 @@ memory behind.
 **Split:** a `reader` subagent lists every connection pool in `crates/` with its idle time, as
 `file.rs:NN` and one line each.
 
-- [ ] `crates/nvs-db/src/conn.rs:1`, and each pool the list names: an idle time on each.
-- [ ] The `pools` test loses its `#[ignore]` and passes, run once by name.
+- [x] `crates/nvs-db/src/conn.rs:1`, and each pool the list names: an idle time on each.
+  - [x] The list: the shared pool (`crates/nvs-runtime/src/pool.rs`), the HTTP client's
+    (`crates/nvs-stdlib/src/http/pool.rs`); mail rides the shared one; Redis keeps none.
+  - [x] A quiet core closes each expired connection (`nvs_runtime::pool::close_idle`).
+  - [x] Mail's pool idle time is at most 30 s.
+- [x] The `pools` test loses its `#[ignore]` and passes, run once by name.
 
 ### 7. every process-lifetime cache is bounded or freed, and LeakSanitizer runs in CI
 
@@ -493,30 +508,42 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 took three sessions, the third allowed by the user (d31): all
-four `cold-idle` tests pass (`looper check --name cold-idle` green, and `warm-idle` too). The last
-bytes were the index's `changed` map (standing decision). A scratch test that read the heap at a
-long idle after each step then read 0 after every step: requests, an edit and its undo, opens and
-closes of new files, and disk changes. `target/release/nvs` is stale: run `bun nv relink --build`
-before a rest run.
+Stages 1 to 6 are done. Stage 6 took one session (`4d4d0190c5`): every pool already had an idle
+time, and a quiet core now closes each expired connection before it waits (standing decision).
+The `pools` test passes, run once by name. `target/release/nvs` is stale: run `bun nv relink
+--build` before a rest run.
 
-Every zero-growth test stage 2 named is still red (bytes in `b2dc700cd9`'s body). Nightly run
-47011566395 failed on `origin/main`, 119 commits behind local `main`, which has each fix
-(`pin-project-lite` 0.2.19 among them); nothing is pushed from the loop. Could go red at the gate:
-an `nvs-host` test that counts a parked core's wakes.
+Every zero-growth test stage 2 named is still red (bytes in `b2dc700cd9`'s body). Could go red at
+the gate: an `nvs-host` test that counts a parked core's wakes, and any test that counts a quiet
+core's wakes, since a pooled connection's deadline now bounds the wait.
+
+Nightly run 47011566395 ran `origin/main`, 130 commits behind local `main`; nothing is pushed from
+the loop. Local `main` fixes four of its five jobs: `supply chain` (`c5293170b9`,
+`pin-project-lite` 0.2.19), and the three test jobs (`ac287f70b1` and `b366c0bc31` for the two
+`nvs-lsp` tests, `eec832b5d9` for macOS's `incremental_reload` cases; matched by commit, not rerun).
+The fifth is not fixed: `proofs / linux-x86_64`'s `site shots` reads
+`website/snippets/tools/debug-viewer/requests.shot.out:174` as `BEGIN` where the file has
+`Core\Db\Connection::runTransaction`. On Windows the shot still matches its text (rerun this
+session). From the code, the transaction's row must sort first: rows sort by start, then end
+descending (`viewer/src/views/timeline.tsx:194`, `crates/nvs-cli/src/debug/api.rs:1010`), the span
+starts at `trace_clock()` before the body (`crates/nvs-stdlib/src/site.rs:113`), and `BEGIN`'s start
+is `trace_clock() - took` (`crates/nvs-runtime/src/ctx/trace.rs:664`). So on Linux the row is
+either missing or stamped later.
 
 ### Next
 
-Stage 6, as its `**Split:**` line says: a `reader` subagent lists every connection pool in
-`crates/` with its idle time (`file.rs:NN`, one line each), starting at `crates/nvs-db/src/conn.rs:1`.
-Then an idle time on each pool (60 s where none exists), and the body of
-`every_pool_closes_a_connection_idle_past_its_idle_time` in `crates/nvs-cli/tests/cold_memory.rs`,
-which loses its `#[ignore]` and runs once by name.
+1. The Linux shot: read the Linux run's whole timeline (the `.shot.out` the CI job wrote, or the
+   shot run under WSL) to see whether the `runTransaction` row is missing or later, then fix its
+   owner so every machine shows one order. Never rewrite the `.shot.out` on Linux to pass.
+2. Stage 7, as its `**Split:**` line says: the first five caches of
+   `rule:programs/memory-comes-back-to-its-baseline` § *The caches*, then the LeakSanitizer job
+   (`.github/workflows/ci.yml:1833`, `tools/asan/lsan.supp`, `tools/nv/cmd/lints.ts`,
+   `tools/nv/cmd/deep.ts`).
 
 A rest run takes long: `rest-lsp` is 77 minutes for 1000 walks. Run it with `run_in_background`,
 its output in a file under `.agent-tmp/`.
 
-Expected red until stage 8: every zero-growth test named above as red. Expected red until its
-stage: the ignored `pools` test.
+Expected red until stage 8: every zero-growth test named above as red. Expected red on Linux CI
+until item 1 lands: `site shots` on the debug viewer's `requests.shot`.
 
 ### Backlog
