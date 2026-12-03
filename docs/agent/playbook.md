@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `500` with no body and no log record can be the request's memory limit, crossed by work the
+  server did for it.** In `cold-memory-returns` stage 8, the first request after the long idle
+  compiled the unloaded program on its core and was charged for it, so a large tree crossed the
+  128 MB default. A small app never crosses it, so a test with a small limit passed either way. A
+  `[limits] memory = "1G"` run named the cause in one try, and a unit test that arms a small limit
+  and reads `Ctx::memory_used` around the call proves the fix. See `crates/nvs-cli/src/script.rs`.
 - **A live-heap growth that comes in equal steps is often a new core's first request, not a
   leak.** In `cold-memory-returns` stage 8, every server kind grew by multiples of 9792 bytes: each
   run landed on a core no run had used, which made its read scratch, stacks and timers. A

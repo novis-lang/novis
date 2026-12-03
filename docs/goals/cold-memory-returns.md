@@ -551,6 +551,13 @@ process, are this stage's work.
   - [x] Both suites pass twice in a row.
 - [ ] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the baselines and the trends in the rule
   and the commit body.
+  - [x] A burst after the long idle answers: the first request's compile is not charged to the
+    request (`63b6ee9aa6`), and the copies tree's jobs compile (`9ced6f6b36`).
+  - [ ] The resting private bytes of `serve-mem --copies 16` show no trend over four bursts on
+    Windows.
+  - [ ] The same on Linux, with the `resident: mimalloc` line back at each rest.
+  - [ ] `rest-lsp` prints its rest line on a small run.
+  - [ ] The three acceptance runs, with their baselines and trends in the rule.
 
 ### 9. the feature proofs and the website
 
@@ -570,43 +577,51 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 2 (d34). Both zero-growth suites are green: `zero_growth` passed five runs in a
-row and `lsp_zero_growth` three, about 22 s together. Landed: `dbecff9640` (the server suite's
-last 32 bytes were mio's Windows update queue, a `VecDeque` that grows from 4 to 8 entries at a new
-peak of queued sockets; the reactor fills it to `UPDATE_QUEUE_CAPACITY` before its first poll),
-`4ce781fff3` (the language server suite's 14 KB on a disk change were unread messages in the
-test's in-memory channel; `at_rest` drains it) and `38dc87a73d` (both resting-memory probes skipped
-only the short idle; they now skip the 600 s long idle). The nightly reds of run 47011566395 are
-fixed by unpushed commits (`c5293170b9`, `b366c0bc31`, `ac287f70b1`, `eec832b5d9`, `95a071d71e`).
+Stage 8, session 3 (d35). Both zero-growth suites stay green (session 2). The nightly reds of run
+47011566395 are fixed by commits not pushed yet (`c5293170b9`, `b366c0bc31`, `ac287f70b1`,
+`eec832b5d9`, `95a071d71e`); the next full gate's push carries them.
 
-The first `rest-serve-linux` run with the long idle found two faults, and was stopped at burst 4:
+Landed this session:
 
-- **After a long idle, a burst's edits do not reach the program.** Every burst ended with
-  `/c1/burst answered 500`, and each burst's last reload took 8 to 27 ms (2 to 4 s with only the
-  short idle, which answered every burst). So a reload after `drop_analysis` and the unload does
-  not compile the edit. The suspects are stage 5's server lane: `CompileQuiet::pass` and
-  `drop_analysis` in `crates/nvs-cli/src/script.rs` and the unload's pointer move.
-- **The private bytes do not come back with the live heap.** At each rest the live heap was
-  3.0 MB, and mimalloc held 626 MB resident at start, then 845, 849, 862 and 859 MB, so
-  `--max-trend 1` fails. `rest-lsp` printed nothing in 20 minutes before it was stopped.
+- `63b6ee9aa6`: **the 500 after a long idle was the request's memory limit.** The unload leaves
+  the path with no pointer, so its next request compiles it on its core, and that compile was
+  charged to the request. On the 16-copy tree it crossed the default 128 MB, and the request
+  answered `500` with no body and no log record. A plain `GET /c1/policy` after the unload
+  failed the same way, so the edits were never the cause. `Compiler::unit`'s slow path now runs
+  in a `budget::Detached` bracket. `a_compile_a_request_makes_is_not_charged_to_the_request`
+  (unit test in `script.rs`, was 384,144 bytes, now 0) and
+  `an_edit_after_the_long_idle_reaches_the_next_request` (`cold_memory.rs`) pass.
+- `9ced6f6b36`: the copies tree's `jobs/` autoloaded `Registry\`, which `writeCopies` renames,
+  so every fire of `backup` and `webhooks` was a failed compile inside every figure.
+
+Measured after both, `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows:
+every burst answers. Resting private bytes 662 (before burst 1), 883, 949, 964, 910 MB: a trend of
+26.8 MB, not monotonic. The live heap at rest was 3.2 MB, except 26.3 MB at the second rest. With
+`--copies 1 --bursts 2` the rests were 213.1 and 213.1 MB (trend 0.07 MB). So what stays scales with
+the program. A unit's code pages are mapped outside the counted heap (`JitPages`,
+`crates/nvs-codegen/src/lib.rs:688`), and no counter of live code pages exists yet.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Reproduce the `500` on a small app: `bun nv serve-mem --copies 1 --mode development --bursts 2
-   --rest` (minutes, not an hour), and read the server's stderr for the burst route's error. Fix
-   it at its owner, with a test in `crates/nvs-cli/tests/cold_memory.rs` beside
-   `an_unloaded_program_answers_its_next_request_from_the_store`: an edit after the long idle
-   reaches the next request.
-2. Make the long idle give mimalloc's pages back on Linux: read `return_freed_memory`
-   (`crates/nvs-runtime/src/alloc.rs` or `budget.rs`), which likely collects only the calling
-   thread's heap; each core's and the watch thread's heap needs its own collect, as
-   `release_pooled_blocks` runs on each core at its rest. Check with the same small run that the
-   `round N resident: mimalloc` line falls back after each rest.
-3. Run `rest-lsp` alone first with `--copies 1 --walk 10 --bursts 2 --rest` to see that its rest
+1. Find what the 16-copy rests keep. Add the bytes of live JIT pages (a counter beside
+   `JitPages`'s map and unmap) to the endpoint's `heap 1` reply
+   (`crates/nvs-cli/src/reload_endpoint.rs:388`) and to `serve-mem`'s `at rest:` line. If the
+   code bytes step with the private bytes, a unit's pages outlive it; if not, the rest is
+   mimalloc's: `mi_collect(true)` collects the calling thread's heap, and abandoned segments only
+   from the main thread (`crates/nvs-runtime/src/alloc.rs:156`).
+2. The 26.3 MB live heap at the second rest: `restingHeap` reads two equal readings 700 ms
+   apart, and a scheduled job now runs (`backup` each minute). Check whether a job was running
+   at that reading, from the server log's job records, before reading it as a fault.
+3. On Linux, `bun nv serve-mem --linux --copies 16 --mode development --bursts 4 --rest`, which
+   prints `round N resident:` per kind.
+4. Run `rest-lsp` alone first with `--copies 1 --walk 10 --bursts 2 --rest` to see that its rest
    line arrives, then the three acceptance runs `rest-lsp`, `rest-serve`, `rest-serve-linux` (about
    an hour each), with their baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`.
+
+`.agent-tmp/cold16.ts` is gone; it served the 16-copy tree by hand, unloaded it with `idle 1 630`
+and printed the next request's whole answer, and is quick to write again.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a `nvs-server`
 schedule test that expects a reload before the ticker's first pass to be skipped, a lowering
@@ -621,3 +636,11 @@ and on Windows a test that counts a fresh reactor's sockets or its first poll's 
   the job in `a_scheduled_job_grows_nothing` never ran, and the server's log said nothing about
   it. Find where a fire's stop is reported (`crates/nvs-server/src/schedule.rs`, `answer` and
   `start`) and log it, as a request's stop is logged.
+- A request stopped by its memory limit before its program ran answers `500` with no body and
+  writes only its access record, with no reason. Seen when the first request after the long idle
+  crossed the limit in the compile (`63b6ee9aa6`). Log the stop's reason as a running program's
+  stop is logged.
+- A request that compiles an unloaded program holds its core for the compile: about 1.9 s on the
+  16-copy tree, and the watchdog reported the core not turning for 5 s at one burst. Every other
+  request on that core waits. Weigh compiling on the watch thread with the request waiting on the
+  flight, as `take`'s single flight already allows.
