@@ -1022,8 +1022,10 @@ pub(crate) fn place_files(
                 }
                 resolve(name).map(<*const u8>::expose_provenance)
             };
-            let pieces: Vec<(&str, &Piece)> =
-                file.iter().map(|(_, name, piece)| (*name, *piece)).collect();
+            let pieces: Vec<(&str, &Piece)> = file
+                .iter()
+                .map(|(_, name, piece)| (*name, *piece))
+                .collect();
             let (pages, starts) = map_code(&pieces, &literals, &mut symbol)?;
             slots.sort_unstable();
             slots.dedup();
@@ -1140,8 +1142,14 @@ pub(crate) fn warm_list(
     let descriptors = nvs_codegen::Descriptors::of(program);
     let reused = functions.len();
     let (loaded, placement) = if keep {
-        let (loaded, placement) =
-            place_files(program, functions, &literals, &this_process(&descriptors), None).ok()?;
+        let (loaded, placement) = place_files(
+            program,
+            functions,
+            &literals,
+            &this_process(&descriptors),
+            None,
+        )
+        .ok()?;
         (loaded, Some(placement))
     } else {
         let loaded = place(&functions, &literals, &this_process(&descriptors)).ok()?;
@@ -1425,7 +1433,8 @@ mod tests {
     use super::*;
 
     const A: &str = "<?nvs\nclass A {\n    public static function one(): string {\n        return \"uno\";\n    }\n}\n";
-    const B: &str = "<?nvs\nclass B {\n    public static function two(): int {\n        return 2;\n    }\n}\n";
+    const B: &str =
+        "<?nvs\nclass B {\n    public static function two(): int {\n        return 2;\n    }\n}\n";
     const APP: &str = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\necho A::one() . B::two();\n";
 
     /// The program whose entry is `entry`, lowered whole.

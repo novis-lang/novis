@@ -1229,10 +1229,7 @@ fn program_record(found: &crate::script::Rechecked) -> Record {
                 // The code mappings this process holds now, every program's: one per source
                 // file of each version in use under `incremental`, so a count that grows with
                 // edits is a leak. One relaxed load per record.
-                (
-                    "mappings".to_string(),
-                    count(&crate::cache::mappings()),
-                ),
+                ("mappings".to_string(), count(&crate::cache::mappings())),
                 ("written".to_string(), count(written)),
                 // The store entries the compile asked the disk about, and the source files whose
                 // lowered IR the process still holds: both `0` on a reload with code kept.

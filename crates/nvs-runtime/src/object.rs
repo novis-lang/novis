@@ -156,11 +156,11 @@
 //! A **declared** class's slot is checked against its whole declared type, in
 //! three parts, each carried on the [`ClassDesc`] once per process:
 //!
-//! * [`ClassDesc::field_tags`] holds the slot's one tag, where its type has
+//! * [`ClassLayout::field_tags`] holds the slot's one tag, where its type has
 //!   one, so a payload is never loaded as the wrong machine type.
 //! * [`ClassDesc::field_classes`] holds the classes a slot typed `Node`,
 //!   `?Node` or `A|B` admits, because [`Tag::Object`] answers for every class.
-//! * [`ClassDesc::field_checks`] holds the rest as a [`SlotCheck`]: an
+//! * [`ClassLayout::field_checks`] holds the rest as a [`SlotCheck`]: an
 //!   `array<Dog>`'s elements, a `{ pet: Dog }`'s fields, every arm of a
 //!   `?int` or an `int|Dog`, an enum's case values, a single-value type's
 //!   value, the marker class of `callable` or of a written signature, and a
@@ -1022,7 +1022,7 @@ pub struct MethodRow {
     pub param_classes: Vec<Option<Vec<String>>>,
     /// The rest of each declared parameter's type, or `None` where the tag and
     /// [`Self::param_classes`] already check all of it — on
-    /// [`Self::param_classes`]' terms, and [`ClassDesc::field_checks`]' twin.
+    /// [`Self::param_classes`]' terms, and [`ClassLayout::field_checks`]' twin.
     ///
     /// **Cost:** with [`Self::param_classes`], two vectors per method per
     /// class, once per process. A call by name pays one class walk per
@@ -1516,7 +1516,7 @@ pub struct ConstantDesc {
     /// Whether code outside the declaring class may name it.
     pub public: bool,
     /// Whether it is declared `protected` — the second bit, on
-    /// [`ClassDesc::protected_fields`]' terms, so a reflective read from a
+    /// [`ClassLayout::protected_fields`]' terms, so a reflective read from a
     /// subclass's body reaches what an ordinary one there reaches.
     pub protected: bool,
     /// Whether the declaration's annotation carries `secret`, which is what
@@ -2182,7 +2182,7 @@ impl ClassDesc {
 
     /// The one [`Tag`] slot `index`'s declared type admits, or `None` where
     /// it admits several or where nothing told this class its field types —
-    /// see [`ClassDesc::field_tags`], which owns both readings of `None`.
+    /// see [`ClassLayout::field_tags`], which owns both readings of `None`.
     #[must_use]
     pub fn field_tag(&self, index: usize) -> Option<Tag> {
         self.field_tags.get(index).copied().flatten()
@@ -2196,7 +2196,7 @@ impl ClassDesc {
     /// a class the compiler synthesized rather than laid out from a
     /// declaration. That is the safe direction here only because a *declared*
     /// `secret` property always reaches the join that fills this — see
-    /// [`Self::secret_fields`]. It is deliberately not
+    /// [`ClassLayout::secret_fields`]. It is deliberately not
     /// [`Self::field_tag`]'s `Option`, which distinguishes "unknown" from
     /// "admits several": there is no third answer to whether a type carries a
     /// qualifier.
@@ -2213,7 +2213,7 @@ impl ClassDesc {
     }
 
     /// Whether the method `name` of this class declares a return type that
-    /// carries `secret` — [`Self::secret_returns`] asked of one name.
+    /// carries `secret` — [`ClassLayout::secret_returns`] asked of one name.
     #[must_use]
     pub fn method_returns_secret(&self, name: &str) -> bool {
         self.secret_returns
@@ -2253,14 +2253,14 @@ impl ClassDesc {
     }
 
     /// Whether slot `index` is declared `readonly` — see
-    /// [`Self::readonly_fields`]. `false` for a slot nothing told this class.
+    /// [`ClassLayout::readonly_fields`]. `false` for a slot nothing told this class.
     #[must_use]
     pub fn field_is_readonly(&self, index: usize) -> bool {
         self.readonly_fields.get(index).copied().unwrap_or(false)
     }
 
     /// Whether slot `index` is declared `lateinit`, by this class or by the
-    /// ancestor that declares it — see [`Self::lateinit_fields`]. `false` for
+    /// ancestor that declares it — see [`ClassLayout::lateinit_fields`]. `false` for
     /// a slot nothing told this class.
     #[must_use]
     pub fn field_is_lateinit(&self, index: usize) -> bool {
@@ -2321,7 +2321,7 @@ impl ClassDesc {
 
     /// The declared type of slot `index` as a [`SlotCheck`], or `None` where
     /// the slot's tag and admitted classes already check all of it, or
-    /// nothing told this class — see [`Self::field_checks`].
+    /// nothing told this class — see [`ClassLayout::field_checks`].
     #[must_use]
     pub fn field_check(&self, index: usize) -> Option<&SlotCheck> {
         self.field_checks.get(index)?.as_ref()
@@ -3277,7 +3277,7 @@ impl ClassTable {
         desc.collection = Some(hooks);
     }
 
-    /// Fills in `id`'s per-slot declared tags — see [`ClassDesc::field_tags`].
+    /// Fills in `id`'s per-slot declared tags — see [`ClassLayout::field_tags`].
     ///
     /// Separate from [`ClassTable::define`] on [`ClassTable::set_defaults`]'
     /// terms exactly: a slot's *name* is the same fact as its existence, while
@@ -3302,7 +3302,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot `secret` bits — see
-    /// [`ClassDesc::secret_fields`].
+    /// [`ClassLayout::secret_fields`].
     ///
     /// Separate from [`ClassTable::set_field_tags`] rather than folded into it
     /// because the two answer different questions of the same declaration and
@@ -3327,7 +3327,7 @@ impl ClassTable {
     }
 
     /// Fills in the names of `id`'s methods whose declared return carries
-    /// `secret` — see [`ClassDesc::secret_returns`]. The list is sorted here,
+    /// `secret` — see [`ClassLayout::secret_returns`]. The list is sorted here,
     /// so a caller hands it over in any order.
     ///
     /// # Panics
@@ -3341,7 +3341,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot visibility bits — see
-    /// [`ClassDesc::public_fields`].
+    /// [`ClassLayout::public_fields`].
     ///
     /// Separate from [`ClassTable::set_secret_fields`] on that method's own
     /// terms: the two are different questions of the same declaration, and a
@@ -3365,7 +3365,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot `protected` bits — see
-    /// [`ClassDesc::protected_fields`].
+    /// [`ClassLayout::protected_fields`].
     ///
     /// Separate from [`ClassTable::set_public_fields`] for that method's own
     /// reason: the two are different readings of one declaration, and a class
@@ -3391,7 +3391,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot `readonly` bits — see
-    /// [`ClassDesc::readonly_fields`].
+    /// [`ClassLayout::readonly_fields`].
     ///
     /// # Panics
     ///
@@ -3411,7 +3411,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot `lateinit` bits — see
-    /// [`ClassDesc::lateinit_fields`].
+    /// [`ClassLayout::lateinit_fields`].
     ///
     /// # Panics
     ///
@@ -3472,7 +3472,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot declared type names — see
-    /// [`ClassDesc::field_types`].
+    /// [`ClassLayout::field_types`].
     ///
     /// Separate from [`ClassTable::set_public_fields`] on that method's own
     /// terms: a synthesized class carries a visibility bit for no slot and a
@@ -3519,7 +3519,7 @@ impl ClassTable {
     }
 
     /// Fills in `id`'s per-slot declared types — see
-    /// [`ClassDesc::field_checks`].
+    /// [`ClassLayout::field_checks`].
     ///
     /// # Panics
     ///
@@ -6766,7 +6766,7 @@ pub unsafe extern "C" fn nvs_object_slot_probe(
 /// when it has one whose declared type does not admit this value's tag — the
 /// case a *widened* view creates, since `rule:types/shape-type` checks a shape's field
 /// types by ordinary assignability and a shape value is aliased rather than
-/// copied. See [`ClassDesc::field_tags`] for the granularity of that check and
+/// copied. See [`ClassLayout::field_tags`] for the granularity of that check and
 /// this module's docs for what it does not catch.
 ///
 /// A third when the receiver is not an object at all, in PHP's own wording —
@@ -7733,7 +7733,7 @@ pub struct SlotType {
     pub spelled: String,
 }
 
-/// A field slot's declared type in run-time terms — [`ClassDesc::field_checks`].
+/// A field slot's declared type in run-time terms — [`ClassLayout::field_checks`].
 ///
 /// Each arm is what a value must be to pass. The tree has the declared type's
 /// depth, so a check walks the written value no deeper than the type names.
