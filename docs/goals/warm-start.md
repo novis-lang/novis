@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, cra
 stages:
   - id: 1
     title: "the rules say what the store keeps for a warm start, and why it is trusted"
-    status: open
+    status: done
     context: [docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 2
     title: "the counted tests exist and fail on today's code"
@@ -114,9 +114,9 @@ change.
 
 ### 1. the rules say what the store keeps for a warm start, and why it is trusted
 
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:1`: a warm hit skips the
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:1`: a warm hit skips the
   check of every file whose recorded reads match, with the record's contents and § *Declined*.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: the record is a
+- [x] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: the record is a
   fourth payload with its own magic.
 
 ### 2. the counted tests exist and fail on today's code
@@ -152,14 +152,41 @@ change.
 
 ### State
 
-Nothing is built. It needs `crates/nvs-lsp/src/graph.rs` from `one-change-graph` and the function keys
-of `back-end-costs-what-changed`.
+Stage 1 is done. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` now says a warm start
+parses every file and checks, lowers and emits only the files whose recorded reads moved, what a
+record holds (reads, row hashes, diagnostics with byte offsets, function keys and stubs) and why the
+store is trusted where the index file is not. Its title changed; its slug did not.
+`rule:packaging/an-artifact-is-one-immutable-content-addressed-file` gives the record as the fourth
+payload, magic `NVSR`, keyed by `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖
+front-end key) ‖ env_hash)`, found without a hint. `rule:ide/one-change-graph-answers-every-caller`
+names the record as the one stored check result `nvs check` and `nvs serve` read. Sessions: stage 1
+took one.
+
+Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
+(`c5293170b9`), the debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests (`b366c0bc31`,
+`ac287f70b1`). No nightly has run on a later commit yet. The macOS reload failures are in
+§ *Backlog*.
 
 ### Next
 
-Stage 1, the two rules. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
+Stage 2, the counted tests. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
 
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:1`: the warm check skip.
-- [ ] `docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md:1`: the record payload.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests on generated trees of 20 and 160 files
+  under neutral names. The four of `warm` run and fail now; the two of `oracle` are
+  `#[ignore = "fails until warm-start stage 3"]`. Count with the `checked`, `lowered` and `emitted`
+  fields `nvs serve`'s `program reloaded` record already carries, and add the same counts to
+  `nvs check` and `nvs test` where they print none. Each test runs once by name.
+
+Expected red after stage 2: the four `warm` tests in `warm_start.rs`, until stage 3.
 
 ### Backlog
+
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:346`: on macOS-aarch64 alone, nightly 47011566395
+  failed three tests with `"checked":0` while `compiled` and `written` moved: the body edit, the
+  signature edit (whose size changes, so a stamp cannot hide it) and the 20-file size case. The push
+  run of the same commit passed them on macOS, so it is a race, not a platform rule. The whole case
+  took 0.11 s. The count comes from `session.walked()` in `crates/nvs-cli/src/main.rs:1546`, and a
+  file is walked only where `Graph::check` (`crates/nvs-lsp/src/graph.rs:340`) finds a moved read.
+  If the next nightly on a later commit shows it again, read which pass checked `a.nvs`: a second
+  compile (watcher or timed pass) that checked it before `nvs reload`'s compile would leave the
+  reload's record at `0`.
