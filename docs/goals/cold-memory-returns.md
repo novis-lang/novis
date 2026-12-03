@@ -17,7 +17,7 @@ stages:
     context: [tools/nv/cmd/lsp-start.ts, tools/nv/cmd/serve-mem.ts]
   - id: 4
     title: "after 30 s with no work, every process frees its warm state and gives pages back"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-server/src/serve.rs]
   - id: 5
     title: "after 10 minutes, the whole analysis state and kept code go, and a cold program is unloaded"
@@ -276,6 +276,21 @@ kilobytes. What exists to build on:
   (`crates/nvs-host/src/worker.rs:250`) makes the receptionist drain an empty queue, which is not a
   request or job turn, so it wakes the core without restarting its quiet clock. Fallback: count
   every turn, and have `idle 1` set a process-wide generation each core's `idle_wait` reads.
+- **A turn of work is a turn of a task whose root is `TaskRoot::Request`.** That covers a request, a
+  connection, a scheduled fire and a placed child. A `TaskRoot::Worker` task is no work: the
+  receptionist and a queue worker polling its table, which would otherwise keep a core from ever
+  resting. Cost: one `bool` per task and one add per turn of work.
+- **`idle 1 <seconds>` answers once every serving core read the moved clock.** Each registered core
+  publishes, each time it is about to wait, the idle time skipped before it read the clock and
+  whether it rested, in one atomic word. `worker::skip_idle` waits on a condition variable that a
+  core notifies only while a skip waits, bounded by the endpoint's 5 s peer deadline, and replies
+  `{"cores":N,"answered":A,"resting":R}`. A core that ended a turn of work as the clock moved starts
+  its quiet clock at the moved time, so the tests and `serve-mem` send the line a second time when
+  a core did not rest. Fallback: none needed; the reply says how many answered.
+- **The watch thread's short idle releases its own blocks and keeps the change graph.** The graph
+  is what the next reload reads, and parsing every file again would cost a reload's latency, which
+  outranks memory. The graph goes at the long idle (stage 5). The thread's quiet clock moves with
+  the compiler's `compiles` count, read after each pass it already makes, so it adds no wake.
 - **The trend is read on the private bytes, and the live heap's trend is printed beside it.**
   `--max-trend` bounds the private bytes of the last rest against the first rest's, after burst 1, so
   the first burst's fill is not a trend. The live heap's trend is a note: the zero-growth suite is its
@@ -345,27 +360,30 @@ memory behind.
 
 ### 4. after 30 s with no work, every process frees its warm state and gives pages back
 
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:242` and `crates/nvs-lsp/src/server.rs:478`: the wire
+- [x] `crates/nvs-cli/src/reload_endpoint.rs:242` and `crates/nvs-lsp/src/server.rs:478`: the wire
   that moves a running process's idle clock (standing decision): the endpoint's `idle 1 <seconds>`
   line and the `nvs/idle` notification, each waking the waits on the idle deadline. Then
   `tools/nv/cmd/lsp-start.ts:649` (`restSample`) and `tools/nv/cmd/serve-mem.ts:860` send it
   before each rest sample.
   - [x] the `nvs/idle` notification (`nvs_lsp::IDLE`), which is no work
   - [x] `lsp-start --rest` sends it and samples at the short idle's line
-  - [ ] the endpoint's `idle 1 <seconds>` line, which wakes every registered core
-  - [ ] `serve-mem --rest` sends it before each sample
+  - [x] the endpoint's `idle 1 <seconds>` line, which wakes every registered core
+  - [x] `serve-mem --rest` sends it before each sample
 - [x] `crates/nvs-lsp/src/server.rs:310`: the short idle deadline on the main loop's wait, and what it
   frees. `crates/nvs-lsp/src/workers.rs:562`: `stop` at the short idle.
   - [x] `Rest` and `SHORT_IDLE` on the at-rest wait, measured on the idle clock
   - [x] `Documents::idle` frees every parse and output no open document's program reads
   - [x] `SymbolIndex::rest_workers` stops the pool's threads and keeps the pool
   - [x] the `short idle: warm state freed` line for a client that counts work
-- [ ] `crates/nvs-server/src/serve.rs:1`: a worker whose queue stays empty for the short idle returns its
+- [x] `crates/nvs-server/src/serve.rs:1`: a worker whose queue stays empty for the short idle returns its
   cached blocks.
-- [ ] `crates/nvs-cli/src/script.rs:2177`: the watch thread's short idle frees the compile's warm state.
-- [ ] The `warm-idle` tests lose their `#[ignore]` and pass, run once by name.
+  - [x] `crates/nvs-host/src/quiet.rs`: each scheduler's quiet clock, a second bound on the
+    reactor's wait beside the idle trim
+  - [x] each registered core publishes what its last wait read, and `worker::skip_idle` waits for it
+- [x] `crates/nvs-cli/src/script.rs:2177`: the watch thread's short idle frees the compile's warm state.
+- [x] The `warm-idle` tests lose their `#[ignore]` and pass, run once by name.
   - [x] the two language server tests, on an in-memory connection
-  - [ ] `an_idle_server_worker_returns_its_cached_blocks` and
+  - [x] `an_idle_server_worker_returns_its_cached_blocks` and
     `a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle`
 
 ### 5. after 10 minutes, the whole analysis state and kept code go, and a cold program is unloaded
@@ -425,49 +443,42 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 to 3 are done; stage 3 took one session (`fba1f66a84`, `c09f73652e`). Today's trends on
-Windows, before any idle frees anything:
+Stages 1 to 4 are done; stage 4 took two sessions (`9470a0f3b4`, `0baaf8c354`, `d8e99cbed6`).
+Stage 3's Windows trends, before any idle: `rest-serve` +5.17 MB private (bound 1), `rest-lsp`
++2.03 MB; the private figure moves 10 to 20 MB between rests while the live heap is flat.
 
-- `rest-serve`: resting private +5.17 MB from burst 1 to 10 (bound 1), moving −10.5 to +19.3 MB
-  between bursts; live heap +0.152 MB.
-- `rest-lsp` (77 min): resting private +2.03 MB (bound 1), moving −11.0 to +2.7 MB; live heap
-  −1.43 MB.
+Every scheduler has a quiet clock (`crates/nvs-host/src/quiet.rs`). A core with no
+`TaskRoot::Request` turn for 30 s calls `release_pooled_blocks` once. The endpoint's
+`idle 1 <seconds>` line moves the clock and replies how many cores rest, and `serve-mem --rest`
+sends it. The watch thread rests after 30 s with no compile. All four `warm-idle` tests pass, run
+by name. A debug build has no allocator cache, so the server tests prove each core rested.
+`target/release/nvs` is stale: run `bun nv relink --build` before a rest run.
 
-The private figure moves 10 to 20 MB between two rests while the live heap is flat. Stage 8 reads
-whether last-minus-first under 1 MB holds against that once the idles free their state.
+Every zero-growth test stage 2 named red is still red (bytes in `b2dc700cd9`'s body). The five
+other `cold_memory` tests are ignored until their stage. The nightly failures (run 47011566395) are
+on `origin/main`, 116 commits behind local `main`, which fixed each; nothing is pushed from the loop.
 
-Stage 4, session 1 of 2: the language server's half landed (`9470a0f3b4`). Its loop has the short
-idle on the idle clock (`Rest`, `SHORT_IDLE`), which frees every parse no open document's program
-reads, stops the workers and gives pages back. `nvs/idle` moves its clock, and `lsp-start --rest`
-sends it. Both language server `warm-idle` tests run and pass; the tree's server kept 14 parses
-before the idle and at most 4 after. `target/release/nvs` is stale until the next full gate, and
-`lsp-start --rest` waits for the short idle's line, so run `bun nv relink --build` before a rest
-run.
-
-Every zero-growth test stage 2 named red is still red, with the bytes in `b2dc700cd9`'s body; only
-`a_disk_change_grows_nothing` is red in `lsp_zero_growth.rs`. The two server `warm-idle` tests and
-the five other `cold_memory` tests are ignored until their stage. The nightly failures are run
-47011566395 on `origin/main`, 114 commits behind local `main`, which fixed each of them
-(`c5293170b9`, `b366c0bc31`, `ac287f70b1`, `eec832b5d9`); nothing is pushed from the loop.
+Could go red at the gate: an `nvs-host` test that counts a parked core's wakes, because every
+scheduler now bounds its waits by the short idle until it rests.
 
 ### Next
 
-Stage 4, session 2 of 2: the server's and the watch thread's short idle.
-`rule:programs/memory-comes-back-to-its-baseline`, and the standing decision on a core's quiet clock.
+Stage 5, session 1 of 2: the language server's long idle. `rule:programs/memory-comes-back-to-its-baseline`
+§ *The long idle*, and the standing decisions on the long idle and its fallback.
 
-- [ ] `crates/nvs-host/src/scheduler.rs:1524` (`idle_wait`) and `crates/nvs-host/src/reactor.rs:752`
-  (`turn`): a second bound beside the idle trim. A per-scheduler count of request and job turns
-  (the pop at `scheduler.rs:1154`), a quiet start read on `budget::idle_clock` when the count moved,
-  and `release_pooled_blocks` then `return_freed_memory` once the short idle passed.
-- [ ] `crates/nvs-host/src/worker.rs:250` (the inbox `bell`) and
-  `crates/nvs-cli/src/reload_endpoint.rs:256` (beside `HEAP`): an `idle 1 <seconds>` line that calls
-  `budget::skip_idle_time` and rings every registered core's bell. Then
-  `tools/nv/cmd/serve-mem.ts:860` sends it before each rest sample.
-- [ ] `crates/nvs-cli/src/script.rs:2177` and `script.rs:2923` (the watch thread's
-  `return_due_memory`): the watch thread's short idle frees the compile's warm state.
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:269`: the two server tests' bodies, reading each core's
-  count of cached blocks (the per-class count at `crates/nvs-runtime/src/alloc.rs:406`) after an
-  `idle 1 30` line, then run once by name.
+- [ ] `crates/nvs-lsp/src/server.rs:474` (`Rest::ShortIdle`, a wait with no deadline now): a
+  `LONG_IDLE` of 10 minutes on the idle clock, and a `Rest::LongIdle` after it, with a
+  `long idle: analysis state dropped` line for a client that counts work.
+- [ ] `crates/nvs-lsp/src/graph.rs:116` (`Graph`) and `crates/nvs-lsp/src/session.rs:55` (the one
+  interner): the long idle drops the compact results, the type table and the interner; a request
+  reads back the records it needs from `warm-start`'s store.
+- [ ] `crates/nvs-cli/tests/cold_memory.rs:497` and `:504`: the baseline and the
+  change-after-the-long-idle tests, on the in-memory connection, run once by name.
+
+Session 2: the server's long idle, from `CompileQuiet::pass` (`crates/nvs-cli/src/script.rs:2967`)
+and `Quiet::wait` (`crates/nvs-host/src/quiet.rs:52`); kept code at
+`crates/nvs-cli/src/cache/per_file.rs:87`; unloading at `crates/nvs-cli/src/script.rs:298`; and the
+two unload tests at `cold_memory.rs:511` and `:519`.
 
 A rest run takes long: `rest-lsp` is 77 minutes for 1000 walks. Run it with `run_in_background`,
 its output in a file under `.agent-tmp/`.
