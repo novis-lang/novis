@@ -893,11 +893,28 @@ fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
     let records = served.records();
     assert!(records.len() > before, "no burst swapped the program");
     // A compile after a stopped one checks no file where the stopped compile already checked
-    // the edit, because it reuses that check.
+    // the edit, because it reuses that check. Where the stopped compile got as far as the code
+    // of the same text, the next compile does no work at all and reuses every function: less
+    // work for the same result (`rule:programs/less-work-is-taken`, the user's `d30`). Every
+    // record names the whole program, so `compiled` and `reused` add up to the same number.
+    let functions = count(&records[before], "compiled") + count(&records[before], "reused");
     for record in &records[before..] {
+        let work = [
+            count(record, "checked"),
+            count(record, "lowered"),
+            count(record, "emitted"),
+            count(record, "compiled"),
+            count(record, "placed"),
+        ];
+        let reused_all = work == [0; 5];
         assert!(
-            count(record, "checked") <= 1 && count(record, "compiled") == 1,
+            reused_all || (count(record, "checked") <= 1 && count(record, "compiled") == 1),
             "a compile of the burst did more than its edit: {record}"
+        );
+        assert_eq!(
+            count(record, "compiled") + count(record, "reused"),
+            functions,
+            "every record counts the whole program: {record}"
         );
     }
 }
