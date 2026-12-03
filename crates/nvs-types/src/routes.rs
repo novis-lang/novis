@@ -120,6 +120,99 @@ use crate::locals::{Live, LocalScope};
 use crate::testing::OptionTy;
 use crate::{ConstArg, Ctx, Env, span_text};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(RouteTable {
+    rows,
+    dispatches,
+    schemes,
+    scheme_names,
+    security_uses,
+    bodies,
+    calls,
+});
+crate::record::codec_struct!(Route {
+    verb,
+    path,
+    handler,
+    static_handler,
+    returns_value,
+    params,
+    access,
+    csrf,
+    slotted,
+    summary,
+    description,
+    returns,
+    bodies,
+    tags,
+    security,
+    errors,
+    example,
+    operation_id,
+    span,
+});
+crate::record::codec_struct!(DispatchSite { span, responds });
+crate::record::codec_struct!(ApiScheme {
+    name,
+    kind,
+    description,
+});
+crate::record::codec_struct!(RequestBody { kind, ty });
+crate::record::codec_struct!(MethodCalls { callees, reads });
+crate::record::codec_struct!(RouteParam {
+    name,
+    source,
+    required,
+    ty,
+    allowed,
+    parses,
+    cases,
+    default,
+});
+crate::record::codec_enum!(BodyTy {
+    0 => Void,
+    1 => Nullable(inner),
+    2 => List(inner),
+    3 => Class(name),
+    4 => Enum(values),
+    5 => Named(name),
+});
+crate::record::codec_struct!(ApiError { status, class });
+crate::record::codec_enum!(SchemeKind {
+    0 => ApiKey { location, parameter },
+    1 => Http { scheme, format },
+    2 => MutualTls,
+    3 => OAuth2 { flows },
+    4 => OpenIdConnect { url },
+});
+crate::record::codec_enum!(BodyKind {
+    0 => Json,
+    1 => Form,
+});
+crate::record::codec_enum!(ParamIn {
+    0 => Path,
+    1 => Query,
+});
+crate::record::codec_struct!(EnumCapture {
+    class,
+    cases,
+    by_value,
+});
+crate::record::codec_struct!(OAuthFlow {
+    kind,
+    authorization_url,
+    token_url,
+    refresh_url,
+    scopes,
+});
+
+/// The kind of each OAuth2 flow, which the record reads an [`OAuthFlow`]'s
+/// `kind` back from.
+pub(crate) fn oauth_flow_kinds() -> [&'static str; 4] {
+    OAUTH_FLOWS.map(|(kind, ..)| kind)
+}
+
 /// The enum a `method:` value is a case of, named once: [`OPTIONS`] places the
 /// written value at it, and [`verb_of`] reads the case back out of the same
 /// name.

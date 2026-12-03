@@ -27,6 +27,10 @@ use rustc_hash::FxHashSet;
 
 use crate::ty::{Ty, TypeId, TypeInterner};
 
+// The record's codec (`crate::record`). A changed field moves
+// `crate::record::FORMAT`.
+crate::record::codec_struct!(RevocableTypes { reached });
+
 /// Every name a concrete revocable class reaches. Built once per program by
 /// [`Self::of`]. Memory: one name per class and interface above a revocable
 /// class, held for one compile.

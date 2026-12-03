@@ -54,6 +54,17 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::span_text;
 
+// The record's codec of each type (`crate::record`). A changed variant moves
+// `crate::record::FORMAT`.
+crate::record::codec_enum!(EnumBacking {
+    0 => Int,
+    1 => Uint,
+});
+crate::record::codec_enum!(EnumValue {
+    0 => Int(value),
+    1 => Uint(value),
+});
+
 /// An enum's underlying integer type — `rule:enums/one-backing-type`: exactly one per enum,
 /// `int` unless `: uint` is written. There is no third option and no unbacked
 /// form.

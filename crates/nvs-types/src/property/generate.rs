@@ -22,6 +22,23 @@
 
 use super::{ClassGen, Gen, Len, PropertyCase};
 
+// The record's codec of each type (`crate::record`). A changed variant moves
+// `crate::record::FORMAT`.
+crate::record::codec_enum!(Generated {
+    0 => Null,
+    1 => Bool(value),
+    2 => Int(value),
+    3 => Uint(value),
+    4 => Float(value),
+    5 => Decimal(value),
+    6 => Str(value),
+    7 => Bytes(value),
+    8 => Enum { value, uint },
+    9 => List(items),
+    10 => Shape(fields),
+    11 => Object { class, args },
+});
+
 /// The most elements, bytes and string pieces one call's inputs may hold together.
 pub const MAX_INPUT_UNITS: u64 = 1 << 20;
 

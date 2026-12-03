@@ -56,6 +56,229 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::defaults::ConstArg;
 use crate::ty::TypeId;
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(ExprTypeTable {
+    entries,
+    spans,
+    by_span,
+    methods,
+    extend_targets,
+    added_stored,
+    unresolved_calls,
+    types,
+    float_widened,
+    proven_callbacks,
+    value_equalities,
+    plain_arrays,
+    run_time_classes,
+    guarded_target_reads,
+    covariant_writes,
+    never_stmts,
+    foreach,
+    codecs,
+    db_codecs,
+    shape_codecs,
+    tests,
+    fixtures,
+    properties,
+    test_hooks,
+    test_code,
+    test_only_types,
+    no_mutate,
+    test_lineages,
+    inline_snapshots,
+    property_defaults,
+    property_default_types,
+    property_types,
+    secret_returns,
+    property_keys,
+    lateinit_properties,
+    pipeline_armed,
+    pipeline_guarded,
+    ctor_accesses,
+    static_properties,
+    to_string,
+    require_targets,
+    written_paths,
+    written_zones,
+    setting_names,
+    prepared,
+    plain_binds,
+    restricted_acts,
+    formats,
+    delegations,
+    locals,
+    routes,
+    commands,
+    callable_values,
+    callable_markers,
+    callable_conformance,
+    attribute_names,
+    attribute_shapes,
+    object_shapes,
+    keyed_literals,
+    shape_field_docs,
+    deprecation_checks,
+    deprecated_entries,
+    capability_guards,
+    promoted_pipelines,
+    literal_types,
+    bare_arguments,
+    revocable,
+    provenance,
+});
+crate::record::codec_tuple!(ExprId(index));
+crate::record::codec_enum!(ExprInfo {
+    0 => Call(call),
+    1 => CallableRef(call),
+    2 => AnonFnSelf,
+    3 => CallThroughSignature { params, ret },
+    4 => New { class, ctor, ty, keying },
+    5 => NewDynamic { bound, ctor, ty },
+    6 => ClassRefCall(call),
+    7 => ErasedCall { name },
+    8 => CallableRebind { call },
+    9 => Property { class, name, ty, observer, guard, narrowed },
+    10 => UnionMember { arms },
+    11 => StaticProperty { class, name, ty },
+    12 => HookedProperty { class, name, ty, get, set, observer, guard },
+    13 => ShapeProperty { name, slot, ty, guarded, erased },
+    14 => Index { elem_ty, guarded },
+    15 => NarrowedRead { to },
+    16 => Coalesce { non_null, result },
+    17 => SecretEquality,
+    18 => CarrierComposition { symbol, append },
+    19 => TypeTest { tested },
+    20 => ClassRefTest { base },
+    21 => CalledClassTest { tested, nullable },
+    22 => SettledTypeTest { answer },
+    23 => ShapeConversion { shape },
+    24 => EnumCase { value, enum_, case },
+    25 => MatchCoversEveryCase,
+    26 => CoreConst { value },
+    27 => ClassConst { class, name, value, enum_backing },
+    28 => ClassConstLate { redeclared, class, name, value, ty },
+    29 => ClassNameOf,
+    30 => ClassRefConst { class },
+    31 => ClassRefOf,
+    32 => PropertyKey { class, names },
+    33 => PropertyPath { class, nodes },
+    34 => StringHoles { whole, nodes },
+    35 => KeyedProperty { class, ty },
+    36 => ProgramInstances { classes, ctors },
+    37 => ProgramInstancesWith { classes, ctors, payloads },
+    38 => ProgramConstructors { classes, ctors, params },
+    39 => RouteLink { call, pieces, absolute, signed, spellings, params_at, settings_at, handler },
+    40 => RouteIs { call, handler },
+    41 => AnonFn { class, captures, return_ty },
+});
+crate::record::codec_struct!(AddedStored {
+    get,
+    set,
+    index,
+    default,
+    lateinit,
+});
+crate::record::codec_struct!(UnresolvedCall {
+    class,
+    method,
+    args,
+    returns,
+});
+crate::record::codec_enum!(ForeachDrive {
+    0 => Array,
+    1 => Iterable,
+    2 => Cursor,
+    3 => KeyedIterable,
+    4 => KeyedCursor,
+});
+crate::record::codec_struct!(ResolvedCall {
+    class,
+    added_to,
+    method,
+    param_tys,
+    param_names,
+    inout,
+    covariant,
+    variadic,
+    defaults,
+    is_static,
+    return_ty,
+    has_body,
+    static_class,
+    written_class,
+    written_class_is_list,
+    written_shape,
+    written_mixed,
+    written_enum,
+    route_attributes,
+    path_graph,
+    extension,
+    overridden,
+    direct,
+    reads_property,
+    arg_slots,
+    param_text,
+    route_slots,
+});
+crate::record::codec_struct!(Prepared { literal, fact });
+crate::record::codec_enum!(PreparedFact {
+    0 => RegexTier(tier),
+    1 => CldrPattern,
+    2 => SecretDirective,
+    3 => ApplicationSet,
+    4 => CapGrants(grants),
+    5 => OwnFile(file),
+});
+crate::record::codec_enum!(FormatPiece {
+    0 => Text(text),
+    1 => Argument(argument),
+    2 => Integer { argument, kind },
+    3 => Converted { argument, spec },
+    4 => Rendered { argument, spec },
+});
+crate::record::codec_struct!(Delegation {
+    class,
+    method,
+    field,
+    params,
+    return_ty,
+    frame,
+    span,
+});
+crate::record::codec_struct!(LocalBinding { name, ty, declared });
+crate::record::codec_struct!(DeprecationCheck { message, at });
+crate::record::codec_struct!(CapabilityGuard { message });
+crate::record::codec_struct!(PromotedPipeline { observer, guard });
+crate::record::codec_struct!(ObserverCalls { get, set });
+crate::record::codec_struct!(GuardCalls { set, unset });
+crate::record::codec_struct!(PathNode { class, steps });
+crate::record::codec_enum!(UrlPiece {
+    0 => Literal(text),
+    1 => Required(name),
+    2 => Optional(name),
+    3 => Rest(name),
+});
+crate::record::codec_struct!(EnumSpelling { capture, cases });
+crate::record::codec_struct!(CallArg { ty, name, inout });
+crate::record::codec_struct!(WrittenShape { label, codec });
+crate::record::codec_struct!(PropertyRead {
+    class,
+    name,
+    ty,
+    observer,
+});
+crate::record::codec_enum!(ArgSlot {
+    0 => Param(index),
+    1 => Spread(index),
+    2 => Unresolved,
+});
+crate::record::codec_struct!(CtorAccess {
+    unassigned,
+    before_parent,
+});
+
 /// A stable id for one [`ExprInfo`] recorded in an [`ExprTypeTable`] —
 /// assigned in the order [`ExprTypeTable::record`] is first called for a
 /// given expression. Never constructed outside this module; a consumer
@@ -2119,6 +2342,17 @@ impl ExprTypeTable {
         if let (Some(own), Some(part)) = (self.provenance.as_mut(), provenance) {
             own.absorb(*part);
         }
+    }
+
+    /// Whether every expression id the table holds names one of its entries,
+    /// and each entry has its span. A decoded table that fails it is a miss
+    /// (`crate::record`).
+    pub(crate) fn ids_in_range(&self) -> bool {
+        self.spans.len() == self.entries.len()
+            && self
+                .by_span
+                .values()
+                .all(|id| (id.0 as usize) < self.entries.len())
     }
 
     /// Every record of this table as text, in an order that does not depend

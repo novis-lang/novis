@@ -98,6 +98,33 @@ use crate::expr_table::{ArgSlot, EnumSpelling, ExprInfo, ExprTypeTable, UrlPiece
 use crate::routes::RouteTable;
 use crate::{Ctx, Env};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(LinkSite {
+    kind,
+    span,
+    member,
+    handler,
+    target_span,
+    params_at,
+    settings_at,
+    foreign,
+    args,
+});
+crate::record::codec_enum!(SiteKind {
+    0 => Link,
+    1 => Target { called, params },
+});
+crate::record::codec_struct!(LinkArg {
+    key,
+    value,
+    float,
+    case,
+    ty,
+    span,
+});
+crate::record::codec_struct!(CaseArg { class, name, value });
+
 /// The one class this pass answers for.
 const OWNER: &str = r"Core\Router";
 

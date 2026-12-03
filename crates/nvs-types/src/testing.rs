@@ -155,6 +155,32 @@ use crate::defaults::ConstArg;
 use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env, span_text};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(TestCase {
+    method,
+    span,
+    options,
+    params,
+    rows,
+    bench,
+});
+crate::record::codec_struct!(Fixture {
+    method,
+    declared_in,
+    ty,
+    fixtures,
+});
+crate::record::codec_struct!(InlineSnapshot {
+    span,
+    expected,
+    owner,
+});
+crate::record::codec_enum!(Injection {
+    0 => Fixture(name),
+    1 => Row,
+});
+
 /// What one roster entry declares — [`OPTIONS`] here, and
 /// [`crate::commands`]' and [`crate::routes`]' rosters through the same type,
 /// because a second copy of three variants is how two attributes come to

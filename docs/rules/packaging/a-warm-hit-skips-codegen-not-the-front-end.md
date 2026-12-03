@@ -14,16 +14,22 @@ digest the check read (`rule:config/the-extension-set-is-in-every-unit-key`), an
 - the file's recorded reads (`rule:ide/one-change-graph-answers-every-caller`): each input its check
   and its lowering read, as a canonical path or a row name and the digest it had;
 - the hash of each of its own rows;
-- its diagnostics, each as its text, its code and its positions as byte offsets in the file it
-  names;
+- its whole check output (`nvs_types::FileOutput`): its part of the expression table, its
+  diagnostics, its rows of the route and command tables, its link and codec sites and what its
+  names looked up. Every pass after the check reads the expression table: `nvs check`'s copy and
+  form warnings lower the whole program from it, and a run, a test and a server lower every file
+  and build the route table from it. So diagnostics alone cannot stand in for a check;
 - the key of each function whose first statement is in the file, and each function's stub: what the
   link of the program reads from a function it does not lower again
   (`rule:config/an-edit-reaches-the-next-request-without-a-restart`).
 
-**A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written, and a
-position is a byte offset into a file named by its path. So a record does not depend on the order in
-which a process loaded its files, and a change to the checker's types is not a format change. A
-check output with its ids stays in the memory of the process that made it.
+**A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written. A type
+is written as its structure and interned into the reading process's interner, and a position is a
+byte offset into a file named by its path. So a record does not depend on the order in which a
+process loaded its files or interned its types. The codec (`nvs_types::record`) writes every field
+of the check output by an exhaustive destructuring, so a field added to the output does not compile
+until the codec writes it. Its format number moves with every change to a type it writes, and the
+store's header carries the build's hash, so no build reads another's records.
 
 **The store is trusted where the editor's index file is not.** The store lives in the private data
 folder, and a server already runs machine code from it. The language server's index file lives in
@@ -35,8 +41,9 @@ existed.
 
 **A file whose reads moved is checked as now**, and a new record is written for it beside its
 entry. A record is read, used and dropped, so a warm start keeps nothing in memory a cold one does
-not. On disk a record is a few hundred bytes per file, inside `opcache.file_cache_max_size`, and the
-store's eviction removes it like any entry.
+not. On disk a record is about the size of the file's check output in memory, about 10 KB for a
+file of 220 bytes, inside `opcache.file_cache_max_size`, and the store's eviction removes it like any
+entry.
 
 **A cached result equals a fresh one.** `a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit`
 compares the diagnostics and the emitted code of a warm and a cold process after each kind of edit.
@@ -61,8 +68,10 @@ any process, is a parse, a read of each record, a verify, a placement, the reloc
 
 **Declined:**
 - **Check outputs written with their ids.** A `TypeId` belongs to one interner and a `SourceId` to
-  one load order, so such a record is valid in one process only, and every change to the checker's
-  types is a format bump.
+  one load order, so such a record is valid in one process only.
+- **A record of diagnostics alone, with a whole-program fallback.** Every pass after the check reads
+  each file's part of the expression table, so it skips a walk only where every file hits, and never
+  after a body edit or on a run, a test or a server start.
 - **A daemon that keeps the change graph between two `nvs check` calls.** It is a resident process
   the user did not start, and a local socket that answers questions about the source.
 - **Skipping the parse of an unchanged file.** Its rows are what the other files' reads compare

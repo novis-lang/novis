@@ -63,6 +63,19 @@ use crate::testing::attribute_named;
 use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env, span_text};
 
+// The record's codec of each type (`crate::record`). A changed field moves
+// `crate::record::FORMAT`.
+crate::record::codec_struct!(TestHooks {
+    before_class,
+    after_class,
+    after_each_test,
+});
+crate::record::codec_struct!(HookMethod {
+    method,
+    declared_in,
+    takes_value,
+});
+
 /// One hook method: its name, and whether it declares the one parameter its
 /// kind allows.
 #[derive(Clone, Debug, PartialEq, Eq)]

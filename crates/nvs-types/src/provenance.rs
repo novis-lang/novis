@@ -45,6 +45,26 @@ use crate::locals::LocalScope;
 use crate::ty::{Ty, TypeId};
 use crate::{Env, span_text, strip_sigil};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(Provenance { paths, bindings });
+crate::record::codec_struct!(TaintStep {
+    step,
+    span,
+    tainted,
+    secret,
+});
+crate::record::codec_enum!(Step {
+    0 => Source,
+    1 => Unchecked,
+    2 => Declared,
+    3 => Assigned,
+    4 => Concatenated,
+    5 => Interpolated,
+    6 => Carried,
+    7 => Ended,
+});
+
 /// What one step of a path did to the value.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Step {

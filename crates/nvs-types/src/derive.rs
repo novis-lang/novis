@@ -51,6 +51,64 @@ use nvs_stdlib::{AllowedValues, CodecElement, CodecTy, EnumCases};
 use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env, span_text, strip_sigil};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(CodecFieldSite {
+    class,
+    property,
+    span,
+    declared,
+    format,
+    inherited,
+});
+crate::record::codec_struct!(RowSite {
+    member,
+    class,
+    list,
+    span,
+});
+crate::record::codec_struct!(JsonSite {
+    member,
+    class,
+    span
+});
+crate::record::codec_struct!(DecodeSite {
+    member,
+    class,
+    format,
+    span,
+});
+crate::record::codec_struct!(EncodeSite { member, ty, span });
+crate::record::codec_enum!(Format {
+    0 => Json,
+    1 => Db,
+});
+crate::record::codec_struct!(Inherited {
+    attribute,
+    class,
+    owner,
+});
+crate::record::codec_struct!(DerivedCodec {
+    fields,
+    ctor_arity,
+    unfilled,
+    skipped,
+});
+crate::record::codec_struct!(DerivedField {
+    property,
+    key,
+    ty,
+    element,
+    class,
+    cases,
+    allowed,
+    shape,
+    nullable,
+    required,
+    param,
+    default,
+});
+
 /// `rule:core-classes/derive-attribute`'s closed, `Core`-owned list of compiler-recognized attribute
 /// names, each already fully qualified.
 ///

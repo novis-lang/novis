@@ -1,0 +1,724 @@
+//! The codec of a file's check output: [`FileOutput::encode`] writes it with
+//! no process's ids in it, and [`FileOutput::decode`] reads it into another
+//! process's interner (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+//!
+//! # The format
+//!
+//! ```text
+//! record = FORMAT: u32 | types: u32 | ty* | output
+//! ```
+//!
+//! Every integer is little-endian, and a `usize` is written as a `u64`. A
+//! length is a `u32`. Each value is written field by field, in the order its
+//! type declares them, and an enum writes its variant's tag first.
+//!
+//! **A type is written as its structure.** The record opens with every type
+//! the output names, each once, children before parents. A [`TypeId`] in the
+//! output is its index in that list. The decoder interns each type into the
+//! reading process's interner in that order, so a child's id is known before
+//! its parent is interned. A union and an intersection are made again with
+//! [`TypeInterner::make_union`] and [`TypeInterner::make_intersection`],
+//! because their members are ordered by id, and the ids are new.
+//!
+//! **A file is named by its index in a list the caller gives.** Each
+//! [`Span`] and [`SourceId`] is written as that index and its offsets. The
+//! caller writes the files' paths beside the record, and gives the reading
+//! process's ids in the same order. A span in a file not on the list fails
+//! the encode.
+//!
+//! **A `&'static str` is written as its text** and read back from the closed
+//! list of texts a check output can hold (`static_text`). A diagnostic code
+//! is read back from [`nvs_diagnostics::code::ALL`]. A text not on its list
+//! fails the decode.
+//!
+//! # Decision: every field is written by an exhaustive destructuring
+//!
+//! `codec_struct!`, `codec_tuple!` and `codec_enum!` write a type's
+//! codec from the list of its fields or variants. The list is a pattern with
+//! no `..`, so a field or variant added to the type does not compile until
+//! the list names it. No contributor has to remember the codec. A type with
+//! private fields invokes the macro in its own module.
+//!
+//! **[`FORMAT`] moves with every change to a type the codec writes**: a new
+//! field, a removed one, a new variant or a changed tag. The store's header
+//! carries the build's hash too, so a record written by another build is
+//! never read. The format number guards a build that changed a type and kept
+//! its hash.
+//!
+//! # A record that does not decode is a miss
+//!
+//! [`FileOutput::decode`] returns `None` for a wrong format number, a short
+//! or long buffer, a tag or a text it does not know, a file index outside the
+//! list, and an expression id outside its table. It never panics on its
+//! input. The caller checks the file again
+//! (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`).
+//!
+//! # What it costs
+//!
+//! Encoding: one pass over the output, one hash-map entry per distinct type
+//! and per file, and a buffer about the size of the output in memory.
+//! Decoding: one pass over the buffer, one intern per distinct type, and the
+//! output itself. Nothing is kept after the call.
+
+use std::collections::BTreeSet;
+use std::hash::Hash;
+use std::sync::Arc;
+
+use nvs_diagnostics::{SourceId, Span};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::partial::FileOutput;
+use crate::ty::{Ty, TypeId, TypeInterner};
+
+/// The version of the record's format. It moves with every change to a type
+/// the codec writes.
+pub const FORMAT: u32 = 1;
+
+/// A value the record can hold.
+pub(crate) trait Codec: Sized {
+    /// Writes the value.
+    fn put(&self, w: &mut Writer<'_>);
+    /// Reads a value, or `None` where the bytes are not one.
+    fn take(r: &mut Reader<'_>) -> Option<Self>;
+}
+
+/// Where a record is written.
+pub(crate) struct Writer<'a> {
+    out: Vec<u8>,
+    interner: &'a TypeInterner,
+    files: FxHashMap<SourceId, u32>,
+    /// Each type written so far, by its index in the record's type list.
+    types: FxHashMap<TypeId, u32>,
+    /// The record's type list, written so far.
+    table: Vec<u8>,
+    count: u32,
+    /// Set when a value cannot be written, such as a span in a file that is
+    /// not on the list.
+    broken: bool,
+}
+
+impl Writer<'_> {
+    fn raw(&mut self, bytes: &[u8]) {
+        self.out.extend_from_slice(bytes);
+    }
+
+    fn len(&mut self, len: usize) {
+        match u32::try_from(len) {
+            Ok(len) => self.raw(&len.to_le_bytes()),
+            Err(_) => self.broken = true,
+        }
+    }
+
+    fn file(&mut self, file: SourceId) {
+        match self.files.get(&file) {
+            Some(&index) => self.raw(&index.to_le_bytes()),
+            None => self.broken = true,
+        }
+    }
+
+    /// The index of `id` in the record's type list. A type not written yet
+    /// is written now, after the types it names.
+    fn type_index(&mut self, id: TypeId) -> u32 {
+        if let Some(&index) = self.types.get(&id) {
+            return index;
+        }
+        let interner = self.interner;
+        let outer = std::mem::take(&mut self.out);
+        interner.get(id).put(self);
+        let entry = std::mem::replace(&mut self.out, outer);
+        self.table.extend_from_slice(&entry);
+        let index = self.count;
+        self.count += 1;
+        self.types.insert(id, index);
+        index
+    }
+}
+
+/// Where a record is read from.
+pub(crate) struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+    interner: &'a mut TypeInterner,
+    files: &'a [SourceId],
+    /// The reading process's id of each type in the record's type list.
+    types: Vec<TypeId>,
+}
+
+impl<'a> Reader<'a> {
+    fn raw(&mut self, len: usize) -> Option<&'a [u8]> {
+        let end = self.at.checked_add(len)?;
+        let bytes = self.bytes.get(self.at..end)?;
+        self.at = end;
+        Some(bytes)
+    }
+
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        self.raw(N)?.try_into().ok()
+    }
+
+    fn len(&mut self) -> Option<usize> {
+        usize::try_from(u32::from_le_bytes(self.array()?)).ok()
+    }
+
+    /// A capacity for `len` items that a short buffer cannot inflate: never
+    /// more items than bytes are left.
+    fn capacity(&self, len: usize) -> usize {
+        len.min(self.bytes.len() - self.at)
+    }
+
+    fn file(&mut self) -> Option<SourceId> {
+        let index = usize::try_from(u32::from_le_bytes(self.array()?)).ok()?;
+        self.files.get(index).copied()
+    }
+}
+
+impl FileOutput {
+    /// The record of this output: every field, with each type written as its
+    /// structure and each file as its index in `files`.
+    ///
+    /// `interner` is the one the output was checked with. `None` where a
+    /// span names a file not in `files`, or a list is longer than a `u32`.
+    #[must_use]
+    pub fn encode(&self, interner: &TypeInterner, files: &[SourceId]) -> Option<Vec<u8>> {
+        let mut w = Writer {
+            out: Vec::new(),
+            interner,
+            files: files
+                .iter()
+                .enumerate()
+                .filter_map(|(index, id)| Some((*id, u32::try_from(index).ok()?)))
+                .collect(),
+            types: FxHashMap::default(),
+            table: Vec::new(),
+            count: 0,
+            broken: false,
+        };
+        self.put(&mut w);
+        if w.broken {
+            return None;
+        }
+        let mut record = Vec::with_capacity(8 + w.table.len() + w.out.len());
+        record.extend_from_slice(&FORMAT.to_le_bytes());
+        record.extend_from_slice(&w.count.to_le_bytes());
+        record.extend_from_slice(&w.table);
+        record.extend_from_slice(&w.out);
+        Some(record)
+    }
+
+    /// The output a record holds, with its types interned into `interner`
+    /// and its files given the ids in `files`, in the order the record was
+    /// written with.
+    ///
+    /// An empty interner is first layered over the native types, as a check
+    /// would layer it. `None` where the record does not decode whole, and then
+    /// `interner` may hold types the record named.
+    pub fn decode(bytes: &[u8], interner: &mut TypeInterner, files: &[SourceId]) -> Option<Self> {
+        if interner.is_empty() {
+            interner.layer_over(&crate::core_lib::base().interner);
+        }
+        let mut r = Reader {
+            bytes,
+            at: 0,
+            interner,
+            files,
+            types: Vec::new(),
+        };
+        if u32::take(&mut r)? != FORMAT {
+            return None;
+        }
+        let count = r.len()?;
+        r.types.reserve(r.capacity(count));
+        for _ in 0..count {
+            let id = match Ty::take(&mut r)? {
+                Ty::Union(members) => r.interner.make_union(members),
+                Ty::Intersection(members) => r.interner.make_intersection(members),
+                ty => r.interner.intern(ty),
+            };
+            r.types.push(id);
+        }
+        let output = Self::take(&mut r)?;
+        (r.at == bytes.len() && output.exprs.ids_in_range()).then_some(output)
+    }
+}
+
+/// Writes the codec of a struct with named fields from the list of its
+/// fields. The list is a pattern with no `..`, so it names every field.
+macro_rules! codec_struct {
+    ($ty:ty { $($field:ident),* $(,)? }) => {
+        impl $crate::record::Codec for $ty {
+            fn put(&self, w: &mut $crate::record::Writer<'_>) {
+                let Self { $($field),* } = self;
+                $( $crate::record::Codec::put($field, w); )*
+            }
+            fn take(r: &mut $crate::record::Reader<'_>) -> Option<Self> {
+                $( let $field = $crate::record::Codec::take(r)?; )*
+                Some(Self { $($field),* })
+            }
+        }
+    };
+}
+
+/// Writes the codec of a tuple struct from a name for each of its fields.
+macro_rules! codec_tuple {
+    ($ty:ident ( $($field:ident),* $(,)? )) => {
+        impl $crate::record::Codec for $ty {
+            fn put(&self, w: &mut $crate::record::Writer<'_>) {
+                let Self ( $($field),* ) = self;
+                $( $crate::record::Codec::put($field, w); )*
+            }
+            fn take(r: &mut $crate::record::Reader<'_>) -> Option<Self> {
+                $( let $field = $crate::record::Codec::take(r)?; )*
+                Some(Self ( $($field),* ))
+            }
+        }
+    };
+}
+
+/// Writes the codec of an enum from a tag and a pattern for each variant.
+/// The match has no wildcard, so it names every variant, and each pattern
+/// names every field.
+macro_rules! codec_enum {
+    ($ty:ty {
+        $( $tag:literal => $variant:ident
+            $( ( $($tuple:ident),* $(,)? ) )?
+            $( { $($field:ident),* $(,)? } )?
+        ),* $(,)?
+    }) => {
+        impl $crate::record::Codec for $ty {
+            fn put(&self, w: &mut $crate::record::Writer<'_>) {
+                match self {
+                    $( Self::$variant $( ( $($tuple),* ) )? $( { $($field),* } )? => {
+                        let tag: u8 = $tag;
+                        $crate::record::Codec::put(&tag, w);
+                        $( $( $crate::record::Codec::put($tuple, w); )* )?
+                        $( $( $crate::record::Codec::put($field, w); )* )?
+                    } )*
+                }
+            }
+            fn take(r: &mut $crate::record::Reader<'_>) -> Option<Self> {
+                match <u8 as $crate::record::Codec>::take(r)? {
+                    $( $tag => {
+                        $( $( let $tuple = $crate::record::Codec::take(r)?; )* )?
+                        $( $( let $field = $crate::record::Codec::take(r)?; )* )?
+                        Some(Self::$variant $( ( $($tuple),* ) )? $( { $($field),* } )?)
+                    } )*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+pub(crate) use {codec_enum, codec_struct, codec_tuple};
+
+macro_rules! codec_int {
+    ($($int:ty),*) => {$(
+        impl Codec for $int {
+            fn put(&self, w: &mut Writer<'_>) {
+                w.raw(&self.to_le_bytes());
+            }
+            fn take(r: &mut Reader<'_>) -> Option<Self> {
+                Some(Self::from_le_bytes(r.array()?))
+            }
+        }
+    )*};
+}
+
+codec_int!(u8, u16, u32, u64, u128, i64, i128);
+
+impl Codec for usize {
+    fn put(&self, w: &mut Writer<'_>) {
+        (*self as u64).put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        Self::try_from(u64::take(r)?).ok()
+    }
+}
+
+impl Codec for bool {
+    fn put(&self, w: &mut Writer<'_>) {
+        u8::from(*self).put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        match u8::take(r)? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}
+
+impl Codec for f64 {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.to_bits().put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        Some(Self::from_bits(u64::take(r)?))
+    }
+}
+
+impl Codec for String {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        w.raw(self.as_bytes());
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        std::str::from_utf8(r.raw(len)?).ok().map(str::to_owned)
+    }
+}
+
+impl Codec for Box<str> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        w.raw(self.as_bytes());
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        String::take(r).map(String::into_boxed_str)
+    }
+}
+
+impl Codec for &'static str {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        w.raw(self.as_bytes());
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        static_text(std::str::from_utf8(r.raw(len)?).ok()?)
+    }
+}
+
+/// The `&'static str` of `text`, from the closed list of texts a check
+/// output holds: the symbols of the native classes' members, the carriers'
+/// concatenation symbols, an API key's locations and the OAuth2 flows.
+fn static_text(text: &str) -> Option<&'static str> {
+    const FIXED: &[&str] = &[
+        crate::CORE_HTML_MARKUP_CONCAT,
+        crate::CORE_HTML_MARKUP_APPEND,
+        crate::CORE_CLI_TEXT_CONCAT,
+        crate::CORE_CLI_TEXT_APPEND,
+        "query",
+        "header",
+        "cookie",
+    ];
+    FIXED
+        .iter()
+        .copied()
+        .chain(crate::routes::oauth_flow_kinds())
+        .chain(
+            nvs_stdlib::registry::CLASSES
+                .iter()
+                .flat_map(|class| class.members().map(|method| method.symbol)),
+        )
+        .find(|known| *known == text)
+}
+
+impl Codec for nvs_diagnostics::Code {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.as_str().put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let text = String::take(r)?;
+        nvs_diagnostics::code::ALL
+            .iter()
+            .copied()
+            .find(|code| code.as_str() == text)
+    }
+}
+
+impl<T: Codec> Codec for Vec<T> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        for item in self {
+            item.put(w);
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        let mut items = Self::with_capacity(r.capacity(len));
+        for _ in 0..len {
+            items.push(T::take(r)?);
+        }
+        Some(items)
+    }
+}
+
+impl<T: Codec> Codec for Option<T> {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            None => 0u8.put(w),
+            Some(value) => {
+                1u8.put(w);
+                value.put(w);
+            }
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        match u8::take(r)? {
+            0 => Some(None),
+            1 => Some(Some(T::take(r)?)),
+            _ => None,
+        }
+    }
+}
+
+impl<T: Codec> Codec for Box<T> {
+    fn put(&self, w: &mut Writer<'_>) {
+        (**self).put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        T::take(r).map(Self::new)
+    }
+}
+
+impl Codec for Arc<[u8]> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        w.raw(self);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        r.raw(len).map(Self::from)
+    }
+}
+
+impl<A: Codec, B: Codec> Codec for (A, B) {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.0.put(w);
+        self.1.put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        Some((A::take(r)?, B::take(r)?))
+    }
+}
+
+impl<A: Codec, B: Codec, C: Codec> Codec for (A, B, C) {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.0.put(w);
+        self.1.put(w);
+        self.2.put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        Some((A::take(r)?, B::take(r)?, C::take(r)?))
+    }
+}
+
+impl<K: Codec + Eq + Hash, V: Codec> Codec for FxHashMap<K, V> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        for (key, value) in self {
+            key.put(w);
+            value.put(w);
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        let mut map = Self::with_capacity_and_hasher(r.capacity(len), Default::default());
+        for _ in 0..len {
+            let key = K::take(r)?;
+            map.insert(key, V::take(r)?);
+        }
+        Some(map)
+    }
+}
+
+impl<T: Codec + Eq + Hash> Codec for FxHashSet<T> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        for item in self {
+            item.put(w);
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        let mut set = Self::with_capacity_and_hasher(r.capacity(len), Default::default());
+        for _ in 0..len {
+            set.insert(T::take(r)?);
+        }
+        Some(set)
+    }
+}
+
+impl<T: Codec + Ord> Codec for BTreeSet<T> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        for item in self {
+            item.put(w);
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        let mut set = Self::new();
+        for _ in 0..len {
+            set.insert(T::take(r)?);
+        }
+        Some(set)
+    }
+}
+
+impl Codec for TypeId {
+    fn put(&self, w: &mut Writer<'_>) {
+        let index = w.type_index(*self);
+        index.put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let index = usize::try_from(u32::take(r)?).ok()?;
+        r.types.get(index).copied()
+    }
+}
+
+impl Codec for SourceId {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.file(*self);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        r.file()
+    }
+}
+
+impl Codec for Span {
+    fn put(&self, w: &mut Writer<'_>) {
+        let Self { file, start, end } = self;
+        w.file(*file);
+        start.put(w);
+        end.put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let file = r.file()?;
+        let start = u32::take(r)?;
+        let end = u32::take(r)?;
+        (start <= end).then(|| Self::new(file, start, end))
+    }
+}
+
+impl Codec for nvs_hir::QName {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.segments().len());
+        for segment in self.segments() {
+            segment.put(w);
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let segments = Vec::<String>::take(r)?;
+        (!segments.is_empty()).then(|| Self::from_segments(segments))
+    }
+}
+
+impl Codec for nvs_hir::Uses {
+    fn put(&self, w: &mut Writer<'_>) {
+        let (on, used, missed) = self.parts();
+        on.put(w);
+        used.put(w);
+        missed.put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let on = bool::take(r)?;
+        let used = <FxHashSet<Box<str>> as Codec>::take(r)?;
+        let missed = <FxHashSet<Box<str>> as Codec>::take(r)?;
+        Some(Self::from_parts(on, used, missed))
+    }
+}
+
+codec_struct!(nvs_diagnostics::Diagnostic {
+    severity,
+    code,
+    message,
+    labels,
+    notes,
+    suggestions,
+});
+codec_enum!(nvs_diagnostics::Severity {
+    0 => Note,
+    1 => Help,
+    2 => Warning,
+    3 => Error,
+    4 => Bug,
+});
+codec_struct!(nvs_diagnostics::Label {
+    span,
+    message,
+    style
+});
+codec_enum!(nvs_diagnostics::LabelStyle {
+    0 => Primary,
+    1 => Secondary,
+});
+codec_struct!(nvs_diagnostics::Suggestion {
+    span,
+    replacement,
+    message,
+    safe,
+    alternative,
+});
+codec_struct!(nvs_syntax::ast::DocComment {
+    span,
+    lines,
+    tags,
+    todos
+});
+codec_struct!(nvs_syntax::ast::DocTag {
+    kind,
+    span,
+    argument,
+    target,
+    text,
+});
+codec_enum!(nvs_syntax::ast::DocTagKind {
+    0 => See,
+    1 => Example,
+    2 => Param,
+    3 => Return,
+    4 => Throws,
+});
+codec_enum!(nvs_stdlib::registry::Keying {
+    0 => Chain,
+    1 => Str,
+    2 => Int,
+    3 => Object,
+});
+codec_enum!(nvs_stdlib::regex::Tier {
+    0 => Linear,
+    1 => Backtracking,
+});
+codec_enum!(nvs_stdlib::registry::Qual {
+    0 => Contagious,
+    1 => Sink,
+    2 => Neutral,
+    3 => Launder,
+    4 => Reveal,
+});
+codec_enum!(nvs_stdlib::registry::ParamText {
+    0 => Plain,
+    1 => Path,
+    2 => Program,
+    3 => ClassName,
+    4 => Dispatched,
+    5 => Keys(origin),
+});
+codec_enum!(nvs_stdlib::registry::KeyOrigin {
+    0 => Values,
+    1 => Cells,
+});
+codec_enum!(nvs_runtime::object::CodecTy {
+    0 => Bool,
+    1 => Int,
+    2 => Uint,
+    3 => Float,
+    4 => Decimal,
+    5 => Str,
+    6 => Bytes,
+    7 => ValueText,
+    8 => Mixed,
+    9 => Class,
+    10 => List,
+    11 => Enum,
+    12 => Shape,
+    13 => Opaque,
+});
+codec_struct!(nvs_runtime::object::CodecElement { ty, element });
+codec_struct!(nvs_runtime::object::EnumCases { unsigned, values });
+codec_enum!(nvs_runtime::object::AllowedValues {
+    0 => Str(texts),
+    1 => Int(numbers),
+});

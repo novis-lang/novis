@@ -85,6 +85,41 @@ use crate::testing::OptionTy;
 use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env, span_text, strip_sigil};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(CommandTable { rows });
+crate::record::codec_struct!(Command {
+    name,
+    name_span,
+    about,
+    handler,
+    args,
+    span,
+});
+crate::record::codec_struct!(CommandArg {
+    param,
+    spellings,
+    about,
+    conv,
+    default,
+});
+crate::record::codec_enum!(ArgConv {
+    0 => Text,
+    1 => Flag,
+    2 => Int,
+    3 => Uint,
+    4 => Decimal,
+    5 => Parses(class),
+    6 => Date,
+    7 => TimeOfDay,
+    8 => Instant,
+    9 => DateTime,
+    10 => OneOf(values),
+    11 => Enum { class, cases },
+    12 => Words,
+    13 => Unconverted,
+});
+
 /// `#[Command(name: string, about: string)]` — `rule:tooling/commands-are-compiled`'s own spelling, in
 /// the order that section writes it.
 pub(crate) const COMMAND_OPTIONS: &[(&str, OptionTy)] =

@@ -65,6 +65,25 @@ impl Uses {
         self.on
     }
 
+    /// Whether it records, the names it found and the names it failed to
+    /// find: every field, which a record of a check output writes
+    /// (`nvs_types::record`).
+    #[must_use]
+    pub const fn parts(&self) -> (bool, &FxHashSet<Box<str>>, &FxHashSet<Box<str>>) {
+        let Self { on, used, missed } = self;
+        (*on, used, missed)
+    }
+
+    /// The set [`parts`](Self::parts) gave.
+    #[must_use]
+    pub const fn from_parts(
+        on: bool,
+        used: FxHashSet<Box<str>>,
+        missed: FxHashSet<Box<str>>,
+    ) -> Self {
+        Self { on, used, missed }
+    }
+
     /// Records a use of the class, interface, enum or alias `name`.
     pub fn class(&mut self, name: &QName) {
         if self.on {

@@ -31,6 +31,10 @@
 //! - the [`nvs_diagnostics::SourceId`] of every file, which a cached span
 //!   names; `nvs_diagnostics::SourceMap::pinned` keeps them across maps.
 //!
+//! The last two hold for an output in memory. [`FileOutput::encode`] writes
+//! one with neither, and [`FileOutput::decode`] reads it into another
+//! process's interner and ids (`crate::record`).
+//!
 //! One input is checked here: the count of anonymous functions at file scope
 //! before the file. Their labels are numbered across files, so a cached output
 //! whose starting count moved is walked again.
@@ -155,6 +159,26 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::expr_table::ExprTypeTable;
 use crate::signatures::SignatureTable;
+
+// The record's codec of a file's output (`crate::record`). A changed field
+// moves `crate::record::FORMAT`.
+crate::record::codec_struct!(FileOutput {
+    start_seq,
+    end_seq,
+    exprs,
+    diags,
+    routes,
+    commands,
+    links,
+    codec_sites,
+    row_sites,
+    json_sites,
+    decode_sites,
+    encode_sites,
+    uses,
+    stamps,
+});
+crate::record::codec_struct!(TableStamps { routes, commands });
 
 /// What the walk of one file's bodies wrote: its part of the expression
 /// table, its diagnostics, and its rows of the tables the passes after the
@@ -310,6 +334,14 @@ impl CheckCache {
     #[must_use]
     pub fn get(&self, id: SourceId) -> Option<&FileOutput> {
         self.outputs.get(&id)
+    }
+
+    /// Keeps `output` as the output of the file `id`, in place of any it had.
+    /// A caller gives an output it decoded from a record
+    /// ([`FileOutput::decode`]), whose types are in the interner the next
+    /// check runs with.
+    pub fn insert(&mut self, id: SourceId, output: FileOutput) {
+        self.outputs.insert(id, output);
     }
 
     /// Deletes the output of the file `id`, and returns it. Its part of the

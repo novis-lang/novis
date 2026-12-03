@@ -51,6 +51,40 @@ use crate::{Ctx, Env, span_text};
 
 pub use generate::{Generated, TooLarge, generate};
 
+// The record's codec of each type (`crate::record`). A changed field or
+// variant moves `crate::record::FORMAT`.
+crate::record::codec_struct!(PropertyCase {
+    method,
+    span,
+    options,
+    runs,
+    params,
+    classes,
+});
+crate::record::codec_enum!(Gen {
+    0 => Literal(value),
+    1 => Bool,
+    2 => Int { min, max },
+    3 => Uint { min, max },
+    4 => Float { min, max },
+    5 => Decimal { min, max },
+    6 => Str { len, tainted },
+    7 => Bytes { len, tainted },
+    8 => Enum { values, uint },
+    9 => List { element, len },
+    10 => Shape(fields),
+    11 => Nullable(inner),
+    12 => OneOf(options),
+    13 => Class(label),
+});
+crate::record::codec_struct!(ClassGen { label, args });
+crate::record::codec_struct!(Len { min, max });
+crate::record::codec_struct!(ShapeGen {
+    name,
+    generator,
+    required,
+});
+
 /// `#[Property]`'s option roster: `#[Test]`'s, less `retries:` and `because:`, plus `runs:`
 /// and `gen:`. A property that fails is shrunk and reproduced from its seed, so a retry would
 /// only hide the input that broke it.

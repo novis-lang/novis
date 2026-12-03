@@ -5,14 +5,15 @@
 //! which keeps each file's id across checks, and with one interner, as the
 //! editor does. A whole check is the oracle: its diagnostics and its table,
 //! as `ExprTypeTable::canonical_text`, are what every partial check must
-//! give.
+//! give. The record's test reads the outputs into a second interner, as a
+//! new process does, and its oracle is a whole check with that interner.
 
 mod common;
 
 use common::Program;
-use nvs_diagnostics::code;
-use nvs_types::CheckCache;
+use nvs_diagnostics::{SourceId, code};
 use nvs_types::ty::TypeInterner;
+use nvs_types::{CheckCache, FileOutput};
 
 /// The entry: a route, a link to a route in `blog.nvs`, and an anonymous
 /// function at file scope.
@@ -245,4 +246,54 @@ fn a_file_whose_starting_anonymous_function_count_moved_is_checked_again() {
     assert_eq!(labels(&partial), labels(&whole));
     assert_eq!(partial.diags, whole.diags);
     assert_eq!(partial.table, whole.table);
+}
+
+/// Each file's output, written as a record and read into a new interner,
+/// folds to what a whole check with that interner gives. No file is walked,
+/// and the diagnostics are the first check's.
+#[test]
+fn a_recorded_output_read_into_a_new_interner_folds_to_a_whole_check() {
+    let mut program = program("record-round-trip");
+    program.write(
+        "shop.nvs",
+        &SHOP.replace(
+            "return Shop::name() . Blog::title();",
+            "int $wrong = \"text\"; return Shop::name();",
+        ),
+    );
+    let mut interner = TypeInterner::new();
+    let mut cache = CheckCache::new();
+    let names = ["main.nvs", "blog.nvs", "shop.nvs"];
+    let first = program.check("main.nvs", &mut interner, Some((&names, &mut cache)));
+    assert!(!first.diags.is_empty(), "the edit reports an error");
+    let files: Vec<SourceId> = first.ids.iter().map(|(_, id)| *id).collect();
+    let records: Vec<(SourceId, Vec<u8>)> = files
+        .iter()
+        .map(|id| {
+            let output = cache.get(*id).expect("every file was walked");
+            (*id, output.encode(&interner, &files).expect("it encodes"))
+        })
+        .collect();
+
+    // A record names its files by their place in the list, so a list
+    // without the file is a miss, and so is a record cut short.
+    let (_, shop) = &records[2];
+    assert!(FileOutput::encode(cache.get(files[2]).unwrap(), &interner, &files[..1]).is_none());
+    assert!(
+        FileOutput::decode(&shop[..shop.len() - 1], &mut TypeInterner::new(), &files).is_none()
+    );
+    assert!(FileOutput::decode(&shop[1..], &mut TypeInterner::new(), &files).is_none());
+
+    let mut fresh = TypeInterner::new();
+    let mut read = CheckCache::new();
+    for (id, bytes) in &records {
+        let output = FileOutput::decode(bytes, &mut fresh, &files).expect("it decodes");
+        read.insert(*id, output);
+    }
+    let folded = program.check("main.nvs", &mut fresh, Some((&[], &mut read)));
+    assert_eq!(read.walked(), 0, "no file is walked");
+    let whole = program.check("main.nvs", &mut fresh, None);
+    assert_eq!(folded.diags, first.diags);
+    assert_eq!(folded.diags, whole.diags);
+    assert_eq!(folded.table, whole.table);
 }

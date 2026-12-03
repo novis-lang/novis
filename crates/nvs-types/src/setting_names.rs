@@ -19,6 +19,14 @@ use crate::Env;
 use crate::defaults::ConstArg;
 use crate::ty::Ty;
 
+// The record's codec (`crate::record`). A changed field moves
+// `crate::record::FORMAT`.
+crate::record::codec_struct!(SettingNames {
+    settings,
+    secrets,
+    computed,
+});
+
 /// The class whose `setting` and `secret` these are.
 const OWNER: &str = "Core\\Config";
 

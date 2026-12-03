@@ -89,6 +89,29 @@ pub use crate::expr::literals::decimal_literal_parts;
 use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env};
 
+// The record's codec of a constant (`crate::record`). A changed variant moves
+// `crate::record::FORMAT`.
+crate::record::codec_enum!(ConstArg {
+    0 => Null,
+    1 => NeverWritten,
+    2 => Bool(value),
+    3 => Int(value),
+    4 => Uint(value),
+    5 => EnumInt(value),
+    6 => EnumUint(value),
+    7 => Float(value),
+    8 => Decimal { negative, mantissa, scale },
+    9 => Str(value),
+    10 => ClassRef(name),
+    11 => Bytes(value),
+    12 => EmptyArray,
+    13 => Options(fields),
+    14 => RequiredShape(fields),
+    15 => Built { symbol, args },
+    16 => Shape(fields),
+    17 => Array(items),
+});
+
 /// A parameter default's already-evaluated value, in the parameter's own
 /// declared type.
 ///

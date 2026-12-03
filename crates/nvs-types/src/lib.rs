@@ -204,6 +204,7 @@ pub mod paths;
 pub(crate) mod program;
 pub mod provenance;
 pub(crate) mod reasons;
+pub mod record;
 pub mod redaction;
 pub(crate) mod response;
 pub mod restrict;

@@ -36,6 +36,10 @@ use nvs_syntax::ast::{
 
 use crate::{Ctx, Env, span_text, strip_sigil};
 
+// The record's codec (`crate::record`). A changed field moves
+// `crate::record::FORMAT`.
+crate::record::codec_struct!(RouteSlots { target, params });
+
 /// Which parameters of a method carry the two marks, by index into its
 /// parameter list. `params` is `None` for a method whose `Target` stands alone,
 /// as a route with no parameters needs.

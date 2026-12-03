@@ -26,6 +26,61 @@ use nvs_hir::QName;
 use nvs_stdlib::registry::{Qual, braced};
 use rustc_hash::FxHashMap;
 
+// The record's codec of each type (`crate::record`). A changed variant moves
+// `crate::record::FORMAT`.
+crate::record::codec_enum!(Ty {
+    0 => Null,
+    1 => Bool,
+    2 => Int,
+    3 => Uint,
+    4 => Float,
+    5 => Decimal,
+    6 => String,
+    7 => Bytes,
+    8 => TaintedString,
+    9 => TaintedBytes,
+    10 => SecretString,
+    11 => SecretBytes,
+    12 => SecretTaintedString,
+    13 => SecretTaintedBytes,
+    14 => Array(element, key),
+    15 => ClassRef(class),
+    16 => PropertyKey(class),
+    17 => PropertyPath(class),
+    18 => StringHoles { key, tainted },
+    19 => Object,
+    20 => Mixed,
+    21 => SecretMixed,
+    22 => Error,
+    23 => Void,
+    24 => Never,
+    25 => True,
+    26 => False,
+    27 => SingleValueString(value),
+    28 => SingleValueInt(value),
+    29 => EnumCase(name, backing, case),
+    30 => Iterable,
+    31 => Callable,
+    32 => CallableSig { params, ret },
+    33 => ShapeOfCallables(name),
+    34 => Class(name, args),
+    35 => Enum(name, backing),
+    36 => Shape(fields),
+    37 => CoreShape(shape),
+    38 => Union(members),
+    39 => Intersection(members),
+    40 => TypeVar(name),
+});
+crate::record::codec_struct!(ShapeField { name, ty, required });
+crate::record::codec_struct!(CoreShape { fields, arms });
+crate::record::codec_struct!(CoreShapeField {
+    name,
+    ty,
+    required,
+    qual,
+    text,
+});
+
 /// A type, interned. Cheap to copy and compare — two `TypeId`s are equal
 /// exactly when the types they name are structurally identical.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
