@@ -13,6 +13,8 @@ start a reload.
 
 The server compiles only the functions that changed. In development it also checks only the changed
 files and the files that use them (see `[opcache] incremental`), each one once.
+The other files keep their compiled code. So the work of a reload depends on the size of the change,
+not on the size of the program.
 
 A reload during a compile stops that compile and starts a new one.
 
