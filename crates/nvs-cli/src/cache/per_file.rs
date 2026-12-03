@@ -1,8 +1,9 @@
 //! The per-file store: machine code kept one file per source file under a small program list, and
 //! placed again function by function (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
 //!
-//! Three payloads share the store's header, its verify and its eviction, and each opens with a
-//! magic of its own so no one of them decodes as another:
+//! Four payloads share the store's header, its verify and its eviction, and each opens with a
+//! magic of its own so no one of them decodes as another. The fourth, a source file's record of
+//! what its last check proved, is [`record`]'s:
 //!
 //! ```text
 //! entry  "NVSE" | pieces: u32 | piece* | literals: u32 | literal*
@@ -81,6 +82,10 @@ const ENTRY_MAGIC: [u8; 4] = *b"NVSE";
 const LIST_MAGIC: [u8; 4] = *b"NVSL";
 /// The magic a hint opens with.
 const HINT_MAGIC: [u8; 4] = *b"NVSH";
+/// The magic a source file's record opens with ([`record`]).
+const RECORD_MAGIC: [u8; 4] = *b"NVSR";
+
+pub(crate) mod record;
 
 /// What one call of [`super::unit_for_counted`] did: functions emitted, compiled and reused, bytes
 /// placed, and source-file entries written to the store.
@@ -318,6 +323,8 @@ pub(crate) enum Kind {
     List,
     /// A hint.
     Hint,
+    /// A source file's record.
+    Record,
 }
 
 impl Kind {
@@ -327,6 +334,7 @@ impl Kind {
             magic if magic == ENTRY_MAGIC => Some(Self::Entry),
             magic if magic == LIST_MAGIC => Some(Self::List),
             magic if magic == HINT_MAGIC => Some(Self::Hint),
+            magic if magic == RECORD_MAGIC => Some(Self::Record),
             _ => None,
         }
     }

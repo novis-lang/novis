@@ -11,8 +11,8 @@
 //! - **What every file shares**: the extension set and the restrictions the
 //!   caller hashed, and the whole text of each file the parse cache does not
 //!   hold, which no walk leaves behind.
-//! - **The file's own id and text.** Its `use`, `require` and `autoload`
-//!   lines are in its text.
+//! - **The file's own canonical path and text.** Its `use`, `require` and
+//!   `autoload` lines are in its text.
 //! - **Each name the check used**, with the rows that have it: each row's
 //!   file, text and attributes. A member brings its class's header row with
 //!   it. A class brings its header and cases rows. `Owner::$` is the class's
@@ -34,6 +34,12 @@
 //! command tables' passes run only when a file's rows moved, and a file's
 //! links are resolved only when what they read moved (`nvs_types::partial`).
 //!
+//! **A read names a file by its canonical path, never by its id.** An id
+//! belongs to one process, and a path names the same file in the next one.
+//! So the reads one process recorded are compared in another, and the data
+//! folder's store keeps them in each file's record
+//! (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+//!
 //! An output that recorded nothing, which only a check outside the server
 //! makes, has one read of every row of the graph in place of the last three,
 //! so any surface edit moves it.
@@ -45,7 +51,8 @@
 //! # What it costs
 //!
 //! [`Surfaces::new`] is one pass over every row of the graph per analysis,
-//! and three maps of borrowed rows that are freed with it. Recording or
+//! one hash of each file's canonical path, and three maps of borrowed rows
+//! that are freed with it. Recording or
 //! comparing a file's reads is one hash per read, and one walk of the class
 //! graph per class the file declares and per member it failed to find. A
 //! comparison stops at the first read that moved. [`Reads`] keeps 32 bytes
@@ -67,6 +74,17 @@ use crate::surface::{Kind, Row};
 pub(crate) struct Reads(Box<[[u8; 32]]>);
 
 impl Reads {
+    /// Reads with the hashes `hashes`, in [`Surfaces::record`]'s order, as a
+    /// record in the store kept them.
+    pub(crate) fn from_hashes(hashes: Vec<[u8; 32]>) -> Self {
+        Self(hashes.into_boxed_slice())
+    }
+
+    /// The hash of each read, in [`Surfaces::record`]'s order.
+    pub(crate) fn hashes(&self) -> &[[u8; 32]] {
+        &self.0
+    }
+
     /// One hash of every read, which names the inputs an output was checked
     /// with: two outputs with one digest read the same inputs.
     pub(crate) fn digest(&self) -> blake3::Hash {
@@ -132,6 +150,9 @@ pub(crate) struct Surfaces<'a> {
     whole: blake3::Hash,
     /// The hash of each file's text.
     texts: FxHashMap<SourceId, [u8; 32]>,
+    /// The hash of each file's canonical path, which names the file in every
+    /// read in place of its id.
+    names: FxHashMap<SourceId, [u8; 32]>,
     /// The classes, interfaces, enums and aliases each file declares at file
     /// scope.
     declares: FxHashMap<SourceId, Vec<&'a str>>,
@@ -161,6 +182,7 @@ impl<'a> Surfaces<'a> {
             shared: blake3::Hash::from_bytes([0; 32]),
             whole: blake3::Hash::from_bytes([0; 32]),
             texts: FxHashMap::default(),
+            names: FxHashMap::default(),
             declares: FxHashMap::default(),
             by_symbol: FxHashMap::default(),
             by_owner: FxHashMap::default(),
@@ -169,15 +191,17 @@ impl<'a> Surfaces<'a> {
         };
         for src in files {
             let id = src.id();
+            let name = *blake3::hash(parses.key_of(src).as_os_str().as_encoded_bytes()).as_bytes();
+            surfaces.names.insert(id, name);
             let Some((text, rows)) = parses.hashes(src) else {
                 let text = *blake3::hash(src.text().as_bytes()).as_bytes();
-                shared.update(&id.index().to_le_bytes());
+                shared.update(&name);
                 shared.update(&text);
                 surfaces.texts.insert(id, text);
                 continue;
             };
             surfaces.texts.insert(id, *text.as_bytes());
-            whole.update(&id.index().to_le_bytes());
+            whole.update(&name);
             whole.update(rows.digest().as_bytes());
             let declares = surfaces.declares.entry(id).or_default();
             for row in rows.iter().filter(|row| row.kind != Kind::Graph) {
@@ -275,7 +299,7 @@ impl<'a> Surfaces<'a> {
         read!(Borrowed::Shared, |hasher| hasher
             .update(self.shared.as_bytes()));
         read!(Borrowed::Text, |hasher| {
-            hasher.update(&id.index().to_le_bytes());
+            hasher.update(self.names.get(&id).unwrap_or(&[0; 32]));
             hasher.update(self.texts.get(&id).unwrap_or(&[0; 32]))
         });
         if !uses.is_on() {
@@ -295,7 +319,7 @@ impl<'a> Surfaces<'a> {
                 for ancestor in self.ancestors(class) {
                     hasher.update(ancestor.as_bytes());
                     hasher.update(&[0]);
-                    rows(
+                    self.rows(
                         &mut hasher,
                         self.by_owner
                             .get(ancestor.as_str())
@@ -312,18 +336,18 @@ impl<'a> Surfaces<'a> {
     fn used(&self, hasher: &mut blake3::Hasher, name: &str) {
         let of = |symbol: &str| self.by_symbol.get(symbol).into_iter().flatten().copied();
         match name.split_once("::") {
-            Some((owner, "$")) => rows(
+            Some((owner, "$")) => self.rows(
                 hasher,
                 of(owner).filter(|(_, row)| row.kind == Kind::Properties),
             ),
             Some((owner, _)) => {
-                rows(hasher, of(name));
-                rows(
+                self.rows(hasher, of(name));
+                self.rows(
                     hasher,
                     of(owner).filter(|(_, row)| row.kind == Kind::Header),
                 );
             }
-            None => rows(
+            None => self.rows(
                 hasher,
                 of(name).filter(|(_, row)| matches!(row.kind, Kind::Header | Kind::Cases)),
             ),
@@ -355,6 +379,21 @@ impl<'a> Surfaces<'a> {
         }
     }
 
+    /// Hashes each of `rows`: its file's canonical path, symbol, kind, text
+    /// and attributes, and then how many there were.
+    fn rows<'r>(&self, hasher: &mut blake3::Hasher, rows: impl Iterator<Item = Declared<'r>>) {
+        let mut count: u32 = 0;
+        for (file, row) in rows {
+            hasher.update(self.names.get(&file).unwrap_or(&[0; 32]));
+            hasher.update(row.symbol.as_bytes());
+            hasher.update(&[0, row.kind as u8]);
+            hasher.update(row.text.as_bytes());
+            hasher.update(row.attributes.as_bytes());
+            count += 1;
+        }
+        hasher.update(&count.to_le_bytes());
+    }
+
     /// Every class and interface above `class`, each once, sorted.
     fn ancestors(&self, class: &str) -> Vec<String> {
         let mut seen: FxHashSet<String> = FxHashSet::default();
@@ -375,19 +414,4 @@ impl<'a> Surfaces<'a> {
         out.sort_unstable();
         out
     }
-}
-
-/// Hashes each of `rows`: its file, symbol, kind, text and attributes, and
-/// then how many there were.
-fn rows<'r>(hasher: &mut blake3::Hasher, rows: impl Iterator<Item = Declared<'r>>) {
-    let mut count: u32 = 0;
-    for (file, row) in rows {
-        hasher.update(&file.index().to_le_bytes());
-        hasher.update(row.symbol.as_bytes());
-        hasher.update(&[0, row.kind as u8]);
-        hasher.update(row.text.as_bytes());
-        hasher.update(row.attributes.as_bytes());
-        count += 1;
-    }
-    hasher.update(&count.to_le_bytes());
 }

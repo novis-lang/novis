@@ -1160,25 +1160,15 @@ fn resolved_in(
 ///
 /// The second half is the manifests of the tree's extension set
 /// ([`crate::extensions::manifests`]), which the program's extension calls are
-/// typed against.
+/// typed against. The last is the store the tree places
+/// ([`crate::cache::from_config`]), where the check keeps each file's record.
 ///
 /// # Errors
 ///
 /// The exit code to return when the tree does not resolve or an extension's
 /// manifest does not read. The diagnostic is rendered before it comes back,
 /// against the source map this call owns.
-pub(crate) fn grants(
-    config: &[PathBuf],
-    entry: &Path,
-    init: Init,
-) -> Result<
-    (
-        Option<nvs_config::tree::Capabilities>,
-        Vec<nvs_ext::manifest::Manifest>,
-        nvs_config::regex::Backtracking,
-    ),
-    ExitCode,
-> {
+pub(crate) fn grants(config: &[PathBuf], entry: &Path, init: Init) -> Result<Granted, ExitCode> {
     let mut sources = SourceMap::new();
     // Asked before the call below, because that call may create the very file this is asking
     // about. A working directory that cannot be read answers "no tree" here and is reported as the
@@ -1201,8 +1191,18 @@ pub(crate) fn grants(
         found_a_tree.then(|| snapshot.config.capabilities.clone().unwrap_or_default()),
         manifests,
         nvs_config::regex::Backtracking::of_config(&snapshot.config),
+        crate::cache::from_config(&snapshot.config),
     ))
 }
+
+/// What [`grants`] reads from the tree: its grants, its extensions' manifests, its
+/// backtracking policy and the store it places.
+pub(crate) type Granted = (
+    Option<nvs_config::tree::Capabilities>,
+    Vec<nvs_ext::manifest::Manifest>,
+    nvs_config::regex::Backtracking,
+    Option<crate::cache::Cache>,
+);
 
 /// The `[capabilities]` the working directory's tree writes, for a command that
 /// reaches the network on a URL somebody else wrote, as `nvs pkg fetch` does.

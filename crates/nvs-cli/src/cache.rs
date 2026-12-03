@@ -192,6 +192,8 @@ use rand::RngExt;
 
 mod per_file;
 
+pub(crate) use per_file::record;
+
 pub(crate) use per_file::{Built, Kept, Pending, Source, Work, mappings};
 
 /// The header's magic, the first four bytes of every artifact.

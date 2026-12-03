@@ -1212,6 +1212,10 @@ fn front_end_granted(
     init: config::Init,
     survey: Option<&std::path::Path>,
 ) -> Result<Checked, ExitCode> {
+    // A front end that reads the configuration reads the store it places too, and keeps a
+    // session the store's records seed (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+    let mut own =
+        config.map(|_| Looked::with_session(Some(nvs_lsp::Session::lean()), Default::default()));
     front_end_in(
         SourceMap::new(),
         path,
@@ -1224,7 +1228,7 @@ fn front_end_granted(
         },
         sink,
         init,
-        None,
+        own.as_mut(),
         survey,
     )
 }
@@ -1298,6 +1302,10 @@ pub(crate) struct Looked {
     /// The session's hash of every row of the program after its check, which
     /// each file's lowering reads besides its own text. `None` without a session.
     pub(crate) rows: Option<[u8; 32]>,
+    /// The store whose records seed `session` before the check, and which keeps
+    /// the record of each file the check checked again. `None` keeps no record.
+    /// A front end that reads the configuration places it itself.
+    pub(crate) store: Option<cache::Cache>,
 }
 
 impl Looked {
@@ -1417,10 +1425,11 @@ fn front_end_in(
     // A `config` list reads `[regex] backtracking` from the same tree as the grants. Without
     // one, the caller read the tree and passed the policy in.
     let mark = phases::start();
-    let (grants, extensions, backtracking) = match config {
+    let (grants, extensions, backtracking, placed) = match config {
         Some(config) => config::grants(config, configured, init)?,
-        None => (None, extensions, backtracking),
+        None => (None, extensions, backtracking, None),
     };
+    let store = placed.or_else(|| looked.as_deref_mut().and_then(|l| l.store.take()));
     mark.end(phases::Phase::Configuration);
     let mark = phases::start();
     let extensions = extensions::with_built_in(extensions);
@@ -1539,6 +1548,9 @@ fn front_end_in(
                 grants.as_ref(),
                 backtracking,
             );
+            if let Some(store) = &store {
+                cache::record::seed(session, store, &sources, base.as_bytes());
+            }
             let walked = session.walked();
             let enums =
                 session.check_all(&sources, &base, &module.graph, |bodies, kept, interner| {
@@ -1559,6 +1571,9 @@ fn front_end_in(
                     )
                 });
             checked = session.walked() - walked;
+            if let Some(store) = &store {
+                cache::record::write(session, store, &sources, base.as_bytes());
+            }
             rows = session.rows();
             (enums, session.shared_interner())
         } else {
@@ -3661,7 +3676,17 @@ fn run_program_pass(
     flags: runner::Flags,
     coverage: &coverage::Requested,
 ) -> ExitCode {
-    match program.front_end(setup.manifests.clone(), setup.backtracking, None) {
+    // A session the store's records seed, so a run on an unchanged tree checks no file.
+    let mut looked = Looked::with_session(
+        Some(nvs_lsp::Session::lean()),
+        std::collections::HashSet::new(),
+    );
+    looked.store = cache::from_config(&tree.snapshot.config);
+    match program.front_end(
+        setup.manifests.clone(),
+        setup.backtracking,
+        Some(&mut looked),
+    ) {
         Ok(checked) => run_checked_pass(
             checked, program, tree, setup, format, select, flags, coverage,
         ),

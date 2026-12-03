@@ -96,6 +96,7 @@ use std::sync::Arc;
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, canonical_key};
 use nvs_hir::ClassGraph;
 use nvs_syntax::ast::Stmt;
+use nvs_types::partial::FileOutput;
 use nvs_types::{CheckCache, TypeInterner};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -617,6 +618,62 @@ impl Graph {
         check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
     ) -> R {
         self.check(files, base, graph, &FxHashSet::default(), check)
+    }
+
+    /// The canonical path of `src` and the hash of its text, as the walk of
+    /// the program parsed it. `None` for a file this graph did not parse.
+    /// They name a file's record in the data folder's store.
+    #[must_use]
+    pub fn file_key(&self, src: &SourceFile) -> Option<(PathBuf, [u8; 32])> {
+        let (text, _) = self.parses.hashes(src)?;
+        Some((self.parses.key_of(src).into_owned(), *text.as_bytes()))
+    }
+
+    /// Whether the file `id` has a checked output.
+    #[must_use]
+    pub fn has_output(&self, id: SourceId) -> bool {
+        self.checks.get(id).is_some()
+    }
+
+    /// Keeps the output `decode` gives as the file `id`'s, with the reads
+    /// `reads` recorded and its stamp, as a record in the store kept them.
+    /// The next [`check`](Self::check) compares them as it compares any
+    /// other output's, so an output whose reads moved is checked again.
+    /// `decode` interns the output's types into the graph's interner, which
+    /// every check runs against. Returns `false`, and keeps nothing, where
+    /// `decode` gives `None`.
+    pub fn seed(
+        &mut self,
+        id: SourceId,
+        reads: Vec<[u8; 32]>,
+        decode: impl FnOnce(&mut TypeInterner) -> Option<FileOutput>,
+    ) -> bool {
+        let Some(output) = decode(Arc::make_mut(&mut self.interner)) else {
+            return false;
+        };
+        let reads = Reads::from_hashes(reads);
+        self.checks.insert(id, output);
+        self.stamps.insert(id, reads.digest());
+        self.reads.insert(id, reads);
+        true
+    }
+
+    /// The files whose output the last request checked again and kept, in
+    /// the program's order.
+    #[must_use]
+    pub fn rechecked(&self) -> &[SourceId] {
+        &self.fresh
+    }
+
+    /// The output of the file `id` with the hash of each read it recorded,
+    /// and the interner its types are in, while the output is the one those
+    /// reads describe. A caller writes it to the store's record.
+    #[must_use]
+    pub fn recorded(&self, id: SourceId) -> Option<(&[[u8; 32]], &FileOutput, &TypeInterner)> {
+        let reads = self.reads.get(&id)?;
+        let output = self.checks.get(id)?;
+        (self.stamps.get(&id) == Some(&reads.digest()))
+            .then(|| (reads.hashes(), output, &*self.interner))
     }
 
     /// How many files' bodies were checked since the graph was made.

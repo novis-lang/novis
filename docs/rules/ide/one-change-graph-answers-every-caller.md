@@ -62,8 +62,9 @@ two tables during a rebuild, never more. The interner's baseline moves only when
 the tree first settles.
 
 **What is on disk, and who reads it.** The editor's index file keeps digests, stamps, rows and each
-file's recorded reads. Check outputs never go to disk: their `SourceId`s and `TypeId`s belong to one
-process, and the file is untrusted input. A warm start revalidates every recorded read against the
+file's recorded reads, and each read names a file by its canonical path, never by its id. Check
+outputs never go into it: their `SourceId`s and `TypeId`s belong to one process, and the file is
+untrusted input. A warm start revalidates every recorded read against the
 loaded rows and checks only the files whose reads moved. `nvs code` reads the same file: it compares
 each file's stamp with the index, hashes only the files whose stamp moved or whose modification time is
 not older than the index file's own write, and parses only the files whose digest moved. A call on an

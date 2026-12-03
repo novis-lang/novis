@@ -339,8 +339,13 @@ impl CheckCache {
     /// Keeps `output` as the output of the file `id`, in place of any it had.
     /// A caller gives an output it decoded from a record
     /// ([`FileOutput::decode`]), whose types are in the interner the next
-    /// check runs with.
-    pub fn insert(&mut self, id: SourceId, output: FileOutput) {
+    /// check runs with. Its table stamps were another cache's, so it takes
+    /// new ones, and the tables' passes run over its rows.
+    pub fn insert(&mut self, id: SourceId, mut output: FileOutput) {
+        for stamp in [&mut output.stamps.routes, &mut output.stamps.commands] {
+            self.tables.next += 1;
+            *stamp = self.tables.next;
+        }
         self.outputs.insert(id, output);
     }
 
