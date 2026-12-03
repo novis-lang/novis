@@ -156,6 +156,13 @@ compile, O(program) and never O(reloads). Both bounds are under `edits-at-speed`
 `### Backlog`, takes two more sessions counted from `d28`. A goal's reached-when and stage 7's
 flat test both need a body edit to lower one file.
 
+**A burst's compile that reuses a stopped compile's whole result is taken** (the user, `d30`,
+2026-12-03). Under a loaded suite, `a_burst_of_edits_and_reloads_ends_serving_the_last_edit` saw a
+record with every work count 0 and every function reused: the compile after a stopped compile of
+the same text. That is less work for the same result (`rule:programs/less-work-is-taken`). The test
+accepts exactly that record, keeps `checked <= 1 && compiled == 1` for every other one, and checks
+that `compiled + reused` is the same in every record.
+
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
 - **The back end joins the change graph.** A source file's lowered part is a graph query whose recorded
@@ -400,46 +407,53 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### 9. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [ ] The nightly's failures on this tree are fixed: the two `nvs-lsp` tests on Linux and macOS,
+  and the debug viewer's shot.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 8 are done. Stage 9, the close, is next.
+Stages 1 to 8 are done, and stage 9's close is green: a build, clippy, all 25 tests of
+`crates/nvs-cli/tests/incremental_reload.rs`, and `bun nv close --goal back-end-costs-what-changed`
+(`8f5eff2b7b`, `82a2ea9579`). The close found rustfmt, sixteen doc links that still named
+`ClassDesc` for the fields stage 5 moved into `ClassLayout`, and the `nvs reload` texts and
+questions to stamp again. The burst test is changed as the user decided in `d30`.
 
-Stage 7 closed on `d29`: `flat-reloads` bounds the rise at 453 MB and `flat-reloads-linux` at 462 MB,
-the measured 362.0 and 369.6 MB plus a quarter. Neither was run again. Stage 8: `nvs reload`'s
-about.md and help say a reload compiles only what changed, `changes.json` has the `changed` entry,
-the newcomer review is stamped, and the nine stale `Core\Socket` perf records were measured again.
-`bun nv proofs --gate --goal back-end-costs-what-changed`, `site --check stale`, `changes` and
-`review` are green.
-
-Nightly run 46735696529's `docs` and `linux-aarch64` failures were fixed before this session
-(`50d6fc8a09`, `7df06f482b`). The newer nightly 47011566395 tested `9967a08c26`, 65 commits behind.
-Its `supply chain` failure, the yanked `pin-project-lite` 0.2.17, is fixed in `c5293170b9`. Its
-other failures are listed under `### Next`, unchecked against this tree.
+Stage 9's last item is open: the failures of nightly 47011566395 that are not this goal's. Its
+`supply chain` failure is fixed in `c5293170b9`. Both `nvs-lsp` failures reproduce on this tree
+with `bun nv linux-test` and pass on Windows. Nothing of them is committed, so expect both red on
+the next nightly.
 
 ### Next
 
-- [ ] `docs/goals/back-end-costs-what-changed.md:401`: stage 9. A build, clippy, this goal's tests
-  in `crates/nvs-cli/tests/incremental_reload.rs` by name, then `bun nv close --goal
-  back-end-costs-what-changed`, each red fixed.
+- [ ] `crates/nvs-lsp/src/document.rs:216`: `walk.rs`'s `a_request_on_a_settled_tree_stats_no_file`
+  on Linux and macOS. `key_of` keeps a key only when it differs from the path. On Windows a
+  canonical path carries `\\?\`, so it is always kept. On Linux an existing path is its own key and
+  is resolved again on every call, so `codeAction`, `codeLens` and `prepareRename` each resolve.
+  Tried: keep every key whose path resolved (a new `nvs_diagnostics::existing_key`), and have
+  `Documents::raise` keep each open document's key. That turns `walk.rs` green on Linux. But
+  inserting the key at `Documents::open` turned
+  `crates/nvs-lsp/tests/incremental.rs:1986` (`an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`)
+  red on Windows: a worker's stale result for `App4`'s `Home` was filed. The faster edit seems to
+  expose a race in the requeue. Find that race first, then land the key fix.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:861`: "a deleted file" on Linux parses 1 and checks 2.
+  Traced: on Windows, deleting `Shop/src/Helper.nvs` starts no analysis at all, so `Home` is never
+  checked again. That is likely a key mismatch, since `canonical_key` of a deleted path is not
+  verbatim, and the test passes only because its bounds are maxima. On Linux the delete reaches
+  `Shop/main.nvs`, whose analysis also parses `lib/Framework/Extra.nvs`, created one step earlier
+  and never parsed. Decide which side is wrong before changing a bound.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:346`: on macOS-aarch64 alone, nightly 47011566395
-  saw `"checked":0` where `a_body_edit_reload_checks_one_file_and_compiles_one_function`,
-  `a_signature_edit_rechecks_the_files_that_use_it` and `a_body_edit_costs_the_same_work_at_every_program_size`
-  expect a checked file. That run predates stages 4 to 7. If the next nightly still shows it, the
-  reload record's `checked` count or the stamp check on macOS is the place to look.
+  saw `"checked":0` where three tests expect a checked file. That run predates stages 4 to 7. If the
+  next nightly still shows it, look at the record's `checked` count or the stamp check on macOS.
 - [ ] `website/snippets/tools/debug-viewer/requests.shot.out:174`: nightly `proofs / linux-x86_64`
-  says the shot now prints `BEGIN` where the file has `Core\Db\Connection::runTransaction`. Not this
-  goal's: `bun nv site --shoot website/snippets/tools/debug-viewer/requests.shot`, then check the
-  order is not a runner difference.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:861`: not this goal's. On every Linux and macOS runner,
-  "a deleted file" parses 1 and checks 2, and `crates/nvs-lsp/tests/walk.rs:765` sees
-  `codeAction` resolve 2 paths on a settled tree.
+  says the shot now prints `BEGIN` where the file has `Core\Db\Connection::runTransaction`. Not
+  checked this session: `bun nv site --shoot website/snippets/tools/debug-viewer/requests.shot`,
+  then check the order is not a runner difference.
 
 ### Backlog
 
