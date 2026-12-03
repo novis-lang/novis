@@ -6,3 +6,16 @@
 # line has a comment directly above it: why the allocation lives for the process, and
 # `Bound:` what bounds it. `bun nv lints` fails an entry with no reason or no bound.
 # Entries that share one comment have no blank line between them.
+
+# An extension resource class's table lives for the process: an instance points at it
+# with no count, so freeing it could leave an instance reading freed memory. The decision
+# is `RESOURCES_MAX`'s doc comment in crates/nvs-stdlib/src/ext_record.rs. The bound test
+# makes every table the process may keep, so its frame is named too.
+# Bound: RESOURCES_MAX (1024) class tables of one slot each, for the process.
+leak:nvs_stdlib::ext_record::resource
+leak:the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working
+
+# The test corrupts an object's owner stamp on purpose, and the debug guard panics before
+# the object is freed. Freeing an object in that state is what the guard prevents.
+# Bound: one object of 56 bytes, once per run of that one test.
+leak:dismantling_through_a_foreign_context_panics_in_debug
