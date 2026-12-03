@@ -251,6 +251,9 @@ pub(crate) struct Compiled {
     /// unit serves ([`Compiler::store_after_swap`]). `None` once made, and for
     /// a unit that owes none.
     pending: Mutex<Option<crate::cache::Pending>>,
+    /// The record of each file the compile checked, written once the unit serves
+    /// beside [`Self::pending`]. `None` once written, and where no file was checked.
+    records: Mutex<Option<crate::cache::record::Records>>,
 }
 
 /// The copy site table of `program`, whose files `map` has: one row per copy the ownership pass
@@ -1254,14 +1257,24 @@ impl Compiler {
             return;
         };
         let key = self.key_of(written, now.unit);
-        let pending = match shared(&self.units).get(&key) {
-            Some(CompileState::Ready(compiled)) => compiled
-                .pending
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take(),
-            _ => None,
+        let (pending, records) = match shared(&self.units).get(&key) {
+            Some(CompileState::Ready(compiled)) => (
+                compiled
+                    .pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take(),
+                compiled
+                    .records
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take(),
+            ),
+            _ => (None, None),
         };
+        if let Some(records) = records {
+            records.write();
+        }
         let Some(pending) = pending else {
             return;
         };
@@ -2329,6 +2342,10 @@ impl Compiler {
             stop_point::at(written, stop_point::Point::Lent);
         }
         let mut looked = crate::Looked::with_session(session, others);
+        // A session's first check starts from each file's record in the store, and the
+        // records of the files it checks are written after the swap.
+        looked.store = shared(&self.cache).clone();
+        looked.defer_records = true;
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
         // the set its key will name.
@@ -2350,6 +2367,7 @@ impl Compiler {
         let read = std::mem::take(&mut looked.program);
         let checked_files = looked.checked;
         let rows = looked.rows;
+        let records = looked.records.take();
         let Looks {
             answers,
             reads,
@@ -2518,6 +2536,7 @@ impl Compiler {
                         checked: checked_files,
                         lowered: count,
                         pending: Mutex::new(pending),
+                        records: Mutex::new(records),
                     })
                 })
                 .map_err(|error| {

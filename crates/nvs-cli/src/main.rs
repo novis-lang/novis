@@ -1306,6 +1306,11 @@ pub(crate) struct Looked {
     /// the record of each file the check checked again. `None` keeps no record.
     /// A front end that reads the configuration places it itself.
     pub(crate) store: Option<cache::Cache>,
+    /// Where set, the run leaves its records in [`Self::records`] for the caller to write.
+    /// A server writes them once the unit serves, so its swap waits on no disk write.
+    pub(crate) defer_records: bool,
+    /// The records a run with [`Self::defer_records`] set owes the store.
+    pub(crate) records: Option<cache::record::Records>,
 }
 
 impl Looked {
@@ -1571,11 +1576,16 @@ fn front_end_in(
                     )
                 });
             checked = session.walked() - walked;
-            if let Some(store) = &store {
-                cache::record::write(session, store, &sources, base.as_bytes());
-            }
+            let records = store
+                .as_ref()
+                .and_then(|store| cache::record::prepare(session, store, &sources, base.as_bytes()));
             rows = session.rows();
-            (enums, session.shared_interner())
+            let interner = session.shared_interner();
+            match looked.as_deref_mut() {
+                Some(looked) if looked.defer_records => looked.records = records,
+                _ => records.into_iter().for_each(cache::record::Records::write),
+            }
+            (enums, interner)
         } else {
             let mut interner = nvs_types::TypeInterner::new();
             let enums = nvs_types::check::check_program_loaded(

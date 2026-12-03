@@ -25,6 +25,11 @@
 //! **Cost of a warm start:** one store read and one decode per file, and no check. **Cost of a
 //! cold one:** one encode and one store write per file checked. Nothing is kept in memory after
 //! the call but the outputs the graph keeps anyway.
+//!
+//! **A server writes its records after the swap.** [`prepare`] encodes them where the session is
+//! in hand, and [`Records::write`] publishes them once the unit serves, as the code's own store
+//! writes are made (`super::Pending`). **Memory:** the encoded record of each file the compile
+//! checked, from the compile until the write. One edit's files, never per request.
 
 use std::path::{Path, PathBuf};
 
@@ -138,18 +143,42 @@ pub(crate) fn seed(
     }
 }
 
-/// Writes the record of each file `session`'s last check checked again, among `files`,
-/// checked under the front-end key `front`. A record that does not encode or write is not
-/// written, and the next process checks that file.
-pub(crate) fn write(
+/// The records one check owes the store, encoded and not yet written.
+pub(crate) struct Records {
+    cache: Cache,
+    payloads: Vec<(Digest, Vec<u8>)>,
+}
+
+impl std::fmt::Debug for Records {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Records")
+            .field("payloads", &self.payloads.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Records {
+    /// Writes each record. A write that fails is a record the next process does not find, and
+    /// that file is checked then.
+    pub(crate) fn write(self) {
+        for (key, payload) in &self.payloads {
+            drop(self.cache.store(*key, payload));
+        }
+    }
+}
+
+/// The record of each file `session`'s last check checked again, among `files`, checked under
+/// the front-end key `front`, encoded for `cache`. A record that does not encode is left out,
+/// and the next process checks that file. `None` where the check checked no file.
+pub(crate) fn prepare(
     session: &nvs_lsp::Session,
     cache: &Cache,
     files: &[&SourceFile],
     front: &[u8; 32],
-) {
+) -> Option<Records> {
     let rechecked = session.rechecked();
     if rechecked.is_empty() {
-        return;
+        return None;
     }
     let keys: Vec<(SourceId, PathBuf, [u8; 32])> = files
         .iter()
@@ -160,6 +189,7 @@ pub(crate) fn write(
         .collect();
     let ids: Vec<SourceId> = keys.iter().map(|(id, _, _)| *id).collect();
     let paths: Vec<&Path> = keys.iter().map(|(_, path, _)| path.as_path()).collect();
+    let mut payloads = Vec::new();
     for (at, (id, path, text)) in keys.iter().enumerate() {
         if !rechecked.contains(id) {
             continue;
@@ -176,9 +206,13 @@ pub(crate) fn write(
                 .and_then(|all| encode(reads, &paths, &all)),
         };
         if let Some(payload) = payload {
-            drop(cache.store(key_of(path, text, front, cache), &payload));
+            payloads.push((key_of(path, text, front, cache), payload));
         }
     }
+    Some(Records {
+        cache: cache.clone(),
+        payloads,
+    })
 }
 
 /// [`key`] under `cache`'s environment.
