@@ -21,7 +21,7 @@ stages:
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-server/src/serve.rs]
   - id: 5
     title: "after 10 minutes, the whole analysis state and kept code go, and a cold program is unloaded"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/cache/per_file.rs, crates/nvs-lsp/src/session.rs]
   - id: 6
     title: "every connection pool closes an idle connection"
@@ -135,6 +135,8 @@ kilobytes. What exists to build on:
    ran a heavy job or rare programs.
 2. There is no memory leak whatsoever. Memory always comes back to the initial usage. Even a few
    kilobytes per change, request or command add up, so none is allowed.
+3. (d31, 2026-12-03) Stage 5 gets one more session, on the index item the handoff named, past its
+   two-session stop.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
@@ -313,6 +315,14 @@ kilobytes. What exists to build on:
 - **The index's entries are not reloaded from the index file at the long idle.** Tried: the
   readings became noisy by up to 6 KB, because the loader treats files written just before as
   changed and analyses them again. The history-dependent bytes are to be fixed at their owner.
+- **The bytes the baseline test found were the index's `changed` map, and the long idle compacts
+  the index.** `SymbolIndex::changed` kept one path per refreshed file whenever a pool existed,
+  and only a worker run's end cleared it, so each open of a new file left 73 bytes. It now records
+  only while a job is in flight (`Pool::has_jobs`), and is freed, not cleared. `Pool::stop` puts a
+  new pool in place, so its tables and result channel keep no capacity. `SymbolIndex::compact`, at
+  the long idle, rebuilds every map and set from its contents and shares one `Arc<Path>` per file,
+  so the index's layout depends on its contents alone. Cost: one pass over the index per long idle.
+  The baseline test's disk change writes the file back, so both readings are of the same tree.
 - **The server's long idle (stage 5's server lane):**
   - `nvs_host::quiet::LONG_IDLE` (600 s). The watch thread's `CompileQuiet::pass` frees the kept
     graph and every path's kept code (`drop_analysis`, shared with `reconfigure`) once no compile
@@ -429,11 +439,11 @@ memory behind.
 - [x] `crates/nvs-cli/src/cache/per_file.rs:87`: kept code is dropped at the long idle.
 - [x] `crates/nvs-cli/src/script.rs:298`: a path entry unused for the long idle is unloaded once no
   request holds its unit.
-- [ ] The `cold-idle` tests lose their `#[ignore]` and pass, run once by name.
+- [x] The `cold-idle` tests lose their `#[ignore]` and pass, run once by name.
   - [x] `the_change_after_a_long_idle_does_the_work_a_warm_one_does`
   - [x] `a_program_unused_for_the_long_idle_is_unloaded` and
     `an_unloaded_program_answers_its_next_request_from_the_store`
-  - [ ] `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte`
+  - [x] `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte`
 
 ### 6. every connection pool closes an idle connection
 
@@ -483,24 +493,12 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 to 4 are done. Stage 5 used both of its sessions (`68f91954d7`, then `095e02230e`,
-`daf9041a96`, `a157075935`) and is not landed: three of its four `cold-idle` tests pass, and
-`after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` stays ignored. By the stop rule
-the loop is BLOCKED on it. `target/release/nvs` is stale: run `bun nv relink --build` before a
-rest run.
-
-Landed this session: the language server's store bridge (`nvs_lsp::records`, `Store`,
-`serve_with`), and the server's long idle and unloading (standing decisions). Measured: after the
-long idle, a body edit of a library class checked 4 files without the store and 1 with it, as warm.
-
-The baseline test's findings, measured with a scratch test that read the heap at a long idle after
-each step: an open and close of each new program leaves 176, 236 and 72 bytes, so it grows with
-each distinct file opened. The same file again leaves 0. The first disk change of `tools/lib2.nvs`
-leaves 1575 bytes and the next two leave 0. Neither is the change graph, which the long idle frees.
-The suspect is the index's entries and postings: an entry analysed again holds the same rows in
-allocations whose sizes or layout depend on history (`SymbolIndex::post`/`unpost`, one
-`Arc<Path>` per post, a 72-byte path; and the `BTreeMap`/`FxHashMap` layouts after removes and
-inserts). Reloading the index from its file at the long idle was tried and reverted (decision).
+Stages 1 to 5 are done. Stage 5 took three sessions, the third allowed by the user (d31): all
+four `cold-idle` tests pass (`looper check --name cold-idle` green, and `warm-idle` too). The last
+bytes were the index's `changed` map (standing decision). A scratch test that read the heap at a
+long idle after each step then read 0 after every step: requests, an edit and its undo, opens and
+closes of new files, and disk changes. `target/release/nvs` is stale: run `bun nv relink --build`
+before a rest run.
 
 Every zero-growth test stage 2 named is still red (bytes in `b2dc700cd9`'s body). Nightly run
 47011566395 failed on `origin/main`, 119 commits behind local `main`, which has each fix
@@ -509,21 +507,16 @@ an `nvs-host` test that counts a parked core's wakes.
 
 ### Next
 
-Stage 5 waits on the user: its two sessions are spent, and only the baseline test is left. Once
-the user allows another session, it takes one item:
-
-- [ ] `crates/nvs-lsp/src/index.rs:3052` (`post`) and `:3101` (`unpost`), and the maps of
-  `SymbolIndex` (`index.rs:726`): find the bytes an open of a new file and a first disk change
-  leave, at their owner. One way: a `SymbolIndex::compact` the long idle calls, which rebuilds
-  each map and set from its contents (`collect`, whose layout depends on the contents alone) and
-  shares one `Arc<Path>` per file. Then remove the `#[ignore]` of
-  `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` and run it once by name
-  (about 1.5 s).
+Stage 6, as its `**Split:**` line says: a `reader` subagent lists every connection pool in
+`crates/` with its idle time (`file.rs:NN`, one line each), starting at `crates/nvs-db/src/conn.rs:1`.
+Then an idle time on each pool (60 s where none exists), and the body of
+`every_pool_closes_a_connection_idle_past_its_idle_time` in `crates/nvs-cli/tests/cold_memory.rs`,
+which loses its `#[ignore]` and runs once by name.
 
 A rest run takes long: `rest-lsp` is 77 minutes for 1000 walks. Run it with `run_in_background`,
 its output in a file under `.agent-tmp/`.
 
 Expected red until stage 8: every zero-growth test named above as red. Expected red until its
-stage: every ignored `cold_memory` test.
+stage: the ignored `pools` test.
 
 ### Backlog

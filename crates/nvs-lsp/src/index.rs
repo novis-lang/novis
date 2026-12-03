@@ -1108,6 +1108,75 @@ impl SymbolIndex {
         self.generation
     }
 
+    /// Builds every map and set of the index again from its contents, and
+    /// shares one path handle per file among all the postings. The server
+    /// calls it at the long idle.
+    ///
+    /// A map that gained and lost entries keeps a layout that depends on the
+    /// order of those changes: a hash map keeps its capacity, a B-tree keeps
+    /// the nodes its inserts split, and each post makes a path handle of its
+    /// own. After this the index holds the same bytes as any index with the
+    /// same contents, so the resting heap is a function of the tree. Changes
+    /// nothing a reader sees, and leaves [`generation`](Self::generation) as
+    /// it was. Costs one pass over the index, once per long idle.
+    pub fn compact(&mut self) {
+        let mut shared: BTreeSet<Arc<Path>> = BTreeSet::new();
+        for postings in [
+            &mut self.by_symbol,
+            &mut self.by_supertype,
+            &mut self.by_use,
+            &mut self.by_request,
+            &mut self.by_unfollowed,
+            &mut self.by_written,
+            &mut self.by_used,
+            &mut self.by_used_on,
+            &mut self.by_missed,
+            &mut self.by_missed_on,
+            &mut self.by_short,
+            &mut self.types,
+        ] {
+            let entries: Vec<(String, BTreeSet<At>)> = std::mem::take(postings)
+                .into_iter()
+                .map(|(name, at)| {
+                    let at = at
+                        .into_iter()
+                        .map(|(path, row)| {
+                            let path = match shared.get(&*path) {
+                                Some(one) => Arc::clone(one),
+                                None => {
+                                    let one: Arc<Path> = Arc::from(&*path);
+                                    shared.insert(Arc::clone(&one));
+                                    one
+                                }
+                            };
+                            (path, row)
+                        })
+                        .collect();
+                    (String::from(name.into_boxed_str()), at)
+                })
+                .collect();
+            *postings = entries.into_iter().collect();
+        }
+        drop(shared);
+        rebuild(&mut self.files);
+        rebuild(&mut self.reads);
+        rebuild(&mut self.programs);
+        rebuild(&mut self.partial);
+        rebuild(&mut self.marked);
+        rebuild(&mut self.rows_before);
+        rebuild(&mut self.inputs);
+        self.pending = std::mem::take(&mut self.pending).into_iter().collect();
+        self.panicked = std::mem::take(&mut self.panicked).into_iter().collect();
+        self.changed.shrink_to_fit();
+        self.panic_log.shrink_to_fit();
+        for read in self.reads.values_mut() {
+            read.shrink_to_fit();
+        }
+        for folders in self.programs.values_mut() {
+            folders.shrink_to_fit();
+        }
+    }
+
     /// Re-indexes `changed` and every file whose analysis read it. The open
     /// entries among them are re-analysed now, and every other entry is added
     /// to [`pending`](Self::pending). Returns the files dropped now and the
@@ -1157,7 +1226,9 @@ impl SymbolIndex {
         if self.panicked.remove(&key) {
             self.queue_whole(key.clone());
         }
-        if self.workers.is_some() {
+        // Only a job in flight compares its reads with this; once none is,
+        // the record would outlive every reader of it.
+        if self.workers.as_ref().is_some_and(crate::workers::Pool::has_jobs) {
             self.changed.insert(key.clone(), self.change);
         }
         let readers = self.readers_of(&key);
@@ -1665,7 +1736,7 @@ impl SymbolIndex {
             }
             let Some(head) = self.pending.first().cloned() else {
                 pool.stop();
-                self.changed.clear();
+                self.changed = FxHashMap::default();
                 documents.rebuild();
                 documents.settled(|path| self.files.contains_key(path));
                 return false;
@@ -3475,6 +3546,12 @@ fn written_words(file: &SourceFile) -> Vec<String> {
         }
     }
     words.into_iter().map(str::to_owned).collect()
+}
+
+/// Builds `map` again from its own entries, so its nodes depend on its
+/// contents alone and not on the order they came in.
+fn rebuild<K: Ord, V>(map: &mut BTreeMap<K, V>) {
+    *map = std::mem::take(map).into_iter().collect();
 }
 
 /// Files `posting` under `symbol`.

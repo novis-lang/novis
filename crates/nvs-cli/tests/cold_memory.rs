@@ -655,7 +655,6 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
 /// A burst of every operation kind, then the long idle: the live heap equals the baseline taken
 /// at the first long idle, to the byte.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 5: an open of each new file and the first disk change leave index bytes"]
 fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
@@ -666,6 +665,7 @@ fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
     let tool = dir.root().join("tools/tool1.nvs");
     let lib = dir.root().join("tools/lib2.nvs");
     let lib_uri = nvs_lsp::uri_of(&lib).expect("a scratch path is UTF-8");
+    let lib_text = std::fs::read_to_string(&lib).expect("the tree's file is there");
     let baseline = editor.long_idle();
     // The burst: an edit that adds a type and is undone, a request, another program opened
     // and closed, and a file changed on disk. Every value the test keeps is made before the
@@ -688,6 +688,12 @@ function tool2(int $n): int
 }
 ",
     );
+    editor.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({ "changes": [{ "uri": lib_uri.as_str(), "type": 2 }] }),
+    );
+    // The file changes back, so both readings are of the same tree.
+    dir.write("tools/lib2.nvs", &lib_text);
     editor.notify(
         "workspace/didChangeWatchedFiles",
         json!({ "changes": [{ "uri": lib_uri.as_str(), "type": 2 }] }),

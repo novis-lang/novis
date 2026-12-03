@@ -507,6 +507,7 @@ pub fn serve_with(
                                     // Quiet for `LONG_IDLE`: the whole analysis
                                     // state goes, and its pages go back.
                                     documents.long_idle();
+                                    index.compact();
                                     backlog = VecDeque::new();
                                     nvs_runtime::budget::return_freed_memory();
                                     rest = Rest::LongIdle;

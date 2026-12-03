@@ -289,6 +289,11 @@ impl Pool {
             .sum()
     }
 
+    /// Whether a job was sent and its entry is not filed yet.
+    pub(crate) fn has_jobs(&self) -> bool {
+        !self.in_flight.is_empty()
+    }
+
     /// The jobs sent and not filed, arrived or not.
     fn unfiled_jobs(&self) -> usize {
         self.in_flight
@@ -584,16 +589,12 @@ impl Pool {
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
-        while self.results.try_recv().is_ok() {}
-        self.in_flight.clear();
-        self.claimed.clear();
-        self.graphs.clear();
-        self.parses.clear();
-        self.reads.clear();
-        self.cursor = None;
-        self.plan_cursor = None;
-        self.reached.clear();
-        self.panicked.clear();
+        // A new pool in place of this one, its size and its unfiled work
+        // kept: every table and the result channel are freed, not emptied,
+        // so a stopped pool holds the same bytes whatever it ran.
+        let mut fresh = Self::new(self.size);
+        fresh.work = std::mem::take(&mut self.work);
+        *self = fresh;
     }
 
     /// How many worker threads run.
