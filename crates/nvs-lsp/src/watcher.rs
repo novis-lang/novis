@@ -71,6 +71,9 @@ impl Watched {
                     let _ = events.send(None);
                 }
             }
+            // The watcher's own thread is never told the server went quiet, so it keeps no
+            // cached block and gives its freed pages back after each event.
+            nvs_runtime::budget::shut_pooled_blocks();
         };
         let config = notify::Config::default()
             .with_event_kinds(EventKindMask::CORE)

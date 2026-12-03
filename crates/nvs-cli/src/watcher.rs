@@ -93,6 +93,16 @@ impl Filter {
     }
 }
 
+/// Calls `nvs_runtime::budget::shut_pooled_blocks` when it is dropped, so the watcher's thread
+/// does it after each event, on every way out of the handler.
+struct ShutAfter;
+
+impl Drop for ShutAfter {
+    fn drop(&mut self) {
+        nvs_runtime::budget::shut_pooled_blocks();
+    }
+}
+
 /// The watcher and the directories it watches now.
 struct Watching {
     watcher: notify::RecommendedWatcher,
@@ -125,6 +135,9 @@ impl Events {
         let filter: Arc<RwLock<Filter>> = Arc::default();
         let reading = Arc::clone(&filter);
         let handler = move |event: notify::Result<notify::Event>| {
+            // The watcher's own thread is never told the server went quiet, so it keeps no
+            // cached block and gives its freed pages back after each event.
+            let _shut = ShutAfter;
             let Ok(event) = event else {
                 // An error of the watch itself: the events after it may be lost, so every
                 // program is checked, which a rescan does too.

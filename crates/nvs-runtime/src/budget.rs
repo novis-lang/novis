@@ -1494,6 +1494,25 @@ pub fn release_pooled_blocks() {
     }
 }
 
+/// Hands this thread's cached blocks back, keeps its cache shut from then
+/// on, and gives back the freed memory whose wait is over, as
+/// [`return_due_memory`] does. A build on the platform heap does nothing.
+///
+/// For a thread a library starts and Novis cannot ask to collect, such as a
+/// file watcher's: its callback calls this after each call. Such a thread is
+/// never told the process went quiet, so a cached block would keep its page
+/// for the process. Measured on Windows with `bun nv serve-mem --copies 16`,
+/// the watcher's cache grew by about 25 blocks per burst of edits, and the
+/// resting private memory by about 1.5 MB. Cost: that thread's frees skip
+/// the cache, and one pass over its small heap per call.
+pub fn shut_pooled_blocks() {
+    #[cfg(any(test, not(debug_assertions)))]
+    {
+        crate::alloc::shut_cache();
+        crate::alloc::return_due_memory();
+    }
+}
+
 /// How far a test moved the idle clock forward, in milliseconds.
 static IDLE_SKIPPED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
