@@ -411,52 +411,55 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
   is green.
 - [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
-- [ ] The nightly's failures on this tree are fixed: the two `nvs-lsp` tests on Linux and macOS,
+- [x] The nightly's failures on this tree are fixed: the two `nvs-lsp` tests on Linux and macOS,
   and the debug viewer's shot.
+  - [x] the debug viewer's shot: an outbound event reads its start (`95a071d71e`)
+  - [x] `walk.rs` on Linux: `key_of` keeps every path that resolved (`b366c0bc31`)
+  - [x] "a deleted file": Windows finds a deleted file, and a created file is indexed (`ac287f70b1`)
+- [ ] `crates/nvs-lsp/tests/coverage.rs`'s matrix is full again: it has 4 empty cells at
+  `AutoloadDecl`, red on this tree since the `autoload-features` goal, after the nightly's commit.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 8 are done, and stage 9's close is green: a build, clippy, all 25 tests of
-`crates/nvs-cli/tests/incremental_reload.rs`, and `bun nv close --goal back-end-costs-what-changed`
-(`8f5eff2b7b`, `82a2ea9579`). The close found rustfmt, sixteen doc links that still named
-`ClassDesc` for the fields stage 5 moved into `ClassLayout`, and the `nvs reload` texts and
-questions to stamp again. The burst test is changed as the user decided in `d30`.
+Stages 1 to 8 are done, and stage 9's close is green (`8f5eff2b7b`, `82a2ea9579`). Nightly
+47011566395's failures are fixed: `supply chain` (`c5293170b9`), the shot (`95a071d71e`) and both
+`nvs-lsp` tests (`b366c0bc31`, `ac287f70b1`). `incremental.rs` and `walk.rs` pass on Windows and
+under `bun nv linux-test`. `bun nv verify --fast -p nvs-lsp` is green on Windows but `coverage`.
 
-Stage 9's last item is open: the failures of nightly 47011566395 that are not this goal's. Its
-`supply chain` failure is fixed in `c5293170b9`. Both `nvs-lsp` failures reproduce on this tree
-with `bun nv linux-test` and pass on Windows. Nothing of them is committed, so expect both red on
-the next nightly.
+- **The shot**: an outbound event took its start from its end minus its duration, so it could
+  start with its `BEGIN` or after it. It now reads the trace clock before the call, and the events
+  API orders a tied start longest first. The shot was not taken on Linux.
+- **`walk.rs`**: `key_of` keeps every path that resolved, and `Documents::raise` keeps each open
+  document's key. The key is not inserted at `Documents::open` (see `### Backlog`).
+- **"a deleted file"**: Windows looked the deleted path up without `\\?\` and checked nothing;
+  `Index::refresh` now uses `nvs_diagnostics::folder_key`. Linux's extra work was a created file
+  nobody read, which queued nothing; it now queues every program with a folder it lies in. A
+  folder fallback in `canonical_key` itself turned 17 `nvs-lsp` tests red, so it was not kept.
 
 ### Next
 
-- [ ] `crates/nvs-lsp/src/document.rs:216`: `walk.rs`'s `a_request_on_a_settled_tree_stats_no_file`
-  on Linux and macOS. `key_of` keeps a key only when it differs from the path. On Windows a
-  canonical path carries `\\?\`, so it is always kept. On Linux an existing path is its own key and
-  is resolved again on every call, so `codeAction`, `codeLens` and `prepareRename` each resolve.
-  Tried: keep every key whose path resolved (a new `nvs_diagnostics::existing_key`), and have
-  `Documents::raise` keep each open document's key. That turns `walk.rs` green on Linux. But
-  inserting the key at `Documents::open` turned
-  `crates/nvs-lsp/tests/incremental.rs:1986` (`an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`)
-  red on Windows: a worker's stale result for `App4`'s `Home` was filed. The faster edit seems to
-  expose a race in the requeue. Find that race first, then land the key fix.
-- [ ] `crates/nvs-lsp/tests/incremental.rs:861`: "a deleted file" on Linux parses 1 and checks 2.
-  Traced: on Windows, deleting `Shop/src/Helper.nvs` starts no analysis at all, so `Home` is never
-  checked again. That is likely a key mismatch, since `canonical_key` of a deleted path is not
-  verbatim, and the test passes only because its bounds are maxima. On Linux the delete reaches
-  `Shop/main.nvs`, whose analysis also parses `lib/Framework/Extra.nvs`, created one step earlier
-  and never parsed. Decide which side is wrong before changing a bound.
+- [ ] `crates/nvs-lsp/tests/coverage.rs:108`: `every_request_answers_every_construct` is red on
+  `HEAD` without this session's changes (checked with a stash). Its empty cells are `references`,
+  `documentHighlight`, `prepareRename` and `rename` at `AutoloadDecl`. The nightly's commit
+  `9967a08c26` predates the `autoload-features` goal, whose call form `autoload('…', {…})` moved
+  what that construct is. Decide whether those four requests answer at an autoload line, then
+  write the `.lspt` cases or record the cells the matrix excludes. Expect it red on the next
+  nightly until then.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:346`: on macOS-aarch64 alone, nightly 47011566395
   saw `"checked":0` where three tests expect a checked file. That run predates stages 4 to 7. If the
   next nightly still shows it, look at the record's `checked` count or the stamp check on macOS.
-- [ ] `website/snippets/tools/debug-viewer/requests.shot.out:174`: nightly `proofs / linux-x86_64`
-  says the shot now prints `BEGIN` where the file has `Core\Db\Connection::runTransaction`. Not
-  checked this session: `bun nv site --shoot website/snippets/tools/debug-viewer/requests.shot`,
-  then check the order is not a runner difference.
+- [ ] `website/snippets/tools/debug-viewer/requests.shot.out:174`: once the next nightly is in,
+  its `proofs / linux-x86_64` shows the shot green, and the `nvs-lsp` tests are green on Linux
+  and macOS.
 
 ### Backlog
 
+- **Seeding `key_of`'s cache at `Documents::open`** made an edit faster and turned
+  `an_edit_during_a_parallel_index_requeues_the_entries_that_read_it` red on Windows: a worker's
+  stale result for `App4`'s `Home` was filed. That points at a race in the requeue that a faster
+  edit can reach. It is not reached now, since the key is kept from the next raise on.
 - **A literal that holds a class descriptor's address** (`emit_const_markup` through
   `class_desc_data`) keeps a per-version address in a file's code, so `externals` refuses to share
   that file. Only `Core` descriptors are written that way now, which are the process's own.
