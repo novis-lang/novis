@@ -3610,6 +3610,11 @@ fn watch_program_tests(
             Err(code) => code,
         };
         println!("\nWaiting for a file to change. Press Ctrl+C to stop.");
+        // A test reads the live heap after each pass. `nvs test --watch` has no reload
+        // endpoint, so this line is the only reading, and only a test sets the variable.
+        if std::env::var_os("NVS_TEST_HEAP").is_some() {
+            eprintln!("heap {}", nvs_runtime::budget::process_live_bytes());
+        }
         if !rerun.wait() {
             return code;
         }

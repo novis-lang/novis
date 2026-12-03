@@ -1,9 +1,12 @@
-//! The tenth run of every `nvs serve` operation leaves the server's live heap where the second
-//! run left it, to the byte (`rule:programs/memory-comes-back-to-its-baseline`).
+//! The tenth run of every `nvs serve` operation, and of a pass of `nvs test --watch`, leaves the
+//! process's live heap where the second run left it, to the byte
+//! (`rule:programs/memory-comes-back-to-its-baseline`).
 //!
-//! Each case starts the built `nvs serve` over a small program of its own, and reads the server's
-//! live heap with the reload endpoint's `heap 1` line, as `capture_window.rs` does. A reading
-//! includes the endpoint's own connection, which is the same size at every reading.
+//! Each server case starts the built `nvs serve` over a small program of its own, and reads the
+//! server's live heap with the reload endpoint's `heap 1` line, as `capture_window.rs` does. A
+//! reading includes the endpoint's own connection, which is the same size at every reading. A
+//! watched test run has no endpoint, so under `NVS_TEST_HEAP` it prints `heap <N>` to standard
+//! error after each pass, and [`a_watched_test_run_grows_nothing`] reads that line.
 //!
 //! An operation kind runs once to warm up, once more, and then eight more times. The heap is read
 //! at rest after the second run and after the tenth ([`Served::at_rest`]), and any difference is
@@ -16,7 +19,7 @@
 //! the slowest request.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
@@ -47,7 +50,8 @@ const CONFIG: &str = "[opcache]\nvalidate = \"hash\"\nsettle = \"0s\"\n\n\
     [capabilities.db]\nconnect = [\"notes\"]\n";
 
 /// The program every case serves, with one kind of request per path. `version` is printed by
-/// `/`, so a test can see which edit the server runs.
+/// `/`, so a test can see which edit the server runs. `/fetch` calls the address `PEER`, which a
+/// case that serves it replaces with its [`Peer`]'s.
 fn app(version: &str) -> String {
     format!(
         "<?nvs
@@ -77,6 +81,15 @@ if ($path == \"/upload\") {{
     foreach (Core\\Request::files() as Core\\Request\\Part $part) {{
         echo $part->filename() ?? 'no name', ' ', Core\\Bytes::length($part->readAll({{ max: 100000 }})), \"\\n\";
     }}
+}}
+if ($path == \"/session\") {{
+    int $visits = (Core\\Session::get('visits') ?? 0) as int;
+    Core\\Session::setShortLived('visits', $visits + 1);
+    echo $visits + 1;
+}}
+if ($path == \"/fetch\") {{
+    Core\\Http\\Response $response = Core\\Http\\Client::get('http://PEER/');
+    echo $response->status();
 }}
 if ($path == \"/throw\") {{
     throw new RuntimeError('this request fails');
@@ -256,6 +269,15 @@ impl Served {
 
     /// Sends one request on a new connection, reads the whole answer and returns its status.
     fn request(&self, head: &str, body: &[u8]) -> u16 {
+        let text = self.exchange(head, body);
+        text.split(' ')
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .unwrap_or_else(|| panic!("no status line in {text:?}\n{}", self.said()))
+    }
+
+    /// Sends one request on a new connection and returns the whole answer as text.
+    fn exchange(&self, head: &str, body: &[u8]) -> String {
         let mut stream = TcpStream::connect(self.addr).expect("the server takes a connection");
         stream
             .set_read_timeout(Some(BOUND))
@@ -272,11 +294,7 @@ impl Served {
         stream.write_all(body).expect("the body is sent");
         let mut answer = Vec::new();
         let _ = stream.read_to_end(&mut answer);
-        let text = String::from_utf8_lossy(&answer);
-        text.split(' ')
-            .nth(1)
-            .and_then(|code| code.parse().ok())
-            .unwrap_or_else(|| panic!("no status line in {text:?}\n{}", self.said()))
+        String::from_utf8_lossy(&answer).into_owned()
     }
 
     /// `GET path` on a new connection, and its status.
@@ -354,21 +372,75 @@ fn gets<'a>(served: &Served, kinds: &[(&'a str, &str, u16)]) -> Vec<(&'a str, i6
         .collect()
 }
 
+/// A loopback HTTP server for `/fetch` to call. It answers every request with `200` and `ok`,
+/// and closes the connection. Its thread ends with the test process.
+struct Peer {
+    addr: SocketAddr,
+}
+
+impl Peer {
+    fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
+        let addr = listener.local_addr().expect("the bound address");
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut head = Vec::new();
+                let mut byte = [0_u8; 1];
+                while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).is_ok_and(|n| n == 1) {
+                    head.push(byte[0]);
+                }
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                );
+            }
+        });
+        Self { addr }
+    }
+}
+
+/// The grant `/fetch` needs to call a [`Peer`] on loopback.
+const LOOPBACK: &str =
+    "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n\n";
+
+/// The session cookie's name, `[session] cookie`'s default.
+const COOKIE: &str = "nvsid";
+
 const UPLOAD: &str = "--b\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\
     content-type: text/plain\r\n\r\nsome text\r\n--b\r\n\
     content-disposition: form-data; name=\"title\"\r\n\r\nnotes\r\n--b--\r\n";
 
 #[test]
 fn every_request_kind_grows_nothing() {
-    let served = Served::start("requests", "", &[]);
+    let peer = Peer::start();
+    let program = app("v0").replace("PEER", &peer.addr.to_string());
+    let served = Served::start("requests", LOOPBACK, &[("app.nvs", &program)]);
     let mut grown = gets(
         &served,
         &[
             ("a plain page", "/", 200),
             ("a database query", "/db", 200),
             ("a template", "/template", 200),
+            ("an HTTP client call", "/fetch", 200),
         ],
     );
+    // The first request opens a session, and every later one sends its cookie back, as a
+    // browser does. The session store is the data folder's, which needs no other server.
+    let opened = served.exchange("GET /session HTTP/1.1", b"");
+    let cookie = opened
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("set-cookie")
+                .then(|| value.trim().split(';').next().unwrap_or("").to_owned())
+        })
+        .filter(|pair| pair.starts_with(&format!("{COOKIE}=")))
+        .unwrap_or_else(|| panic!("the first request sent no session cookie: {opened:?}"));
+    let bytes = growth(&served, |served| {
+        let status = served.request(&format!("GET /session HTTP/1.1\r\nCookie: {cookie}"), b"");
+        assert_eq!(status, 200, "a session: {}", served.said());
+    });
+    grown.push(("a session", bytes));
     let bytes = growth(&served, |served| {
         let status = served.request(
             "POST /json HTTP/1.1\r\nContent-Type: application/json",
@@ -406,6 +478,16 @@ fn every_failing_request_kind_grows_nothing() {
         assert_eq!(status, 500, "a body that is not JSON: {}", served.said());
     });
     grown.push(("a body that is not JSON", bytes));
+    // A write from another site is refused before the program runs.
+    let bytes = growth(&served, |served| {
+        let status = served.request(
+            "POST /json HTTP/1.1\r\nOrigin: https://other.example.com\r\n\
+             Content-Type: application/json",
+            br#"{"price": 3, "quantity": 4}"#,
+        );
+        assert_eq!(status, 403, "a refused access: {}", served.said());
+    });
+    grown.push(("a refused access", bytes));
     assert_none_grew(&grown);
 }
 
@@ -539,4 +621,79 @@ fn a_scheduled_job_grows_nothing() {
         }
     });
     assert_none_grew(&[("a scheduled job", bytes)]);
+}
+
+/// The library a watched test reads. `Shop::word` returns `one`, and `note` is a comment, so
+/// two notes are two contents with the same result.
+fn shop(note: &str) -> String {
+    format!(
+        "<?nvs\n// {note}\nclass Shop {{\n    public static function word(): string {{\n        return 'one';\n    }}\n}}\n"
+    )
+}
+
+/// The test program a watched run runs.
+const SHOP_TEST: &str = "<?nvs\nuse Core\\Test;\nrequire './shop.nvs';\n\n\
+final class ShopTest\n{\n    #[Test]\n    public function itGivesTheWord(): void\n    {\n        \
+Test::assertSame('one', Shop::word());\n    }\n}\n";
+
+/// A watched test run prints `heap <N>` to standard error after each pass when `NVS_TEST_HEAP`
+/// is set. An edit of the library runs one pass, and each pass is one run of the kind. The
+/// readings after the second and the tenth pass are compared.
+#[test]
+fn a_watched_test_run_grows_nothing() {
+    let dir = nvs_repo::scratch("zero-growth-watch");
+    let data = nvs_repo::scratch_private("nvsdata");
+    for (name, text) in [
+        (
+            "nvs.toml",
+            "[opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"100ms\"\nsettle = \"0s\"\n",
+        ),
+        ("tests.nvs", SHOP_TEST),
+        ("shop.nvs", &shop("first")),
+    ] {
+        std::fs::write(dir.join(name), text).expect("the file is written");
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&*data)
+        .args(["test", "tests.nvs", "--watch"])
+        .env("NVS_TEST_HEAP", "1")
+        .current_dir(&*dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("`nvs test --watch` starts");
+    let (sent, readings) = mpsc::channel();
+    let err_pipe = child.stderr.take().expect("standard error is piped");
+    let said = Arc::new(Mutex::new(String::new()));
+    let collected = Arc::clone(&said);
+    thread::spawn(move || {
+        for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
+            if let Some(bytes) = line.strip_prefix("heap ") {
+                let _ = sent.send(bytes.parse::<i64>().expect("the heap line is a number"));
+            }
+            let mut all = collected.lock().expect("no reader panicked");
+            all.push_str(&line);
+            all.push('\n');
+        }
+    });
+    let next = || {
+        readings.recv_timeout(BOUND).unwrap_or_else(|_| {
+            panic!(
+                "the run printed no heap line within {BOUND:?}: {}",
+                said.lock().expect("no reader panicked")
+            )
+        })
+    };
+    // The first pass starts with the watch. Each later one is an edit that changes a comment.
+    let mut heaps = vec![next()];
+    for run in 1..RUNS {
+        std::fs::write(dir.join("shop.nvs"), shop(&format!("edit {}", run % 2)))
+            .expect("the library is written");
+        heaps.push(next());
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_none_grew(&[("a watched test run", heaps[RUNS - 1] - heaps[1])]);
 }
