@@ -409,7 +409,24 @@ struct Served {
 }
 
 impl Served {
+    /// A server with no configuration, which starts in production mode.
     fn start(case: &str) -> Self {
+        Self::start_with(case, None)
+    }
+
+    /// A server whose `nvs.toml` starts it in development mode, with each log record on one
+    /// line of JSON and the host [`Served::get`] sends allowed.
+    fn developing(case: &str) -> Self {
+        Self::start_with(
+            case,
+            Some(
+                "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+                 [server]\ndevelopment_hosts = [\"example.com\"]\n",
+            ),
+        )
+    }
+
+    fn start_with(case: &str, config: Option<&str>) -> Self {
         // Named so the reload endpoint fits a socket path on every runner.
         let data = nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new");
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -417,6 +434,9 @@ impl Served {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("the case's directory is created");
         std::fs::write(dir.join("app.nvs"), SERVED).expect("the program is written");
+        if let Some(config) = config {
+            std::fs::write(dir.join("nvs.toml"), config).expect("the configuration is written");
+        }
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
@@ -468,6 +488,27 @@ impl Served {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// The first line standard error wrote after its first `from` bytes that contains `what`,
+    /// and where that line ends. Waits for the line, and fails after [`BOUND`].
+    fn logged(&self, what: &str, from: usize) -> (String, usize) {
+        let start = Instant::now();
+        loop {
+            let said = self.said();
+            let mut at = from;
+            for line in said.get(from..).unwrap_or_default().split_inclusive('\n') {
+                at += line.len();
+                if line.contains(what) {
+                    return (line.trim_end().to_owned(), at);
+                }
+            }
+            assert!(
+                start.elapsed() < BOUND,
+                "no `{what}` record after byte {from}: {said}"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     /// This server's reload endpoint in `run/`, once it is open.
@@ -689,19 +730,55 @@ fn checked(line: &str) -> Vec<usize> {
         .collect()
 }
 
-/// A program no request used for the long idle leaves the unit table.
-#[test]
-#[ignore = "fails until cold-memory-returns stage 5"]
-fn a_program_unused_for_the_long_idle_is_unloaded() {
-    owed("the long idle unloads a program nobody used");
+/// The count `field` of a JSON log record, written as `"field":N`.
+fn recorded(record: &str, field: &str) -> usize {
+    let at = format!("\"{field}\":");
+    let rest = &record[record
+        .find(&at)
+        .unwrap_or_else(|| panic!("the record has no `{field}` count: {record}"))
+        + at.len()..];
+    rest.chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap_or_else(|_| panic!("`{field}` is a whole number: {record}"))
 }
 
-/// The next request to an unloaded program compiles it with the front end of every unchanged
-/// file read from the store, and answers as before.
+/// Moves the server's idle clock past the long idle, and returns its `program unloaded`
+/// record and where that record ends on standard error.
+fn unload(served: &Served) -> (String, usize) {
+    let from = served.said().len();
+    let (cores, answered, _) = served.skip(630);
+    assert_eq!(answered, cores, "{}", served.said());
+    served.logged("program unloaded", from)
+}
+
+/// A program no request used for the long idle leaves the unit table, and the long idle freed
+/// the kept front end before it.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 5"]
+fn a_program_unused_for_the_long_idle_is_unloaded() {
+    let served = Served::developing("unloaded");
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    let (unloaded, _) = unload(&served);
+    assert!(unloaded.contains("app.nvs"), "{unloaded}");
+    for field in ["units", "traces", "interner"] {
+        assert_eq!(recorded(&unloaded, field), 0, "{field}: {unloaded}");
+    }
+}
+
+/// The next request to an unloaded program compiles it with the front end and the code of
+/// every unchanged file read from the store, and answers as before.
+#[test]
 fn an_unloaded_program_answers_its_next_request_from_the_store() {
-    owed("an unloaded program's next request reads its unchanged files from the store");
+    let served = Served::developing("reloaded");
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    let (_, after) = unload(&served);
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    let (loaded, _) = served.logged("program loaded", after);
+    for field in ["checked", "lowered", "emitted"] {
+        assert_eq!(recorded(&loaded, field), 0, "{field}: {loaded}");
+    }
+    assert_eq!(recorded(&loaded, "units"), 1, "{loaded}");
 }
 
 /// The database, HTTP client, mail and file transfer pools each close a connection that stayed
