@@ -1432,9 +1432,20 @@ pub fn stop_on_heap_errors() {
 /// without waiting for later allocations to do it. A build on the platform
 /// heap does nothing here. `crate::alloc`'s `return_freed_memory` says when
 /// to call it.
+///
+/// The calling thread's cache of freed blocks goes back to the heap first. A
+/// cached block is free to Novis and in use to mimalloc, so it keeps its page.
+/// The blocks a thread frees after a compile or at the long idle are spread
+/// over the pages that work made: measured on Linux with `bun nv serve-mem
+/// --copies 16`, 1757 pages of small blocks, about 100 MB, held 5.4 MB in use
+/// above a 3.0 MB live heap at rest. Cost: the thread's next allocations of
+/// each size refill the cache from the heap.
 pub fn return_freed_memory() {
     #[cfg(any(test, not(debug_assertions)))]
-    crate::alloc::return_freed_memory();
+    {
+        crate::alloc::release_cache();
+        crate::alloc::return_freed_memory();
+    }
 }
 
 /// The bytes the heap holds from the system for the whole process, or `None`

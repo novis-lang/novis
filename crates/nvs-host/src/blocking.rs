@@ -125,6 +125,10 @@ struct Queue {
     /// Set once, by [`BlockingPool::drop`]. A thread that sees it with an empty
     /// queue returns rather than waiting again.
     shutdown: bool,
+    /// How many times the pool's core asked its idle threads to give their
+    /// memory back ([`collect_idle_threads`]). Each thread keeps the count it
+    /// last acted on.
+    collects: u64,
 }
 
 /// One worker's supply of threads for calls that cannot be waited on.
@@ -171,6 +175,7 @@ impl BlockingPool {
                     jobs: VecDeque::new(),
                     busy: 0,
                     shutdown: false,
+                    collects: 0,
                 }),
                 work: Condvar::new(),
             }),
@@ -304,6 +309,7 @@ fn run_jobs(shared: &Shared) {
     // Whether the last job returned without releasing its thread, so the
     // count comes down under the lock the next look at the queue takes anyway.
     let mut owed = false;
+    let mut collected = 0;
     loop {
         let mut queue = lock(&shared.queue);
         if std::mem::take(&mut owed) {
@@ -315,6 +321,13 @@ fn run_jobs(shared: &Shared) {
             }
             if queue.shutdown {
                 return;
+            }
+            if queue.collects != collected {
+                collected = queue.collects;
+                drop(queue);
+                nvs_runtime::budget::release_pooled_blocks();
+                queue = lock(&shared.queue);
+                continue;
             }
             queue = shared
                 .work
@@ -353,6 +366,24 @@ thread_local! {
     /// outside a job. [`run`] sets it for the length of its job, and
     /// [`Asked::next_question`] for each question of a walk. [`job_cpu`] reads it.
     static JOB_STARTED: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+}
+
+/// Asks every idle thread of the calling core's pool to hand its allocator's
+/// cached blocks back and give its heap's empty pages to the system, once.
+/// A thread running a job does it when the job ends and the queue is empty.
+///
+/// A core calls it when it rests and when it collects ([`crate::quiet`]). A
+/// pool thread frees the blocks its jobs used, and a block in its cache keeps
+/// its page in use, as `nvs_runtime::budget::return_freed_memory` says. Cost:
+/// one lock and one wake per rest of a core that made a blocking call, and one
+/// pass over each idle thread's cache and heap.
+pub(crate) fn collect_idle_threads() {
+    let _ = POOL.try_with(|pool| {
+        if let Some(pool) = pool.borrow().as_ref() {
+            lock(&pool.shared.queue).collects += 1;
+            pool.shared.work.notify_all();
+        }
+    });
 }
 
 /// The CPU time the job running on this thread has spent so far, or `None`

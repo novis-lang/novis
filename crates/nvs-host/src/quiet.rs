@@ -144,6 +144,7 @@ impl Quiet {
             if left.is_zero() {
                 self.collected = COLLECTS.load(Ordering::SeqCst);
                 nvs_runtime::budget::release_pooled_blocks();
+                crate::blocking::collect_idle_threads();
                 self.rested = true;
                 None
             } else {
@@ -155,6 +156,7 @@ impl Quiet {
             if asked != self.collected {
                 self.collected = asked;
                 nvs_runtime::budget::return_freed_memory();
+                crate::blocking::collect_idle_threads();
             }
         }
         crate::worker::publish_quiet(skipped, self.rested);
