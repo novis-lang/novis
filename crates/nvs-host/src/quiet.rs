@@ -27,6 +27,14 @@
 //! [`COLLECTS`] and rings every core, and a resting core that sees it moved collects once more.
 //! `nvs serve`'s main thread, which compiled the program at boot, collects too ([`collect_until`]).
 //!
+//! **The cores collect first, and every other thread after them.** The long idle's unload makes
+//! each core drop its last reference to an unloaded unit, and those frees land on the pages of
+//! the thread that compiled the unit. A thread that collected before a core dropped its unit kept
+//! those pages until the next long idle: on `bun nv serve-mem --copies 16`, some rests read 50
+//! to 70 MB above the others with the same live heap. So [`collect_everywhere`] waits, for at most
+//! [`CORES_COLLECT_WITHIN`], until every serving core read the new count, and only then wakes the
+//! other threads. Its caller collects after it returns.
+//!
 //! **What it costs:** one add per turn of work, four words per scheduler, and one clock read,
 //! one atomic load and one atomic store each time the core is about to wait. A rest costs one
 //! pass over the core's cached blocks. The blocks it freed are allocated again by the next work.
@@ -39,14 +47,19 @@ use std::time::{Duration, Instant};
 /// How many times a thread asked every core to collect ([`collect_everywhere`]).
 static COLLECTS: AtomicU64 = AtomicU64::new(0);
 
+/// How long [`collect_everywhere`] waits for the serving cores to read a new count. A core
+/// that runs a long turn of work reads it after this bound, and collects then.
+pub const CORES_COLLECT_WITHIN: Duration = Duration::from_secs(5);
+
 /// Asks every core to give back the pages that frees on other threads left empty on its heap,
-/// and rings each one so a resting core does it now. A thread calls it after it freed memory
-/// that cores allocated, such as the programs the long idle unloads. A core that has not rested
-/// yet collects when it rests.
+/// and rings each one so a resting core does it now. Once every serving core read the request,
+/// or after [`CORES_COLLECT_WITHIN`], it wakes the other threads that collect. A thread calls it
+/// after it freed memory that cores allocated, such as the programs the long idle unloads, and
+/// collects its own heap after it returns. A core that has not rested yet collects when it rests.
 pub fn collect_everywhere() {
-    COLLECTS.fetch_add(1, Ordering::SeqCst);
+    let collects = COLLECTS.fetch_add(1, Ordering::SeqCst) + 1;
+    crate::worker::ring_every_core_and_wait(collects, CORES_COLLECT_WITHIN);
     wake_collector();
-    crate::worker::ring_every_core();
     for (_, wake) in lock_watchers().iter() {
         wake();
     }
@@ -210,7 +223,13 @@ impl Quiet {
                 crate::blocking::collect_idle_threads();
             }
         }
-        crate::worker::publish_quiet(skipped, self.rested);
+        // A core that has not rested has collected nothing yet, and collects when it rests.
+        let collects = if self.rested {
+            self.collected
+        } else {
+            COLLECTS.load(Ordering::SeqCst)
+        };
+        crate::worker::publish_quiet(skipped, self.rested, collects);
         left
     }
 }

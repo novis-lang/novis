@@ -3122,16 +3122,23 @@ fn start(
                 });
                 // The idle steps, and the programs nobody used, before the
                 // watch set is read again.
-                drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                    || compiler.rest(&mut quiet),
-                )));
+                let freed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    compiler.rest(&mut quiet)
+                }))
+                .unwrap_or(false);
                 // A swap or an unload may have moved what the programs read.
                 drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                     || compiler.rewatch(),
                 )));
-                // Other threads free memory after a compile's own collect, and
-                // nothing else gives it back while the server is quiet.
-                nvs_runtime::budget::return_due_memory();
+                if freed {
+                    // After the watch set is read again, so the blocks that read frees do not
+                    // stay cached, each one keeping a page the freed state emptied.
+                    nvs_runtime::budget::return_freed_memory();
+                } else {
+                    // Other threads free memory after a compile's own collect, and
+                    // nothing else gives it back while the server is quiet.
+                    nvs_runtime::budget::return_due_memory();
+                }
                 // Read again each pass, so a reload's interval is the one this
                 // thread waits next.
                 let tick = compiler.revalidation().freq.max(FLOOR);
@@ -3241,7 +3248,14 @@ impl Compiler {
     /// the freed pages go back to the system. The next compile of each path reads what it needs
     /// from the store. **What it frees:** about what `nvs check` peaks at over
     /// the loaded programs, and one copy of each program's machine code.
-    fn rest(&self, quiet: &mut CompileQuiet) {
+    ///
+    /// Returns whether it freed that state or a program. The caller then collects this thread's
+    /// heap once the pass is over (`budget::return_freed_memory`): the cores drop their last
+    /// reference to each unloaded unit before they collect, and this thread collects after them,
+    /// so it also gets back the pages of the units it compiled. Measured on Windows with `bun nv
+    /// serve-mem --copies 16`, a collect before the end of the pass left about 700 blocks of the
+    /// watch set in this thread's cache, and some rests read 20 to 70 MB above the others.
+    fn rest(&self, quiet: &mut CompileQuiet) -> bool {
         let (now, found) = quiet.clock();
         let rest = quiet.pass(self.compiles.load(Ordering::Relaxed), now, found);
         if rest.long {
@@ -3249,11 +3263,12 @@ impl Compiler {
             nvs_runtime::long_idle::free_caches();
         }
         let unloaded = self.unload_unused(&mut quiet.used, now, found);
-        if rest.long || unloaded > 0 {
-            nvs_runtime::budget::return_freed_memory();
+        let freed = rest.long || unloaded > 0;
+        if freed {
             // A request's core compiled what was freed, so its pages are on that core's heap.
             nvs_host::quiet::collect_everywhere();
         }
+        freed
     }
 }
 

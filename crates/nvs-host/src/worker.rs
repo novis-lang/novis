@@ -263,6 +263,11 @@ struct Inbox {
     /// whether the core rested in the low bit. Written by the core each time
     /// it is about to wait, and read by [`skip_idle`].
     quiet: AtomicU64,
+    /// How many collects the core had been asked for when it last waited
+    /// (`crate::quiet::collect_everywhere`). Written by the core each time it
+    /// is about to wait, after it collected, and read by
+    /// [`ring_every_core_and_wait`].
+    collects: AtomicU64,
 }
 
 impl std::fmt::Debug for Inbox {
@@ -287,6 +292,7 @@ impl Inbox {
             live: Arc::new(AtomicUsize::new(0)),
             closed: AtomicBool::new(false),
             quiet: AtomicU64::new(0),
+            collects: AtomicU64::new(0),
         })
     }
 
@@ -1035,9 +1041,10 @@ static QUIET_CHANGED: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
 /// Publishes what this thread's core read of its quiet clock: `skipped` is
 /// [`nvs_runtime::budget::idle_time_skipped`] as it was before the read, and
-/// `rested` whether the core rested. A thread that registered no core
-/// publishes nothing.
-pub(crate) fn publish_quiet(skipped: u64, rested: bool) {
+/// `rested` whether the core rested, and `collects` how many collects it had
+/// been asked for when it waited. A thread that registered no core publishes
+/// nothing.
+pub(crate) fn publish_quiet(skipped: u64, rested: bool, collects: u64) {
     MINE.with_borrow(|mine| {
         let Some(inbox) = mine else {
             return;
@@ -1045,6 +1052,7 @@ pub(crate) fn publish_quiet(skipped: u64, rested: bool) {
         inbox
             .quiet
             .store(skipped << 1 | u64::from(rested), Ordering::SeqCst);
+        inbox.collects.store(collects, Ordering::SeqCst);
         if WAITING.load(Ordering::SeqCst) > 0 {
             let (lock_, changed) = &QUIET_CHANGED;
             let _held = lock(lock_);
@@ -1054,16 +1062,49 @@ pub(crate) fn publish_quiet(skipped: u64, rested: bool) {
 }
 
 /// Rings every core's inbox bell, so each one waits again and reads its quiet clock
-/// ([`crate::quiet::collect_everywhere`]). The bell wakes the receptionist, which is no work.
-pub(crate) fn ring_every_core() {
-    let rung: Vec<_> = lock(cores())
-        .cores
-        .iter()
-        .map(|core| Arc::clone(&core.inbox))
-        .collect();
+/// ([`crate::quiet::collect_everywhere`]), and waits until each serving core read `collects`,
+/// for at most `within`. The bell wakes the receptionist, which is no work.
+///
+/// A core runs every task the bells made ready before it waits, so once it read `collects` it
+/// also dropped what those tasks let go of, such as the units the long idle unloaded.
+pub(crate) fn ring_every_core_and_wait(collects: u64, within: Duration) {
+    let (rung, serving): (Vec<_>, Vec<_>) = {
+        let set = lock(cores());
+        let rung = set
+            .cores
+            .iter()
+            .map(|core| Arc::clone(&core.inbox))
+            .collect();
+        let serving = set
+            .cores
+            .iter()
+            .filter(|core| core.worker.is_none())
+            .map(|core| Arc::clone(&core.inbox))
+            .collect();
+        (rung, serving)
+    };
+    WAITING.fetch_add(1, Ordering::SeqCst);
     for inbox in &rung {
         inbox.ring();
     }
+    let deadline = Instant::now() + within;
+    let (lock_, changed) = &QUIET_CHANGED;
+    let mut held = lock(lock_);
+    while !serving
+        .iter()
+        .all(|inbox: &Arc<Inbox>| inbox.collects.load(Ordering::SeqCst) >= collects)
+    {
+        let now = Instant::now();
+        if now >= deadline {
+            break;
+        }
+        held = changed
+            .wait_timeout(held, deadline - now)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+    drop(held);
+    WAITING.fetch_sub(1, Ordering::SeqCst);
 }
 
 /// What [`skip_idle`] found once every serving core read the moved clock.
