@@ -181,6 +181,56 @@ const PENDING_CAPACITY: usize = 64;
 /// 24 bytes and their control bytes, about 3.2 KB per core.
 const REGISTRATION_CAPACITY: usize = 64;
 
+/// How many sockets the completion port's update queue has room for before it
+/// grows, on Windows.
+///
+/// `mio` queues a socket each time its interest is registered again and each
+/// time its event completes, and drains the queue at the next poll. The queue
+/// starts empty, keeps its room once drained, and never shrinks. So, for
+/// [`REGISTRATION_CAPACITY`]'s reason, the core makes the room before its first
+/// poll ([`reserve_update_queue`]), and only more than this many queued sockets
+/// between two polls grow it. **What it spends:** 512 bytes per core, on
+/// Windows alone, and one loopback UDP socket opened and closed at the core's
+/// start.
+#[cfg(windows)]
+const UPDATE_QUEUE_CAPACITY: usize = 64;
+
+/// Fills the update queue of `poll`'s completion port with
+/// [`UPDATE_QUEUE_CAPACITY`] entries before its first poll, so the queue has that
+/// room from the core's start.
+///
+/// `mio` offers no way to reserve the queue, so one loopback socket is
+/// registered once and registered again until the queue holds that many
+/// entries. The socket is then deregistered and closed, and the first poll
+/// drops its entries and keeps the room. A failure only leaves the queue to grow
+/// as before, so it is ignored.
+#[cfg(windows)]
+fn reserve_update_queue(poll: &Poll) {
+    let Ok(mut socket) = mio::net::UdpSocket::bind(std::net::SocketAddr::from((
+        std::net::Ipv4Addr::LOCALHOST,
+        0,
+    ))) else {
+        return;
+    };
+    let token = Token(WAKE_TOKEN.0 - 1);
+    let registry = poll.registry();
+    if registry
+        .register(&mut socket, token, mio::Interest::READABLE)
+        .is_err()
+    {
+        return;
+    }
+    for _ in 1..UPDATE_QUEUE_CAPACITY {
+        if registry
+            .reregister(&mut socket, token, mio::Interest::READABLE)
+            .is_err()
+        {
+            break;
+        }
+    }
+    let _ = registry.deregister(&mut socket);
+}
+
 /// The one token in this reactor that is not a [`TaskId`].
 ///
 /// A cross-thread wake arrives through `mio`'s own waker, which needs a token
@@ -455,6 +505,8 @@ impl Reactor {
     /// none at all on the platforms that have a user event filter.
     pub fn new() -> io::Result<Self> {
         let poll = Poll::new()?;
+        #[cfg(windows)]
+        reserve_update_queue(&poll);
         // The waker is created with the reactor and not on first use: it is one
         // descriptor per core, it cannot be added to a `Poll` that is already
         // being polled by a parked worker, and a fallible `remote_wake` would
