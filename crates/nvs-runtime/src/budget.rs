@@ -264,6 +264,10 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
 
 mod gauge;
+mod registry;
+
+pub use registry::process_live_bytes;
+use registry::Balance;
 
 pub use gauge::{
     CoreGauge, STEP as GAUGE_STEP, give_share_back, held_by_cores, held_by_this_core,
@@ -313,7 +317,7 @@ fn backing(_: &PerThread) -> &'static std::alloc::System {
 #[derive(Debug)]
 struct Counters {
     /// How many bytes this thread has allocated and not yet freed.
-    live: Cell<isize>,
+    live: Balance,
     /// [`live`](Counters::live) at this thread's last publish into its gauge.
     live_mark: Cell<isize>,
     /// The highest [`live`](Counters::live) has reached since the innermost
@@ -349,7 +353,7 @@ struct Counters {
     /// filled by a request on one core and emptied by a request on another is
     /// the ordinary case for cross-request state rather than the exception it
     /// is for a request's own values.
-    detached: Cell<isize>,
+    detached: Balance,
     /// [`detached`](Counters::detached) at this thread's last publish.
     detached_mark: Cell<isize>,
 }
@@ -357,15 +361,16 @@ struct Counters {
 impl Counters {
     const fn new() -> Self {
         Self {
-            live: Cell::new(0),
-            live_mark: Cell::new(0),
+            live: Balance::new(),
+            // Far from the balance, so the thread's first change reaches `registry::visit`.
+            live_mark: Cell::new(registry::FAR),
             peak: Cell::new(0),
             ceiling: Cell::new(0),
             requests: Cell::new(0),
             total: Cell::new(0),
             detaching: Cell::new(false),
-            detached: Cell::new(0),
-            detached_mark: Cell::new(0),
+            detached: Balance::new(),
+            detached_mark: Cell::new(registry::FAR),
         }
     }
 }
@@ -392,6 +397,8 @@ struct PerThread {
     counters: Counters,
     #[cfg(any(test, not(debug_assertions)))]
     cache: crate::alloc::Cache,
+    /// The thread's place in the list [`process_live_bytes`] sums.
+    link: registry::Link,
 }
 
 impl PerThread {
@@ -400,6 +407,7 @@ impl PerThread {
             counters: Counters::new(),
             #[cfg(any(test, not(debug_assertions)))]
             cache: crate::alloc::Cache::new(),
+            link: registry::Link::new(),
         }
     }
 }
@@ -1470,6 +1478,31 @@ pub fn release_pooled_blocks() {
         crate::alloc::release_cache();
         crate::alloc::return_freed_memory();
     }
+}
+
+/// How far a test moved the idle clock forward, in milliseconds.
+static IDLE_SKIPPED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The clock a process measures its idle times on: the system's monotonic
+/// clock, plus every skip [`skip_idle_time`] made.
+///
+/// `rule:programs/memory-comes-back-to-its-baseline`'s short and long idle are
+/// deadlines on this clock, so a test reaches either one without waiting.
+/// It costs one relaxed load beside the system clock's read.
+#[must_use]
+pub fn idle_clock() -> std::time::Instant {
+    let skipped = IDLE_SKIPPED_MS.load(std::sync::atomic::Ordering::Relaxed);
+    std::time::Instant::now() + std::time::Duration::from_millis(skipped)
+}
+
+/// Moves [`idle_clock`] forward by `by` for the whole process: a test hook,
+/// so a test reaches an idle deadline without waiting for it.
+///
+/// A process that waits on an idle deadline reads the clock again when it
+/// next wakes. Nothing in a served program calls it.
+pub fn skip_idle_time(by: std::time::Duration) {
+    let ms = u64::try_from(by.as_millis()).unwrap_or(u64::MAX);
+    IDLE_SKIPPED_MS.fetch_add(ms, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Runs `body`, then hands this thread's cached blocks back as

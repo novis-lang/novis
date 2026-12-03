@@ -183,6 +183,8 @@ pub(super) fn report(grew: bool) {
         c.detached_mark.set(detached);
         (live, detached)
     });
+    // Links a new thread into the list `process_live_bytes` sums, and counts a gone thread's change.
+    super::THREAD.with(super::registry::visit);
     let idle = IDLE.with(Cell::get);
     IDLE_MARK.with(|mark| mark.set(idle));
     // A request that grew a step has published what it holds, so a share goes back.
