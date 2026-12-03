@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expectedTables, joinManifest, lintTables, MARKER, renderRegion, splitManifest } from "../cmd/lints.ts";
+import { expectedTables, joinManifest, lintSuppressions, lintTables, MARKER, renderRegion, splitManifest } from "../cmd/lints.ts";
 import { scratch, type Scratch } from "./scratch.ts";
 
 let tmp: Scratch;
@@ -27,6 +27,27 @@ const ROOT_MANIFEST = [
   "",
 ].join("\n");
 const PACKAGE = (name: string) => `[package]\nname = "${name}"\nversion = "0.1.0"\npublish.workspace = true\n`;
+
+describe("nv lints suppressions", () => {
+  test("an entry with a reason and a bound passes, and one without either is named by its line", () => {
+    const text = [
+      "# The class tables of native bodies, one per type per thread. Bound: the threads at once.",
+      "leak:nvs_runtime::callable::table",
+      "",
+      "leak:no_reason_here",
+      "",
+      "# A reason and nothing else.",
+      "leak:no_bound_here",
+      "suppress:this",
+      "",
+    ].join("\n");
+    expect(lintSuppressions(text, "s.supp")).toEqual([
+      "s.supp:4: `leak:no_reason_here` has no reason. Write a comment line above it: why it lives for the process, and `Bound:` what bounds it.",
+      "s.supp:7: `leak:no_bound_here` names no bound. Add `Bound:` and what bounds it to the comment above it.",
+      "s.supp:8: `suppress:this` is not a comment and not a `leak:<frame>` entry.",
+    ]);
+  });
+});
 
 describe("nv lints region", () => {
   test("a roster crate gets the workspace table with unsafe_code at deny, rendered as the manifest writes it", () => {

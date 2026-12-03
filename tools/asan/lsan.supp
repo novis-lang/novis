@@ -1,0 +1,8 @@
+# LeakSanitizer suppressions for the `asan` job of `.github/workflows/ci.yml` and
+# `bun nv deep --only asan`, read through `LSAN_OPTIONS=suppressions=<this file>`.
+#
+# An entry is one allocation that lives for the process on purpose, such as a leaked
+# class table. Every other report is a leak, fixed at its owner. Each `leak:<frame>`
+# line has a comment directly above it: why the allocation lives for the process, and
+# `Bound:` what bounds it. `bun nv lints` fails an entry with no reason or no bound.
+# Entries that share one comment have no blank line between them.

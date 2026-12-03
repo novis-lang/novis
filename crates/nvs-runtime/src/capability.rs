@@ -1932,11 +1932,14 @@ pub fn exec_with(
         }
     }
     // A sanitized test binary starts itself as a child, and the cleared environment would run that
-    // child under ASAN's default options. The default ODR level aborts on SQLite's folded `aiOff`
-    // pair, so the child keeps the options the parent runs under. Only the `sanitizer` build does.
+    // child under the sanitizers' default options. The default ODR level aborts on SQLite's folded
+    // `aiOff` pair, and a child with no `LSAN_OPTIONS` reads no leak suppressions, so the child
+    // keeps both sets of options the parent runs under. Only the `sanitizer` build does.
     #[cfg(feature = "sanitizer")]
-    if let Some(options) = std::env::var_os("ASAN_OPTIONS") {
-        command.env("ASAN_OPTIONS", options);
+    for name in ["ASAN_OPTIONS", "LSAN_OPTIONS"] {
+        if let Some(options) = std::env::var_os(name) {
+            command.env(name, options);
+        }
     }
     keep_coverage_counters(&mut command);
     command

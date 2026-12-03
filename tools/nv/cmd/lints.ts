@@ -59,6 +59,9 @@
 //   comment above that table are kept as they were, and every line is written with `\n`.
 // * **A write is checked by cargo.** `cargo metadata` reads the workspace after the rewrite, and a
 //   manifest it cannot read is put back as it was before the command reports the failure.
+//
+// It also checks `tools/asan/lsan.supp`, the LeakSanitizer suppressions of the `asan` job
+// (`lintSuppressions`): each entry carries its reason and its bound in the comment above it.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -291,8 +294,45 @@ export function lintTables(root: string, write: boolean): Outcome {
   return out;
 }
 
+/** The LeakSanitizer suppressions both `asan` steps of `ci.yml` and `bun nv deep --only asan` read. */
+export const LSAN_SUPP = "tools/asan/lsan.supp";
+
+/**
+ * What is wrong with the LeakSanitizer suppressions file `text`, named as `rel`.
+ *
+ * Every `leak:` entry is an allocation that lives for the process on purpose, so each one carries
+ * its reason and its bound in the comment lines directly above it, and a `Bound:` among them. An
+ * entry with no comment above it, or a comment with no `Bound:`, is a problem: a suppression nobody
+ * can explain hides the next real leak with the same frame. A line that is neither a comment, a
+ * blank nor a `leak:` entry is a problem too, since LeakSanitizer reads only `leak:`.
+ */
+export function lintSuppressions(text: string, rel: string = LSAN_SUPP): string[] {
+  const problems: string[] = [];
+  let comment: string[] = [];
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  lines.forEach((raw, index) => {
+    const line = raw.trim();
+    const at = `${rel}:${index + 1}`;
+    if (line === "") {
+      comment = [];
+    } else if (line.startsWith("#")) {
+      comment.push(line.replace(/^#+\s*/, ""));
+    } else if (/^leak:\S+$/.test(line)) {
+      const reason = comment.join(" ").trim();
+      if (reason === "") problems.push(`${at}: \`${line}\` has no reason. Write a comment line above it: why it lives for the process, and \`Bound:\` what bounds it.`);
+      else if (!/\bBound:/.test(reason)) problems.push(`${at}: \`${line}\` names no bound. Add \`Bound:\` and what bounds it to the comment above it.`);
+    } else {
+      problems.push(`${at}: \`${line}\` is not a comment and not a \`leak:<frame>\` entry.`);
+    }
+  });
+  return problems;
+}
+
 async function checkOrWrite(write: boolean): Promise<number> {
   const { problems, rewritten } = lintTables(ROOT, write);
+  const supp = join(ROOT, LSAN_SUPP);
+  if (existsSync(supp)) problems.push(...lintSuppressions(readFileSync(supp, "utf8")));
+  else problems.push(`${LSAN_SUPP}: missing. The \`asan\` job of ci.yml reads it.`);
   if (rewritten.length > 0) {
     const meta = await runProc(["cargo", "metadata", "--no-deps", "--format-version", "1", "--offline"]);
     if (meta.code !== 0) {
