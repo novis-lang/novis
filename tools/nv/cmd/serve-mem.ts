@@ -175,7 +175,10 @@ export function writeCopies(dir: string, copies: number): void {
         .replaceAll("Registry\\", `${space}\\`)
         .replaceAll("#[Route(path: '/", `#[Route(path: '/c${k}/`)
         // A copy sits one folder deeper than the library, so a path from its own folder climbs one more.
-        .replaceAll("thisDirectory('..", "thisDirectory('../..");
+        .replaceAll("thisDirectory('..", "thisDirectory('../..")
+        // A relative file path is read from the file's own folder, so it climbs one more too. Left as
+        // written, a scheduled job reads `src/hosting.json`, which no capability grants, and throws.
+        .replace(/IO::(\w+)\('\.\.\//g, "IO::$1('../../");
     const to = join(dir, "src", `C${k}`);
     mkdirSync(to, { recursive: true });
     for (const file of files) writeFileSync(join(to, file), into(readFileSync(join(library, file), "utf8")));
