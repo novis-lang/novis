@@ -823,6 +823,11 @@ pub struct Rearm<'a> {
     /// on, or [`None`] where nothing records them. Here and not beside the roster, because only a
     /// ticker that outlives one configuration lives long enough to see either event.
     pub events: Option<Arc<Events>>,
+    /// The generation of the last reload this ticker does not run for, or [`None`] for the one
+    /// [`Rearm::events`] holds at the ticker's first pass. `nvs serve` passes `Some(0)`: its
+    /// reload endpoint opens before its cores start, so a reload can come before the ticker's
+    /// first pass, and the process has seen it.
+    pub seen: Option<u64>,
 }
 
 impl std::fmt::Debug for Rearm<'_> {
@@ -946,8 +951,12 @@ where
     let mut leases: Option<Rc<dyn Leases>> = leases.cloned();
     let mut first = true;
     let events = rearm.as_ref().and_then(|rearm| rearm.events.clone());
-    // A reload before the ticker's first pass is not this ticker's to run for.
-    let mut seen = events.as_deref().map_or(0, Events::generation);
+    // A reload before the ticker's first pass is this ticker's to run for only when the caller
+    // says so (`Rearm::seen`).
+    let mut seen = rearm
+        .as_ref()
+        .and_then(|rearm| rearm.seen)
+        .unwrap_or_else(|| events.as_deref().map_or(0, Events::generation));
     // Whether the loop ended on the drain, which is the one ending that runs `stop` entries.
     let drained = loop {
         if let Some(fresh) = rearm.as_mut().and_then(|rearm| (rearm.roster)()) {
@@ -1857,6 +1866,7 @@ mod tests {
                         every: Duration::from_millis(50),
                         roster: &mut roster,
                         events: None,
+                        seen: None,
                     }),
                     || ControlFlow::Break(()),
                     TEST_DRAIN,
@@ -2684,6 +2694,7 @@ mod tests {
                         every,
                         roster: &mut unchanged,
                         events: None,
+                        seen: None,
                     }),
                     move || {
                         let pass = seen.get();
@@ -2884,6 +2895,7 @@ mod tests {
                         every: Duration::from_millis(1),
                         roster: &mut unchanged,
                         events: Some(events),
+                        seen: None,
                     }),
                     move || {
                         let at = pass.get();

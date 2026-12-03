@@ -1647,6 +1647,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                     // `rule:config/an-entry-runs-on-a-server-event`: each pass
                     // runs `reload` and `failed` entries from what this holds.
                     events: Some(events),
+                    // The reload endpoint opened before this core started, so every reload
+                    // since the process started is the ticker's to run for.
+                    seen: Some(0),
                 }),
                 || {
                     // The same drain the accept loop reads, so a stop ends the
