@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "a mail server's try-later is retried by the queue"
-summary: "Reached when Core\\Mail::send throws a Core\\Mail\\SendError whose kind and retryAfter say whether to retry, a queued job waits at least retryAfter after an error that has one and dead-letters at once after one that says give up, Core\\Queue::status shows the next run and the last error, Core\\Test::answerMail makes a send fail in a test, and the examples, about.md and website say so."
+summary: "Reached when Core\\Mail::send throws a Core\\Mail\\SendError whose kind and retryAfter say whether to retry, a queued job waits at least retryAfter after an error that has one and dead-letters at once after one that says give up, Core\\Queue::status shows the next run and the last error, Core\\Test::answerMail makes a send fail in a test, each mail account keeps to its [mail.<name>.limits] across the deployment, a throttle reply pauses every send of the account and it restarts slowly, and the examples, about.md and website say so."
 context: [crates/nvs-stdlib/src/mail/smtp.rs, crates/nvs-hir/src/errors.rs, crates/nvs-cli/src/worker.rs, crates/nvs-stdlib/src/queue.rs, docs/rules/core-classes/mail-transport.md, docs/rules/concurrency/attempts-are-finite-and-a-dead-letter-is-kept.md]
 stages:
   - id: 1
@@ -25,10 +25,22 @@ stages:
     status: open
     context: [crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/test/records.rs, crates/nvs-runtime/src/test_records.rs, crates/nvs-stdlib/src/mail/mod.rs]
   - id: 6
+    title: "a mail account keeps to its [mail.<name>.limits] in one server process"
+    status: open
+    context: [crates/nvs-config/src/mail.rs, crates/nvs-config/src/tree.rs, crates/nvs-config/src/default.toml, crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs]
+  - id: 7
+    title: "the limits and the pause are counted across servers in [cache.shared]"
+    status: open
+    context: [crates/nvs-stdlib/src/ratelimit.rs, docs/rules/core-classes/ratelimit-gcra.md, docs/rules/core-classes/ratelimit-unreachable-store-throws.md, crates/nvs-stdlib/src/mail/mod.rs]
+  - id: 8
+    title: "a throttle reply pauses every send of the account, and it restarts slowly"
+    status: open
+    context: [crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs]
+  - id: 9
     title: the examples, the feature proofs and the website
     status: open
     context: [docs/agent/prose.md, docs/examples/core/Mail/send/, docs/examples/core/Queue/push/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, website/src/content/docs/guides/testing/test-doubles.mdx, website/src/data/changes.json]
-  - id: 7
+  - id: 10
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
@@ -60,13 +72,31 @@ checks:
     name: "Core\\Test::answerMail makes the next send throw the SendError its reply gives, and a test without it still captures"
     run: [bun, nv, suite, tests/conformance/, --case, tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst]
     timeout: 1800
-  - id: proofs
+  - id: mail-limits
     stage: 6
+    name: "an account's sends never pass a [mail.<name>.limits] value in any window, a short wait waits, a long one throws TryLater until the slot, and the connection count holds across cores"
+    run: [cargo, test, --lib, mail_limits]
+    tests: [every_limits_key_is_checked_at_boot, the_count_never_passes_a_limit_in_any_window, a_send_within_acquire_of_a_free_slot_waits, a_send_further_from_a_free_slot_throws_try_later_until_it, a_recipients_limit_counts_each_address, two_blocks_on_one_account_share_one_count, the_connection_count_holds_across_cores, an_account_with_no_limits_keeps_four_connections_per_process]
+    timeout: 1800
+  - id: mail-limits-shared
+    stage: 7
+    name: "with [cache.shared], two processes share one count, one connection count and one pause, a dead process's connections expire, and an unreachable store throws TryLater"
+    run: [cargo, test, --lib, mail_limits_shared]
+    tests: [two_processes_share_one_count_through_the_shared_store, two_processes_share_one_connection_count, a_dead_process_s_connections_expire, a_pause_reaches_every_process, an_unreachable_store_throws_try_later_for_one_minute]
+    timeout: 1800
+  - id: mail-pause
+    stage: 8
+    name: "a throttle reply about the sender pauses every send of the account without a connection, a recipient's 4xx pauses nothing, and the account restarts at half its rate and climbs back"
+    run: [cargo, test, --lib, mail_pause]
+    tests: [a_greeting_421_pauses_every_send_of_the_account, a_4xx_after_the_message_pauses_the_account, a_recipient_4xx_pauses_nothing, a_send_during_a_pause_opens_no_connection, after_a_pause_the_account_sends_at_half_its_rate, the_rate_climbs_back_while_no_throttle_comes, a_configured_limit_caps_the_climb, a_pause_and_its_end_are_logged, a_test_s_pause_ends_with_the_test]
+    timeout: 1800
+  - id: proofs
+    stage: 9
     name: "every feature this goal reached owes no feature proof"
     run: [bun, nv, proofs, --gate, --goal, mail-try-later]
     timeout: 1800
   - id: close
-    stage: 7
+    stage: 10
     name: the goal closes
     run: [bun, nv, close, --goal, mail-try-later]
     timeout: 900
@@ -89,6 +119,12 @@ disk, from minutes up to days. Today Novis gives a program no way to do the same
 - `Core\Queue::status` returns only the state (`crates/nvs-stdlib/src/queue.rs:2376`). A program cannot
   show when a delayed mail runs next, or why it failed.
 - Under `nvs test` mail never reaches a socket, so no test can produce a `451`.
+- Nothing paces mail. A loop of sends goes as fast as the relay accepts. The pool's `max = 4` is per
+  core (`crates/nvs-config/src/mail.rs:341`), so an 8-core server opens up to 32 connections to one
+  relay. Providers limit each account by messages or recipients per time and by connections. Microsoft
+  365 allows 30 messages a minute and 10,000 recipients a day per mailbox, and replies `554 5.2.0` past
+  the daily one. Amazon SES counts recipients per second and per rolling 24 hours. Going past them gets
+  throttle replies, then a temporary block. A throttle on one message does not slow the others.
 
 ## Standing decisions
 
@@ -118,8 +154,21 @@ The user's calls (2026-12-03), not to be reopened:
 - **No warning on a `Core\Mail::send` outside a queued job.** Sending from a request is right for most
   programs.
 - **A test can make a send fail.**
-
-The session's calls (2026-12-03), each with its fallback:
+- **A throttle reply about the sender pauses every send of the account**, to any recipient, for the
+  reply's `retryAfter`. The account is `host` + `user`, or `host` + `from` for a block with no sign-in,
+  so two blocks on one mailbox share one pause and one count. A 4xx to one `RCPT TO` pauses nothing.
+  During the pause, `send` throws `TryLater` at once and opens no connection.
+- **After a pause, the account restarts at half its rate** and speeds up again while no throttle comes.
+- **The operator can write the provider's limits** in an optional `[mail.<name>.limits]` table. The keys
+  are `messages_per_` and `recipients_per_`, each with `second`, `minute`, `hour` or `day`, and
+  `connections`. A program never sees or sets them.
+- **A connection cap per server process.** With no `connections` written, an account keeps at most 4
+  connections per server process, across all its cores.
+- **The limits, the connection count and the pause cover the whole deployment** through
+  `[cache.shared]` when it is configured, the store `Core\RateLimit::consume` counts in. Without it,
+  each server process counts alone, and the docs and the startup log say so.
+- **No provider's numbers in the binary.** The website gives example settings for Microsoft 365, Amazon
+  SES and Google Workspace, marked as values to check against the account.
 
 - **Which failure is which kind.** The rule is "would the same send work later without a change?"
   - `TryLater`: any 4xx reply before the message is accepted (greeting `421`, `AUTH` `454`, `MAIL FROM`,
@@ -174,9 +223,47 @@ The session's calls (2026-12-03), each with its fallback:
   rather than a single one, mirror that shape and record it.
 - **What it spends:** a `SendError` is built only on a failure, and its `rejected` array is as long as
   the refused recipients. A send that succeeds does no new work.
+- **Which replies pause the account.** A `421` at the greeting or to any command, a 4xx to `EHLO`,
+  `AUTH`, `MAIL FROM` or `DATA`, a 4xx after the final `.`, and a refused connection. The pause is the
+  error's `retryAfter`, five minutes, and a second throttle within one pause doubles it, up to one hour.
+  Fallback: a reply the table does not name pauses nothing.
+- **Each limit counts the last whole window, in 60 slices.** "10,000 a day" is never more than 10,000
+  in any 24 hours, the way Amazon SES counts. A token bucket or `Core\RateLimit`'s GCRA admits up to
+  twice the limit in one window after a full burst, so neither is used. A slice is counted whole until it
+  leaves the window, so the count can be early but never over. What it spends: 60 counters per limit
+  per account, set by the configuration, never by traffic.
+- **When a limit is full**, the send waits if the next free slot is within the pool's `acquire` (5 s by
+  default). Otherwise it throws `SendError` with kind `TryLater`, code `0` and `retryAfter` set to the
+  time until the slot. Its message names the limit, such as "the account of block `office` reached
+  `messages_per_minute = 30`". A full daily limit gives a wait of at most a day, inside `TryLater`'s
+  bound.
+- **A recipients limit counts each address of `to`, `cc` and `bcc`** before `MAIL FROM`, and a send
+  whose recipients alone are over the limit throws a `RuntimeError` at once, since no wait helps it.
+- **A connection counts while it is open**, including the 30 seconds a kept session waits for the next
+  send (`crates/nvs-stdlib/src/mail/pool.rs:37`). A send that gets no connection within `acquire`
+  throws `TryLater` with 30 seconds. The `[mail.<name>.pool] max` per core stays as it is. The
+  per-process cap is a second bound on top.
+- **In `[cache.shared]`**, one script call per send reads the pause, checks every limit and takes the
+  slots, the way `crates/nvs-stdlib/src/ratelimit.rs:498`'s `SCRIPT` runs GCRA, on the store's clock. A
+  connection is a lease in the store that ends when the session closes, or by itself after the pool's
+  `lifetime` plus the block's `timeout`, so a crashed process frees its connections. The keys are
+  scoped by app and hold a hash of the account, never the user name. An unreachable store throws
+  `TryLater` with one minute, following `rule:core-classes/ratelimit-unreachable-store-throws`: a limit
+  that quietly stops limiting is worse than a delay. Fallback, if one script cannot check every limit
+  within the store's script limits: one call for the pause and the limits and one for the connection.
+- **The slow restart.** A throttle sets the account's rate to half the sends it made in the minute
+  before it, at least one a minute. Each minute without a throttle raises it by a quarter, until the
+  configured limits or no limit at all. This rate is kept with the pause, in the process or in
+  `[cache.shared]`.
+- **A pause is logged**: one `warning` record when an account pauses, naming the block, the reply and
+  the end time, and one `info` record when it ends. The operator sees it in the log and the debug
+  viewer without any code.
+- **Under `nvs test`**, the pause and the counts belong to the test and end with it. Captured mail
+  counts nothing, because it opens no connection.
 
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
-write `crates/nvs-stdlib/src/queue.rs`, and stages 2 and 5 both write `crates/nvs-stdlib/src/mail/mod.rs`.
+write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
+`crates/nvs-stdlib/src/mail/mod.rs`.
 
 ## Stages
 
@@ -195,6 +282,14 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2 and 5 both write `crates/nv
 - [ ] `docs/rules/concurrency/queue-four-members.md:1`: `status` returns `?Core\Queue\JobStatus`, with
   its methods and `Core\Queue\AttemptError`'s, and what it spends.
 - [ ] `docs/rules/testing/a-test-reads-its-logs-and-mail.md:7`: `Core\Test::answerMail` and `lost`.
+- [ ] A new fragment `docs/rules/core-classes/mail-account-limits.md:1`: the account and its key, the
+  `[mail.<name>.limits]` keys, the 60-slice window, the wait or `TryLater`, the connection count and the
+  per-process cap, the pause and which replies start it, the slow restart, the log records, the
+  counting in `[cache.shared]` or per process, what each spends, and Declined: provider numbers in the
+  binary, a token bucket or GCRA for the windows, a pause on a recipient's 4xx, and counting across
+  servers through the database.
+- [ ] `docs/rules/core-classes/mail-transport.md:34`'s pool paragraph names the per-process cap and
+  cites the new rule.
 - [ ] `docs/ground-rules.md` has a line for the new rule and the changed lines match.
   `bun nv rules --check` is green.
 
@@ -266,10 +361,48 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2 and 5 both write `crates/nv
   `451 4.7.1` gives `TryLater` with five minutes, `550 5.1.1` gives `Rejected`, `lost: true` gives
   `Unknown`, and the send after them is captured as before.
 
-### 6. the examples, the feature proofs and the website
+### 6. a mail account keeps to its [mail.<name>.limits] in one server process
+
+- [ ] `MailEndpoint` (`crates/nvs-config/src/tree.rs:1064`) reads the `limits` table, and `judge`
+  (`crates/nvs-config/src/mail.rs:481`) checks each key at boot: a known key, a whole number of at least
+  1, and no limits table on a `capture = true` block (`crates/nvs-config/src/mail.rs:560`).
+  `crates/nvs-config/src/default.toml:948` documents the table under § *Text an end user reads*.
+- [ ] A new module `crates/nvs-stdlib/src/mail/account.rs:1`: the account key, the 60-slice windows, the
+  connection count and the per-process cap, in one table per process keyed by account. Its module doc
+  says what it spends.
+- [ ] The send path (`crates/nvs-stdlib/src/mail/mod.rs:1355`, before `pool::deliver`, and the lease at
+  `:1385`) takes the slots and a connection, waits within `acquire`, or throws `TryLater` with the
+  wait. `crates/nvs-stdlib/src/mail/pool.rs:70` gives the connection back when a session closes.
+- [ ] The Rust tests the check `mail-limits` names, in a `mod mail_limits` in `account.rs`.
+
+### 7. the limits and the pause are counted across servers in [cache.shared]
+
+- [ ] A store script beside `crates/nvs-stdlib/src/ratelimit.rs:498`'s `SCRIPT`, called from
+  `account.rs`, that reads the pause, checks the limits and takes the slots in one call on the store's
+  clock, and a connection lease that ends with the session or by itself.
+- [ ] `account.rs` uses the store when `[cache.shared]` is configured and its own table otherwise. The
+  startup log says once which one each account with limits uses.
+- [ ] An unreachable store throws `TryLater` with one minute.
+- [ ] The Rust tests the check `mail-limits-shared` names, in a `mod mail_limits_shared`, against the
+  store the existing `consume_is_gcra_over_the_shared_store` test uses
+  (`crates/nvs-stdlib/src/ratelimit.rs:1024`).
+
+### 8. a throttle reply pauses every send of the account, and it restarts slowly
+
+- [ ] Stage 2's classifier marks the replies that pause the account. The send path sets the pause in
+  `account.rs`, in the process or in the store, and doubles it on a second throttle within one pause.
+- [ ] A send to a paused account throws `TryLater` with the time left and opens no connection.
+- [ ] The slow restart: the rate after a pause, the quarter added each quiet minute, and the configured
+  limits as its ceiling.
+- [ ] The two log records, written with the log's own writer so they reach `[log] target` and the
+  debug viewer.
+- [ ] Under `nvs test`, `Core\Test::answerMail('421 …')` pauses the account for that test only.
+- [ ] The Rust tests the check `mail-pause` names, in a `mod mail_pause`.
+
+### 9. the examples, the feature proofs and the website
 
 **Split:** the example folders and their `about.md` go to writing subagents, one per folder, once
-stages 2 to 5 have landed. The session writes the website pages and `changes.json` itself.
+stages 2 to 8 have landed. The session writes the website pages and `changes.json` itself.
 
 - [ ] `docs/examples/core/Mail/send/05-the-mail-server-asks-to-try-later.nvs:1` and its `.out`: a send
   that gets `451 4.7.1`, caught, printing `kind` and `retryAfter`. An example has no failing server,
@@ -279,18 +412,27 @@ stages 2 to 5 have landed. The session writes the website pages and `changes.jso
 - [ ] Examples for `Core\Queue\TryLater`, `Core\Queue\GiveUp`, `Core\Queue::status`'s new return,
   `Core\Test::answerMail` and `Core\Mail\SendError`, in the folders `bun nv proofs --owed --goal
   mail-try-later` names.
-- [ ] One attack: a job throws `TryLater` with an `after` of a year, and the build throws. One bench:
-  `Core\Queue::status` on a job with a full `errors` array, with its growth.
+- [ ] Examples for the `[mail.<name>.limits]` settings in `docs/examples/config/`, one folder per key
+  as the other `[mail]` keys have, as `bun nv proofs --owed` names them.
+- [ ] Attacks: a job throws `TryLater` with an `after` of a year, and the build throws. A loop of 1,000
+  sends on an account with `messages_per_minute = 30` sends 30 in any minute and throws `TryLater` for
+  the rest. Benches: `Core\Queue::status` on a job with a full `errors` array, and a send's limit check
+  with every limit key set, each with its growth.
+- [ ] A section in `website/src/content/docs/guides/how-to-use/sending-mail.mdx` on provider limits:
+  what the limits table does, the pause, and example settings for Microsoft 365, Amazon SES and Google
+  Workspace, each marked as a value to check against the account. Without `[cache.shared]`, it says
+  each server counts alone.
 - [ ] `website/src/content/docs/guides/how-to-use/sending-mail.mdx:159`'s background section says what
   a `451` does in a queued job and shows `status` with `nextRunAt`. Its "Do and don't" line (`:212`)
   is reread. `website/src/content/docs/guides/testing/test-doubles.mdx:50` shows `answerMail`.
 - [ ] `website/src/data/changes.json` entries: new `Core\Mail\SendError`, changed `Core\Mail::send`,
   new `Core\Queue\TryLater`, new `Core\Queue\GiveUp`, changed `Core\Queue::status`, new
-  `Core\Queue\JobStatus`, new `Core\Queue\AttemptError`, new `Core\Test::answerMail`. `bun nv site
-  --check stale changes review` is green.
+  `Core\Queue\JobStatus`, new `Core\Queue\AttemptError`, new `Core\Test::answerMail`, new
+  `[mail.<name>.limits]`, changed `[mail.<name>.pool]` (the per-process cap). `bun nv site --check
+  stale changes review` is green.
 - [ ] `bun nv proofs --owed --goal mail-try-later` names nothing.
 
-### 7. the goal is verified once, and every failure is fixed
+### 10. the goal is verified once, and every failure is fixed
 
 - [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
@@ -300,7 +442,7 @@ stages 2 to 5 have landed. The session writes the website pages and `changes.jso
 ### State
 
 Nothing is built yet. The decisions above are settled. The goal came from a design talk with the user
-on 2026-12-03 about mail servers that reply `451`.
+on 2026-12-03 about mail servers that reply `451` and providers that penalize bursts.
 
 ### Next
 
