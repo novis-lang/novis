@@ -155,6 +155,20 @@ impl Client {
         }
     }
 
+    /// Reads and drops every message the server has sent so far, and answers each request from
+    /// the server with `null`. A message nobody read stays in the connection's channel, which is
+    /// on this process's heap too.
+    fn drain(&mut self) {
+        while let Ok(message) = self.connection.receiver.try_recv() {
+            if let Message::Request(request) = &message {
+                self.send(Message::Response(Response::new_ok(
+                    request.id.clone(),
+                    Value::Null,
+                )));
+            }
+        }
+    }
+
     /// Sends a request and waits for its answer, which is dropped.
     fn call(&mut self, method: &str, params: Value) {
         self.next += 1;
@@ -250,12 +264,15 @@ fn at(text: &str, needle: &str, after: usize) -> Value {
     json!({ "line": line, "character": character })
 }
 
-/// The process's live heap once two readings in a row are equal.
-fn at_rest() -> isize {
+/// The process's live heap once two readings in a row are equal. The client reads every message
+/// the server sent before each reading, so the reading has no message waiting in the channel.
+fn at_rest(client: &mut Client) -> isize {
     let start = Instant::now();
+    client.drain();
     let mut last = nvs_runtime::budget::process_live_bytes();
     loop {
         std::thread::sleep(POLL);
+        client.drain();
         let now = nvs_runtime::budget::process_live_bytes();
         if now == last {
             return now;
@@ -272,11 +289,11 @@ fn at_rest() -> isize {
 fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> isize {
     kind(client);
     kind(client);
-    let second = at_rest();
+    let second = at_rest(client);
     for _ in 2..RUNS {
         kind(client);
     }
-    at_rest() - second
+    at_rest(client) - second
 }
 
 /// Fails with every kind in `grown` whose growth is not zero, and its bytes.
