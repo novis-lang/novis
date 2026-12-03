@@ -116,7 +116,12 @@ export interface Step {
 }
 
 /** `cargo test` under a sanitizer in WSL, in a target directory of its own so the debug one is not rebuilt. */
-const ASAN_ENV = { RUSTFLAGS: "-Zsanitizer=address", CARGO_TARGET_DIR: `${WSL_TARGET}-asan` };
+/** LeakSanitizer is on, and reads `tools/asan/lsan.supp` in WSL's copy, as the `asan` job reads the checkout's. */
+const ASAN_ENV = {
+  RUSTFLAGS: "-Zsanitizer=address",
+  CARGO_TARGET_DIR: `${WSL_TARGET}-asan`,
+  LSAN_OPTIONS: `suppressions=${mirrorPath(WSL_TARGET, wslPath(ROOT))}/tools/asan/lsan.supp`,
+};
 const DEBUG_NVS = join(ROOT, "target", "debug", "nvs.exe");
 const PROOF_NVS = "target/proof/nvs.exe";
 const SITE_CHECKS = ["structure", "snippets", "stale", "changes", "review", "questions", "syntax", "guides", "tools", "in-depth", "roadmap", "prose", "apps", "code"];
@@ -465,11 +470,11 @@ export function steps(root: string = ROOT): Step[] {
       cmds: [
         {
           wsl: "cargo +nightly test --target x86_64-unknown-linux-gnu --features nvs-runtime/sanitizer,nvs-host/asan --tests -p nvs-runtime -p nvs-stdlib",
-          env: { ...ASAN_ENV, ASAN_OPTIONS: "detect_leaks=0:detect_stack_use_after_return=1:detect_odr_violation=1" },
+          env: { ...ASAN_ENV, ASAN_OPTIONS: "detect_leaks=1:detect_stack_use_after_return=1:detect_odr_violation=1" },
         },
         {
           wsl: "cargo +nightly test --target x86_64-unknown-linux-gnu --features nvs-runtime/sanitizer --tests -p nvs-codegen",
-          env: { ...ASAN_ENV, ASAN_OPTIONS: "detect_leaks=0:detect_stack_use_after_return=0:detect_odr_violation=1" },
+          env: { ...ASAN_ENV, ASAN_OPTIONS: "detect_leaks=1:detect_stack_use_after_return=0:detect_odr_violation=1" },
         },
       ],
     },

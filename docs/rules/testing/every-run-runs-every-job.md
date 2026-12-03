@@ -10,7 +10,8 @@ and a job is never defined twice: a second copy of a suite drifts, and nothing c
 advisory, a new nightly toolchain, a download that moved. No run searches with a fuzzer, and the
 inputs the searches found are replayed by `cargo test` (`rule:testing/a-fuzz-search-gates-nothing`).
 Miri and the `valgrind` leak check over every `examples/` program run in every push run. The `valgrind` job
-is the one run that looks for leaks from end to end, since the `asan` job runs with leak detection off.
+is the one run that looks for leaks from end to end. The `asan` job looks for leaks in the runtime's,
+the library's and the backend's tests (`rule:programs/memory-comes-back-to-its-baseline`).
 
 **A job whose result gates nothing runs nightly.** The unsafe audit's counts, the comparison's `flood`
 row in its smoke form and `build.yml`'s optional musl leg cannot turn a run red, so they run in the

@@ -1794,10 +1794,12 @@ jobs:
   # `--target` is load-bearing: without it, build scripts and proc macros are
   # instrumented too and the run dies before a test starts.
   #
-  # Leak detection is off on purpose. LSAN is not what this job is for, the
-  # `valgrind` job already owns leaks, and a JIT that holds its compiled code
-  # for the life of the process reports as a leak either way — that noise would
-  # bury the use-after-free signal this job exists for.
+  # Leak detection is on. LeakSanitizer finds memory nothing can reach any more,
+  # and the zero-growth suite finds memory still reachable that should have been
+  # freed, so each finds leaks the other cannot. `tools/asan/lsan.supp` names
+  # every allocation that lives for the process on purpose, each with its reason
+  # and its bound, and `bun nv lints` fails an entry without them. Every other
+  # report is a leak and is fixed where it is made.
   # ---------------------------------------------------------------------------
   asan:
     name: asan
@@ -1830,7 +1832,8 @@ jobs:
       - name: ASAN test (runtime and library)
         env:
           RUSTFLAGS: -Zsanitizer=address
-          ASAN_OPTIONS: detect_leaks=0:detect_stack_use_after_return=1:detect_odr_violation=1
+          ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=1:detect_odr_violation=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp
         run: |
           cargo +nightly test --target x86_64-unknown-linux-gnu \
             --features nvs-runtime/sanitizer,nvs-host/asan \
@@ -1848,7 +1851,8 @@ jobs:
       - name: ASAN test (backend)
         env:
           RUSTFLAGS: -Zsanitizer=address
-          ASAN_OPTIONS: detect_leaks=0:detect_stack_use_after_return=0:detect_odr_violation=1
+          ASAN_OPTIONS: detect_leaks=1:detect_stack_use_after_return=0:detect_odr_violation=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp
         run: |
           cargo +nightly test --target x86_64-unknown-linux-gnu \
             --features nvs-runtime/sanitizer \
