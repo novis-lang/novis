@@ -33,6 +33,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   temporary allocation tracer found it in one run, once it captured a backtrace only for the size
   it chased; a backtrace on every allocation made one case run past ten minutes. See
   `crates/nvs-cli/tests/zero_growth.rs`.
+- **An in-process live-heap reading counts the messages nobody read yet.** In
+  `cold-memory-returns` stage 8, the language server's disk-change case grew by 14 KB, because the
+  test's client stopped reading at the diagnostics it waited for and the progress notices behind
+  them stayed in the in-memory channel. Drain the channel before each reading. Keep the tracer's
+  backtraces unresolved until the dump, too: resolving each one at capture is what makes a run
+  slow. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`.
 - **A probe that reads a program's output as it arrives must not also keep all of it.** In
   `cold-memory-returns` stage 3, `lsp-start --walk 100 --bursts 10` died after eight bursts and an
   hour: `runProc` kept every protocol byte in one string, Bun ran out of string room, and the server

@@ -540,15 +540,15 @@ process, are this stage's work.
 
 ### 8. every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux
 
-- [ ] Every `zero-growth` test passes, run once by name. Each runs its operation kind ten times and
+- [x] Every `zero-growth` test passes, run once by name. Each runs its operation kind ten times and
   compares the live heap after the second run with after the tenth. The two suites together take at
   most 60 s in a debug build. Each growth they found was fixed at its owner.
   - [x] Both suites run once, and each growth is listed with its bytes (server suite, d33).
   - [x] The server suite's 9792-byte steps (a core's first request) and the scheduled job's lost
     reload are fixed (`e33ba61104`, `f043b1d4d7`).
-  - [ ] The server suite's last 32 bytes, one run in two, on one kind at a time.
-  - [ ] The language server suite runs once, and each growth it finds is fixed.
-  - [ ] Both suites pass twice in a row.
+  - [x] The server suite's last 32 bytes, one run in two, on one kind at a time (`dbecff9640`).
+  - [x] The language server suite runs once, and each growth it finds is fixed (`4ce781fff3`).
+  - [x] Both suites pass twice in a row.
 - [ ] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the baselines and the trends in the rule
   and the commit body.
 
@@ -570,45 +570,50 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 1 (d33). The first server suite run grew on five of seven cases, by multiples of
-9792 bytes, and the scheduled job never ran. Landed: `f043b1d4d7` (a reload before the ticker's
-first pass runs its reload entries, `Rearm::seen`), `43ea9ba422` (`REGISTRATION_CAPACITY` reserves
-the reactor's registrations map) and `e33ba61104` (the suite serves on one core, only the limited
-case has `[limits]`, and each cancelled request waits for rest). Both decisions are in § *Standing
-decisions*. `cargo test --test zero_growth` now passes all seven cases in about 18 s on one run in
-two. On the other run, one kind at a time grows by 32 bytes (seen on `a refused access`, `a request
-stopped by its memory limit` and `a plain page`). It shows only with the other cases running in
-parallel, never with the case alone, so it is a table that grows at a new peak, like the
-registrations map was. The language server suite (`lsp_zero_growth`) has not run yet. The nightly
-reds of run 47011566395 are fixed by commits not yet pushed (`c5293170b9`, `b366c0bc31`,
-`ac287f70b1`).
+Stage 8, session 2 (d34). Both zero-growth suites are green: `zero_growth` passed five runs in a
+row and `lsp_zero_growth` three, about 22 s together. Landed: `dbecff9640` (the server suite's
+last 32 bytes were mio's Windows update queue, a `VecDeque` that grows from 4 to 8 entries at a new
+peak of queued sockets; the reactor fills it to `UPDATE_QUEUE_CAPACITY` before its first poll),
+`4ce781fff3` (the language server suite's 14 KB on a disk change were unread messages in the
+test's in-memory channel; `at_rest` drains it) and `38dc87a73d` (both resting-memory probes skipped
+only the short idle; they now skip the 600 s long idle). The nightly reds of run 47011566395 are
+fixed by unpushed commits (`c5293170b9`, `b366c0bc31`, `ac287f70b1`, `eec832b5d9`, `95a071d71e`).
+
+The first `rest-serve-linux` run with the long idle found two faults, and was stopped at burst 4:
+
+- **After a long idle, a burst's edits do not reach the program.** Every burst ended with
+  `/c1/burst answered 500`, and each burst's last reload took 8 to 27 ms (2 to 4 s with only the
+  short idle, which answered every burst). So a reload after `drop_analysis` and the unload does
+  not compile the edit. The suspects are stage 5's server lane: `CompileQuiet::pass` and
+  `drop_analysis` in `crates/nvs-cli/src/script.rs` and the unload's pointer move.
+- **The private bytes do not come back with the live heap.** At each rest the live heap was
+  3.0 MB, and mimalloc held 626 MB resident at start, then 845, 849, 862 and 859 MB, so
+  `--max-trend 1` fails. `rest-lsp` printed nothing in 20 minutes before it was stopped.
 
 ### Next
 
-Stage 8, every operation grows nothing:
+Stage 8, ten bursts leave no trend:
 
-1. The server suite's 32 bytes. Find the owner with a temporary tracer in `budget::Accounting`
-   (`crates/nvs-runtime/src/budget.rs`, the `GlobalAlloc` impl): a map of live pointers to size
-   and sequence, filled under a thread-local reentrancy guard on `alloc`, `alloc_zeroed` and
-   `realloc`, and dumped from `reload_endpoint::heap` to `.agent-tmp/dump/<pid>-<n>.txt`. Compare
-   the tracked sum per reading, not the total, because the tracer's own memory is in the total.
-   Capture a backtrace with `Backtrace::force_capture` only for the one size you chase; capturing
-   on every allocation makes a case run for minutes. Reproduce with the whole suite: the residue
-   never shows with one case alone. The likely owners are maps that start empty on a core, as
-   `Reactor::registrations` did (`crates/nvs-host/src/reactor.rs`). Reserve them at the core's
-   start, as `REGISTRATION_CAPACITY` does.
-2. Run `cargo test --test lsp_zero_growth` (`crates/nvs-lsp/tests/lsp_zero_growth.rs`) once, to a
-   log under `.agent-tmp/`, and fix each growth at its owner the same way.
-3. Both suites pass twice in a row, then the three one-time acceptance runs `rest-lsp`,
-   `rest-serve`, `rest-serve-linux` (about an hour each on the `--copies 16` tree), with their
-   baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`.
+1. Reproduce the `500` on a small app: `bun nv serve-mem --copies 1 --mode development --bursts 2
+   --rest` (minutes, not an hour), and read the server's stderr for the burst route's error. Fix
+   it at its owner, with a test in `crates/nvs-cli/tests/cold_memory.rs` beside
+   `an_unloaded_program_answers_its_next_request_from_the_store`: an edit after the long idle
+   reaches the next request.
+2. Make the long idle give mimalloc's pages back on Linux: read `return_freed_memory`
+   (`crates/nvs-runtime/src/alloc.rs` or `budget.rs`), which likely collects only the calling
+   thread's heap; each core's and the watch thread's heap needs its own collect, as
+   `release_pooled_blocks` runs on each core at its rest. Check with the same small run that the
+   `round N resident: mimalloc` line falls back after each rest.
+3. Run `rest-lsp` alone first with `--copies 1 --walk 10 --bursts 2 --rest` to see that its rest
+   line arrives, then the three acceptance runs `rest-lsp`, `rest-serve`, `rest-serve-linux` (about
+   an hour each), with their baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`.
 
-Expected red until stage 8 ends: `lsp_zero_growth`, and `zero_growth` one run in two. Could go red
-at the gate: a `nvs-server` schedule test that expects a reload before the ticker's first pass to
-be skipped (`Rearm::seen` is `None` in the tests, so none should), a lowering snapshot or IR test
-that prints an erased or keyed read's retain (`185233c88d`), a test that counts a quiet core's
-wakes, and a test that reads a live heap across a `release_pooled_blocks`, which also frees the
-empty array (112 bytes).
+Expected red until stage 8 ends: none of the suites. Could go red at the gate: a `nvs-server`
+schedule test that expects a reload before the ticker's first pass to be skipped, a lowering
+snapshot or IR test that prints an erased or keyed read's retain (`185233c88d`), a test that counts
+a quiet core's wakes, a test that reads a live heap across a `release_pooled_blocks` (112 bytes),
+and on Windows a test that counts a fresh reactor's sockets or its first poll's events
+(`reserve_update_queue`).
 
 ### Backlog
 
