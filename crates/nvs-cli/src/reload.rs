@@ -1174,6 +1174,30 @@ impl Reports {
         logged_as(&config, LogSource::Compile, &record);
     }
 
+    /// Writes `program unloaded`: no request used the program whose entry file is `entry` for
+    /// the unload time, so it left the unit table, and its next request compiles it again. The
+    /// record names the entries the unit table and the trace index hold after it, every path's,
+    /// and the kept front end's interner size, `0` once the long idle freed it.
+    pub(crate) fn unloaded(
+        &self,
+        entry: &std::path::Path,
+        units: usize,
+        traces: usize,
+        interner: usize,
+    ) {
+        let count = |n: usize| Node::Scalar(Scalar::Uint(u64::try_from(n).unwrap_or(u64::MAX)));
+        let config = nvs_config::Request::new(self.current.load());
+        let mut record = Record::at(Level::Info);
+        record.envelope.message = Some(Rendered::new("program unloaded"));
+        record.envelope.fields = vec![
+            ("entry".to_string(), text(&entry.display().to_string())),
+            ("units".to_string(), count(units)),
+            ("traces".to_string(), count(traces)),
+            ("interner".to_string(), count(interner)),
+        ];
+        logged_as(&config, LogSource::Compile, &record);
+    }
+
     /// Records a timed check pass that swapped or refused a program as one
     /// reload outcome. The configuration was not part of it, so it is applied.
     pub(crate) fn pass(&self, programs: usize, failed: usize) {

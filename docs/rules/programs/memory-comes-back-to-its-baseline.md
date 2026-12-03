@@ -67,11 +67,17 @@ table once no request holds it (`config/a-request-keeps-the-unit-it-resolved`). 
 compiles it as a first request does, with the front end of every unchanged file skipped by the store.
 The open documents' results stay: the developer is looking at them.
 
-Two fallbacks, each taken only on a measurement. If reading the analysis state back costs the next
+A development server unloads a program at the long idle. A production server, and `nvs run`'s
+`spawn script` children, unload one after an hour with no request: the next request compiles from the
+store, which always costs more than a warm hit's one lookup, so production pays it at most once an
+hour per program. A use is one relaxed load per request on the unit, and a write only when the
+compile check cleared it since; the check's thread keeps the times, so the request path reads no
+clock and takes no lock.
+
+One fallback, taken only on a measurement. If reading the analysis state back costs the next
 change more than the work it saves on the large tree, the compact results stay and are counted in the
 baseline as a fixed size per file; the type table and the interner still go, because they grow with
-every new name. If unloading costs a production request more than a warm hit does, production unloads
-after one hour.
+every new name.
 
 **Every process-lifetime cache is bounded by a constant or freed at the long idle.** A `static`, a
 `OnceLock`, a `thread_local!`, a `Box::leak` or a global map that grows with input and lives for the

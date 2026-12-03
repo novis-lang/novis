@@ -27,6 +27,11 @@ use std::time::{Duration, Instant};
 /// `rule:programs/memory-comes-back-to-its-baseline`.
 pub const SHORT_IDLE: Duration = Duration::from_secs(30);
 
+/// How long a process does no work before it drops its whole analysis state and the programs
+/// nobody used: the long idle of `rule:programs/memory-comes-back-to-its-baseline`. A core does
+/// not wait on it; the compile check of `nvs serve` does.
+pub const LONG_IDLE: Duration = Duration::from_secs(600);
+
 /// One scheduler's quiet clock: the turns of work it ran, and since when it ran none.
 #[derive(Debug, Default)]
 pub(crate) struct Quiet {

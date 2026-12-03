@@ -181,7 +181,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{
     Arc, Condvar, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak,
     mpsc,
@@ -254,6 +254,14 @@ pub(crate) struct Compiled {
     /// The record of each file the compile checked, written once the unit serves
     /// beside [`Self::pending`]. `None` once written, and where no file was checked.
     records: Mutex<Option<crate::cache::record::Records>>,
+    /// Set by each program built over this unit ([`program_over`]), and cleared by the compile
+    /// check's thread, which reads it to unload a program nobody used for the long idle
+    /// ([`Compiler::unload_unused`]). A request reads it and writes it only where it is clear,
+    /// so a unit in use is written once per pass of that thread, not once per request.
+    ///
+    /// **What it costs:** one byte per unit, and one relaxed load per request. No clock read and
+    /// no lock on the request path.
+    used: AtomicBool,
 }
 
 /// The copy site table of `program`, whose files `map` has: one row per copy the ownership pass
@@ -317,7 +325,7 @@ pub(crate) fn query_sites(
 /// spanning a front-end run would deadlock against the `spawn script` that run
 /// may itself perform.
 ///
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct PathEntry {
     /// The unit in force: the digest of the entry-file content this path last
     /// *compiled* to, and the two key fields that compile's [`Trace`] gave.
@@ -899,7 +907,22 @@ pub(crate) struct Compiler {
     /// **What it spends:** one lock per swap, and one boxed wake per
     /// waiting core.
     swapped: nvs_stdlib::queue::Bell,
+    /// How long a program goes with no request before [`watch`]'s thread unloads it
+    /// ([`Self::unload_unused`]). A development server sets the long idle
+    /// ([`watch_with_events`]). Every other host unloads after [`UNLOAD_IN_PRODUCTION`].
+    unload_after: OnceLock<Duration>,
+    /// The paths [`Self::unload_unused`] unloaded and no request compiled again yet. The request
+    /// that compiles one again writes `program loaded` for it.
+    ///
+    /// **What it spends:** one path per unloaded program, until its next request. A path is in
+    /// it only if it compiled once, so it is bounded by the files on disk, never by requests.
+    unloaded: Mutex<HashSet<PathBuf>>,
 }
+
+/// How long a program of a production server, or of `nvs run`, goes with no request before it is
+/// unloaded. Its next request pays a compile from the store, which costs more than a warm hit, so
+/// production waits longer than the long idle (`rule:programs/memory-comes-back-to-its-baseline`).
+const UNLOAD_IN_PRODUCTION: Duration = Duration::from_secs(3600);
 
 impl Default for Compiler {
     /// The compiler of a host with **no configuration file anywhere**, which is
@@ -952,6 +975,8 @@ impl Compiler {
             events: OnceLock::new(),
             evented: Arc::new(Mutex::new(None)),
             swapped: nvs_stdlib::queue::Bell::detached(),
+            unload_after: OnceLock::new(),
+            unloaded: Mutex::new(HashSet::new()),
         }
     }
 
@@ -1349,16 +1374,28 @@ impl Compiler {
             *held = next;
         }
         if !next.incremental {
-            self.kept
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clear();
-            // A lent graph stays lent: its compile frees it on its return.
-            self.fronts
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .free_kept();
+            self.drop_analysis();
         }
+        self.wake_watch();
+    }
+
+    /// Frees the kept code of every path and the kept front-end graph. A lent graph stays lent:
+    /// its compile frees it on its return. The next compile of each path reads what it needs
+    /// from the store, as a first compile does.
+    fn drop_analysis(&self) {
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.fronts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .free_kept();
+    }
+
+    /// Wakes [`watch`]'s thread, which runs a pass now and then waits its interval again. A
+    /// compiler with no running thread does nothing.
+    pub(crate) fn wake_watch(&self) {
         let watcher = self
             .watcher
             .lock()
@@ -1368,6 +1405,125 @@ impl Compiler {
             let (state, wakes) = &*signal;
             state.lock().unwrap_or_else(PoisonError::into_inner).retimed = true;
             wakes.notify_all();
+        }
+    }
+
+    /// Unloads every program that no request used for [`Self::unload_after`]: its pointer, its
+    /// units, its traces, its kept code and the files its program read leave this cache, and
+    /// each core lets go of the unit its slot holds ([`Self::swaps`]). A request that holds the
+    /// unit keeps it until it ends (`rule:config/a-request-keeps-the-unit-it-resolved`). The
+    /// program's next request compiles it as a first request does, and reads the front end and
+    /// the code of every unchanged file from the store.
+    ///
+    /// `used` is when each path was last seen used, on the idle clock, which only [`watch`]'s
+    /// thread keeps. A use this pass finds counts from `found`, the clock before every skip made
+    /// since the last pass. A path with a compile in flight is left alone.
+    ///
+    /// Returns how many programs it unloaded. **What it frees:** each program's unit, about
+    /// 10 MB on a large app, once no request holds it. **What it costs:** one map lookup and one
+    /// atomic load per loaded path per pass, on the check's thread.
+    fn unload_unused(
+        &self,
+        used: &mut HashMap<PathBuf, std::time::Instant>,
+        now: std::time::Instant,
+        found: std::time::Instant,
+    ) -> usize {
+        let after = self
+            .unload_after
+            .get()
+            .copied()
+            .unwrap_or(UNLOAD_IN_PRODUCTION);
+        let held: Vec<(PathBuf, PathEntry)> = shared(&self.paths)
+            .iter()
+            .map(|(path, entry)| (path.clone(), *entry))
+            .collect();
+        used.retain(|path, _| held.iter().any(|(held, _)| held == path));
+        let mut unloaded = 0;
+        for (path, entry) in held {
+            let in_use = match self.answer_at(&path, entry.serving()) {
+                // Written only where it is set, so an unused unit's line is only read.
+                Some(Ok(compiled)) => {
+                    let in_use = compiled.used.load(Ordering::Relaxed);
+                    if in_use {
+                        compiled.used.store(false, Ordering::Relaxed);
+                    }
+                    in_use
+                }
+                Some(Err(_)) => false,
+                // A compile of it is in flight.
+                None => continue,
+            };
+            let last = used.entry(path.clone()).or_insert(found);
+            if in_use {
+                *last = found;
+            }
+            if now < *last + after {
+                continue;
+            }
+            used.remove(&path);
+            if self.unload(&path, entry) {
+                unloaded += 1;
+            }
+        }
+        unloaded
+    }
+
+    /// Takes `path` out of this cache, where its pointer is still `entry`, and answers whether it
+    /// did. The pointer goes first, so a request that arrives after it compiles the path again.
+    /// A request that set the pointer again between the two writes finds its unit gone, and its
+    /// next lookup compiles, which [`Self::unit`] already does for a pointer with no unit.
+    fn unload(&self, path: &Path, entry: PathEntry) -> bool {
+        {
+            let mut paths = self.exclusive(&self.paths);
+            if paths.get(path) != Some(&entry) {
+                return false;
+            }
+            paths.remove(path);
+        }
+        self.exclusive(&self.units).retain(|key, state| {
+            key.path() != path || matches!(state, CompileState::Compiling(_))
+        });
+        self.exclusive(&self.traces)
+            .retain(|(traced, _), _| traced != path);
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(path);
+        self.fronts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .read
+            .remove(path);
+        self.unloaded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(path.to_path_buf());
+        self.swapped.ring();
+        if let Some(reports) = self.reports.get() {
+            let (interner, ..) = self.front_counts();
+            reports.unloaded(
+                path,
+                shared(&self.units).len(),
+                shared(&self.traces).len(),
+                interner,
+            );
+        }
+        true
+    }
+
+    /// Writes `program loaded` for `written`, where an earlier pass unloaded it and this compile
+    /// loaded it again, and this compiler reports.
+    fn report_reloaded(&self, written: &Path) {
+        let was_unloaded = self
+            .unloaded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(written);
+        if was_unloaded
+            && let Some(reports) = self.reports.get()
+            && let Some(found) = self.loaded(written)
+        {
+            reports.loaded(&found);
         }
     }
 
@@ -1504,7 +1660,14 @@ impl Compiler {
         }
         let written = PathBuf::from(path);
         match self.look(path, &written, known) {
-            Ok(observed) => self.take(path, &written, known, &observed, None),
+            Ok(observed) => {
+                let answer = self.take(path, &written, known, &observed, None);
+                // Only a path with no pointer can be one an earlier pass unloaded.
+                if known.is_none() && answer.is_ok() {
+                    self.report_reloaded(&written);
+                }
+                answer
+            }
             Err(answer) => answer,
         }
     }
@@ -2575,6 +2738,7 @@ impl Compiler {
                         lowered: count,
                         pending: Mutex::new(pending),
                         records: Mutex::new(records),
+                        used: AtomicBool::new(false),
                     })
                 })
                 .map_err(|error| {
@@ -2815,6 +2979,14 @@ pub(crate) type Also = Box<dyn FnMut(&Compiler) -> Option<Duration> + Send>;
 /// only after the next compile. The change graph a compile keeps stays until
 /// the long idle, because the next reload reads it.
 ///
+/// **The long idle frees the analysis state and the programs nobody used**
+/// ([`Compiler::rest`]). The first pass that finds no compile for
+/// [`nvs_host::quiet::LONG_IDLE`] frees the change graph and the kept code.
+/// Each pass also unloads every program no request used for
+/// [`Compiler::unload_unused`]'s time: the long idle on a development server,
+/// and an hour elsewhere. Nothing of this is on a request's path, and the
+/// passes this thread already makes are the only wakes it needs.
+///
 /// **What it spends:** one thread per process, asleep between passes, from
 /// the first compiled path on where there is no `also`.
 pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
@@ -2853,6 +3025,8 @@ pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
 /// set is replaced after each check, so neither edits nor stopped compiles
 /// add a watch.
 pub(crate) fn watch_with_events(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
+    // A development server unloads a program nobody used at the long idle. The first set wins.
+    let _ = compiler.unload_after.set(nvs_host::quiet::LONG_IDLE);
     let watching = watch(compiler, also);
     let signal = Arc::downgrade(&watching.stop);
     let wanted = Arc::clone(&compiler.wanted);
@@ -2893,11 +3067,12 @@ fn start(
         return;
     }
     let stopping = Arc::clone(signal);
+    // Made before the spawn, so a skip of the idle clock after this call counts.
+    let mut quiet = CompileQuiet::new();
     let spawned = std::thread::Builder::new()
         .name("nvs-revalidate".to_owned())
         .spawn(move || {
             let (state, wakes) = &*stopping;
-            let mut quiet = CompileQuiet::default();
             loop {
                 let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
                 let (mut guard, _) = wakes
@@ -2922,14 +3097,18 @@ fn start(
                         .ok()
                         .flatten()
                 });
-                // A swap may have moved what the programs read.
+                // The idle steps, and the programs nobody used, before the
+                // watch set is read again.
+                drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    || compiler.rest(&mut quiet),
+                )));
+                // A swap or an unload may have moved what the programs read.
                 drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                     || compiler.rewatch(),
                 )));
                 // Other threads free memory after a compile's own collect, and
                 // nothing else gives it back while the server is quiet.
                 nvs_runtime::budget::return_due_memory();
-                quiet.pass(compiler.compiles.load(Ordering::Relaxed));
                 // Read again each pass, so a reload's interval is the one this
                 // thread waits next.
                 let tick = compiler.revalidation().freq.max(FLOOR);
@@ -2952,32 +3131,107 @@ fn start(
 }
 
 /// [`watch`]'s thread's quiet clock: the compiles it last saw, since when on
-/// the idle clock, and whether the thread rested since.
-#[derive(Debug, Default)]
+/// the idle clock, and whether the thread rested since, at the short idle and at
+/// the long one. Beside it, when each loaded program was last seen used
+/// ([`Compiler::unload_unused`]).
+///
+/// **What it spends:** a few words, and one path and one instant per loaded
+/// program, removed with the program.
+#[derive(Debug)]
 struct CompileQuiet {
     seen: Option<u64>,
     since: Option<std::time::Instant>,
     rested: bool,
+    long_rested: bool,
+    /// [`nvs_runtime::budget::idle_time_skipped`] as the last pass read it.
+    skipped: u64,
+    used: HashMap<PathBuf, std::time::Instant>,
+}
+
+/// What one pass of [`CompileQuiet`] found due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Rest {
+    /// The short idle passed: the thread handed its cached blocks back.
+    short: bool,
+    /// The long idle passed: the caller drops the whole analysis state.
+    long: bool,
 }
 
 impl CompileQuiet {
-    /// Called after each pass with the compiler's count of compiles. Rests the
-    /// thread once no compile ran for the short idle, and answers whether it
-    /// rested on this call.
-    fn pass(&mut self, compiles: u64) -> bool {
+    /// A quiet clock that counts skips of the idle clock from now.
+    fn new() -> Self {
+        Self {
+            seen: None,
+            since: None,
+            rested: false,
+            long_rested: false,
+            skipped: nvs_runtime::budget::idle_time_skipped(),
+            used: HashMap::new(),
+        }
+    }
+
+    /// The idle clock now, and the time a change this pass finds counts from: the
+    /// clock before every skip made since the last pass. A real clock is never
+    /// skipped, so the two are the same outside a test. A test that moves the
+    /// clock right after its work sees that work as done before the move.
+    fn clock(&mut self) -> (std::time::Instant, std::time::Instant) {
+        // Read before the clock, so the clock is at least as far as this skip.
+        let skipped = nvs_runtime::budget::idle_time_skipped();
         let now = nvs_runtime::budget::idle_clock();
+        let moved = Duration::from_millis(skipped.saturating_sub(self.skipped));
+        self.skipped = skipped;
+        (now, now.checked_sub(moved).unwrap_or(now))
+    }
+
+    /// Called after each pass with the compiler's count of compiles, the idle
+    /// clock `now`, and `found`, the time a new compile counts from
+    /// ([`Self::clock`]). Rests the thread once no compile ran for the short
+    /// idle, and says the long idle is due once none ran for the long one.
+    /// Each is due once, and again only after the next compile.
+    fn pass(
+        &mut self,
+        compiles: u64,
+        now: std::time::Instant,
+        found: std::time::Instant,
+    ) -> Rest {
         if self.seen != Some(compiles) {
             self.seen = Some(compiles);
-            self.since = Some(now);
+            self.since = Some(found);
             self.rested = false;
+            self.long_rested = false;
         }
-        let since = *self.since.get_or_insert(now);
-        if self.rested || now < since + nvs_host::quiet::SHORT_IDLE {
-            return false;
+        let since = *self.since.get_or_insert(found);
+        let short = !self.rested && now >= since + nvs_host::quiet::SHORT_IDLE;
+        let long = !self.long_rested && now >= since + nvs_host::quiet::LONG_IDLE;
+        if short {
+            nvs_runtime::budget::release_pooled_blocks();
+            self.rested = true;
         }
-        nvs_runtime::budget::release_pooled_blocks();
-        self.rested = true;
-        true
+        self.long_rested |= long;
+        Rest { short, long }
+    }
+}
+
+impl Compiler {
+    /// One pass of [`watch`]'s quiet clock over this compiler: the short idle,
+    /// the long idle, and the programs nobody used.
+    ///
+    /// **The long idle frees the whole analysis state** — the kept front-end
+    /// graph and every path's kept code ([`Self::drop_analysis`]) — once no
+    /// compile ran for [`nvs_host::quiet::LONG_IDLE`]. Then the freed pages go
+    /// back to the system. The next compile of each path reads what it needs
+    /// from the store. **What it frees:** about what `nvs check` peaks at over
+    /// the loaded programs, and one copy of each program's machine code.
+    fn rest(&self, quiet: &mut CompileQuiet) {
+        let (now, found) = quiet.clock();
+        let rest = quiet.pass(self.compiles.load(Ordering::Relaxed), now, found);
+        if rest.long {
+            self.drop_analysis();
+        }
+        let unloaded = self.unload_unused(&mut quiet.used, now, found);
+        if rest.long || unloaded > 0 {
+            nvs_runtime::budget::return_freed_memory();
+        }
     }
 }
 
@@ -3422,6 +3676,12 @@ impl Compiled {
 /// cache's, so a second isolate over the same path, on this core or on
 /// another, shares them rather than compiling again.
 fn program_over(compiled: Arc<Compiled>) -> Program {
+    // Read before it is written, so a unit in use is written once per pass of the compile check.
+    if !compiled.used.load(Ordering::Relaxed) {
+        #[cfg(debug_assertions)]
+        nvs_diagnostics::shared::wrote(nvs_diagnostics::shared::Line::Unit, 1);
+        compiled.used.store(true, Ordering::Relaxed);
+    }
     Box::new(move |ctx: &mut Ctx, args: Value| -> Value {
         // The unit's tables this frame copies onto the context: its statics,
         // its error class where it has one, its routes where it has any, its
@@ -3813,17 +4073,48 @@ mod tests {
     /// the next compile.
     #[test]
     fn the_watch_thread_rests_once_per_quiet_spell() {
-        let mut quiet = super::CompileQuiet::default();
-        assert!(!quiet.pass(1), "the first pass starts the quiet clock");
+        let mut quiet = super::CompileQuiet::new();
+        let mut pass = |compiles| {
+            let (now, found) = quiet.clock();
+            quiet.pass(compiles, now, found)
+        };
+        assert!(!pass(1).short, "the first pass starts the quiet clock");
         nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
         assert!(
-            quiet.pass(1),
+            pass(1).short,
             "no compile for the short idle, so the thread rests"
         );
-        assert!(!quiet.pass(1), "a thread rests once");
-        assert!(!quiet.pass(2), "a compile starts the quiet clock again");
+        assert!(!pass(1).short, "a thread rests once");
+        assert!(!pass(2).short, "a compile starts the quiet clock again");
         nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
-        assert!(quiet.pass(2));
+        assert!(pass(2).short);
+    }
+
+    /// The long idle is due once no compile ran for it, once, and again only after the next
+    /// compile. A compile found right after a skip of the clock counts from before the skip.
+    /// The instants are made here: a skip of the process's clock by the long idle would drop
+    /// the kept state of another test's compiler.
+    #[test]
+    fn the_long_idle_is_due_once_per_quiet_spell() {
+        let long = nvs_host::quiet::LONG_IDLE;
+        let start = std::time::Instant::now();
+        let mut quiet = super::CompileQuiet::new();
+        assert!(!quiet.pass(1, start, start).long);
+        let rest = quiet.pass(1, start + long, start + long);
+        assert!(rest.long && rest.short, "{rest:?}");
+        assert!(!quiet.pass(1, start + long, start + long).long, "due once");
+        assert!(!quiet.pass(2, start + long, start + long).long);
+        let later = start + long + long;
+        assert!(quiet.pass(2, later, later).long, "due after the next compile");
+        // A compile found in a pass whose clock moved by the long idle since its work.
+        let rest = quiet.pass(3, later + long, later);
+        assert_eq!(
+            rest,
+            super::Rest {
+                short: true,
+                long: true
+            }
+        );
     }
 
     #[test]

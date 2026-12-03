@@ -56,6 +56,9 @@
 //! ([`nvs_host::worker::skip_idle`]). The reply comes once every serving core read the moved
 //! clock, or after [`PEER_DEADLINE`]: `{"cores":4,"answered":4,"resting":4}`, with `resting` the
 //! cores that ran no work for the short idle and handed their cached blocks back ([`idle`]).
+//! It also wakes the compile check, whose next pass reads the moved clock for the long idle and
+//! the programs nobody used (`crate::script::watch`). The reply does not wait for that pass: the
+//! check writes a `program unloaded` record for each program it unloads.
 //!
 //! **Two reloads at once share one check.** A reply only comes from a check that began after the
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
@@ -269,6 +272,8 @@ fn answer(server: &Server, mut connection: Connection) {
         let Some(reply) = idle(seconds) else {
             return;
         };
+        // The compile check reads the moved clock in the pass this starts.
+        server.process.compiler().wake_watch();
         Arc::from(reply)
     } else {
         let Some(reply) = capture(&server.process, &line, Instant::now()) else {
