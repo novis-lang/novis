@@ -2,7 +2,7 @@
 `prepareRename` on the `autoload` keyword is refused, because a keyword is no symbol, `rule:ide/no-refactoring-introduces-an-alias`
 --FILE--
 <?nvs
-auto<|>load 'Shop' from 'src';
+auto<|>load('src', { prefix: 'Shop', code: true });
 --FILE src/User.nvs--
 <?nvs
 namespace Shop;

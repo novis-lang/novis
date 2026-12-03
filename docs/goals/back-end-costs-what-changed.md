@@ -37,7 +37,7 @@ stages:
     context: [docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: record
@@ -416,8 +416,10 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
   - [x] the debug viewer's shot: an outbound event reads its start (`95a071d71e`)
   - [x] `walk.rs` on Linux: `key_of` keeps every path that resolved (`b366c0bc31`)
   - [x] "a deleted file": Windows finds a deleted file, and a created file is indexed (`ac287f70b1`)
-- [ ] `crates/nvs-lsp/tests/coverage.rs`'s matrix is full again: it has 4 empty cells at
+- [x] `crates/nvs-lsp/tests/coverage.rs`'s matrix is full again: it has 4 empty cells at
   `AutoloadDecl`, red on this tree since the `autoload-features` goal, after the nightly's commit.
+  - [x] the four cases at those cells were written in the old `autoload 'X' from 'src';` form
+  - [x] each is written in the call form, and `every_request_answers_every_construct` passes
 
 ## Handoff
 
@@ -427,26 +429,23 @@ Stages 1 to 8 are done, and stage 9's close is green (`8f5eff2b7b`, `82a2ea9579`
 47011566395's failures are fixed: `supply chain` (`c5293170b9`), the shot (`95a071d71e`) and both
 `nvs-lsp` tests (`b366c0bc31`, `ac287f70b1`). `incremental.rs` and `walk.rs` pass on Windows and
 under `bun nv linux-test`. `bun nv verify --fast -p nvs-lsp` is green on Windows but `coverage`.
+Every stage is done, and the goal's checks run at its `DONE`.
 
-- **The shot**: an outbound event took its start from its end minus its duration, so it could
-  start with its `BEGIN` or after it. It now reads the trace clock before the call, and the events
-  API orders a tied start longest first. The shot was not taken on Linux.
-- **`walk.rs`**: `key_of` keeps every path that resolved, and `Documents::raise` keeps each open
-  document's key. The key is not inserted at `Documents::open` (see `### Backlog`).
-- **"a deleted file"**: Windows looked the deleted path up without `\\?\` and checked nothing;
-  `Index::refresh` now uses `nvs_diagnostics::folder_key`. Linux's extra work was a created file
-  nobody read, which queued nothing; it now queues every program with a folder it lies in. A
-  folder fallback in `canonical_key` itself turned 17 `nvs-lsp` tests red, so it was not kept.
+- **The coverage matrix**: its four empty cells at `AutoloadDecl` were cases that still wrote
+  `autoload 'X' from 'src';`. That form no longer parses as an autoload declaration, so each case
+  still answered `none` or its refusal and credited another node. The four
+  (`highlight/an-autoload-declaration-highlights-nothing`,
+  `references/an-autoload-declaration-has-no-references`,
+  `rename/prepare-rename-on-an-autoload-keyword-is-refused`,
+  `rename/rename-an-autoload-declaration-is-refused`) now write the call form, and
+  `every_request_answers_every_construct` passes. All four requests answer nothing at an
+  autoload line, as before.
+
+- **The shot** reads the trace clock before an outbound call. It was not taken on Linux.
+- **`walk.rs`**: the key is not inserted at `Documents::open` (see `### Backlog`).
 
 ### Next
 
-- [ ] `crates/nvs-lsp/tests/coverage.rs:108`: `every_request_answers_every_construct` is red on
-  `HEAD` without this session's changes (checked with a stash). Its empty cells are `references`,
-  `documentHighlight`, `prepareRename` and `rename` at `AutoloadDecl`. The nightly's commit
-  `9967a08c26` predates the `autoload-features` goal, whose call form `autoload('…', {…})` moved
-  what that construct is. Decide whether those four requests answer at an autoload line, then
-  write the `.lspt` cases or record the cells the matrix excludes. Expect it red on the next
-  nightly until then.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:346`: on macOS-aarch64 alone, nightly 47011566395
   saw `"checked":0` where three tests expect a checked file. That run predates stages 4 to 7. If the
   next nightly still shows it, look at the record's `checked` count or the stamp check on macOS.

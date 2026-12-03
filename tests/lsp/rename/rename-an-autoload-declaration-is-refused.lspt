@@ -2,7 +2,7 @@
 the `autoload` keyword names no symbol, so renaming there is refused, `rule:ide/no-refactoring-introduces-an-alias`
 --FILE--
 <?nvs
-auto<|>load 'Shop' from 'src';
+auto<|>load('src', { prefix: 'Shop', code: true });
 --FILE src/Cart.nvs--
 <?nvs
 namespace Shop;
