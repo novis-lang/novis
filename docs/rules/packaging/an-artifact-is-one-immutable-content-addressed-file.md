@@ -4,8 +4,9 @@ The on-disk artifact cache is a fan-out directory of content-addressed files:
 <cache_dir>/<key[0:2]>/<key[2:]>.nvsc
 ```
 
-**The unit of code is a source file, under a small program list.** Three kinds of file share the
-path scheme, the header, the verify and the eviction:
+**The unit of code is a source file, under a small program list.** Four kinds of file share the
+path scheme, the header, the verify and the eviction, and each payload opens with a magic of its own
+(`NVSE`, `NVSL`, `NVSH`, `NVSR`), so no one of them decodes as another:
 
 - **A source file's entry** holds the machine code of every function whose first statement is in
   that file, each under its own key, and the literals they reach. Its key is
@@ -16,6 +17,14 @@ path scheme, the header, the verify and the eviction:
 - **The hint** names the last list written for one program, under a key from its entry file's
   path, its unit kind and its optimisation level. It is the one file the store replaces, by the
   same rename, and it is how a process with nothing in memory reuses functions after an edit.
+- **A source file's record** is what its last check and lowering proved: its recorded reads, its
+  rows' hashes, its diagnostics, its function keys and each function's stub, with no process's ids
+  in it (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` says what each is for). Its key
+  is `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key) ‖ env_hash)`.
+  The front-end key is the digest of the configuration, the grants and the extension set the check
+  read. A process that has parsed the file knows every part of the key, so it finds the record
+  without a hint. An edit to the file moves its key, so a record is never replaced, and an old one
+  leaves the store by eviction.
 
 **A function's key is BLAKE3 over the code it would compile to:** the target and its flags, its
 lowered Cranelift IR with each target renumbered by first use, and each target's name free of its

@@ -2336,7 +2336,9 @@ each file's stamp with the index, hashes only the files whose stamp moved or who
 not older than the index file's own write, and parses only the files whose digest moved. A call on an
 unchanged tree parses nothing. `nvs check` and `nvs serve` never read the file, because they are the
 authoritative paths. Each builds the graph in its own process, parses each file once on every core and
-checks each body once, however many entries read it.
+checks each body once, however many entries read it. What they take from disk is each file's record in
+the data folder's store, which names no process's ids and is trusted as the store's code is
+([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end)).
 
 **A rename asks the graph twice and pays once per reached file.** "Before" is the error counts each
 indexed file keeps, per code (`Indexed::error_counts`, in the index file too), so it costs nothing on an
@@ -2395,8 +2397,8 @@ and from a cold start the whole run rises no more than 10 MB.
   a warm start parses the whole graph of an owner whose file changed, once, to check that file.
 - **One cache shared by every worker behind a lock.** A lock on the analysis path costs every analysis
   latency to save memory ([`ide/the-server-is-synchronous`](ide.md#ide-the-server-is-synchronous)).
-- **Check outputs on disk.** Their ids belong to one process, and an untrusted file would then decide
-  which errors `nvs code` sees.
+- **Check outputs with their ids on disk.** Their ids belong to one process, and the index file would
+  then decide which errors `nvs code` sees. The store's id-free record is the one stored check result.
 - **`nvs code` asking a running language server.** It adds a local socket that answers about the source,
   and the index file already carries what a query needs.
 - **`nvs check` reading the index file.** It is the authoritative report.

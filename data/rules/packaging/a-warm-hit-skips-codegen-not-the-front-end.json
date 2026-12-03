@@ -1,5 +1,5 @@
 {
-  "title": "A warm hit skips codegen and nothing else, and it must beat the compile it replaces",
+  "title": "A warm start checks, lowers and emits only the files whose recorded reads moved, and its stored code must beat the compile it replaces",
   "status": "shipped",
   "seeAlso": [
     "packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header",
