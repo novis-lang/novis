@@ -191,7 +191,10 @@ mod tests {
         assert!(refused.contains("Shop\\OneMore"), "{refused}");
         let again = resource("Shop\\Thing0", 9).expect("a class already made");
         assert_eq!(resource_of(again), Some(("Shop\\Thing0".to_owned(), 9)));
-        let count = RESOURCES.lock().unwrap_or_else(PoisonError::into_inner).len();
+        let count = RESOURCES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len();
         assert_eq!(count, RESOURCES_MAX);
     }
 }

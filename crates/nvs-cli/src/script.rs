@@ -1480,9 +1480,8 @@ impl Compiler {
             }
             paths.remove(path);
         }
-        self.exclusive(&self.units).retain(|key, state| {
-            key.path() != path || matches!(state, CompileState::Compiling(_))
-        });
+        self.exclusive(&self.units)
+            .retain(|key, state| key.path() != path || matches!(state, CompileState::Compiling(_)));
         self.exclusive(&self.traces)
             .retain(|(traced, _), _| traced != path);
         self.kept
@@ -3188,12 +3187,7 @@ impl CompileQuiet {
     /// ([`Self::clock`]). Rests the thread once no compile ran for the short
     /// idle, and says the long idle is due once none ran for the long one.
     /// Each is due once, and again only after the next compile.
-    fn pass(
-        &mut self,
-        compiles: u64,
-        now: std::time::Instant,
-        found: std::time::Instant,
-    ) -> Rest {
+    fn pass(&mut self, compiles: u64, now: std::time::Instant, found: std::time::Instant) -> Rest {
         if self.seen != Some(compiles) {
             self.seen = Some(compiles);
             self.since = Some(found);
@@ -4107,7 +4101,10 @@ mod tests {
         assert!(!quiet.pass(1, start + long, start + long).long, "due once");
         assert!(!quiet.pass(2, start + long, start + long).long);
         let later = start + long + long;
-        assert!(quiet.pass(2, later, later).long, "due after the next compile");
+        assert!(
+            quiet.pass(2, later, later).long,
+            "due after the next compile"
+        );
         // A compile found in a pass whose clock moved by the long idle since its work.
         let rest = quiet.pass(3, later + long, later);
         assert_eq!(

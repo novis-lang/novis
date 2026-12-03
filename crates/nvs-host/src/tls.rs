@@ -1646,7 +1646,9 @@ fn anchors_from(path: &Path) -> io::Result<Bundle> {
         nvs_runtime::long_idle::register(|| {
             if let Some(cache) = BUNDLES.get() {
                 let emptied = std::mem::take(
-                    &mut *cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+                    &mut *cache
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
                 );
                 drop(emptied);
             }

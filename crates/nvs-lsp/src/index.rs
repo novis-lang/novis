@@ -1228,7 +1228,11 @@ impl SymbolIndex {
         }
         // Only a job in flight compares its reads with this; once none is,
         // the record would outlive every reader of it.
-        if self.workers.as_ref().is_some_and(crate::workers::Pool::has_jobs) {
+        if self
+            .workers
+            .as_ref()
+            .is_some_and(crate::workers::Pool::has_jobs)
+        {
             self.changed.insert(key.clone(), self.change);
         }
         let readers = self.readers_of(&key);

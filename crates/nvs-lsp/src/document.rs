@@ -64,12 +64,12 @@ use std::sync::Arc;
 
 use lsp_types::Uri;
 use nvs_diagnostics::{BytePos, Diagnostics, SourceFile, SourceId, SourceMap, Span, canonical_key};
-use rustc_hash::FxHashMap;
 use nvs_hir::lenders::Survey;
 use nvs_hir::{AutoloadMap, Lender, Loaded, Module, resolve_program_linted};
 use nvs_syntax::{SyntaxIndex, Trivia};
 use nvs_types::deprecated::Notices;
 use nvs_types::{ExprTypeTable, LocalBinding, TypeId, TypeInterner};
+use rustc_hash::FxHashMap;
 
 use crate::session::Session;
 use crate::stubs::Stubs;

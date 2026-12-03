@@ -184,8 +184,8 @@ pub use index::{
     symbol_at,
 };
 pub use position::{encoding_of, offset_at, position_at, range_at, range_of};
-pub use render::{Action, Change, Edit, Lens, Link, Place, Redaction, Region, Renamable, Response};
 pub use records::Store;
+pub use render::{Action, Change, Edit, Lens, Link, Place, Redaction, Region, Renamable, Response};
 pub use server::{
     IDLE, ServerError, Workspace, index_file_of, run, run_with, serve, serve_with, workspace,
     workspace_from,
