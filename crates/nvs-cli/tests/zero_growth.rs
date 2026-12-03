@@ -37,17 +37,27 @@ const BOUND: Duration = Duration::from_secs(60);
 /// The time between two readings of the heap.
 const POLL: Duration = Duration::from_millis(100);
 
-/// How long the heap must stay the same to be at rest. It is longer than [`CONFIG`]'s
+/// How long the heap must stay the same to be at rest. It is longer than [`LIMITS`]'
 /// `wall_time`, so a request that runs to its limit has ended.
 const REST: Duration = Duration::from_millis(700);
 
-/// The configuration of every case: a small memory limit and wall time, so the limited requests
-/// stop quickly, and a database kept in memory. A check compares the content of a file, because
-/// an edit of the same size in the same second keeps the file's time.
-const CONFIG: &str = "[opcache]\nvalidate = \"hash\"\nsettle = \"0s\"\n\n\
-    [limits]\nmemory = \"16M\"\nwall_time = \"500ms\"\n\n\
+/// The configuration of every case: one serving core and a database kept in memory. A check
+/// compares the content of a file, because an edit of the same size in the same second keeps the
+/// file's time.
+///
+/// One core, because a core makes its own state at its first request: its read buffer, its
+/// stacks, its timers and its slots, about 9.8 KB. On many cores a run lands on a core no run
+/// used before, and that core's first request reads as growth. That state is bounded by the core
+/// count, and the warm-up run makes it on the one core.
+const CONFIG: &str = "[server]\nworkers = 1\n\n\
+    [opcache]\nvalidate = \"hash\"\nsettle = \"0s\"\n\n\
     [db.notes]\ndriver = \"sqlite\"\npath = \":memory:\"\n\n\
     [capabilities.db]\nconnect = [\"notes\"]\n";
+
+/// The limits of the case whose requests stop at a limit: a small memory limit and wall time, so
+/// they stop quickly. Only that case has them, because a scheduled job in a debug build runs
+/// longer than this wall time.
+const LIMITS: &str = "[limits]\nmemory = \"16M\"\nwall_time = \"500ms\"\n\n";
 
 /// The program every case serves, with one kind of request per path. `version` is printed by
 /// `/`, so a test can see which edit the server runs. `/fetch` calls the address `PEER`, which a
@@ -493,7 +503,7 @@ fn every_failing_request_kind_grows_nothing() {
 
 #[test]
 fn a_cancelled_or_limited_request_grows_nothing() {
-    let served = Served::start("limited", "", &[]);
+    let served = Served::start("limited", LIMITS, &[]);
     let mut grown = gets(
         &served,
         &[
@@ -502,13 +512,15 @@ fn a_cancelled_or_limited_request_grows_nothing() {
         ],
     );
     // The client sends the request and closes the connection before the answer. The request
-    // runs until its wall time stops it, and the rest of `growth` waits for that.
+    // runs until its wall time stops it, and each run waits for that. So one cancelled request
+    // runs at a time, as in the warm-up, and the readings compare runs, not how many overlapped.
     let bytes = growth(&served, |served| {
         let mut stream = TcpStream::connect(served.addr).expect("the server takes a connection");
         stream
             .write_all(b"GET /spin HTTP/1.1\r\nHost: example.com\r\n\r\n")
             .expect("the request is sent");
         let _ = stream.shutdown(Shutdown::Both);
+        served.at_rest();
     });
     grown.push(("a cancelled request", bytes));
     assert_none_grew(&grown);
