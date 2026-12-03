@@ -13,7 +13,7 @@ stages:
     context: [crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-lsp/tests/incremental.rs]
   - id: 3
     title: "the probes measure resting memory and its trend over ten bursts"
-    status: open
+    status: done
     context: [tools/nv/cmd/lsp-start.ts, tools/nv/cmd/serve-mem.ts]
   - id: 4
     title: "after 30 s with no work, every process frees its warm state and gives pages back"
@@ -323,10 +323,15 @@ memory behind.
   - [x] `lsp-start`: `--bursts`, `--rest` and `--max-trend`, with the rest line's live heap
   - [x] `serve-mem`: `--rest` and `--max-trend`, with the endpoint's `heap 1` reading
   - [x] the wire that moves a running process's idle clock is decided, and stage 4 builds it
-- [ ] Run `rest-lsp` and `rest-serve` once on today's code, and put the trends in the commit body.
+- [x] Run `rest-lsp` and `rest-serve` once on today's code, and put the trends in the commit body.
 
 ### 4. after 30 s with no work, every process frees its warm state and gives pages back
 
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:242` and `crates/nvs-lsp/src/server.rs:478`: the wire
+  that moves a running process's idle clock (standing decision): the endpoint's `idle 1 <seconds>`
+  line and the `nvs/idle` notification, each waking the waits on the idle deadline. Then
+  `tools/nv/cmd/lsp-start.ts:649` (`restSample`) and `tools/nv/cmd/serve-mem.ts:860` send it
+  before each rest sample.
 - [ ] `crates/nvs-lsp/src/server.rs:310`: the short idle deadline on the main loop's wait, and what it
   frees. `crates/nvs-lsp/src/workers.rs:562`: `stop` at the short idle.
 - [ ] `crates/nvs-server/src/serve.rs:1`: a worker whose queue stays empty for the short idle returns its
@@ -391,42 +396,38 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 and 2 are done. Stage 2 took three sessions: the third finished it (`b2dc700cd9`,
-`5653fc8787`).
+Stages 1 to 3 are done; stage 3 took one session (`fba1f66a84`, `c09f73652e`). Today's trends on
+Windows, before any idle frees anything:
 
-- `crates/nvs-lsp/tests/lsp_zero_growth.rs`: only `a_disk_change_grows_nothing` is red, 16687 bytes
-  over eight runs.
-- `crates/nvs-cli/tests/zero_growth.rs` covers every kind the standing decision lists. Red, in bytes
-  over eight runs, from the last run of each: a plain page 29376, a database query 27992, a template
-  9792, an HTTP client call 10128, a session 18522, a JSON body 10016, an upload 9792; a thrown
-  error 49520, a page not found 40104, a refused access 27972 (a body that is not JSON grew 9792
-  in the run before and nothing in this one); a request stopped by its memory limit 19584, a
-  cancelled request 18072; a body edit 49896, a method edit 9792, a failing edit 28864, a stopped
-  compile 128. Green: `nvs_reload_grows_nothing`, `a_scheduled_job_grows_nothing` and
-  `a_watched_test_run_grows_nothing`. The figures move between runs (a plain page read 39168
-  before), so stage 8 reads each owner from the allocation sites, not from one figure.
-- `crates/nvs-cli/tests/cold_memory.rs` names all nine `warm-idle`, `cold-idle` and `pools` tests,
-  ignored, each failing with the check it owes. Stages 4, 5 and 6 write each body with the hook it
-  reads (standing decision).
+- `rest-serve`: resting private +5.17 MB from burst 1 to 10 (bound 1), moving −10.5 to +19.3 MB
+  between bursts; live heap +0.152 MB.
+- `rest-lsp` (77 min): resting private +2.03 MB (bound 1), moving −11.0 to +2.7 MB; live heap
+  −1.43 MB.
 
-The nightly failures are still run 47011566395 on `origin/main` (`9967a08c`), now 110 commits
-behind local `main`, all fixed locally. Nothing is pushed from the loop.
+The private figure moves 10 to 20 MB between two rests while the live heap is flat. Stage 8 reads
+whether last-minus-first under 1 MB holds against that once the idles free their state.
+
+Every zero-growth test stage 2 named red is still red, with the bytes in `b2dc700cd9`'s body; only
+`a_disk_change_grows_nothing` is red in `lsp_zero_growth.rs`. The nine `cold_memory` tests are
+ignored until their stage. The nightly failures are run 47011566395 on `origin/main`, which local
+`main` fixed; nothing is pushed from the loop.
 
 ### Next
 
-Stage 3: the probes measure resting memory and its trend over ten bursts.
-`rule:programs/memory-comes-back-to-its-baseline`
+Stage 4: after 30 s with no work, every process frees its warm state and gives pages back.
+`rule:programs/memory-comes-back-to-its-baseline`. The lanes say stage 4 needs `one-change-graph`.
 
-- [ ] `tools/nv/cmd/lsp-start.ts:116` (its usage line; `--walk` is the burst) and
-  `tools/nv/cmd/serve-mem.ts:15` (`--bursts` exists there already): `--rest`, which runs the long
-  idle after each burst through the test hook, and `--max-trend <MB>`, which fails when the tenth
-  rest is more than that above the first. `lsp-start` needs `--bursts` too. Each rest sample also
-  prints the live heap: the server's `heap 1` line, and the language server's figure from
-  `nvs_lsp::counting`'s rest (`lsp-start.ts:96`). Until stage 5 the long idle frees nothing, so the
-  hook only moves the clock; find how each process can be told to move it (a reload endpoint line
-  for the server is the likely way, and the decision is the session's).
-- [ ] `tools/nv/cmd/serve-mem.ts:15`: run `rest-lsp` and `rest-serve` once on today's code, and put
-  the trends in the commit body.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:242` (`answer`) and `crates/nvs-lsp/src/server.rs:478`
+  (the `RETURN_AFTER` wait): the idle-clock wire, then the probes send it (stage 4's first item).
+  `budget::idle_clock` and `budget::skip_idle_time` are at `crates/nvs-runtime/src/budget.rs:1493`.
+- [ ] `crates/nvs-lsp/src/server.rs:478`: the short idle deadline on the same wait, and what it frees;
+  `crates/nvs-lsp/src/workers.rs:562` `stop` at the short idle.
+- [ ] `crates/nvs-server/src/serve.rs:1` and `crates/nvs-cli/src/script.rs:2177`: the server worker and
+  the watch thread at the short idle, then the `warm-idle` tests' bodies in
+  `crates/nvs-cli/tests/cold_memory.rs:1`.
+
+A rest run takes long: `rest-lsp` is 77 minutes for 1000 walks. Run it with `run_in_background`,
+its output in a file under `.agent-tmp/`.
 
 Expected red until stage 8: every zero-growth test named above as red. Expected red until its
 stage: every `cold_memory` test, which is ignored.

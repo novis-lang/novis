@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A probe that reads a program's output as it arrives must not also keep all of it.** In
+  `cold-memory-returns` stage 3, `lsp-start --walk 100 --bursts 10` died after eight bursts and an
+  hour: `runProc` kept every protocol byte in one string, Bun ran out of string room, and the server
+  then blocked on its full pipe, which the hang watch reported. A caller with `onText` passes
+  `keepStdout: false`. See `tools/nv/lib/proc.ts`.
 - **A compile ladder finds quadratic work a unit test never shows.** In `autoload-features`, every
   test of `AutoloadMap` passed, and the first run of a ladder with 1024 folders grew with slope 1.8,
   because `add_up` compared every folder with every other one. A pass over "the few folders a
