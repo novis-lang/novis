@@ -3,11 +3,11 @@
 //! 10 minutes, the whole analysis state, the kept code and every program no request used; and
 //! from every connection pool, each connection idle past its idle time.
 //!
-//! Every test here is named by the goal's `warm-idle`, `cold-idle` or `pools` check. A test whose
-//! mechanism is not built yet is ignored and fails with the check it owes. Each reads a hook its
-//! stage adds: the `nvs/idle` notification, which moves the idle clock of the language server
-//! running in this process on an in-memory connection; a reload endpoint line that moves a
-//! running server's idle clock; and a pool's idle time.
+//! Every test here is named by the goal's `warm-idle`, `cold-idle` or `pools` check. Each reads
+//! one of two hooks: the `nvs/idle` notification, which moves the idle clock of the language
+//! server running in this process on an in-memory connection, and a reload endpoint line that
+//! moves a running server's idle clock. A pool's case watches its connections end at a peer of
+//! its own.
 //!
 //! Nothing here waits on time: every idle deadline is reached by moving the idle clock. The
 //! language server's clock is this process's, so every case takes [`ONE_AT_A_TIME`] for its whole
@@ -28,11 +28,6 @@ use serde_json::{Value, json};
 
 /// The idle clock is the process's, so only one case moves it at a time.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-/// Fails with the check a test owes until its stage writes it.
-fn owed(check: &str) -> ! {
-    panic!("not built yet: {check}")
-}
 
 /// A library of three classes under `src/`, the program `public/index.nvs` that reads them, and
 /// five tools under `tools/`, each a program of two files that no other program reads.
@@ -411,7 +406,7 @@ struct Served {
 impl Served {
     /// A server with no configuration, which starts in production mode.
     fn start(case: &str) -> Self {
-        Self::start_with(case, None)
+        Self::start_with(case, None, SERVED)
     }
 
     /// A server whose `nvs.toml` starts it in development mode, with each log record on one
@@ -423,17 +418,19 @@ impl Served {
                 "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
                  [server]\ndevelopment_hosts = [\"example.com\"]\n",
             ),
+            SERVED,
         )
     }
 
-    fn start_with(case: &str, config: Option<&str>) -> Self {
+    /// A server over `program`, with `config` as its `nvs.toml` where there is one.
+    fn start_with(case: &str, config: Option<&str>, program: &str) -> Self {
         // Named so the reload endpoint fits a socket path on every runner.
         let data = nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new");
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join(format!("cold-memory-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("the case's directory is created");
-        std::fs::write(dir.join("app.nvs"), SERVED).expect("the program is written");
+        std::fs::write(dir.join("app.nvs"), program).expect("the program is written");
         if let Some(config) = config {
             std::fs::write(dir.join("nvs.toml"), config).expect("the configuration is written");
         }
@@ -787,10 +784,126 @@ fn an_unloaded_program_answers_its_next_request_from_the_store() {
     assert_eq!(recorded(&loaded, "units"), 1, "{loaded}");
 }
 
-/// The database, HTTP client, mail and file transfer pools each close a connection that stayed
-/// idle past the pool's idle time, so an idle pool holds no connection.
+/// A loopback peer that runs `talk` on each connection it accepts. It returns its port, a
+/// channel that gets each connection's end, and how many connections it accepted. `talk`
+/// returns once the client closed the connection.
+fn peer(
+    talk: fn(&mut BufReader<TcpStream>, &mut TcpStream) -> std::io::Result<()>,
+) -> (u16, mpsc::Receiver<Result<(), String>>, Arc<Mutex<usize>>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the peer binds a port");
+    let port = listener.local_addr().expect("the peer's address").port();
+    let (sent, ended) = mpsc::channel();
+    let accepted = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&accepted);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().map_while(Result::ok) {
+            *counted.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+            let sent = sent.clone();
+            std::thread::spawn(move || {
+                let ended = stream
+                    .set_read_timeout(Some(BOUND))
+                    .and_then(|()| stream.try_clone())
+                    .and_then(|mut writer| talk(&mut BufReader::new(stream), &mut writer));
+                let _ = sent.send(ended.map_err(|error| error.to_string()));
+            });
+        }
+    });
+    (port, ended, accepted)
+}
+
+/// Answers each `GET` with `ok` and keeps the connection open for the next one.
+fn answer_http(reader: &mut BufReader<TcpStream>, writer: &mut TcpStream) -> std::io::Result<()> {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line)? == 0 {
+            return Ok(());
+        }
+        if line == "\r\n" {
+            writer.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")?;
+        }
+    }
+}
+
+/// Accepts every command and every message of an SMTP session.
+fn answer_smtp(reader: &mut BufReader<TcpStream>, writer: &mut TcpStream) -> std::io::Result<()> {
+    writer.write_all(b"220 example.com\r\n")?;
+    let mut line = String::new();
+    let mut message = false;
+    loop {
+        line.clear();
+        if reader.read_line(&mut line)? == 0 {
+            return Ok(());
+        }
+        let reply: &[u8] = if message {
+            if line != ".\r\n" {
+                continue;
+            }
+            message = false;
+            b"250 ok\r\n"
+        } else if line.starts_with("DATA") {
+            message = true;
+            b"354 go on\r\n"
+        } else if line.starts_with("QUIT") {
+            b"221 bye\r\n"
+        } else {
+            b"250 ok\r\n"
+        };
+        writer.write_all(reply)?;
+    }
+}
+
+/// The HTTP client's pool and the pool the database, LDAP, mail and file transfer share each
+/// close a connection that stayed idle past the pool's idle time, with no request to make, so an
+/// idle pool holds no connection. Mail is the shared pool's case here: its idle time is 30 s,
+/// and the shared pool closes every kind's connection the same way.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 6"]
 fn every_pool_closes_a_connection_idle_past_its_idle_time() {
-    owed("every connection pool closes an idle connection");
+    let (http, http_ended, http_accepted) = peer(answer_http);
+    let (smtp, smtp_ended, smtp_accepted) = peer(answer_smtp);
+    let config = format!(
+        "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n\n\
+         [mail.shop]\nhost = \"127.0.0.1\"\nport = {smtp}\ntls = \"none\"\n\
+         from = \"shop@example.com\"\ntimeout = \"5s\"\n\n\
+         [capabilities.mail]\nsend = [\"shop\"]\n"
+    );
+    let program = format!(
+        "<?nvs\n\
+         Core\\Http\\Response $first = Core\\Http\\Client::get('http://127.0.0.1:{http}/');\n\
+         Core\\Http\\Response $second = Core\\Http\\Client::get('http://127.0.0.1:{http}/');\n\
+         Core\\Mail::send('shop', ['anna@example.com'], 'Hello', 'Hello');\n\
+         Core\\Mail::send('shop', ['anna@example.com'], 'Hello', 'Hello');\n\
+         echo $first->status(), ' ', $second->status(), ' sent';\n"
+    );
+    let served = Served::start_with("pools", Some(&config), &program);
+    assert_eq!(served.get("/"), "200 200 sent", "{}", served.said());
+    let accepted =
+        |count: &Arc<Mutex<usize>>| *count.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(
+        accepted(&http_accepted),
+        1,
+        "two calls share one connection"
+    );
+    assert_eq!(
+        accepted(&smtp_accepted),
+        1,
+        "two messages share one session"
+    );
+    assert!(
+        http_ended.try_recv().is_err() && smtp_ended.try_recv().is_err(),
+        "a pool keeps a connection within its idle time"
+    );
+    let (cores, answered, _) = served.skip(31);
+    assert_eq!(answered, cores, "{}", served.said());
+    for (pool, ended) in [("HTTP client", http_ended), ("mail", smtp_ended)] {
+        ended
+            .recv_timeout(BOUND)
+            .unwrap_or_else(|_| {
+                panic!(
+                    "the {pool} pool kept its idle connection: {}",
+                    served.said()
+                )
+            })
+            .unwrap_or_else(|error| panic!("the {pool} peer failed: {error}"));
+    }
 }

@@ -623,7 +623,7 @@ pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) 
 /// the warmest, and it leaves the older ones to age out against their own
 /// [`PoolBounds::lifetime`] rather than being kept alive forever by a rotation.
 /// Entries whose lifetime `now` has passed are closed as the scan walks them,
-/// which is the only place a pooled connection is retired.
+/// as [`release`] and [`close_idle`] close them too.
 #[must_use]
 pub fn take(lease: &Lease, now: Instant) -> Option<Box<dyn HeldConnection>> {
     let key = lease.key();
@@ -644,6 +644,50 @@ pub fn take(lease: &Lease, now: Instant) -> Option<Box<dyn HeldConnection>> {
     });
     drop(retired);
     taken
+}
+
+/// Another crate's per-core store of idle connections: it closes each one whose idle time ended
+/// by `now`, and returns the earliest deadline among the ones it keeps.
+pub type IdleStore = fn(Instant) -> Option<Instant>;
+
+/// The stores [`register_idle_store`] added, beside this module's own. A constant bound: one slot
+/// per store kind, and the HTTP client's is the only one.
+static STORES: [std::sync::OnceLock<IdleStore>; 2] =
+    [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
+
+/// Adds a store [`close_idle`] sweeps on every core. Each store calls it once, through a
+/// [`std::sync::Once`] of its own.
+///
+/// # Panics
+///
+/// When more stores register than [`STORES`] has slots, which is a change to Novis itself.
+pub fn register_idle_store(store: IdleStore) {
+    let added = STORES.iter().any(|slot| slot.set(store).is_ok());
+    assert!(added, "every idle connection store has a slot");
+}
+
+/// Closes every idle connection on this core whose idle time ended by `now`, in this module's
+/// store and in every registered one, and returns the earliest deadline of the ones left.
+///
+/// The scheduler calls it each time the core is about to wait with nothing ready, and bounds the
+/// wait by the deadline. So a quiet core closes each connection when its idle time ends, and an
+/// idle pool holds no connection (`rule:programs/memory-comes-back-to-its-baseline`). [`take`]
+/// and [`release`] close what they walk past too, but only a core with work calls them.
+///
+/// **What it costs:** one scan of each store per wait, a handful of entries, and one wake of a
+/// quiet core per deadline. A core that never pooled a connection scans empty stores.
+pub fn close_idle(now: Instant) -> Option<Instant> {
+    let (retired, next) = IDLE.with_borrow_mut(|idle| {
+        let retired: Vec<Idle> = idle.extract_if(.., |entry| entry.retire <= now).collect();
+        (retired, idle.iter().map(|entry| entry.retire).min())
+    });
+    drop(retired);
+    STORES
+        .iter()
+        .filter_map(|slot| slot.get())
+        .filter_map(|store| store(now))
+        .chain(next)
+        .min()
 }
 
 #[cfg(test)]

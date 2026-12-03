@@ -100,6 +100,8 @@ pub(crate) fn release(key: String, mut connection: Box<dyn Connection>, caps: Ca
     if caps.idle == 0 {
         return;
     }
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| nvs_runtime::pool::register_idle_store(close_idle));
     // Nothing waits on an idle connection, so the deadline the call bounded its
     // own reads with comes off as it is filed: the next call sets its own
     // before it writes a byte.
@@ -114,6 +116,19 @@ pub(crate) fn release(key: String, mut connection: Box<dyn Connection>, caps: Ca
         let over = store.len().saturating_sub(caps.idle);
         store.drain(..over);
     });
+}
+
+/// Closes every connection on this core whose timeout ended by `now`, and returns the earliest
+/// deadline of the ones left. [`release`] registers it with [`nvs_runtime::pool::close_idle`],
+/// which the core calls before it waits, so an idle connection is closed with no call to make.
+fn close_idle(now: Instant) -> Option<Instant> {
+    let expired = IDLE.with_borrow_mut(|store| {
+        store
+            .extract_if(.., |held| held.expires <= now)
+            .collect::<Vec<_>>()
+    });
+    drop(expired);
+    IDLE.with_borrow(|store| store.iter().map(|held| held.expires).min())
 }
 
 #[cfg(test)]

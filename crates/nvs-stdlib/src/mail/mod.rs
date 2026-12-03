@@ -1387,11 +1387,14 @@ fn lease_for(
     let snapshot = ctx
         .config()
         .map(|config| std::sync::Arc::clone(config.snapshot()));
-    let bounds = snapshot
+    let mut bounds = snapshot
         .as_ref()
         .and_then(|snapshot| snapshot.config.mail.get(endpoint))
         .and_then(|block| nvs_config::mail::pool_for(endpoint, block, &none).ok())
         .unwrap_or(nvs_config::db::PoolBounds::OFF);
+    // A session unused for `IDLE_TIME` is not reused, so the pool closes it then, and a quiet
+    // core holds none past it.
+    bounds.lifetime = bounds.lifetime.min(pool::IDLE_TIME);
     let key = format!("mail:{endpoint}:{:016x}", trust.fingerprint());
     let ticket = match &snapshot {
         Some(snapshot) => nvs_runtime::pool::Ticket::for_block(snapshot, &key, bounds),

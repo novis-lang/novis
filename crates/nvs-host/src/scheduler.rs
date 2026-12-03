@@ -1531,17 +1531,18 @@ impl Scheduler {
 
     /// Called by the reactor when the core is about to wait with nothing
     /// ready: trims the idle stacks once the core has been idle a whole
-    /// interval, rests the core once it ran no work for the short idle, and
-    /// returns how long the wait may last before the next call is due.
-    /// [`crate::stack`]'s *The idle trim* and `crate::quiet` own the two
+    /// interval, rests the core once it ran no work for the short idle, closes
+    /// each pooled connection whose idle time ended, and returns how long the
+    /// wait may last before the next call is due. [`crate::stack`]'s *The idle
+    /// trim*, `crate::quiet` and `nvs_runtime::pool::close_idle` own the three
     /// policies.
     pub(crate) fn idle_wait(&mut self) -> Option<std::time::Duration> {
         let trim = self.stacks.idle_wait(std::time::Instant::now());
         let quiet = self.quiet.wait();
-        match (trim, quiet) {
-            (Some(trim), Some(quiet)) => Some(trim.min(quiet)),
-            (trim, quiet) => trim.or(quiet),
-        }
+        let now = nvs_runtime::budget::idle_clock();
+        let pools = nvs_runtime::pool::close_idle(now)
+            .map(|deadline| deadline.saturating_duration_since(now));
+        trim.into_iter().chain(quiet).chain(pools).min()
     }
 }
 

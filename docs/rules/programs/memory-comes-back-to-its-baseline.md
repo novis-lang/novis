@@ -85,7 +85,12 @@ process is a leak, and is fixed. § *The caches* below lists each one with its b
 
 **Every connection pool closes an idle connection.** The database, the HTTP client, mail and file
 transfer pools each close a connection idle past its idle time, and a pool without one closes it after
-60 s. An idle pool holds no connection.
+60 s. An idle pool holds no connection. Every pool has one: `lifetime` for the pool the database,
+LDAP, mail and file transfer share (`[db.<name>.pool]` 30 min, mail at most 30 s), and
+`pool_idle_timeout` (30 s) for the HTTP client. A core does not wait for a request to close one:
+before it waits with nothing ready, it calls `nvs_runtime::pool::close_idle`, which closes every
+connection whose idle time ended and bounds the wait by the next deadline. Cost: one scan of a
+handful of entries per wait, and one wake of a quiet core per deadline.
 
 **LeakSanitizer runs in CI.** The ASAN jobs run with `detect_leaks=1`. Every allocation that lives for
 the process on purpose has a named entry in `tools/asan/lsan.supp` with its reason and its bound, and
@@ -136,8 +141,8 @@ grows only with names the configuration gives, never with traffic, so none is ur
   `crates/nvs-stdlib/src/regex.rs:1060`: at most 256 compiled patterns per core.
 - `crates/nvs-runtime/src/pool.rs:246` (`IDLE`, `LIVE`, `WAITING`) and
   `crates/nvs-stdlib/src/http/pool.rs:58` `IDLE`: the connection pools, bounded by their `idle` and
-  `max` caps. The HTTP pool closes a connection past `pool_idle_timeout`, and stage 6 gives every pool
-  an idle time.
+  `max` caps, and each connection closed when its idle time ends. `crates/nvs-runtime/src/pool.rs`
+  `STORES`: one slot per idle store kind, at most 2.
 - `crates/nvs-host/src/ladder.rs:168` `HANDLERS`: at most 4 per core.
   `crates/nvs-stdlib/src/ldap/mod.rs:191` `SCHEMAS`: one per configured block per core.
 - `crates/nvs-lsp/src/document.rs:201` `KEYS`: rebuilt from the open buffers.
