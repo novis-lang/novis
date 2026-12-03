@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [cold-memory-returns, option-marks, after-response-output, class-values, contains-index, ignore-case]
+chain: [cold-memory-returns, option-marks, after-response-output, class-values, contains-index, ignore-case, mail-try-later]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -39,7 +39,7 @@ ungated: [autoload-features, back-end-costs-what-changed, warm-start]
 
 # Goals
 
-The chain holds 6 goal(s). `cold-memory-returns` is live.
+The chain holds 7 goal(s). `cold-memory-returns` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
@@ -49,6 +49,7 @@ The chain holds 6 goal(s). `cold-memory-returns` is live.
 | 4 | [`class-values`](class-values.md) | Reached when a class<T> value carries a tag of its own wherever it is a Value, so Core\Arr, Core\Test::assertSame, ??, isset, is null and a mixed compare it by the class it names, a null ?class<T> converts to a null ?string, text outputs write the class name, stores that read a value back throw an error that names as string, and the rule, the help and the website say so. | **1 the rule and the module docs say a class value has a tag of its own** · 2 a class value is stored under Tag::Class, and identity, hash, ?? and isset read it · 3 every reader of a tag has a class row · 4 the feature proofs, the help and the website · 5 the goal is verified once, and every failure is fixed |
 | 5 | [`contains-index`](contains-index.md) | Reached when a second Core\Arr::contains or keyOf over an unchanged array of 8 or more entries builds a value index and every later search compares one entry, every write but an append drops it, a class constant array and an all-constant literal are built once per worker with their index, contains over keys or values is compiled as hasKey or as the array itself, and the members have their cards, proofs and pages. | **1 the rules say a searched array keeps a value index and a constant array is built once** · 2 a second search of an unchanged array builds its value index · 3 a constant array is built once per worker, with its index · 4 contains over keys or values is compiled as hasKey or as the array itself · 5 the feature proofs, the help and the website · 6 the goal is verified once, and every failure is fixed |
 | 6 | [`ignore-case`](ignore-case.md) | Reached when Core\Str::equals exists, ignoreCase folds and ignoreCaseByLetter lowercases on every Core\Str member that had caseInsensitive, lower(a) == lower(b) and its upper and fold forms compile without copies, every silent cheaper form with a clearer written form raises an info with its fix, a case-mapped side compared with a literal it can never equal warns, and the members have their cards, proofs and pages. | **1 the rules say what ignoreCase, ignoreCaseByLetter and an info are** · 2 Core\Str::equals exists, and ignoreCase folds on every Core\Str member that had caseInsensitive · 3 every program in the tree writes the new options · 4 the compiler raises an info, and every silent form with a clearer written form raises one · 5 a case-mapped comparison compiles without copies, and one that can never be true warns · 6 the feature proofs, the help and the website · 7 the goal is verified once, and every failure is fixed |
+| 7 | [`mail-try-later`](mail-try-later.md) | Reached when Core\Mail::send throws a Core\Mail\SendError whose kind and retryAfter say whether to retry, a queued job waits at least retryAfter after an error that has one and dead-letters at once after one that says give up, Core\Queue::status shows the next run and the last error, Core\Test::answerMail makes a send fail in a test, and the examples, about.md and website say so. | **1 the rules say what a failed send is and how the queue reads it** · 2 Core\Mail::send throws a Core\Mail\SendError that says whether to retry · 3 a queued job's retry follows the error's retryAfter, and a give-up dead-letters at once · 4 Core\Queue::status shows the next run and the last error · 5 Core\Test::answerMail makes the next send fail in a test · 6 the examples, the feature proofs and the website · 7 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
