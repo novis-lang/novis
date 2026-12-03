@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A thread's frees after it released its block cache are stranded when it ends, unless the
+  cache is shut.** In `cold-memory-returns` stage 8, each reload endpoint connection left about
+  seven blocks for the process: the closure's captures and std's thread handle were freed after
+  the release, into the cache again. A dump of every live block at two rests, diffed by address,
+  found it in one run, where the live heap showed nothing. See `crates/nvs-runtime/src/alloc.rs`.
 - **Memory held above a small live heap is often cached blocks pinning pages, not a thread that
   never collects.** In `cold-memory-returns` stage 8, mimalloc held 127 MB above a 3 MB live heap
   at rest. A temporary endpoint field that summed `mi_heap_visit_blocks(NULL, false, ..)`'s areas
