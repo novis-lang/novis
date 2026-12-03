@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 2
     title: "the counted tests exist and fail on today's code"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
     title: "each file's record is written to the store and read back by every new process"
@@ -121,7 +121,7 @@ change.
 
 ### 2. the counted tests exist and fail on today's code
 
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests of the two checks, on generated trees of 20
+- [x] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests of the two checks, on generated trees of 20
   and 160 files under neutral names, each with `#[ignore = "fails until warm-start stage 3"]` except
   the four of `warm`, which run and fail now. Each is run once by name.
 
@@ -152,32 +152,46 @@ change.
 
 ### State
 
-Stage 1 is done. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` now says a warm start
-parses every file and checks, lowers and emits only the files whose recorded reads moved, what a
-record holds (reads, row hashes, diagnostics with byte offsets, function keys and stubs) and why the
-store is trusted where the index file is not. Its title changed; its slug did not.
-`rule:packaging/an-artifact-is-one-immutable-content-addressed-file` gives the record as the fourth
-payload, magic `NVSR`, keyed by `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖
-front-end key) ‖ env_hash)`, found without a hint. `rule:ide/one-change-graph-answers-every-caller`
-names the record as the one stored check result `nvs check` and `nvs serve` read. Sessions: stage 1
-took one.
+Stages 1 and 2 are done; each took one session. Stage 2 landed in `74bb22c703`:
+
+- `crates/nvs-cli/tests/warm_start.rs`: six tests on trees of 20 and 160 parts, `partK.nvs`
+  requiring `part{K-1}.nvs`, with `app.nvs` and `app_test.nvs` requiring the last. The four of
+  `warm` run and fail on the warm assertion alone: the cold run counts every file (21 at 20 parts),
+  and the warm run counts 21 again where `0` (or `1` after a body edit) is owed. The two of
+  `oracle` are `#[ignore = "fails until warm-start stage 3"]`. The damaged-record case finds a
+  record by the `NVSR` magic at byte 78 of a file under `<data>/cache`, and expects one per file.
+- The counts they read. `--count`'s `compile:` line ends with `checked=` (`Checked::checked`,
+  `crates/nvs-cli/src/main.rs:1068`), and `nvs run --count` adds `lowered=` and `emitted=`.
+  `nvs test --count` is new (`runner::Flags::count`) and prints `nvs check`'s line before the suite
+  runs. A server's start writes one `program loaded` record per compiled entry
+  (`Compiler::loaded`, `crates/nvs-cli/src/script.rs:1072`; `Reports::loaded`,
+  `crates/nvs-cli/src/reload.rs:1152`), with `program reloaded`'s counts. Today a second start
+  already emits `0` and reuses every function; it checks and lowers every file.
+- `docs/reference/tools/10-cli.md` names `checked`, `lowered` and `nvs test --count`. The help of
+  `nvs test --count` is new, so stage 4's `site --check stale` will name the `nvs test` page.
 
 Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
-(`c5293170b9`), the debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests (`b366c0bc31`,
-`ac287f70b1`). No nightly has run on a later commit yet. The macOS reload failures are in
-§ *Backlog*.
+(`c5293170b9`), the `proofs` job's debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests on
+Linux (`b366c0bc31`, `ac287f70b1`). Its macOS failure is the reload race in § *Backlog*. No
+nightly has run on a later commit yet.
 
 ### Next
 
-Stage 2, the counted tests. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
+Stage 3, the record. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`,
+`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`
 
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests on generated trees of 20 and 160 files
-  under neutral names. The four of `warm` run and fail now; the two of `oracle` are
-  `#[ignore = "fails until warm-start stage 3"]`. Count with the `checked`, `lowered` and `emitted`
-  fields `nvs serve`'s `program reloaded` record already carries, and add the same counts to
-  `nvs check` and `nvs test` where they print none. Each test runs once by name.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1`: the `NVSR` payload, keyed as the rule says, written
+  after the swap as the code is.
+- [ ] `crates/nvs-lsp/src/graph.rs:340`: a graph seeded from records, revalidated as any other.
+- [ ] `crates/nvs-cli/src/main.rs:1542` (the kept session's check), `crates/nvs-cli/src/runner.rs:424`
+  and `crates/nvs-cli/src/script.rs:1870`: `nvs check`, `nvs test`, `nvs run` and a server start
+  seed their graph from the store. Without a session, `checked` is every file
+  (`crates/nvs-cli/src/main.rs:1578`), so a new process needs a seeded session to count less.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests lose their `#[ignore]` and pass, run
+  once by name.
 
-Expected red after stage 2: the four `warm` tests in `warm_start.rs`, until stage 3.
+Expected red until stage 3 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
+`cargo test` and in CI.
 
 ### Backlog
 
