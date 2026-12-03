@@ -524,9 +524,26 @@ impl Read for ConnectionIo {
 }
 
 thread_local! {
-    /// This core's [`Scratch`], made by its first connection's first read.
+    /// This core's [`Scratch`]. A serving core makes it at its start
+    /// ([`make_core_scratch`]), and any other thread at its first connection's
+    /// first read.
     static CORE_SCRATCH: std::cell::RefCell<Option<Scratch>> =
         const { std::cell::RefCell::new(None) };
+}
+
+/// Makes this core's [`Scratch`] now, before it accepts a connection.
+///
+/// A scratch made at a core's first read is made by whichever request reaches
+/// that core first, so a core that serves its first request late raises the
+/// resting live heap by one scratch after the baseline was taken
+/// (`rule:programs/memory-comes-back-to-its-baseline`). Made here, every core
+/// holds its scratch from its start, and no request pays for making it.
+/// Spends [`SCRATCH`] bytes on every serving core, also on one that never
+/// serves a request.
+pub fn make_core_scratch() {
+    CORE_SCRATCH.with(|scratch| {
+        scratch.borrow_mut().get_or_insert_with(Scratch::new);
+    });
 }
 
 /// The [`SCRATCH`] bytes every read on one core lands in before it is copied

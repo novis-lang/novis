@@ -1179,6 +1179,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         let (generation, published) = current.published_at();
         mounts::Local::new(mounts, Arc::clone(&compiler), generation, &published)
     });
+    // The read scratch every connection on this core reads into is made now, so
+    // the first request on this core does not make it.
+    nvs_server::io::make_core_scratch();
 
     // Every request goes through `rule:http-server/a-request-resolves-in-five-steps`, and what they chose is either
     // a file to send — `nvs_server::statics`, the same policy a configured
