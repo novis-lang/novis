@@ -370,6 +370,11 @@ kilobytes. What exists to build on:
   outrank memory. Past the bound, a guest that returns a resource of a new class fails that call.
   The decision's home is `RESOURCES_MAX`'s doc comment. Fallback: a count on every allocation of a
   class that holds a host handle, and a free at the long idle of each table with none.
+- **An erased or keyed property read returns an owned reference, whether a slot or a `get` hook
+  answered it.** The slot route borrowed and the hook route was fresh, so every hooked read through
+  `mixed`, a shape or a key leaked one reference. The lowering then stages each such read as
+  fresh. Cost: one retain and one release per erased read, beside the helper call it already is.
+  Fallback: the helpers retain only the slot route's value when the lowering asks for an owned one.
 
 **Declined.**
 
@@ -512,9 +517,14 @@ process, are this stage's work.
   - [ ] Every report of the discovery run is fixed at its owner or has an entry.
     - [x] A dropped fault frees its slot values (`nvs_runtime::Slots`).
     - [x] A thread's empty-array singleton is freed when the thread ends.
-    - [ ] Every test releases what it makes, and a test helper's class table is made once per
+    - [x] Every test releases what it makes, and a test helper's class table is made once per
       thread (seven writing subagents, disjoint files).
-    - [ ] The discovery run again, and each report left fixed or given an entry.
+    - [x] The discovery run again: 5 test binaries report, down from 35, and no memory error.
+    - [x] A keyed read whose key is built is released by its consumer (`0364303f88`).
+    - [x] `RESOURCES` and the corrupting dismantling test have entries in `lsan.supp`.
+    - [ ] A keyed or erased read that runs a `get` hook does not leak the hook's result.
+    - [ ] The checked build's `TypeCheckFailed` stop releases the value it read.
+    - [ ] The discovery run once more names no report.
   - [ ] `deep.ts`'s two `asan` steps and `ci.yml`'s two set `detect_leaks=1` and the
     suppressions, and the comment above the `asan` job says leaks are on.
 
@@ -544,58 +554,59 @@ process, are this stage's work.
 
 ### State
 
-Stage 7 has had three sessions; d32 allows it two more. The nightly reds stay fixed by unpushed commits.
+Stage 7 has had four sessions; d32 allows it one more. All five nightly reds (`supply chain`, `proofs`,
+three `test` legs) are fixed by unpushed commits: `c5293170b9` (pin-project-lite), `b366c0bc31` and
+`ac287f70b1` (the two `nvs-lsp` tests).
 
-This session fixed two library leaks the discovery run found, each with a unit test run once by
-name:
-- `77c2ef72fb`: a `Fault::ThrownWithSlots` dropped before `record_fault` leaked its slot values
-  (`ParseError`'s issues, `DbError`'s kind). They are now `nvs_runtime::Slots`
-  (`crates/nvs-runtime/src/abi.rs:200`), which releases on drop. `into_vec` and iterating by value
-  hand the references out. Test: `a_dropped_fault_frees_its_slot_values`.
-- `1e2793a995`: the per-thread empty array of `nvs_array_new` was never freed when its thread
-  ended (112 bytes per thread). `EmptySlot` releases it on drop, and `release_pooled_blocks` gives it
-  up first (`crates/nvs-runtime/src/array.rs:3259`). Test:
-  `releasing_pooled_blocks_frees_the_empty_array`.
-
-**The working tree holds unbuilt, uncommitted test edits** from seven writing subagents (brief:
-`.agent-tmp/lsan-brief.md`): each test releases what it makes, and a test helper's class table is
-kept in a `thread_local!` that frees it when the thread ends, in place of `Box::leak`. The `json.rs`
-subagent finished (its new `kept` helper; `each.rs` and `pieces.rs` needed nothing). All seven
-finished and say every report in their files is handled, except `RESOURCES` and the empty array. They are about 30 test modules
-under `crates/nvs-runtime/src`, `crates/nvs-stdlib/src` and `crates/nvs-stdlib/tests`; `git status`
-lists them. No file outside a test module should have changed.
-
-Tools: `bun .agent-tmp/lsan-by-file.ts .agent-tmp/deep/asan.log [--tests | --file <path>]` groups
-the old log by the test that owns each report. Its log predates both fixes.
+Leak reports of the discovery run fell from 35 test binaries to 5, with no ASAN memory error, so
+no test edit releases twice (`.agent-tmp/deep/asan.log`). This session landed `17b329758c`
+(clippy on the subagents' edits), `0364303f88` (a keyed read with a built key leaked its result;
+`keyed_read_stages` in `nvs-ir/src/lower/operand.rs`, and the borrowed-read test checks a
+second run leaves 0 bytes), `6b43690e1c` (the last test leaks) and `6388c39302` (the first
+`lsan.supp` entries). `native_callable`'s tables and the gauge chunks were not reported, so they
+have no entry. Two library leaks are left, analysed under Next.
 
 ### Next
 
-1. `git status`, then `cargo clippy --all-targets -- -D warnings` and fix what the subagents' edits
-   broke. Read each file's diff for a double release (a slot value read through `slots.iter()` or
-   `*slots` must not be released). Commit per crate, `test(<crate>): tests release what they make`.
-   A file whose edits look half done is finished from `--file <path>`'s reports. `test.rs`'s
-   doubles now free their tables at a test's end, and `DOUBLES` keys classes by address: a reused
-   address takes its stale-key check, so a flaky double test is looked at there first.
-2. Files not yet covered, if a subagent did not finish: compare `git diff --stat` with
-   `lsan-by-file.ts`'s list and take the rest the same way.
-3. The discovery run again: `deep --only asan` with `detect_leaks=1` and `LSAN_OPTIONS=exitcode=0`
-   set by hand in `deep.ts:468` and `:472`, then reverted (9 minutes). Fix each report left at its
-   owner. Possible library leaks the subagents named, at the old log's lines, each to confirm:
-   a compiled `nvs_str_concat_n` result never released (`string.rs:2428`, in
-   `borrowed_reads::every_operand_site_keeps_a_borrowed_read_alive_across_later_code`); a `get`
-   hook's concat result when the hook throws (`string.rs:2371`,
-   `property_hooks::a_throwing_property_hook_reaches_an_ordinary_catch`); the object a
-   `TypeCheckFailed` stop read (`object.rs:5599`, `checked_types::the_switch_stops_…`); a decoded
-   element in `nvs_core_json_decode_each` (`json/each.rs:607` to `json.rs:2720`, owned by no test).
-4. What lives for the process on purpose gets a `tools/asan/lsan.supp` entry with reason and
-   `Bound:`: `native_callable`'s per-thread tables (`crates/nvs-runtime/src/callable.rs:1173`, used by
-   `nvs-server`), the gauge chunks (`budget/gauge.rs:374`), `RESOURCES`.
-5. `detect_leaks=1` and `LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp` in
-   `ci.yml:1833` and `:1851`, the WSL mirror's absolute path in `deep.ts:468` and `:472`, and the
-   comment above the `asan` job (`ci.yml:1797`) says leaks are on and why both checks are needed.
+The two leaks left:
 
-Expected red until stage 8: every zero-growth test. Could go red at the gate: a test that counts a
-quiet core's wakes (a pooled deadline bounds the wait), and a test that reads a live heap across a
-`release_pooled_blocks`, which now also frees the empty array (112 bytes, given back at the next `[]`).
+1. **A `get` hook's result through an erased or keyed read leaks one reference per read.**
+   `read_erased_property_hinted` (`crates/nvs-runtime/src/object.rs:7177`) returns the slot's value
+   borrowed, but a hook's return is fresh. `nvs_object_slot_get`, `nvs_object_slot_optional_get` and
+   `nvs_object_key_get` all pass that through, and the lowering takes every result as borrowed.
+   Reported by `property_hooks::an_erased_key_read_runs_the_properties_get_hook` (102 bytes).
+   Design call, taken: these three helpers return an owned reference on both routes, as
+   `read_erased_property_owned` (`object.rs:7003`) already does. Every lowering site of `SlotGet`
+   (`lower/call.rs:1708`, `lower/expr.rs:6847`, `:7189`, `:8145`) and `KeyGet` (`expr.rs:7252`)
+   drops its conditional `emit_retain` and stages the result as fresh, and `aliasing_read`
+   (`operand.rs`) answers `false` for each of those reads, through their `ExprInfo`
+   (`KeyedProperty` and the erased shape record). Cost: one retain and one release per erased
+   read, which is a call already.
+2. **The checked build's stop leaks the value it read.** `lower/checked.rs:145` passes the value in
+   flight to `Helper::TypeCheckFailed`, whose `FATAL` edge releases only staged temporaries, so a
+   fresh value is never released (40 bytes, `checked_types::the_switch_stops_…`). Fix: on the
+   `failed` block, stage a fresh value (`own_temporary`) before the call, as its caller's
+   ownership says, or have the helper release a value it is given to own.
+
+The steps:
+
+1. Fix leak 1 as decided above. Check with `cargo clippy --all-targets -- -D warnings`, then run
+   `cargo test --test property_hooks` and `--test borrowed_reads` once by name. Record the decision
+   in the rule that owns erased reads (`bun nv brief --where erased`).
+2. Fix leak 2. Run `cargo test --test checked_types` once.
+3. The discovery run once more: set `detect_leaks=1` in `deep.ts:468` and `:472`, and add
+   `LSAN_OPTIONS: suppressions=<mirrorPath(WSL_TARGET, wslPath(ROOT))>/tools/asan/lsan.supp`
+   (`exitcode=0` only for the discovery run). `bun .agent-tmp/lsan-by-file.ts
+   .agent-tmp/deep/asan.log --tests` must print nothing.
+4. Keep `deep.ts`'s `detect_leaks=1` and suppressions (without `exitcode=0`), and set the same in
+   `ci.yml:1833` and `:1851` with `LSAN_OPTIONS: suppressions=${{ github.workspace
+   }}/tools/asan/lsan.supp`. Rewrite the comment above the `asan` job (`ci.yml:1797`): leaks are on,
+   and LeakSanitizer and the zero-growth suite find different leaks.
+5. Then stage 7 is done; set its status in the front matter.
+
+Expected red until stage 8: every zero-growth test. Could go red at the gate: a lowering snapshot
+or IR test that prints a keyed read's retain (`0364303f88` changes when the consumer releases it),
+a test that counts a quiet core's wakes, and a test that reads a live heap across a
+`release_pooled_blocks`, which also frees the empty array (112 bytes).
 
 ### Backlog
