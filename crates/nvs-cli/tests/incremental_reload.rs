@@ -259,9 +259,16 @@ fn count(record: &str, field: &str) -> usize {
         .unwrap_or_else(|| panic!("the record has no `{field}` count: {record}"))
 }
 
-/// A development server's configuration, with its log in JSON, which carries a record's counts.
-fn development() -> String {
-    format!("[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n{HOURLY}")
+/// A server that keeps the edit state, with its log in JSON, which carries a record's counts.
+///
+/// It starts in production with `incremental` on, so it has no file watcher and only
+/// `nvs reload` starts a check. A development server also watches its files, and a watch event
+/// that arrives after the reload's check began stops that check. The next check then reuses
+/// what the stopped one checked, and its record counts less work than the edit did. macOS
+/// delivers its events late enough for that to happen.
+fn keeping() -> String {
+    let hourly = HOURLY.replace("[opcache]\n", "[opcache]\nincremental = true\n");
+    format!("[mode]\ndefault = \"production\"\n\n[log]\nformat = \"json\"\n\n{hourly}")
 }
 
 /// An empty directory of this case's own under `CARGO_TARGET_TMPDIR`.
@@ -344,7 +351,7 @@ fn incremental_startup_default_follows_the_mode() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_body_edit_reload_checks_one_file_and_compiles_one_function() {
-    let served = Served::start("body", &development());
+    let served = Served::start("body", &keeping());
     let record = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(
         count(&record, "checked"),
@@ -360,7 +367,7 @@ fn a_body_edit_reload_checks_one_file_and_compiles_one_function() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_signature_edit_rechecks_the_files_that_use_it() {
-    let served = Served::start("signature", &development());
+    let served = Served::start("signature", &keeping());
     let record = served.edit_and_reload("b.nvs", B_SIGNATURE);
     assert_eq!(
         count(&record, "checked"),
@@ -375,7 +382,7 @@ fn a_signature_edit_rechecks_the_files_that_use_it() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_server_keeps_no_trivia_or_syntax_index_of_any_file() {
-    let served = Served::start("lean", &development());
+    let served = Served::start("lean", &keeping());
     let record = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&record, "editing"), 0, "the record: {record}");
     assert_eq!(count(&record, "checked"), 1, "the record: {record}");
@@ -386,8 +393,8 @@ fn two_programs() -> (String, Vec<(String, String)>) {
     let entry =
         "<?nvs\nrequire '../lib/a.nvs';\nrequire '../lib/b.nvs';\necho A::one(), B::two();\n";
     let config = String::from(
-        "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
-         [opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"1h\"\nsettle = \"1m\"\n\n\
+        "[mode]\ndefault = \"production\"\n\n[log]\nformat = \"json\"\n\n\
+         [opcache]\nincremental = true\nvalidate = \"hash\"\nrevalidate_freq = \"1h\"\nsettle = \"1m\"\n\n\
          [server]\nroot = \".\"\ndrain_timeout = \"5s\"\n\n\
          [[server.mount]]\nprefix = \"/one\"\nentry = \"one/index.nvs\"\n\n\
          [[server.mount]]\nprefix = \"/two\"\nentry = \"two/index.nvs\"\n",
@@ -463,7 +470,7 @@ fn a_production_server_frees_the_edit_state_after_a_compile() {
 // covers: tools:server/nvs-reload
 #[test]
 fn the_reload_record_counts_compiled_and_reused_functions() {
-    let served = Served::start("counts", &development());
+    let served = Served::start("counts", &keeping());
     let first = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&first, "compiled"), 1, "the record: {first}");
     let reused = count(&first, "reused");
@@ -481,7 +488,7 @@ fn the_reload_record_counts_compiled_and_reused_functions() {
 // covers: tools:server/nvs-reload
 #[test]
 fn the_reload_record_counts_lowered_emitted_and_placed_work() {
-    let served = Served::start("backend", &development());
+    let served = Served::start("backend", &keeping());
     let first = served.edit_and_reload("a.nvs", A_BODY);
     let all = count(&first, "compiled") + count(&first, "reused");
     let work = |record: &str| {
@@ -513,7 +520,7 @@ fn the_reload_record_counts_lowered_emitted_and_placed_work() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_body_edit_lowers_only_its_own_file() {
-    let served = Served::start("lowered", &development());
+    let served = Served::start("lowered", &keeping());
     let record = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&record, "lowered"), 1, "the record: {record}");
 }
@@ -524,7 +531,7 @@ fn a_body_edit_lowers_only_its_own_file() {
 // covers: tools:server/nvs-reload
 #[test]
 fn no_unchanged_files_ir_is_held_after_a_reload() {
-    let served = Served::start("held", &development());
+    let served = Served::start("held", &keeping());
     for text in [A_BODY, &A_BODY.replace("uno", "eins")] {
         let record = served.edit_and_reload("a.nvs", text);
         assert_eq!(count(&record, "held"), 0, "the record: {record}");
@@ -538,7 +545,7 @@ fn no_unchanged_files_ir_is_held_after_a_reload() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_reload_stats_no_store_entry_and_writes_after_the_swap() {
-    let served = Served::start("stats", &development());
+    let served = Served::start("stats", &keeping());
     let record = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&record, "probed"), 0, "the record: {record}");
     let started = Instant::now();
@@ -566,7 +573,7 @@ fn a_reload_stats_no_store_entry_and_writes_after_the_swap() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_body_edit_emits_one_function() {
-    let served = Served::start("emitted", &development());
+    let served = Served::start("emitted", &keeping());
     let record = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&record, "emitted"), 1, "the record: {record}");
 }
@@ -576,7 +583,7 @@ fn a_body_edit_emits_one_function() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_signature_edit_emits_only_the_functions_that_read_it() {
-    let served = Served::start("emitted-signature", &development());
+    let served = Served::start("emitted-signature", &keeping());
     let record = served.edit_and_reload("b.nvs", B_SIGNATURE);
     let emitted = count(&record, "emitted");
     let all = count(&record, "compiled") + count(&record, "reused");
@@ -623,7 +630,7 @@ fn store_entries(data: &Path) -> std::collections::BTreeSet<String> {
     found
 }
 
-/// The equivalence check of the back end's reuse. A development server takes a body edit, a
+/// The equivalence check of the back end's reuse. A server that keeps the edit state takes a body edit, a
 /// property edit and a signature edit, and reuses every function it does not emit. A second
 /// server then compiles the final tree from nothing. Each source-file entry is keyed by its
 /// functions' code, so every entry the fresh compile writes must be one the reloaded server
@@ -638,7 +645,7 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
         ("app.nvs", ORACLE_APP),
     ]
     .map(|(name, text)| (name.to_owned(), text.to_owned()));
-    let reloaded = Served::start_over("oracle", &development(), &tree);
+    let reloaded = Served::start_over("oracle", &keeping(), &tree);
     assert_eq!(reloaded.get(), "2");
     let body = ORACLE_A.replace("$this->n + 1", "$this->n + 2");
     let property = body.replace(
@@ -665,7 +672,7 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
         ("app.nvs", ORACLE_APP),
     ]
     .map(|(name, text)| (name.to_owned(), text.to_owned()));
-    let fresh = Served::start_over("oracle", &development(), &last);
+    let fresh = Served::start_over("oracle", &keeping(), &last);
     assert_eq!(fresh.get(), "3");
     let compiled = store_entries(fresh.data.path());
     assert!(!compiled.is_empty(), "the fresh server wrote its entries");
@@ -681,7 +688,7 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_body_edit_rebuilds_no_class_descriptor() {
-    let served = Served::start("descriptors", &development());
+    let served = Served::start("descriptors", &keeping());
     let record = served.edit_and_reload("a.nvs", A_BODY);
     assert_eq!(count(&record, "descriptors"), 0, "the record: {record}");
 }
@@ -696,7 +703,7 @@ fn a_property_edit_rebuilds_only_its_classs_descriptor() {
         ("app.nvs", ORACLE_APP),
     ]
     .map(|(name, text)| (name.to_owned(), text.to_owned()));
-    let served = Served::start_over("descriptors-property", &development(), &tree);
+    let served = Served::start_over("descriptors-property", &keeping(), &tree);
     let property = ORACLE_A.replace(
         "public int $n = 1;",
         "public int $m = 0;\n    public int $n = 1;",
@@ -711,7 +718,7 @@ fn a_property_edit_rebuilds_only_its_classs_descriptor() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_body_edit_places_only_its_own_file() {
-    let served = Served::start_over("placed", &development(), &generated_program(SIZE));
+    let served = Served::start_over("placed", &keeping(), &generated_program(SIZE));
     let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
     assert!(
         count(&record, "placed") * 4 < count(&record, "code"),
@@ -726,7 +733,7 @@ fn a_body_edit_places_only_its_own_file() {
 // covers: tools:server/nvs-reload
 #[test]
 fn two_versions_share_every_unchanged_files_code() {
-    let served = Served::start_over("shared", &development(), &generated_program(SIZE));
+    let served = Served::start_over("shared", &keeping(), &generated_program(SIZE));
     let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
     let [shared, placed, code] = [
         count(&record, "shared"),
@@ -744,7 +751,7 @@ fn two_versions_share_every_unchanged_files_code() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_shared_file_is_freed_when_its_last_version_ends() {
-    let served = Served::start_over("freed", &development(), &generated_program(SIZE));
+    let served = Served::start_over("freed", &keeping(), &generated_program(SIZE));
     let mut record = String::new();
     for value in 10..16 {
         record = served.edit_and_reload("c7.nvs", &generated_class(7, value));
@@ -809,7 +816,7 @@ fn a_body_edit_costs_the_same_work_at_every_program_size() {
     for size in [110, 220, 440] {
         let served = Served::start_over(
             &format!("size-{size}"),
-            &development(),
+            &keeping(),
             &generated_program(size),
         );
         // `C7::value` returns 7, and the edit makes it return 9: the same lines, a new body.
@@ -878,7 +885,7 @@ fn burst(served: &Served, edits: usize, last: usize) {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
-    let served = Served::start_over("burst", &development(), &generated_program(SIZE));
+    let served = Served::start_over("burst", &keeping(), &generated_program(SIZE));
     assert_eq!(served.get(), sum_with(7));
     let before = served.records().len();
     for round in 1..=4 {
@@ -925,7 +932,7 @@ fn a_burst_of_edits_and_reloads_ends_serving_the_last_edit() {
 // covers: tools:server/nvs-reload
 #[test]
 fn a_stopped_compile_leaves_no_mapped_code_behind() {
-    let served = Served::start_over("mapped", &development(), &generated_program(SIZE));
+    let served = Served::start_over("mapped", &keeping(), &generated_program(SIZE));
     assert_eq!(served.get(), sum_with(7));
     let quiet = served.edit_and_reload("c7.nvs", &generated_class(7, 8));
     for round in 1..=4 {
