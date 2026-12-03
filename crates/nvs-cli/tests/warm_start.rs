@@ -349,7 +349,7 @@ fn report(dir: &Path, data: &Path) -> [(Option<i32>, Vec<u8>); 2] {
 /// After each kind of edit, a process that starts from the last one's records reports what a
 /// process with an empty data folder reports: the same diagnostics and the same output.
 #[test]
-#[ignore = "fails until warm-start stage 3"]
+#[ignore = "fails until warm-start stage 5"]
 fn a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit() {
     for parts in SIZES {
         let dir = tree("oracle", parts);
@@ -398,7 +398,7 @@ fn records(dir: &Path, found: &mut Vec<PathBuf>) {
 /// A record whose checksum fails, and one whose header names another environment, are misses:
 /// the file is checked as a cold process checks it, and the report is the cold one's.
 #[test]
-#[ignore = "fails until warm-start stage 3"]
+#[ignore = "fails until warm-start stage 4"]
 fn a_damaged_or_foreign_record_is_a_miss() {
     let parts = SIZES[0];
     let dir = tree("damaged", parts);

@@ -13,37 +13,45 @@ stages:
     status: done
     context: [crates/nvs-cli/tests/incremental_reload.rs]
   - id: 3
-    title: "each file's record is written to the store and read back by every new process"
+    title: "the record's codec writes a file's check output id-free and reads it into a new interner"
     status: open
-    context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/runner.rs, crates/nvs-cli/src/script.rs]
+    context: [crates/nvs-types/src/partial.rs, crates/nvs-types/src/expr_table.rs, crates/nvs-types/src/ty.rs]
   - id: 4
+    title: "nvs check and nvs test seed their graph from each file's record"
+    status: open
+    context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/runner.rs, crates/nvs-lsp/src/graph.rs]
+  - id: 5
+    title: "nvs run and a server start take each file's lowered part and code from the store"
+    status: open
+    context: [crates/nvs-cli/src/script.rs, crates/nvs-ir/src/lower/reuse.rs]
+  - id: 6
     title: "the feature proofs and the website"
     status: open
     context: [docs/examples/tools/cli/nvs-check/about.md, website/src/data/changes.json]
-  - id: 5
+  - id: 7
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
 checks:
   - id: warm
-    stage: 3
+    stage: 5
     name: "a second nvs check, nvs test and server start on an unchanged tree of 160 files check, lower and emit no file, and a body edit checks one"
     run: [cargo, test, --test, warm_start]
     tests: [a_second_check_of_an_unchanged_tree_checks_no_file, a_second_test_run_of_an_unchanged_tree_checks_no_file, a_server_start_on_an_unchanged_tree_lowers_and_emits_no_file, a_body_edit_between_two_runs_checks_one_file]
     timeout: 1800
   - id: oracle
-    stage: 3
+    stage: 5
     name: "a warm start reports what a cold one does after every kind of edit, and a damaged record is a miss"
     run: [cargo, test, --test, warm_start]
     tests: [a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit, a_damaged_or_foreign_record_is_a_miss]
     timeout: 1800
   - id: proofs
-    stage: 4
+    stage: 6
     name: "every feature the goal's work reaches has its feature proofs"
     run: [bun, nv, proofs, --gate, --goal, warm-start]
     timeout: 600
   - id: close
-    stage: 5
+    stage: 7
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, warm-start]
     timeout: 900
@@ -72,6 +80,29 @@ each call costs a whole-program check where one file changed.
   diagnostics as text with positions, and its function keys. No `SourceId` or `TypeId` is written, so
   nothing in it belongs to one process. It sits in the data folder's store beside the machine code
   (`crates/nvs-cli/src/cache/per_file.rs:1`), under the same header, checksum and eviction.
+- **The record carries the file's whole check output, id-free** (the third session, 2026-12-03, which
+  found that diagnostics and reads cannot stand in for a check). Everything after the check reads
+  every file's part of the expression table: `nvs check` lowers the whole program for its copy and
+  form warnings (`crates/nvs-cli/src/main.rs:1655`) and conceals secret literals from it (`:1675`),
+  and `nvs run`, `nvs test` and a server lower every file from it and build the route table from it
+  (`crates/nvs-cli/src/script.rs:2399`, `:2511`). A file not walked has no part, so a record of
+  diagnostics alone skips a walk only where the whole program hits, and never on a body edit. So the
+  record holds the file's `nvs_types::partial::FileOutput`: its expression-table part, rows, tables,
+  sites, uses and anonymous-function start. A type is written as its structure and interned into the
+  reading process's interner; a span is a byte range in a file named by its canonical path, mapped to
+  the reading process's id. A decoded output goes into the `CheckCache` as a kept one, so
+  `Graph::check` compares its reads as it compares any other's. The codec covers every field by an
+  exhaustive destructuring, so a new field of the table does not compile until the codec writes it;
+  no contributor has to remember it. Trade-offs: simplicity spends one codec over the expression table
+  and a format version that moves with the checker's types; memory at rest is nothing a cold check
+  does not hold; on disk a record is about the size of the file's part in memory, about 10 KB for a
+  file of 220 bytes (`crates/nvs-lsp/src/session.rs`'s figure), inside the 256 MiB bound. The lowered
+  part goes the same way: each file's stubs (`nvs_ir::lower::reuse`), keyed as `lowering_keys` keys
+  them (`crates/nvs-cli/src/script.rs:2591`) with the file's canonical path in place of its id.
+  Declined: a record of diagnostics alone with a whole-program fallback, which reaches neither a body
+  edit nor any run, test or server start. Fallback: if the codec cannot cover a field in one attempt,
+  a file whose output holds that field is a miss, recorded in the record as "not reusable", and the
+  field goes to `### Backlog`.
 - **The store is trusted where the index file is not.** The language server's index file lives in the
   project and is untrusted input (`rule:ide/the-index-is-incremental-and-persistent`), so
   `one-change-graph` declines check outputs from it. The store lives in the private data folder, and the
@@ -88,8 +119,8 @@ each call costs a whole-program check where one file changed.
   `a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit` compares diagnostics and the
   emitted code of a warm and a cold process after each kind of edit. A difference is a missing read,
   never a reason to skip less by hand.
-- **It costs no memory at rest.** The record is read, used and dropped. On disk it is a few hundred bytes
-  per file, inside `opcache.file_cache_max_size` (256 MiB).
+- **It costs no memory at rest.** The record is read, used and dropped. On disk it is about the size of
+  the file's check output in memory, inside `opcache.file_cache_max_size` (256 MiB).
 - **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
   total. Every tree a test generates has at most 200 files, and lives in memory where the test allows.
   "The same work at every size" is proven by exact counts at two small sizes, 20 and 160 files, because
@@ -105,7 +136,7 @@ answers about the source.
 cannot make its checks pass in two sessions keeps its tests ignored, writes its findings in `### State`,
 and the session ends `BLOCKED <the stage> not landed in two sessions`.
 
-**Lanes.** One lane: stage 3 touches `main.rs`, `runner.rs` and `script.rs`, which the goals before it
+**Lanes.** One lane: stages 4 and 5 touch `main.rs`, `runner.rs` and `script.rs`, which the goals before it
 change.
 
 **Website.** A `changed` entry: `nvs check`, `nvs test` and `nvs serve` start from the last run's work.
@@ -125,23 +156,47 @@ change.
   and 160 files under neutral names, each with `#[ignore = "fails until warm-start stage 3"]` except
   the four of `warm`, which run and fail now. Each is run once by name.
 
-### 3. each file's record is written to the store and read back by every new process
+### 3. the record's codec writes a file's check output id-free and reads it into a new interner
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1`: the record payload, written after the swap as the code is.
-- [ ] `crates/nvs-lsp/src/graph.rs:1`: a graph can be seeded from records, and a seeded result is
-  revalidated as any other.
-- [ ] `crates/nvs-cli/src/main.rs:1127`, `crates/nvs-cli/src/runner.rs:424` and
-  `crates/nvs-cli/src/script.rs:1870`: `nvs check`, `nvs test`, `nvs run` and a server start seed their
-  graph from the store.
-- [ ] The six tests lose their `#[ignore]` and pass, run once by name.
+**Split:** one session; the codec is one crate's, so no subagent.
 
-### 4. the feature proofs and the website
+- [ ] `crates/nvs-types/src/partial.rs:166`: `FileOutput::encode` and `FileOutput::decode`, over every
+  field by an exhaustive destructuring, the expression-table part's fields
+  (`crates/nvs-types/src/expr_table.rs:1761`) the same way. A type is written as its structure
+  (`crates/nvs-types/src/ty.rs:37`) and interned on decode; a span as a byte range under a file
+  index into a path list the caller gives. Anything that does not decode is `None`.
+- [ ] A round-trip test in `nvs-types`: check a program of several files, encode each output, decode
+  it into a fresh interner, fold, and get the same diagnostics and the same lowered program.
+- [ ] The two rules say the record holds the check output: `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md`
+  loses "a change to the checker's types is not a format change", and the format version moves with
+  the codec.
+
+### 4. nvs check and nvs test seed their graph from each file's record
+
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1`: the `NVSR` payload: the key the rule gives, the
+  record's uses and reads, and the encoded output; written once the check ends.
+- [ ] `crates/nvs-lsp/src/graph.rs:321`: a graph seeded from records: each decoded output goes into
+  `checks` with its reads and stamp, so `Graph::check` revalidates it as any other.
+- [ ] `crates/nvs-cli/src/main.rs:1530`, `crates/nvs-cli/src/runner.rs:424`: `nvs check` and
+  `nvs test` keep a lean session seeded from the store. Without a session, `checked` is every file
+  (`crates/nvs-cli/src/main.rs:1578`).
+- [ ] The check and test cases of `crates/nvs-cli/tests/warm_start.rs`, the body edit and the damaged
+  record pass, run once by name; the damaged case loses its `#[ignore]`.
+
+### 5. nvs run and a server start take each file's lowered part and code from the store
+
+- [ ] `crates/nvs-ir/src/lower/reuse.rs:64`: a file's stubs written and read id-free, into the record.
+- [ ] `crates/nvs-cli/src/script.rs:2591`: `lowering_keys` names a file by its canonical path, so a
+  key holds across processes, and a server start and `nvs run` seed the reusable parts from records.
+- [ ] The six tests pass, run once by name; the oracle loses its `#[ignore]`.
+
+### 6. the feature proofs and the website
 
 - [ ] `docs/examples/tools/cli/nvs-check/about.md:1`: a second check costs what changed.
 - [ ] `website/src/data/changes.json:1`: the entry of § *Standing decisions*.
 - [ ] `bun nv proofs --owed --goal warm-start` names nothing.
 
-### 5. the goal is verified once, and every failure is fixed
+### 7. the goal is verified once, and every failure is fixed
 
 - [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
@@ -152,45 +207,37 @@ change.
 
 ### State
 
-Stages 1 and 2 are done; each took one session. Stage 2 landed in `74bb22c703`:
+Stages 1 and 2 are done; each took one session. The third session (`stage 3` as first planned)
+landed no code. It found that a record of reads and diagnostics cannot replace a file's check:
+everything after the check reads each file's part of the expression table (§ *Standing decisions*,
+"The record carries the file's whole check output"). It decided the record carries the whole check
+output, id-free, and split the old stage 3 into stages 3, 4 and 5, each one session. The new stage
+3's session count starts at zero. Stage 2 landed in `74bb22c703`:
 
-- `crates/nvs-cli/tests/warm_start.rs`: six tests on trees of 20 and 160 parts, `partK.nvs`
-  requiring `part{K-1}.nvs`, with `app.nvs` and `app_test.nvs` requiring the last. The four of
-  `warm` run and fail on the warm assertion alone: the cold run counts every file (21 at 20 parts),
-  and the warm run counts 21 again where `0` (or `1` after a body edit) is owed. The two of
-  `oracle` are `#[ignore = "fails until warm-start stage 3"]`. The damaged-record case finds a
-  record by the `NVSR` magic at byte 78 of a file under `<data>/cache`, and expects one per file.
-- The counts they read. `--count`'s `compile:` line ends with `checked=` (`Checked::checked`,
-  `crates/nvs-cli/src/main.rs:1068`), and `nvs run --count` adds `lowered=` and `emitted=`.
-  `nvs test --count` is new (`runner::Flags::count`) and prints `nvs check`'s line before the suite
-  runs. A server's start writes one `program loaded` record per compiled entry
-  (`Compiler::loaded`, `crates/nvs-cli/src/script.rs:1072`; `Reports::loaded`,
-  `crates/nvs-cli/src/reload.rs:1152`), with `program reloaded`'s counts. Today a second start
-  already emits `0` and reuses every function; it checks and lowers every file.
-- `docs/reference/tools/10-cli.md` names `checked`, `lowered` and `nvs test --count`. The help of
-  `nvs test --count` is new, so stage 4's `site --check stale` will name the `nvs test` page.
+- `crates/nvs-cli/tests/warm_start.rs`: six tests on trees of 20 and 160 parts. The four of `warm`
+  fail on the warm count alone (21 where `0` or `1` is owed). The oracle is ignored until stage 5,
+  the damaged record until stage 4; that case finds a record by `NVSR` at byte 78.
+- The counts: `--count`'s `compile:` line (`checked=`, and `lowered=`, `emitted=` under `nvs run`),
+  `nvs test --count`, and a server's `program loaded` record (`crates/nvs-cli/src/reload.rs:1152`).
+  The help of `nvs test --count` is new, so stage 6's `site --check stale` names its page.
 
 Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
 (`c5293170b9`), the `proofs` job's debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests on
 Linux (`b366c0bc31`, `ac287f70b1`). Its macOS failure is the reload race in § *Backlog*. No
-nightly has run on a later commit yet.
+nightly has run on a later commit yet, so the sweep's five jobs on that run need nothing more.
 
 ### Next
 
-Stage 3, the record. `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`,
-`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`
+Stage 3, the codec, as § *Stages* lists it. Start from `FileOutput`
+(`crates/nvs-types/src/partial.rs:166`) and `ExprTypeTable` (`crates/nvs-types/src/expr_table.rs:1761`,
+about 70 fields). Walk the nested types first and list each one that holds a `TypeId`, a `Span` or a
+`SourceId` (`require_targets` holds one): those are the ones the codec maps, and everything else is
+written as it is. `nvs-types` has `serde_json` and not `serde`'s derive; a hand codec with exhaustive
+destructuring is the decided form, so the compiler names a field the codec misses. If the list of
+nested types is too long for one session, split it: the codec of `Ty` and the span map first, with
+their round-trip test, then the table.
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1`: the `NVSR` payload, keyed as the rule says, written
-  after the swap as the code is.
-- [ ] `crates/nvs-lsp/src/graph.rs:340`: a graph seeded from records, revalidated as any other.
-- [ ] `crates/nvs-cli/src/main.rs:1542` (the kept session's check), `crates/nvs-cli/src/runner.rs:424`
-  and `crates/nvs-cli/src/script.rs:1870`: `nvs check`, `nvs test`, `nvs run` and a server start
-  seed their graph from the store. Without a session, `checked` is every file
-  (`crates/nvs-cli/src/main.rs:1578`), so a new process needs a seeded session to count less.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:1`: the six tests lose their `#[ignore]` and pass, run
-  once by name.
-
-Expected red until stage 3 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
+Expected red until stage 5 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
 `cargo test` and in CI.
 
 ### Backlog
