@@ -523,14 +523,49 @@ fn extension_classes(program: &Program) -> Box<[String]> {
 /// builder and `Drop` reach both through `get_mut`, which takes no lock.
 ///
 /// **What it spends:** one atomic increment per compile and one decrement per
-/// free, for [`mapped_jit_units`], and one `Arc` per unit for the provider.
+/// free, for [`mapped_jit_units`], one atomic add per allocation the module
+/// makes and one subtraction per free, for [`mapped_jit_bytes`], and one `Arc`
+/// per unit for the provider.
 ///
 /// **Declined:** a custom memory provider that frees its pages on drop. It
 /// would change the allocator of every unit to fix the one path that never
 /// ends in `finish`. [`SharedPages`] keeps `cranelift-jit`'s own provider.
 struct JitPages {
     module: Mutex<Option<JITModule>>,
-    pages: Arc<Mutex<SystemMemoryProvider>>,
+    pages: Arc<Mutex<Provider>>,
+}
+
+/// `cranelift-jit`'s own page provider, and the bytes it was asked for since
+/// it last freed its pages, which [`MAPPED_JIT_BYTES`] includes.
+struct Provider {
+    pages: SystemMemoryProvider,
+    bytes: usize,
+}
+
+impl Provider {
+    /// Unmaps every page and takes this provider's bytes out of
+    /// [`MAPPED_JIT_BYTES`].
+    ///
+    /// # Safety
+    ///
+    /// As [`JITMemoryProvider::free_memory`]: no address taken from these
+    /// pages is used again.
+    #[expect(
+        unsafe_code,
+        reason = "freeing the pages invalidates every address taken from them; \
+                  the caller holds the contract"
+    )]
+    unsafe fn free(&mut self) {
+        #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
+        // SAFETY: the caller promises what the wrapped provider's method needs.
+        unsafe {
+            self.pages.free_memory();
+        }
+        MAPPED_JIT_BYTES.fetch_sub(
+            std::mem::take(&mut self.bytes),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
 }
 
 /// `cranelift-jit`'s own page provider, behind a handle the module and its
@@ -539,10 +574,10 @@ struct JitPages {
 /// A `SystemMemoryProvider` frees nothing when it drops, and the module's drop
 /// frees nothing either. So dropping the module leaves the pages mapped, and only
 /// [`JitPages`]'s `Drop` unmaps them.
-struct SharedPages(Arc<Mutex<SystemMemoryProvider>>);
+struct SharedPages(Arc<Mutex<Provider>>);
 
 impl SharedPages {
-    fn provider(&mut self) -> std::sync::MutexGuard<'_, SystemMemoryProvider> {
+    fn provider(&mut self) -> std::sync::MutexGuard<'_, Provider> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -554,7 +589,11 @@ impl JITMemoryProvider for SharedPages {
         align: u64,
         kind: cranelift_jit::JITMemoryKind,
     ) -> std::io::Result<*mut u8> {
-        self.provider().allocate(size, align, kind)
+        let mut provider = self.provider();
+        let at = provider.pages.allocate(size, align, kind)?;
+        provider.bytes += size;
+        MAPPED_JIT_BYTES.fetch_add(size, std::sync::atomic::Ordering::Relaxed);
+        Ok(at)
     }
 
     #[expect(
@@ -566,7 +605,7 @@ impl JITMemoryProvider for SharedPages {
         #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
         // SAFETY: the caller promises what the wrapped provider's method needs.
         unsafe {
-            self.provider().free_memory();
+            self.provider().free();
         }
     }
 
@@ -574,7 +613,7 @@ impl JITMemoryProvider for SharedPages {
         &mut self,
         branch_protection: cranelift_jit::BranchProtection,
     ) -> cranelift_module::ModuleResult<()> {
-        self.provider().finalize(branch_protection)
+        self.provider().pages.finalize(branch_protection)
     }
 }
 
@@ -615,11 +654,27 @@ pub fn mapped_jit_units() -> usize {
     MAPPED_JIT_UNITS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The bytes of code and data this process's JIT units asked for and still
+/// have mapped.
+static MAPPED_JIT_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The bytes of code and data the units this process compiled with the JIT
+/// still have mapped. These pages are outside the counted live heap. Each
+/// allocation is mapped whole pages at a time, so the pages mapped are at most
+/// one page more per allocation.
+#[must_use]
+pub fn mapped_jit_bytes() -> usize {
+    MAPPED_JIT_BYTES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl JitPages {
     /// The module `builder` makes, mapping its pages through a provider this
     /// keeps a handle to.
     fn new(mut builder: JITBuilder) -> Self {
-        let pages = Arc::new(Mutex::new(SystemMemoryProvider::new()));
+        let pages = Arc::new(Mutex::new(Provider {
+            pages: SystemMemoryProvider::new(),
+            bytes: 0,
+        }));
         builder.memory_provider(Box::new(SharedPages(Arc::clone(&pages))));
         let module = JITModule::new(builder);
         MAPPED_JIT_UNITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -710,7 +765,7 @@ impl Drop for JitPages {
             self.pages
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .free_memory();
+                .free();
         }
         MAPPED_JIT_UNITS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         #[cfg(test)]

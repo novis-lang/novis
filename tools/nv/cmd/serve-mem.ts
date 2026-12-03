@@ -265,6 +265,12 @@ async function liveHeap(data: string): Promise<number> {
   return Number(/"live":(-?\d+)/.exec(await endpointLine(data, "heap 1"))?.[1] ?? NaN);
 }
 
+/** The bytes of code the server's mapped units have, and how many units, from its endpoint's `heap 1` line. */
+async function liveCode(data: string): Promise<{ code: number; units: string }> {
+  const reply = await endpointLine(data, "heap 1");
+  return { code: Number(/"code":(\d+)/.exec(reply)?.[1] ?? NaN), units: /"units":(\d+)/.exec(reply)?.[1] ?? "?" };
+}
+
 /** The server's long idle, in seconds (`LONG_IDLE` in `nvs_host::quiet`), which a rest skips. */
 const LONG_IDLE_SECONDS = 600;
 
@@ -898,7 +904,8 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       const first = rests.get(1) ?? { priv, live };
       rests.set(round, { priv, live });
       const since = round >= 1 ? `, ${mb(priv - first.priv)} and ${mb(live - first.live)} since burst 1` : "";
-      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live${since}; ${resting} cores rest`);
+      const code = await liveCode(join(dir, ".data"));
+      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live, ${mb(code.code)} MB code in ${code.units} units${since}; ${resting} cores rest`);
     }
   };
   await sample(0);
