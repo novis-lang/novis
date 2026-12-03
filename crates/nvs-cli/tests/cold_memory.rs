@@ -784,6 +784,22 @@ fn an_unloaded_program_answers_its_next_request_from_the_store() {
     assert_eq!(recorded(&loaded, "units"), 1, "{loaded}");
 }
 
+/// An edit written after the long idle unloaded the program reaches the next request, which
+/// compiles the program. `script`'s `a_compile_a_request_makes_is_not_charged_to_the_request`
+/// proves that compile is not charged to the request's memory limit.
+#[test]
+fn an_edit_after_the_long_idle_reaches_the_next_request() {
+    let served = Served::developing("edited-cold");
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    unload(&served);
+    std::fs::write(
+        served.dir.join("app.nvs"),
+        SERVED.replace("echo 'ok';", "echo 'edited';"),
+    )
+    .expect("the edit is written");
+    assert_eq!(served.get("/"), "edited", "{}", served.said());
+}
+
 /// A loopback peer that runs `talk` on each connection it accepts. It returns its port, a
 /// channel that gets each connection's end, and how many connections it accepted. `talk`
 /// returns once the client closed the connection.

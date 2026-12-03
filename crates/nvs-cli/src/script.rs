@@ -1657,6 +1657,10 @@ impl Compiler {
         {
             return answer;
         }
+        // The unit is this cache's, kept across requests, so its compile is counted against the
+        // process and not the request that named the path. Without the bracket the first request
+        // after the long idle unloaded a large program crossed `[limits] memory` and answered 500.
+        let _process = nvs_runtime::budget::Detached::begin();
         let written = PathBuf::from(path);
         match self.look(path, &written, known) {
             Ok(observed) => {
@@ -4856,6 +4860,25 @@ mod tests {
         let _first = compiler.resolve(&path).expect("the child compiles");
         let _second = compiler.resolve(&path).expect("and again, from the cache");
         assert_eq!(shared(&compiler.units).len(), 1);
+    }
+
+    /// A request that names a path with no unit compiles it, as the first request after the long
+    /// idle unloaded it does. The unit is the process's, so the compile is not charged to the
+    /// request: a 64 KB limit is neither crossed nor moved.
+    #[test]
+    fn a_compile_a_request_makes_is_not_charged_to_the_request() {
+        let compiler = Compiler::default();
+        let path = from_root("examples/isolate/capture.nvs");
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_memory_limit(64 * 1024);
+        let before = ctx.memory_used();
+        let unit = compiler.unit(&path);
+        let refused = nvs_runtime::budget::refused();
+        let used = ctx.memory_used();
+        assert!(unit.is_ok(), "the program compiles: {:?}", unit.err());
+        drop(unit);
+        assert!(!refused, "the compile crossed the request's memory limit");
+        assert_eq!(used, before, "the compile was charged to the request");
     }
 
     /// A program whose `autoload` resolution really probes: `Framework\Core` is
