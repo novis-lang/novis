@@ -2442,6 +2442,10 @@ impl Compiler {
             // and every row of the program, and a file whose key the last compile
             // kept is linked from its stubs. A debugged, counted or checked build
             // lowers the whole program, as a program with no rows hash does.
+            let canonical: Vec<Option<PathBuf>> = files
+                .iter()
+                .map(|file| file.src.path().map(nvs_diagnostics::canonical_key))
+                .collect();
             let keys = rows
                 .filter(|_| {
                     incremental
@@ -2449,24 +2453,41 @@ impl Compiler {
                         && !self.counts
                         && !nvs_codegen::is_checking_types()
                 })
-                .map(|rows| lowering_keys(rows, self.env(), &files, &texts));
-            let reused = keys
+                .map(|rows| lowering_keys(rows, self.env(), &files, &texts, &canonical));
+            let cache = shared(&self.cache).clone();
+            let part_files: Option<Vec<crate::cache::record::PartFile<'_>>> = files
+                .iter()
+                .zip(&canonical)
+                .map(|(file, path)| Some((file.src.id(), path.as_deref()?)))
+                .collect();
+            // With nothing kept in memory, as in a new process, each file's lowered
+            // part comes from the store.
+            let stored = keys
                 .as_deref()
-                .zip(kept.as_deref())
-                .and_then(|(keys, kept)| {
-                    crate::in_place::lower(|| {
-                        nvs_ir::lower::lower_program_reusing(
-                            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                            &files,
-                            &checked.exprs,
-                            &checked.interner,
-                            &checked.enums,
-                            &checked.layouts,
-                            keys,
-                            kept.reusable(),
-                        )
-                    })
+                .zip(cache.as_ref())
+                .zip(part_files.as_deref())
+                .filter(|_| kept.is_none())
+                .and_then(|((keys, cache), part_files)| {
+                    crate::cache::record::reusable(cache, keys, part_files)
                 });
+            let reusable = kept
+                .as_deref()
+                .map(crate::cache::Kept::reusable)
+                .or(stored.as_ref());
+            let reused = keys.as_deref().zip(reusable).and_then(|(keys, reusable)| {
+                crate::in_place::lower(|| {
+                    nvs_ir::lower::lower_program_reusing(
+                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                        &files,
+                        &checked.exprs,
+                        &checked.interner,
+                        &checked.enums,
+                        &checked.layouts,
+                        keys,
+                        reusable,
+                    )
+                })
+            });
             let (lowered, count, stubs) = match reused {
                 Some((program, count)) => (program, count, true),
                 None => (whole(), files.len(), false),
@@ -2479,7 +2500,6 @@ impl Compiler {
             let id: Arc<str> = nvs_config::cache::program_id(&texts, self.env())
                 .to_string()
                 .into();
-            let cache = shared(&self.cache).clone();
             let compile = |lowered: &nvs_ir::Program| {
                 crate::cache::unit_for_kept(
                     lowered,
@@ -2509,8 +2529,26 @@ impl Compiler {
                         pending,
                         ..
                     } = built;
+                    let mut records = records;
                     if let (Some(kept), Some(keys)) = (kept.as_mut(), keys.as_deref()) {
                         kept.keep_lowering(&lowered, keys);
+                        // The part of each file lowered now, and the program's, are
+                        // written after the swap, for the next process.
+                        if count > 0
+                            && let (Some(cache), Some(part_files)) =
+                                (cache.as_ref(), part_files.as_deref())
+                        {
+                            let whole = count == files.len();
+                            crate::cache::record::prepare_parts(
+                                records.get_or_insert_with(|| {
+                                    crate::cache::record::Records::new(cache)
+                                }),
+                                kept.reusable(),
+                                keys,
+                                part_files,
+                                |key| whole || !reusable.is_some_and(|before| before.holds(key)),
+                            );
+                        }
                     }
                     // Under `incremental` the unit's code is held for the next
                     // compile of this path; without it, whatever was held is freed.
@@ -2601,32 +2639,45 @@ struct Looks {
     probes: ProbeHash,
 }
 
-/// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
-/// stamp is kept only where it can vouch for a read that began at `started`.
 /// The key of each file's lowered part, one per file of `files` in order: BLAKE3 over `rows`,
-/// the hash of every row of the program, the environment, the file's id, its text digest from
-/// `texts` and whether it is the entry file. A file's lowering reads its own text and those rows
-/// alone, so a file under the same key lowers to the same IR (`nvs_ir::lower::reuse`).
+/// the hash of every row of the program, the environment, the file's canonical path from
+/// `canonical`, its text digest from `texts` and whether it is the entry file. A file's lowering
+/// reads its own text and those rows alone, so a file under the same key lowers to the same IR
+/// (`nvs_ir::lower::reuse`), and the key holds in another process. A file with no path is named
+/// by its id, which holds in this process alone.
 fn lowering_keys(
     rows: [u8; 32],
     env: EnvHash,
     files: &[nvs_types::ProgramFile<'_>],
     texts: &[Digest],
+    canonical: &[Option<PathBuf>],
 ) -> Vec<[u8; 32]> {
     files
         .iter()
         .zip(texts)
+        .zip(canonical)
         .enumerate()
-        .map(|(at, (file, text))| {
+        .map(|(at, ((file, text), path))| {
             let mut hasher = blake3::Hasher::new();
             hasher.update(b"nvs lowered part\0");
             hasher.update(&rows);
             hasher.update(env.digest().as_bytes());
-            hasher.update(
-                &u64::try_from(file.src.id().index())
-                    .unwrap_or(u64::MAX)
-                    .to_le_bytes(),
-            );
+            match path {
+                Some(path) => {
+                    let path = path.as_os_str().as_encoded_bytes();
+                    hasher.update(&[1]);
+                    hasher.update(&u64::try_from(path.len()).unwrap_or(u64::MAX).to_le_bytes());
+                    hasher.update(path);
+                }
+                None => {
+                    hasher.update(&[0]);
+                    hasher.update(
+                        &u64::try_from(file.src.id().index())
+                            .unwrap_or(u64::MAX)
+                            .to_le_bytes(),
+                    );
+                }
+            }
             hasher.update(text.as_bytes());
             hasher.update(&[u8::from(at == 0)]);
             *hasher.finalize().as_bytes()
@@ -2634,6 +2685,8 @@ fn lowering_keys(
         .collect()
 }
 
+/// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
+/// stamp is kept only where it can vouch for a read that began at `started`.
 fn looks(looked: crate::Looked, skip: Option<&Path>, started: SystemTime) -> Looks {
     let answers = looked
         .probed

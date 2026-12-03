@@ -7938,3 +7938,81 @@ fn a_file_under_the_same_key_is_linked_from_its_stubs_as_a_fresh_lowering_links_
     assert!(moved.functions.iter().all(|f| !f.is_stub()));
     assert_eq!(moved.copies, again.copies);
 }
+
+/// A file's lowered part and the program's, written and read back as a new process reads them,
+/// link the program a part kept in memory links. A record cut short does not decode.
+#[test]
+fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
+    let src = concat!(
+        "<?nvs\n",
+        "final class Box {\n",
+        "  public function keep(int $x): void {\n",
+        "    array<int> $l = [1, 2];\n",
+        "    array<int> $k = Core\\Arr::append($l, $x);\n",
+        "    echo Core\\Arr::count($l), Core\\Arr::count($k);\n",
+        "  }\n",
+        "}\n",
+        "var $box = new Box();\n",
+        "$box->keep(3);\n",
+    );
+    let mut map = SourceMap::new();
+    let file = map.add("t.nvs", src);
+    let mut diags = Diagnostics::new();
+    let stmts = parse_file(map.file(file), &mut diags);
+    let module = nvs_hir::resolve_file(&stmts, map.file(file), &mut diags);
+    let mut checked_types = TypeInterner::new();
+    let mut exprs = ExprTypeTable::new();
+    let files = [nvs_types::ProgramFile {
+        src: map.file(file),
+        stmts: &stmts,
+    }];
+    let enums =
+        nvs_types::check_program(&files, &module, &mut checked_types, &mut exprs, &mut diags);
+    assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
+    let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
+    let fresh = super::lower_program("<script>", &files, &exprs, &checked_types, &enums, &layouts);
+    let key = [[1; 32]];
+    let kept = fresh.reusable(&key, |_| Some([7; 32]));
+    let ids = [file];
+    let program = kept
+        .encode_program(&ids)
+        .expect("the program's part encodes");
+    let part = kept
+        .encode_file(&key[0], &ids)
+        .expect("the file's part encodes");
+    let mut read = super::Reusable::from_program(&program, &ids).expect("it decodes");
+    assert!(
+        read.add_file(key[0], &part, &ids),
+        "the file's part decodes"
+    );
+    assert!(read.holds(&key[0]));
+    let relink = |reusable: &super::Reusable| {
+        super::lower_program_reusing(
+            "<script>",
+            &files,
+            &exprs,
+            &checked_types,
+            &enums,
+            &layouts,
+            &key,
+            reusable,
+        )
+        .expect("nothing in the fixture needs a stub's blocks")
+    };
+    let (from_memory, _) = relink(&kept);
+    let (from_record, lowered) = relink(&read);
+    assert_eq!(lowered, 0, "no file is lowered again");
+    let names = |p: &crate::ir::Program| -> Vec<String> {
+        p.functions.iter().map(|f| f.name.clone()).collect()
+    };
+    assert_eq!(names(&from_record), names(&from_memory));
+    assert_eq!(from_record.copies, from_memory.copies);
+    assert_eq!(
+        from_record.linked, from_memory.linked,
+        "every function's link record"
+    );
+    assert_eq!(from_record.query_sites(), from_memory.query_sites());
+    let cut = &part[..part.len() - 1];
+    assert!(!read.add_file([2; 32], cut, &ids), "a cut part is a miss");
+    assert!(super::Reusable::from_program(&program[..program.len() - 1], &ids).is_none());
+}

@@ -24,12 +24,28 @@
 //!
 //! **What it spends:** per function of a kept file, its stub; per kept file, the classes its
 //! lowering synthesized. Held with the program's kept code until the next compile replaces it.
+//!
+//! # A new process takes the parts from the store
+//!
+//! [`Reusable::encode_file`] writes one file's part, and [`Reusable::encode_program`] writes
+//! what belongs to the whole program: each file's key in order and the lent bodies. A new
+//! process reads them back with [`Reusable::from_program`] and [`Reusable::add_file`], and lowers
+//! the program from them as a reload does. Neither holds a process's ids: a span names its
+//! file by its index in a list the caller gives (`crate::stored`). A part that does not encode is
+//! not written, and that file is lowered in the next process.
+//!
+//! **The limit:** a new process has no record of the code generator's, so its stubs keep their
+//! code only where the whole program's code is in the store and nothing is emitted. After an
+//! edit the emit needs a stub's instructions, the compile gives an error, and the caller lowers
+//! the whole program. So only an unchanged tree skips the lowering at start.
 
 use std::ops::Range;
 
+use nvs_diagnostics::SourceId;
 use nvs_types::EnumTable;
 use nvs_types::expr_table::ExprTypeTable;
 use nvs_types::layout::ClassLayoutTable;
+use nvs_types::record::{Codec, codec_struct};
 use nvs_types::ty::TypeInterner;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -136,7 +152,78 @@ impl Program {
     }
 }
 
+/// The version of a lowered part's format. It moves with every change to a type a stub holds.
+const PART_FORMAT: u32 = 1;
+
+codec_struct!(FilePart {
+    methods,
+    method_classes,
+    script,
+    script_classes,
+});
+
 impl Reusable {
+    /// The record of the part this keeps under `key`, with each span's file named by its
+    /// index in `files`. `None` where this keeps no part under `key`, or the part does not
+    /// encode (`crate::stored`).
+    #[must_use]
+    pub fn encode_file(&self, key: &[u8; 32], files: &[SourceId]) -> Option<Vec<u8>> {
+        let part = self.files.get(key)?;
+        nvs_types::record::encode_with(&TypeInterner::default(), files, |w| {
+            PART_FORMAT.put(w);
+            part.put(w);
+        })
+    }
+
+    /// The record of what this keeps for the whole program: each file's key in order, and the
+    /// lent bodies with their callees. `None` where the lent bodies have no stubs, or one does
+    /// not encode.
+    #[must_use]
+    pub fn encode_program(&self, files: &[SourceId]) -> Option<Vec<u8>> {
+        let (lent, callees) = self.lent.as_ref()?;
+        nvs_types::record::encode_with(&TypeInterner::default(), files, |w| {
+            PART_FORMAT.put(w);
+            self.order.put(w);
+            lent.put(w);
+            callees.put(w);
+        })
+    }
+
+    /// What a record of [`Self::encode_program`] keeps, with no file's part yet, and each span's
+    /// file given the id in `files`. `None` where the record does not decode whole.
+    #[must_use]
+    pub fn from_program(bytes: &[u8], files: &[SourceId]) -> Option<Self> {
+        nvs_types::record::decode_with(bytes, &mut TypeInterner::default(), files, |r| {
+            (u32::take(r)? == PART_FORMAT).then_some(())?;
+            let order = Codec::take(r)?;
+            let lent = Codec::take(r)?;
+            let callees = Codec::take(r)?;
+            Some(Self {
+                order,
+                files: FxHashMap::default(),
+                lent: Some((lent, callees)),
+            })
+        })
+    }
+
+    /// Adds the part a record of [`Self::encode_file`] holds, under `key`, with each span's file
+    /// given the id in `files`. False where the record does not decode whole, and then nothing
+    /// is added.
+    pub fn add_file(&mut self, key: [u8; 32], bytes: &[u8], files: &[SourceId]) -> bool {
+        let part =
+            nvs_types::record::decode_with(bytes, &mut TypeInterner::default(), files, |r| {
+                (u32::take(r)? == PART_FORMAT).then_some(())?;
+                FilePart::take(r)
+            });
+        part.map(|part| self.files.insert(key, part)).is_some()
+    }
+
+    /// Whether this keeps the part of the file under `key`.
+    #[must_use]
+    pub fn holds(&self, key: &[u8; 32]) -> bool {
+        self.files.contains_key(key)
+    }
+
     /// How many files this keeps the stubs of.
     #[must_use]
     pub fn len(&self) -> usize {

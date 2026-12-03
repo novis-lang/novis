@@ -1576,9 +1576,9 @@ fn front_end_in(
                     )
                 });
             checked = session.walked() - walked;
-            let records = store
-                .as_ref()
-                .and_then(|store| cache::record::prepare(session, store, &sources, base.as_bytes()));
+            let records = store.as_ref().and_then(|store| {
+                cache::record::prepare(session, store, &sources, base.as_bytes())
+            });
             rows = session.rows();
             let interner = session.shared_interner();
             match looked.as_deref_mut() {

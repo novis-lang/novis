@@ -39,6 +39,11 @@
 //! the list names it. No contributor has to remember the codec. A type with
 //! private fields invokes the macro in its own module.
 //!
+//! **Another crate writes its own types' codecs with the same parts.**
+//! [`Codec`], [`Writer`], [`Reader`] and the three macros are public and
+//! hidden from the docs, so `nvs-ir` writes a file's lowered part with
+//! [`encode_with`] and [`decode_with`], under this module's format and checks.
+//!
 //! **[`FORMAT`] moves with every change to a type the codec writes**: a new
 //! field, a removed one, a new variant or a changed tag. The store's header
 //! carries the build's hash too, so a record written by another build is
@@ -75,7 +80,8 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 pub const FORMAT: u32 = 1;
 
 /// A value the record can hold.
-pub(crate) trait Codec: Sized {
+#[doc(hidden)]
+pub trait Codec: Sized {
     /// Writes the value.
     fn put(&self, w: &mut Writer<'_>);
     /// Reads a value, or `None` where the bytes are not one.
@@ -83,7 +89,9 @@ pub(crate) trait Codec: Sized {
 }
 
 /// Where a record is written.
-pub(crate) struct Writer<'a> {
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct Writer<'a> {
     out: Vec<u8>,
     interner: &'a TypeInterner,
     files: FxHashMap<SourceId, u32>,
@@ -98,6 +106,12 @@ pub(crate) struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// Fails the encode: the value cannot be written in a record, such as a
+    /// lowered function that still has blocks.
+    pub fn fail(&mut self) {
+        self.broken = true;
+    }
+
     fn raw(&mut self, bytes: &[u8]) {
         self.out.extend_from_slice(bytes);
     }
@@ -135,7 +149,9 @@ impl Writer<'_> {
 }
 
 /// Where a record is read from.
-pub(crate) struct Reader<'a> {
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     interner: &'a mut TypeInterner,
@@ -172,6 +188,79 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The record `put` writes, with each type written as its structure and each
+/// file as its index in `files`, under [`FORMAT`].
+///
+/// `interner` is the one the value's types belong to. `None` where `put`
+/// failed the encode, a span names a file not in `files`, or a list is longer
+/// than a `u32`.
+#[doc(hidden)]
+#[must_use]
+pub fn encode_with(
+    interner: &TypeInterner,
+    files: &[SourceId],
+    put: impl FnOnce(&mut Writer<'_>),
+) -> Option<Vec<u8>> {
+    let mut w = Writer {
+        out: Vec::new(),
+        interner,
+        files: files
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| Some((*id, u32::try_from(index).ok()?)))
+            .collect(),
+        types: FxHashMap::default(),
+        table: Vec::new(),
+        count: 0,
+        broken: false,
+    };
+    put(&mut w);
+    if w.broken {
+        return None;
+    }
+    let mut record = Vec::with_capacity(8 + w.table.len() + w.out.len());
+    record.extend_from_slice(&FORMAT.to_le_bytes());
+    record.extend_from_slice(&w.count.to_le_bytes());
+    record.extend_from_slice(&w.table);
+    record.extend_from_slice(&w.out);
+    Some(record)
+}
+
+/// The value `take` reads from a record [`encode_with`] wrote, with its types
+/// interned into `interner` and its files given the ids in `files`, in the
+/// order the record was written with. `None` where the record does not decode
+/// whole, and then `interner` may hold types the record named.
+#[doc(hidden)]
+pub fn decode_with<T>(
+    bytes: &[u8],
+    interner: &mut TypeInterner,
+    files: &[SourceId],
+    take: impl FnOnce(&mut Reader<'_>) -> Option<T>,
+) -> Option<T> {
+    let mut r = Reader {
+        bytes,
+        at: 0,
+        interner,
+        files,
+        types: Vec::new(),
+    };
+    if u32::take(&mut r)? != FORMAT {
+        return None;
+    }
+    let count = r.len()?;
+    r.types.reserve(r.capacity(count));
+    for _ in 0..count {
+        let id = match Ty::take(&mut r)? {
+            Ty::Union(members) => r.interner.make_union(members),
+            Ty::Intersection(members) => r.interner.make_intersection(members),
+            ty => r.interner.intern(ty),
+        };
+        r.types.push(id);
+    }
+    let value = take(&mut r)?;
+    (r.at == bytes.len()).then_some(value)
+}
+
 impl FileOutput {
     /// The record of this output: every field, with each type written as its
     /// structure and each file as its index in `files`.
@@ -180,29 +269,7 @@ impl FileOutput {
     /// span names a file not in `files`, or a list is longer than a `u32`.
     #[must_use]
     pub fn encode(&self, interner: &TypeInterner, files: &[SourceId]) -> Option<Vec<u8>> {
-        let mut w = Writer {
-            out: Vec::new(),
-            interner,
-            files: files
-                .iter()
-                .enumerate()
-                .filter_map(|(index, id)| Some((*id, u32::try_from(index).ok()?)))
-                .collect(),
-            types: FxHashMap::default(),
-            table: Vec::new(),
-            count: 0,
-            broken: false,
-        };
-        self.put(&mut w);
-        if w.broken {
-            return None;
-        }
-        let mut record = Vec::with_capacity(8 + w.table.len() + w.out.len());
-        record.extend_from_slice(&FORMAT.to_le_bytes());
-        record.extend_from_slice(&w.count.to_le_bytes());
-        record.extend_from_slice(&w.table);
-        record.extend_from_slice(&w.out);
-        Some(record)
+        encode_with(interner, files, |w| self.put(w))
     }
 
     /// The output a record holds, with its types interned into `interner`
@@ -216,33 +283,13 @@ impl FileOutput {
         if interner.is_empty() {
             interner.layer_over(&crate::core_lib::base().interner);
         }
-        let mut r = Reader {
-            bytes,
-            at: 0,
-            interner,
-            files,
-            types: Vec::new(),
-        };
-        if u32::take(&mut r)? != FORMAT {
-            return None;
-        }
-        let count = r.len()?;
-        r.types.reserve(r.capacity(count));
-        for _ in 0..count {
-            let id = match Ty::take(&mut r)? {
-                Ty::Union(members) => r.interner.make_union(members),
-                Ty::Intersection(members) => r.interner.make_intersection(members),
-                ty => r.interner.intern(ty),
-            };
-            r.types.push(id);
-        }
-        let output = Self::take(&mut r)?;
-        (r.at == bytes.len() && output.exprs.ids_in_range()).then_some(output)
+        decode_with(bytes, interner, files, Self::take).filter(|output| output.exprs.ids_in_range())
     }
 }
 
 /// Writes the codec of a struct with named fields from the list of its
 /// fields. The list is a pattern with no `..`, so it names every field.
+#[macro_export]
 macro_rules! codec_struct {
     ($ty:ty { $($field:ident),* $(,)? }) => {
         impl $crate::record::Codec for $ty {
@@ -259,6 +306,7 @@ macro_rules! codec_struct {
 }
 
 /// Writes the codec of a tuple struct from a name for each of its fields.
+#[macro_export]
 macro_rules! codec_tuple {
     ($ty:ident ( $($field:ident),* $(,)? )) => {
         impl $crate::record::Codec for $ty {
@@ -277,6 +325,7 @@ macro_rules! codec_tuple {
 /// Writes the codec of an enum from a tag and a pattern for each variant.
 /// The match has no wildcard, so it names every variant, and each pattern
 /// names every field.
+#[macro_export]
 macro_rules! codec_enum {
     ($ty:ty {
         $( $tag:literal => $variant:ident
@@ -309,7 +358,17 @@ macro_rules! codec_enum {
     };
 }
 
-pub(crate) use {codec_enum, codec_struct, codec_tuple};
+#[doc(hidden)]
+pub use crate::{codec_enum, codec_struct, codec_tuple};
+
+impl<const N: usize> Codec for [u8; N] {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.raw(self);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        r.array()
+    }
+}
 
 macro_rules! codec_int {
     ($($int:ty),*) => {$(

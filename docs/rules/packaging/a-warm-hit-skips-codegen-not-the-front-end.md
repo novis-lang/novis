@@ -19,9 +19,18 @@ digest the check read (`rule:config/the-extension-set-is-in-every-unit-key`), an
   names looked up. Every pass after the check reads the expression table: `nvs check`'s copy and
   form warnings lower the whole program from it, and a run, a test and a server lower every file
   and build the route table from it. So diagnostics alone cannot stand in for a check;
-- the key of each function whose first statement is in the file, and each function's stub: what the
-  link of the program reads from a function it does not lower again
-  (`rule:config/an-edit-reaches-the-next-request-without-a-restart`).
+- the key of each function whose first statement is in the file.
+
+**Each source file also has a lowered part**, under its lowering key: the file's text, its canonical
+path and the hash of every row of the program. It holds each function's stub, which is what the
+link of the program reads from a function it does not lower again
+(`rule:config/an-edit-reaches-the-next-request-without-a-restart`), and the classes the file's
+lowering made. The program's own part holds each file's lowering key in order and the lent bodies,
+under a key over every file's lowering key. A compile under `[opcache] incremental` with nothing
+kept in memory, which is a server's first compile, links every file whose part it finds from its
+stubs. A stub holds no instructions, so its code must come from the store whole: after an edit, the
+emit needs a stub's instructions, and the whole program is lowered once. So a start on an unchanged
+tree lowers no file, and a start after an edit lowers every file, as before.
 
 **A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written. A type
 is written as its structure and interned into the reading process's interner, and a position is a

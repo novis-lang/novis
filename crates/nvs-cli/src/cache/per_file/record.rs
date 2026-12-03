@@ -30,6 +30,19 @@
 //! in hand, and [`Records::write`] publishes them once the unit serves, as the code's own store
 //! writes are made (`super::Pending`). **Memory:** the encoded record of each file the compile
 //! checked, from the compile until the write. One edit's files, never per request.
+//!
+//! # A file's lowered part
+//!
+//! A server keeps each file's lowered part under [`part_key`], the file's lowering key, which
+//! covers its text, its canonical path and every row of the program. The program's own part,
+//! each file's key in order and the lent bodies, is under [`program_key`], over every file's
+//! lowering key. Both are records of the same shape with no reads, and the output is the part
+//! `nvs_ir::lower::Reusable` encodes. A compile with nothing kept in memory takes every part it
+//! finds ([`reusable`]), and lowers each file that has none. A compile writes the part of each
+//! file it lowered, and the program's part, after the swap ([`prepare_parts`]).
+//!
+//! **Cost of a warm start:** one store read and one decode per file, and no lowering. **Memory:**
+//! the encoded part of each file the compile lowered, from the compile until the write.
 
 use std::path::{Path, PathBuf};
 
@@ -158,6 +171,14 @@ impl std::fmt::Debug for Records {
 }
 
 impl Records {
+    /// No records yet, for `cache`.
+    pub(crate) fn new(cache: &Cache) -> Self {
+        Self {
+            cache: cache.clone(),
+            payloads: Vec::new(),
+        }
+    }
+
     /// Writes each record. A write that fails is a record the next process does not find, and
     /// that file is checked then.
     pub(crate) fn write(self) {
@@ -218,6 +239,95 @@ pub(crate) fn prepare(
 /// [`key`] under `cache`'s environment.
 fn key_of(path: &Path, text: &[u8; 32], front: &[u8; 32], cache: &Cache) -> Digest {
     key(path, text, front, cache.env())
+}
+
+/// The key the lowered part of the file whose lowering key is `lowering` is stored under.
+pub(crate) fn part_key(lowering: &[u8; 32], env: EnvHash) -> Digest {
+    let mut keyed = b"nvs lowered part\0".to_vec();
+    keyed.extend_from_slice(lowering);
+    artifact_key(content_hash(&keyed), env)
+}
+
+/// The key the lowered part of a whole program is stored under: every file's lowering key, in
+/// order, so a program whose files or order moved finds none.
+pub(crate) fn program_key(keys: &[[u8; 32]], env: EnvHash) -> Digest {
+    let mut keyed = b"nvs lowered program\0".to_vec();
+    for key in keys {
+        keyed.extend_from_slice(key);
+    }
+    artifact_key(content_hash(&keyed), env)
+}
+
+/// One program file for a lowered part: its id in this process and its canonical path.
+pub(crate) type PartFile<'a> = (SourceId, &'a Path);
+
+/// The lowered parts the store keeps for a program whose files have the lowering keys `keys`
+/// and are `files`, in order. `None` where the program's own part is missing or does not
+/// decode. A file whose part is missing is lowered.
+pub(crate) fn reusable(
+    cache: &Cache,
+    keys: &[[u8; 32]],
+    files: &[PartFile<'_>],
+) -> Option<nvs_ir::lower::Reusable> {
+    let ids: FxHashMap<&Path, SourceId> = files.iter().map(|(id, path)| (*path, *id)).collect();
+    let named = |record: &Record<'_>| -> Option<Vec<SourceId>> {
+        record
+            .paths
+            .iter()
+            .map(|path| ids.get(path.as_path()).copied())
+            .collect()
+    };
+    let found = cache.load(program_key(keys, cache.env()))?;
+    let record = decode(found.payload())?;
+    let mut reusable = nvs_ir::lower::Reusable::from_program(record.output, &named(&record)?)?;
+    for key in keys {
+        let Some(found) = cache.load(part_key(key, cache.env())) else {
+            continue;
+        };
+        let Some(record) = decode(found.payload()) else {
+            continue;
+        };
+        if let Some(named) = named(&record) {
+            reusable.add_file(*key, record.output, &named);
+        }
+    }
+    Some(reusable)
+}
+
+/// Adds to `records` the lowered part `reusable` keeps for each file of `files` whose lowering
+/// key in `keys` `owed` names, and the program's own part. A part that does not encode is left
+/// out, and the next process lowers that file.
+pub(crate) fn prepare_parts(
+    records: &mut Records,
+    reusable: &nvs_ir::lower::Reusable,
+    keys: &[[u8; 32]],
+    files: &[PartFile<'_>],
+    owed: impl Fn(&[u8; 32]) -> bool,
+) {
+    let env = records.cache.env();
+    let ids: Vec<SourceId> = files.iter().map(|(id, _)| *id).collect();
+    let paths: Vec<&Path> = files.iter().map(|(_, path)| *path).collect();
+    for (key, (id, path)) in keys.iter().zip(files) {
+        if !owed(key) {
+            continue;
+        }
+        // A part names its own file alone where it can, so it holds when another file moves.
+        let payload = match reusable.encode_file(key, &[*id]) {
+            Some(own) => encode(&[], &[*path], &own),
+            None => reusable
+                .encode_file(key, &ids)
+                .and_then(|all| encode(&[], &paths, &all)),
+        };
+        if let Some(payload) = payload {
+            records.payloads.push((part_key(key, env), payload));
+        }
+    }
+    if let Some(payload) = reusable
+        .encode_program(&ids)
+        .and_then(|program| encode(&[], &paths, &program))
+    {
+        records.payloads.push((program_key(keys, env), payload));
+    }
 }
 
 #[cfg(test)]

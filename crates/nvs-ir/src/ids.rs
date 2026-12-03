@@ -64,6 +64,16 @@ id_newtype!(
     ValueId
 );
 
+/// A block is written as its index, so a stub's entry block is read back as it was.
+impl nvs_types::record::Codec for BlockId {
+    fn put(&self, w: &mut nvs_types::record::Writer<'_>) {
+        nvs_types::record::Codec::put(&self.0, w);
+    }
+    fn take(r: &mut nvs_types::record::Reader<'_>) -> Option<Self> {
+        <u32 as nvs_types::record::Codec>::take(r).map(Self)
+    }
+}
+
 /// Hands out [`StmtId`]/[`EdgeId`]/[`BlockId`]/[`ValueId`]s in lowering
 /// order, and records the [`Span`] each [`StmtId`]/[`EdgeId`] carries for
 /// provenance — the same span a diagnostic about that statement would
