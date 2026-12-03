@@ -7224,10 +7224,31 @@ mod tests {
 
     /// The one-field shape `{ name: string }` at the ABI a compiled call site
     /// hands `jsonAs<T>()`: a descriptor, the `array<...>` flag and the wire
-    /// contract. The table is leaked because a descriptor's address is its
-    /// identity and it must outlive every instance made from it.
+    /// contract. The table is made once per test thread, and [`NAMED_SHAPE`]
+    /// frees it when the thread ends: a descriptor's address is its identity
+    /// and it must outlive every instance made from it, and every test releases
+    /// its instances before it returns.
     fn named_shape() -> (
         *const nvs_runtime::ClassDesc,
+        *const nvs_runtime::ShapeCodec,
+    ) {
+        NAMED_SHAPE.with(|(table, id, codec)| (table.desc(*id), *codec))
+    }
+
+    thread_local! {
+        /// The table [`named_shape`] reads, with its class and its codec, freed
+        /// when the test thread ends.
+        static NAMED_SHAPE: (
+            Box<nvs_runtime::ClassTable>,
+            nvs_runtime::ClassId,
+            *const nvs_runtime::ShapeCodec,
+        ) = named_shape_table();
+    }
+
+    /// The table that declares `{ name: string }`, its class and its codec.
+    fn named_shape_table() -> (
+        Box<nvs_runtime::ClassTable>,
+        nvs_runtime::ClassId,
         *const nvs_runtime::ShapeCodec,
     ) {
         use nvs_runtime::{ClassTable, CodecField, CodecTy};
@@ -7250,8 +7271,7 @@ mod tests {
             default: None,
         }];
         let shape = table.define_shape_codec(codec, vec![std::ptr::null()], vec![std::ptr::null()]);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        (table.desc(id), shape)
+        (Box::new(table), id, shape)
     }
 
     /// `Core\Http\Response::jsonAs` hydrates a UTF-8 body into the shape it was

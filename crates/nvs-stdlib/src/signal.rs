@@ -233,10 +233,42 @@ mod tests {
     ///
     /// `nvs_runtime::call_callable` reads a callable's arity and invoke address
     /// and nothing else, so this is a whole `callable` with no compiler in front
-    /// of it. The table is leaked because a descriptor's address is its identity
-    /// and it must outlive every instance made from it; the test process exiting
-    /// is what reclaims it.
+    /// of it. The table is made once per test thread, and [`HANDLER_TABLE`]
+    /// frees it when the thread ends: a descriptor's address is its identity
+    /// and it must outlive every instance made from it, and every test releases
+    /// its handler before it returns.
     fn a_handler() -> Value {
+        let (table, id) = HANDLER_TABLE.with(|(table, id)| {
+            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `HANDLER_TABLE`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static nvs_runtime::ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(0));
+        object.set_field(nvs_runtime::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`a_handler`] makes its values from, freed when the
+        /// test thread ends.
+        static HANDLER_TABLE: (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) =
+            handler_table();
+    }
+
+    /// The one-class table of a `callable` whose `invoke` is
+    /// [`records_what_it_saw`].
+    fn handler_table() -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -258,16 +290,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives every \
-                      instance made from it — `NvsObj::new`'s whole obligation"
-        )]
-        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
-        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(0));
-        object.set_field(nvs_runtime::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// Registers a handler on `ctx` through the member itself, and hands back

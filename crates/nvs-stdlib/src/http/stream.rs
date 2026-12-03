@@ -1450,6 +1450,25 @@ mod tests {
     use super::{CHUNKS, Dispatched, EVENTS, EventScan, Fault, LINES, STREAM, line_from};
     use nvs_runtime::{Ctx, Tag, Value};
 
+    /// Releases the one reference a test owns to `value`.
+    fn dropped(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "each caller owns exactly this reference and reads the value no more"
+        )]
+        // SAFETY: the caller hands over the one reference it owns.
+        unsafe {
+            value.release();
+        }
+    }
+
+    /// Releases what a dispatch handed back: the event, and the id its block
+    /// set where it set one.
+    fn released((event, _, set): Dispatched) {
+        dropped(event);
+        set.into_iter().for_each(dropped);
+    }
+
     /// One line off the front of `octets`, by a search that starts at its front.
     fn line_at<'a>(
         octets: &'a [u8],
@@ -1488,10 +1507,11 @@ mod tests {
             ]
             .into_iter()
             .map(|reader| {
-                nvs_runtime::call(reader, &mut ctx, &[event])
-                    .expect("a reader reads a slot")
-                    .as_text()
-                    .map(str::to_owned)
+                let field =
+                    nvs_runtime::call(reader, &mut ctx, &[event]).expect("a reader reads a slot");
+                let text = field.as_text().map(str::to_owned);
+                dropped(field);
+                text
             })
             .collect()
         };
@@ -1512,6 +1532,7 @@ mod tests {
         }
         let (piece, piece_used, piece_id) = pieces.expect("the pieces finish one event");
         assert_eq!((piece_used, set_id(piece_id)), (used, set_id(id)));
+        let whole_event = whole;
         let whole = fields(whole);
         assert_eq!(fields(piece), whole);
         assert_eq!(
@@ -1522,6 +1543,8 @@ mod tests {
                 Some("7".to_owned())
             ]
         );
+        released((whole_event, used, id));
+        released((piece, piece_used, piece_id));
     }
 
     /// A line that arrives in pieces is found once its end arrives, and a `\r`
@@ -1573,11 +1596,12 @@ mod tests {
             "event: tick\r\ndata: one\r\nid: 7\r\n\r\n",
             "event: tick\rdata: one\rid: 7\r\r",
         ] {
-            let (_, next, id) = event_at(body.as_bytes(), true, Value::null())
+            let (event, next, id) = event_at(body.as_bytes(), true, Value::null())
                 .expect("no cap is reached")
                 .expect("the block ends with a blank line");
             assert_eq!(next, body.len(), "{body:?} was not read to its end");
             assert_eq!(set_id(id).as_deref(), Some("7"));
+            released((event, next, id));
         }
     }
 
@@ -1603,10 +1627,11 @@ mod tests {
     #[test]
     fn a_block_carrying_no_data_dispatches_nothing_and_keeps_its_id() {
         let body = b": a comment\nid: 7\nretry: 500\n\ndata: one\n\n";
-        let (_, _, id) = event_at(body, true, Value::null())
+        let (event, used, id) = event_at(body, true, Value::null())
             .expect("no cap is reached")
             .expect("the second block carries data");
         assert_eq!(set_id(id).as_deref(), Some("7"));
+        released((event, used, id));
     }
 
     /// Comments and blocks with no `data` are consumed as they are read, so a
@@ -1631,7 +1656,7 @@ mod tests {
             0,
             "an open block keeps its lines"
         );
-        let (_, used, set) = scan
+        let (event, used, set) = scan
             .next(b"data: x\n\n", false)
             .expect("short")
             .expect("the block ends");
@@ -1640,6 +1665,10 @@ mod tests {
             (9, true),
             "the id was already in force"
         );
+        // The walk's slot would own the id `settle` handed back, so the test
+        // releases it with the event.
+        released((event, used, set));
+        id.into_iter().for_each(dropped);
 
         // The cap is the fixed `BLOCK_CEILING`, megabytes of lines that take
         // Miri minutes to scan, so the cap half runs only outside Miri.
@@ -1682,11 +1711,9 @@ mod tests {
                 .expect("no cap is reached")
                 .is_none()
         );
-        assert!(
-            event_at(b"data: half\n\n", true, Value::null())
-                .expect("no cap is reached")
-                .is_some()
-        );
+        let whole = event_at(b"data: half\n\n", true, Value::null()).expect("no cap is reached");
+        assert!(whole.is_some());
+        whole.into_iter().for_each(released);
     }
 
     /// A fragment with nothing after it yet is not a line, and the same octets
@@ -1734,10 +1761,11 @@ mod tests {
                 .expect("no cap is reached")
                 .is_none()
         );
-        let (_, used, _) = event_at(b"data: one\n\n", false, Value::null())
+        let (event, used, set) = event_at(b"data: one\n\n", false, Value::null())
             .expect("no cap is reached")
             .expect("the blank line dispatched it");
         assert_eq!(used, 11, "the block is taken to the end of its blank line");
+        released((event, used, set));
     }
 
     /// The three readers answer the fields of the event they were framed from,
@@ -1755,17 +1783,22 @@ mod tests {
             .expect("no cap is reached")
             .expect("the first block ends with a blank line");
         let carried = id.expect("the first block sets an id");
-        let (second, _, _) = event_at(&body[used..], true, carried)
+        let (second, second_used, second_set) = event_at(&body[used..], true, carried)
             .expect("no cap is reached")
             .expect("the second block ends with a blank line");
         let mut ctx = Ctx::buffered();
+        // Every answer a reader gave, released once the asserts are done.
+        let mut answers = Vec::new();
         let mut read = |event: Value, member: &str| {
             let reader = match member {
                 "data" => super::nvs_core_http_event_data::HELPER,
                 "name" => super::nvs_core_http_event_name::HELPER,
                 _ => super::nvs_core_http_event_id::HELPER,
             };
-            nvs_runtime::call(reader, &mut ctx, &[event]).expect("a reader reads a slot")
+            let answer =
+                nvs_runtime::call(reader, &mut ctx, &[event]).expect("a reader reads a slot");
+            answers.push(answer);
+            answer
         };
 
         assert_eq!(read(first, "data").as_text(), Some("one\ntwo"));
@@ -1783,6 +1816,9 @@ mod tests {
             Some("7"),
             "the id stays in force, and one with a NUL in it is ignored"
         );
+        answers.into_iter().for_each(dropped);
+        released((first, used, id));
+        released((second, second_used, second_set));
     }
 
     /// An event whose block sets no id holds the walk's own id string, not a
@@ -1805,6 +1841,9 @@ mod tests {
             carried.str_ptr(),
             "the event shares the string"
         );
+        dropped(event);
+        set.into_iter().for_each(dropped);
+        dropped(carried);
     }
 
     /// `chunks()` takes the body: the reader's key moves out of the stream into
@@ -1853,6 +1892,8 @@ mod tests {
             ),
             "{message}"
         );
+        dropped(walk);
+        dropped(stream);
     }
 
     /// `events()` takes the body into a walk that carries no id yet, and the
@@ -1898,6 +1939,8 @@ mod tests {
                 .contains("Core\\Http\\Stream::lines(): this stream's body was read by `events()`"),
             "{message}"
         );
+        dropped(walk);
+        dropped(stream);
     }
 
     /// `header()` reads the head, which a body reader does not take: it joins a
@@ -1922,13 +1965,18 @@ mod tests {
             ],
         );
         let mut ctx = Ctx::buffered();
+        // Every answer `header` gave, released once the asserts are done.
+        let mut answers = Vec::new();
         let mut header = |name: &str| {
             let name = Value::text(name);
-            nvs_runtime::call(
+            let answer = nvs_runtime::call(
                 super::nvs_core_http_stream_header::HELPER,
                 &mut ctx,
                 &[stream, name],
-            )
+            );
+            dropped(name);
+            answers.extend(answer.ok());
+            answer
         };
         assert_eq!(
             header("X-Trace").expect("a field").as_text(),
@@ -1937,7 +1985,7 @@ mod tests {
         assert_eq!(header("x-absent").expect("no field").tag(), Some(Tag::Null));
         assert!(header("Set-Cookie").is_err(), "two cookies were joined");
 
-        nvs_runtime::call(
+        let walk = nvs_runtime::call(
             super::nvs_core_http_stream_chunks::HELPER,
             &mut ctx,
             &[stream],
@@ -1945,11 +1993,14 @@ mod tests {
         .expect("nothing has read the body yet");
         let mut header = |name: &str| {
             let name = Value::text(name);
-            nvs_runtime::call(
+            let answer = nvs_runtime::call(
                 super::nvs_core_http_stream_header::HELPER,
                 &mut ctx,
                 &[stream, name],
-            )
+            );
+            dropped(name);
+            answers.extend(answer.ok());
+            answer
         };
         assert_eq!(
             header("x-trace")
@@ -1960,6 +2011,9 @@ mod tests {
         assert!(header("set-cookie").is_err());
         let message = ctx.take_pending().expect("the refusal says why");
         assert!(message.contains("headers(\"set-cookie\")"), "{message}");
+        answers.into_iter().for_each(dropped);
+        dropped(walk);
+        dropped(stream);
     }
 
     /// `lines()` takes the body into a walk with nothing framed yet, and the
@@ -2004,6 +2058,8 @@ mod tests {
                 .contains("Core\\Http\\Stream::chunks(): this stream's body was read by `lines()`"),
             "{message}"
         );
+        dropped(walk);
+        dropped(stream);
 
         let mut body: &[u8] = b"one\r\ntwo\rthree\n\nlast";
         let mut framed = Vec::new();
@@ -2038,7 +2094,7 @@ mod tests {
         .expect("a head carries a code");
         assert_eq!(status.as_int(), Some(503));
 
-        nvs_runtime::call(
+        let walk = nvs_runtime::call(
             super::nvs_core_http_stream_lines::HELPER,
             &mut ctx,
             &[stream],
@@ -2051,6 +2107,8 @@ mod tests {
         )
         .expect("the head outlives the body");
         assert_eq!(status.as_int(), Some(503));
+        dropped(walk);
+        dropped(stream);
     }
 
     /// `headers()` keeps apart the lines `header()` joins, in arrival order,
@@ -2083,6 +2141,7 @@ mod tests {
                 &[stream, name],
             )
             .expect("`headers` does not throw");
+            dropped(name);
             let array = crate::arr::borrowed(list.array_ptr().expect("the answer is an array"));
             let read: Vec<String> = (0..array.count())
                 .map(|at| {
@@ -2105,6 +2164,7 @@ mod tests {
         assert_eq!(headers("Set-Cookie"), ["a=1", "b=2"]);
         assert_eq!(headers("X-TRACE"), ["one"]);
         assert!(headers("etag").is_empty());
+        dropped(stream);
     }
 
     /// `saveTo()` is refused twice before a byte reaches disk: by a stream whose
@@ -2166,5 +2226,6 @@ mod tests {
         let stream = fresh.obj_ptr().expect("a stream is an object");
         assert_eq!(crate::instance::slot(stream, 2).tag(), Some(Tag::Null));
         assert_eq!(crate::instance::slot(stream, 3).as_text(), Some("saveTo"));
+        [taken, fresh, target].into_iter().for_each(dropped);
     }
 }

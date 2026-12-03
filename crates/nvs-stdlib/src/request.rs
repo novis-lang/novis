@@ -5206,13 +5206,12 @@ pub(crate) mod tests {
                         .to_owned()
                 })
                 .collect();
-            (
-                prefix
-                    .as_text()
-                    .expect("`prefix()` answers a string")
-                    .to_owned(),
-                captures,
-            )
+            let text = prefix
+                .as_text()
+                .expect("`prefix()` answers a string")
+                .to_owned();
+            [prefix, captured, mount].into_iter().for_each(dropped);
+            (text, captures)
         }
 
         let (prefix, captures) = read(&mut served("/acme", &["acme"]));
@@ -5402,12 +5401,14 @@ pub(crate) mod tests {
             text.as_text().map(|t| t.as_bytes().to_vec()),
             Some("café".as_bytes().to_vec())
         );
+        dropped(text);
         let cookie = cookie_of(&inbound, b"name").expect("the cookie arrived");
         let text = field_text(cookie, "cookie", "this cookie").expect("UTF-8 is a string");
         assert_eq!(
             text.as_text().map(|t| t.as_bytes().to_vec()),
             Some("café".as_bytes().to_vec())
         );
+        dropped(text);
     }
 
     /// A multipart part's declarations are octets as well: a file name that is
@@ -5582,11 +5583,15 @@ pub(crate) mod tests {
             let mut inbound = Inbound::new("GET", target, "");
             inbound.set_mount(prefix, &[]);
             ctx.set_inbound(inbound);
-            nvs_runtime::call(crate::request::nvs_core_request_path::HELPER, &mut ctx, &[])
-                .expect("a request is being answered")
+            let path =
+                nvs_runtime::call(crate::request::nvs_core_request_path::HELPER, &mut ctx, &[])
+                    .expect("a request is being answered");
+            let text = path
                 .as_text()
                 .expect("`path()` answers a string")
-                .to_owned()
+                .to_owned();
+            dropped(path);
+            text
         }
 
         assert_eq!(
@@ -8100,11 +8105,22 @@ pub(crate) mod tests {
     /// class with no `CONSTRUCTOR` faults there rather than decoding, so a
     /// fixture owes a native constructor of the ABI a compiled one has.
     ///
-    /// The table is leaked because a descriptor's *address* is its identity and
-    /// it must outlive every instance made from it, which is `NvsObj::new`'s
-    /// obligation and `crate::fatal`'s `callable_of`'s reason for doing the
-    /// same.
+    /// The table is made once per test thread, and [`READING_CLASS`] frees it
+    /// when the thread ends: a descriptor's *address* is its identity and it
+    /// must outlive every instance made from it, which is `NvsObj::new`'s
+    /// obligation, and every test releases its instances before it returns.
     fn reading_class() -> *const ClassDesc {
+        READING_CLASS.with(|(table, id)| table.desc(*id))
+    }
+
+    thread_local! {
+        /// The table [`reading_class`] reads, with its class, freed when the
+        /// test thread ends.
+        static READING_CLASS: (Box<ClassTable>, nvs_runtime::ClassId) = reading_table();
+    }
+
+    /// The table that declares `Reading`, and its class.
+    fn reading_table() -> (Box<ClassTable>, nvs_runtime::ClassId) {
         let mut table = ClassTable::new();
         let id = table.define("Reading", &["n"], &[]);
         let constructor: NvsFn = fill_reading;
@@ -8146,8 +8162,7 @@ pub(crate) mod tests {
             vec![std::ptr::null()],
             vec![std::ptr::null()],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        table.desc(id)
+        (Box::new(table), id)
     }
 
     /// `Core\Request::jsonAs<T>()` on `ctx` at the default depth, for the one
@@ -8723,10 +8738,22 @@ pub(crate) mod tests {
     /// `rule:types/conversion`'s table, and the wire reading would refuse the
     /// same field for not being a number already.
     ///
-    /// The table is leaked because a descriptor's address is its identity and
-    /// it must outlive every instance made from it, which is [`reading_class`]'s
-    /// obligation for the same reason.
+    /// The table is made once per test thread, and [`SUBMITTED_SHAPE`] frees it
+    /// when the thread ends, for [`reading_class`]'s reason.
     fn submitted_shape() -> (*const ClassDesc, *const ShapeCodec) {
+        SUBMITTED_SHAPE.with(|(table, id, shape)| (table.desc(*id), *shape))
+    }
+
+    thread_local! {
+        /// The table [`submitted_shape`] reads, with its class and its codec,
+        /// freed when the test thread ends.
+        static SUBMITTED_SHAPE: (Box<ClassTable>, nvs_runtime::ClassId, *const ShapeCodec) =
+            submitted_table();
+    }
+
+    /// The table that declares `{ n: int, title: string }`, its class and its
+    /// codec.
+    fn submitted_table() -> (Box<ClassTable>, nvs_runtime::ClassId, *const ShapeCodec) {
         let names = ["n", "title"];
         let mut table = ClassTable::new();
         // `nvs_runtime::ClassDesc::is_shape` reads exactly this prefix, and `$`
@@ -8767,8 +8794,7 @@ pub(crate) mod tests {
         let classes = vec![std::ptr::null(); codec.len()];
         let shapes = vec![std::ptr::null(); codec.len()];
         let shape = table.define_shape_codec(codec, classes, shapes);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        (table.desc(id), shape)
+        (Box::new(table), id, shape)
     }
 
     /// `Core\Request::formFieldsAs<T>({ name?: string })` at the ABI a compiled call

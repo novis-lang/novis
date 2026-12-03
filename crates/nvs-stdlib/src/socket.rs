@@ -2020,11 +2020,63 @@ mod tests {
     /// by `nvs-ir`'s `a_method_reference_records_its_targets_parameter_names`.
     /// What is pinned here is what this member does with one.
     ///
-    /// The class is leaked, exactly as the playbook's `callable_of` leaks its
-    /// table: the descriptor has to outlive the object, which is `NvsObj::new`'s
-    /// whole obligation.
+    /// The class table is made once per `invoke` and test thread, and
+    /// [`CALLABLE_TABLES`] frees it when the thread ends: the descriptor has to
+    /// outlive the object, which is `NvsObj::new`'s whole obligation, and every
+    /// test releases its callables before it returns.
     fn a_callable(names: &str, invoke: nvs_runtime::NvsFn) -> Value {
         let declared: Vec<&str> = names.split(',').filter(|n| !n.is_empty()).collect();
+        let (table, id) = CALLABLE_TABLES.with(|tables| {
+            let mut tables = tables.borrow_mut();
+            let (table, id) = tables
+                .entry(invoke as usize)
+                .or_insert_with(|| callable_table(invoke));
+            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `CALLABLE_TABLES`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static nvs_runtime::ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+        object.set_field(
+            nvs_runtime::CALLABLE_ARITY_SLOT,
+            Value::int(i64::try_from(declared.len()).expect("a small arity")),
+        );
+        let mut tags: u64 = 0;
+        for parameter in 0..declared.len() {
+            tags |= u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY) << (parameter * 4);
+        }
+        object.set_field(
+            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
+            Value::int(i64::from_ne_bytes(tags.to_ne_bytes())),
+        );
+        object.set_field(nvs_runtime::CALLABLE_PARAM_NAMES_SLOT, Value::text(names));
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`a_callable`] makes for each `invoke`, keyed by its
+        /// address, freed when the test thread ends.
+        static CALLABLE_TABLES: std::cell::RefCell<
+            std::collections::HashMap<
+                usize,
+                (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId),
+            >,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a method-reference callable calling `invoke`.
+    fn callable_table(
+        invoke: nvs_runtime::NvsFn,
+    ) -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define(
             "Chat$fcc0",
@@ -2053,28 +2105,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
-        )]
-        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
-        object.set_field(
-            nvs_runtime::CALLABLE_ARITY_SLOT,
-            Value::int(i64::try_from(declared.len()).expect("a small arity")),
-        );
-        let mut tags: u64 = 0;
-        for parameter in 0..declared.len() {
-            tags |= u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY) << (parameter * 4);
-        }
-        object.set_field(
-            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
-            Value::int(i64::from_ne_bytes(tags.to_ne_bytes())),
-        );
-        object.set_field(nvs_runtime::CALLABLE_PARAM_NAMES_SLOT, Value::text(names));
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// A one-parameter entry answering with the `int` it was passed, after the
@@ -2157,6 +2188,7 @@ mod tests {
             "the slot holds a program for some other path"
         );
         release_crossed(mine);
+        release_crossed(path);
     }
 
     /// The refusal that makes this member callable only where `rule:concurrency/a-connection-is-a-root-isolate`'s
@@ -2390,6 +2422,7 @@ mod tests {
         }
 
         release_crossed(entry);
+        release_crossed(path);
     }
 
     /// A method entry's program keeps the callable alive after the request has

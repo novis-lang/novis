@@ -1061,6 +1061,7 @@ mod tests {
             "and an unwritten slot already reads `null`, which is the whole of \
              what PostgreSQL has to say here"
         );
+        discard(block);
     }
 
     /// `rule:core-classes/db-transactions`'s first hazard, on the member most likely to meet
@@ -1107,7 +1108,8 @@ mod tests {
             ]
         };
 
-        let refused = statement_of(&mut ctx, &args(escaped(false)), "execute", EXECUTE)
+        let ended = args(escaped(false));
+        let refused = statement_of(&mut ctx, &ended, "execute", EXECUTE)
             .err()
             .expect("a transaction whose call has returned refuses every statement");
         match refused {
@@ -1121,13 +1123,19 @@ mod tests {
         // And the other side of the bound: the same instance with its scope
         // still open is past the guard, so what stops it is the missing
         // connection rather than anything this member decided.
-        let past = statement_of(&mut ctx, &args(escaped(true)), "execute", EXECUTE)
+        let open = args(escaped(true));
+        let past = statement_of(&mut ctx, &open, "execute", EXECUTE)
             .err()
             .expect("no connection is filed under the key this fixture wrote");
         assert!(
             !matches!(past, Fault::Thrown(ThrownClass::Logic, _)),
             "an open transaction reaches the connection lookup: {past:?}"
         );
+        // Neither path retains its arguments, so the receiver and the SQL text
+        // of each list are still this frame's to release.
+        for value in [ended[0], ended[1], open[0], open[1]] {
+            discard(value);
+        }
     }
 
     /// `rule:core-classes/db-statement-members`'s empty batch is where
@@ -1174,8 +1182,9 @@ mod tests {
             Fault::Thrown(ThrownClass::Logic, message) => message,
             other => panic!("an escaped transaction is a `LogicError`, not {other:?}"),
         };
+        let batch = args(escaped());
         let batched = refusal(
-            batch_of(&mut ctx, &args(escaped()), "executeMany", EXECUTE_MANY)
+            batch_of(&mut ctx, &batch, "executeMany", EXECUTE_MANY)
                 .err()
                 .expect("an empty batch reads its receiver before it answers `0`"),
         );
@@ -1184,8 +1193,9 @@ mod tests {
             "the refusal names the handle the batch was attempted through: {batched}"
         );
 
+        let statement = args(escaped());
         let single = refusal(
-            statement_of(&mut ctx, &args(escaped()), "execute", EXECUTE)
+            statement_of(&mut ctx, &statement, "execute", EXECUTE)
                 .err()
                 .expect("the single-statement path refuses the same receiver"),
         );
@@ -1203,6 +1213,10 @@ mod tests {
         )]
         unsafe {
             sets.release();
+        }
+        // The receiver and the SQL text of each list are this frame's too.
+        for value in [batch[0], batch[1], statement[0], statement[1]] {
+            discard(value);
         }
     }
 
@@ -1254,17 +1268,19 @@ mod tests {
             ]
         };
 
+        let options = args(handle(true));
         assert!(
             matches!(
-                crate::db::execute::statement_deadline(&args(handle(true)), QUERY),
+                crate::db::execute::statement_deadline(&options, QUERY),
                 Err(Fault::Thrown(..))
             ),
             "the options this case carries have to be refusable, or the order below proves nothing"
         );
 
+        let ended = args(handle(false));
         let refused = crate::db::execute::queried_rows(
             &mut ctx,
-            &args(handle(false)),
+            &ended,
             "query",
             QUERY,
             Value::int(0),
@@ -1284,9 +1300,10 @@ mod tests {
         // And the other side of the bound: the same arguments with the scope
         // still open are past the guard, so what stops them is the missing
         // connection rather than anything this member decided.
+        let open = args(handle(true));
         let past = crate::db::execute::queried_rows(
             &mut ctx,
-            &args(handle(true)),
+            &open,
             "query",
             QUERY,
             Value::int(0),
@@ -1305,6 +1322,12 @@ mod tests {
         )]
         unsafe {
             zero.release();
+        }
+        // The receiver and the SQL text of each list are this frame's too.
+        for value in [
+            options[0], options[1], ended[0], ended[1], open[0], open[1],
+        ] {
+            discard(value);
         }
     }
 

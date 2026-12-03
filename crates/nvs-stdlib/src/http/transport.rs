@@ -6057,8 +6057,9 @@ pub(crate) mod tests {
     fn tls_origin(
         cert: CertificateDer<'static>,
         key: Vec<u8>,
-        reply: &'static str,
+        reply: impl Into<Arc<str>>,
     ) -> (u16, Arc<AtomicUsize>) {
+        let reply: Arc<str> = reply.into();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
         let port = listener.local_addr().expect("its own address").port();
         listener
@@ -6076,7 +6077,8 @@ pub(crate) mod tests {
                 };
                 counting.fetch_add(1, Ordering::Relaxed);
                 let config = Arc::clone(&config);
-                std::thread::spawn(move || answer_tls(sock, config, reply));
+                let reply = Arc::clone(&reply);
+                std::thread::spawn(move || answer_tls(sock, config, &reply));
             }
         });
         (port, accepted)
@@ -6413,11 +6415,8 @@ pub(crate) mod tests {
     /// is what the call wrote, so each case moves exactly one of them.
     fn downgrade_hop(plain: SocketAddr, grant: &str, option: bool) -> Result<Reply, Fault> {
         let (cert, key) = trusted();
-        let location: &'static str = Box::leak(
-            format!(
-                "HTTP/1.1 301 Moved\r\nLocation: http://{plain}/next\r\nContent-Length: 0\r\n\r\n"
-            )
-            .into_boxed_str(),
+        let location = format!(
+            "HTTP/1.1 301 Moved\r\nLocation: http://{plain}/next\r\nContent-Length: 0\r\n\r\n"
         );
         let (port, _) = tls_origin(cert.clone(), key.clone(), location);
 

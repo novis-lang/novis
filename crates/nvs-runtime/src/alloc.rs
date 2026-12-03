@@ -724,6 +724,7 @@ mod tests {
         let first = round_trip(layout(32));
         let second = round_trip(layout(32));
         assert_eq!(first, second, "the class's free list was not consulted");
+        crate::budget::release_pooled_blocks();
     }
 
     #[test]
@@ -762,6 +763,7 @@ mod tests {
             CLASS_CAPACITY,
             "the cache grew past its cap, so it is not O(in-flight)"
         );
+        crate::budget::release_pooled_blocks();
     }
 
     #[test]
@@ -778,6 +780,7 @@ mod tests {
         unsafe {
             Pooled.dealloc(grown, layout(30));
         }
+        crate::budget::release_pooled_blocks();
     }
 
     #[test]
@@ -801,6 +804,7 @@ mod tests {
         unsafe {
             Pooled.dealloc(grown, layout(200));
         }
+        crate::budget::release_pooled_blocks();
     }
 
     #[test]
@@ -825,5 +829,6 @@ mod tests {
         unsafe {
             Pooled.dealloc(fresh, layout(48));
         }
+        crate::budget::release_pooled_blocks();
     }
 }

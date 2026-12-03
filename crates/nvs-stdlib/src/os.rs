@@ -319,6 +319,17 @@ mod tests {
         }
     }
 
+    /// Drops the one reference a member answered this test with.
+    fn released(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "the test owns the one reference the call answered with"
+        )]
+        unsafe {
+            value.release();
+        }
+    }
+
     /// Every member of the class answers on the platform the tests run on,
     /// except `loadAverage` on Windows, which has nothing to answer from.
     ///
@@ -342,6 +353,7 @@ mod tests {
             hostname.as_text().is_some_and(|name| !name.is_empty()),
             "`hostname` answered an empty name"
         );
+        released(hostname);
         assert!(
             answer(super::nvs_core_os_cpu_count::HELPER)
                 .expect("a process runs on at least one core")
@@ -356,11 +368,15 @@ mod tests {
                 .is_some_and(|bytes| bytes > 0),
             "`residentBytes` answered nothing held"
         );
+        let load = answer(super::nvs_core_os_load_average::HELPER);
         assert_eq!(
-            answer(super::nvs_core_os_load_average::HELPER).is_ok(),
+            load.is_ok(),
             cfg!(unix),
             "the load average is the one fact Windows keeps none of"
         );
+        if let Ok(average) = load {
+            released(average);
+        }
     }
 
     /// `cpuCount` answers the same number the server fans its workers out over,
@@ -407,6 +423,7 @@ mod tests {
                 )]
                 let count = unsafe { nvs_runtime::nvs_array_count(array) };
                 assert_eq!(count, 3, "a load average is one, five and fifteen minutes");
+                released(value);
             }
             Err(message) => {
                 assert!(

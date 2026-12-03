@@ -8929,6 +8929,10 @@ mod tests {
                 "the probe and the read disagree about `{name}` at hint {hint}"
             );
         }
+        #[expect(unsafe_code, reason = "this frame made the receiver's reference")]
+        unsafe {
+            receiver.release();
+        }
     }
 
     #[test]
@@ -9484,21 +9488,25 @@ mod tests {
     // A call by name checks each argument (`rule:types/erased-member-access`)
     // -----------------------------------------------------------------------
 
-    /// A compiled method that takes its arguments and returns `null`. It
-    /// releases the receiver, which is the one counted value every call here
-    /// passes it.
+    /// A compiled method that takes its one parameter and returns `null`. It
+    /// releases the receiver and the parameter, which the call retained for it.
     #[expect(
         unsafe_code,
-        reason = "the dispatch hands this the receiver it retained in argument 0"
+        reason = "the dispatch hands this the receiver in argument 0 and the \
+                  parameter in argument 1, each retained"
     )]
     unsafe extern "C" fn takes_anything(
         _ctx: *mut Ctx,
         args: *const Value,
         out: *mut Value,
     ) -> i32 {
-        #[expect(unsafe_code, reason = "argument 0 and `out` are the caller's")]
+        #[expect(
+            unsafe_code,
+            reason = "arguments 0 and 1 and `out` are the caller's"
+        )]
         unsafe {
             (*args).release();
+            (*args.add(1)).release();
             out.write(Value::null());
         }
         crate::abi::OK

@@ -4157,6 +4157,25 @@ mod tests {
                 } else {
                     assert!(result.is_ok(), "{member}");
                 }
+                if let Ok(answer) = result {
+                    #[expect(
+                        unsafe_code,
+                        reason = "this test owns the one reference the member answered with"
+                    )]
+                    unsafe {
+                        answer.release();
+                    }
+                }
+            }
+            #[expect(
+                unsafe_code,
+                reason = "this test owns the one reference it built of each, and no \
+                          member retains its arguments past the call"
+            )]
+            unsafe {
+                text.release();
+                parts.release();
+                separator.release();
             }
         }
     }

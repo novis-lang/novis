@@ -1981,6 +1981,10 @@ mod tests {
         for spelling in ["", ";;", "€", "\n"] {
             let value = Value::text(spelling);
             assert!(dialect_byte(&value, "parse", "separator").is_err());
+            #[expect(unsafe_code, reason = "the case owns the string it built")]
+            unsafe {
+                value.release();
+            }
         }
     }
 

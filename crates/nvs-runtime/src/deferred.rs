@@ -505,10 +505,40 @@ mod tests {
     /// slot, the parameter tags slot, and the `invoke` method's address in its
     /// class. Everything else in `nvs_ir::lower::lower_anon_fn`'s
     /// representation is captured state, and a native callback captures
-    /// nothing. The table is leaked because a descriptor's *address* is its
-    /// identity and it must outlive every instance made from it; the test
-    /// process exiting is what reclaims it.
+    /// nothing. The table is built once per `invoke` on each thread and kept in
+    /// [`WORK_TABLES`], because a descriptor's *address* is its identity and it
+    /// must outlive every instance made from it. It is freed when the thread
+    /// ends, after the test has dropped every context that held the work.
     fn work_of(invoke: crate::abi::NvsFn) -> Value {
+        let desc = WORK_TABLES.with_borrow_mut(|tables| {
+            let table = tables
+                .entry(invoke as *const u8)
+                .or_insert_with(|| Box::new(work_table(invoke)));
+            let id = table.id_of("{callable}").expect("the table defines it");
+            table.desc(id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table lives in `WORK_TABLES` until the thread ends, and \
+                      every instance made from it is released before — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { NvsObj::new(desc) };
+        object.set_field(crate::callable::CALLABLE_ARITY_SLOT, Value::int(0));
+        object.set_field(crate::callable::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The callable tables [`work_of`] built on this thread, one per
+        /// `invoke` address. They are freed when the thread ends.
+        static WORK_TABLES: std::cell::RefCell<
+            std::collections::HashMap<*const u8, Box<ClassTable>>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a callable whose `invoke` is `invoke`.
+    fn work_table(invoke: crate::abi::NvsFn) -> ClassTable {
         let mut table = ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -532,17 +562,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
-        )]
-        let object = unsafe { NvsObj::new(table.desc(id)) };
-        object.set_field(crate::callable::CALLABLE_ARITY_SLOT, Value::int(0));
-        object.set_field(crate::callable::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
-        Value::object(object)
+        table
     }
 
     /// `rule:core-classes/temporary-directory-sweep`'s ordering against `rule:concurrency/after-response-outlives-the-connection`

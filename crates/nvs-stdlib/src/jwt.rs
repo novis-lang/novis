@@ -3594,12 +3594,28 @@ mod tests {
 
     /// The one-field shape `{ sub: string }` at the ABI a compiled call site
     /// hands `verifyIssued<T>()`: a descriptor and the wire contract. The table
-    /// is leaked because a descriptor's address is its identity and it must
-    /// outlive every instance made from it.
+    /// is built once per thread and freed when the thread ends, because a
+    /// descriptor's address is its identity and it must outlive every instance
+    /// made from it. [`issued`] releases each instance before it returns.
     fn subject_shape() -> (
         *const nvs_runtime::ClassDesc,
         *const nvs_runtime::ShapeCodec,
     ) {
+        thread_local! {
+            static SHAPE: SubjectShape = built_subject_shape();
+        }
+        SHAPE.with(|(_, class, codec)| (*class, *codec))
+    }
+
+    /// The table behind [`subject_shape`], with its descriptor and codec.
+    type SubjectShape = (
+        Box<nvs_runtime::ClassTable>,
+        *const nvs_runtime::ClassDesc,
+        *const nvs_runtime::ShapeCodec,
+    );
+
+    /// Builds the table behind [`subject_shape`].
+    fn built_subject_shape() -> SubjectShape {
         use nvs_runtime::{ClassTable, CodecField, CodecTy};
 
         let mut table = ClassTable::new();
@@ -3620,8 +3636,9 @@ mod tests {
             default: None,
         }];
         let shape = table.define_shape_codec(codec, vec![std::ptr::null()], vec![std::ptr::null()]);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        (table.desc(id), shape)
+        let table = Box::new(table);
+        let class = table.desc(id);
+        (table, class, shape)
     }
 
     /// One call of `verifyIssued<{ sub: string }>` as compiled code makes it,

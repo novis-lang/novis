@@ -2576,12 +2576,15 @@ mod tests {
     fn a_receiver_of_another_class_is_refused_before_a_slot_is_read() {
         use crate::test::{RESPONSE, nvs_core_test_response_status};
 
-        let table: &'static mut ClassTable = Box::leak(Box::new(ClassTable::new()));
+        // The test owns the table, and drops it after it releases the one
+        // instance made from it.
+        let mut table = ClassTable::new();
         let forged_id = table.define(r"Forged", &["note"], &[]);
         #[expect(
             unsafe_code,
-            reason = "the table is leaked, so the descriptor outlives every \
-                      instance made from it, which is `NvsObj::new`'s obligation"
+            reason = "the table lives until this test returns, and the test \
+                      releases the instance before that, which is \
+                      `NvsObj::new`'s obligation"
         )]
         let forged = unsafe { NvsObj::new(table.desc(forged_id)) };
         forged.set_field(0, Value::text("x"));
@@ -2672,6 +2675,15 @@ mod tests {
         (0..desc.field_count()).filter(|index| !desc.is_hidden_slot(*index))
     }
 
+    thread_local! {
+        /// The twin class table [`payload_holding`] built on the test's thread
+        /// for each class name, with the twin's id. The thread frees each one
+        /// when the test ends.
+        static TWINS: std::cell::RefCell<
+            std::collections::HashMap<String, (Box<ClassTable>, nvs_runtime::ClassId)>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
     /// [`payload_naming`], with `values` in the declared slots in slot order.
     /// Takes over each value's reference.
     fn payload_holding(desc: &ClassDesc, values: Vec<Value>) -> Vec<u8> {
@@ -2690,11 +2702,21 @@ mod tests {
             "one value per declared slot of {}",
             desc.name()
         );
-        let mut twins = ClassTable::new();
-        let id = twins.define(desc.name(), &fields, &[]);
-        let twins: &'static ClassTable = Box::leak(Box::new(twins));
-        #[expect(unsafe_code, reason = "the leaked table outlives the object")]
-        let object = unsafe { nvs_runtime::NvsObj::new(twins.desc(id)) };
+        let twin = TWINS.with(|twins| {
+            let mut twins = twins.borrow_mut();
+            let (table, id) = twins.entry(desc.name().to_owned()).or_insert_with(|| {
+                let mut table = ClassTable::new();
+                let id = table.define(desc.name(), &fields, &[]);
+                (Box::new(table), id)
+            });
+            table.desc(*id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "`TWINS` keeps the table until the thread ends, and `encode` \
+                      below consumes the object's one reference before this returns"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(twin) };
         for (index, value) in declared_slots(desc).zip(values) {
             object.set_field(index, value);
         }
@@ -2890,7 +2912,8 @@ mod tests {
             )]
             let desc = unsafe { &*table.table.desc(*id) };
             if !desc.states_slot_types() {
-                if nvs_runtime::decode(&payload_naming(desc), &resolve).is_ok() {
+                if let Ok(decoded) = nvs_runtime::decode(&payload_naming(desc), &resolve) {
+                    release_all([decoded]);
                     neither.push(format!("{name} states no slot types and decoded"));
                 }
                 continue;
@@ -2914,7 +2937,8 @@ mod tests {
                 let values = declared_slots(desc)
                     .map(|at| if at == index { wrong } else { Value::null() })
                     .collect();
-                if nvs_runtime::decode(&payload_holding(desc, values), &resolve).is_ok() {
+                if let Ok(decoded) = nvs_runtime::decode(&payload_holding(desc, values), &resolve) {
+                    release_all([decoded]);
                     neither.push(format!(
                         "{name}::{slot_name} decoded a value of another kind"
                     ));

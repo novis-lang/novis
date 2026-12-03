@@ -350,9 +350,24 @@ mod tests {
         entry: Value,
         name: &str,
     ) -> Result<Value, i32> {
-        call(member, ctx, &[entry, named(name)])
+        let name = named(name);
+        let answered = call(member, ctx, &[entry, name]);
+        released(name);
+        answered
     }
 
+    /// Drops the one reference this frame owns: a value it built, or the
+    /// answer a reader returned.
+    fn released(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "the reference released here is one this frame owns, and \
+                      no reader retains its arguments"
+        )]
+        unsafe {
+            value.release();
+        }
+    }
     fn text_of(value: Value) -> String {
         value.as_text().expect("text").to_owned()
     }
@@ -378,13 +393,15 @@ mod tests {
         let entry = person(false);
         let ok = |result: Result<Value, i32>| result.expect("the reader returns");
 
-        let dn = ok(call(nvs_core_ldap_entry_dn::HELPER, ctx, &[entry]));
+        let parsed = ok(call(nvs_core_ldap_entry_dn::HELPER, ctx, &[entry]));
         let dn = ok(call(
             super::super::dn::nvs_core_ldap_dn_to_string::HELPER,
             ctx,
-            &[dn],
+            &[parsed],
         ));
         assert_eq!(text_of(dn), DN);
+        released(dn);
+        released(parsed);
 
         let has = |ctx: &mut Ctx, name| {
             ok(read(ctx, nvs_core_ldap_entry_has::HELPER, entry, name)).as_bool()
@@ -403,6 +420,7 @@ mod tests {
             "samaccountname",
         ));
         assert_eq!(text_of(string), "anna.berg");
+        released(string);
         assert!(is_null(ok(read(
             ctx,
             nvs_core_ldap_entry_string::HELPER,
@@ -418,19 +436,20 @@ mod tests {
             "a GUID is not text"
         );
 
-        let groups = ok(read(
+        let group_list = ok(read(
             ctx,
             nvs_core_ldap_entry_strings::HELPER,
             entry,
             "memberOf",
         ));
-        let groups = groups.as_array().expect("a list");
+        let groups = group_list.as_array().expect("a list");
         assert_eq!(groups.count(), 2);
         assert_eq!(
             text_of(groups.get_index(1).expect("the second group")),
             "CN=Managers,OU=Company,DC=example,DC=test",
             "the values keep the server's order"
         );
+        released(group_list);
 
         let bytes = ok(read(
             ctx,
@@ -439,6 +458,7 @@ mod tests {
             "objectGUID",
         ));
         assert_eq!(bytes.as_bytes(), Some(&GUID[..]));
+        released(bytes);
 
         let int = ok(read(
             ctx,
@@ -465,7 +485,7 @@ mod tests {
         assert_eq!(bool.as_bool(), Some(false));
         assert!(read(ctx, nvs_core_ldap_entry_bool::HELPER, entry, "logonCount").is_err());
 
-        let uuid = ok(read(
+        let guid = ok(read(
             ctx,
             nvs_core_ldap_entry_uuid::HELPER,
             entry,
@@ -474,9 +494,11 @@ mod tests {
         let uuid = ok(call(
             crate::uuid::nvs_core_uuid_to_string::HELPER,
             ctx,
-            &[uuid],
+            &[guid],
         ));
         assert_eq!(text_of(uuid), "6f9619ff-8b86-d011-b42d-00c04fc964ff");
+        released(uuid);
+        released(guid);
         assert!(read(ctx, nvs_core_ldap_entry_uuid::HELPER, entry, "logonCount").is_err());
 
         let to_text = super::super::sid::nvs_core_ldap_sid_to_string::HELPER;
@@ -484,16 +506,18 @@ mod tests {
             read(ctx, nvs_core_ldap_entry_sid::HELPER, entry, "objectSid").is_err(),
             "two SIDs are not one value"
         );
-        let sids = ok(read(
+        let sid_list = ok(read(
             ctx,
             nvs_core_ldap_entry_sids::HELPER,
             entry,
             "objectSid",
         ));
-        let sids = sids.as_array().expect("a list");
+        let sids = sid_list.as_array().expect("a list");
         assert_eq!(sids.count(), 2);
         let sid = ok(call(to_text, ctx, &[sids.get_index(0).expect("a SID")]));
         assert_eq!(text_of(sid), "S-1-5-32-544");
+        released(sid);
+        released(sid_list);
 
         let epoch_seconds = crate::time::nvs_core_time_instant_to_epoch_seconds::HELPER;
         let set = ok(read(
@@ -518,6 +542,8 @@ mod tests {
             Some(1_704_110_400),
             "a GeneralizedTime"
         );
+        released(set);
+        released(created);
         let lockout = ok(read(
             ctx,
             nvs_core_ldap_entry_duration::HELPER,
@@ -526,6 +552,7 @@ mod tests {
         ));
         let seconds = crate::time::nvs_core_time_duration_to_seconds::HELPER;
         assert_eq!(ok(call(seconds, ctx, &[lockout])).as_int(), Some(1800));
+        released(lockout);
 
         let flags = ok(call(
             nvs_core_ldap_entry_account_flags::HELPER,
@@ -538,6 +565,7 @@ mod tests {
             &[flags],
         ));
         assert_eq!(bits.as_int(), Some(514));
+        released(flags);
         let group = ok(call(nvs_core_ldap_entry_group_type::HELPER, ctx, &[entry]));
         let bits = ok(call(
             nvs_core_ldap_ad_group_type_bits::HELPER,
@@ -549,6 +577,7 @@ mod tests {
             Some(-2_147_483_646),
             "signed, as AD writes it"
         );
+        released(group);
         let kind = ok(call(
             nvs_core_ldap_entry_account_type::HELPER,
             ctx,
@@ -562,18 +591,22 @@ mod tests {
             "the `?AccountType` it returns is a case, so `is` and a condition read it as one"
         );
 
-        let all = ok(call(nvs_core_ldap_entry_to_array::HELPER, ctx, &[entry]));
-        let all = all.as_array().expect("an array");
+        let array = ok(call(nvs_core_ldap_entry_to_array::HELPER, ctx, &[entry]));
+        let all = array.as_array().expect("an array");
         assert_eq!(all.count(), 12);
         assert!(
             all.get(b"sAMAccountName").is_some(),
             "the key is the server's spelling"
         );
         assert!(all.get(b"samaccountname").is_none());
+        released(array);
 
         let deleted =
             |ctx: &mut Ctx, entry| ok(call(nvs_core_ldap_entry_is_deleted::HELPER, ctx, &[entry]));
         assert_eq!(deleted(ctx, entry).as_bool(), Some(false));
-        assert_eq!(deleted(ctx, person(true)).as_bool(), Some(true));
+        let removed = person(true);
+        assert_eq!(deleted(ctx, removed).as_bool(), Some(true));
+        released(removed);
+        released(entry);
     }
 }

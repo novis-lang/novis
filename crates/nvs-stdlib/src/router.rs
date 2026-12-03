@@ -3632,13 +3632,14 @@ mod tests {
     fn crossed(name: &str, capture: &Param) -> Result<String, String> {
         let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
         match capture_value(&mut ctx, name, capture) {
-            Ok(value) => Ok(String::from_utf8(
-                value
+            Ok(value) => {
+                let text = value
                     .as_str_bytes()
                     .expect("a text capture crosses as a `string`")
-                    .to_vec(),
-            )
-            .expect("the decode refuses anything else")),
+                    .to_vec();
+                dropped(value);
+                Ok(String::from_utf8(text).expect("the decode refuses anything else"))
+            }
             Err(nvs_runtime::Fault::Thrown(_, message)) => Err(message.into_owned()),
             Err(_) => panic!("a capture refuses by throwing, so a program can catch it"),
         }
@@ -3697,7 +3698,9 @@ mod tests {
     }
 
     /// Slot `index` of the [`super::MATCH`] that `verb` and `access` cross as,
-    /// or the message the crossing refused with.
+    /// or the message the crossing refused with. The slot comes with a
+    /// reference of its own, which the caller releases, and the match is
+    /// released here.
     fn crossed_slot(verb: &str, access: Option<&str>, index: usize) -> Result<Value, String> {
         let table = nvs_runtime::routes::Routes::new(vec![nvs_runtime::routes::Route::new(
             verb,
@@ -3714,7 +3717,18 @@ mod tests {
             Ok(value) => {
                 let receiver = crate::instance::receiver(value, &super::MATCH, "test")
                     .unwrap_or_else(|_| panic!("the crossing builds a `Core\\Router\\Match`"));
-                Ok(crate::instance::slot(receiver, index))
+                let slot = crate::instance::slot(receiver, index);
+                #[expect(
+                    unsafe_code,
+                    reason = "the match is alive and owns the slot, so the slot \
+                              is live when the caller's reference is taken"
+                )]
+                // SAFETY: the slot is read out of a live match.
+                unsafe {
+                    slot.retain();
+                }
+                dropped(value);
+                Ok(slot)
             }
             Err(nvs_runtime::Fault::Fatal(message)) => Err(message.into_owned()),
             Err(_) => panic!("a verb outside the roster is an engine fault, not a throw"),
@@ -3744,6 +3758,7 @@ mod tests {
         let refused = crossed_slot("Brew", None, super::MATCH_METHOD)
             .expect_err("`Brew` is no case of the roster");
         assert!(refused.contains("`Brew`"), "{refused}");
+        [access, method, absent].into_iter().for_each(dropped);
     }
 
     /// `accessAs<E>` answers a case only for a decision of `E` itself. Every
@@ -4585,20 +4600,19 @@ mod tests {
         let params = Value::array(params);
         let ring = crate::keyring::tests::ring_of(&[&[7; 32]]);
 
+        let plain_template = Value::text(&template);
         let plain = linked(
             super::nvs_core_router_link::HELPER,
-            &[Value::text(&template), params],
+            &[plain_template, params],
         );
+        let (signed_template, pattern) = (Value::text(&template), Value::text("Docs::show"));
         let signed = linked(
             super::nvs_core_router_link_signed::HELPER,
-            &[
-                Value::text(&template),
-                Value::text("Docs::show"),
-                params,
-                ring,
-                Value::null(),
-            ],
+            &[signed_template, pattern, params, ring, Value::null()],
         );
+        [plain_template, signed_template, pattern]
+            .into_iter()
+            .for_each(dropped);
 
         assert_eq!(plain, "/docs/a%2Fb%3Fc%23d%20e");
         let (path, token) = signed
@@ -4744,18 +4758,14 @@ mod tests {
         let mut params = nvs_runtime::NvsArray::new();
         params.set(nvs_runtime::NvsStr::new(b"id"), Value::int(id));
         let params = Value::array(params);
+        let template = Value::text(&template);
+        // The route's path pattern, which is what is signed.
+        let pattern = Value::text("/shop/{id}");
         let link = linked(
             super::nvs_core_router_link_signed::HELPER,
-            &[
-                Value::text(&template),
-                // The route's path pattern, which is what is signed.
-                Value::text("/shop/{id}"),
-                params,
-                ring,
-                Value::null(),
-            ],
+            &[template, pattern, params, ring, Value::null()],
         );
-        dropped(params);
+        [template, pattern, params].into_iter().for_each(dropped);
         let (path, query) = link.split_once('?').expect("a signed link carries `_sig`");
         (path.to_owned(), query.to_owned())
     }

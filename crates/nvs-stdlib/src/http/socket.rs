@@ -1174,6 +1174,18 @@ mod tests {
     use std::net::SocketAddr;
     use std::time::{Duration, Instant};
 
+    /// Releases the one reference a test owns to `value`.
+    fn dropped(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "each caller owns exactly this reference and reads the value no more"
+        )]
+        // SAFETY: the caller hands over the one reference it owns.
+        unsafe {
+            value.release();
+        }
+    }
+
     /// A live socket to `at`, under the bounds a case names.
     ///
     /// The handshake is the real one, over the loopback peer that is about to
@@ -1278,6 +1290,7 @@ mod tests {
             Some(Tag::Object),
             "what a live peer eventually said is a message and not the end of the conversation"
         );
+        dropped(message);
 
         drop(open);
         // The pings the peer answered are what measure the silence: at least
@@ -1403,13 +1416,13 @@ mod tests {
         );
 
         drop(waiting);
+        let message = heard(&mut open).expect("a receive once the first has returned");
         assert_eq!(
-            heard(&mut open)
-                .expect("a receive once the first has returned")
-                .tag(),
+            message.tag(),
             Some(Tag::Object),
             "the socket is read again once nothing is waiting on it"
         );
+        dropped(message);
 
         drop(open);
         served.join().expect("the origin thread");
@@ -1521,6 +1534,7 @@ mod tests {
             Some(Tag::Null),
             "a handshake that settled nothing answers `null`"
         );
+        [before, after, settled, bare].into_iter().for_each(dropped);
     }
 
     /// `rule:http-server/an-outbound-socket-belongs-to-the-task-that-opened-it`:
@@ -1670,6 +1684,7 @@ mod tests {
             Some(Tag::Null),
             "the peer's first tick is a message"
         );
+        dropped(first);
         open.until = Instant::now() + Duration::from_secs(3);
         let mut arrived = 1;
         let refused = loop {
@@ -1677,7 +1692,10 @@ mod tests {
                 Ok(message) if message.tag() == Some(Tag::Null) => {
                     panic!("the peer was still talking, so nothing here is the end of it")
                 }
-                Ok(_) => arrived += 1,
+                Ok(message) => {
+                    dropped(message);
+                    arrived += 1;
+                }
                 Err(why) => break why,
             }
         };

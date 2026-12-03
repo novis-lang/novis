@@ -691,8 +691,26 @@ fn read(ctx: &mut Ctx, key: u64, path: &str, offset: u64) -> Result<Vec<u8>, Fau
     Ok(whole)
 }
 
-fn bytes(text: &[u8]) -> Value {
-    Value::bytes(NvsStr::new(text))
+/// `content` sent to `path` through [`send`], as `write` and `append` send it. The bytes value is
+/// released once the call returns, since `send` only reads it.
+fn sent(
+    ctx: &mut Ctx,
+    key: u64,
+    path: &str,
+    content: &[u8],
+    mode: WriteMode,
+    atomic: bool,
+) -> Result<u64, Fault> {
+    let content = Value::bytes(NvsStr::new(content));
+    let written = send(ctx, key, path, content, mode, atomic, WRITE);
+    #[expect(
+        unsafe_code,
+        reason = "the test owns the one reference it built, and `send` only reads it"
+    )]
+    unsafe {
+        content.release();
+    }
+    written
 }
 
 fn said(fault: &Fault) -> String {
@@ -711,14 +729,13 @@ fn every_member(ctx: &mut Ctx, key: u64, state: &Mutex<State>, mfmt: bool) {
     on(ctx, key, |t, ctx| t.make_directory(ctx, "out", MEMBER)).expect("makeDirectory again");
     assert!(locked(state).folders.contains("out/2024"));
 
-    let written = send(
+    let written = sent(
         ctx,
         key,
         "out/2024/report.csv",
-        bytes(b"a,b\n1,2\n"),
+        b"a,b\n1,2\n",
         WriteMode::Replace,
         true,
-        WRITE,
     )
     .expect("an atomic write");
     assert_eq!(written, 8);
@@ -733,14 +750,13 @@ fn every_member(ctx: &mut Ctx, key: u64, state: &Mutex<State>, mfmt: bool) {
             )
         );
     }
-    send(
+    sent(
         ctx,
         key,
         "out/2024/report.csv",
-        bytes(b"3,4\n"),
+        b"3,4\n",
         WriteMode::Append,
         false,
-        WRITE,
     )
     .expect("an append");
     assert_eq!(

@@ -633,6 +633,19 @@ mod tests {
         chan
     }
 
+    /// Drops the reference [`channel`] handed this test, once it is done with
+    /// the channel.
+    fn released(chan: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "this test frame owns the one reference the constructor \
+                      answered with"
+        )]
+        unsafe {
+            chan.release();
+        }
+    }
+
     #[test]
     fn a_capacity_of_zero_is_named_rather_than_raised_to_one() {
         let mut ctx = Ctx::buffered();
@@ -660,6 +673,7 @@ mod tests {
             );
         }
         assert_eq!(seen, vec![1, 2, 3]);
+        released(chan);
     }
 
     // covers: Core\Task\Channel::close
@@ -672,6 +686,7 @@ mod tests {
             Some(false),
             "an empty closed channel has nothing to wait for"
         );
+        released(chan);
     }
 
     // covers: Core\Task\Channel::send
@@ -689,5 +704,6 @@ mod tests {
             refused.is_err(),
             "a full channel with no task beneath it reports rather than parks"
         );
+        released(chan);
     }
 }

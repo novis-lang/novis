@@ -430,9 +430,56 @@ mod tests {
     /// else in a compiled anonymous function's representation is anything but captured
     /// state a native callback does not have.
     ///
-    /// The table is leaked because a descriptor's *address* is its identity and
-    /// it must outlive every instance made from it.
+    /// The table is made once per `invoke` and test thread, and
+    /// [`CALLABLE_TABLES`] frees it when the thread ends: a descriptor's
+    /// *address* is its identity and it must outlive every instance made from
+    /// it, and every test releases its callables before it returns.
     fn callable_of(arity: usize, invoke: NvsFn) -> Value {
+        let (table, id) = CALLABLE_TABLES.with(|tables| {
+            let mut tables = tables.borrow_mut();
+            let (table, id) = tables
+                .entry(invoke as usize)
+                .or_insert_with(|| callable_table(invoke));
+            (std::ptr::from_ref::<ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `CALLABLE_TABLES`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { NvsObj::new(table.desc(id)) };
+        object.set_field(
+            CALLABLE_ARITY_SLOT,
+            Value::int(i64::try_from(arity).expect("a small arity")),
+        );
+        let mut tags: u64 = 0;
+        for parameter in 0..arity {
+            tags |= u64::from(CALLABLE_PARAM_TAG_ANY) << (parameter * 4);
+        }
+        object.set_field(
+            CALLABLE_PARAM_TAGS_SLOT,
+            Value::int(i64::from_ne_bytes(tags.to_ne_bytes())),
+        );
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`callable_of`] makes for each `invoke`, keyed by its
+        /// address, freed when the test thread ends.
+        static CALLABLE_TABLES: std::cell::RefCell<
+            std::collections::HashMap<usize, (Box<ClassTable>, nvs_runtime::ClassId)>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a callable whose `invoke` is `invoke`.
+    fn callable_table(invoke: NvsFn) -> (Box<ClassTable>, nvs_runtime::ClassId) {
         let mut table = ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -454,27 +501,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
-        )]
-        let object = unsafe { NvsObj::new(table.desc(id)) };
-        object.set_field(
-            CALLABLE_ARITY_SLOT,
-            Value::int(i64::try_from(arity).expect("a small arity")),
-        );
-        let mut tags: u64 = 0;
-        for parameter in 0..arity {
-            tags |= u64::from(CALLABLE_PARAM_TAG_ANY) << (parameter * 4);
-        }
-        object.set_field(
-            CALLABLE_PARAM_TAGS_SLOT,
-            Value::int(i64::from_ne_bytes(tags.to_ne_bytes())),
-        );
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// One reference, given back through the ABI's own entry point.

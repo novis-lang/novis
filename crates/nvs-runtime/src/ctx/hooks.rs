@@ -835,18 +835,16 @@ mod tests {
         crate::abi::OK
     }
 
-    /// A callable value declaring one parameter whose `invoke` is a plain Rust
-    /// function.
-    ///
-    /// [`crate::call_callable`] reads only the arity slot, the parameter tags
-    /// slot, and the `invoke` method's address in its class off a callable — so
-    /// a test needs no compiler in front of it to register a hook. Everything else in `nvs_ir::lower::lower_anon_fn`'s representation
-    /// is captured state, and a native callback captures nothing.
-    ///
-    /// The table is leaked because a descriptor's *address* is its identity and
-    /// it must outlive every instance made from it; the test process exiting is
-    /// what reclaims it.
-    fn hook_of(invoke: crate::abi::NvsFn) -> Value {
+    thread_local! {
+        /// The callable tables [`hook_of`] built on this thread, one per
+        /// `invoke` address. They are freed when the thread ends.
+        static HOOK_TABLES: std::cell::RefCell<
+            std::collections::HashMap<*const u8, Box<ClassTable>>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a callable whose `invoke` is `invoke`.
+    fn hook_table(invoke: crate::abi::NvsFn) -> ClassTable {
         let mut table = ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -870,14 +868,36 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        table
+    }
+
+    /// A callable value declaring one parameter whose `invoke` is a plain Rust
+    /// function.
+    ///
+    /// [`crate::call_callable`] reads only the arity slot, the parameter tags
+    /// slot, and the `invoke` method's address in its class off a callable — so
+    /// a test needs no compiler in front of it to register a hook. Everything else in `nvs_ir::lower::lower_anon_fn`'s representation
+    /// is captured state, and a native callback captures nothing.
+    ///
+    /// The table is built once per `invoke` on each thread and kept in
+    /// [`HOOK_TABLES`], because a descriptor's *address* is its identity and it
+    /// must outlive every instance made from it. It is freed when the thread
+    /// ends, after the test has dropped every context that held a hook.
+    fn hook_of(invoke: crate::abi::NvsFn) -> Value {
+        let desc = HOOK_TABLES.with_borrow_mut(|tables| {
+            let table = tables
+                .entry(invoke as *const u8)
+                .or_insert_with(|| Box::new(hook_table(invoke)));
+            let id = table.id_of("{callable}").expect("the table defines it");
+            table.desc(id)
+        });
         #[expect(
             unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
+            reason = "the table lives in `HOOK_TABLES` until the thread ends, and \
+                      every instance made from it is released before — \
+                      `NvsObj::new`'s whole obligation"
         )]
-        let object = unsafe { NvsObj::new(table.desc(id)) };
+        let object = unsafe { NvsObj::new(desc) };
         object.set_field(crate::callable::CALLABLE_ARITY_SLOT, Value::int(1));
         object.set_field(
             crate::callable::CALLABLE_PARAM_TAGS_SLOT,

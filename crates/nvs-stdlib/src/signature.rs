@@ -1369,7 +1369,11 @@ mod tests {
     fn a_document_that_would_re_encode_to_something_else_is_refused() {
         let held = payload(&[("a", Value::int(1)), ("b", Value::int(2))]);
         let wire = signed(&held, None);
-        assert!(read_document(&wire).is_some(), "the canonical one reads");
+        let canonical = read_document(&wire);
+        assert!(canonical.is_some(), "the canonical one reads");
+        if let Some((_, _, read)) = canonical {
+            dropped(read);
+        }
 
         let mut trailing = wire.clone();
         trailing.push(0);

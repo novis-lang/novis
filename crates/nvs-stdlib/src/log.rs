@@ -515,17 +515,16 @@ mod tests {
 
         let mut fields = NvsArray::new();
         fields.set(NvsStr::new(b"class"), Value::text(&thrown.class_name()));
-        call(
-            nvs_core_log_write::HELPER,
+        write_released(
             &mut ctx,
-            &[
+            [
                 no_source(),
                 Value::int(error_severity()),
                 Value::text(&thrown.message()),
                 Value::array(fields),
             ],
-        )
-        .expect("a buffered sink is the one output that cannot fail");
+            "a buffered sink is the one output that cannot fail",
+        );
         let written = logged(&mut ctx);
 
         let (envelope, nodes) = floored
@@ -562,18 +561,35 @@ mod tests {
     /// wrote — the whole helper, so what is asserted is what a target receives.
     fn from_source(source: Value) -> String {
         let mut ctx = logging();
-        call(
-            nvs_core_log_write::HELPER,
+        write_released(
             &mut ctx,
-            &[
+            [
                 source,
                 Value::int(error_severity()),
                 Value::text("a message"),
                 Value::array(NvsArray::new()),
             ],
-        )
-        .expect("a buffered sink is the one output that cannot fail");
+            "a buffered sink is the one output that cannot fail",
+        );
         logged(&mut ctx)
+    }
+
+    /// Calls `Core\Log::write` with `args`, then releases the message and the
+    /// `fields` array this frame built for it. The source word and the level
+    /// are not refcounted. `failed` is the panic message for a write that
+    /// throws.
+    fn write_released(ctx: &mut Ctx, args: [Value; 4], failed: &str) {
+        call(nvs_core_log_write::HELPER, ctx, &args).expect(failed);
+        let [_, _, message, fields] = args;
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns the one reference it built of each, and \
+                      `Core\\Log::write` retains neither past the call"
+        )]
+        unsafe {
+            message.release();
+            fields.release();
+        }
     }
 
     /// `rule:errors/a-record-names-where-it-was-produced`'s member half: a
@@ -661,17 +677,16 @@ mod tests {
 
     /// One `Core\Log::write` of `message` on `ctx`, as the line it wrote.
     fn written(ctx: &mut Ctx, message: &str) -> String {
-        call(
-            nvs_core_log_write::HELPER,
+        write_released(
             ctx,
-            &[
+            [
                 no_source(),
                 Value::int(error_severity()),
                 Value::text(message),
                 Value::array(NvsArray::new()),
             ],
-        )
-        .expect("a buffered sink is the one output that cannot fail");
+            "a buffered sink is the one output that cannot fail",
+        );
         logged(ctx)
     }
 
@@ -987,17 +1002,16 @@ mod tests {
             path.display().to_string().replace('\\', "\\\\")
         )));
 
-        call(
-            nvs_core_log_write::HELPER,
+        write_released(
             &mut ctx,
-            &[
+            [
                 no_source(),
                 Value::int(error_severity()),
                 Value::text("the application said so"),
                 Value::array(NvsArray::new()),
             ],
-        )
-        .expect("a configured file target is not a failure a program can cause");
+            "a configured file target is not a failure a program can cause",
+        );
         floor::report(&mut ctx, &floor::note(Level::Error, "the floor said so"));
 
         assert!(
@@ -1058,17 +1072,16 @@ mod tests {
         )));
 
         for level in Level::ALL {
-            call(
-                nvs_core_log_write::HELPER,
+            write_released(
                 &mut ctx,
-                &[
+                [
                     no_source(),
                     Value::int(level.syslog_severity().into()),
                     Value::text(level.name()),
                     Value::array(NvsArray::new()),
                 ],
-            )
-            .expect("a record the floor drops is not a failure either");
+                "a record the floor drops is not a failure either",
+            );
             floor::report(&mut ctx, &floor::note(level, "the floor said so"));
         }
 
@@ -1120,17 +1133,16 @@ mod tests {
         let mut ctx = logging();
         ctx.set_config(crate::tests::granting("[log]\nlevel = \"Warn\"\n"));
         let write = |ctx: &mut Ctx, level: Level, message: &str| {
-            call(
-                nvs_core_log_write::HELPER,
+            write_released(
                 ctx,
-                &[
+                [
                     no_source(),
                     Value::int(level.syslog_severity().into()),
                     Value::text(message),
                     Value::array(NvsArray::new()),
                 ],
-            )
-            .expect("a buffered sink is the one output that cannot fail");
+                "a buffered sink is the one output that cannot fail",
+            );
         };
 
         write(&mut ctx, Level::Error, "the one that is written");
@@ -1165,17 +1177,16 @@ mod tests {
             path.display().to_string().replace('\\', "\\\\")
         )));
 
-        call(
-            nvs_core_log_write::HELPER,
+        write_released(
             &mut ctx,
-            &[
+            [
                 no_source(),
                 Value::int(Level::Error.syslog_severity().into()),
                 Value::text("the application said so"),
                 Value::array(NvsArray::new()),
             ],
-        )
-        .expect("a configured target is where the record goes");
+            "a configured target is where the record goes",
+        );
         floor::report(&mut ctx, &floor::note(Level::Error, "the floor said so"));
 
         drop(ctx);

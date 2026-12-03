@@ -4166,12 +4166,12 @@ mod tests {
         );
 
         let open = Value::text("open");
-        let none = Value::array(NvsArray::new());
+        let none_open = Value::array(NvsArray::new());
         assert_eq!(
             call(
                 super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
-                &[info, subject, open, none, OUTSIDE],
+                &[info, subject, open, none_open, OUTSIDE],
             )
             .expect("`open` is public")
             .as_uint(),
@@ -4184,13 +4184,13 @@ mod tests {
         // `Vault` reaches `sealed`, because that is what an ordinary call
         // written there does. Nothing about the call changes but the constant
         // the compiler supplies, which is the whole of what a call site is.
-        let none = Value::array(NvsArray::new());
+        let none_inside = Value::array(NvsArray::new());
         let site = inside("Vault::open");
         assert_eq!(
             call(
                 super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
-                &[info, subject, sealed, none, site.1],
+                &[info, subject, sealed, none_inside, site.1],
             )
             .expect("`sealed` is reachable from `Vault`'s own bodies")
             .as_uint(),
@@ -4201,12 +4201,16 @@ mod tests {
         #[expect(
             unsafe_code,
             reason = "this frame owns one reference to each — `forObject` handed \
-                      back a fresh one and `vault` built the other — and every \
-                      call above borrowed rather than consumed them"
+                      back a fresh one, `vault` built the subject and this test \
+                      built the rest — and every call above borrowed rather than \
+                      consumed them"
         )]
         unsafe {
             info.release();
             subject.release();
+            for value in [sealed, none, open, none_open, none_inside] {
+                value.release();
+            }
         }
     }
 
@@ -4385,13 +4389,13 @@ mod tests {
             Some(OPENED + 1),
             "the body that runs is `Heir`'s"
         );
-        let none = Value::array(NvsArray::new());
+        let none_again = Value::array(NvsArray::new());
         let site = inside("Base::run");
         assert_eq!(
             call(
                 super::nvs_core_reflect_class_info_call::HELPER,
                 &mut ctx,
-                &[info, subject, name, none, site.1],
+                &[info, subject, name, none_again, site.1],
             )
             .err(),
             Some(nvs_runtime::THROWN),
@@ -4401,6 +4405,9 @@ mod tests {
         unsafe {
             info.release();
             subject.release();
+            name.release();
+            none.release();
+            none_again.release();
         }
     }
 
@@ -5010,7 +5017,15 @@ mod tests {
                 &[info],
             )
             .expect("every description has a name");
-            name.as_text().expect("a class name is text").to_owned()
+            let text = name.as_text().expect("a class name is text").to_owned();
+            #[expect(
+                unsafe_code,
+                reason = "`name` handed back a fresh reference, read no more"
+            )]
+            unsafe {
+                name.release();
+            }
+            text
         };
 
         let by_value = call(
@@ -5042,6 +5057,19 @@ mod tests {
         )
         .expect("a name no class has is an absence, not a failure");
         assert_eq!(absent.tag(), Some(Tag::Null));
+
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns one reference to each — `vault` built the \
+                      subject, each `for*` call handed back a fresh one and this \
+                      test built the names — and every call above borrowed rather \
+                      than consumed them"
+        )]
+        unsafe {
+            for value in [subject, by_value, by_name, vault_name, unknown] {
+                value.release();
+            }
+        }
     }
 
     /// `parent` returns the name a descriptor carries, level by level, and
@@ -5213,6 +5241,10 @@ mod tests {
             )
             .expect("asking for a class by name never throws");
             assert_eq!(answer.tag(), Some(Tag::Null), "{name} is described");
+            #[expect(unsafe_code, reason = "this frame owns the name it built")]
+            unsafe {
+                asked.release();
+            }
         }
         for name in ["Shape", "Named", r"Core\Db\DbError"] {
             let asked = Value::text(name);
@@ -5223,9 +5255,13 @@ mod tests {
             )
             .expect("asking for a class by name never throws");
             assert_eq!(answer.tag(), Some(Tag::Object), "{name} is not described");
-            #[expect(unsafe_code, reason = "this frame owns the fresh description")]
+            #[expect(
+                unsafe_code,
+                reason = "this frame owns the fresh description and the name it built"
+            )]
             unsafe {
                 answer.release();
+                asked.release();
             }
         }
     }
@@ -7723,10 +7759,11 @@ mod tests {
         // the empty line that ends it. The private `secret` is not a step.
         let graph = "Order\ncustomer\t00000021\ntotal\t-\n\nCustomer\nname\t-\n\n";
         let path = Value::text("customer.name");
+        let encoded = Value::text(graph);
         let answer = call(
             super::nvs_core_reflect_steps::HELPER,
             &mut ctx,
-            &[path, Value::text(graph)],
+            &[path, encoded],
         )
         .expect("a path the graph accepts has a row per segment");
         #[expect(
@@ -7760,11 +7797,12 @@ mod tests {
             "one row per segment, each with the type its own class declares"
         );
 
+        let empty = Value::text("");
         assert_eq!(
             call(
                 super::nvs_core_reflect_steps::HELPER,
                 &mut ctx,
-                &[path, Value::text("")],
+                &[path, empty],
             )
             .err(),
             Some(nvs_runtime::THROWN),
@@ -7778,11 +7816,14 @@ mod tests {
 
         #[expect(
             unsafe_code,
-            reason = "this frame owns the path and the one reference `steps` handed back"
+            reason = "this frame owns the path, the two graphs and the one reference \
+                      `steps` handed back"
         )]
         unsafe {
             answer.release();
             path.release();
+            encoded.release();
+            empty.release();
         }
     }
 
@@ -7805,10 +7846,11 @@ mod tests {
                      Author\nname\t-\n\n";
         let mut rows_of = |text: &str| {
             let path = Value::text(text);
+            let encoded = Value::text(graph);
             let answer = call(
                 super::nvs_core_reflect_steps::HELPER,
                 &mut ctx,
-                &[path, Value::text(graph)],
+                &[path, encoded],
             )
             .expect("a path the graph accepts has a row per segment");
             #[expect(
@@ -7838,11 +7880,13 @@ mod tests {
             }
             #[expect(
                 unsafe_code,
-                reason = "this frame owns the path and the one reference `steps` handed back"
+                reason = "this frame owns the path, the graph and the one reference \
+                          `steps` handed back"
             )]
             unsafe {
                 answer.release();
                 path.release();
+                encoded.release();
             }
             read
         };

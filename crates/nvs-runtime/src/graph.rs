@@ -1369,21 +1369,49 @@ mod tests {
         out
     }
 
-    /// One class of every kind [`refusable`] refuses, and one plain class,
-    /// each with one property `x`. The table is leaked, because a descriptor's
-    /// address is its identity and the objects built here outlive no test.
+    thread_local! {
+        /// One class of every kind [`refusable`] refuses, and one plain class,
+        /// each with one property `x`. It is built once per thread and freed
+        /// when the thread ends.
+        static EVERY_KIND: Box<ClassTable> = {
+            let mut table = ClassTable::new();
+            let callable = table.define("{callable}", &["x"], &[]);
+            table.set_callable(callable);
+            table.define("Task$gen", &["x"], &[]);
+            let handle = table.define(r"Core\IO\File", &["x"], &[]);
+            table.set_host_handle(handle);
+            table.define("main$fn0", &["x"], &[]);
+            let wallet = table.define("Wallet", &["x"], &[]);
+            table.set_secret_fields(wallet, vec![true]);
+            table.define("Plain", &["x"], &[]);
+            Box::new(table)
+        };
+    }
+
+    /// This thread's [`EVERY_KIND`] table.
+    #[expect(
+        unsafe_code,
+        reason = "the table lives until the thread ends, and every value made \
+                  from it is released before the test returns"
+    )]
     fn every_kind() -> &'static ClassTable {
-        let mut table = ClassTable::new();
-        let callable = table.define("{callable}", &["x"], &[]);
-        table.set_callable(callable);
-        table.define("Task$gen", &["x"], &[]);
-        let handle = table.define(r"Core\IO\File", &["x"], &[]);
-        table.set_host_handle(handle);
-        table.define("main$fn0", &["x"], &[]);
-        let wallet = table.define("Wallet", &["x"], &[]);
-        table.set_secret_fields(wallet, vec![true]);
-        table.define("Plain", &["x"], &[]);
-        Box::leak(Box::new(table))
+        EVERY_KIND.with(|table| {
+            let table: *const ClassTable = &raw const **table;
+            unsafe { &*table }
+        })
+    }
+
+    /// This thread's [`CORE`] table.
+    #[expect(
+        unsafe_code,
+        reason = "the table lives until the thread ends, and every value made \
+                  from it is released before the test returns"
+    )]
+    fn core_table() -> &'static ClassTable {
+        CORE.with(|table| {
+            let table: *const ClassTable = &raw const **table;
+            unsafe { &*table }
+        })
     }
 
     /// Decodes `bytes` with a reader this test can look into afterwards, and
@@ -1416,7 +1444,7 @@ mod tests {
             "Plain",
         ] {
             let id = table.id_of(name).expect("the table defines it");
-            #[expect(unsafe_code, reason = "the leaked table outlives the object")]
+            #[expect(unsafe_code, reason = "the table outlives the object")]
             let instance = Value::object(unsafe { NvsObj::new(table.desc(id)) });
             let encoded = encode(instance).err().map(|why| why.0);
             let (decoded, made) = decode_counting(&payload_naming(name, &["x"]), table);
@@ -1440,7 +1468,7 @@ mod tests {
     /// A fresh instance of `name` in `table`, its one property left `null`.
     fn instance_of(table: &'static ClassTable, name: &str) -> Value {
         let id = table.id_of(name).expect("the table defines it");
-        #[expect(unsafe_code, reason = "the leaked table outlives the object")]
+        #[expect(unsafe_code, reason = "the table outlives the object")]
         let object = unsafe { NvsObj::new(table.desc(id)) };
         Value::object(object)
     }
@@ -1522,12 +1550,12 @@ mod tests {
 
     thread_local! {
         /// This thread's stand-in for the process's `Core` table: one class
-        /// marked `Core`, leaked as the real one is.
-        static CORE: &'static ClassTable = {
+        /// marked `Core`. It is freed when the thread ends.
+        static CORE: Box<ClassTable> = {
             let mut table = ClassTable::new();
             let id = table.define(r"Core\Sample", &["x"], &[]);
             table.set_core(id);
-            Box::leak(Box::new(table))
+            Box::new(table)
         };
     }
 
@@ -1538,9 +1566,9 @@ mod tests {
 
     #[test]
     fn a_core_value_crosses_a_live_boundary_into_any_program() {
-        let core: &'static ClassTable = CORE.with(|table| *table);
+        let core = core_table();
         let program = table();
-        let elsewhere: &'static ClassTable = Box::leak(Box::new(table()));
+        let elsewhere = table();
         for (what, into) in [
             (
                 "a program's side",
@@ -1562,7 +1590,7 @@ mod tests {
             assert_eq!(borrow_object(crossed).field(0).as_int(), Some(7), "{what}");
             release(crossed);
 
-            let other = node(elsewhere, Value::int(1));
+            let other = node(&elsewhere, Value::int(1));
             let Err(GraphError(why)) = copy_graph_to(other, &into) else {
                 panic!("{what}: another program's `Node` crossed");
             };
@@ -1590,10 +1618,10 @@ mod tests {
         for name in ["Task$gen", "main$fn0", "main$fcc0", "$shape{n}"] {
             table.define(name, &["n"], &[]);
         }
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = &table;
         for name in ["Task$gen", "main$fn0", "main$fcc0"] {
             let id = table.id_of(name).expect("defined");
-            #[expect(unsafe_code, reason = "the leaked table outlives the object")]
+            #[expect(unsafe_code, reason = "the table outlives the object")]
             let instance = Value::object(unsafe { NvsObj::new(table.desc(id)) });
             retain(instance);
             assert!(
@@ -1607,7 +1635,7 @@ mod tests {
             );
         }
         let id = table.id_of("$shape{n}").expect("defined");
-        #[expect(unsafe_code, reason = "the leaked table outlives the object")]
+        #[expect(unsafe_code, reason = "the table outlives the object")]
         let shape = Value::object(unsafe { NvsObj::new(table.desc(id)) });
         borrow_object(shape).set_field(0, Value::int(3));
         let bytes = encode(shape).expect("a shape is data");

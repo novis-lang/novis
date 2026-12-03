@@ -3223,6 +3223,13 @@ mod tests {
         // The harness prints its header first, so the read that parks is the one after it.
         let mut parked = Ok(Value::null());
         for _ in 0..16 {
+            // A read that returned gave this frame its own reference to the bytes.
+            if let Ok(read) = parked {
+                #[expect(unsafe_code, reason = "the case owns the bytes the read returned")]
+                unsafe {
+                    read.release();
+                }
+            }
             parked = nvs_runtime::call(
                 super::nvs_core_process_handle_read_stdout::HELPER,
                 &mut ctx,

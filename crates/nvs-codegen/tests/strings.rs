@@ -89,6 +89,15 @@ class Label {
         two.as_str_bytes().map(<[u8]>::as_ptr),
         "a concatenation is still a fresh allocation per call"
     );
+    #[expect(
+        unsafe_code,
+        reason = "each call returned one reference, and the asserts only read them"
+    )]
+    unsafe {
+        for value in [first, second, one, two] {
+            value.release();
+        }
+    }
 }
 
 #[test]

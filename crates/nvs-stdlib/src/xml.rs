@@ -4371,11 +4371,21 @@ mod tests {
         let nodes = format!("<r>{}</r>", "<a/>".repeat(count));
         let attributes: String = (0..count).map(|at| format!(" a{at}=\"\"")).collect();
         let wide = format!("<r{attributes}/>");
+        #[expect(
+            unsafe_code,
+            reason = "each value released here is one reference this test owns: one it \
+                      built, or one a member answered with. A reader keeps its own \
+                      reference to its input"
+        )]
+        let released = |value: Value| unsafe { value.release() };
         let fatal = |result: Result<Value, i32>, member: &str, expired: bool| {
             if expired {
                 assert_eq!(result.err(), Some(nvs_runtime::FATAL), "{member}");
             } else {
                 assert!(result.is_ok(), "{member}");
+            }
+            if let Ok(value) = result {
+                released(value);
             }
         };
         for expired in [false, true] {
@@ -4404,6 +4414,9 @@ mod tests {
                 &[streamed],
             );
             fatal(read, r"Core\Xml\Reader::read over bytes", expired);
+            for value in [streamed, bytes, reader, one, tree, text] {
+                released(value);
+            }
         }
     }
 

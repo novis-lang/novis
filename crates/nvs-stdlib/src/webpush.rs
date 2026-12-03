@@ -792,6 +792,19 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
+    /// Releases every value in `values`, each a reference this test frame owns.
+    fn released_all(values: impl IntoIterator<Item = Value>) {
+        for value in values {
+            #[expect(
+                unsafe_code,
+                reason = "a test frame owns exactly the reference it built or was answered with"
+            )]
+            unsafe {
+                value.release();
+            }
+        }
+    }
+
     /// A value of RFC 8291 § 5's example, decoded.
     fn b64(text: &str) -> Vec<u8> {
         LENIENT
@@ -932,6 +945,7 @@ mod tests {
             ],
         );
         assert_eq!(subscription_of(built, "send").unwrap(), to);
+        released_all([built]);
 
         let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
         let first = seal(&mut ctx, b"hello", &to, "test").unwrap();
@@ -1060,6 +1074,7 @@ mod tests {
 
     /// `send` to a push service on loopback, the way a program calls it, and the request the
     /// service read: the subscription's endpoint is `https://localhost`, reached under a grant.
+    /// The caller owns the `Sent` it returns.
     fn sent_to(status: u16, payload: &[u8]) -> (Value, Pushed, u16, nvs_runtime::Ctx) {
         let (port, served) = push_service(status);
         let mut ctx = nvs_runtime::Ctx::buffered();
@@ -1072,24 +1087,20 @@ mod tests {
             UA_PUBLIC,
             AUTH,
         );
-        let to = nvs_runtime::call(
-            nvs_core_webpush_subscription::HELPER,
-            &mut ctx,
-            &[Value::text(&json)],
-        )
-        .expect("the subscription reads");
-        let sent = nvs_runtime::call(
-            nvs_core_webpush_send::HELPER,
-            &mut ctx,
-            &[
-                to,
-                Value::bytes(NvsStr::new(payload)),
-                vapid_pair(),
-                Value::text("mailto:admin@example.com"),
-                Value::int(60),
-            ],
-        )
-        .expect("the message is sent");
+        let json = Value::text(&json);
+        let to = nvs_runtime::call(nvs_core_webpush_subscription::HELPER, &mut ctx, &[json])
+            .expect("the subscription reads");
+        let args = [
+            to,
+            Value::bytes(NvsStr::new(payload)),
+            vapid_pair(),
+            Value::text("mailto:admin@example.com"),
+            Value::int(60),
+        ];
+        let sent =
+            nvs_runtime::call(nvs_core_webpush_send::HELPER, &mut ctx, &args).expect("the message is sent");
+        released_all([json]);
+        released_all(args);
         (sent, served.join().expect("the push service"), port, ctx)
     }
 
@@ -1117,13 +1128,15 @@ mod tests {
             .strip_prefix("vapid t=")
             .and_then(|rest| rest.split_once(", k="))
             .expect("RFC 8292 § 3's `vapid t=…, k=…`");
+        let pair = vapid_pair();
         let published = nvs_runtime::call(
             nvs_core_webpush_application_server_key::HELPER,
             &mut ctx,
-            &[vapid_pair()],
+            &[pair],
         )
         .expect("the public key");
         assert_eq!(Some(key), published.as_text());
+        released_all([pair, published]);
         let (signed, signature) = token.rsplit_once('.').expect("a signed token");
         UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, LENIENT.decode(key).unwrap())
             .verify(signed.as_bytes(), &LENIENT.decode(signature).unwrap())
@@ -1137,6 +1150,7 @@ mod tests {
         assert_eq!(status.expect("a status").as_int(), Some(201));
         let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone::HELPER, &mut ctx, &[sent]);
         assert_eq!(gone.expect("an answer").as_bool(), Some(false));
+        released_all([sent]);
     }
 
     #[cfg_attr(
@@ -1151,6 +1165,7 @@ mod tests {
         assert_eq!(status.expect("a status").as_int(), Some(410));
         let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone::HELPER, &mut ctx, &[sent]);
         assert_eq!(gone.expect("an answer").as_bool(), Some(true));
+        released_all([sent]);
     }
 
     #[cfg_attr(
@@ -1168,31 +1183,33 @@ mod tests {
             body: Vec::new(),
             tls: None,
         });
-        let json = subscription_json("https://push.example.com/send/abc", UA_PUBLIC, AUTH);
-        let to = nvs_runtime::call(
-            nvs_core_webpush_subscription::HELPER,
-            &mut ctx,
-            &[Value::text(&json)],
-        )
-        .expect("the subscription reads");
-        let send = |ctx: &mut nvs_runtime::Ctx, to: Value| {
-            nvs_runtime::call(
-                nvs_core_webpush_send::HELPER,
-                ctx,
-                &[
-                    to,
-                    Value::bytes(NvsStr::new(b"hello")),
-                    vapid_pair(),
-                    Value::text("mailto:admin@example.com"),
-                    Value::int(60),
-                ],
-            )
+        // Each call releases the subscription it is given and the arguments it built.
+        let subscription = |ctx: &mut nvs_runtime::Ctx, json: &str| {
+            let json = Value::text(json);
+            let to = nvs_runtime::call(nvs_core_webpush_subscription::HELPER, ctx, &[json]);
+            released_all([json]);
+            to
         };
+        let send = |ctx: &mut nvs_runtime::Ctx, to: Value| {
+            let args = [
+                to,
+                Value::bytes(NvsStr::new(b"hello")),
+                vapid_pair(),
+                Value::text("mailto:admin@example.com"),
+                Value::int(60),
+            ];
+            let sent = nvs_runtime::call(nvs_core_webpush_send::HELPER, ctx, &args);
+            released_all(args);
+            sent
+        };
+        let json = subscription_json("https://push.example.com/send/abc", UA_PUBLIC, AUTH);
+        let to = subscription(&mut ctx, &json).expect("the subscription reads");
         let sent = send(&mut ctx, to).expect("the table answers");
         let status = nvs_runtime::call(nvs_core_webpush_sent_status::HELPER, &mut ctx, &[sent]);
         assert_eq!(status.expect("a status").as_int(), Some(404));
         let gone = nvs_runtime::call(nvs_core_webpush_sent_is_gone::HELPER, &mut ctx, &[sent]);
         assert_eq!(gone.expect("an answer").as_bool(), Some(true));
+        released_all([sent]);
 
         let recorded = ctx.faked_http().sent();
         assert_eq!(recorded.len(), 1);
@@ -1211,12 +1228,7 @@ mod tests {
 
         // A row for another host leaves this endpoint unanswered, and nothing connects.
         let json = subscription_json("https://other.example.com/send/abc", UA_PUBLIC, AUTH);
-        let elsewhere = nvs_runtime::call(
-            nvs_core_webpush_subscription::HELPER,
-            &mut ctx,
-            &[Value::text(&json)],
-        )
-        .expect("the subscription reads");
+        let elsewhere = subscription(&mut ctx, &json).expect("the subscription reads");
         send(&mut ctx, elsewhere).expect_err("no row answers this endpoint");
         let why = ctx
             .take_pending()
@@ -1232,13 +1244,13 @@ mod tests {
     #[test]
     fn endpoint_returns_the_url_the_browser_wrote_and_keeps_it_tainted() {
         let mut ctx = nvs_runtime::Ctx::buffered();
-        let json = subscription_json("https://push.example.com/send/abc", UA_PUBLIC, AUTH);
-        let to = nvs_runtime::call(
-            nvs_core_webpush_subscription::HELPER,
-            &mut ctx,
-            &[Value::text(&json)],
-        )
-        .expect("the subscription reads");
+        let json = Value::text(&subscription_json(
+            "https://push.example.com/send/abc",
+            UA_PUBLIC,
+            AUTH,
+        ));
+        let to = nvs_runtime::call(nvs_core_webpush_subscription::HELPER, &mut ctx, &[json])
+            .expect("the subscription reads");
         let endpoint = nvs_runtime::call(
             nvs_core_webpush_subscription_endpoint::HELPER,
             &mut ctx,
@@ -1249,6 +1261,7 @@ mod tests {
             endpoint.as_text(),
             Some("https://push.example.com/send/abc")
         );
+        released_all([json, to, endpoint]);
         assert!(
             matches!(SUBSCRIPTION.instance[0].return_ty, CoreTy::TaintedStr),
             "the browser wrote the URL"
@@ -1274,6 +1287,7 @@ mod tests {
         )
         .expect("the public key");
         let key = LENIENT.decode(published.as_text().expect("text")).unwrap();
+        released_all([published]);
         assert_eq!(key.len(), POINT_LEN);
         assert_eq!(key[0], 0x04, "an uncompressed point");
         let token = vapid_token(
@@ -1316,6 +1330,7 @@ mod tests {
             matches!(refused, Err(Fault::Thrown(ThrownClass::Logic, ref why)) if why.contains("$subject")),
             "{refused:?}"
         );
+        released_all(args);
     }
 
     #[cfg_attr(
@@ -1372,5 +1387,6 @@ mod tests {
             assert!(!leaks(&why), "{why}");
             assert!(why.contains("$vapid") || why.contains("$subject"), "{why}");
         }
+        released_all([held, mislabelled]);
     }
 }

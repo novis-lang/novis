@@ -1149,6 +1149,7 @@ mod tests {
             "the cell holds a program for some other path"
         );
         release_crossed(mine);
+        dropped(path);
     }
 
     /// `nvs_runtime::SseSlot::fill`'s refusal reaching a program: the second
@@ -1187,6 +1188,8 @@ mod tests {
             Some(17),
             "the second call displaced the first stream's program"
         );
+        dropped(first);
+        dropped(second);
     }
 
     /// The cell a connection offers, at both of its bounds: a send timeout no

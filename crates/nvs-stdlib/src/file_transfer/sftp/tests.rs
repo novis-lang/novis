@@ -154,8 +154,26 @@ fn read(ctx: &mut Ctx, key: u64, path: &str, offset: u64) -> Result<Vec<u8>, Fau
     drained(ctx, download)
 }
 
-fn bytes(text: &[u8]) -> Value {
-    Value::bytes(NvsStr::new(text))
+/// `content` sent to `path` through [`send`], as `write` and `append` send it. The bytes value is
+/// released once the call returns, since `send` only reads it.
+fn sent(
+    ctx: &mut Ctx,
+    key: u64,
+    path: &str,
+    content: &[u8],
+    mode: WriteMode,
+    atomic: bool,
+) -> Result<u64, Fault> {
+    let content = Value::bytes(NvsStr::new(content));
+    let written = send(ctx, key, path, content, mode, atomic, WRITE);
+    #[expect(
+        unsafe_code,
+        reason = "the test owns the one reference it built, and `send` only reads it"
+    )]
+    unsafe {
+        content.release();
+    }
+    written
 }
 
 fn said(fault: &Fault) -> String {
@@ -187,14 +205,13 @@ fn every_member_works_over_sftp() {
         t.make_directory(ctx, "in/deep", MEMBER)
     })
     .expect("it exists");
-    let written = send(
+    let written = sent(
         &mut ctx,
         key,
         "in/deep/a.txt",
-        bytes(b"hello"),
+        b"hello",
         WriteMode::Replace,
         true,
-        WRITE,
     )
     .expect("an atomic write");
     assert_eq!(written, 5);
@@ -202,14 +219,13 @@ fn every_member_works_over_sftp() {
     assert_eq!(read(&mut ctx, key, "in/deep/a.txt", 0).unwrap(), b"hello");
     assert_eq!(read(&mut ctx, key, "in/deep/a.txt", 3).unwrap(), b"lo");
 
-    send(
+    sent(
         &mut ctx,
         key,
         "in/deep/a.txt",
-        bytes(b", world"),
+        b", world",
         WriteMode::Append,
         false,
-        WRITE,
     )
     .expect("an append");
     assert_eq!(
@@ -257,14 +273,13 @@ fn every_member_works_over_sftp() {
     })
     .unwrap();
 
-    send(
+    sent(
         &mut ctx,
         key,
         "in/b.txt",
-        bytes(b"old"),
+        b"old",
         WriteMode::Replace,
         false,
-        WRITE,
     )
     .unwrap();
     on(&mut ctx, key, |t, ctx| {

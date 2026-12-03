@@ -5836,7 +5836,7 @@ mod tests {
     #[test]
     fn the_three_trims_strip_the_ends_they_name() {
         let php_default = " \t\n\r\0\u{0b}";
-        let trim = |member, subject, characters| {
+        let trim = |member, subject: &str, characters: &str| {
             taken(run(member, &[s(subject), s(characters)]).expect("trimming never fails"))
         };
         assert_eq!(
@@ -5885,9 +5885,9 @@ mod tests {
             "ok"
         );
         // A character absent from the set stops the trim, however long the set is.
-        let long_set: &'static str = format!("{}ö", "é".repeat(4096)).leak();
-        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "öüö", long_set), "ü");
-        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "", long_set), "");
+        let long_set = format!("{}ö", "é".repeat(4096));
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "öüö", &long_set), "ü");
+        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "", &long_set), "");
         assert_eq!(trim(super::nvs_core_str_trim::HELPER, "abc", ""), "abc");
     }
 

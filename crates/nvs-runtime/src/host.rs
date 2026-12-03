@@ -1094,13 +1094,12 @@ mod tests {
     #[derive(Debug)]
     struct Recording(std::cell::Cell<u32>);
 
-    // The trait is `&'static dyn Host`, and a `static` is the only way to hand
-    // one over. `Cell` is not `Sync`, so this test's own implementor is a
-    // thread-local rather than a plain `static` — which is also the shape a
-    // real host has, its state being per core.
+    // The trait is `&'static dyn Host`. `Cell` is not `Sync`, so this test's
+    // own implementor is a thread-local rather than a plain `static` — which is
+    // also the shape a real host has, its state being per core. The box is
+    // freed when the thread ends.
     thread_local! {
-        static RECORDING: &'static Recording =
-            Box::leak(Box::new(Recording(std::cell::Cell::new(0))));
+        static RECORDING: Box<Recording> = Box::new(Recording(std::cell::Cell::new(0)));
     }
 
     impl Host for Recording {
@@ -1236,8 +1235,16 @@ mod tests {
         fn abandon(self: Box<Self>) {}
     }
 
+    #[expect(
+        unsafe_code,
+        reason = "the box lives until the thread ends, and every test drops its \
+                  `install` guard before that"
+    )]
     fn recording() -> &'static Recording {
-        RECORDING.with(|host| *host)
+        RECORDING.with(|host| {
+            let host: *const Recording = &raw const **host;
+            unsafe { &*host }
+        })
     }
 
     fn install_recording() -> Installed {

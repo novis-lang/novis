@@ -773,16 +773,30 @@ mod tests {
         parks: Cell<usize>,
     }
 
+    thread_local! {
+        /// The consumers [`Consumer::holding`] made on this thread, with the
+        /// drain and the chunks each one holds. They are freed when the thread
+        /// ends.
+        static CONSUMERS: RefCell<Vec<Box<Consumer>>> = const { RefCell::new(Vec::new()) };
+    }
+
     impl Consumer {
+        #[expect(
+            unsafe_code,
+            reason = "the box is in `CONSUMERS` until the thread ends, and the \
+                      test's `install` guard is dropped before that"
+        )]
         fn holding(drain: Option<Drain>) -> &'static Self {
-            // The seam takes a `&'static dyn Host` and a leak is the only way to
-            // hand one over; a test's own host is a few words held for the
-            // length of the binary.
-            Box::leak(Box::new(Self {
+            // The seam takes a `&'static dyn Host`. The consumer is kept in
+            // `CONSUMERS`, so it lives until the thread ends.
+            let consumer = Box::new(Self {
                 drain: RefCell::new(drain),
                 taken: RefCell::new(Vec::new()),
                 parks: Cell::new(0),
-            }))
+            });
+            let at: *const Self = &raw const *consumer;
+            CONSUMERS.with_borrow_mut(|held| held.push(consumer));
+            unsafe { &*at }
         }
     }
 

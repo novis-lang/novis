@@ -7122,12 +7122,20 @@ mod tests {
     /// order a shape class lays its slots out in and therefore the order that
     /// makes a field's index both its slot and its `param`.
     ///
-    /// The table is leaked for `reading_class`'s reason: a descriptor's
-    /// *address* is its identity and it must outlive every instance made from
-    /// it. The contract's address survives the move into the leaked box
-    /// because [`ClassTable::define_shape_codec`] boxes each one, so the move
-    /// carries only the vector's header.
+    /// The table is built once per thread for each list of fields and kept in
+    /// [`TABLES`]: a descriptor's *address* is its identity and it must outlive
+    /// every instance made from it. The contract's address survives the move
+    /// into the table's box because [`ClassTable::define_shape_codec`] boxes
+    /// each one, so the move carries only the vector's header.
     fn shape_of(fields: &[(&str, CodecTy, bool, bool)]) -> (*const ClassDesc, *const ShapeCodec) {
+        let (table, id, shape) = table_for(format!("shape {fields:?}"), || shape_table(fields));
+        (table.desc(id), shape)
+    }
+
+    /// The table [`shape_of`] keeps, with the shape's class id and contract.
+    fn shape_table(
+        fields: &[(&str, CodecTy, bool, bool)],
+    ) -> (ClassTable, nvs_runtime::ClassId, *const ShapeCodec) {
         let names: Vec<&str> = fields.iter().map(|(name, ..)| *name).collect();
         let mut table = ClassTable::new();
         // `nvs_runtime::ClassDesc::is_shape` reads exactly this prefix, and `$`
@@ -7161,8 +7169,45 @@ mod tests {
         // No `set_methods`, unlike the class fixture: a shape declares no
         // constructor and `crate::json`'s `build_shape` writes its slots
         // directly rather than reaching `nvs_runtime::construct`.
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        (table.desc(id), shape)
+        (table, id, shape)
+    }
+
+    /// One class table with the class id and the shape contract a fixture
+    /// reads from it.
+    type Kept = (Box<ClassTable>, nvs_runtime::ClassId, *const ShapeCodec);
+
+    std::thread_local! {
+        /// Every class table this module's fixtures built on the test's thread,
+        /// under the key that built it. The thread frees each one when the test
+        /// ends.
+        static TABLES: std::cell::RefCell<std::collections::HashMap<String, Kept>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The table `build` makes for `key`, built on the first call on this
+    /// thread and kept in [`TABLES`] until the thread ends.
+    ///
+    /// `build` must not call this function: it runs while [`TABLES`] is
+    /// borrowed.
+    #[expect(
+        unsafe_code,
+        reason = "the table is boxed in this thread's `TABLES` and lives until the \
+                  thread ends, and every test releases each value made from it \
+                  before it returns"
+    )]
+    fn table_for(
+        key: String,
+        build: impl FnOnce() -> (ClassTable, nvs_runtime::ClassId, *const ShapeCodec),
+    ) -> (&'static ClassTable, nvs_runtime::ClassId, *const ShapeCodec) {
+        let (table, id, shape) = TABLES.with(|tables| {
+            let mut tables = tables.borrow_mut();
+            let (table, id, shape) = tables.entry(key).or_insert_with(|| {
+                let (table, id, shape) = build();
+                (Box::new(table), id, shape)
+            });
+            (std::ptr::from_ref::<ClassTable>(&**table), *id, *shape)
+        });
+        (unsafe { &*table }, id, shape)
     }
 
     /// An array of the `(key, value)` pairs given, in order.
@@ -7358,14 +7403,16 @@ mod tests {
 
         let asked = |key: Value| {
             let mut ctx = Ctx::new(OutputSink::Sink);
-            call(
+            let found = call(
                 super::nvs_core_arr_has_key::HELPER,
                 &mut ctx,
                 &[subject, key],
             )
             .expect("asking never fails")
             .as_bool()
-            .expect("hasKey returns a bool")
+            .expect("hasKey returns a bool");
+            dropped(key);
+            found
         };
         assert!(asked(Value::int(5)));
         assert!(asked(Value::text("5")));
@@ -7689,11 +7736,12 @@ mod tests {
     #[test]
     fn reverse_renumbers_by_default_and_keeps_every_key_on_request() {
         let mut ctx = Ctx::new(OutputSink::Sink);
+        let (subject, other) = (mixed_keys(), mixed_keys());
 
         let renumbered = call(
             super::nvs_core_arr_reverse::HELPER,
             &mut ctx,
-            &[mixed_keys(), Value::bool(false)],
+            &[subject, Value::bool(false)],
         )
         .expect("reversing never fails");
         assert_eq!(
@@ -7708,7 +7756,7 @@ mod tests {
         let kept = call(
             super::nvs_core_arr_reverse::HELPER,
             &mut ctx,
-            &[mixed_keys(), Value::bool(true)],
+            &[other, Value::bool(true)],
         )
         .expect("reversing never fails");
         assert_eq!(
@@ -7719,6 +7767,8 @@ mod tests {
                 (b"x".to_vec(), b"a".to_vec()),
             ]
         );
+        dropped(subject);
+        dropped(other);
     }
 
     /// Verified against PHP 8.5's `array_flip`, duplicate collapse included.
@@ -7729,14 +7779,11 @@ mod tests {
         array.set(NvsStr::new(b"a"), Value::text("p"));
         array.set(NvsStr::new(b"b"), Value::int(7));
         array.set(NvsStr::new(b"c"), Value::text("p"));
+        let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(
-            super::nvs_core_arr_flip::HELPER,
-            &mut ctx,
-            &[Value::array(array)],
-        )
-        .expect("an int|uint|string value never fails");
+        let result = call(super::nvs_core_arr_flip::HELPER, &mut ctx, &[subject])
+            .expect("an int|uint|string value never fails");
         assert_eq!(
             entries_of(result),
             vec![
@@ -7744,6 +7791,7 @@ mod tests {
                 (b"7".to_vec(), b"b".to_vec()),
             ]
         );
+        dropped(subject);
     }
 
     /// A value that is not an `int`, `uint` or `string` is the checker having
@@ -7753,15 +7801,13 @@ mod tests {
     fn flipping_a_value_that_is_not_a_key_is_a_contained_fault() {
         let mut array = NvsArray::new();
         array.set(NvsStr::new(b"a"), Value::bool(true));
+        let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(
-            super::nvs_core_arr_flip::HELPER,
-            &mut ctx,
-            &[Value::array(array)],
-        )
-        .expect_err("a bool is not a key");
+        let status = call(super::nvs_core_arr_flip::HELPER, &mut ctx, &[subject])
+            .expect_err("a bool is not a key");
         assert_eq!(status, nvs_runtime::FATAL);
+        dropped(subject);
     }
 
     /// One level of nesting, and every key an inner array carried is spent on a
@@ -7779,14 +7825,11 @@ mod tests {
         let mut outer = NvsArray::new();
         outer.set(NvsStr::new(b"left"), Value::array(first));
         outer.set(NvsStr::new(b"right"), Value::array(second));
+        let subject = Value::array(outer);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let result = call(
-            super::nvs_core_arr_flatten::HELPER,
-            &mut ctx,
-            &[Value::array(outer)],
-        )
-        .expect("every element is an array");
+        let result = call(super::nvs_core_arr_flatten::HELPER, &mut ctx, &[subject])
+            .expect("every element is an array");
         assert_eq!(
             entries_of(result),
             vec![
@@ -7795,6 +7838,7 @@ mod tests {
                 (b"2".to_vec(), b"c".to_vec()),
             ]
         );
+        dropped(subject);
     }
 
     /// Depth is the whole difference from [`super::nvs_core_arr_flatten`]: the
@@ -7814,12 +7858,13 @@ mod tests {
         outer.set(NvsStr::new(b"0"), Value::text("a"));
         outer.set(NvsStr::new(b"1"), Value::array(middle));
         outer.set(NvsStr::new(b"2"), Value::text("d"));
+        let subject = Value::array(outer);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_flatten_deep::HELPER,
             &mut ctx,
-            &[Value::array(outer)],
+            &[subject],
         )
         .expect("a mixed array never fails");
         assert_eq!(
@@ -7831,6 +7876,7 @@ mod tests {
                 (b"3".to_vec(), b"d".to_vec()),
             ]
         );
+        dropped(subject);
     }
 
     /// Two rows whose cells are texts long enough to be allocations of their
@@ -8118,13 +8164,15 @@ mod tests {
     #[test]
     fn a_chunk_size_of_zero_throws() {
         let mut ctx = Ctx::new(OutputSink::Sink);
+        let subject = mixed_keys();
         let status = call(
             super::nvs_core_arr_chunk::HELPER,
             &mut ctx,
-            &[mixed_keys(), Value::uint(0), Value::bool(false)],
+            &[subject, Value::uint(0), Value::bool(false)],
         )
         .expect_err("a zero run length is refused");
         assert_eq!(status, nvs_runtime::THROWN);
+        dropped(subject);
     }
 
     /// A window is a copy: it renumbers from zero, keeps the subject's own
@@ -8894,13 +8942,16 @@ mod tests {
     fn filter_with_contains_keeps_what_diff_and_intersect_keep() {
         #[expect(
             unsafe_code,
-            reason = "the table is leaked, so the descriptor outlives every \
-                      instance made from it — `NvsObj::new`'s whole obligation"
+            reason = "the table lives in this thread's `TABLES` until the thread \
+                      ends, and the test releases both instances before it \
+                      returns — `NvsObj::new`'s whole obligation"
         )]
         fn instance() -> Value {
-            let mut table = ClassTable::new();
-            let id = table.define("Item", &[] as &[&str], &[]);
-            let table: &'static ClassTable = Box::leak(Box::new(table));
+            let (table, id, _) = table_for("Item".to_owned(), || {
+                let mut table = ClassTable::new();
+                let id = table.define("Item", &[] as &[&str], &[]);
+                (table, id, std::ptr::null())
+            });
             Value::object(unsafe { NvsObj::new(table.desc(id)) })
         }
         fn keys_of(result: Value) -> Vec<Vec<u8>> {
@@ -9112,11 +9163,12 @@ mod tests {
     #[test]
     fn dropping_an_end_entry_leaves_every_surviving_key_alone() {
         let mut ctx = Ctx::new(OutputSink::Sink);
+        let (first, last) = (mixed_keys(), mixed_keys());
 
         let tail = call(
             super::nvs_core_arr_without_first::HELPER,
             &mut ctx,
-            &[mixed_keys()],
+            &[first],
         )
         .expect("dropping the first entry never fails");
         assert_eq!(
@@ -9127,12 +9179,8 @@ mod tests {
             ]
         );
 
-        let head = call(
-            super::nvs_core_arr_without_last::HELPER,
-            &mut ctx,
-            &[mixed_keys()],
-        )
-        .expect("dropping the last entry never fails");
+        let head = call(super::nvs_core_arr_without_last::HELPER, &mut ctx, &[last])
+            .expect("dropping the last entry never fails");
         assert_eq!(
             entries_of(head),
             vec![
@@ -9140,6 +9188,8 @@ mod tests {
                 (b"10".to_vec(), b"b".to_vec()),
             ]
         );
+        dropped(first);
+        dropped(last);
     }
 
     /// Neither member is a special case at the ends: an empty array has nothing
@@ -9182,12 +9232,13 @@ mod tests {
         let mut values = NvsArray::new();
         values.append(Value::text("first"));
         values.set(NvsStr::new(b"also ignored"), Value::text("second"));
+        let (keys, values) = (Value::array(keys), Value::array(values));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_from_keys_and_values::HELPER,
             &mut ctx,
-            &[Value::array(keys), Value::array(values)],
+            &[keys, values],
         )
         .expect("two arrays of the same length combine");
         assert_eq!(
@@ -9197,6 +9248,8 @@ mod tests {
                 (b"10".to_vec(), b"second".to_vec()),
             ]
         );
+        dropped(keys);
+        dropped(values);
     }
 
     /// `rule:core-api/shape-rules` R4: PHP 8 raises a `ValueError` here rather than pairing what
@@ -9209,15 +9262,18 @@ mod tests {
         let mut values = NvsArray::new();
         values.append(Value::int(1));
         values.append(Value::int(2));
+        let (keys, values) = (Value::array(keys), Value::array(values));
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_from_keys_and_values::HELPER,
             &mut ctx,
-            &[Value::array(keys), Value::array(values)],
+            &[keys, values],
         )
         .expect_err("one key cannot carry two values");
         assert_eq!(status, nvs_runtime::THROWN);
+        dropped(keys);
+        dropped(values);
     }
 
     /// The `(bucket, count)` pairs a `groupCounts` result holds, in cursor order —
@@ -9257,12 +9313,13 @@ mod tests {
         array.append(Value::text("red"));
         array.append(Value::text("1"));
         array.append(Value::text("blue"));
+        let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_group_counts::HELPER,
             &mut ctx,
-            &[Value::array(array), Value::null()],
+            &[subject, Value::null()],
         )
         .expect("int and string values both name a bucket");
         assert_eq!(
@@ -9273,6 +9330,7 @@ mod tests {
                 (b"blue".to_vec(), 1),
             ]
         );
+        dropped(subject);
     }
 
     /// A value that cannot name a bucket and has no `by` to name one for it is
@@ -9282,15 +9340,17 @@ mod tests {
     fn counting_by_a_value_that_is_not_a_key_throws() {
         let mut array = NvsArray::new();
         array.append(Value::float(1.5));
+        let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_group_counts::HELPER,
             &mut ctx,
-            &[Value::array(array), Value::null()],
+            &[subject, Value::null()],
         )
         .expect_err("a float is not a key");
         assert_eq!(status, nvs_runtime::FATAL);
+        dropped(subject);
     }
 
     /// The two ends of [`super::compare_values`]'s total order, and the tie
@@ -9320,9 +9380,10 @@ mod tests {
             super::nvs_core_arr_min::HELPER,
             super::nvs_core_arr_max::HELPER,
         ] {
-            let answer = call(helper, &mut ctx, &[Value::array(NvsArray::new())])
-                .expect("an empty array is not a failure");
+            let empty = Value::array(NvsArray::new());
+            let answer = call(helper, &mut ctx, &[empty]).expect("an empty array is not a failure");
             assert_eq!(answer.tag_byte(), nvs_runtime::Tag::Null as u8);
+            dropped(empty);
         }
 
         #[expect(
@@ -9363,9 +9424,11 @@ mod tests {
         let smallest = call(super::nvs_core_arr_min::HELPER, &mut ctx, &[texts])
             .expect("two strings have an order");
         assert_eq!(rendered_value(smallest), b"1e2");
+        dropped(smallest);
         let largest = call(super::nvs_core_arr_max::HELPER, &mut ctx, &[texts])
             .expect("two strings have an order");
         assert_eq!(rendered_value(largest), b"50");
+        dropped(largest);
 
         #[expect(
             unsafe_code,
@@ -9404,22 +9467,20 @@ mod tests {
             .expect("an int and a float add up");
         assert_eq!(promoted.as_float(), Some(2.5));
 
-        let empty = call(
-            super::nvs_core_arr_sum::HELPER,
-            &mut ctx,
-            &[Value::array(NvsArray::new())],
-        )
-        .expect("the empty array is the identity");
+        let nothing = Value::array(NvsArray::new());
+        let empty = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[nothing])
+            .expect("the empty array is the identity");
         assert_eq!(empty.as_int(), Some(0));
 
         #[expect(
             unsafe_code,
-            reason = "this test owns the two references it built above, and the \
+            reason = "this test owns the three references it built above, and the \
                       member borrowed rather than consumed them"
         )]
         unsafe {
             ints.release();
             numbers.release();
+            nothing.release();
         }
     }
 
@@ -9433,15 +9494,13 @@ mod tests {
         let mut array = NvsArray::new();
         array.append(Value::int(i64::MAX));
         array.append(Value::int(1));
+        let subject = Value::array(array);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let status = call(
-            super::nvs_core_arr_sum::HELPER,
-            &mut ctx,
-            &[Value::array(array)],
-        )
-        .expect_err("the total leaves `int`'s range");
+        let status = call(super::nvs_core_arr_sum::HELPER, &mut ctx, &[subject])
+            .expect_err("the total leaves `int`'s range");
         assert_eq!(status, nvs_runtime::THROWN);
+        dropped(subject);
     }
 
     /// [`super::nvs_core_arr_product`] is [`super::nvs_core_arr_sum`]'s fold
@@ -9455,13 +9514,11 @@ mod tests {
     fn product_folds_from_one_and_throws_past_ints_range() {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
-        let empty = call(
-            super::nvs_core_arr_product::HELPER,
-            &mut ctx,
-            &[Value::array(NvsArray::new())],
-        )
-        .expect("the empty array is the identity");
+        let nothing = Value::array(NvsArray::new());
+        let empty = call(super::nvs_core_arr_product::HELPER, &mut ctx, &[nothing])
+            .expect("the empty array is the identity");
         assert_eq!(empty.as_int(), Some(1));
+        dropped(nothing);
 
         let mut mixed = NvsArray::new();
         mixed.append(Value::int(3));
@@ -9500,13 +9557,11 @@ mod tests {
     fn an_average_is_null_over_nothing_and_divides_a_decimal_total_exactly() {
         let mut ctx = Ctx::new(OutputSink::Sink);
 
-        let nothing = call(
-            super::nvs_core_arr_average::HELPER,
-            &mut ctx,
-            &[Value::array(NvsArray::new())],
-        )
-        .expect("the empty array is an answer rather than a failure");
+        let empty = Value::array(NvsArray::new());
+        let nothing = call(super::nvs_core_arr_average::HELPER, &mut ctx, &[empty])
+            .expect("the empty array is an answer rather than a failure");
         assert_eq!(nothing.tag_byte(), Tag::Null as u8);
+        dropped(empty);
 
         let mut whole = NvsArray::new();
         whole.append(Value::int(4));
@@ -9548,12 +9603,13 @@ mod tests {
     #[test]
     fn padding_renumbers_every_key_rather_than_only_the_integer_ones() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let pad = || Value::text("z");
+        let pad = Value::text("z");
+        let (first, second) = (mixed_keys(), mixed_keys());
 
         let started = call(
             super::nvs_core_arr_pad_start::HELPER,
             &mut ctx,
-            &[mixed_keys(), Value::uint(4), pad()],
+            &[first, Value::uint(4), pad],
         )
         .expect("padding a three-entry array to four never fails");
         assert_eq!(
@@ -9569,7 +9625,7 @@ mod tests {
         let ended = call(
             super::nvs_core_arr_pad_end::HELPER,
             &mut ctx,
-            &[mixed_keys(), Value::uint(4), pad()],
+            &[second, Value::uint(4), pad],
         )
         .expect("padding a three-entry array to four never fails");
         assert_eq!(
@@ -9581,6 +9637,9 @@ mod tests {
                 (b"3".to_vec(), b"z".to_vec()),
             ]
         );
+        dropped(first);
+        dropped(second);
+        dropped(pad);
     }
 
     /// A subject already at or past the size adds nothing — PHP's own answer,
@@ -9594,12 +9653,9 @@ mod tests {
             super::nvs_core_arr_pad_end::HELPER,
         ] {
             for size in [0u64, 3] {
-                let result = call(
-                    member,
-                    &mut ctx,
-                    &[mixed_keys(), Value::uint(size), Value::text("z")],
-                )
-                .expect("padding to a size already reached never fails");
+                let (subject, pad) = (mixed_keys(), Value::text("z"));
+                let result = call(member, &mut ctx, &[subject, Value::uint(size), pad])
+                    .expect("padding to a size already reached never fails");
                 assert_eq!(
                     entries_of(result),
                     vec![
@@ -9608,6 +9664,8 @@ mod tests {
                         (b"2".to_vec(), b"c".to_vec()),
                     ]
                 );
+                dropped(subject);
+                dropped(pad);
             }
         }
     }
@@ -9654,12 +9712,13 @@ mod tests {
         keys.append(Value::int(10));
         keys.append(Value::text("a"));
         keys.append(Value::text("10"));
+        let keys = Value::array(keys);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let result = call(
             super::nvs_core_arr_fill_keys::HELPER,
             &mut ctx,
-            &[Value::array(keys), Value::text("v")],
+            &[keys, Value::text("v")],
         )
         .expect("filling keys never fails");
         assert_eq!(
@@ -9669,6 +9728,7 @@ mod tests {
                 (b"10".to_vec(), b"v".to_vec()),
             ]
         );
+        dropped(keys);
     }
 
     /// A key that is not an `int`, `uint` or `string` is a throw rather than
@@ -9679,15 +9739,17 @@ mod tests {
     fn filling_under_a_key_that_is_not_a_key_throws() {
         let mut keys = NvsArray::new();
         keys.append(Value::float(1.5));
+        let keys = Value::array(keys);
 
         let mut ctx = Ctx::new(OutputSink::Sink);
         let status = call(
             super::nvs_core_arr_fill_keys::HELPER,
             &mut ctx,
-            &[Value::array(keys), Value::text("v")],
+            &[keys, Value::text("v")],
         )
         .expect_err("a float is not a key");
         assert_eq!(status, nvs_runtime::FATAL);
+        dropped(keys);
     }
 
     /// The four ends of a map, over a subject whose insertion order is not its
@@ -9698,7 +9760,12 @@ mod tests {
     fn the_four_end_members_read_insertion_order() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let asked = |ctx: &mut Ctx, helper: nvs_runtime::Helper| {
-            rendered_value(call(helper, ctx, &[mixed_keys()]).expect("asking an end never fails"))
+            let subject = mixed_keys();
+            let answer = call(helper, ctx, &[subject]).expect("asking an end never fails");
+            let rendered = rendered_value(answer);
+            dropped(answer);
+            dropped(subject);
+            rendered
         };
         assert_eq!(asked(&mut ctx, super::nvs_core_arr_first::HELPER), b"a");
         assert_eq!(asked(&mut ctx, super::nvs_core_arr_last::HELPER), b"c");
@@ -9718,9 +9785,10 @@ mod tests {
             super::nvs_core_arr_first_key::HELPER,
             super::nvs_core_arr_last_key::HELPER,
         ] {
-            let answer = call(helper, &mut ctx, &[Value::array(NvsArray::new())])
-                .expect("an empty array is not a failure");
+            let empty = Value::array(NvsArray::new());
+            let answer = call(helper, &mut ctx, &[empty]).expect("an empty array is not a failure");
             assert_eq!(answer.tag_byte(), nvs_runtime::Tag::Null as u8);
+            dropped(empty);
         }
     }
 
@@ -9897,8 +9965,9 @@ mod tests {
     /// wrote it.
     #[expect(
         unsafe_code,
-        reason = "this test owns the array it built and the descriptor it \
-                  leaked, so both are live for the length of the assertions"
+        reason = "this test owns the array it built, and this thread's `TABLES` \
+                  keeps the descriptor, so both are live for the length of the \
+                  assertions"
     )]
     #[test]
     fn a_key_the_shape_does_not_name_is_left_behind() {
@@ -9999,23 +10068,27 @@ mod tests {
     }
 
     /// `Core\Json::decodeAs<T>($json)` at the ABI [`shape_as`] describes, one
-    /// declared parameter along: the text, then the depth.
+    /// declared parameter along: the text, then the depth. The text is
+    /// released once the call returns.
     fn decode_as(
         ctx: &mut Ctx,
         contract: (*const ClassDesc, *const ShapeCodec),
         json: &str,
     ) -> Result<Value, i32> {
-        call(
+        let text = Value::text(json);
+        let answer = call(
             crate::json::nvs_core_json_decode_as::HELPER,
             ctx,
             &[
                 Value::class_desc(contract.0),
                 Value::bool(false),
                 Value::shape_codec(contract.1),
-                Value::text(json),
+                text,
                 Value::uint(crate::json::DEFAULT_MAX_DEPTH),
             ],
-        )
+        );
+        dropped(text);
+        answer
     }
 
     /// The walk `shapeAs` is one ABI above, called directly so a failure
@@ -10029,8 +10102,8 @@ mod tests {
     /// `subject` is transferred, because the walk releases what it is handed.
     #[expect(
         unsafe_code,
-        reason = "the descriptor is one this module leaked, so it outlives every \
-                  instance made from it"
+        reason = "the descriptor is one this thread's `TABLES` keeps until the \
+                  thread ends, so it outlives every instance made from it"
     )]
     fn hydrated(
         ctx: &mut Ctx,
@@ -10135,14 +10208,40 @@ mod tests {
     /// what a `mixed` one gets: a Rust callback declares no type for the tag
     /// check to hold it to.
     ///
-    /// The table is leaked for [`shape_of`]'s reason: a descriptor's *address*
-    /// is its identity and it must outlive every instance made from it.
+    /// The table is kept in [`TABLES`] for [`shape_of`]'s reason, one per
+    /// `invoke`: a descriptor's *address* is its identity and it must outlive
+    /// every instance made from it.
     #[expect(
         unsafe_code,
-        reason = "the table is leaked, so the descriptor outlives every \
-                  instance made from it — `NvsObj::new`'s whole obligation"
+        reason = "the table lives in this thread's `TABLES` until the thread \
+                  ends, and every test releases the callable before it returns — \
+                  `NvsObj::new`'s whole obligation"
     )]
     fn callable_of(arity: usize, invoke: nvs_runtime::NvsFn) -> Value {
+        let (table, id, _) = table_for(format!("callable {:p}", invoke as *const u8), || {
+            callable_table(invoke)
+        });
+        let object = unsafe { NvsObj::new(table.desc(id)) };
+        object.set_field(
+            nvs_runtime::CALLABLE_ARITY_SLOT,
+            Value::int(i64::try_from(arity).expect("a small arity")),
+        );
+        let mut tags: u64 = 0;
+        for parameter in 0..arity {
+            tags |= u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY) << (parameter * 4);
+        }
+        object.set_field(
+            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
+            Value::int(i64::from_ne_bytes(tags.to_ne_bytes())),
+        );
+        Value::object(object)
+    }
+
+    /// The table [`callable_of`] keeps: one callable class whose body is
+    /// `invoke`.
+    fn callable_table(
+        invoke: nvs_runtime::NvsFn,
+    ) -> (ClassTable, nvs_runtime::ClassId, *const ShapeCodec) {
         let mut table = ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -10164,21 +10263,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
-        let object = unsafe { NvsObj::new(table.desc(id)) };
-        object.set_field(
-            nvs_runtime::CALLABLE_ARITY_SLOT,
-            Value::int(i64::try_from(arity).expect("a small arity")),
-        );
-        let mut tags: u64 = 0;
-        for parameter in 0..arity {
-            tags |= u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY) << (parameter * 4);
-        }
-        object.set_field(
-            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
-            Value::int(i64::from_ne_bytes(tags.to_ne_bytes())),
-        );
-        Value::object(object)
+        (table, id, std::ptr::null())
     }
 
     std::thread_local! {

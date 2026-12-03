@@ -774,6 +774,7 @@ mod tests {
             .collect();
         assert_eq!(filed, [r"Core\Db\Connection::runTransaction failed"]);
         assert_eq!(peer_of(connection).as_deref(), Some("shop"));
+        discard(connection);
     }
 
     /// `rule:core-classes/db-transactions`'s two halves, and the second is the one a forwarding body
@@ -1137,11 +1138,55 @@ mod tests {
     /// `nvs_runtime::call_callable` reads exactly three things off a callable
     /// value, so this is a whole one: its class's callable bit, the arity in
     /// its own slot, and the address in the class's `CALLABLE_INVOKE` row —
-    /// see `nvs_runtime::ClassDesc::is_callable`. The table is leaked
-    /// because a descriptor's *address* is its identity and it must outlive
-    /// every instance made from it, which is `crate::instance`'s own rule; the
-    /// test process exiting is what reclaims it.
+    /// see `nvs_runtime::ClassDesc::is_callable`. The table is made once per
+    /// `invoke` and test thread, and [`CALLABLE_TABLES`] frees it when the
+    /// thread ends: a descriptor's *address* is its identity and it must
+    /// outlive every instance made from it, and every test releases its
+    /// callables before it returns.
     fn callable_of(invoke: nvs_runtime::NvsFn) -> Value {
+        let (table, id) = CALLABLE_TABLES.with(|tables| {
+            let mut tables = tables.borrow_mut();
+            let (table, id) = tables
+                .entry(invoke as usize)
+                .or_insert_with(|| callable_table(invoke));
+            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `CALLABLE_TABLES`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static nvs_runtime::ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(1));
+        object.set_field(
+            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
+            Value::int(i64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY)),
+        );
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`callable_of`] makes for each `invoke`, keyed by its
+        /// address, freed when the test thread ends.
+        static CALLABLE_TABLES: std::cell::RefCell<
+            std::collections::HashMap<
+                usize,
+                (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId),
+            >,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a `callable` whose `invoke` is `invoke`.
+    fn callable_table(
+        invoke: nvs_runtime::NvsFn,
+    ) -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -1165,20 +1210,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
-        )]
-        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
-        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(1));
-        object.set_field(
-            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
-            Value::int(i64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY)),
-        );
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// `rule:core-classes/db-transactions`'s `{ retries: n }`, at the seam that belongs to no driver: a

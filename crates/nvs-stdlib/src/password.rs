@@ -659,12 +659,25 @@ mod tests {
     fn answer(function: nvs_runtime::Helper, args: &[&str]) -> Result<bool, String> {
         let mut ctx = Ctx::buffered();
         let values: Vec<Value> = args.iter().map(|text| Value::text(text)).collect();
-        match call(function, &mut ctx, &values) {
+        let answered = call(function, &mut ctx, &values);
+        values.into_iter().for_each(released);
+        match answered {
             Ok(value) => Ok(value.as_bool().expect("both members answer a `bool`")),
             Err(_) => Err(ctx
                 .take_pending()
                 .map(std::borrow::Cow::into_owned)
                 .unwrap_or_default()),
+        }
+    }
+
+    /// Releases a reference this test frame owns.
+    fn released(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "a test frame owns exactly the reference it built or was answered with"
+        )]
+        unsafe {
+            value.release();
         }
     }
 
@@ -826,12 +839,15 @@ mod tests {
             .map(|_| {
                 let value = call(nvs_core_password_hash::HELPER, &mut ctx, &password)
                     .expect("the module's own parameters hash");
-                value
+                let written = value
                     .as_text()
                     .expect("`hash` answers a `string`")
-                    .to_owned()
+                    .to_owned();
+                released(value);
+                written
             })
             .collect();
+        password.into_iter().for_each(released);
 
         assert_ne!(stored[0], stored[1], "each call draws its own salt");
         let offered = PASSWORD;

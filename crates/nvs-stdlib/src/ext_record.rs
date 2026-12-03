@@ -180,17 +180,30 @@ pub fn resource_of(value: Value) -> Option<(String, u64)> {
 mod tests {
     use super::*;
 
+    /// Releases the one reference to `value` the test owns.
+    #[expect(
+        unsafe_code,
+        reason = "each caller owns the one reference `resource` made, and reads it no more"
+    )]
+    fn released(value: Value) {
+        unsafe {
+            value.release();
+        }
+    }
+
     /// The one test in this crate that makes a resource class, so it alone fills the table.
     #[test]
     fn the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working() {
         for index in 0..RESOURCES_MAX {
             let made = resource(&format!("Shop\\Thing{index}"), 7).expect("under the bound");
             assert_eq!(resource_of(made), Some((format!("Shop\\Thing{index}"), 7)));
+            released(made);
         }
         let refused = resource("Shop\\OneMore", 1).expect_err("past the bound");
         assert!(refused.contains("Shop\\OneMore"), "{refused}");
         let again = resource("Shop\\Thing0", 9).expect("a class already made");
         assert_eq!(resource_of(again), Some(("Shop\\Thing0".to_owned(), 9)));
+        released(again);
         let count = RESOURCES
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

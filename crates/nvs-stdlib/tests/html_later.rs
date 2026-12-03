@@ -6,6 +6,7 @@
 //! more text — and reads the body the connection took.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use nvs_host::{Completion, Isolate, Output, Program, Scheduler};
@@ -15,7 +16,7 @@ use nvs_stdlib::html::{nvs_core_html_escape, nvs_core_html_later};
 thread_local! {
     /// How many slot callables have run on this test's thread.
     static RAN: Cell<usize> = const { Cell::new(0) };
-    /// The callable a nesting slot registers a `later` for.
+    /// The callable a nesting slot registers a `later` for. That `later` releases it.
     static INNER: Cell<Value> = const { Cell::new(Value::null()) };
     /// What happened, in order, for the after-response case.
     static ORDER: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
@@ -25,38 +26,71 @@ thread_local! {
     static LIMITS: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
 }
 
+thread_local! {
+    /// The class table of each hand-written callable, keyed by its entry
+    /// point, with the descriptor its instances are made from. Each table is
+    /// built once per test thread and freed when that thread ends.
+    static CALLABLE_TABLES: RefCell<
+        HashMap<usize, (Box<nvs_runtime::ClassTable>, *const nvs_runtime::ClassDesc)>,
+    > = RefCell::new(HashMap::new());
+}
+
+/// The descriptor of `invoke`'s callable class, from this thread's table.
+fn callable_desc(invoke: nvs_runtime::NvsFn) -> *const nvs_runtime::ClassDesc {
+    CALLABLE_TABLES.with(|tables| {
+        let mut tables = tables.borrow_mut();
+        let (_, desc) = tables.entry(invoke as usize).or_insert_with(|| {
+            let mut table = nvs_runtime::ClassTable::new();
+            let id = table.define("{callable}", &["arity", "params"], &[]);
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
+                    code: invoke as *const u8,
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Vec::new(),
+                    param_types: Vec::new(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Vec::new(),
+                    param_checks: Vec::new(),
+                    is_static: false,
+                    by_reference: false,
+                }],
+            );
+            table.set_callable(id);
+            let table = Box::new(table);
+            let desc = table.desc(id);
+            (table, desc)
+        });
+        *desc
+    })
+}
+
 fn callable_of(invoke: nvs_runtime::NvsFn) -> Value {
-    let mut table = nvs_runtime::ClassTable::new();
-    let id = table.define("{callable}", &["arity", "params"], &[]);
-    table.set_methods(
-        id,
-        vec![nvs_runtime::MethodRow {
-            name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
-            code: invoke as *const u8,
-            arity: 0,
-            param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
-            public: true,
-            protected: false,
-            native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
-            is_static: false,
-            by_reference: false,
-        }],
-    );
-    table.set_callable(id);
-    let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
     #[expect(
         unsafe_code,
-        reason = "the table is leaked, so the descriptor outlives every \
-                  instance made from it — `NvsObj::new`'s whole obligation"
+        reason = "the table lives until the test's thread ends, and every \
+                  instance made from it is released before — `NvsObj::new`'s \
+                  whole obligation"
     )]
-    let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+    let object = unsafe { nvs_runtime::NvsObj::new(callable_desc(invoke)) };
     object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(0));
     object.set_field(nvs_runtime::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
     Value::object(object)
+}
+
+/// Releases `value`, a reference this test owns and reads no more.
+fn release(value: Value) {
+    #[expect(
+        unsafe_code,
+        reason = "every caller passes a reference it owns and never reads it again"
+    )]
+    unsafe {
+        value.release();
+    }
 }
 
 /// The body every hand-written callable shares: release the receiver, run
@@ -218,12 +252,15 @@ slot_fn!(sets_header, |ctx| {
     let name = Value::text("X-Shop");
     let value = Value::text("open");
     try_head(ctx, "nvs_core_response_set_header", &[name, value]);
+    release(name);
+    release(value);
     Ok(Value::null())
 });
 
 slot_fn!(writes_text, |ctx| {
     let body = Value::text("plain");
     try_head(ctx, "nvs_core_response_send_text", &[body]);
+    release(body);
     Ok(Value::null())
 });
 
@@ -246,11 +283,14 @@ slot_fn!(writes_too_much, |ctx| {
 
 /// A `Core\Html\Markup` holding `text`, escaped.
 fn markup(ctx: &mut Ctx, text: &str) -> Value {
-    nvs_runtime::call(nvs_core_html_escape::HELPER, ctx, &[Value::text(text)])
-        .expect("escaping a string cannot fail")
+    let text = Value::text(text);
+    let markup = nvs_runtime::call(nvs_core_html_escape::HELPER, ctx, &[text])
+        .expect("escaping a string cannot fail");
+    release(text);
+    markup
 }
 
-/// The bytes a `Markup` carries.
+/// The bytes a `Markup` carries. The `Markup` is released once they are copied.
 fn text(markup: Value) -> Vec<u8> {
     let ptr = markup.obj_ptr().expect("a carrier is an object");
     #[expect(
@@ -259,10 +299,14 @@ fn text(markup: Value) -> Vec<u8> {
     )]
     let slot =
         unsafe { nvs_runtime::object::nvs_object_field_get(ptr, nvs_runtime::CARRIER_TEXT_SLOT) };
-    slot.as_str_bytes().expect("a string").to_vec()
+    let bytes = slot.as_str_bytes().expect("a string").to_vec();
+    release(markup);
+    bytes
 }
 
-/// `Core\Html::later($fn, {placeholder, error, deadline})`.
+/// `Core\Html::later($fn, {placeholder, error, deadline})`. It takes over
+/// `callable` and `deadline` and releases them once `later` returns, since
+/// `later` keeps its own reference to the callable.
 fn later(
     ctx: &mut Ctx,
     callable: Value,
@@ -272,12 +316,17 @@ fn later(
 ) -> Value {
     let placeholder = placeholder.map_or_else(Value::null, |text| markup(ctx, text));
     let error = error.map_or_else(Value::null, |text| markup(ctx, text));
-    nvs_runtime::call(
+    let deadline = deadline.unwrap_or_default();
+    let slot = nvs_runtime::call(
         nvs_core_html_later::HELPER,
         ctx,
-        &[callable, placeholder, error, deadline.unwrap_or_default()],
+        &[callable, placeholder, error, deadline],
     )
-    .expect("`later` registered its slot")
+    .expect("`later` registered its slot");
+    for argument in [callable, placeholder, error, deadline] {
+        release(argument);
+    }
+    slot
 }
 
 /// Runs `page` as a served request answering HTML, and answers what the
@@ -439,7 +488,8 @@ fn a_later_past_its_deadline_fills_its_slot_with_its_error_fragment() {
 fn a_later_whose_placeholder_is_never_written_is_cancelled_and_warned() {
     RAN.with(|ran| ran.set(0));
     let done = serve(|ctx| {
-        let _unused = later(ctx, callable_of(echoes_comments), None, None, None);
+        let unused = later(ctx, callable_of(echoes_comments), None, None, None);
+        release(unused);
         ctx.write_output(b"<p>no slot here</p>").expect("a buffer");
     });
     assert!(done.ok, "an unwritten placeholder failed the page");

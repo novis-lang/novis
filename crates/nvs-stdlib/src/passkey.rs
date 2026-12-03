@@ -2017,6 +2017,7 @@ mod tests {
             nvs_runtime::call(nvs_core_passkey_register_options::HELPER, &mut ctx, &named).is_err(),
             "a 2 MiB name costs past 8 MiB of options"
         );
+        named.into_iter().for_each(released);
 
         let mut ctx = session_ctx();
         ctx.set_config(crate::tests::granting("[limits]\nmemory = \"8M\"\n"));
@@ -2035,12 +2036,15 @@ mod tests {
                 nvs_runtime::call(nvs_core_passkey_credential_of::HELPER, &mut ctx, &of_args)
                     .expect("a credential under the limit is built"),
             );
+            of_args.into_iter().for_each(released);
         }
+        // The array takes over every credential appended to it, so releasing it frees them.
         let listed = [Value::text(RP_ID), Value::array(existing)];
         assert!(
             nvs_runtime::call(nvs_core_passkey_sign_in_options::HELPER, &mut ctx, &listed).is_err(),
             "2048 ids of 1023 bytes cost past 8 MiB of options"
         );
+        listed.into_iter().for_each(released);
     }
 
     // covers: Core\Passkey::registerOptions, Core\Passkey::verifyRegistration

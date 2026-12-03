@@ -2602,6 +2602,7 @@ mod tests {
         )
         .expect("a set binding one `inList` rewrites");
         released(set);
+        released(sql);
         statement.sql
     }
 

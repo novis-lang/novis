@@ -18,6 +18,7 @@
 //! the subject's own allocation.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use nvs_runtime::{Ctx, NvsArray, NvsStr, THROWN, Value};
 use nvs_stdlib::registry::{CLASSES, CoreMethod, CoreTy};
@@ -210,35 +211,59 @@ fn callable_of_two(invoke: nvs_runtime::NvsFn) -> Value {
     callable(invoke, 2)
 }
 
+thread_local! {
+    /// The class table of each native callable, keyed by its entry point, with
+    /// the descriptor its instances are made from. Each table is built once per
+    /// test thread and freed when that thread ends.
+    static CALLABLE_TABLES: RefCell<
+        HashMap<usize, (Box<nvs_runtime::ClassTable>, *const nvs_runtime::ClassDesc)>,
+    > = RefCell::new(HashMap::new());
+}
+
+/// The descriptor of `invoke`'s callable class, from this thread's table.
+fn callable_desc(invoke: nvs_runtime::NvsFn) -> *const nvs_runtime::ClassDesc {
+    CALLABLE_TABLES.with(|tables| {
+        let mut tables = tables.borrow_mut();
+        let (_, desc) = tables.entry(invoke as usize).or_insert_with(|| {
+            let mut table = nvs_runtime::ClassTable::new();
+            let id = table.define("{callable}", &["arity", "params"], &[]);
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
+                    code: invoke as *const u8,
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Vec::new(),
+                    param_types: Vec::new(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Vec::new(),
+                    param_checks: Vec::new(),
+                    is_static: false,
+                    by_reference: false,
+                }],
+            );
+            table.set_callable(id);
+            let table = Box::new(table);
+            let desc = table.desc(id);
+            (table, desc)
+        });
+        *desc
+    })
+}
+
 /// A callable that declares `arity` parameters of any type and runs `invoke`.
+/// Its class comes from this thread's table, so the test releases it before
+/// the thread ends.
 fn callable(invoke: nvs_runtime::NvsFn, arity: i64) -> Value {
-    let mut table = nvs_runtime::ClassTable::new();
-    let id = table.define("{callable}", &["arity", "params"], &[]);
-    table.set_methods(
-        id,
-        vec![nvs_runtime::MethodRow {
-            name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
-            code: invoke as *const u8,
-            arity: 0,
-            param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
-            public: true,
-            protected: false,
-            native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
-            is_static: false,
-            by_reference: false,
-        }],
-    );
-    table.set_callable(id);
-    let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
     #[expect(
         unsafe_code,
-        reason = "the table is leaked, so the descriptor outlives the object"
+        reason = "the table lives until the test's thread ends, and every \
+                  instance made from it is released before"
     )]
-    let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+    let object = unsafe { nvs_runtime::NvsObj::new(callable_desc(invoke)) };
     object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(arity));
     let any = u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY);
     object.set_field(

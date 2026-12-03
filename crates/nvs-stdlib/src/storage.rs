@@ -739,6 +739,32 @@ mod tests {
         Value::text(value)
     }
 
+    /// Calls `member` with `args`, then releases every argument: this frame
+    /// built each one, and no member retains its arguments past the call.
+    fn called<const N: usize>(
+        member: nvs_runtime::Helper,
+        ctx: &mut Ctx,
+        args: [Value; N],
+    ) -> Result<Value, i32> {
+        let answered = nvs_runtime::call(member, ctx, &args);
+        for value in args {
+            released(value);
+        }
+        answered
+    }
+
+    /// Drops the one reference this frame owns of `value`.
+    fn released(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "the reference released here is one this frame owns: an \
+                      argument it built, or an answer a member returned"
+        )]
+        unsafe {
+            value.release();
+        }
+    }
+
     /// `put` replaces an object by default, and `overwrite: false` claims a
     /// key: the second claim throws and the bytes already there stay.
     // covers: Core\Storage::put
@@ -750,10 +776,10 @@ mod tests {
     fn put_replaces_by_default_and_a_refused_claim_leaves_the_object_alone() {
         let (root, mut ctx) = disk("put");
         let put = |ctx: &mut Ctx, contents: &[u8], overwrite: bool| {
-            nvs_runtime::call(
+            called(
                 nvs_core_storage_put::HELPER,
                 ctx,
-                &[
+                [
                     text(OBJECTS),
                     text("note.txt"),
                     Value::bytes(NvsStr::new(contents)),
@@ -790,11 +816,7 @@ mod tests {
     fn get_gives_null_for_a_missing_object_and_the_bytes_for_a_saved_one() {
         let (root, mut ctx) = disk("get");
         let get = |ctx: &mut Ctx, key: &str| {
-            nvs_runtime::call(
-                nvs_core_storage_get::HELPER,
-                ctx,
-                &[text(OBJECTS), text(key)],
-            )
+            called(nvs_core_storage_get::HELPER, ctx, [text(OBJECTS), text(key)])
         };
         let missing = get(&mut ctx, "report.csv").expect("absence is not an error");
         assert_eq!(
@@ -806,6 +828,7 @@ mod tests {
         std::fs::write(root.join("report.csv"), b"id,total\n1,40\n").unwrap();
         let found = get(&mut ctx, "report.csv").expect("a saved object is readable");
         assert_eq!(found.as_bytes(), Some(&b"id,total\n1,40\n"[..]));
+        released(found);
 
         assert!(get(&mut ctx, "../report.csv").is_err());
         assert!(
@@ -834,10 +857,10 @@ mod tests {
         // alone.
         ctx.rebase_memory();
         ctx.set_memory_limit(LIMIT);
-        let read = nvs_runtime::call(
+        let read = called(
             nvs_core_storage_get::HELPER,
             &mut ctx,
-            &[text(OBJECTS), text("large.bin")],
+            [text(OBJECTS), text("large.bin")],
         );
         let peak = ctx.memory_peak();
         ctx.clear_memory_ceiling();
@@ -943,10 +966,10 @@ mod tests {
     fn delete_removes_the_object_and_a_second_delete_throws() {
         let (root, mut ctx) = disk("delete");
         let delete = |ctx: &mut Ctx| {
-            nvs_runtime::call(
+            called(
                 nvs_core_storage_delete::HELPER,
                 ctx,
-                &[text(OBJECTS), text("draft.md")],
+                [text(OBJECTS), text("draft.md")],
             )
         };
         std::fs::write(root.join("draft.md"), b"# Draft\n").unwrap();
@@ -980,10 +1003,10 @@ mod tests {
         }
         std::fs::create_dir(root.join("folder")).unwrap();
         let list = |ctx: &mut Ctx, prefix: &str| {
-            nvs_runtime::call(
+            called(
                 nvs_core_storage_list::HELPER,
                 ctx,
-                &[text(OBJECTS), text(prefix)],
+                [text(OBJECTS), text(prefix)],
             )
             .map(|answer| {
                 let keys = crate::arr::borrowed(answer.array_ptr().expect("an array"));
@@ -994,6 +1017,7 @@ mod tests {
                     let key = keys.value_at(live).expect("a live slot has a value");
                     out.push(key.as_text().expect("a key is text").to_owned());
                 }
+                released(answer);
                 out
             })
         };

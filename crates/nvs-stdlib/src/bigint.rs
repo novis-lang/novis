@@ -2588,9 +2588,33 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::{Ctx, call};
+    use nvs_runtime::Ctx;
 
     use super::*;
+
+    /// Calls `helper` the way [`nvs_runtime::call`] does, then releases every
+    /// argument.
+    ///
+    /// A helper borrows its arguments, and every argument a test here passes is
+    /// built for that one call, so the call's end is where its references go.
+    fn call(helper: nvs_runtime::Helper, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32> {
+        let answer = nvs_runtime::call(helper, ctx, args);
+        for &argument in args {
+            released(argument);
+        }
+        answer
+    }
+
+    /// Releases a reference this test frame owns.
+    fn released(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "a test frame owns exactly the reference it built or was answered with"
+        )]
+        unsafe {
+            value.release();
+        }
+    }
 
     /// The order read off the stored octets is the order of the numbers, for
     /// each pair of signs and widths, a zero with a stray sign and a magnitude
@@ -2647,10 +2671,8 @@ mod tests {
 
     /// One instance holding `value`, built exactly as every member's answer is.
     ///
-    /// Each one is handed to a single [`call`], which consumes the reference it
-    /// was given, so every fixture here is built for one use and the answers are
-    /// left to the process — a crate under the workspace's `unsafe_code` lint
-    /// has nothing to release a [`Value`] with.
+    /// Each one is handed to a single [`call`], which releases it once the
+    /// helper returns.
     fn of(value: i64) -> Value {
         built(&BigInt::from(value)).expect("a one-word magnitude is affordable")
     }
@@ -2661,8 +2683,12 @@ mod tests {
     }
 
     /// The magnitude a member answered with, read back out of its two slots.
+    /// The answer is released once it is read.
     fn read(answer: Value) -> BigInt {
-        operand(&[answer], 0, "toString").expect("a member answers with its own class")
+        let magnitude =
+            operand(&[answer], 0, "toString").expect("a member answers with its own class");
+        released(answer);
+        magnitude
     }
 
     /// The [`Pieces`] every member makes, under `ctx`'s deadline.
@@ -3033,6 +3059,7 @@ mod tests {
             if round == source.parse::<BigInt>().expect("the sweep is decimal") {
                 read_back += 1;
             }
+            released(answer);
         }
         assert_eq!((written, read_back), (SWEEP.len(), SWEEP.len()));
     }
@@ -3083,12 +3110,15 @@ mod tests {
         let mut bounded = 0usize;
         for magnitude in [&widest, &past] {
             for signed in [magnitude.clone(), -magnitude.clone()] {
-                let refused = call(
+                let answer = call(
                     nvs_core_bigint_to_decimal::HELPER,
                     &mut ctx,
                     &[wide(&signed)],
-                )
-                .is_err();
+                );
+                let refused = answer.is_err();
+                if let Ok(converted) = answer {
+                    released(converted);
+                }
                 if refused == (magnitude == &past) {
                     bounded += 1;
                 }
@@ -3694,7 +3724,7 @@ mod tests {
                 built(&wide).expect("the factor is built"),
             ];
             assert_eq!(
-                call(nvs_core_bigint_multiplied_by::HELPER, &mut ctx, &operands).map(|_| ()),
+                call(nvs_core_bigint_multiplied_by::HELPER, &mut ctx, &operands).map(released),
                 Err(nvs_runtime::FATAL)
             );
         }
@@ -3924,7 +3954,7 @@ mod tests {
         for (name, helper, args) in &wide_calls {
             let mut ctx = Ctx::buffered();
             ctx.expire_deadline();
-            if call(*helper, &mut ctx, args).map(|_| ()) == Err(nvs_runtime::FATAL) {
+            if call(*helper, &mut ctx, args).map(released) == Err(nvs_runtime::FATAL) {
                 stopped.push(*name);
             }
         }
@@ -3965,7 +3995,13 @@ mod tests {
             ctx.expire_deadline();
             let found = call(*helper, &mut ctx, args).expect("a narrow call answers");
             let written = found.as_text().map(str::to_owned);
-            let found = written.unwrap_or_else(|| read(found).to_string());
+            let found = match written {
+                Some(written) => {
+                    released(found);
+                    written
+                }
+                None => read(found).to_string(),
+            };
             assert_eq!(found, *expected);
             answered += 1;
         }
@@ -4121,6 +4157,7 @@ mod tests {
             if digits.chars().all(|digit| alphabet.contains(digit)) {
                 in_alphabet += 1;
             }
+            released(answer);
         }
         let radixes = (MIN_RADIX..=MAX_RADIX).count();
         assert_eq!((agreed, negative, in_alphabet), (radixes, radixes, radixes));
@@ -4134,6 +4171,8 @@ mod tests {
         let rendered = call(nvs_core_bigint_to_string::HELPER, &mut ctx, &[of(VALUE)])
             .expect("every value renders");
         assert_eq!(decimal.as_text(), rendered.as_text());
+        released(decimal);
+        released(rendered);
 
         call(
             nvs_core_bigint_format::HELPER,
@@ -4207,12 +4246,14 @@ mod tests {
         assert_eq!(agreed, SWEEP.len());
 
         for base in [MIN_RADIX, MAX_RADIX] {
-            call(
-                nvs_core_bigint_parse::HELPER,
-                &mut ctx,
-                &[text("1"), Value::uint(base)],
-            )
-            .expect("both ends of the range are read");
+            released(
+                call(
+                    nvs_core_bigint_parse::HELPER,
+                    &mut ctx,
+                    &[text("1"), Value::uint(base)],
+                )
+                .expect("both ends of the range are read"),
+            );
         }
         for base in [MIN_RADIX - 1, MAX_RADIX + 1] {
             call(
@@ -4675,7 +4716,7 @@ mod tests {
     fn sign_agrees_with_compare_to_zero_over_every_magnitude() {
         // A row is a value and how far to shift it left, so a fresh instance is
         // built for each of the two calls it is asked for: one [`call`]
-        // consumes the one reference it was handed.
+        // releases the one reference it was handed.
         const SWEEP: [(i64, u64); 9] = [
             (0, 0),
             (1, 0),
@@ -4831,6 +4872,7 @@ mod tests {
         let rendered = call(nvs_core_bigint_to_string::HELPER, &mut ctx, &[of(-42)])
             .expect("every value renders");
         assert_eq!(rendered.as_text(), Some("-42"));
+        released(rendered);
         let order = call(
             nvs_core_bigint_compare_to::HELPER,
             &mut ctx,

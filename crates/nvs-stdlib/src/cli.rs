@@ -5872,8 +5872,17 @@ mod tests {
 
         let mut ctx = nvs_runtime::Ctx::buffered();
         let row = |ctx: &mut nvs_runtime::Ctx, text: &str| {
-            nvs_runtime::call(nvs_core_cli_text_plain::HELPER, ctx, &[Value::text(text)])
-                .expect("a row of plain text")
+            let text = Value::text(text);
+            let row = nvs_runtime::call(nvs_core_cli_text_plain::HELPER, ctx, &[text])
+                .expect("a row of plain text");
+            #[expect(
+                unsafe_code,
+                reason = "the test built the string, and the call took its own reference"
+            )]
+            unsafe {
+                text.release();
+            }
+            row
         };
         let frame = |ctx: &mut nvs_runtime::Ctx, texts: &[&str]| {
             let mut rows = NvsArray::new();

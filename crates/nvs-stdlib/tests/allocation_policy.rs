@@ -342,6 +342,57 @@ fn list_of(count: usize) -> nvs_runtime::Value {
     nvs_runtime::Value::array(list)
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// The class table of each native callback, keyed by its entry point, with
+    /// the descriptor its instances are made from. Each table is built once per
+    /// test thread and freed when that thread ends.
+    static CALLABLE_TABLES: std::cell::RefCell<
+        std::collections::HashMap<
+            usize,
+            (Box<nvs_runtime::ClassTable>, *const nvs_runtime::ClassDesc),
+        >,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The descriptor of `invoke`'s callable class, from this thread's table.
+#[cfg(debug_assertions)]
+fn callable_desc(invoke: nvs_runtime::NvsFn) -> *const nvs_runtime::ClassDesc {
+    CALLABLE_TABLES.with(|tables| {
+        let mut tables = tables.borrow_mut();
+        let (_, desc) = tables.entry(invoke as usize).or_insert_with(|| {
+            let mut table = nvs_runtime::ClassTable::new();
+            let id = table.define("{callable}", &["arity", "params"], &[]);
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
+                    code: invoke as *const u8,
+                    // A callable is called through `call_callable`, which reads the
+                    // arity and the tags off the *object*'s own two slots rather
+                    // than off this row — see `nvs_runtime::MethodRow`.
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Vec::new(),
+                    param_types: Vec::new(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Vec::new(),
+                    param_checks: Vec::new(),
+                    is_static: false,
+                    by_reference: false,
+                }],
+            );
+            table.set_callable(id);
+            let table = Box::new(table);
+            let desc = table.desc(id);
+            (table, desc)
+        });
+        *desc
+    })
+}
+
 /// A callable value whose `invoke` is a plain Rust function.
 ///
 /// `nvs_runtime::call_callable` reads exactly four things off a callable — its
@@ -358,43 +409,20 @@ fn list_of(count: usize) -> nvs_runtime::Value {
 /// member hands it, so there is no declared type for the tag check to hold it
 /// to.
 ///
-/// The table is leaked because a descriptor's *address* is its identity and it
-/// must outlive every instance made from it, which is the rule
-/// `nvs_stdlib::instance`'s own docs state; the test process exiting is what
-/// reclaims it.
+/// A descriptor's *address* is its identity and it must outlive every instance
+/// made from it, which is the rule `nvs_stdlib::instance`'s own docs state. So
+/// each `invoke`'s table is built once per test thread, in
+/// [`CALLABLE_TABLES`], and freed when that thread ends. Every test releases
+/// the callables it made before it returns.
 #[cfg(debug_assertions)]
 fn callable_of(arity: usize, invoke: nvs_runtime::NvsFn) -> nvs_runtime::Value {
-    let mut table = nvs_runtime::ClassTable::new();
-    let id = table.define("{callable}", &["arity", "params"], &[]);
-    table.set_methods(
-        id,
-        vec![nvs_runtime::MethodRow {
-            name: nvs_runtime::CALLABLE_INVOKE.to_owned(),
-            code: invoke as *const u8,
-            // A callable is called through `call_callable`, which reads the
-            // arity and the tags off the *object*'s own two slots below rather
-            // than off this row — see `nvs_runtime::MethodRow`.
-            arity: 0,
-            param_tags: 0,
-            param_names: Vec::new(),
-            param_types: Vec::new(),
-            public: true,
-            protected: false,
-            native: false,
-            param_classes: Vec::new(),
-            param_checks: Vec::new(),
-            is_static: false,
-            by_reference: false,
-        }],
-    );
-    table.set_callable(id);
-    let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
     #[expect(
         unsafe_code,
-        reason = "the table above is leaked, so the descriptor outlives every \
-                  instance made from it — `NvsObj::new`'s whole obligation"
+        reason = "the table lives until the test's thread ends, and every \
+                  instance made from it is released before — `NvsObj::new`'s \
+                  whole obligation"
     )]
-    let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+    let object = unsafe { nvs_runtime::NvsObj::new(callable_desc(invoke)) };
     object.set_field(
         nvs_runtime::CALLABLE_ARITY_SLOT,
         nvs_runtime::Value::int(i64::try_from(arity).expect("a small arity")),
@@ -824,7 +852,8 @@ fn description_allocations(
 #[test]
 fn a_description_allocates_nothing() {
     let (mut ctx, [order, other]) = described_shop();
-    for (name, door, argument) in description_doors(order).into_iter().take(2) {
+    let doors = description_doors(order);
+    for &(name, door, argument) in doors.iter().take(2) {
         for calls in [8, 64] {
             let spent = description_allocations(&mut ctx, door, argument, calls);
             assert_eq!(
@@ -834,10 +863,10 @@ fn a_description_allocates_nothing() {
             );
         }
     }
-    let [(_, _, name), ..] = description_doors(order);
-    release(name);
-    release(order);
-    release(other);
+    let [(_, _, name), _, (_, _, status)] = doors;
+    for value in [name, status, order, other] {
+        release(value);
+    }
 }
 
 /// `EnumInfo::of` returns the description built when the unit loaded, so a
@@ -847,7 +876,7 @@ fn a_description_allocates_nothing() {
 #[test]
 fn a_description_of_an_enum_allocates_nothing() {
     let (mut ctx, [order, other]) = described_shop();
-    let [_, _, (_, door, argument)] = description_doors(order);
+    let [(_, _, name), _, (_, door, argument)] = description_doors(order);
     for calls in [8, 64] {
         let spent = description_allocations(&mut ctx, door, argument, calls);
         assert_eq!(
@@ -856,9 +885,9 @@ fn a_description_of_an_enum_allocates_nothing() {
              built once when the unit loads"
         );
     }
-    release(argument);
-    release(order);
-    release(other);
+    for value in [name, argument, order, other] {
+        release(value);
+    }
 }
 
 /// Two calls return the same object: `forClass` twice, `forObject` on two

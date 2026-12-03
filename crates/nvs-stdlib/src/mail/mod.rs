@@ -1477,12 +1477,10 @@ mod tests {
         let records = nvs_runtime::test_records::TestRecords::new();
         ctx.set_test_records(std::rc::Rc::clone(&records));
 
-        let named = nvs_runtime::call(
-            nvs_core_mail_address_of::HELPER,
-            &mut ctx,
-            &[Value::text("ada@example.com"), Value::text("Ada Lovelace")],
-        )
-        .expect("a valid address");
+        let address = [Value::text("ada@example.com"), Value::text("Ada Lovelace")];
+        let named = nvs_runtime::call(nvs_core_mail_address_of::HELPER, &mut ctx, &address)
+            .expect("a valid address");
+        release(address);
         let mut to = nvs_runtime::NvsArray::new();
         to.append(named);
         to.append(Value::text("bo@example.com"));
@@ -1531,11 +1529,9 @@ mod tests {
             "each message has its own id"
         );
 
-        let refused = nvs_runtime::call(
-            nvs_core_mail_address_of::HELPER,
-            &mut ctx,
-            &[Value::text("Ada <ada@example.com>"), Value::text("Ada")],
-        );
+        let written = [Value::text("Ada <ada@example.com>"), Value::text("Ada")];
+        let refused = nvs_runtime::call(nvs_core_mail_address_of::HELPER, &mut ctx, &written);
+        release(written);
         assert!(
             refused.is_err(),
             "a name inside the address string is not read"
@@ -1761,10 +1757,11 @@ mod tests {
         let (mut ctx, _records) = kept_site(Some(&granted));
 
         let path = Value::text(&inside.to_string_lossy());
+        let media_type = Value::text("text/csv");
         let file = nvs_runtime::call(
             parts::HELPERS[0],
             &mut ctx,
-            &[path, Value::null(), Value::text("text/csv")],
+            &[path, Value::null(), media_type],
         )
         .expect("a granted file");
         let name = Value::text("notes.txt");
@@ -1820,7 +1817,7 @@ mod tests {
         assert!(message.contains(&encoded.encode(b"day,total\n")));
         assert!(message.contains(&encoded.encode(b"hello")));
 
-        release([path, name, data, stray, file, bytes]);
+        release([path, media_type, name, data, stray, file, bytes]);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2016,16 +2013,14 @@ mod tests {
         );
         let html = "<html><head><style>p { color: red } .gone { color: blue }</style></head>\
                     <body><p>Your order</p></body></html>";
-        let report = nvs_runtime::call(
-            parts::HELPERS[1],
-            &mut ctx,
-            &[
-                Value::text("report.csv"),
-                Value::text("day,total\n"),
-                Value::text("text/csv"),
-            ],
-        )
-        .expect("bytes with a name");
+        let attached = [
+            Value::text("report.csv"),
+            Value::text("day,total\n"),
+            Value::text("text/csv"),
+        ];
+        let report = nvs_runtime::call(parts::HELPERS[1], &mut ctx, &attached)
+            .expect("bytes with a name");
+        release(attached);
         let args = send_args(markup(html), Value::null(), vec![report]);
         let sent =
             nvs_runtime::call(nvs_core_mail_send::HELPER, &mut ctx, &args).expect("a kept send");

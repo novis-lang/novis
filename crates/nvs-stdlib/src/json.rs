@@ -6848,8 +6848,8 @@ pub(crate) mod tests {
 
     use super::*;
 
-    /// A helper that releases what it built, for a test that only wants the
-    /// text of a decode.
+    /// Decodes `text` at a depth cap of `max`, with the error as its text. The
+    /// caller releases the value it gives.
     fn decoded(text: &str, max: u32) -> Result<Value, String> {
         read(text, max).map_err(|why| why.to_string())
     }
@@ -6910,7 +6910,7 @@ pub(crate) mod tests {
             let encode = nvs_runtime::call(nvs_core_json_encode::HELPER, &mut ctx, &args);
             #[expect(
                 unsafe_code,
-                reason = "`int_shape` leaks its table, so both addresses outlive \
+                reason = "`int_shape` keeps its table, so both addresses outlive \
                           every object decoded against them"
             )]
             let decode_as = unsafe {
@@ -7054,7 +7054,7 @@ pub(crate) mod tests {
     /// directly, or through a list of them where `through_a_list`. The key is
     /// empty so a text nests as many levels per byte as a class can.
     ///
-    /// Leaked for [`holder_class`]'s reason. The parse builds each `Node` at
+    /// Kept for [`holder_class`]'s reason. The parse builds each `Node` at
     /// its closing brace, so its constructor is [`drops_its_argument`].
     fn self_nesting_class(through_a_list: bool) -> *const ClassDesc {
         let field = CodecField {
@@ -7097,7 +7097,7 @@ pub(crate) mod tests {
                 by_reference: false,
             }],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         table.desc(id)
     }
 
@@ -7141,7 +7141,7 @@ pub(crate) mod tests {
                 let lists = Lists::default();
                 #[expect(
                     unsafe_code,
-                    reason = "`self_nesting_class` leaks its table, so the descriptor \
+                    reason = "`self_nesting_class` keeps its table, so the descriptor \
                               outlives the parse"
                 )]
                 let contract = unsafe { Contract::new(class, None) }.over(Reading::Wire(&lists));
@@ -7187,7 +7187,7 @@ pub(crate) mod tests {
     /// A shape of one `int` field per key, at the key's index. `keys` is
     /// sorted, because a shape's slots are in its field names' order.
     ///
-    /// Leaked for [`holder_class`]'s reason.
+    /// Kept for [`holder_class`]'s reason.
     fn int_shape(keys: &[&str]) -> (*const ClassDesc, *const nvs_runtime::ShapeCodec) {
         let fields: Vec<_> = keys.iter().map(|key| (*key, CodecTy::Int)).collect();
         typed_shape(&fields)
@@ -7224,7 +7224,7 @@ pub(crate) mod tests {
             vec![std::ptr::null(); keys.len()],
             vec![std::ptr::null(); keys.len()],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         (table.desc(id), shape)
     }
 
@@ -7241,7 +7241,7 @@ pub(crate) mod tests {
         let lists = Lists::default();
         #[expect(
             unsafe_code,
-            reason = "`int_shape` leaks its table, so both addresses outlive the read"
+            reason = "`int_shape` keeps its table, so both addresses outlive the read"
         )]
         let contract = unsafe { Contract::new(class, Some(shape)) }.over(Reading::Wire(&lists));
         let mut ctx = nvs_runtime::Ctx::buffered();
@@ -7381,7 +7381,7 @@ pub(crate) mod tests {
         let lists = Lists::default();
         #[expect(
             unsafe_code,
-            reason = "`typed_shape` leaks its table, so both addresses outlive the read"
+            reason = "`typed_shape` keeps its table, so both addresses outlive the read"
         )]
         let contract = unsafe { Contract::new(class, Some(shape)) }.over(Reading::Wire(&lists));
         // The `f` and `u` an instance was built with, or each issue's path
@@ -7486,7 +7486,7 @@ pub(crate) mod tests {
         let before = nvs_runtime::budget::allocations();
         #[expect(
             unsafe_code,
-            reason = "`int_shape` leaks its table, so both addresses outlive \
+            reason = "`int_shape` keeps its table, so both addresses outlive \
                       every object decoded against them"
         )]
         let decoded = unsafe {
@@ -7547,7 +7547,7 @@ pub(crate) mod tests {
     }
 
     /// A class `Row` of two `string` properties and one `int`, whose
-    /// constructor is [`drops_three`]. Leaked for [`holder_class`]'s reason.
+    /// constructor is [`drops_three`]. [`kept`] for [`holder_class`]'s reason.
     fn row_class() -> *const ClassDesc {
         let field = |key: &str, at: usize, ty| CodecField {
             key: key.to_owned(),
@@ -7594,7 +7594,7 @@ pub(crate) mod tests {
                 by_reference: false,
             }],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         table.desc(id)
     }
 
@@ -7611,7 +7611,7 @@ pub(crate) mod tests {
         let before = nvs_runtime::budget::allocations();
         #[expect(
             unsafe_code,
-            reason = "`row_class` leaks its table, so the descriptor outlives the decode"
+            reason = "`row_class` keeps its table, so the descriptor outlives the decode"
         )]
         let decoded = unsafe {
             decode_as(
@@ -7670,7 +7670,7 @@ pub(crate) mod tests {
 
     /// A shape over every wire type the fuzz below writes, in sorted key
     /// order as a shape's slots are: `meta` nests `{n: int}`, `l` is a list of
-    /// `int`, `n` is `?int` and `o` is optional. Leaked for [`holder_class`]'s
+    /// `int`, `n` is `?int` and `o` is optional. Kept for [`holder_class`]'s
     /// reason.
     fn every_type_shape() -> (*const ClassDesc, *const nvs_runtime::ShapeCodec) {
         let field = |key: &str, at: usize, ty| CodecField {
@@ -7726,7 +7726,7 @@ pub(crate) mod tests {
         classes[5] = inner_desc;
         shapes[5] = inner;
         let shape = table.define_shape_codec(fields, classes, shapes);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         (table.desc(id), shape)
     }
 
@@ -7845,7 +7845,7 @@ pub(crate) mod tests {
             let mut ctx = nvs_runtime::Ctx::buffered();
             #[expect(
                 unsafe_code,
-                reason = "`every_type_shape` leaks its table, so both addresses outlive the decode"
+                reason = "`every_type_shape` keeps its table, so both addresses outlive the decode"
             )]
             let typed = unsafe {
                 decode_as(
@@ -7874,7 +7874,7 @@ pub(crate) mod tests {
                     }
                     #[expect(
                         unsafe_code,
-                        reason = "the same leaked addresses, and the document this frame owns"
+                        reason = "the same kept addresses, and the document this frame owns"
                     )]
                     Ok(Ok(document)) => unsafe {
                         hydrate(
@@ -7910,7 +7910,7 @@ pub(crate) mod tests {
         let lists = Lists::default();
         #[expect(
             unsafe_code,
-            reason = "`int_shape` leaks its table, so both addresses outlive the parse"
+            reason = "`int_shape` keeps its table, so both addresses outlive the parse"
         )]
         let contract = unsafe { Contract::new(class, Some(shape)) }.over(Reading::Wire(&lists));
         let read = |ctx: &mut nvs_runtime::Ctx, text: &str| {
@@ -7983,7 +7983,7 @@ pub(crate) mod tests {
         ] {
             #[expect(
                 unsafe_code,
-                reason = "both helpers leak their tables, so every address outlives \
+                reason = "both helpers keep their tables, so every address outlives \
                           the decode"
             )]
             let outcome = unsafe {
@@ -8047,11 +8047,11 @@ pub(crate) mod tests {
             vec![std::ptr::null()],
             vec![std::ptr::null()],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         let mut ctx = nvs_runtime::Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "the table is leaked, so both addresses outlive the decode"
+            reason = "the table is kept, so both addresses outlive the decode"
         )]
         let outcome = unsafe {
             decode_as(
@@ -8078,11 +8078,20 @@ pub(crate) mod tests {
     fn nesting_past_the_cap_is_refused() {
         // Verified against `json_decode($j, true, $d)` case for case: a scalar
         // document is depth 1, so `[]` needs 2 and `[[1]]` needs 3.
-        assert!(decoded("1", 1).is_ok());
+        let scalar = decoded("1", 1);
+        assert!(scalar.is_ok());
         assert!(decoded("[]", 1).is_err());
-        assert!(decoded("[]", 2).is_ok());
-        assert!(decoded("[1]", 2).is_ok());
-        assert!(decoded("[[1]]", 3).is_ok());
+        let empty = decoded("[]", 2);
+        assert!(empty.is_ok());
+        let one = decoded("[1]", 2);
+        assert!(one.is_ok());
+        let nested = decoded("[[1]]", 3);
+        assert!(nested.is_ok());
+        let made: Vec<Value> = [scalar, empty, one, nested]
+            .into_iter()
+            .flatten()
+            .collect();
+        release_all(&made);
         let why = decoded("[[1]]", 2).expect_err("two levels is past a cap of two");
         assert!(why.contains("maxDepth"), "{why}");
     }
@@ -8860,9 +8869,8 @@ pub(crate) mod tests {
     /// its own name — the smallest thing [`Stack::object`] will walk, since a
     /// class with an empty codec is refused before a field is read.
     ///
-    /// The table is leaked because a [`ClassDesc`]'s *address* is its identity
-    /// and has to outlive every instance made from it; `crate::request`'s
-    /// `reading_class` leaks its own for that reason.
+    /// The table is [`kept`] because a [`ClassDesc`]'s *address* is its
+    /// identity and has to outlive every instance made from it.
     fn holder_class(name: &str, fields: &[&str]) -> *const ClassDesc {
         declared(name, fields, Vec::new())
     }
@@ -8899,9 +8907,32 @@ pub(crate) mod tests {
         )
     }
 
+    thread_local! {
+        /// Every table a helper here built on this thread, freed when the
+        /// test's thread ends.
+        static KEPT: std::cell::RefCell<Vec<Box<ClassTable>>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Moves `table` into [`KEPT`] and gives a reference to it. The table is
+    /// freed when this thread ends, so every value made from one of its
+    /// classes is released before the test returns.
+    #[expect(
+        unsafe_code,
+        reason = "the box is in `KEPT` until this thread ends, and nothing moves or drops \
+                  it before then, so the reference is live for every caller on this thread, \
+                  each of which releases what it made from the table before it returns"
+    )]
+    fn kept(table: ClassTable) -> &'static ClassTable {
+        let table = Box::new(table);
+        let at = std::ptr::from_ref::<ClassTable>(&table);
+        KEPT.with(|kept| kept.borrow_mut().push(table));
+        unsafe { &*at }
+    }
+
     /// The class both of those are: `fields` as the object's slots and as its
-    /// derived codec, `methods` as its method table, leaked for the reason
-    /// below.
+    /// derived codec, `methods` as its method table, [`kept`] for
+    /// [`holder_class`]'s reason.
     fn declared(
         name: &str,
         fields: &[&str],
@@ -8934,7 +8965,7 @@ pub(crate) mod tests {
         let shapes = vec![std::ptr::null(); codec.len()];
         table.set_codec(id, codec, fields.len(), classes, shapes);
         table.set_methods(id, methods);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         table.desc(id)
     }
 
@@ -9043,7 +9074,7 @@ pub(crate) mod tests {
     /// decode through [`build_shape`], which writes slots directly, so nothing
     /// here needs the compiled constructor the class door would call.
     ///
-    /// Leaked for [`holder_class`]'s reason: a [`ClassDesc`]'s address is its
+    /// Kept for [`holder_class`]'s reason: a [`ClassDesc`]'s address is its
     /// identity, and it has to outlive every instance made from it.
     fn codec_class(
         name: &str,
@@ -9085,13 +9116,13 @@ pub(crate) mod tests {
             vec![std::ptr::null()],
         );
         // The contract is boxed inside the table, so its address survives the
-        // leak below unchanged — which is what lets it be taken first.
+        // move into `kept` below unchanged — which is what lets it be taken first.
         let shape = table.define_shape_codec(
             vec![field()],
             vec![std::ptr::null()],
             vec![std::ptr::null()],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         (table.desc(id), shape)
     }
 
@@ -9104,7 +9135,7 @@ pub(crate) mod tests {
     /// resolved address beside it, and the key is what the relocation was
     /// derived from a crate earlier.
     ///
-    /// Leaked for [`holder_class`]'s reason, which both contracts inherit: they
+    /// Kept for [`holder_class`]'s reason, which both contracts inherit: they
     /// are boxed inside the table that owns them.
     fn nested_shape_class() -> (*const ClassDesc, *const nvs_runtime::ShapeCodec) {
         let field = |key: &str, ty, class: Option<&str>, shape: Option<&str>| CodecField {
@@ -9140,14 +9171,14 @@ pub(crate) mod tests {
             vec![inner_desc],
             vec![inner],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         (table.desc(outer_id), outer)
     }
 
     /// [`nested_shape_class`] with a list between the two: a shape whose one
     /// field, `items`, is a list of `{n: int}` shapes.
     ///
-    /// Leaked for [`holder_class`]'s reason.
+    /// Kept for [`holder_class`]'s reason.
     fn listed_shape_class() -> (*const ClassDesc, *const nvs_runtime::ShapeCodec) {
         let mut table = ClassTable::new();
         let inner_id = table.define("$shape{n}", &["n"], &[]);
@@ -9189,7 +9220,7 @@ pub(crate) mod tests {
             vec![inner_desc],
             vec![inner],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         (table.desc(outer_id), outer)
     }
 
@@ -9199,7 +9230,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "every helper here leaks its table, so both addresses outlive the decode"
+            reason = "every helper here keeps its table, so both addresses outlive the decode"
         )]
         let decoded = unsafe {
             decode_as(
@@ -9250,7 +9281,7 @@ pub(crate) mod tests {
             let mut ctx = nvs_runtime::Ctx::buffered();
             #[expect(
                 unsafe_code,
-                reason = "both helpers leak their tables, so the addresses outlive the parse"
+                reason = "both helpers keep their tables, so the addresses outlive the parse"
             )]
             let contract = unsafe { Contract::new(class, Some(shape)) }.over(Reading::Wire(&lists));
             let mut builder = Builder::new(&mut ctx);
@@ -9354,7 +9385,7 @@ pub(crate) mod tests {
         ctx.set_memory_limit(limit);
         #[expect(
             unsafe_code,
-            reason = "every helper here leaks its table, so both addresses outlive the decode"
+            reason = "every helper here keeps its table, so both addresses outlive the decode"
         )]
         let decoded = unsafe {
             decode_as(
@@ -9414,7 +9445,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`codec_class` leaks its table, so both addresses outlive \
+            reason = "`codec_class` keeps its table, so both addresses outlive \
                       every object decoded against them"
         )]
         let decoded = unsafe {
@@ -9476,7 +9507,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`nested_shape_class` leaks its table, so every address in it \
+            reason = "`nested_shape_class` keeps its table, so every address in it \
                       outlives the object decoded against them"
         )]
         let decoded = unsafe {
@@ -9548,7 +9579,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`codec_class` leaks its table, so both addresses outlive \
+            reason = "`codec_class` keeps its table, so both addresses outlive \
                       every object decoded against them"
         )]
         let decoded = unsafe {
@@ -9615,7 +9646,7 @@ pub(crate) mod tests {
         let mut refused = |text: &str| {
             #[expect(
                 unsafe_code,
-                reason = "`codec_class` leaks its table, so both addresses outlive \
+                reason = "`codec_class` keeps its table, so both addresses outlive \
                           every object decoded against them"
             )]
             let outcome = unsafe {
@@ -9650,7 +9681,7 @@ pub(crate) mod tests {
         let mut ctx = nvs_runtime::Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`codec_class_of` leaks its table, so both addresses outlive \
+            reason = "`codec_class_of` keeps its table, so both addresses outlive \
                       every object decoded against them"
         )]
         let outcome = unsafe {
@@ -9831,7 +9862,7 @@ pub(crate) mod tests {
     pub(crate) fn instance(class: *const ClassDesc) -> Value {
         #[expect(
             unsafe_code,
-            reason = "`holder_class` leaks the table, so the descriptor outlives \
+            reason = "`holder_class` keeps the table, so the descriptor outlives \
                       every instance made from it — `NvsObj::new`'s whole \
                       obligation"
         )]
@@ -10234,7 +10265,7 @@ pub(crate) mod tests {
     /// `Profile { secret token, note }`, as `Login`'s descriptor and a class with no `secret`
     /// property, `Profile` without its `token`.
     ///
-    /// Leaked for [`self_nesting_class`]'s reason.
+    /// Kept for [`self_nesting_class`]'s reason.
     pub(crate) fn secret_classes() -> (*const ClassDesc, *const ClassDesc) {
         let mut table = ClassTable::new();
         let profile = table.define("Profile", &["token", "note"], &[]);
@@ -10277,7 +10308,7 @@ pub(crate) mod tests {
             vec![std::ptr::null()],
             vec![std::ptr::null()],
         );
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = kept(table);
         (table.desc(login), table.desc(plain))
     }
 
@@ -10290,7 +10321,7 @@ pub(crate) mod tests {
         let (login, plain) = secret_classes();
         let text = r#"{"user":"ann","password":"pw-1","profile":{"token":"tk-2","note":"n"},
             "profiles":[{"token":"tk-3"},{"note":"tk"}],"password":{"x":[1]}}"#;
-        #[expect(unsafe_code, reason = "`secret_classes` leaks its table")]
+        #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
         let (spans, broken, empty, none) = unsafe {
             (
                 secret_spans(login, None, Some(text)),
@@ -10335,7 +10366,7 @@ pub(crate) mod tests {
             );
             let ctx = nvs_runtime::Ctx::buffered();
             let before = nvs_runtime::budget::allocations();
-            #[expect(unsafe_code, reason = "`secret_classes` leaks its table")]
+            #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
             let spans = unsafe { secret_spans(login, None, Some(&text)) };
             made.push(nvs_runtime::budget::allocations() - before);
             drop(ctx);
@@ -10358,7 +10389,7 @@ pub(crate) mod tests {
         let form = "user=ann&password=pw%2D1&profile%5Btoken%5D=tk-2&profiles[0][token]=tk-3\
                     &profiles[][note]=n&password";
         let named = "password=top&login[password]=pw-4&login[user]=ann";
-        #[expect(unsafe_code, reason = "`secret_classes` leaks its table")]
+        #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
         let (spans, under_name, multipart, plain_multipart) = unsafe {
             (
                 secret_form_spans(login, None, Some(form), None, false),

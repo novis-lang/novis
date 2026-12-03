@@ -1718,6 +1718,7 @@ mod tests {
             "and it releases nothing a second time, which is what keeps the \
              pool's count of this lease at one"
         );
+        released(handle);
     }
 
     /// `rule:core-classes/db-capabilities`'s asymmetry, asserted as the **contrast** it is: the very

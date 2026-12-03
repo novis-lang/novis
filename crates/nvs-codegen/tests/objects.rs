@@ -727,6 +727,13 @@ echo (new Holder())->rank == Rank::Low ? \"\" : \"?\";
                 want,
                 "`{name}` and sample {k}: the slot check disagrees with `is`"
             );
+            #[expect(
+                unsafe_code,
+                reason = "the call returned one reference, and the check only read it"
+            )]
+            unsafe {
+                value.release();
+            }
         }
     }
 }

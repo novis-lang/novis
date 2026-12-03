@@ -6313,7 +6313,7 @@ mod tests {
             served.faked_http_mut().is_armed(),
             "a test's request arms the table"
         );
-        for arg in [url, none] {
+        for arg in [url, none, http[3]] {
             dropped(arg);
         }
     }
@@ -6595,6 +6595,9 @@ mod tests {
             "and the target's query is split from its path exactly as the door splits one"
         );
         dropped(since);
+        // `described` borrows the slots, so the ones that own memory are
+        // released here.
+        args[1..=6].iter().copied().for_each(dropped);
     }
 
     /// The `int` [`answering`] hands back, so a call that reached the callable
@@ -6626,9 +6629,44 @@ mod tests {
     /// its class's `ClassTable::set_callable` bit, its arity slot, its
     /// parameter-tag slot and its `invoke`'s address — so a test in this crate
     /// can hand a double a `callable` with no compiler in front of it. The
-    /// table is leaked because a descriptor's *address* is its identity and it
-    /// must outlive every instance made from it.
+    /// table is made once per test thread, and [`ANSWERING_TABLE`] frees it
+    /// when the thread ends: a descriptor's *address* is its identity and it
+    /// must outlive every instance made from it, and every test releases its
+    /// callables before it returns.
     fn callable_of() -> Value {
+        let (table, id) = ANSWERING_TABLE.with(|(table, id)| {
+            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `ANSWERING_TABLE`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static nvs_runtime::ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(1));
+        object.set_field(
+            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
+            Value::int(i64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY)),
+        );
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`callable_of`] makes its values from, freed when
+        /// the test thread ends.
+        static ANSWERING_TABLE: (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) =
+            answering_table();
+    }
+
+    /// The one-class table of a `callable` whose `invoke` is [`answering`].
+    fn answering_table() -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -6650,20 +6688,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
-        )]
-        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
-        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(1));
-        object.set_field(
-            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
-            Value::int(i64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY)),
-        );
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// A double's class is reused only when the live interface has the parents
@@ -6676,7 +6701,6 @@ mod tests {
         let mut unit = nvs_runtime::ClassTable::new();
         let parent = unit.define("Reachable", &[] as &[&str], &[]);
         let id = unit.define("Pager", &[] as &[&str], &[parent]);
-        let unit: &'static nvs_runtime::ClassTable = Box::leak(Box::new(unit));
         let interface = unit.desc(id);
         let answers = [Answer {
             name: "page".to_owned(),
@@ -6711,9 +6735,8 @@ mod tests {
         );
         #[expect(
             unsafe_code,
-            reason = "the `DOUBLES` table is a `static` and the unit is leaked \
-                      above, so every descriptor here lives for the rest of the \
-                      process"
+            reason = "the `DOUBLES` table is a `static` and the unit above lives \
+                      until the test returns, so every descriptor here is live"
         )]
         let (is_interface, is_parent) = unsafe {
             (
@@ -6747,7 +6770,6 @@ mod tests {
     fn a_double_records_every_call_it_answers() {
         let mut interface = nvs_runtime::ClassTable::new();
         let id = interface.define("Mailer", &[] as &[&str], &[]);
-        let interface: &'static nvs_runtime::ClassTable = Box::leak(Box::new(interface));
         let class = descriptor_for(
             "double",
             interface.desc(id),
@@ -6846,11 +6868,10 @@ mod tests {
                 row("currency", 0),
             ],
         );
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
         #[expect(
             unsafe_code,
-            reason = "the table above is leaked, so the descriptor lives for the \
-                      rest of the process"
+            reason = "the table above lives until the test returns, and so does \
+                      the descriptor"
         )]
         let behind = unsafe { &*table.desc(real) };
 
@@ -8122,7 +8143,8 @@ mod tests {
             default: None,
         }];
         let shape = table.define_shape_codec(codec, vec![std::ptr::null()], vec![std::ptr::null()]);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        // The table lives until the test returns, after every instance made
+        // from it is released.
         let class = table.desc(id);
 
         let json = |ctx: &mut Ctx, response: Value, depth: u64| {
@@ -8300,7 +8322,6 @@ mod tests {
 
         let mut interface = nvs_runtime::ClassTable::new();
         let id = interface.define("Mailer", &[] as &[&str], &[]);
-        let interface: &'static nvs_runtime::ClassTable = Box::leak(Box::new(interface));
         let class = descriptor_for(
             "double",
             interface.desc(id),
@@ -8819,9 +8840,52 @@ mod tests {
         assert_eq!(RAN.load(Ordering::SeqCst), 3);
     }
 
-    /// A `fn (): void` callable whose body is `invoke`, over a leaked class
-    /// table: a descriptor's address is its identity.
+    /// A `fn (): void` callable whose body is `invoke`. The table is made once
+    /// per `invoke` and test thread, and [`BODY_TABLES`] frees it when the
+    /// thread ends: a descriptor's address is its identity and it must outlive
+    /// every instance made from it, and every test releases its callables
+    /// before it returns.
     fn body_of(invoke: nvs_runtime::NvsFn) -> Value {
+        let (table, id) = BODY_TABLES.with(|tables| {
+            let mut tables = tables.borrow_mut();
+            let (table, id) = tables
+                .entry(invoke as usize)
+                .or_insert_with(|| body_table(invoke));
+            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `BODY_TABLES`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static nvs_runtime::ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it — \
+                      `NvsObj::new`'s whole obligation"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(0));
+        object.set_field(nvs_runtime::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`body_of`] makes for each `invoke`, keyed by its
+        /// address, freed when the test thread ends.
+        static BODY_TABLES: std::cell::RefCell<
+            std::collections::HashMap<
+                usize,
+                (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId),
+            >,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a `fn (): void` callable whose body is `invoke`.
+    fn body_table(
+        invoke: nvs_runtime::NvsFn,
+    ) -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -8843,17 +8907,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives \
-                      every instance made from it — `NvsObj::new`'s whole \
-                      obligation"
-        )]
-        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
-        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(0));
-        object.set_field(nvs_runtime::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// `assertTrue` holds for `true` and fails for `false`, with the `message`

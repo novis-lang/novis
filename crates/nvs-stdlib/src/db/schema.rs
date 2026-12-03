@@ -822,6 +822,7 @@ mod tests {
              {}",
             said(&applying)
         );
+        args.into_iter().for_each(released);
     }
 
     /// `rule:core-classes/schema-apply-capability`'s second half: applying takes `db.schema`, and an ungranted name
@@ -862,6 +863,7 @@ mod tests {
                 "{named} refused without naming the block the grant is for: {message}"
             );
         }
+        args.into_iter().for_each(released);
     }
 
     /// Each schema apply files one `migration` event, and an apply the program was not granted
@@ -890,6 +892,7 @@ mod tests {
                 .collect();
             assert_eq!(filed, [label]);
         }
+        args.into_iter().for_each(released);
     }
 
     /// `rule:core-classes/schema-apply-capability`'s `applySafe`: refuses a plan holding a step that is not `Safe`, and

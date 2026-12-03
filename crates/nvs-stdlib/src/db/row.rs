@@ -2822,11 +2822,10 @@ mod tests {
     fn query_as_throws_naming_the_column_for_a_mismatch_a_missing_column_and_a_null() {
         use nvs_runtime::CodecTy;
 
-        // A descriptor is identified by its address, so the table outlives the
-        // test rather than being moved — `allocation_policy.rs`'s `callable_of`
-        // is the same shape and the same reason.
-        let table: &'static mut nvs_runtime::ClassTable =
-            Box::leak(Box::new(nvs_runtime::ClassTable::new()));
+        // A descriptor is identified by its address, so the table is boxed and
+        // never moves. It is dropped at the end of the test, after every value
+        // made from it.
+        let mut table = Box::new(nvs_runtime::ClassTable::new());
         let id = table.define("Account", &["id", "name", "at"], &[]);
         table.set_db_codec(
             id,
@@ -2849,7 +2848,10 @@ mod tests {
         row.set(NvsStr::new(b"id"), Value::text("7"));
         row.set(NvsStr::new(b"at"), Value::null());
 
-        #[expect(unsafe_code, reason = "the leaked table keeps the descriptor live")]
+        #[expect(
+            unsafe_code,
+            reason = "the boxed table lives to the end of the test, so the descriptor is live"
+        )]
         let refused = unsafe {
             hydrate(&mut Ctx::new(OutputSink::Sink), class, &row)
                 .expect_err("a row with three offending columns throws and never reaches `new`")
@@ -2911,10 +2913,9 @@ mod tests {
     fn an_absent_column_is_an_issue_only_where_the_parameter_declares_no_default() {
         use nvs_runtime::{CodecTy, FieldDefault};
 
-        // Leaked for the sibling case's reason: a descriptor is identified by
-        // its address, so the table outlives the test rather than moving.
-        let table: &'static mut nvs_runtime::ClassTable =
-            Box::leak(Box::new(nvs_runtime::ClassTable::new()));
+        // Boxed for the sibling case's reason: a descriptor is identified by
+        // its address, so the table never moves before the test ends.
+        let mut table = Box::new(nvs_runtime::ClassTable::new());
         let id = table.define("Account", &["id", "name"], &[]);
         let mut defaulted = codec_field("name", 1, CodecTy::Str);
         defaulted.required = false;
@@ -2928,7 +2929,10 @@ mod tests {
         let class = table.desc(id);
 
         let row = NvsArray::new();
-        #[expect(unsafe_code, reason = "the leaked table keeps the descriptor live")]
+        #[expect(
+            unsafe_code,
+            reason = "the boxed table lives to the end of the test, so the descriptor is live"
+        )]
         let refused = unsafe {
             hydrate(&mut Ctx::new(OutputSink::Sink), class, &row)
                 .expect_err("`id` declares no default, so its column cannot be missing")
@@ -3007,8 +3011,7 @@ mod tests {
     /// call site through for exactly this class.
     #[test]
     fn query_as_calls_a_hand_written_from_row() {
-        let table: &'static mut nvs_runtime::ClassTable =
-            Box::leak(Box::new(nvs_runtime::ClassTable::new()));
+        let mut table = Box::new(nvs_runtime::ClassTable::new());
         let id = table.define("Account", &["id"], &[]);
         table.set_methods(
             id,
@@ -3037,7 +3040,10 @@ mod tests {
         let mut row = NvsArray::new();
         row.set(NvsStr::new(b"id"), Value::int(7));
 
-        #[expect(unsafe_code, reason = "the leaked table keeps the descriptor live")]
+        #[expect(
+            unsafe_code,
+            reason = "the boxed table lives to the end of the test, so the descriptor is live"
+        )]
         let built = unsafe { hydrate(&mut Ctx::new(OutputSink::Sink), class, &row) }
             .expect("a class declaring `fromRow` hydrates through it");
         assert_eq!(
@@ -3049,7 +3055,10 @@ mod tests {
         // The class that took neither door is still the backstop refusal, and
         // it now names both of them.
         let bare = table.define("Bare", &["id"], &[]);
-        #[expect(unsafe_code, reason = "the leaked table keeps the descriptor live")]
+        #[expect(
+            unsafe_code,
+            reason = "the boxed table lives to the end of the test, so the descriptor is live"
+        )]
         let refused = unsafe { hydrate(&mut Ctx::new(OutputSink::Sink), table.desc(bare), &row) }
             .expect_err("no mapping and no `fromRow` is the program's own mistake");
         let Fault::Thrown(ThrownClass::Logic, message) = refused else {

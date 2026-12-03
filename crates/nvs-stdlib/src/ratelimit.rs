@@ -994,20 +994,34 @@ mod tests {
     /// clock reading between two calls can drain the allowance and make the
     /// case's second answer a race.
     fn arrival(ctx: &mut Ctx) -> bool {
-        let answered = nvs_runtime::call(
-            nvs_core_ratelimit_consume_locally::HELPER,
-            ctx,
-            &[
-                Value::text(SHED_KEY),
-                Value::uint(1),
-                crate::time::duration_of(3_600 * 1_000_000_000),
-                Value::null(),
-                Value::null(),
-            ],
-        )
-        .expect("`consumeLocally` reaches no store, so it has nothing to fail on");
+        let arguments = [
+            Value::text(SHED_KEY),
+            Value::uint(1),
+            crate::time::duration_of(3_600 * 1_000_000_000),
+            Value::null(),
+            Value::null(),
+        ];
+        let answered = nvs_runtime::call(nvs_core_ratelimit_consume_locally::HELPER, ctx, &arguments)
+            .expect("`consumeLocally` reaches no store, so it has nothing to fail on");
+        released(arguments);
         let object = answered.obj_ptr().expect("a decision is an instance");
-        crate::instance::slot(object, ALLOWED_SLOT).as_bool() == Some(true)
+        let allowed = crate::instance::slot(object, ALLOWED_SLOT).as_bool() == Some(true);
+        released([answered]);
+        allowed
+    }
+
+    /// Drops the one reference this frame owns of each value: the arguments it
+    /// built, or a decision a member returned. No member retains its arguments.
+    fn released<const N: usize>(values: [Value; N]) {
+        for value in values {
+            #[expect(
+                unsafe_code,
+                reason = "the reference released here is one this frame owns"
+            )]
+            unsafe {
+                value.release();
+            }
+        }
     }
 
     /// `rule:core-classes/ratelimit-gcra`: the shared tier is GCRA, which is one stored timestamp and
@@ -1114,6 +1128,7 @@ mod tests {
         assert_eq!(reply, vec![1, 0, 4]);
         let decision = decoded(&reply, 5).expect("three integers are a decision");
         assert!(decision.obj_ptr().is_some(), "a decision is an instance");
+        released([decision]);
     }
 
     /// One `consume` call files one `redis` event with the shared store as its peer, and a call
@@ -1132,12 +1147,14 @@ mod tests {
                 Value::null(),
             ]
         };
+        let refused = arguments(0);
+        assert!(nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &refused).is_err());
+        released(refused);
+        let unconfigured = arguments(5);
         assert!(
-            nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &arguments(0)).is_err()
+            nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &unconfigured).is_err()
         );
-        assert!(
-            nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &arguments(5)).is_err()
-        );
+        released(unconfigured);
         let filed: Vec<_> = ctx
             .trace()
             .iter()
@@ -1173,11 +1190,9 @@ mod tests {
             ]
         };
 
-        let zero = nvs_runtime::call(
-            nvs_core_ratelimit_consume::HELPER,
-            &mut ctx,
-            &arguments(0, Value::null()),
-        );
+        let unenforceable = arguments(0, Value::null());
+        let zero = nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &unenforceable);
+        released(unenforceable);
         assert!(zero.is_err(), "a limit of 0 is refused");
         let said = ctx.take_pending().unwrap_or_default();
         assert!(
@@ -1201,12 +1216,10 @@ mod tests {
                 .expect("the reply");
             sent
         });
-        let answered = nvs_runtime::call(
-            nvs_core_ratelimit_consume::HELPER,
-            &mut ctx,
-            &arguments(5, Value::uint(2)),
-        )
-        .expect("a configured, granted store that answers is a decision");
+        let refusable = arguments(5, Value::uint(2));
+        let answered = nvs_runtime::call(nvs_core_ratelimit_consume::HELPER, &mut ctx, &refusable)
+            .expect("a configured, granted store that answers is a decision");
+        released(refusable);
         let sent = String::from_utf8(server.join().expect("the fake store runs to completion"))
             .expect("the command is text");
         assert!(
@@ -1232,6 +1245,7 @@ mod tests {
             crate::time::nanos_of(&[wait], 0, "retryAfter").expect("a refusal carries a wait"),
             1_234_567_000
         );
+        released([answered]);
     }
 
     /// `rule:core-classes/ratelimit-two-members` and `rule:core-classes/ratelimit-gcra`: `consumeLocally` is the same algorithm over this process's own
@@ -1293,6 +1307,7 @@ mod tests {
             crate::time::nanos_of(&[wait], 0, "retryAfter").expect("a `Duration`"),
             500_000_000,
         );
+        released([refused]);
     }
 
     /// `rule:core-classes/ratelimit-gcra`: a cost past the burst is past the
@@ -1497,6 +1512,7 @@ mod tests {
             crate::instance::slot(object, super::RETRY_AFTER_SLOT).tag() == Some(Tag::Null),
             "`retryAfter` is `null` exactly when the arrival was allowed"
         );
+        released([refused, allowed]);
     }
 
     /// `rule:core-classes/ratelimit-gcra`: the four readers a program calls
@@ -1544,7 +1560,10 @@ mod tests {
                     "a refused decision's wait is the exact figure it was decoded from"
                 );
             }
+            // `retryAfter` returns its own reference to the slot's `Duration`.
+            released([wait]);
         }
+        released([allowed, refused]);
     }
 
     /// `rule:core-classes/ratelimit-unreachable-store-throws`: an unreachable store throws, and never decides *allowed*.

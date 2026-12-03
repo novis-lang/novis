@@ -7056,7 +7056,7 @@ mod tests {
             let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
             #[expect(unsafe_code, reason = "the list holds the one reference it built")]
             unsafe {
-                args[0].release();
+                args[1].release();
             }
             answered
                 .map(|value| {
@@ -7750,13 +7750,13 @@ mod tests {
         assert_eq!(read_on(&mut ctx, file, 3).as_deref(), Ok("two"));
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some(String::new())));
         assert_eq!(read_line_on(&mut ctx, file), Ok(Some("three".to_owned())));
-        on_handle(
-            &mut ctx,
-            nvs_core_io_file_write::HELPER,
-            file,
-            &[Value::text("FOUR")],
-        )
-        .expect("the handle writes");
+        let four = Value::text("FOUR");
+        on_handle(&mut ctx, nvs_core_io_file_write::HELPER, file, &[four])
+            .expect("the handle writes");
+        #[expect(unsafe_code, reason = "the case owns the string it built")]
+        unsafe {
+            four.release();
+        }
         assert_eq!(read_line_on(&mut ctx, file), Ok(None));
         on_handle(
             &mut ctx,

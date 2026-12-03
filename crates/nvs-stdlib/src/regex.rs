@@ -3547,9 +3547,53 @@ mod tests {
 
     /// A one-parameter callable calling `invoke`: the arity and tag slots and
     /// the invoke row are all `nvs_runtime::call_callable` reads. The table is
-    /// leaked because a descriptor's address is its identity and must outlive
-    /// every instance made from it.
+    /// made once per `invoke` and test thread, and [`CALLABLE_TABLES`] frees it
+    /// when the thread ends: a descriptor's address is its identity and must
+    /// outlive every instance made from it, and every test releases its
+    /// callables before it returns.
     fn callable_of(invoke: nvs_runtime::NvsFn) -> Value {
+        let (table, id) = CALLABLE_TABLES.with(|tables| {
+            let mut tables = tables.borrow_mut();
+            let (table, id) = tables
+                .entry(invoke as usize)
+                .or_insert_with(|| callable_table(invoke));
+            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed in `CALLABLE_TABLES`, which frees it only \
+                      when this thread ends, and every value made from it is \
+                      released before the test returns"
+        )]
+        let table: &'static nvs_runtime::ClassTable = unsafe { &*table };
+        #[expect(
+            unsafe_code,
+            reason = "the table above outlives every instance made from it"
+        )]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
+        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(1));
+        object.set_field(
+            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
+            Value::int(i64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY)),
+        );
+        Value::object(object)
+    }
+
+    thread_local! {
+        /// The class table [`callable_of`] makes for each `invoke`, keyed by its
+        /// address, freed when the test thread ends.
+        static CALLABLE_TABLES: std::cell::RefCell<
+            std::collections::HashMap<
+                usize,
+                (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId),
+            >,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+
+    /// The one-class table of a one-parameter callable calling `invoke`.
+    fn callable_table(
+        invoke: nvs_runtime::NvsFn,
+    ) -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         table.set_methods(
@@ -3571,18 +3615,7 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static nvs_runtime::ClassTable = Box::leak(Box::new(table));
-        #[expect(
-            unsafe_code,
-            reason = "the table above is leaked, so the descriptor outlives every instance made from it"
-        )]
-        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(id)) };
-        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(1));
-        object.set_field(
-            nvs_runtime::CALLABLE_PARAM_TAGS_SLOT,
-            Value::int(i64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY)),
-        );
-        Value::object(object)
+        (Box::new(table), id)
     }
 
     /// Releases the receiver and the `Match` `call_callable` retained for a
