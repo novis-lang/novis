@@ -556,7 +556,7 @@ process, are this stage's work.
   - [ ] The resting private bytes of `serve-mem --copies 16` show no trend over four bursts on
     Windows.
   - [ ] The same on Linux, with the `resident: mimalloc` line back at each rest.
-  - [ ] `rest-lsp` prints its rest line on a small run.
+  - [x] `rest-lsp` prints its rest line on a small run.
   - [ ] The three acceptance runs, with their baselines and trends in the rule.
 
 ### 9. the feature proofs and the website
@@ -577,53 +577,51 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 3 (d35). Both zero-growth suites stay green (session 2). The nightly reds of run
+Stage 8, session 4 (d35). Both zero-growth suites stay green (session 2). The nightly reds of run
 47011566395 are fixed by commits not pushed yet (`c5293170b9`, `b366c0bc31`, `ac287f70b1`,
-`eec832b5d9`, `95a071d71e`); the next full gate's push carries them.
+`eec832b5d9`, `95a071d71e`, all in `HEAD`); the next full gate's push carries them.
 
 Landed this session:
 
-- `63b6ee9aa6`: **the 500 after a long idle was the request's memory limit.** The unload leaves
-  the path with no pointer, so its next request compiles it on its core, and that compile was
-  charged to the request. On the 16-copy tree it crossed the default 128 MB, and the request
-  answered `500` with no body and no log record. A plain `GET /c1/policy` after the unload
-  failed the same way, so the edits were never the cause. `Compiler::unit`'s slow path now runs
-  in a `budget::Detached` bracket. `a_compile_a_request_makes_is_not_charged_to_the_request`
-  (unit test in `script.rs`, was 384,144 bytes, now 0) and
-  `an_edit_after_the_long_idle_reaches_the_next_request` (`cold_memory.rs`) pass.
-- `9ced6f6b36`: the copies tree's `jobs/` autoloaded `Registry\`, which `writeCopies` renames,
-  so every fire of `backup` and `webhooks` was a failed compile inside every figure.
+- `f6e924dddc`: `heap 1` also replies `code` and `units`. Every rest maps 0 code bytes.
+- `44113c0ead`: the copies tree's jobs run with no warning. The 26.3 MB at the second rest was
+  both jobs compiling as they fired, not a leak.
+- `0679d5e79b`: the long idle's frees stayed on the heaps that allocated them (the main thread's
+  boot compile, a core's compile). `nvs_host::quiet::collect_everywhere` rings each core to
+  collect, and the main thread waits in `collect_until` while `nvs-join` joins the cores.
 
-Measured after both, `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows:
-every burst answers. Resting private bytes 662 (before burst 1), 883, 949, 964, 910 MB: a trend of
-26.8 MB, not monotonic. The live heap at rest was 3.2 MB, except 26.3 MB at the second rest. With
-`--copies 1 --bursts 2` the rests were 213.1 and 213.1 MB (trend 0.07 MB). So what stays scales with
-the program. A unit's code pages are mapped outside the counted heap (`JitPages`,
-`crates/nvs-codegen/src/lib.rs:688`), and no counter of live code pages exists yet.
+Measured, `serve-mem --copies 16 --mode development --bursts 4 --rest`, rest 0 then bursts 1-4:
+
+| | before `0679d5e79b` | after |
+|---|---|---|
+| Windows private MB | 659, 888.5, 964.1, 966.3, 908.8 | 161.0, 157.9, 157.2, 159.3, 169.0 (trend 11.1) |
+| Linux private MB | 679, 848, 854, 863, 865 (mimalloc 858) | 135.2, 130.7, 131.1, 134.5, 137.7 (trend 6.95, mimalloc 130.4) |
+
+The live heap was 3.0 MB (Linux) and 3.2 MB (Windows) at every rest. Each burst's first request
+now takes about 6 s on Windows, where it grew from 7.7 to 20.5 s before. `lsp-start --copies 1 --walk
+10 --bursts 2 --rest` rested at 105.2 and 102.0 MB (trend -3.24 MB, live 9.4 and 9.0 MB).
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Find what the 16-copy rests keep. Add the bytes of live JIT pages (a counter beside
-   `JitPages`'s map and unmap) to the endpoint's `heap 1` reply
-   (`crates/nvs-cli/src/reload_endpoint.rs:388`) and to `serve-mem`'s `at rest:` line. If the
-   code bytes step with the private bytes, a unit's pages outlive it; if not, the rest is
-   mimalloc's: `mi_collect(true)` collects the calling thread's heap, and abandoned segments only
-   from the main thread (`crates/nvs-runtime/src/alloc.rs:156`).
-2. The 26.3 MB live heap at the second rest: `restingHeap` reads two equal readings 700 ms
-   apart, and a scheduled job now runs (`backup` each minute). Check whether a job was running
-   at that reading, from the server log's job records, before reading it as a fault.
-3. On Linux, `bun nv serve-mem --linux --copies 16 --mode development --bursts 4 --rest`, which
-   prints `round N resident:` per kind.
-4. Run `rest-lsp` alone first with `--copies 1 --walk 10 --bursts 2 --rest` to see that its rest
-   line arrives, then the three acceptance runs `rest-lsp`, `rest-serve`, `rest-serve-linux` (about
-   an hour each), with their baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`.
+1. The rests still rise by a few MB per burst after burst 2 (Linux 131.1, 134.5, 137.7), and
+   mimalloc holds about 127 MB above a 3 MB live heap. Find which heap keeps it. Candidates are
+   the threads that never collect: `nvs-blocking` (7), `nvs-reload-check`, `nvs-slice`,
+   `nvs-stop`, and the revalidate thread's own frees of blocks the cores allocated. Then there is
+   fragmentation: a long-lived block left on a compile's page keeps that page. A quick probe is
+   `mi_stats_print` or `mi_heap_visit_blocks` per thread behind a temporary endpoint line, or
+   ringing `collect_everywhere` a second time from `idle 1` and reading the private bytes again.
+   If a second collect drops it, a thread is missing from the collect. If not, it is fragmentation.
+2. Windows' last rest (+9.7 MB) fell on a job fire (3 units at the round 4 row). If job fires keep
+   landing on rests, have `serve-mem`'s rest wait until no unit is mapped (`"units":0` in
+   `heap 1`), so the reading is not taken during a fire.
+3. Then the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
+   each, with `--max-trend 1`. Put their baselines and trends in
+   `rule:programs/memory-comes-back-to-its-baseline`.
 
-`.agent-tmp/cold16.ts` is gone; it served the 16-copy tree by hand, unloaded it with `idle 1 630`
-and printed the next request's whole answer, and is quick to write again.
-
-Expected red until stage 8 ends: none of the suites. Could go red at the gate: a `nvs-server`
+Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that counts
+`nvs serve`'s threads (`nvs-join` is new), a `nvs-server`
 schedule test that expects a reload before the ticker's first pass to be skipped, a lowering
 snapshot or IR test that prints an erased or keyed read's retain (`185233c88d`), a test that counts
 a quiet core's wakes, a test that reads a live heap across a `release_pooled_blocks` (112 bytes),

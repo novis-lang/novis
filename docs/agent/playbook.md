@@ -502,6 +502,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A resting server's private bytes far above its live heap are often frees waiting on another
+  thread's heap.** In `cold-memory-returns` stage 8, the 16-copy rests held 650 to 960 MB above a
+  3 MB live heap. Under mimalloc a block goes back to the heap that allocated it, and its page
+  returns only when that thread collects. The main thread compiled at boot and then only joined,
+  so it never collected. Ask which thread allocated what the long idle frees, and make that thread
+  collect. See `crates/nvs-host/src/quiet.rs`.
 - **A memory step's baseline is the pinned binary of an earlier build, not a worktree build.** In
   `back-end-costs-what-changed` stage 7, the old release binary was still in `target/release/` as
   `nvs-run-<stamp>.exe`. Copied under `.agent-tmp/`, `serve-mem --exe` measured the tree before
