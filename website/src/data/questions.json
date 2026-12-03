@@ -1323,7 +1323,7 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "0cf0d6d957a4087f",
+    "hash": "6464290b93a3515f",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
@@ -1519,7 +1519,7 @@
   },
   "/reference/cli/nvs-serve/": {
     "feature": "tools:server/nvs-serve",
-    "hash": "9f41691751c39fe4",
+    "hash": "4a3db331f86f9c54",
     "questions": [
       "Start a local web server for my program",
       "How do I serve my app on a different port?",
@@ -1555,7 +1555,7 @@
   },
   "/reference/cli/nvs-test/": {
     "feature": "tools:cli/nvs-test",
-    "hash": "68605b587758316d",
+    "hash": "24a2024aa143e5a9",
     "questions": [
       "Run only the tests whose name matches some text",
       "Skip the slow tests that have a tag",
@@ -20958,7 +20958,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "a377e32cd1fedad9",
+    "hash": "d42ca1c8723d2f4d",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
@@ -21030,7 +21030,7 @@
   },
   "/tools/test-runner/": {
     "feature": "tools/test-runner/index.mdx",
-    "hash": "46fdd6d4c08225ab",
+    "hash": "7db2ee0084c0c73a",
     "questions": [
       "How do I write my first test and run it?",
       "Run only the tests whose name contains some text",

@@ -28,14 +28,19 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
 - **The hint** names the last list written for one program, under a key from its entry file's
   path, its unit kind and its optimisation level. It is the one file the store replaces, by the
   same rename, and it is how a process with nothing in memory reuses functions after an edit.
-- **A source file's record** is what its last check and lowering proved: its recorded reads, its
-  rows' hashes, its diagnostics, its function keys and each function's stub, with no process's ids
-  in it ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end) says what each is for). Its key
+- **A source file's record** is what its last check proved: its recorded reads, its rows' hashes,
+  its check output and its function keys, with no process's ids in it
+  ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end) says what each is for). Its key
   is `BLAKE3(BLAKE3("nvs file record" ‖ canonical path ‖ text digest ‖ front-end key) ‖ env_hash)`.
   The front-end key is the digest of the configuration, the grants and the extension set the check
   read. A process that has parsed the file knows every part of the key, so it finds the record
   without a hint. An edit to the file moves its key, so a record is never replaced, and an old one
   leaves the store by eviction.
+- **A file's lowered part and a program's** are records of the same shape with no reads, under
+  `BLAKE3(BLAKE3("nvs lowered part" ‖ lowering key) ‖ env_hash)` and
+  `BLAKE3(BLAKE3("nvs lowered program" ‖ each lowering key) ‖ env_hash)`. A lowering key covers
+  the file's text, its canonical path and every row of the program, so these too are never
+  replaced.
 
 **A function's key is BLAKE3 over the code it would compile to:** the target and its flags, its
 lowered Cranelift IR with each target renumbered by first use, and each target's name free of its
@@ -243,16 +248,31 @@ digest the check read ([`config/the-extension-set-is-in-every-unit-key`](config.
 - the file's recorded reads ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)): each input its check
   and its lowering read, as a canonical path or a row name and the digest it had;
 - the hash of each of its own rows;
-- its diagnostics, each as its text, its code and its positions as byte offsets in the file it
-  names;
-- the key of each function whose first statement is in the file, and each function's stub: what the
-  link of the program reads from a function it does not lower again
-  ([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)).
+- its whole check output (`nvs_types::FileOutput`): its part of the expression table, its
+  diagnostics, its rows of the route and command tables, its link and codec sites and what its
+  names looked up. Every pass after the check reads the expression table: `nvs check`'s copy and
+  form warnings lower the whole program from it, and a run, a test and a server lower every file
+  and build the route table from it. So diagnostics alone cannot stand in for a check;
+- the key of each function whose first statement is in the file.
 
-**A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written, and a
-position is a byte offset into a file named by its path. So a record does not depend on the order in
-which a process loaded its files, and a change to the checker's types is not a format change. A
-check output with its ids stays in the memory of the process that made it.
+**Each source file also has a lowered part**, under its lowering key: the file's text, its canonical
+path and the hash of every row of the program. It holds each function's stub, which is what the
+link of the program reads from a function it does not lower again
+([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)), and the classes the file's
+lowering made. The program's own part holds each file's lowering key in order and the lent bodies,
+under a key over every file's lowering key. A compile under `[opcache] incremental` with nothing
+kept in memory, which is a server's first compile, links every file whose part it finds from its
+stubs. A stub holds no instructions, so its code must come from the store whole: after an edit, the
+emit needs a stub's instructions, and the whole program is lowered once. So a start on an unchanged
+tree lowers no file, and a start after an edit lowers every file, as before.
+
+**A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written. A type
+is written as its structure and interned into the reading process's interner, and a position is a
+byte offset into a file named by its path. So a record does not depend on the order in which a
+process loaded its files or interned its types. The codec (`nvs_types::record`) writes every field
+of the check output by an exhaustive destructuring, so a field added to the output does not compile
+until the codec writes it. Its format number moves with every change to a type it writes, and the
+store's header carries the build's hash, so no build reads another's records.
 
 **The store is trusted where the editor's index file is not.** The store lives in the private data
 folder, and a server already runs machine code from it. The language server's index file lives in
@@ -264,8 +284,9 @@ existed.
 
 **A file whose reads moved is checked as now**, and a new record is written for it beside its
 entry. A record is read, used and dropped, so a warm start keeps nothing in memory a cold one does
-not. On disk a record is a few hundred bytes per file, inside `opcache.file_cache_max_size`, and the
-store's eviction removes it like any entry.
+not. On disk a record is about the size of the file's check output in memory, about 10 KB for a
+file of 220 bytes, inside `opcache.file_cache_max_size`, and the store's eviction removes it like any
+entry.
 
 **A cached result equals a fresh one.** `a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit`
 compares the diagnostics and the emitted code of a warm and a cold process after each kind of edit.
@@ -290,8 +311,10 @@ any process, is a parse, a read of each record, a verify, a placement, the reloc
 
 **Declined:**
 - **Check outputs written with their ids.** A `TypeId` belongs to one interner and a `SourceId` to
-  one load order, so such a record is valid in one process only, and every change to the checker's
-  types is a format bump.
+  one load order, so such a record is valid in one process only.
+- **A record of diagnostics alone, with a whole-program fallback.** Every pass after the check reads
+  each file's part of the expression table, so it skips a walk only where every file hits, and never
+  after a body edit or on a run, a test or a server start.
 - **A daemon that keeps the change graph between two `nvs check` calls.** It is a resident process
   the user did not start, and a local socket that answers questions about the source.
 - **Skipping the parse of an unchanged file.** Its rows are what the other files' reads compare
