@@ -169,6 +169,18 @@ pub const EVENT_CAPACITY: usize = 256;
 /// wakes than this grows it again. **What it spends:** 512 bytes per core.
 const PENDING_CAPACITY: usize = 64;
 
+/// How many tasks [`Reactor`]'s registrations have room for before the map
+/// grows.
+///
+/// For [`PENDING_CAPACITY`]'s reason: the room is the core's. Without it the
+/// map starts empty and grows each time more tasks wait on a socket at once
+/// than ever before. The request that crosses that count then pays for the
+/// growth on its path and leaves a larger table behind, so a reading of the
+/// live heap moves with the busiest moment the core had. Only more than this
+/// many waiting tasks at once grow it now. **What it spends:** 128 slots of
+/// 24 bytes and their control bytes, about 3.2 KB per core.
+const REGISTRATION_CAPACITY: usize = 64;
+
 /// The one token in this reactor that is not a [`TaskId`].
 ///
 /// A cross-thread wake arrives through `mio`'s own waker, which needs a token
@@ -469,7 +481,10 @@ impl Reactor {
         Ok(Self {
             poll,
             events: Events::with_capacity(EVENT_CAPACITY),
-            registrations: TaskMap::default(),
+            registrations: TaskMap::with_capacity_and_hasher(
+                REGISTRATION_CAPACITY,
+                rustc_hash::FxBuildHasher,
+            ),
             ready: Vec::with_capacity(PENDING_CAPACITY),
             timers: Timers::default(),
             remote,
