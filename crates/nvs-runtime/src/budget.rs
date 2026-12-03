@@ -1529,18 +1529,23 @@ pub fn skip_idle_time(by: std::time::Duration) {
 }
 
 /// Runs `body`, then hands this thread's cached blocks back as
-/// [`release_pooled_blocks`] does, also when `body` panics.
+/// [`release_pooled_blocks`] does, also when `body` panics, and keeps the
+/// thread's cache shut from then on.
 ///
 /// The body of a thread that ends once its work is done runs through it, so the
-/// blocks its work freed do not stay allocated until the process ends. What
-/// `body` returns is not dropped yet, and a block it frees later is cached
-/// again: a thread returns it and ends, or drops it before this call.
+/// blocks its work freed do not stay allocated until the process ends. Every
+/// block the thread frees after it, such as what `body` returns and the
+/// thread's own end, goes straight to the heap (`crate::alloc`'s `shut_cache`).
+/// So only a thread's body calls it: the thread allocates through the heap
+/// alone afterwards.
 pub fn run_then_release_pooled_blocks<R>(body: impl FnOnce() -> R) -> R {
     /// Releases the blocks when it is dropped, which a panic does too.
     struct Release;
     impl Drop for Release {
         fn drop(&mut self) {
             release_pooled_blocks();
+            #[cfg(any(test, not(debug_assertions)))]
+            crate::alloc::shut_cache();
         }
     }
     let _release = Release;
@@ -2329,7 +2334,12 @@ mod tests {
             );
         };
         let returned = std::thread::spawn(move || {
-            run_then_release_pooled_blocks(fill);
+            let kept = run_then_release_pooled_blocks(|| {
+                fill();
+                Box::new([0_u8; 48])
+            });
+            // What the body returned is freed after the release, as a thread's end is.
+            drop(kept);
             pooled_blocks(layout)
         });
         assert_eq!(returned.join().expect("no panic"), 0);

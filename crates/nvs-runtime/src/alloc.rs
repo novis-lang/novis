@@ -28,8 +28,9 @@
 //! it calls [`release_cache`] first, through
 //! [`crate::budget::release_pooled_blocks`] or
 //! [`crate::budget::run_then_release_pooled_blocks`]. Every thread that ends
-//! before the process does calls one of them, or the blocks of every such
-//! thread it ever ran add up.
+//! before the process does runs its body through the second, or the blocks of
+//! every such thread it ever ran add up. The second also shuts the cache
+//! ([`shut_cache`]), so the frees of the thread's own end reach the heap too.
 //!
 //! Under the cache, mimalloc keeps a heap per thread in an optimized build.
 //! Measured idle on Linux, each added worker thread raised the server's
@@ -403,8 +404,38 @@ impl Cache {
 /// path nothing. [`crate::budget::pooled_blocks`] is its public face.
 pub(crate) fn cached_blocks(layout: Layout) -> u32 {
     class_of(layout).map_or(0, |class| {
-        crate::budget::with_cache(|cache| cache.0[class].len.get())
+        crate::budget::with_cache(|cache| {
+            let entry = &cache.0[class];
+            // A shut class has no head and a full length ([`shut_cache`]).
+            if entry.head.get().is_null() {
+                0
+            } else {
+                entry.len.get()
+            }
+        })
     })
+}
+
+/// Hands every block the calling thread's cache keeps back to [`Backing`], and
+/// keeps the cache shut for the rest of the thread: each class's length is set
+/// to [`CLASS_CAPACITY`] with no block on its list, so `push` hands every later
+/// free to [`Backing`] and `pop` finds nothing.
+///
+/// A thread calls it as its body ends, through
+/// [`crate::budget::run_then_release_pooled_blocks`]. The frees after that
+/// point are the thread's own end: its closure's captures, its result and the
+/// standard library's handle. Cached, they stayed allocated for the process.
+/// Measured on Windows with `bun nv serve-mem --copies 16`, each `heap 1` line
+/// on the reload endpoint left about seven blocks this way, and a burst left
+/// about 1100, each pinning a 64 KiB page of its own. It costs the shut thread's
+/// last frees a call to [`Backing`], and the allocation path nothing.
+pub(crate) fn shut_cache() {
+    release_cache();
+    crate::budget::with_cache(|cache| {
+        for class in &cache.0 {
+            class.len.set(CLASS_CAPACITY);
+        }
+    });
 }
 
 /// Hands every block the calling thread's cache keeps back to [`Backing`].
