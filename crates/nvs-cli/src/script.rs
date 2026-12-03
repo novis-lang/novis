@@ -2808,6 +2808,13 @@ pub(crate) type Also = Box<dyn FnMut(&Compiler) -> Option<Duration> + Send>;
 /// (`nvs_runtime::budget::return_due_memory`), so memory any thread freed
 /// after a compile's own collect leaves the process within one pass.
 ///
+/// **The thread rests at the short idle**
+/// (`rule:programs/memory-comes-back-to-its-baseline`). The first pass that
+/// finds no compile for [`nvs_host::quiet::SHORT_IDLE`] on the idle clock hands
+/// the thread's cached blocks back and returns the freed pages, once, and again
+/// only after the next compile. The change graph a compile keeps stays until
+/// the long idle, because the next reload reads it.
+///
 /// **What it spends:** one thread per process, asleep between passes, from
 /// the first compiled path on where there is no `also`.
 pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
@@ -2890,6 +2897,7 @@ fn start(
         .name("nvs-revalidate".to_owned())
         .spawn(move || {
             let (state, wakes) = &*stopping;
+            let mut quiet = CompileQuiet::default();
             loop {
                 let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
                 let (mut guard, _) = wakes
@@ -2921,6 +2929,7 @@ fn start(
                 // Other threads free memory after a compile's own collect, and
                 // nothing else gives it back while the server is quiet.
                 nvs_runtime::budget::return_due_memory();
+                quiet.pass(compiler.compiles.load(Ordering::Relaxed));
                 // Read again each pass, so a reload's interval is the one this
                 // thread waits next.
                 let tick = compiler.revalidation().freq.max(FLOOR);
@@ -2939,6 +2948,36 @@ fn start(
         Err(error) => {
             eprintln!("warning: source files will not be checked for changes: {error}");
         }
+    }
+}
+
+/// [`watch`]'s thread's quiet clock: the compiles it last saw, since when on
+/// the idle clock, and whether the thread rested since.
+#[derive(Debug, Default)]
+struct CompileQuiet {
+    seen: Option<u64>,
+    since: Option<std::time::Instant>,
+    rested: bool,
+}
+
+impl CompileQuiet {
+    /// Called after each pass with the compiler's count of compiles. Rests the
+    /// thread once no compile ran for the short idle, and answers whether it
+    /// rested on this call.
+    fn pass(&mut self, compiles: u64) -> bool {
+        let now = nvs_runtime::budget::idle_clock();
+        if self.seen != Some(compiles) {
+            self.seen = Some(compiles);
+            self.since = Some(now);
+            self.rested = false;
+        }
+        let since = *self.since.get_or_insert(now);
+        if self.rested || now < since + nvs_host::quiet::SHORT_IDLE {
+            return false;
+        }
+        nvs_runtime::budget::release_pooled_blocks();
+        self.rested = true;
+        true
     }
 }
 
@@ -3769,6 +3808,20 @@ mod tests {
     use nvs_runtime::{Ctx, OutputSink, Value};
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
+
+    /// The watch thread rests once after the short idle with no compile, and again only after
+    /// the next compile.
+    #[test]
+    fn the_watch_thread_rests_once_per_quiet_spell() {
+        let mut quiet = super::CompileQuiet::default();
+        assert!(!quiet.pass(1), "the first pass starts the quiet clock");
+        nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
+        assert!(quiet.pass(1), "no compile for the short idle, so the thread rests");
+        assert!(!quiet.pass(1), "a thread rests once");
+        assert!(!quiet.pass(2), "a compile starts the quiet clock again");
+        nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
+        assert!(quiet.pass(2));
+    }
 
     #[test]
     fn the_watchers_look_at_a_file_is_recorded() {

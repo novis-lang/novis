@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 /// How long a core runs no turn of work before it rests: the short idle of
 /// `rule:programs/memory-comes-back-to-its-baseline`.
-pub(crate) const SHORT_IDLE: Duration = Duration::from_secs(30);
+pub const SHORT_IDLE: Duration = Duration::from_secs(30);
 
 /// One scheduler's quiet clock: the turns of work it ran, and since when it ran none.
 #[derive(Debug, Default)]
