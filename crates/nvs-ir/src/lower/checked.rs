@@ -77,8 +77,9 @@ impl Lowering<'_> {
         };
         // `??=` and the defaulting operators read their target as `??` does.
         nullable |= self.reading_guarded_target || in_nullsafe_chain(expr);
+        let owned = !self.sole_operand_borrowed(expr);
         self.emit_type_check(
-            read,
+            (read, owned),
             declared,
             nullable,
             expr.span,
@@ -91,6 +92,11 @@ impl Lowering<'_> {
     /// The test itself: `value` against `declared`, or `null` too when
     /// `nullable`. `what` names the read in the message. `cur` moves to the
     /// block where the test passed.
+    ///
+    /// `owned` says this frame owns `value` and nothing has staged it yet,
+    /// such as a call's result. The stop's `FATAL` edge then releases it, as
+    /// it releases every staged temporary. The stop never returns, so the
+    /// normal edge releases nothing.
     #[expect(
         clippy::too_many_arguments,
         reason = "the value and its type, the read's own facts, and the env and \
@@ -98,7 +104,7 @@ impl Lowering<'_> {
     )]
     pub(crate) fn emit_type_check(
         &mut self,
-        (value, ty): (ValueId, Ty),
+        ((value, ty), owned): ((ValueId, Ty), bool),
         declared: TypeId,
         nullable: bool,
         span: Span,
@@ -143,6 +149,10 @@ impl Lowering<'_> {
             Ty::Tagged => value,
             _ => self.coerce(failed, value, ty, Ty::Tagged, env),
         };
+        let mark = self.temporaries_mark();
+        if owned {
+            self.own_temporary(value);
+        }
         self.emit_fallible(
             failed,
             Ty::Tagged,
@@ -152,6 +162,7 @@ impl Lowering<'_> {
             },
             env,
         );
+        self.forget_temporaries_since(mark);
         // The helper never returns success, so this edge is never taken. It
         // seals the block the way every block is sealed.
         self.seal(failed, Terminator::Jump(held));

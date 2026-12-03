@@ -2179,7 +2179,17 @@ pub(crate) fn lower_method_of(
     }
 
     for (read, declared, what, span) in entry_checks {
-        low.emit_type_check(read, declared, false, span, &what, &mut env, &mut cur);
+        // A parameter is the frame's own variable, which the stop's edge
+        // already releases.
+        low.emit_type_check(
+            (read, false),
+            declared,
+            false,
+            span,
+            &what,
+            &mut env,
+            &mut cur,
+        );
     }
 
     let body = m.body.as_ref().expect(

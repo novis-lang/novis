@@ -108,4 +108,19 @@ fn the_switch_stops_a_confused_read_and_adds_nothing_when_off() {
             && fatal.contains("an object of class `Rock`"),
         "the message names the line and both types: {fatal}"
     );
+
+    // The stop releases the value it read. A second stopped run leaves no
+    // byte on the thread once its context is dropped.
+    let unit = nvs_codegen::compile(&checked).expect("the fixture compiles");
+    let mut left = 0;
+    for _ in 0..2 {
+        let before = nvs_runtime::budget::live_bytes();
+        let mut ctx = Ctx::buffered();
+        unit.install_in(&mut ctx);
+        let entry = unit.script().expect("the script frame was compiled");
+        assert_eq!(entry.call(&mut ctx).map(|_| ()), Err(FATAL));
+        drop(ctx);
+        left = nvs_runtime::budget::live_bytes() - before;
+    }
+    assert_eq!(left, 0, "a stopped run left {left} bytes");
 }
