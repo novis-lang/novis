@@ -478,8 +478,20 @@ pub fn span_text(src: &SourceFile, span: Span) -> &str {
 /// registered under the path an editor sent would never be found.
 #[must_use]
 pub fn canonical_key(path: &Path) -> PathBuf {
+    resolved_key(path).unwrap_or_else(|| path.to_path_buf())
+}
+
+/// [`canonical_key`] where `path` resolves, and `None` where it does not.
+///
+/// A caller that keeps keys needs the difference: a path that resolved names
+/// a file that exists, so its key moves only when that file or a folder on its
+/// way moves. A path that did not resolve may be created later under another
+/// key. On Linux and macOS an existing canonical path is its own key, so the
+/// key alone does not tell the two apart.
+#[must_use]
+pub fn resolved_key(path: &Path) -> Option<PathBuf> {
     crate::work::count(crate::work::Kind::Resolved);
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    path.canonicalize().ok()
 }
 
 /// `path` without the verbatim `\\?\` prefix a canonical Windows path carries,

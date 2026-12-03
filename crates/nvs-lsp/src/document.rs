@@ -80,6 +80,9 @@ pub struct Document {
     path: Option<PathBuf>,
     /// `path` under `canonical_key`, resolved once when the document opens.
     key: Option<PathBuf>,
+    /// Whether `path` resolved when the document opened, so its file exists
+    /// and [`Documents::raise`] keeps its key for [`key_of`].
+    resolved: bool,
     version: i32,
     text: String,
 }
@@ -204,7 +207,7 @@ thread_local! {
 }
 
 /// `path` under `canonical_key`, resolved once per revision of the store
-/// where the key differs from the path.
+/// where the path names a file that exists.
 ///
 /// A request names the open document by the path its URI spells, and the
 /// index keys every file under `canonical_key`. Resolving that path is one
@@ -218,15 +221,16 @@ pub(crate) fn key_of(path: &Path) -> PathBuf {
         if let Some(key) = keys.get(path) {
             return key.clone();
         }
-        let key = canonical_key(path);
-        // A path that is its own key is not kept: it may be a file that does
-        // not exist yet, whose key changes when it is created. A key resolved
-        // from another path names a file that exists, so it is kept as its
-        // own key.
-        if key != path {
-            keys.insert(path.to_path_buf(), key.clone());
-            keys.insert(key.clone(), key.clone());
-        }
+        // A path that does not resolve is not kept: it may be a file that
+        // does not exist yet, whose key changes when it is created. A path
+        // that resolves names a file that exists, so it is kept, and so is
+        // its key, as its own key. On Linux and macOS the two are often the
+        // same path.
+        let Some(key) = nvs_diagnostics::resolved_key(path) else {
+            return path.to_path_buf();
+        };
+        keys.insert(path.to_path_buf(), key.clone());
+        keys.insert(key.clone(), key.clone());
         key
     })
 }
@@ -327,9 +331,21 @@ impl Documents {
     /// reports changed on disk, whoever watches. Nothing else does, so a
     /// request on a settled tree reads one number in place of one `stat` per
     /// file it depends on.
+    ///
+    /// It frees every key [`key_of`] kept, except each open document's that
+    /// resolved when it opened. A request names an open document far more
+    /// often than any other file, so it then resolves no path after a change.
     pub fn raise(&self) {
         self.revision.set(self.revision.get() + 1);
-        KEYS.with_borrow_mut(HashMap::clear);
+        KEYS.with_borrow_mut(|keys| {
+            keys.clear();
+            for document in self.buffers.values().filter(|document| document.resolved) {
+                if let (Some(path), Some(key)) = (&document.path, &document.key) {
+                    keys.insert(path.clone(), key.clone());
+                    keys.insert(key.clone(), key.clone());
+                }
+            }
+        });
     }
 
     /// The store's revision, which every [`raise`](Self::raise) moves.
@@ -437,7 +453,8 @@ impl Documents {
         self.kept.get_mut().clear();
         self.raise();
         let path = path_of(&uri);
-        let key = path.as_deref().map(canonical_key);
+        let resolved = path.as_deref().and_then(nvs_diagnostics::resolved_key);
+        let key = resolved.clone().or_else(|| path.clone());
         if let Some(key) = &key {
             self.survey_around(key);
         }
@@ -447,6 +464,7 @@ impl Documents {
                 uri,
                 path,
                 key,
+                resolved: resolved.is_some(),
                 version,
                 text,
             },
