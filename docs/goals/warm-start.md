@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/runner.rs, crates/nvs-lsp/src/graph.rs]
   - id: 5
     title: "nvs run and a server start take each file's lowered part and code from the store"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/script.rs, crates/nvs-ir/src/lower/reuse.rs]
   - id: 6
     title: "the feature proofs and the website"
@@ -193,16 +193,16 @@ change.
 
 ### 5. nvs run and a server start take each file's lowered part and code from the store
 
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:64`: a file's stubs written and read id-free, into the record.
-  - [ ] `nvs_types::record`'s `Codec`, `Writer`, `Reader` and macros usable from `nvs-ir`.
-  - [ ] a codec for a stub `Function`, `Stub`, `Linked`, `effects::Own` and `Class`, by the macros.
-  - [ ] `Reusable` encodes one file's part, and the entry file's part carries `order` and `lent`.
-- [ ] `crates/nvs-cli/src/script.rs:2610`: `lowering_keys` names a file by its canonical path, so a
+- [x] `crates/nvs-ir/src/lower/reuse.rs:64`: a file's stubs written and read id-free, into the record.
+  - [x] `nvs_types::record`'s `Codec`, `Writer`, `Reader` and macros usable from `nvs-ir`.
+  - [x] a codec for a stub `Function`, `Stub`, `Linked`, `effects::Own` and `Class`, by the macros.
+  - [x] `Reusable` encodes one file's part, and the entry file's part carries `order` and `lent`.
+- [x] `crates/nvs-cli/src/script.rs:2610`: `lowering_keys` names a file by its canonical path, so a
   key holds across processes, and a server start and `nvs run` seed the reusable parts from records.
   - [x] a server's compile seeds its check from records, and writes them after the swap (`49cc8602ee`).
-  - [ ] `lowering_keys` hashes the canonical path in place of `SourceId::index`.
-  - [ ] a compile with no `Kept` builds a `Reusable` from the records, and writes each part after the swap.
-- [ ] The six tests pass, run once by name. The oracle already lost its `#[ignore]` in stage 4.
+  - [x] `lowering_keys` hashes the canonical path in place of `SourceId::index`.
+  - [x] a compile with no `Kept` builds a `Reusable` from the records, and writes each part after the swap.
+- [x] The six tests pass, run once by name. The oracle already lost its `#[ignore]` in stage 4.
 
 ### 6. the feature proofs and the website
 
@@ -221,20 +221,23 @@ change.
 
 ### State
 
-Stages 1 to 4 are done; each took one session. Stage 5 has had one session (`49cc8602ee`):
+Stages 1 to 5 are done. Stage 5 took two sessions (`49cc8602ee`, `c1bd62d7da`), and every case in
+`crates/nvs-cli/tests/warm_start.rs` passes, the server's included (`lowered:0` warm).
 
-- A server's compile (`Compiler::compile`, `crates/nvs-cli/src/script.rs`) gives its `Looked` the
-  store with `defer_records` set. `front_end_in` (`crates/nvs-cli/src/main.rs:1388`) seeds the
-  session from records, encodes the checked files' records with `record::prepare`
-  (`crates/nvs-cli/src/cache/per_file/record.rs:173`), and leaves them in `Looked::records`.
-  `Compiled::records` carries them, and `store_after_swap` (`script.rs:1255`) writes them.
-  `nvs check` and `nvs test` set no flag and write at once.
-- A warm server start on the 20-file tree now reports `checked:0` and `emitted:0`, and still
-  `lowered:21`. The server case is red on `lowered` alone.
-
-Stage 4 (`5c08d38f1b`): `record.rs` holds the `NVSR` payload, its key and `seed`; every read names
-a file by its canonical path's hash (`crates/nvs-lsp/src/file_key.rs`). `nvs check` and `nvs test`
-keep a lean session and the store. Every case in `warm_start.rs` but the server's passes.
+- **The codec is shared.** `nvs_types::record` (`crates/nvs-types/src/record.rs`) makes `Codec`,
+  `Writer`, `Reader`, `encode_with`, `decode_with` and the three macros public and doc-hidden.
+  `crates/nvs-ir/src/stored.rs` writes every type a stub reaches. A `Function` with blocks, debug
+  tables or candidates, a `ParamChecks` with pending types, and a `Class` with constants,
+  attributes, codecs or defaults fail the encode, so that file is lowered in the next process.
+- **The parts.** `Reusable::encode_file`, `encode_program`, `from_program`, `add_file` and `holds`
+  (`crates/nvs-ir/src/lower/reuse.rs`). The CLI stores them as `NVSR` records with no reads under
+  `record::part_key` and `record::program_key` (`crates/nvs-cli/src/cache/per_file/record.rs`).
+  `lowering_keys` (`crates/nvs-cli/src/script.rs`) hashes the canonical path.
+- **The read and the write** are in `Compiler::compile`: with no `Kept`, `record::reusable` builds
+  the parts the store has; after `keep_lowering`, `record::prepare_parts` adds each file lowered
+  now and the program's part to `Compiled::records`, which `store_after_swap` writes.
+- **The limit**, in the rule and the module doc: a new process has no code-generator records, so a
+  start after an edit lowers the whole program once. Only an unchanged tree skips the lowering.
 
 Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
 (`c5293170b9`), the `proofs` job's debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests on
@@ -243,39 +246,18 @@ nightly has run on a later commit yet, so the sweep's five jobs on that run need
 
 ### Next
 
-Stage 5's second and last session: the lowered part, by the unticked checkpoints under § *Stages*.
-It is one slice, and what this session found decides its shape:
+Stage 6, one session: the feature proofs and the website, by the items under § *Stages*.
 
-- **The codec.** `crates/nvs-types/src/record.rs` has `Codec`, `Writer`, `Reader` and the macros
-  `codec_struct!`, `codec_tuple!` and `codec_enum!`, all `pub(crate)`. Make them public to
-  `nvs-ir` (a `#[doc(hidden)] pub` module and `#[macro_export]`), and write each IR type's codec
-  in its own module. A stub's reachable types are in `crates/nvs-ir/src/ir.rs`: `Function` (`:832`;
-  a stub has no blocks, and its `form_candidates`, `own_entry_loops`, `debug_*` are empty outside
-  the debug switch, so a non-empty one fails the encode), `Stub` (`:916`), `Linked` (`:79`),
-  `crate::effects::Own`, `ParamChecks` (`:1004`), `Class` (`:525`) with `PropertyDefault` (`:507`),
-  and the IR `Ty`. A `Span` is a file index, as `FileOutput::encode` writes it.
-- **Where it lives.** A file's part goes in a second record under its own key,
-  `BLAKE3("nvs lowered part" ‖ lowering key)`, with the `NVSR` magic and the same `record.rs`
-  helpers, since the lowering key already covers the file's text, path and every row. The entry
-  file's part also carries `Reusable::order` and `Reusable::lent`, which are the program's: `reuse()`
-  gives `None` without `lent`, and `still_holds` checks the lent callees as it does in one process.
-- **The keys.** `lowering_keys` (`crates/nvs-cli/src/script.rs:2610`) hashes
-  `nvs_diagnostics::canonical_key` of the file's path in place of `file.src.id().index()`. Its
-  doc comment sits under `looks`'s first two doc lines (`:2604`); move those two lines down to
-  `looks` (`:2637`).
-- **The read.** Where `kept_for(written)` is `None` and the keys exist, build a `Reusable` from each
-  file's part (a new `Reusable::from_parts` in `reuse.rs`) and pass it to `lower_program_reusing`.
-  A fresh process has no codegen `Records`, so `ir_digest` (`crates/nvs-codegen/src/lib.rs:3743`)
-  keeps a stub's key only where the unit key hits and nothing is emitted. On a miss the stub must
-  be emitted, `compile` gives `Err`, and the existing fallback (`script.rs`, `Err(_) if stubs`)
-  lowers the whole program. That is correct and costs the old work on a body edit at start, so
-  only the unchanged tree skips lowering. Record that as the stage's limit in the module doc.
-- **The write.** Each part is encoded in `compile` after `keep_lowering` and written in
-  `store_after_swap` beside `Compiled::records`. The `"lowered"` count then reads `0` on a warm hit.
+- `bun nv proofs --owed --goal warm-start` names `tools:cli/nvs-check` and `tools:cli/nvs-test`,
+  each `reviewed`: their pages are to be reread and stamped. Start at
+  `docs/examples/tools/cli/nvs-check/about.md` and `docs/examples/tools/cli/nvs-test/about.md`:
+  each says in one plain paragraph that a second run on an unchanged tree checks no file, and a
+  body edit checks the edited file. `nvs serve`'s page (`bun nv proofs --id` finds it) gets the
+  same sentence for a start. Follow AGENTS.md § *Text an end user reads*.
+- `website/src/data/changes.json`: one `changed` entry, as § *Standing decisions* § *Website* says.
+- Then `bun nv site --check stale`, `changes` and `review` as `rule:testing/every-change-reaches-the-website` says.
 
-Expected red until stage 5 lands: `a_server_start_on_an_unchanged_tree_lowers_and_emits_no_file` in
-`crates/nvs-cli/tests/warm_start.rs`, on `lowered` alone, in `cargo test` and in CI. Every other
-case there passes.
+Nothing is expected red.
 
 ### Backlog
 
@@ -294,3 +276,7 @@ case there passes.
   the way: start from the session's map, then overlay.
 - [ ] `nvs test --watch` (`watch_program_tests`) keeps its session between passes but no store, so
   its first pass checks every file.
+- [ ] Production (`[opcache] incremental` off) computes no lowering keys, so a production start or
+  `nvs run` there lowers every file; its code still comes from the store. Its compile keeps no
+  code-generator records (`unit_for_kept` with `keep` false), so it has no stubs to write. Closing
+  it needs `compile_and_store` to return the records without keeping the code.
