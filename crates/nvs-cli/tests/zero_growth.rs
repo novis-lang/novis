@@ -1,0 +1,542 @@
+//! The tenth run of every `nvs serve` operation leaves the server's live heap where the second
+//! run left it, to the byte (`rule:programs/memory-comes-back-to-its-baseline`).
+//!
+//! Each case starts the built `nvs serve` over a small program of its own, and reads the server's
+//! live heap with the reload endpoint's `heap 1` line, as `capture_window.rs` does. A reading
+//! includes the endpoint's own connection, which is the same size at every reading.
+//!
+//! An operation kind runs once to warm up, once more, and then eight more times. The heap is read
+//! at rest after the second run and after the tenth ([`Served::at_rest`]), and any difference is
+//! growth. A case runs every kind it covers before it fails, so its message names each kind that
+//! grew and by how many bytes.
+//!
+//! Each case has its own server process, so the cases run side by side. Nothing waits on time
+//! alone: a reload waits for the endpoint's reply, a job for the file it writes, and the heap is
+//! at rest once its readings stay equal for [`REST`], which is longer than the wall-time limit of
+//! the slowest request.
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use nvs_test::serve::BOOT;
+
+/// How many times each operation kind runs. The heap is compared after the second and the last.
+const RUNS: usize = 10;
+
+/// How long one wait may take before the case fails.
+const BOUND: Duration = Duration::from_secs(60);
+
+/// The time between two readings of the heap.
+const POLL: Duration = Duration::from_millis(100);
+
+/// How long the heap must stay the same to be at rest. It is longer than [`CONFIG`]'s
+/// `wall_time`, so a request that runs to its limit has ended.
+const REST: Duration = Duration::from_millis(700);
+
+/// The configuration of every case: a small memory limit and wall time, so the limited requests
+/// stop quickly, and a database kept in memory. A check compares the content of a file, because
+/// an edit of the same size in the same second keeps the file's time.
+const CONFIG: &str = "[opcache]\nvalidate = \"hash\"\nsettle = \"0s\"\n\n\
+    [limits]\nmemory = \"16M\"\nwall_time = \"500ms\"\n\n\
+    [db.notes]\ndriver = \"sqlite\"\npath = \":memory:\"\n\n\
+    [capabilities.db]\nconnect = [\"notes\"]\n";
+
+/// The program every case serves, with one kind of request per path. `version` is printed by
+/// `/`, so a test can see which edit the server runs.
+fn app(version: &str) -> String {
+    format!(
+        "<?nvs
+var $path = Core\\Request::path();
+if ($path == \"/\") {{
+    echo \"{version}\";
+}}
+if ($path == \"/db\") {{
+    var $db = Core\\Db::connect('notes');
+    $db->execute('create table if not exists notes (id integer primary key, text text not null)', []);
+    $db->execute('insert into notes (text) values (?), (?)', ['one', 'two']);
+    foreach ($db->query('select id, text from notes order by id limit 5', []) as Core\\Db\\Row $row) {{
+        echo $row->int('id') ?? 0, ': ', $row->string('text') ?? '', \"\\n\";
+    }}
+    $db->execute('delete from notes', []);
+}}
+if ($path == \"/template\") {{
+    tainted string $name = 'Anna <admin>';
+    Core\\Html\\Markup $body = html`<p>Welcome, {{$name}}!</p>`;
+    echo $body;
+}}
+if ($path == \"/json\") {{
+    var $order = Core\\Request::json() as array<mixed>;
+    Core\\Response::sendJson(['total' => ($order['price'] as int) * ($order['quantity'] as int)]);
+}}
+if ($path == \"/upload\") {{
+    foreach (Core\\Request::files() as Core\\Request\\Part $part) {{
+        echo $part->filename() ?? 'no name', ' ', Core\\Bytes::length($part->readAll({{ max: 100000 }})), \"\\n\";
+    }}
+}}
+if ($path == \"/throw\") {{
+    throw new RuntimeError('this request fails');
+}}
+if ($path == \"/missing\") {{
+    Core\\Response::setStatus(404);
+    echo 'not found';
+}}
+if ($path == \"/memory\") {{
+    string $text = 'xxxxxxxx';
+    int $i = 0;
+    for (; $i < 40; $i = $i + 1) {{
+        $text = $text . $text;
+    }}
+    echo Core\\Str::length($text);
+}}
+if ($path == \"/spin\") {{
+    int $j = 0;
+    for (; $j >= 0; $j = ($j + 1) % 1000) {{
+    }}
+}}
+"
+    )
+}
+
+/// A private data folder, named so the reload endpoint fits a socket path on every runner.
+fn data_folder() -> nvs_repo::Scratch {
+    nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new")
+}
+
+/// A running `nvs serve app.nvs`, stopped and its directory removed on drop.
+struct Served {
+    child: Child,
+    dir: PathBuf,
+    data: nvs_repo::Scratch,
+    addr: SocketAddr,
+    stderr: Arc<Mutex<String>>,
+}
+
+impl Served {
+    /// Starts the server over [`app`] with `config` added to [`CONFIG`], and `files` beside it.
+    fn start(case: &str, config: &str, files: &[(&str, &str)]) -> Self {
+        let data = data_folder();
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("zero-growth-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the case's directory is created");
+        std::fs::write(dir.join("app.nvs"), app("v0")).expect("the program is written");
+        std::fs::write(dir.join("nvs.toml"), format!("{CONFIG}{config}"))
+            .expect("the configuration is written");
+        for (name, text) in files {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().expect("a file has a folder"))
+                .expect("the file's folder is created");
+            std::fs::write(path, text).expect("the file is written");
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(data.path())
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .current_dir(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the `nvs` binary this test was built beside starts");
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let err_pipe = child.stderr.take().expect("standard error is piped");
+        let collected = Arc::clone(&stderr);
+        thread::spawn(move || {
+            for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
+                let mut all = collected.lock().expect("no reader panicked");
+                all.push_str(&line);
+                all.push('\n');
+            }
+        });
+        let out_pipe = child.stdout.take().expect("standard output is piped");
+        let (sent, bound) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
+                if let Some(rest) = line.strip_prefix("listening on http://") {
+                    let _ = sent.send(rest.split_whitespace().next().unwrap_or("").to_owned());
+                }
+            }
+        });
+        let Ok(addr) = bound.recv_timeout(BOOT) else {
+            let _ = child.kill();
+            let said = stderr.lock().expect("no reader panicked").clone();
+            panic!("`nvs serve` did not listen within {BOOT:?}: {said}");
+        };
+        Self {
+            child,
+            dir,
+            data,
+            addr: addr.parse().expect("the printed address"),
+            stderr,
+        }
+    }
+
+    fn said(&self) -> String {
+        self.stderr.lock().expect("no reader panicked").clone()
+    }
+
+    /// This server's reload endpoint in `run/`, once it is open.
+    fn endpoint(&self) -> PathBuf {
+        let prefix = format!("serve-{}-", self.child.id());
+        let run = self.data.join("run");
+        let start = Instant::now();
+        loop {
+            let found = std::fs::read_dir(&run).ok().and_then(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .find(|path| {
+                        path.file_name()
+                            .is_some_and(|name| name.to_string_lossy().starts_with(&prefix))
+                            && path.extension().is_none_or(|ext| ext != "new")
+                    })
+            });
+            if let Some(found) = found {
+                return found;
+            }
+            assert!(
+                start.elapsed() < BOUND,
+                "the reload endpoint did not open: {}",
+                self.said()
+            );
+            thread::sleep(POLL);
+        }
+    }
+
+    /// Sends `line` on the reload endpoint and returns its JSON reply.
+    fn line(&self, line: &str) -> serde_json::Value {
+        let endpoint = self.endpoint();
+        let mut connection = nvs_host::endpoint::connect(&endpoint).unwrap_or_else(|error| {
+            panic!("the endpoint is not reached: {error}\n{}", self.said())
+        });
+        connection
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("the line is sent");
+        let mut reply = String::new();
+        BufReader::new(connection)
+            .read_line(&mut reply)
+            .expect("the reply is read");
+        serde_json::from_str(&reply)
+            .unwrap_or_else(|error| panic!("{reply:?} is not JSON: {error}\n{}", self.said()))
+    }
+
+    /// The server's live heap.
+    fn heap(&self) -> i64 {
+        self.line("heap 1")["live"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("the reply has the live bytes: {}", self.said()))
+    }
+
+    /// The server's live heap once its readings stay equal for [`REST`].
+    fn at_rest(&self) -> i64 {
+        let start = Instant::now();
+        let mut last = self.heap();
+        let mut since = Instant::now();
+        loop {
+            thread::sleep(POLL);
+            let now = self.heap();
+            if now != last {
+                last = now;
+                since = Instant::now();
+            } else if since.elapsed() >= REST {
+                return now;
+            }
+            assert!(
+                start.elapsed() < BOUND,
+                "the live heap did not come to rest within {BOUND:?}: {}",
+                self.said()
+            );
+        }
+    }
+
+    /// Sends one request on a new connection, reads the whole answer and returns its status.
+    fn request(&self, head: &str, body: &[u8]) -> u16 {
+        let mut stream = TcpStream::connect(self.addr).expect("the server takes a connection");
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        stream
+            .write_all(
+                format!(
+                    "{head}\r\nHost: example.com\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                    body.len()
+                )
+                .as_bytes(),
+            )
+            .expect("the request is sent");
+        stream.write_all(body).expect("the body is sent");
+        let mut answer = Vec::new();
+        let _ = stream.read_to_end(&mut answer);
+        let text = String::from_utf8_lossy(&answer);
+        text.split(' ')
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .unwrap_or_else(|| panic!("no status line in {text:?}\n{}", self.said()))
+    }
+
+    /// `GET path` on a new connection, and its status.
+    fn get(&self, path: &str) -> u16 {
+        self.request(&format!("GET {path} HTTP/1.1"), b"")
+    }
+
+    /// The body of `GET /`.
+    fn version(&self) -> String {
+        let mut stream = TcpStream::connect(self.addr).expect("the server takes a connection");
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        stream
+            .write_all(b"GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+            .expect("the request is sent");
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        answer
+            .split("\r\n\r\n")
+            .nth(1)
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// Writes `text` to `name` in the program's directory.
+    fn write(&self, name: &str, text: &str) {
+        std::fs::write(self.dir.join(name), text).expect("the file is written");
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
+fn growth(served: &Served, mut kind: impl FnMut(&Served)) -> i64 {
+    kind(served);
+    kind(served);
+    let second = served.at_rest();
+    for _ in 2..RUNS {
+        kind(served);
+    }
+    served.at_rest() - second
+}
+
+/// Fails with every kind in `grown` whose growth is not zero, and its bytes.
+fn assert_none_grew(grown: &[(&str, i64)]) {
+    let named: Vec<String> = grown
+        .iter()
+        .filter(|(_, bytes)| *bytes != 0)
+        .map(|(kind, bytes)| format!("{kind}: {bytes} bytes"))
+        .collect();
+    assert!(
+        named.is_empty(),
+        "the tenth run left the live heap above the second:\n{}",
+        named.join("\n")
+    );
+}
+
+/// Runs each `(kind, path)` as a `GET` that answers `status`, and returns each kind's growth.
+fn gets<'a>(served: &Served, kinds: &[(&'a str, &str, u16)]) -> Vec<(&'a str, i64)> {
+    kinds
+        .iter()
+        .map(|(kind, path, status)| {
+            let bytes = growth(served, |served| {
+                assert_eq!(served.get(path), *status, "{kind}: {}", served.said());
+            });
+            (*kind, bytes)
+        })
+        .collect()
+}
+
+const UPLOAD: &str = "--b\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\
+    content-type: text/plain\r\n\r\nsome text\r\n--b\r\n\
+    content-disposition: form-data; name=\"title\"\r\n\r\nnotes\r\n--b--\r\n";
+
+#[test]
+fn every_request_kind_grows_nothing() {
+    let served = Served::start("requests", "", &[]);
+    let mut grown = gets(
+        &served,
+        &[
+            ("a plain page", "/", 200),
+            ("a database query", "/db", 200),
+            ("a template", "/template", 200),
+        ],
+    );
+    let bytes = growth(&served, |served| {
+        let status = served.request(
+            "POST /json HTTP/1.1\r\nContent-Type: application/json",
+            br#"{"price": 3, "quantity": 4}"#,
+        );
+        assert_eq!(status, 200, "a JSON body: {}", served.said());
+    });
+    grown.push(("a JSON body", bytes));
+    let bytes = growth(&served, |served| {
+        let status = served.request(
+            "POST /upload HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=b",
+            UPLOAD.as_bytes(),
+        );
+        assert_eq!(status, 200, "an upload: {}", served.said());
+    });
+    grown.push(("an upload", bytes));
+    assert_none_grew(&grown);
+}
+
+#[test]
+fn every_failing_request_kind_grows_nothing() {
+    let served = Served::start("failing", "", &[]);
+    let mut grown = gets(
+        &served,
+        &[
+            ("a thrown error", "/throw", 500),
+            ("a page that is not found", "/missing", 404),
+        ],
+    );
+    let bytes = growth(&served, |served| {
+        let status = served.request(
+            "POST /json HTTP/1.1\r\nContent-Type: application/json",
+            b"{not json",
+        );
+        assert_eq!(status, 500, "a body that is not JSON: {}", served.said());
+    });
+    grown.push(("a body that is not JSON", bytes));
+    assert_none_grew(&grown);
+}
+
+#[test]
+fn a_cancelled_or_limited_request_grows_nothing() {
+    let served = Served::start("limited", "", &[]);
+    let mut grown = gets(
+        &served,
+        &[
+            ("a request stopped by its memory limit", "/memory", 500),
+            ("a request stopped by its time limit", "/spin", 500),
+        ],
+    );
+    // The client sends the request and closes the connection before the answer. The request
+    // runs until its wall time stops it, and the rest of `growth` waits for that.
+    let bytes = growth(&served, |served| {
+        let mut stream = TcpStream::connect(served.addr).expect("the server takes a connection");
+        stream
+            .write_all(b"GET /spin HTTP/1.1\r\nHost: example.com\r\n\r\n")
+            .expect("the request is sent");
+        let _ = stream.shutdown(Shutdown::Both);
+    });
+    grown.push(("a cancelled request", bytes));
+    assert_none_grew(&grown);
+}
+
+#[test]
+fn every_reload_kind_grows_nothing() {
+    let served = Served::start("reloads", "", &[]);
+    let body = app("v0");
+    let mut grown = Vec::new();
+    // A body edit: the page prints another version, and then the first one again.
+    let bytes = growth(&served, |served| {
+        for version in ["v1", "v0"] {
+            served.write(
+                "app.nvs",
+                &body.replacen("\"v0\"", &format!("\"{version}\""), 1),
+            );
+            served.line("reload 1");
+            assert_eq!(served.version(), version, "{}", served.said());
+        }
+    });
+    grown.push(("a body edit", bytes));
+    // A method edit: the program gets a class with one more method, and then loses it.
+    let method =
+        format!("{body}\nclass Extra {{\n    public function value(): int {{ return 1; }}\n}}\n");
+    let bytes = growth(&served, |served| {
+        for text in [&method, &body] {
+            served.write("app.nvs", text);
+            served.line("reload 1");
+            assert_eq!(served.version(), "v0", "{}", served.said());
+        }
+    });
+    grown.push(("a method edit", bytes));
+    // A failing edit: the program does not compile, so a development server answers each
+    // request with the error until the next edit compiles.
+    let broken = body.replacen("echo \"v0\";", "echo \"v0\"", 1);
+    let bytes = growth(&served, |served| {
+        served.write("app.nvs", &broken);
+        let reply = served.line("reload 1");
+        assert_eq!(served.get("/"), 500, "{reply}: {}", served.said());
+        served.write("app.nvs", &body);
+        served.line("reload 1");
+        assert_eq!(served.version(), "v0", "{}", served.said());
+    });
+    grown.push(("a failing edit", bytes));
+    // A stopped compile: a second reload arrives while the first one compiles, which stops it.
+    let bytes = growth(&served, |served| {
+        served.write("app.nvs", &body.replacen("\"v0\"", "\"v1\"", 1));
+        thread::scope(|scope| {
+            let first = scope.spawn(|| served.line("reload 1"));
+            served.write("app.nvs", &body);
+            served.line("reload 1");
+            first.join().expect("the first reload ended");
+        });
+        assert_eq!(served.version(), "v0", "{}", served.said());
+    });
+    grown.push(("a stopped compile", bytes));
+    assert_none_grew(&grown);
+}
+
+#[test]
+fn nvs_reload_grows_nothing() {
+    let served = Served::start("nvs-reload", "", &[]);
+    let bytes = growth(&served, |served| {
+        let ran = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(served.data.path())
+            .arg("reload")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the `nvs` binary this test was built beside starts");
+        assert!(
+            ran.status.success(),
+            "`nvs reload` failed: {}\n{}",
+            String::from_utf8_lossy(&ran.stderr),
+            served.said()
+        );
+    });
+    assert_none_grew(&[("nvs reload", bytes)]);
+}
+
+#[test]
+fn a_scheduled_job_grows_nothing() {
+    let entry = "[capabilities.script]\nspawn = [\"jobs/\"]\n\n\
+                 [capabilities.fs]\nwrite = [\"jobs/\"]\n\n\
+                 [[schedule]]\nname = \"redeploy\"\non = \"reload\"\n\
+                 script = \"jobs/redeploy.nvs\"\nscope = \"host\"\n\n";
+    let job =
+        "<?nvs\nCore\\IO::write('ran.json', Core\\Json::encode(Core\\Script::arguments()));\n";
+    let served = Served::start("job", entry, &[("jobs/redeploy.nvs", job)]);
+    let ran = served.dir.join("jobs").join("ran.json");
+    let mut policy = ["same-origin", "no-referrer"].into_iter().cycle();
+    // Each run saves a changed configuration and reloads it, which runs the job once.
+    let bytes = growth(&served, |served| {
+        let _ = std::fs::remove_file(&ran);
+        let next = policy.next().expect("the cycle never ends");
+        served.write(
+            "nvs.toml",
+            &format!("{CONFIG}{entry}[http.headers]\nreferrer_policy = \"{next}\"\n"),
+        );
+        served.line("reload 1");
+        let start = Instant::now();
+        while !ran.exists() {
+            assert!(
+                start.elapsed() < BOUND,
+                "the job did not run: {}",
+                served.said()
+            );
+            thread::sleep(POLL);
+        }
+    });
+    assert_none_grew(&[("a scheduled job", bytes)]);
+}
