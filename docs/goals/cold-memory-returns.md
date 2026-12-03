@@ -9,7 +9,7 @@ stages:
     status: done
   - id: 2
     title: "the process's live heap is counted, and the zero-growth suite exists and fails on today's code"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/incremental_reload.rs, crates/nvs-lsp/tests/incremental.rs]
   - id: 3
     title: "the probes measure resting memory and its trend over ten bursts"
@@ -239,6 +239,15 @@ kilobytes. What exists to build on:
 - **A server case is at rest once its heap stays the same for 700 ms**, which is longer than the
   suite's `wall_time` of 500 ms. A cancelled request runs until its wall time stops it, so a shorter
   window could read the heap while that request still runs.
+- **The `cold_memory` tests are named in stage 2 and written by the stage that builds their hook.**
+  Each one reads a mechanism that does not exist yet: the short and long idle, a way to move a
+  running server's idle clock, a pool's idle time. A body written now would guess that stage's
+  design. So each is ignored and fails with the check it owes, and stages 4, 5 and 6 write its body
+  with the mechanism. Fallback: none needed; an ignored test costs no CI time.
+- **The refused access is a cross-origin write.** A `POST` whose `Origin` names another site is
+  refused with `403` with nothing configured (`rule:security/csrf-is-on-by-default`), so the suite's
+  one program needs no route table. The session case sends its first cookie back on every run, as
+  a browser does, so it measures one visitor's requests and not a new store row per run.
 
 **Declined.**
 
@@ -281,15 +290,15 @@ memory behind.
   - [x] `budget::idle_clock` and `budget::skip_idle_time`
   - [x] `crates/nvs-runtime/tests/process_heap.rs`: the sum is exact across an ended thread
   - [x] the reload endpoint's `heap 1` line reads a running server's live heap
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:1` and `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: every test the
+- [x] `crates/nvs-cli/tests/zero_growth.rs:1` and `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: every test the
   two `zero-growth` checks name, on generated apps under neutral names. They run now, and each one that
   fails is named in the commit body with the bytes it grew.
   - [x] `lsp_zero_growth.rs`: every request kind, every edit kind, an open and a close, a disk change
   - [x] `zero_growth.rs`: the request, failing, limited, reload, `nvs reload` and scheduled-job cases
-  - [ ] `zero_growth.rs`: the request kinds still missing, a session, an HTTP client call and a refused
+  - [x] `zero_growth.rs`: the request kinds still missing, a session, an HTTP client call and a refused
     access
-  - [ ] `zero_growth.rs`: `a_watched_test_run_grows_nothing`, with the heap line of `nvs test --watch`
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: every test of the `warm-idle`, `cold-idle` and `pools`
+  - [x] `zero_growth.rs`: `a_watched_test_run_grows_nothing`, with the heap line of `nvs test --watch`
+- [x] `crates/nvs-cli/tests/cold_memory.rs:1`: every test of the `warm-idle`, `cold-idle` and `pools`
   checks, each with `#[ignore = "fails until cold-memory-returns stage <n>"]`, each run once by name.
 
 ### 3. the probes measure resting memory and its trend over ten bursts
@@ -365,42 +374,44 @@ process, are this stage's work.
 
 ### State
 
-Stage 1 is done. Stage 2 has had two sessions; its live-heap item is done, and most of its
-zero-growth item. Session 2 landed both suites (`9c3164229e`) and formatted the last session's
-`registry.rs` and `budget.rs`, which rustfmt had not (`b85041c7b6`).
+Stages 1 and 2 are done. Stage 2 took three sessions: the third finished it (`b2dc700cd9`,
+`5653fc8787`).
 
-- `crates/nvs-lsp/tests/lsp_zero_growth.rs` runs every request kind, five edit kinds, an open and a
-  close, and a disk change, in 5 s. Only `a_disk_change_grows_nothing` is red: 16687 bytes over
-  eight runs.
-- `crates/nvs-cli/tests/zero_growth.rs` starts one server per case and reads `heap 1`. Red, in bytes
-  over eight runs: a plain page 39168, a database query 17264, a template 9792, an upload 10728;
-  a thrown error 39616, a page not found 30312, a body that is not JSON 9792; a request stopped by
-  its memory limit 19584 (the time-limit kind did not print, so it grew nothing), a cancelled request
-  18072; a body edit 49896, a method edit 9792, a failing edit 28864, a stopped compile 128.
-  `nvs_reload_grows_nothing` and `a_scheduled_job_grows_nothing` are green. The run takes about 60 s,
-  mostly the job case. The figure 9792 comes back in three kinds, so one owner per request is likely.
-  Stage 8 fixes these, not this stage.
+- `crates/nvs-lsp/tests/lsp_zero_growth.rs`: only `a_disk_change_grows_nothing` is red, 16687 bytes
+  over eight runs.
+- `crates/nvs-cli/tests/zero_growth.rs` covers every kind the standing decision lists. Red, in bytes
+  over eight runs, from the last run of each: a plain page 29376, a database query 27992, a template
+  9792, an HTTP client call 10128, a session 18522, a JSON body 10016, an upload 9792; a thrown
+  error 49520, a page not found 40104, a refused access 27972 (a body that is not JSON grew 9792
+  in the run before and nothing in this one); a request stopped by its memory limit 19584, a
+  cancelled request 18072; a body edit 49896, a method edit 9792, a failing edit 28864, a stopped
+  compile 128. Green: `nvs_reload_grows_nothing`, `a_scheduled_job_grows_nothing` and
+  `a_watched_test_run_grows_nothing`. The figures move between runs (a plain page read 39168
+  before), so stage 8 reads each owner from the allocation sites, not from one figure.
+- `crates/nvs-cli/tests/cold_memory.rs` names all nine `warm-idle`, `cold-idle` and `pools` tests,
+  ignored, each failing with the check it owes. Stages 4, 5 and 6 write each body with the hook it
+  reads (standing decision).
 
-The stage's two-session limit is reached. What is left is small and needs no new design, so the
-next session finishes it rather than ending `BLOCKED`. The nightly failures are still run
-47011566395 on `origin/main` (`9967a08c`), now 107 commits behind local `main`, all fixed locally.
+The nightly failures are still run 47011566395 on `origin/main` (`9967a08c`), now 110 commits
+behind local `main`, all fixed locally. Nothing is pushed from the loop.
 
 ### Next
 
-Stage 2's last pieces. `rule:programs/memory-comes-back-to-its-baseline`
+Stage 3: the probes measure resting memory and its trend over ten bursts.
+`rule:programs/memory-comes-back-to-its-baseline`
 
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:51`: add the missing request kinds to `app` and to
-  `every_request_kind_grows_nothing` (`:362`) and `every_failing_request_kind_grows_nothing`: a
-  session (find a session store that needs no Redis), an HTTP client call (`client_relax.rs` may
-  show how a loopback URL is allowed), and a refused access (a route with `#[Core\Access]`, or a
-  cross-origin `POST`, which is a 403).
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:362`: `a_watched_test_run_grows_nothing`, as the standing
-  decision on a watched test run says: `NVS_TEST_HEAP` makes `crates/nvs-cli/src/main.rs:3612` print `heap <N>` to
-  standard error. Start the watch as `crates/nvs-cli/tests/test_watch.rs:67` does and wait as its
-  `awaits` (`:110`) does.
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: the `warm-idle`, `cold-idle` and `pools` tests, each
-  `#[ignore = "fails until cold-memory-returns stage <n>"]`, run once by name.
+- [ ] `tools/nv/cmd/lsp-start.ts:116` (its usage line; `--walk` is the burst) and
+  `tools/nv/cmd/serve-mem.ts:15` (`--bursts` exists there already): `--rest`, which runs the long
+  idle after each burst through the test hook, and `--max-trend <MB>`, which fails when the tenth
+  rest is more than that above the first. `lsp-start` needs `--bursts` too. Each rest sample also
+  prints the live heap: the server's `heap 1` line, and the language server's figure from
+  `nvs_lsp::counting`'s rest (`lsp-start.ts:96`). Until stage 5 the long idle frees nothing, so the
+  hook only moves the clock; find how each process can be told to move it (a reload endpoint line
+  for the server is the likely way, and the decision is the session's).
+- [ ] `tools/nv/cmd/serve-mem.ts:15`: run `rest-lsp` and `rest-serve` once on today's code, and put
+  the trends in the commit body.
 
-Expected red until stage 8: every zero-growth test named above as red.
+Expected red until stage 8: every zero-growth test named above as red. Expected red until its
+stage: every `cold_memory` test, which is ignored.
 
 ### Backlog
