@@ -8,6 +8,7 @@
     "programs/slice-ranking",
     "programs/memory-priority",
     "programs/less-work-is-taken",
+    "programs/memory-comes-back-to-its-baseline",
     "programs/implementing",
     "programs/implementing-with",
     "programs/constructors",

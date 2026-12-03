@@ -1,0 +1,11 @@
+{
+  "title": "Memory comes back to its baseline after the long idle, and no operation leaves a byte behind",
+  "status": "designed",
+  "seeAlso": [
+    "programs/memory-priority",
+    "programs/less-work-is-taken",
+    "config/a-request-keeps-the-unit-it-resolved"
+  ],
+  "guardedBy": [],
+  "goal": "cold-memory-returns"
+}

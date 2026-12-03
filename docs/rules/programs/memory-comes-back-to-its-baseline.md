@@ -1,0 +1,153 @@
+A process's memory comes back to where it started. `nvs serve`, `nvs lsp` and `nvs test --watch` give
+back everything unused or cold once a burst of work is over, and no request, reload, edit, command or
+job leaves a byte behind. Even a few kilobytes per operation add up over a process that runs for weeks,
+so no bound per operation is allowed: `programs/memory-priority`'s *O(in-flight), not O(served)* is
+held to the byte.
+
+**Two figures, and only one of them is exact.**
+
+- **The live heap is exact, to the byte.** Every allocation passes through Novis's allocator layer
+  (`budget::Accounting`), so the process's live heap is a count. `budget::process_live_bytes` sums
+  every thread's balance, the balance a thread left when it ended included, through a registry of the
+  per-thread counters. It costs one pointer per thread, and a sum only when it is read. The request
+  path does not change.
+- **The system's figure shows no trend.** The resting private memory moves by 4 KiB pages, by the
+  allocator's own choice to keep or return them, and by the binary's pages coming and going, so it can
+  show a trend and never a byte. Ten bursts, each followed by the long idle, leave the tenth rest at
+  most 1 MB above the first. A burst runs hundreds of operations, so a kilobyte per operation shows as
+  megabytes.
+
+**The baseline is what the process holds after its first long idle.** A process starts, does its
+first work and reaches its first long idle. Every one-time table, such as the `Core` name table, is in
+the baseline once. After every later long idle the live heap equals the baseline to the byte, whatever
+ran in between.
+
+**Every operation grows nothing.** The zero-growth suites, `crates/nvs-cli/tests/zero_growth.rs` and
+`crates/nvs-lsp/tests/lsp_zero_growth.rs`, run each operation kind ten times. Each compares the live
+heap after the second run with the live heap after the tenth, both read once the process is at rest.
+The first run is warm-up, and any difference fails, one byte included. A leak of one byte per run shows
+after one more run, and ten runs also catch growth that comes only every few runs. Each suite uses
+small apps of a few files, and the two together run in at most 60 s in a debug build. They are on the
+floor, so a later change that leaks fails its own goal's gate. The kinds:
+
+- **`nvs serve`:** every kind of request in a test app (a plain page, a database query, an HTTP client
+  call, a session, an upload, a template, a JSON body); every failing one (a thrown error, a 404, a
+  refused access); a cancelled request, a request stopped by its memory limit and one stopped by its
+  time limit; every kind of reload (a body edit, a method edit, an edit that fails, a compile that is
+  stopped); `nvs reload`; and a scheduled job.
+- **`nvs test --watch`:** one watched run.
+- **`nvs lsp`:** every request kind the editor sends, every edit kind, an open and a close, and a change
+  on disk.
+
+The error, cancel and limit paths are in the list because a leak hides on a way out that tests rarely
+take: every way out releases what the normal one does.
+
+**Two idle times, both constants.** The short idle is 30 s with no request, edit, compile or job. The
+long idle is 10 minutes. Each is one deadline on a wait the process already does, so an idle process
+wakes twice and then not again until work arrives. A test-only hook moves the idle clock, so no test
+sleeps.
+
+**The short idle frees what is cheap to rebuild:**
+
+- every full analysis result no open document needs, and every result of a closed document;
+- the language server's worker threads, which the next job starts again;
+- the semantic tokens and code lenses kept for closed documents;
+- each server worker's cached allocator blocks: a worker whose queue stays empty for the short idle
+  calls `budget::release_pooled_blocks` before it waits again;
+- and then `budget::return_freed_memory`, once.
+
+**The long idle drops the whole analysis state and every program nobody used.** The change graph's
+compact results, the type table, the interner and the kept code go, and they are read back from the
+data folder's store (`packaging/a-warm-hit-skips-codegen-not-the-front-end`) by the next change or
+request, which reads only what it needs. Nothing that grew with the work survives the long idle, so the
+resting heap does not depend on history. A program unit no request used in the long idle leaves the
+table once no request holds it (`config/a-request-keeps-the-unit-it-resolved`). Its next request
+compiles it as a first request does, with the front end of every unchanged file skipped by the store.
+The open documents' results stay: the developer is looking at them.
+
+Two fallbacks, each taken only on a measurement. If reading the analysis state back costs the next
+change more than the work it saves on the large tree, the compact results stay and are counted in the
+baseline as a fixed size per file; the type table and the interner still go, because they grow with
+every new name. If unloading costs a production request more than a warm hit does, production unloads
+after one hour.
+
+**Every process-lifetime cache is bounded by a constant or freed at the long idle.** A `static`, a
+`OnceLock`, a `thread_local!`, a `Box::leak` or a global map that grows with input and lives for the
+process is a leak, and is fixed. § *The caches* below lists each one with its bound.
+
+**Every connection pool closes an idle connection.** The database, the HTTP client, mail and file
+transfer pools each close a connection idle past its idle time, and a pool without one closes it after
+60 s. An idle pool holds no connection.
+
+**LeakSanitizer runs in CI.** The ASAN jobs run with `detect_leaks=1`. Every allocation that lives for
+the process on purpose has a named entry in `tools/asan/lsan.supp` with its reason and its bound, and
+`bun nv lints` fails an entry with no reason. `bun nv deep` runs the same job locally. LeakSanitizer
+finds memory nothing can reach, and the zero-growth suites find memory that is reachable and should not
+be, so both run.
+
+**A test that finds growth has found a leak.** Its owner is found with the per-thread balances and the
+counting layer's allocation sites, and fixed. A bound is never raised and an operation kind is never
+dropped to make a suite pass.
+
+**Memory:** it spends one pointer per thread for the registry of counters. It buys a resting process
+that holds its baseline and nothing more: the short idle frees the warm state, and the long idle frees
+everything that grew with the work.
+
+**The caches.** Each process-lifetime cache, with its bound or the idle that frees it:
+
+*Grow with input and live for the process: each is a leak, fixed in this goal's stage 7.* Each one
+grows only with names the configuration gives, never with traffic, so none is urgent and none stays.
+
+- `crates/nvs-host/src/tls.rs:1639` `BUNDLES`: a parsed CA bundle per path the configuration ever
+  named, never removed. Freed at the long idle, or keyed to the configuration in force.
+- `crates/nvs-stdlib/src/mail/dkim.rs:125` `KEYS`: a parsed DKIM key per key-file path. A changed file
+  replaces its entry, and a path no longer configured stays.
+- `crates/nvs-stdlib/src/mail/oauth.rs:75` `CACHE`: an OAuth token per mail block name, removed only
+  when the token is refused.
+- `crates/nvs-stdlib/src/ext_record.rs:98` `RESOURCES`: an extension resource class name and a leaked
+  class table per name any loaded set ever declared.
+- `crates/nvs-cli/src/worker/snapshot.rs:46` `WATCHES`: one entry per queue connection name a worker
+  counted, never pruned.
+
+*Grow with work, and are capped or freed.*
+
+- `crates/nvs-runtime/src/budget/gauge.rs:374`: the gauge chunks, leaked, reused through an `owned`
+  flag. Bounded by the peak number of threads at once.
+- `crates/nvs-stdlib/src/cache.rs:1203` `MEMORY`: `Core\Cache::memory()`, a byte cap per shard,
+  evicted by write age. `cache.rs:1495` `FILLS`: the fills in flight, released on every ending.
+- `crates/nvs-stdlib/src/topic.rs:405` `SUBSCRIBERS`: weak inboxes per topic, swept at twice the last
+  sweep's count. `crates/nvs-stdlib/src/channel.rs:246` `WAITERS`: removed by each waiter.
+- `crates/nvs-stdlib/src/bus.rs:179` and `crates/nvs-runtime/src/metrics.rs:951` `CORES`: one entry per
+  live core.
+- `crates/nvs-runtime/src/logfile.rs:74` `OPEN`: weak log files, pruned on every open.
+- `crates/nvs-config/src/capture.rs:307` `TABLE`: the armed captures and at most `ENDED_MAX` ended ones.
+- `crates/nvs-server/src/trace.rs:562` `WARNED`: at most 64 hosts. `crates/nvs-server/src/otlp.rs:350`
+  `QUEUE`: at most 8192 spans. `crates/nvs-runtime/src/spool.rs:2212` `OUTPUT`: at most `OUTPUT_MAX`
+  bytes.
+- `crates/nvs-stdlib/src/cldr.rs:694`: at most 64 date patterns per thread.
+  `crates/nvs-stdlib/src/regex.rs:1060`: at most 256 compiled patterns per core.
+- `crates/nvs-runtime/src/pool.rs:246` (`IDLE`, `LIVE`, `WAITING`) and
+  `crates/nvs-stdlib/src/http/pool.rs:58` `IDLE`: the connection pools, bounded by their `idle` and
+  `max` caps. The HTTP pool closes a connection past `pool_idle_timeout`, and stage 6 gives every pool
+  an idle time.
+- `crates/nvs-host/src/ladder.rs:168` `HANDLERS`: at most 4 per core.
+  `crates/nvs-stdlib/src/ldap/mod.rs:191` `SCHEMAS`: one per configured block per core.
+- `crates/nvs-lsp/src/document.rs:201` `KEYS`: rebuilt from the open buffers.
+  `crates/nvs-hir/src/requires.rs:898` `PLANNED`: set and restored by a scoped guard.
+
+*Bounded by a constant.* Every other `static`, `OnceLock`, `LazyLock` and `thread_local!` in `crates/`
+is set once, holds one slot that a reload replaces, or holds a fixed-size buffer per thread. One
+example of each: `crates/nvs-runtime/src/ctx/trace.rs:31` `EPOCH`, `crates/nvs-cli/src/extensions.rs:171`
+`LIVE`, `crates/nvs-stdlib/src/instance.rs:1592` `CACHED` (1 KiB per thread). The class tables
+`crates/nvs-runtime/src/callable.rs:1173` leaks are one per native body type per thread.
+
+**Declined:**
+- **A setting for each idle time.** No user needs another number, and an idle process costs nothing
+  either way.
+- **A bound of a few kilobytes per operation.** Any bound lets a leak pass, and the live heap can be
+  read exactly.
+- **The system's memory figure as the exact check.** It moves by pages and by the allocator's choices,
+  so it can show a trend and never a byte.
+- **Freeing only on memory pressure.** The system's signal differs per platform, and a quiet process
+  should be small anyway.
+- **Dropping the open documents' results at the long idle.** The developer is looking at them.

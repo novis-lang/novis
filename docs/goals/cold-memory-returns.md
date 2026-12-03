@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/budget.rs, crates/nvs-runtime/src/alloc.rs, cra
 stages:
   - id: 1
     title: "the rules say memory comes back to its baseline, and what a cold process keeps"
-    status: open
+    status: done
   - id: 2
     title: "the process's live heap is counted, and the zero-growth suite exists and fails on today's code"
     status: open
@@ -248,7 +248,7 @@ memory behind.
 
 ### 1. the rules say memory comes back to its baseline, and what a cold process keeps
 
-- [ ] `docs/rules/programs.md:1`: a new rule, `programs/memory-comes-back-to-its-baseline`, with the
+- [x] `docs/rules/programs.md:1`: a new rule, `programs/memory-comes-back-to-its-baseline`, with the
   live heap and the system's figure, the baseline, the zero-growth suite and its operation kinds, the two
   idle times and what each frees, the cache list, and § *Declined*. `bun nv rules --check` passes.
 
@@ -297,8 +297,9 @@ memory behind.
 
 ### 7. every process-lifetime cache is bounded or freed, and LeakSanitizer runs in CI
 
-**Split:** a `reader` subagent lists every `static`, `OnceLock`, `thread_local!`, `Box::leak` and global
-map in `crates/` that can grow at run time, as `file.rs:NN` and one line each.
+**Split:** the list is taken: `rule:programs/memory-comes-back-to-its-baseline` § *The caches* names
+each one with its bound. Its first five, the ones that grow with configured names and live for the
+process, are this stage's work.
 
 - [ ] Each cache the list names is bounded by a constant or freed at the long idle, and the rule's table
   names it with its bound.
@@ -334,16 +335,25 @@ map in `crates/` that can grow at run time, as `file.rs:NN` and one line each.
 
 ### State
 
-Nothing is built. Stages 2, 6 and 7 can start now, as side goals. Stages 4 and 5 need `one-change-graph`,
-and stage 5 needs `warm-start`.
+Stage 1 is done: `rule:programs/memory-comes-back-to-its-baseline` is in `docs/rules/programs/`, status
+`designed`, owned by this goal, with the cache list stage 7 works from. Stage 1 took one session. The
+`warm-start` goal is reached, so its store exists for stage 5. Stages 2, 6 and 7 can start now.
+
+The same session fixed the nightly CI sweep: `pin-project-lite` and both `nvs-lsp` failures were
+already fixed on local `main`, which is 100 commits ahead of `origin`. The macOS
+`incremental_reload` cases now run a server with no file watcher (`eec832b5d9`). The flaky
+`debug-viewer/requests.shot` is below.
 
 ### Next
 
 Stage 2, the live heap and the zero-growth suite, so every later stage is measured by it.
-`rule:programs/memory-priority`
+`rule:programs/memory-comes-back-to-its-baseline`
 
-- [ ] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes` and the idle clock hook.
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:1`: the server operation kinds.
-- [ ] `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: the language server operation kinds.
+- [ ] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes`, the registry of thread counters
+  and the idle clock hook.
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:1`: the server operation kinds. Every test in it is expected
+  to go red where it finds growth on today's code; the commit body names each with its bytes.
+- [ ] `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: the language server operation kinds, red the same way.
+- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: the `warm-idle`, `cold-idle` and `pools` tests, ignored.
 
 ### Backlog
