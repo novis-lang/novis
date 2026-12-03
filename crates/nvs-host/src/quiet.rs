@@ -35,12 +35,23 @@
 //! [`CORES_COLLECT_WITHIN`], until every serving core read the new count, and only then wakes the
 //! other threads. Its caller collects after it returns.
 //!
+//! **The other threads collect before the caller does, and the caller collects alone.** mimalloc
+//! gives committed pages back in a purge, and only one thread purges at a time: a forced purge
+//! that finds another one running is skipped. The main thread, the reload check thread and the
+//! watch thread collected at the same moment, so the pages freed after the purging thread's scan
+//! stayed committed until a later purge: on `bun nv serve-mem --copies 16`, rests read 20 to 90 MB
+//! above the floor with a live heap of 3 MB. So each thread woken here collects through
+//! [`collect_here`], which counts it as done, and [`collect_everywhere`] waits for all of them,
+//! for at most [`CORES_COLLECT_WITHIN`] more. Its caller's own collect is then the last one, and
+//! its purge finds every freed page.
+//!
 //! **What it costs:** one add per turn of work, four words per scheduler, and one clock read,
 //! one atomic load and one atomic store each time the core is about to wait. A rest costs one
 //! pass over the core's cached blocks. The blocks it freed are allocated again by the next work.
-//! A collect at the long idle costs each core one pass over its heap.
+//! A collect at the long idle costs each core one pass over its heap, and the caller of
+//! [`collect_everywhere`] waits until the other threads made theirs.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -58,10 +69,55 @@ pub const CORES_COLLECT_WITHIN: Duration = Duration::from_secs(5);
 /// collects its own heap after it returns. A core that has not rested yet collects when it rests.
 pub fn collect_everywhere() {
     let collects = COLLECTS.fetch_add(1, Ordering::SeqCst) + 1;
+    *lock_done() = (collects, 0);
     crate::worker::ring_every_core_and_wait(collects, CORES_COLLECT_WITHIN);
+    let mut expected = COLLECTORS.load(Ordering::SeqCst);
     wake_collector();
-    for (_, wake) in lock_watchers().iter() {
-        wake();
+    {
+        let watchers = lock_watchers();
+        expected += watchers.len();
+        for (_, wake) in watchers.iter() {
+            wake();
+        }
+    }
+    wait_for_collects(collects, expected, CORES_COLLECT_WITHIN);
+}
+
+/// The [`COLLECTS`] count the threads woken by [`collect_everywhere`] collect for, and how many
+/// of them collected since it was set ([`collect_here`]).
+static DONE: (Mutex<(u64, usize)>, Condvar) = (Mutex::new((0, 0)), Condvar::new());
+
+fn lock_done() -> std::sync::MutexGuard<'static, (u64, usize)> {
+    DONE.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Waits until `expected` threads collected for `collects`, for at most `within`.
+fn wait_for_collects(collects: u64, expected: usize, within: Duration) {
+    let deadline = Instant::now() + within;
+    let mut done = lock_done();
+    while done.0 == collects && done.1 < expected {
+        let now = Instant::now();
+        if now >= deadline {
+            return;
+        }
+        done = DONE
+            .1
+            .wait_timeout(done, deadline - now)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+}
+
+/// Collects the calling thread's heap, and counts it as one of the collects the last
+/// [`collect_everywhere`] waits for. A thread that [`on_collect`] wakes calls it.
+pub fn collect_here() {
+    // Read before the collect, so the collect comes after the request it counts for.
+    let collects = COLLECTS.load(Ordering::SeqCst);
+    nvs_runtime::budget::return_freed_memory();
+    let mut done = lock_done();
+    if done.0 == collects {
+        done.1 += 1;
+        DONE.1.notify_all();
     }
 }
 
@@ -82,7 +138,8 @@ fn lock_watchers() -> std::sync::MutexGuard<'static, Vec<(u64, Wake)>> {
 ///
 /// It is for a thread that compiles and then waits on a channel of its own, such as the reload
 /// endpoint's check thread: `wake` sends it a message, and the thread collects its heap. `wake`
-/// runs on the thread that called [`collect_everywhere`], under a lock, so it only sends.
+/// runs on the thread that called [`collect_everywhere`], under a lock, so it only sends. The
+/// thread collects with [`collect_here`], which [`collect_everywhere`] waits for.
 /// Cost: one entry per such thread, and one call per long idle.
 pub fn on_collect(wake: impl Fn() + Send + 'static) -> CollectWatch {
     let id = NEXT_WATCH.fetch_add(1, Ordering::Relaxed);
@@ -117,6 +174,10 @@ impl Drop for CollectWatch {
 /// so no wake is lost between its check and its wait.
 static COLLECTOR: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
+/// How many threads wait in [`collect_until`], so [`collect_everywhere`] knows how many collects
+/// to wait for.
+static COLLECTORS: AtomicUsize = AtomicUsize::new(0);
+
 fn wake_collector() {
     let _held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
     COLLECTOR.1.notify_all();
@@ -131,17 +192,19 @@ fn wake_collector() {
 /// --copies 16`, 672 MB stayed in mimalloc at rest above a live heap of 3 MB. So the main thread
 /// waits here, and another thread waits for the cores. Cost: that one thread, blocked.
 pub fn collect_until(ended: &AtomicBool) {
+    COLLECTORS.fetch_add(1, Ordering::SeqCst);
     let mut seen = COLLECTS.load(Ordering::SeqCst);
     let mut held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
     loop {
         if ended.load(Ordering::SeqCst) {
+            COLLECTORS.fetch_sub(1, Ordering::SeqCst);
             return;
         }
         let asked = COLLECTS.load(Ordering::SeqCst);
         if asked != seen {
             seen = asked;
             drop(held);
-            nvs_runtime::budget::return_freed_memory();
+            collect_here();
             held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
             continue;
         }

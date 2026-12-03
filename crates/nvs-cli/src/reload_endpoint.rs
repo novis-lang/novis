@@ -537,7 +537,7 @@ impl Checker {
                         let reply = match job {
                             Job::Check(reply) => reply,
                             Job::Collect => {
-                                nvs_runtime::budget::return_freed_memory();
+                                nvs_host::quiet::collect_here();
                                 continue;
                             }
                         };
