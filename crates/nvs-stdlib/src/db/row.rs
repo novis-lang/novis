@@ -2893,14 +2893,7 @@ mod tests {
             })
             .collect();
         assert_eq!(paths, ["id", "name", "at"]);
-
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the reference the throw handed over"
-        )]
-        unsafe {
-            issues.release();
-        }
+        // `slots` releases the list when it drops, after the last read.
     }
 
     /// `rule:core-api/required-optional-and-nullable`'s first column at the row
@@ -2966,14 +2959,7 @@ mod tests {
             b"id",
             "the column named is the one with no default"
         );
-
-        #[expect(
-            unsafe_code,
-            reason = "this frame owns the reference the throw handed over"
-        )]
-        unsafe {
-            issues.release();
-        }
+        // `slots` releases the list when it drops, after the last read.
     }
 
     /// Stands in for the compiled `static fromRow(Db\Row $row): static` a class

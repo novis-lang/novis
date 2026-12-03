@@ -173,7 +173,8 @@ pub enum Fault {
     /// values are transferred into those slots the moment the fault is recorded,
     /// and released where the class is too narrow to have one. Building it
     /// eagerly is what keeps [`Ctx`]'s pending state free of a reference it
-    /// would have to release on every replacement path.
+    /// would have to release on every replacement path. A fault dropped before
+    /// it is recorded releases them through [`Slots`]' drop.
     ///
     /// The pairs are boxed rather than held inline, which is
     /// `rule:core-classes/db-error`'s measurement: a
@@ -181,7 +182,7 @@ pub enum Fault {
     /// carries any number of properties in **less** width than it carried one,
     /// and every helper's `Result` is narrower for it. The allocation is paid
     /// only by a throw that fills a slot at all.
-    ThrownWithSlots(crate::ThrownClass, Message, Box<[(usize, crate::Value)]>),
+    ThrownWithSlots(crate::ThrownClass, Message, Slots),
     /// Unrecoverable; becomes [`FATAL`].
     Fatal(Message),
     /// A callee this helper invoked already failed and already recorded what
@@ -194,6 +195,60 @@ pub enum Fault {
     /// helper calls compiled Novis code, and from `nvs_exit`, whose *success* is
     /// [`EXITED`] and which has already recorded the status on the context.
     Pending(i32),
+}
+
+/// The `(slot, value)` pairs of a [`Fault::ThrownWithSlots`], each value one
+/// reference the fault owns.
+///
+/// A fault is recorded by [`record_fault`], which takes the references out
+/// with [`Slots::into_vec`] and moves them into the exception object. Every
+/// other fault is dropped: a caller that read its message and returned another
+/// error, or a test. Its drop releases each value that is still here, so no
+/// path out of a helper leaves a reference behind. Iterating a `Slots` by
+/// value hands each reference to the loop, which then owes its release.
+///
+/// **What it spends:** nothing. It is the same two words as the box it wraps.
+#[derive(Debug)]
+pub struct Slots(Box<[(usize, Value)]>);
+
+impl Slots {
+    /// The pairs, each value's reference now the caller's.
+    #[must_use]
+    pub fn into_vec(mut self) -> Vec<(usize, Value)> {
+        std::mem::take(&mut self.0).into_vec()
+    }
+}
+
+impl std::ops::Deref for Slots {
+    type Target = [(usize, Value)];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl IntoIterator for Slots {
+    type Item = (usize, Value);
+    type IntoIter = std::vec::IntoIter<(usize, Value)>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.into_vec().into_iter()
+    }
+}
+
+impl Drop for Slots {
+    fn drop(&mut self) {
+        for &(_, value) in self.0.iter() {
+            #[expect(
+                unsafe_code,
+                reason = "each value is one reference the fault owns, and the box \
+                          is dropped right after, so none is released twice"
+            )]
+            unsafe {
+                value.release();
+            }
+        }
+    }
 }
 
 impl Fault {
@@ -253,7 +308,11 @@ impl Fault {
         slot: usize,
         value: crate::Value,
     ) -> Self {
-        Self::ThrownWithSlots(class, plain(message.into()), Box::new([(slot, value)]))
+        Self::ThrownWithSlots(
+            class,
+            plain(message.into()),
+            Slots(Box::new([(slot, value)])),
+        )
     }
 
     /// [`Self::thrown_with_slot`] for a class filling more than one of its own
@@ -269,7 +328,11 @@ impl Fault {
         message: impl Into<std::borrow::Cow<'static, str>>,
         slots: Vec<(usize, crate::Value)>,
     ) -> Self {
-        Self::ThrownWithSlots(class, plain(message.into()), slots.into_boxed_slice())
+        Self::ThrownWithSlots(
+            class,
+            plain(message.into()),
+            Slots(slots.into_boxed_slice()),
+        )
     }
 
     /// [`Self::thrown_with_slot`] at [`crate::ISSUES_SLOT`] — `rule:core-classes/derive-reports-every-field`'s
@@ -1127,7 +1190,7 @@ pub(crate) fn record_fault(ctx: &mut Ctx, fault: Fault) -> i32 {
                           exception object's slot or releases it"
             )]
             unsafe {
-                ctx.raise_with_slots(class, &message, &slots);
+                ctx.raise_with_slots(class, &message, &slots.into_vec());
             }
             THROWN
         }
@@ -1795,6 +1858,38 @@ mod tests {
             assert_eq!(text.len(), MESSAGE_BYTES + "…".len());
             assert!(text.ends_with("x…"));
         }
+    }
+
+    /// A fault that carries a slot value and is dropped, never recorded,
+    /// frees that value. A caller that reads only the message, then returns
+    /// another error, leaves no byte behind. A loop over the slots by value
+    /// takes each reference, and the fault then frees nothing twice.
+    #[test]
+    fn a_dropped_fault_frees_its_slot_values() {
+        use crate::counting_alloc::live_bytes;
+        let text = "a value the fault owns, long enough to be on the heap";
+        let before = live_bytes();
+        let fault = Fault::thrown_with_slots(
+            crate::ThrownClass::Runtime,
+            "dropped",
+            vec![(0, Value::text(text)), (1, Value::text(text))],
+        );
+        assert!(live_bytes() > before, "the slot values are on the heap");
+        drop(fault);
+        assert_eq!(live_bytes(), before, "every slot value is freed");
+
+        let fault =
+            Fault::thrown_with_issues(crate::ThrownClass::Runtime, "taken", Value::text(text));
+        let Fault::ThrownWithSlots(_, _, slots) = fault else {
+            panic!("a fault with issues carries slots");
+        };
+        for (_, value) in slots {
+            #[expect(unsafe_code, reason = "the loop took the slot's one reference")]
+            unsafe {
+                value.release();
+            }
+        }
+        assert_eq!(live_bytes(), before, "a taken value is freed once");
     }
 
     /// A cut never splits a character: a message of 3-byte characters is cut

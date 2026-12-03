@@ -284,9 +284,9 @@ static ACCOUNTING_ALLOCATOR: budget::Accounting = budget::Accounting;
 
 pub use abi::{
     DEADLINE_POLL_BATCH, DeadlineBatch, EXITED, FATAL, Fault, Helper, HelperFn, HelperFrame,
-    HelperResult, MESSAGE_BYTES, Message, NvsFn, OK, QUOTED_BYTES, Quoted, THROWN, TaskPanic,
-    TaskRoot, Teardown, affordable, bounded_loop, call, call_unchecked, poll_deadline, quoted,
-    run_helper, run_task,
+    HelperResult, MESSAGE_BYTES, Message, NvsFn, OK, QUOTED_BYTES, Quoted, Slots, THROWN,
+    TaskPanic, TaskRoot, Teardown, affordable, bounded_loop, call, call_unchecked, poll_deadline,
+    quoted, run_helper, run_task,
 };
 pub use arith::nvs_float_pow;
 pub use array::{

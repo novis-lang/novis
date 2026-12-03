@@ -3596,7 +3596,7 @@ fn caught(ctx: &mut nvs_runtime::Ctx, fault: Fault) -> Result<nvs_runtime::Throw
                           transfers each on into the exception object's slot or releases it"
             )]
             unsafe {
-                ctx.raise_with_slots(class, &message, &slots);
+                ctx.raise_with_slots(class, &message, &slots.into_vec());
             }
         }
         Fault::Pending(status)

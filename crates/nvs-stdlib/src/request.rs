@@ -8530,8 +8530,8 @@ pub(crate) mod tests {
         match fault {
             Fault::Thrown(_, message) => message.into_owned(),
             Fault::ThrownWithSlots(_, message, slots) => {
-                for (_, value) in slots.iter() {
-                    dropped(*value);
+                for (_, value) in slots {
+                    dropped(value);
                 }
                 message.into_owned()
             }

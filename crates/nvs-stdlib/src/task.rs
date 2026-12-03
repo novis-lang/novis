@@ -394,7 +394,7 @@ fn call_child(ctx: &mut Ctx, callback: Value, args: &[Value]) -> Value {
                           exception object's slot or releases it"
             )]
             unsafe {
-                ctx.raise_with_slots(class, &message, &slots);
+                ctx.raise_with_slots(class, &message, &slots.into_vec());
             }
             Value::null()
         }
