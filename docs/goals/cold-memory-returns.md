@@ -350,6 +350,16 @@ kilobytes. What exists to build on:
   `lifetime` is capped at its 30 s reuse limit. Redis has no pool. Cost: one scan of a handful of
   entries per wait, and one wake per deadline. Fallback: close every pooled connection at the
   short idle.
+- **A cache that grows with configured names is emptied whole at the long idle, through one
+  registry.** `nvs_runtime::long_idle` keeps one function slot per cache kind (8, a constant). Each
+  cache registers through a `Once` of its own when it first stores an entry, since the caches live
+  in crates the runtime cannot reach, as the HTTP pool's idle store does. `nvs serve`'s compile
+  check and `nvs lsp` call `long_idle::free_caches` at their long idle. Emptying the whole map,
+  and not only the names the configuration dropped, keeps the resting heap independent of
+  history and needs no view of the configuration from the idle thread. A user that holds an entry
+  keeps its own `Arc`. Cost: one CA parse, one key parse or one token fetch per name after a
+  quiet spell; a quiet process also holds no bearer token. Fallback: prune each map to the names
+  the configuration in force gives, at each reload.
 
 **Declined.**
 
@@ -476,6 +486,11 @@ process, are this stage's work.
 
 - [ ] Each cache the list names is bounded by a constant or freed at the long idle, and the rule's table
   names it with its bound.
+  - [x] `nvs_runtime::long_idle`: a registry of free functions, one slot per cache kind, run at the
+    long idle of `nvs serve` (`Compiler::rest`) and `nvs lsp` (`server.rs`'s long idle).
+  - [x] `BUNDLES`, `KEYS`, `CACHE` and `WATCHES` register and are emptied there.
+  - [ ] `RESOURCES` (`crates/nvs-stdlib/src/ext_record.rs:98`) is bounded or freed.
+  - [ ] The rule's table names `RESOURCES` with its bound.
 - [ ] `.github/workflows/ci.yml:1833` and `ci.yml:1851`: `detect_leaks=1` with
   `suppressions=tools/asan/lsan.supp`. `tools/asan/lsan.supp:1`: one named entry per allocation that lives
   for the process on purpose.
@@ -508,42 +523,45 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 to 6 are done. Stage 6 took one session (`4d4d0190c5`): every pool already had an idle
-time, and a quiet core now closes each expired connection before it waits (standing decision).
-The `pools` test passes, run once by name. `target/release/nvs` is stale: run `bun nv relink
---build` before a rest run.
+Stages 1 to 6 are done. Stage 7 has had one session (`92f24c05ba`): four of the five caches are
+emptied at the long idle through `nvs_runtime::long_idle` (standing decision), and the rule's table
+says so. `RESOURCES` and the LeakSanitizer job are open. The new unit test
+`the_long_idle_empties_every_registered_cache` passes, run once by name. `target/release/nvs` is
+stale: run `bun nv relink --build` before a rest run.
+
+The Linux shot needs no change. The nightly ran `origin/main`, and `95a071d71e` (local, not pushed)
+fixed the order. A Linux release build of local `main` in WSL, serving `apps/poll` as
+`requests.shot` does, lists the transaction before `BEGIN` in three runs out of three, on the
+viewer's `/api/request`. So all five nightly jobs are fixed on local `main`, and the next push
+shows it.
 
 Every zero-growth test stage 2 named is still red (bytes in `b2dc700cd9`'s body). Could go red at
 the gate: an `nvs-host` test that counts a parked core's wakes, and any test that counts a quiet
 core's wakes, since a pooled connection's deadline now bounds the wait.
 
-Nightly run 47011566395 ran `origin/main`, 130 commits behind local `main`; nothing is pushed from
-the loop. Local `main` fixes four of its five jobs: `supply chain` (`c5293170b9`,
-`pin-project-lite` 0.2.19), and the three test jobs (`ac287f70b1` and `b366c0bc31` for the two
-`nvs-lsp` tests, `eec832b5d9` for macOS's `incremental_reload` cases; matched by commit, not rerun).
-The fifth is not fixed: `proofs / linux-x86_64`'s `site shots` reads
-`website/snippets/tools/debug-viewer/requests.shot.out:174` as `BEGIN` where the file has
-`Core\Db\Connection::runTransaction`. On Windows the shot still matches its text (rerun this
-session). From the code, the transaction's row must sort first: rows sort by start, then end
-descending (`viewer/src/views/timeline.tsx:194`, `crates/nvs-cli/src/debug/api.rs:1010`), the span
-starts at `trace_clock()` before the body (`crates/nvs-stdlib/src/site.rs:113`), and `BEGIN`'s start
-is `trace_clock() - took` (`crates/nvs-runtime/src/ctx/trace.rs:664`). So on Linux the row is
-either missing or stamped later.
+Nightly run 47011566395's other four jobs are fixed on local `main` by commit, not rerun:
+`supply chain` (`c5293170b9`), and the three test jobs (`ac287f70b1`, `b366c0bc31`, `eec832b5d9`).
 
 ### Next
 
-1. The Linux shot: read the Linux run's whole timeline (the `.shot.out` the CI job wrote, or the
-   shot run under WSL) to see whether the `runTransaction` row is missing or later, then fix its
-   owner so every machine shows one order. Never rewrite the `.shot.out` on Linux to pass.
-2. Stage 7, as its `**Split:**` line says: the first five caches of
-   `rule:programs/memory-comes-back-to-its-baseline` § *The caches*, then the LeakSanitizer job
-   (`.github/workflows/ci.yml:1833`, `tools/asan/lsan.supp`, `tools/nv/cmd/lints.ts`,
-   `tools/nv/cmd/deep.ts`).
+1. `RESOURCES` (`crates/nvs-stdlib/src/ext_record.rs:98`). Its class tables are leaked, and an
+   instance points at its table with no count, so emptying it at the long idle is a use-after-free:
+   a connection can keep an instance past the long idle. Security outranks memory, so first find
+   whether the object free path can count the live instances of a class that holds a host handle
+   (`ClassDesc::holds_host_handle`, `crates/nvs-runtime/src/object.rs:1944`). If it can, free a
+   name with no live instance at the long idle. If it cannot, bound the table by a constant and
+   record why. Then name its bound in the rule's § *The caches*.
+2. The LeakSanitizer job. `tools/asan/` does not exist yet. First run both ASAN steps of
+   `.github/workflows/ci.yml:1833` and `:1851` in WSL with `detect_leaks=1`, through `bun nv deep
+   --only asan` with its options changed (`tools/nv/cmd/deep.ts:468`), with `run_in_background`
+   and its log under `.agent-tmp/`. It is about 30 minutes. Each report is either a leak to fix at
+   its owner, or an allocation that lives for the process on purpose: the leaked class tables
+   (`crates/nvs-runtime/src/callable.rs:1173`), the gauge chunks (`budget/gauge.rs:374`), the JIT's
+   code. Each of those gets a `tools/asan/lsan.supp` entry with a reason line and its bound. Then
+   `detect_leaks=1:suppressions=...` in both CI steps and both `deep.ts` steps, the comment above
+   the `asan` job rewritten (it says leaks are off), and `tools/nv/cmd/lints.ts` failing an entry
+   with no reason line.
 
-A rest run takes long: `rest-lsp` is 77 minutes for 1000 walks. Run it with `run_in_background`,
-its output in a file under `.agent-tmp/`.
-
-Expected red until stage 8: every zero-growth test named above as red. Expected red on Linux CI
-until item 1 lands: `site shots` on the debug viewer's `requests.shot`.
+Expected red until stage 8: every zero-growth test named above as red.
 
 ### Backlog
