@@ -553,8 +553,8 @@ process, are this stage's work.
   and the commit body.
   - [x] A burst after the long idle answers: the first request's compile is not charged to the
     request (`63b6ee9aa6`), and the copies tree's jobs compile (`9ced6f6b36`).
-  - [ ] The resting private bytes of `serve-mem --copies 16` show no trend over four bursts on
-    Windows.
+  - [x] The resting private bytes of `serve-mem --copies 16` show no trend over four bursts on
+    Windows (d36: -16.7 MB from burst 1 to 4, live 3.2 MB at each rest).
   - [ ] The same on Linux, with the `resident: mimalloc` line back at each rest.
   - [x] `rest-lsp` prints its rest line on a small run.
   - [ ] The three acceptance runs, with their baselines and trends in the rule.
@@ -577,57 +577,49 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 8 (d36). Both zero-growth suites stay green (session 2). The sweep's five
-nightly reds are run 47011566395 (on `9967a08c26`), and each has its fix in `HEAD`, not pushed:
-`c5293170b9` (yanked `pin-project-lite`), `95a071d71e` (the debug viewer's shot), `eec832b5d9`
-(macOS `incremental_reload`), `b366c0bc31` (`walk` stats no file), `ac287f70b1` (`nvs-lsp`
-incremental deleted file). The next full gate's push carries them.
+Stage 8, session 9 (d36). Both zero-growth suites stay green (session 2). The sweep's five
+nightly reds are run 47011566395 (on `9967a08c26`), and each still has its fix in `HEAD`, not
+pushed: `c5293170b9` (yanked `pin-project-lite`), `95a071d71e` (the debug viewer's shot),
+`eec832b5d9` (macOS `incremental_reload`), `b366c0bc31` (`walk` stats no file), `ac287f70b1`
+(`nvs-lsp` incremental deleted file). The next full gate's push carries them.
 
 Landed this session:
 
-- `f6cee79c57`: the threads `collect_everywhere` wakes (the main thread in `collect_until`, and
-  each `on_collect` watcher such as the reload check thread) collect through
-  `quiet::collect_here`, which counts each one, and `collect_everywhere` waits for all of them
-  (5 s at most) after the cores. The watch thread's own collect after `rewatch` is then the last,
-  and runs mimalloc's forced purge alone.
+- `a8d6fa059b`: a compile with nothing kept after an edit lowers only the edited file. The
+  program's lowered part is keyed on its files' canonical paths (`program_key`), and `reusable`
+  also reads each part the stored order names, so the link has the edited file's old part. Each
+  compile stores the code generator's records beside its program list (`records_key`, payload
+  `NVSC`), and `compile_and_store` with nothing kept reads them as `prior`, with the stored
+  entries' literals. Before this, the stubs had no records, the compile failed, and the whole
+  program was lowered again. `an_edit_after_an_unload_lowers_only_the_edited_file` proves
+  `lowered` 1 of 2. `code_records_round_trip` covers the payload.
 
-Windows `serve-mem --copies 16 --mode development --bursts 4 --rest`, private MB at rests 0-4,
-live 3.2 MB at each: 107.2, 99.4, 127.5, 126.0, 127.1. The spikes are gone, and a step of about
-28 MB stays after burst 2. The run failed: every `/c1/burst` took 18-30 s, and burst 1 passed
-the probe's 30 s limit. After the unload, the request's compile logs `checked 1, lowered 1281`
-of 1281 files: the lowering misses the store (`### Next` 1).
+Windows `serve-mem --copies 16 --mode development --bursts 4 --rest` passed, every burst
+answered. Private MB at rests 0-4: 495.5 (before the first long idle, live 33.3), 119.8, 87.5,
+86.6, 103.1, with live 3.2 MB at rests 1-4. Trend from burst 1 to 4: -16.7 MB private, -0.001 MB
+live. The 26 MB live of session 7 did not show (`### Next` 3 of the last handoff is closed).
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. A request that compiles an unloaded program after an edit to one file lowers only that file.
-   `reusable` (`crates/nvs-cli/src/cache/per_file/record.rs:149`) returns `None` when the
-   program's own part misses, and its key (`program_key`) is over every file's lowering key, so
-   one file's edit always misses it. The whole lowering then runs on the request's core, which
-   the watchdog reports as not turning for 5 s. The boot compile also logs no `program stored`
-   for `index.nvs`. Make `reusable` work when the program's own part misses: read what the program part holds that the per-file parts do not
-   (`nvs_ir::lower::Reusable::from_program`, `add_file`), and either rebuild it from the parts
-   or key it on something one file's edit does not move. Check that the boot compile stores its
-   parts (`Compiler::store_after_swap`, `crates/nvs-cli/src/script.rs:1298`). The proof is a
-   count: the `program loaded` record after an edit and an unload names `lowered` 1, not 1281.
-   A test in `crates/nvs-cli/tests/cold_memory.rs` beside
-   `an_unloaded_program_answers_its_next_request_from_the_store` can edit one file before the
-   request and read that count.
-2. Then run `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows. Every burst
-   must answer. If rests 2-4 stay flat about 28 MB above rest 1, that is the fill of later
-   compiles' pages, and step 4 decides where `--max-trend` reads from.
-3. Then the 26 MB live at one rest of session 7 (a thread held it for 700 ms with no compile
-   counted), if it shows again. Read it with a temporary `heap 1` hook that writes each linked
-   thread's name, cache count and balance, with no live-heap filter.
-4. Then the same probe on Linux (`--linux`), with the `resident: mimalloc` line at each rest,
-   and the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
-   each, with `--max-trend 1`. Put their baselines and trends in
-   `rule:programs/memory-comes-back-to-its-baseline`. If a few MB of fill level off after burst
-   2 or 3, decide whether `--max-trend` reads from that burst instead of burst 1, and record the
+1. Run the same probe on Linux: `bun nv serve-mem --linux --copies 16 --mode development
+   --bursts 4 --rest`, with the `resident: mimalloc` line at each rest. Every burst must answer,
+   and the private bytes show no trend from burst 1.
+2. Then the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux` (the
+   commands in the pack's acceptance list), about an hour each, with `--max-trend 1`. Start
+   each with `run_in_background` and watch its rest lines with a Monitor. Put their baselines
+   and trends in `rule:programs/memory-comes-back-to-its-baseline` and the commit body. On
+   Windows the rests swing by up to 33 MB between bursts (119.8, 87.5, 86.6, 103.1), all at
+   3.2 MB live. If a ten-burst run reads a rest more than 1 MB above burst 1's, decide whether
+   `--max-trend` reads from the lowest of the first rests or from burst 2, and record the
    decision with its reason.
+3. Then tick stage 8 and go to stage 9.
 
-Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that counts
+Expected red until stage 8 ends: none of the suites. Could go red at the gate: a `per_file`
+or `cache` test that counts a cold compile's emits or the store's files after an edit (a
+process with nothing kept now reads the code records, and each list writes one more file), a
+test that reads a lowered program part under the old `program_key`, a test that counts
 `nvs serve`'s threads (`nvs-join` is new), a `nvs-server`
 schedule test that expects a reload before the ticker's first pass to be skipped, a lowering
 snapshot or IR test that prints an erased or keyed read's retain (`185233c88d`), a test that counts

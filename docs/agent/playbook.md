@@ -32,6 +32,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   The `program loaded` record named `checked 1, lowered 1281`: the front end read the store, and
   the lowering missed it because one file's edit moves the program part's key. Read that record's
   counts before timing anything. See `crates/nvs-cli/src/cache/per_file/record.rs`.
+- **A lowering that reuses stored stubs can still end in a whole lowering, with no message.** In
+  `cold-memory-returns` stage 8, the stored parts were found and linked, and the count still
+  said every file was lowered. The code generator had no record for the stubs, so the compile
+  failed and the caller lowered again in silence. A temporary print of `reused` beside the
+  `Err(_) if stubs` branch found it in one run. See `crates/nvs-cli/src/script.rs`.
 - **A thread a library starts keeps a block cache nobody releases.** In `cold-memory-returns`
   stage 8, notify's watcher thread cached 25 more blocks per burst, and the resting memory crept
   with it. A temporary hook that wrote each linked thread's name and cache count on `heap 1`
