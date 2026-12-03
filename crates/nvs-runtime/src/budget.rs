@@ -266,8 +266,8 @@ use std::cell::Cell;
 mod gauge;
 mod registry;
 
-pub use registry::process_live_bytes;
 use registry::Balance;
+pub use registry::process_live_bytes;
 
 pub use gauge::{
     CoreGauge, STEP as GAUGE_STEP, give_share_back, held_by_cores, held_by_this_core,

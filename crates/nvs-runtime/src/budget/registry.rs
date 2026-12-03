@@ -189,7 +189,9 @@ fn linked<'a>(at: *mut PerThread) -> Option<&'a PerThread> {
 /// Puts `thread` at the head of the list.
 fn link(thread: &PerThread) {
     let this = ptr::from_ref(thread).cast_mut();
-    let mut head = LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut head = LIST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     thread.link.next.store(head.0, Ordering::Relaxed);
     thread.link.prev.store(ptr::null_mut(), Ordering::Relaxed);
     if let Some(first) = linked(head.0) {
@@ -205,7 +207,9 @@ fn leave(thread: &PerThread) {
         return;
     }
     {
-        let mut head = LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut head = LIST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = thread.link.next.load(Ordering::Relaxed);
         let prev = thread.link.prev.load(Ordering::Relaxed);
         if let Some(next) = linked(next) {
@@ -229,7 +233,9 @@ fn leave(thread: &PerThread) {
 /// rest. Blocks in the allocator's free lists are freed bytes, so they are not in it.
 #[must_use]
 pub fn process_live_bytes() -> isize {
-    let head = LIST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let head = LIST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut sum = DEPARTED.load(Ordering::Relaxed);
     let mut at = head.0;
     while let Some(thread) = linked(at) {
