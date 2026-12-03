@@ -40,3 +40,16 @@ export function folderBytes(dir: string): number {
   }
   return total;
 }
+
+/**
+ * The trend of the resting private bytes over bursts 1 to `bursts`, which `--max-trend` bounds: the lowest
+ * rest of the last bursts against the lowest of the first, each over up to three bursts. The rests swing by
+ * tens of MB at one live heap, as the allocator keeps or returns pages, and a leak lifts the lowest rest they
+ * come back to. So a floor against a floor reads a trend, and the last rest against the first reads the swing.
+ */
+export function restTrend(rests: Map<number, { priv: number }>, bursts: number): { mb: number; label: string } {
+  const span = Math.max(1, Math.min(3, Math.floor(bursts / 2)));
+  const floor = (from: number) => Math.min(...Array.from({ length: span }, (_, i) => rests.get(from + i)!.priv));
+  const mb = (floor(bursts - span + 1) - floor(1)) / 1048576;
+  return { mb, label: `the lowest rest of bursts ${bursts - span + 1}-${bursts} against the lowest of bursts 1-${span}` };
+}

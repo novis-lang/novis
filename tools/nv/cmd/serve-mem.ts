@@ -15,7 +15,7 @@
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--rest]                   sample the server at rest after every burst, live heap included
-//                      [--max-trend <MB>]         exit 1 when the last burst's rest is that far above the first's
+//                      [--max-trend <MB>]         exit 1 when the lowest late rest is that far above the lowest early one
 //                      [--deploys <n>]            n deploys of a new version into eight files, under load
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
 //                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
@@ -87,8 +87,8 @@
 // until the reply's `compiling` is 0, and is taken again, up to three times, while a unit is mapped or
 // a compile runs. It prints the live heap and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
-// says what a process frees at rest. `--max-trend <MB>` exits 1 when the private bytes of the last rest
-// are more than <MB> above the first rest's. A burst runs many reloads and requests, so a kilobyte kept
+// says what a process frees at rest. `--max-trend <MB>` exits 1 when the lowest private bytes of the last
+// three rests are more than <MB> above the lowest of the first three (`restTrend`). A burst runs many reloads and requests, so a kilobyte kept
 // per operation shows as megabytes after ten bursts.
 //
 // The deploy phase runs with `--deploys`, `--copies 8` or more and `--mode production`. It checks
@@ -128,7 +128,7 @@ import { ROOT, rel } from "../lib/paths.ts";
 import { linked, RELEASE_ARGV, releaseCli } from "../lib/relink.ts";
 import { run as runProc } from "../lib/proc.ts";
 import { cargoLines } from "../lib/progress.ts";
-import { folderBytes, privateBytes } from "../lib/memory.ts";
+import { folderBytes, privateBytes, restTrend } from "../lib/memory.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
@@ -934,7 +934,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       const priv = privateBytes(pid);
       const first = rests.get(1) ?? { priv, live };
       rests.set(round, { priv, live });
-      const since = round >= 1 ? `, ${mb(priv - first.priv)} and ${mb(live - first.live)} since burst 1` : "";
+      const since = round >= 1 ? `, ${mb(priv - first.priv)} MB and ${live - first.live} live bytes since burst 1` : "";
       const code = await liveCode(join(dir, ".data"));
       console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live, ${mb(code.code)} MB code in ${code.units} units${since}; ${resting} cores rest`);
     }
@@ -980,12 +980,12 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const riseOk = Number.isNaN(a.maxRise) || rise / 1048576 <= a.maxRise;
   let trendOk = true;
   if (a.rest && rounds > 1) {
+    const { mb: trend, label } = restTrend(rests, rounds);
     const first = rests.get(1)!;
     const last = rests.get(rounds)!;
-    const trend = (last.priv - first.priv) / 1048576;
     const trendBound = Number.isNaN(a.maxTrend) ? "" : `, bound ${a.maxTrend} MB`;
-    console.log(`trend of the resting private bytes from burst 1 to burst ${rounds}: ${trend.toFixed(2)} MB${trendBound}`);
-    console.log(`trend of the resting live heap from burst 1 to burst ${rounds}: ${((last.live - first.live) / 1048576).toFixed(3)} MB`);
+    console.log(`trend of the resting private bytes, ${label}: ${trend.toFixed(2)} MB${trendBound}`);
+    console.log(`trend of the resting live heap from burst 1 to burst ${rounds}: ${last.live - first.live} bytes`);
     trendOk = Number.isNaN(a.maxTrend) || trend <= a.maxTrend;
   }
   return roundsOk && growthOk && riseOk && trendOk;

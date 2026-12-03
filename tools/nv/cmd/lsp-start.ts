@@ -13,7 +13,8 @@
 //                                              method's latency percentiles and work counts
 //     ... --walk <w> --bursts <b> --rest       walk <w> files <b> times, and sample the server at rest
 //                                              after each burst
-//     ... --rest --bursts <b> --max-trend <MB> exit 1 when the last rest is that far above the first
+//     ... --rest --bursts <b> --max-trend <MB> exit 1 when the lowest late rest is that far above the
+//                                              lowest early one
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -111,15 +112,15 @@
 // idle and its long idle (`LONG_IDLE` in `nvs_lsp::server`). It prints the private bytes and the live heap
 // once the server logs that the long idle dropped its analysis state (`LONG_IDLE` in
 // `nvs_lsp::counting`), and each one's change since the rest after the first burst. `rule:programs/memory-comes-back-to-its-baseline` says
-// what a process frees at each idle. `--max-trend <MB>` exits 1 when the private bytes of the last rest are more than
-// <MB> above the first rest's. That is the trend of the resting memory: a burst runs hundreds of
+// what a process frees at each idle. `--max-trend <MB>` exits 1 when the lowest private bytes of the last
+// three rests are more than <MB> above the lowest of the first three (`restTrend`). That is the trend of the resting memory: a burst runs hundreds of
 // requests, so a kilobyte kept per request shows as megabytes after ten bursts.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeCopies } from "./serve-mem.ts";
-import { folderBytes, privateBytes } from "../lib/memory.ts";
+import { folderBytes, privateBytes, restTrend } from "../lib/memory.ts";
 import { ROOT, rel } from "../lib/paths.ts";
 import { releaseCli } from "../lib/relink.ts";
 import { run as runProc } from "../lib/proc.ts";
@@ -659,21 +660,21 @@ async function measure(exe: string, args: Args): Promise<number> {
     rests.set(burst, { priv, live });
     const fixed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes / 1048576).toFixed(1));
     const signed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes >= 0 ? "+" : "") + fixed(bytes));
-    if (burst === 1) console.log(`burst  rest private MB  since burst 1   live MB  since burst 1`);
+    if (burst === 1) console.log(`burst  rest private MB  since burst 1   live MB  live bytes since burst 1`);
     console.log(
       `${String(burst).padStart(5)}${fixed(priv).padStart(16)}${signed(priv - first.priv).padStart(15)}` +
-        `${fixed(live).padStart(10)}${signed(live - first.live).padStart(15)}`,
+        `${fixed(live).padStart(10)}${(Number.isNaN(live) ? "?" : String(live - first.live)).padStart(26)}`,
     );
   };
   /** The trend of the resting memory from the first burst to the last, which `--max-trend` bounds. */
   const trend = () => {
     const first = rests.get(1)!;
     const last = rests.get(args.bursts)!;
-    const priv = (last.priv - first.priv) / 1048576;
-    const live = (last.live - first.live) / 1048576;
+    const { mb: priv, label } = restTrend(rests, args.bursts);
+    const live = last.live - first.live;
     const bound = Number.isNaN(args.maxTrend) ? "" : `, bound ${args.maxTrend} MB`;
-    report.push(`trend of the resting private bytes from burst 1 to burst ${args.bursts}: ${priv.toFixed(2)} MB${bound}`);
-    report.push(`trend of the resting live heap from burst 1 to burst ${args.bursts}: ${Number.isNaN(live) ? "?" : live.toFixed(3)} MB`);
+    report.push(`trend of the resting private bytes, ${label}: ${priv.toFixed(2)} MB${bound}`);
+    report.push(`trend of the resting live heap from burst 1 to burst ${args.bursts}: ${Number.isNaN(live) ? "?" : live} bytes`);
     if (!Number.isNaN(args.maxTrend) && priv > args.maxTrend) {
       report.push(`the trend is above --max-trend ${args.maxTrend}`);
       boundsOk = false;
