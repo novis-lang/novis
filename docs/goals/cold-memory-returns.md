@@ -301,12 +301,34 @@ kilobytes. What exists to build on:
   and the hashes last sent stay: they are a function of the tree and the open buffers. Cost: the
   next request about an open document checks that one document again. The short idle's
   "Declined: dropping the open documents' results" stays true for the short idle.
-- **The language server reads its records through a store `nvs lsp` hands it.** `nvs-lsp` cannot
-  depend on `nvs-cli`, whose `cache::per_file::record` reads and writes the records. So `nvs_lsp`
-  takes a small trait object with `seed` and `write`, and `crates/nvs-cli/src/lsp.rs` passes one
-  over the data folder's `Cache`. The server writes the record of each file it checks once it rests,
-  and the first analysis after the long idle seeds from it as `nvs check` does
-  (`record::seed`). Fallback: the one in this list's long-idle decision, the compact results stay.
+- **The language server reads its records through a store `nvs lsp` hands it.** The record format,
+  its key, `seed` and `prepare` moved to `nvs_lsp::records`, their one home, and `nvs check` and
+  `nvs serve` call them there. `nvs_lsp::Store` is a byte store (`load`, `store`), which `Cache`
+  implements under its environment, so a test passes a store of its own to `serve_with`. The
+  server notes each file its own thread checked (one path and 64 bytes per file between two
+  idles), writes their records when the short or the long idle frees the outputs, and seeds each
+  file an analysis owns with no output. Writing at the idle keeps the encode and the disk write off
+  the keystroke. Records of outputs that name another file are not written, and those files are
+  checked again. Workers have no store. Fallback: the compact results stay.
+- **The index's entries are not reloaded from the index file at the long idle.** Tried: the
+  readings became noisy by up to 6 KB, because the loader treats files written just before as
+  changed and analyses them again. The history-dependent bytes are to be fixed at their owner.
+- **The server's long idle (stage 5's server lane):**
+  - `nvs_host::quiet::LONG_IDLE` (600 s). The watch thread's `CompileQuiet::pass` frees the kept
+    graph and every path's kept code (`drop_analysis`, shared with `reconfigure`) once no compile
+    ran for it, then calls `return_freed_memory`.
+  - Use is a `used: AtomicBool` on `Compiled`, set by `program_over` only when clear, and read and
+    cleared by the watch thread each pass. No clock read or lock on the request path. Cost: one
+    byte per unit and one relaxed load per request.
+  - Development unloads a path unused for the long idle. Production and `nvs run` unload after
+    one hour (`UNLOAD_IN_PRODUCTION`), the fallback of the unload decision: a compile from the
+    store always costs more than a warm hit, and request latency outranks memory.
+  - An unload moves the pointer first, only if it is unchanged, then frees the path's units (not
+    a compile in flight), traces, kept code and read set, and rings the swap bell. A request that
+    runs keeps its own `Arc`. A race costs at most one extra compile.
+  - `idle 1 <seconds>` also wakes the watch thread (`Compiler::wake_watch`), and a skip counts as
+    after the work its pass finds. Log records `program unloaded` and `program loaded` say what
+    went and what the next compile read from the store.
 
 **Declined.**
 
@@ -400,12 +422,18 @@ memory behind.
 
 ### 5. after 10 minutes, the whole analysis state and kept code go, and a cold program is unloaded
 
-- [ ] `crates/nvs-lsp/src/graph.rs:1` and `crates/nvs-lsp/src/session.rs:118`: the long idle drops the
+- [x] `crates/nvs-lsp/src/graph.rs:1` and `crates/nvs-lsp/src/session.rs:118`: the long idle drops the
   compact results, the type table and the interner, and a request reads back the records it needs.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:87`: kept code is dropped at the long idle.
-- [ ] `crates/nvs-cli/src/script.rs:298`: a path entry unused for the long idle is unloaded once no
+  - [x] `Documents::long_idle` frees the graph, the interner, the trees and the kept analyses
+  - [x] `nvs_lsp::records` and the `Store` that `nvs lsp` passes, seeded and written by the server
+- [x] `crates/nvs-cli/src/cache/per_file.rs:87`: kept code is dropped at the long idle.
+- [x] `crates/nvs-cli/src/script.rs:298`: a path entry unused for the long idle is unloaded once no
   request holds its unit.
 - [ ] The `cold-idle` tests lose their `#[ignore]` and pass, run once by name.
+  - [x] `the_change_after_a_long_idle_does_the_work_a_warm_one_does`
+  - [x] `a_program_unused_for_the_long_idle_is_unloaded` and
+    `an_unloaded_program_answers_its_next_request_from_the_store`
+  - [ ] `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte`
 
 ### 6. every connection pool closes an idle connection
 
@@ -455,17 +483,24 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 to 4 are done. Stage 5 used one of its two sessions (`68f91954d7`): the language server's
-`LONG_IDLE` (600 s) calls `Documents::long_idle`, which empties the graph, the interner, the
-trees, the kept analyses and tokens, and logs `long idle: analysis state dropped; live N`.
-`target/release/nvs` is stale: run `bun nv relink --build` before a rest run.
+Stages 1 to 4 are done. Stage 5 used both of its sessions (`68f91954d7`, then `095e02230e`,
+`daf9041a96`, `a157075935`) and is not landed: three of its four `cold-idle` tests pass, and
+`after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` stays ignored. By the stop rule
+the loop is BLOCKED on it. `target/release/nvs` is stale: run `bun nv relink --build` before a
+rest run.
 
-The baseline test is written and ignored. Bisected step by step: an edit and its undo, a request
-and a do-nothing notification leave 0 bytes. An open and close of a second program leaves 72 to
-73 bytes, once, whatever the count (one path kept; not `Documents::close`, `LensRows` or
-`index.changed`; suspect `SymbolIndex::inputs`). A disk change leaves 1882 bytes, because the index
-then checks the whole tree again (checked 20), which the store bridge fixes. The test client claims
-`didChangeWatchedFiles` registration, so no server watcher's late event resets the idle clock.
+Landed this session: the language server's store bridge (`nvs_lsp::records`, `Store`,
+`serve_with`), and the server's long idle and unloading (standing decisions). Measured: after the
+long idle, a body edit of a library class checked 4 files without the store and 1 with it, as warm.
+
+The baseline test's findings, measured with a scratch test that read the heap at a long idle after
+each step: an open and close of each new program leaves 176, 236 and 72 bytes, so it grows with
+each distinct file opened. The same file again leaves 0. The first disk change of `tools/lib2.nvs`
+leaves 1575 bytes and the next two leave 0. Neither is the change graph, which the long idle frees.
+The suspect is the index's entries and postings: an entry analysed again holds the same rows in
+allocations whose sizes or layout depend on history (`SymbolIndex::post`/`unpost`, one
+`Arc<Path>` per post, a 72-byte path; and the `BTreeMap`/`FxHashMap` layouts after removes and
+inserts). Reloading the index from its file at the long idle was tried and reverted (decision).
 
 Every zero-growth test stage 2 named is still red (bytes in `b2dc700cd9`'s body). Nightly run
 47011566395 failed on `origin/main`, 119 commits behind local `main`, which has each fix
@@ -474,25 +509,16 @@ an `nvs-host` test that counts a parked core's wakes.
 
 ### Next
 
-Stage 5, session 2 of 2, the last its stop rule allows. It has two lanes, so split it: the session
-takes the language server, and one writing subagent takes the server's lane in a worktree.
+Stage 5 waits on the user: its two sessions are spent, and only the baseline test is left. Once
+the user allows another session, it takes one item:
 
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:120` (`seed`) and `:194` (`prepare`): the
-  language server's store bridge, as the standing decision says, a trait in `nvs_lsp` passed from
-  `crates/nvs-cli/src/lsp.rs:39`. Then un-ignore
-  `the_change_after_a_long_idle_does_the_work_a_warm_one_does` (`cold_memory.rs`), comparing the
-  `checked=` count of an edit's work line before and after the long idle.
-- [ ] `crates/nvs-lsp/src/index.rs:839` (`inputs`, the suspect): find the 73 bytes an open and
-  close keeps, and free them at the long idle or at close.
-  Then un-ignore the baseline test and run it once by name (about 1.2 s).
-- [ ] The server's lane: its long idle from `CompileQuiet::pass` (`crates/nvs-cli/src/script.rs:2967`)
-  and `Quiet::wait` (`crates/nvs-host/src/quiet.rs:52`); kept code at
-  `crates/nvs-cli/src/cache/per_file.rs:87`; unloading at `crates/nvs-cli/src/script.rs:298`; the
-  two unload tests in `cold_memory.rs`.
-
-If any of these is not green at the end of that session, the stop rule applies: the tests stay
-ignored, the findings go in `### State`, and the session ends `BLOCKED stage 5 not landed in two
-sessions`.
+- [ ] `crates/nvs-lsp/src/index.rs:3052` (`post`) and `:3101` (`unpost`), and the maps of
+  `SymbolIndex` (`index.rs:726`): find the bytes an open of a new file and a first disk change
+  leave, at their owner. One way: a `SymbolIndex::compact` the long idle calls, which rebuilds
+  each map and set from its contents (`collect`, whose layout depends on the contents alone) and
+  shares one `Arc<Path>` per file. Then remove the `#[ignore]` of
+  `after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte` and run it once by name
+  (about 1.5 s).
 
 A rest run takes long: `rest-lsp` is 77 minutes for 1000 walks. Run it with `run_in_background`,
 its output in a file under `.agent-tmp/`.
