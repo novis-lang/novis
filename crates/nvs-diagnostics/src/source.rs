@@ -481,6 +481,32 @@ pub fn canonical_key(path: &Path) -> PathBuf {
     resolved_key(path).unwrap_or_else(|| path.to_path_buf())
 }
 
+/// The [`canonical_key`] a file that does not resolve had while it existed:
+/// the nearest folder on its way that resolves, with the rest of the path
+/// joined to it, and the path itself where no folder resolves.
+///
+/// A reader that keyed a file while it existed finds a deleted file under
+/// this key. On Windows a resolved path carries `\\?\`, so the path alone is
+/// a second key for the same file. Cost: one `canonicalize` per missing
+/// folder on the way.
+#[must_use]
+pub fn folder_key(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut at = path;
+    while let (Some(parent), Some(name)) = (at.parent(), at.file_name()) {
+        rest.push(name);
+        if parent.as_os_str().is_empty() {
+            break;
+        }
+        if let Ok(mut key) = parent.canonicalize() {
+            key.extend(rest.iter().rev());
+            return key;
+        }
+        at = parent;
+    }
+    path.to_path_buf()
+}
+
 /// [`canonical_key`] where `path` resolves, and `None` where it does not.
 ///
 /// A caller that keeps keys needs the difference: a path that resolved names

@@ -1141,7 +1141,16 @@ impl SymbolIndex {
     /// documents' analyses alone: in a library many programs read, every
     /// program and test is a reader of every file.
     pub fn refresh(&mut self, documents: &Documents, changed: &Path) -> Refreshed {
-        let key = canonical_key(changed);
+        // A deleted file is found under the key it had while it existed. A
+        // buffer for a file nobody saved keeps the path as its key.
+        let key = nvs_diagnostics::resolved_key(changed).unwrap_or_else(|| {
+            let gone = nvs_diagnostics::folder_key(changed);
+            if self.files.contains_key(&gone) || !self.readers_of(&gone).is_empty() {
+                gone
+            } else {
+                changed.to_path_buf()
+            }
+        });
         self.change += 1;
         // An entry that panicked on a worker recorded no reads, so it is no
         // reader of its own file. Its file changed, so it waits again.
@@ -1247,7 +1256,16 @@ impl SymbolIndex {
                 self.marked.entry(key).or_insert(before);
             }
             None => {
-                for entry in held {
+                // A file nobody has read yet, such as one just created, is
+                // read by every program with a folder it lies in, since a
+                // program finds its classes by listing those folders.
+                let listers: Vec<PathBuf> = self
+                    .programs
+                    .iter()
+                    .filter(|(_, folders)| folders.iter().any(|(root, _)| key.starts_with(root)))
+                    .map(|(entry, _)| entry.clone())
+                    .collect();
+                for entry in held.into_iter().chain(listers) {
                     self.queue_whole(entry);
                 }
             }
