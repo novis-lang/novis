@@ -231,6 +231,15 @@ kilobytes. What exists to build on:
   marks start far from its balance, so its first allocation reaches `gauge::report`, and an ended
   thread's later frees reach it the same way. The allocation path is unchanged.
 
+- **A watched test run prints its live heap only for a test.** `nvs test --watch` has no reload
+  endpoint. Under the test-only environment variable `NVS_TEST_HEAP`, it prints `heap <N>` with
+  `process_live_bytes` on standard error after each run's `Waiting for a file to change.` line, and
+  `a_watched_test_run_grows_nothing` reads that line. Nothing changes for a user. Fallback: the watch
+  opens a reload endpoint that answers `heap 1` alone.
+- **A server case is at rest once its heap stays the same for 700 ms**, which is longer than the
+  suite's `wall_time` of 500 ms. A cancelled request runs until its wall time stops it, so a shorter
+  window could read the heap while that request still runs.
+
 **Declined.**
 
 - A setting for each idle time: no user needs another number, and an idle process costs nothing either
@@ -275,6 +284,11 @@ memory behind.
 - [ ] `crates/nvs-cli/tests/zero_growth.rs:1` and `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: every test the
   two `zero-growth` checks name, on generated apps under neutral names. They run now, and each one that
   fails is named in the commit body with the bytes it grew.
+  - [x] `lsp_zero_growth.rs`: every request kind, every edit kind, an open and a close, a disk change
+  - [x] `zero_growth.rs`: the request, failing, limited, reload, `nvs reload` and scheduled-job cases
+  - [ ] `zero_growth.rs`: the request kinds still missing, a session, an HTTP client call and a refused
+    access
+  - [ ] `zero_growth.rs`: `a_watched_test_run_grows_nothing`, with the heap line of `nvs test --watch`
 - [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: every test of the `warm-idle`, `cold-idle` and `pools`
   checks, each with `#[ignore = "fails until cold-memory-returns stage <n>"]`, each run once by name.
 
@@ -351,30 +365,42 @@ process, are this stage's work.
 
 ### State
 
-Stage 1 is done. Stage 2 has had one session. Its first item landed: `process_live_bytes` sums
-every thread's balances and every ended thread's, exact to the byte (`45514fc6d8`), and a running
-server's reload endpoint answers `heap 1` with that figure (`6019055ece`). Two readings of a
-server at rest are equal (`capture_window.rs`'s `the_heap_line_reads_the_same_live_heap_twice_at_rest`),
-and `process_heap.rs` checks the sum across an ended thread. `budget::idle_clock` and
-`budget::skip_idle_time` are the idle clock stages 4 and 5 wait on.
+Stage 1 is done. Stage 2 has had two sessions; its live-heap item is done, and most of its
+zero-growth item. Session 2 landed both suites (`9c3164229e`) and formatted the last session's
+`registry.rs` and `budget.rs`, which rustfmt had not (`b85041c7b6`).
 
-The nightly sweep's five failures were from run 47011566395 on `origin/main` (`9967a08c`), 102
-commits behind local `main`. All five are the ones the last session found fixed on local `main`:
-`pin-project-lite`, `walk.rs` and `incremental.rs`, the macOS `incremental_reload` cases, and the
-`requests.shot` site shot. Nothing new to fix until `main` is pushed.
+- `crates/nvs-lsp/tests/lsp_zero_growth.rs` runs every request kind, five edit kinds, an open and a
+  close, and a disk change, in 5 s. Only `a_disk_change_grows_nothing` is red: 16687 bytes over
+  eight runs.
+- `crates/nvs-cli/tests/zero_growth.rs` starts one server per case and reads `heap 1`. Red, in bytes
+  over eight runs: a plain page 39168, a database query 17264, a template 9792, an upload 10728;
+  a thrown error 39616, a page not found 30312, a body that is not JSON 9792; a request stopped by
+  its memory limit 19584 (the time-limit kind did not print, so it grew nothing), a cancelled request
+  18072; a body edit 49896, a method edit 9792, a failing edit 28864, a stopped compile 128.
+  `nvs_reload_grows_nothing` and `a_scheduled_job_grows_nothing` are green. The run takes about 60 s,
+  mostly the job case. The figure 9792 comes back in three kinds, so one owner per request is likely.
+  Stage 8 fixes these, not this stage.
+
+The stage's two-session limit is reached. What is left is small and needs no new design, so the
+next session finishes it rather than ending `BLOCKED`. The nightly failures are still run
+47011566395 on `origin/main` (`9967a08c`), now 107 commits behind local `main`, all fixed locally.
 
 ### Next
 
-Stage 2's other two items. `rule:programs/memory-comes-back-to-its-baseline`
+Stage 2's last pieces. `rule:programs/memory-comes-back-to-its-baseline`
 
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:1`: the server operation kinds. Start a built `nvs serve`
-  as `crates/nvs-cli/tests/capture_window.rs:62` does, and read the heap with its `line("heap 1")`
-  (`capture_window.rs:176`). Run each kind ten times, read after the second and the tenth, once both
-  readings are equal twice in a row. Every test is expected to go red where it finds growth on today's
-  code; the commit body names each with its bytes.
-- [ ] `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: the language server operation kinds, red the same
-  way. Start the server as `crates/nvs-lsp/tests/walk.rs:110` does, read
-  `nvs_runtime::budget::process_live_bytes` in the test, one case at a time under one lock.
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: the `warm-idle`, `cold-idle` and `pools` tests, ignored.
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:51`: add the missing request kinds to `app` and to
+  `every_request_kind_grows_nothing` (`:362`) and `every_failing_request_kind_grows_nothing`: a
+  session (find a session store that needs no Redis), an HTTP client call (`client_relax.rs` may
+  show how a loopback URL is allowed), and a refused access (a route with `#[Core\Access]`, or a
+  cross-origin `POST`, which is a 403).
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:362`: `a_watched_test_run_grows_nothing`, as the standing
+  decision on a watched test run says: `NVS_TEST_HEAP` makes `crates/nvs-cli/src/main.rs:3612` print `heap <N>` to
+  standard error. Start the watch as `crates/nvs-cli/tests/test_watch.rs:67` does and wait as its
+  `awaits` (`:110`) does.
+- [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: the `warm-idle`, `cold-idle` and `pools` tests, each
+  `#[ignore = "fails until cold-memory-returns stage <n>"]`, run once by name.
+
+Expected red until stage 8: every zero-growth test named above as red.
 
 ### Backlog
