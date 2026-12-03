@@ -1276,7 +1276,8 @@ mod tests {
     /// A callable declaring one `int` parameter, built by hand the way
     /// `nvs_ir::lower::lower_anon_fn` lays one out: the arity and the tag
     /// nibbles in its first two slots, and `invoke` in its class's table.
-    fn one_int_param() -> Value {
+    /// The caller releases the callable, then drops the table.
+    fn one_int_param() -> (Box<ClassTable>, Value) {
         let mut table = ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
         let invoke: NvsFn = takes_one;
@@ -1299,17 +1300,17 @@ mod tests {
             }],
         );
         table.set_callable(id);
-        let table: &'static ClassTable = Box::leak(Box::new(table));
+        let table = Box::new(table);
         #[expect(
             unsafe_code,
-            reason = "the table is leaked, so the descriptor outlives every \
-                      instance made from it"
+            reason = "the table is boxed, so its descriptor does not move, and the \
+                      caller releases the one instance before it drops the box"
         )]
         // SAFETY: as the reason says.
         let object = unsafe { NvsObj::new(table.desc(id)) };
         object.set_field(CALLABLE_ARITY_SLOT, Value::int(1));
         object.set_field(CALLABLE_PARAM_TAGS_SLOT, Value::int(Tag::Int as i64));
-        Value::object(object)
+        (table, Value::object(object))
     }
 
     /// A proven callable called with the argument it declares runs, and an
@@ -1322,7 +1323,7 @@ mod tests {
     #[cfg(debug_assertions)]
     fn a_debug_build_checks_a_proven_callback_and_traps_a_mismatch() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let callable = one_int_param();
+        let (table, callable) = one_int_param();
         assert!(!callable.is_proven_callable());
         assert!(
             call_callable(&mut ctx, callable, &[Value::bool(true)]).is_err(),
@@ -1344,5 +1345,11 @@ mod tests {
             message.contains("called as a proven callback"),
             "the trap names the proof: {message}"
         );
+        #[expect(unsafe_code, reason = "the case owns the one reference `one_int_param` made")]
+        // SAFETY: as the reason says, and the table is dropped after it.
+        unsafe {
+            callable.release();
+        }
+        drop(table);
     }
 }

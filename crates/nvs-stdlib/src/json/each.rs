@@ -864,7 +864,7 @@ mod tests {
         assert_eq!(owners, 1, "the walk let go of the element it moved past");
         released(first);
         released(second);
-        assert!(next(&mut ctx, elements).unwrap().is_some());
+        released(next(&mut ctx, elements).unwrap().expect("a third element"));
         assert!(next(&mut ctx, elements).unwrap().is_none());
         released(elements);
 
