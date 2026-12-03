@@ -217,3 +217,41 @@ echo $b->$key, \"/\", $b->shout;
 ";
     assert_eq!(output_of(source), "hi!/yo!/yo!");
 }
+
+/// An erased or keyed read gives an owned reference on both routes, a slot's
+/// value and a `get` hook's return, and its consumer releases it. A second run
+/// of every such read leaves no byte on the thread.
+#[test]
+fn an_erased_read_frees_what_a_get_hook_returned() {
+    let source = "<?nvs
+class Box {
+    public string $label = \"hi\";
+
+    public string $shout {
+        get => $this->label . \"!\";
+    }
+}
+
+Box $b = new Box();
+mixed $m = $b;
+object $o = $b;
+property<Box> $key = \"shout\" as property<Box>;
+property<Box> $plain = \"label\" as property<Box>;
+echo $m->shout, $o->shout, $b->$key, $m->label, $b->$plain;
+string $kept = $b->$key;
+echo $kept, $m->shout ?? \"none\";
+";
+    assert_eq!(output_of(source), "hi!hi!hi!hihihi!hi!");
+    let unit = compile(source).expect("the fixture compiles");
+    let mut left = 0;
+    for _ in 0..2 {
+        let before = nvs_runtime::budget::live_bytes();
+        let mut ctx = Ctx::buffered();
+        unit.install_in(&mut ctx);
+        let entry = unit.script().expect("the script frame was compiled");
+        entry.call(&mut ctx).expect("the script ran to completion");
+        drop(ctx);
+        left = nvs_runtime::budget::live_bytes() - before;
+    }
+    assert_eq!(left, 0, "a second run left {left} bytes");
+}

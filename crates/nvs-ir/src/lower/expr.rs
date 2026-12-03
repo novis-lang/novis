@@ -6800,8 +6800,9 @@ impl<'a> Lowering<'a> {
     /// object's class implements `LateInit`
     /// (`rule:classes/late-init-initializes-on-the-first-read`), and throws
     /// the `LogicError` of `rule:classes/an-unwritten-property-read-throws`
-    /// where it does not. The value it returns is borrowed and not used: the
-    /// caller's `FieldGet` reads the slot again on the joined block.
+    /// where it does not. The value it returns is owned and not used, so it
+    /// is released at once: the caller's `FieldGet` reads the slot again on
+    /// the joined block.
     #[expect(
         clippy::too_many_arguments,
         reason = "the receiver, the two names the slot is found by, the field's \
@@ -6841,7 +6842,7 @@ impl<'a> Lowering<'a> {
                 else_edge: unset_edge,
             },
         );
-        self.emit_fallible(
+        let (initialized, read_ty) = self.emit_fallible(
             unset,
             ty,
             InstKind::SlotGet {
@@ -6852,6 +6853,9 @@ impl<'a> Lowering<'a> {
             },
             env,
         );
+        if read_ty.is_refcounted() {
+            self.emit_release(unset, initialized);
+        }
         self.seal(unset, Terminator::Jump(set));
         self.seal(written, Terminator::Jump(set));
         let pre_env = env.clone();
@@ -7154,10 +7158,10 @@ impl<'a> Lowering<'a> {
     /// receiver's shape lists is proven present — so the landing block is the
     /// price of the rule's erased half being expressible at all.
     ///
-    /// The refcounting is the class receiver's, minus the hook case.
-    /// `InstKind::SlotGet` borrows, so a base that is itself a fresh producer
-    /// — `$e->issues["0"]->path` — has to hand the value read out of it a
-    /// reference of its own before the base is released underneath it.
+    /// `InstKind::SlotGet` gives a reference the consumer owns, whether a slot
+    /// or a `get` hook gave the value, so the read is a fresh producer
+    /// (`Self::aliasing_read`). A base that is itself a fresh producer, such
+    /// as `$e->issues["0"]->path`, is released right after the read.
     fn lower_shape_property_access(
         &mut self,
         object: &Expr,
@@ -7195,9 +7199,6 @@ impl<'a> Lowering<'a> {
             env,
         );
         if base_is_temporary {
-            if ty.is_refcounted() {
-                self.emit_retain(*cur, v);
-            }
             self.release_temporaries_since(mark, *cur);
         }
         self.close_nullsafe(guard, v, ty, env, cur)
@@ -7212,8 +7213,8 @@ impl<'a> Lowering<'a> {
     /// receiver, on the same fresh-producer rule, and the **key**, because
     /// `$obj->{$prefix . $field}` builds a string this frame then owns and
     /// [`InstKind::KeyGet`] only borrows. Both are released on whichever edge
-    /// the read takes, and the result is retained first for the receiver's
-    /// reason — the slot that owns it may be inside the value about to go.
+    /// the read takes. The result is a reference the consumer owns, as
+    /// [`Self::lower_shape_property_access`]'s is.
     fn lower_keyed_property_access(
         &mut self,
         object: &Expr,
@@ -7256,9 +7257,6 @@ impl<'a> Lowering<'a> {
             env,
         );
         if staged {
-            if ty.is_refcounted() {
-                self.emit_retain(*cur, v);
-            }
             self.release_temporaries_since(mark, *cur);
         }
         self.close_nullsafe(guard, v, ty, env, cur)
@@ -8139,6 +8137,9 @@ impl<'a> Lowering<'a> {
                         else_edge: missing_edge,
                     },
                 );
+                // The read gives an owned reference, which is staged while the
+                // field's own test runs and released once it ends.
+                let mark = self.temporaries_mark();
                 let (held, _) = self.emit_fallible(
                     read,
                     Ty::Tagged,
@@ -8150,9 +8151,11 @@ impl<'a> Lowering<'a> {
                     },
                     env,
                 );
+                self.own_temporary(held);
                 let mut tested = read;
                 let (answer, _) =
                     self.emit_test_shape(*field, held, Ty::Tagged, span, env, &mut tested);
+                self.release_temporaries_since(mark, tested);
                 self.seal(tested, Terminator::Jump(merge));
                 let phi = self.emit(
                     merge,

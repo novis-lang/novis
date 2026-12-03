@@ -1904,9 +1904,10 @@ pub enum InstKind {
     /// non-object receiver is a catchable throw in PHP's own wording; every
     /// *statically* non-object receiver is `E0495` at the checker.
     ///
-    /// Borrows its receiver exactly as [`InstKind::FieldGet`] does: the slot
-    /// keeps owning what it holds, so a consumer that outlives the receiver
-    /// owes the read value a retain.
+    /// Borrows its receiver, and **its result is owned**: the runtime retains
+    /// a slot's value, and a `get` hook's return is already fresh. So every
+    /// erased read is a fresh producer, and its consumer releases it. Cost:
+    /// one retain and one release per read, beside the call it already is.
     SlotGet {
         /// The receiver, already lowered — a [`Ty::Object`], or a
         /// [`Ty::Tagged`] whose tag this instruction checks.
@@ -2036,9 +2037,8 @@ pub enum InstKind {
     /// reaches storage past a per-property `get`/`set` hook — is recorded on
     /// `nvs_runtime::nvs_object_key_get` and closes for every caller at once.
     ///
-    /// Borrows its receiver and its key exactly as [`InstKind::SlotGet`]
-    /// borrows its receiver: the slot keeps owning what it holds, so a consumer
-    /// that outlives the receiver owes the read value a retain.
+    /// Borrows its receiver and its key, and its result is owned, exactly as
+    /// [`InstKind::SlotGet`]'s is.
     KeyGet {
         /// The receiver, already lowered — a [`Ty::Object`], or a
         /// [`Ty::Tagged`] whose tag the runtime checks, exactly as

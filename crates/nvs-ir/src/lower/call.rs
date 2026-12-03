@@ -1697,23 +1697,28 @@ pub(crate) fn delegation_forward(
         // branch is: the runtime calls `initProperty` where the object's class
         // implements `LateInit`, and throws the `LogicError` where it does
         // not or where the slot is still unset after the call. The value it
-        // returns is borrowed and not used, because the body reads the slot
-        // again.
+        // returns is owned and not used, so it is released at once, because
+        // the body reads the slot again.
         let initialized = ids.next_value();
         guard_blocks.push(BasicBlock {
             id: unset,
-            insts: vec![Inst {
-                result: Some(initialized),
-                ty: Some(Ty::Object),
-                kind: InstKind::SlotGet {
-                    object: this,
-                    field: delegation.field.clone(),
-                    slot: 0,
-                    absent: AbsentKey::Throws,
+            insts: vec![
+                Inst {
+                    result: Some(initialized),
+                    ty: Some(Ty::Object),
+                    kind: InstKind::SlotGet {
+                        object: this,
+                        field: delegation.field.clone(),
+                        slot: 0,
+                        absent: AbsentKey::Throws,
+                    },
+                    on_error: Some(stopped),
+                    raise_site: None,
                 },
-                on_error: Some(stopped),
-                raise_site: None,
-            }],
+                plain(InstKind::Release {
+                    operand: initialized,
+                }),
+            ],
             term: Terminator::Jump(body),
         });
         entry_block = body;

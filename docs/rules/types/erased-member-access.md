@@ -93,6 +93,14 @@ to.
   receiver, one binary search of the method table by name, a shift, a mask and a compare per argument,
   one class walk per class-typed argument and one element walk per typed-array argument.
 
+**An erased or keyed property read gives a reference its consumer owns, whether a slot or a `get`
+hook gave the value.** A slot's value is retained by the runtime, and a hook's return is already
+fresh, so the compiled read is a fresh producer like a call, and its consumer releases it. When the
+slot route borrowed and the hook route did not, every hooked read through `mixed`, `object`, a shape
+or a key leaked one reference. Cost: one retain and one release per erased read, beside the helper
+call it already is. Declined: retaining only the slot's value where the lowering asks for an owned
+one, which keeps two ownership answers for one instruction.
+
 **Declined:**
 - **Dispatching a method call through `object` or a shape.** Refusing is the reversible choice: a
   later decision can turn `E0477` into dispatch, while a program that already dispatched could not be

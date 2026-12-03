@@ -6493,9 +6493,9 @@ pub unsafe extern "C" fn nvs_object_field_get(ptr: *mut ObjHeader, index: usize)
 /// cost an allocation, and the name is a compile-time constant on every path
 /// that reaches here.
 ///
-/// **Borrows.** `out` receives the slot's value without a retain, exactly as
-/// an inline `FieldGet` load does, so a consumer that outlives the receiver
-/// owes it the retain — see `nvs_ir::InstKind::SlotGet`.
+/// **Owned.** `out` receives a reference the caller owns, whether the slot or
+/// a `get` hook gave the value. The slot's value is retained, and a hook's
+/// return is already a fresh reference. See `nvs_ir::InstKind::SlotGet`.
 ///
 /// `hint` is the slot the static type said the field was at; see
 /// [`ClassDesc::field_slot`] for what it buys and when it is wrong.
@@ -6989,9 +6989,8 @@ fn read_erased_property(
 /// is the ordinary erased read, so a `get` hook runs and a slot never written
 /// throws, rather than a second copy of those rules reading the slot itself.
 ///
-/// The two routes hand back different ownership: a slot is borrowed and a
-/// `get` hook's return is a fresh reference. This retains the first and passes
-/// the second through, so neither leaks nor is released twice.
+/// Both routes give a reference the caller owns, as every erased read does
+/// ([`read_erased_property_hinted`]).
 ///
 /// **The caller has already asked visibility from its own call site**
 /// ([`Ctx::field_is_visible_from`]), so this reaches a `private` or
@@ -7005,28 +7004,22 @@ pub fn read_erased_property_owned(
     receiver: Value,
     name: &str,
 ) -> crate::HelperResult {
+    read_erased_property(ctx, receiver, name, Reach::Checked)
+}
+
+/// A slot's value as a reference the caller owns: the slot keeps its own, and
+/// this adds one for the reader.
+fn owned_slot_value(held: Value) -> Value {
     #[expect(
         unsafe_code,
-        reason = "the caller owns the receiver, so a non-null object pointer is a \
-                  live allocation and its descriptor is too"
+        reason = "the slot's reference belongs to the receiver, which the caller \
+                  keeps live for this call, and the value is being handed on, \
+                  which is exactly `Value::retain`'s obligation"
     )]
-    let hooked = receiver
-        .obj_ptr()
-        .filter(|ptr| !ptr.is_null())
-        .is_some_and(|ptr| unsafe { (*NvsObj::class_of(ptr)).hook_row(name, false).is_some() });
-    let read = read_erased_property(ctx, receiver, name, Reach::Checked)?;
-    if !hooked {
-        #[expect(
-            unsafe_code,
-            reason = "the slot's reference belongs to the receiver, which the caller \
-                      keeps live for this call, and the value is being handed on — \
-                      which is exactly `Value::retain`'s obligation"
-        )]
-        unsafe {
-            read.retain();
-        }
+    unsafe {
+        held.retain();
     }
-    Ok(read)
+    held
 }
 
 /// What a read answers for a name the receiver's concrete class does not
@@ -7102,6 +7095,10 @@ fn hidden_property(desc: &ClassDesc, slot: Option<usize>, name: &str, verb: &str
 /// [`ClassDesc::field_slot`] for what one buys — and its answer for a name
 /// the class does not carry.
 ///
+/// **The result is a reference the caller owns** on both routes. A slot's
+/// value is retained, and a `get` hook's return is already fresh, so the
+/// compiled consumer is the same whichever route gave the value.
+///
 /// **A hooked property is read through its `get` hook**, found on the
 /// descriptor exactly as [`write_erased_property`] finds the `set` one and
 /// called with the same receiver-in-slot-0 convention a compiled site uses.
@@ -7175,7 +7172,7 @@ fn read_erased_property_hinted(
                   `slot_state`'s whole contract"
     )]
     match unsafe { slot_state(ptr, slot) } {
-        SlotState::Present(held) => Ok(held),
+        SlotState::Present(held) => Ok(owned_slot_value(held)),
         SlotState::Absent => match absent {
             AbsentField::Null => Ok(Value::null()),
             AbsentField::Throws => Err(Fault::thrown(format!(
@@ -7210,7 +7207,7 @@ fn read_erased_property_hinted(
                           and `desc` is still its own descriptor"
             )]
             match unsafe { slot_state(ptr, slot) } {
-                SlotState::Present(held) => Ok(held),
+                SlotState::Present(held) => Ok(owned_slot_value(held)),
                 SlotState::Absent | SlotState::Unwritten => Err(Fault::thrown_as(
                     crate::ThrownClass::Logic,
                     format!("`initProperty` returned, but `${name}` is still not initialized."),
@@ -8928,6 +8925,12 @@ mod tests {
                 read.is_ok(),
                 "the probe and the read disagree about `{name}` at hint {hint}"
             );
+            if let Ok(read) = read {
+                #[expect(unsafe_code, reason = "an erased read gives an owned reference")]
+                unsafe {
+                    read.release();
+                }
+            }
         }
         #[expect(unsafe_code, reason = "this frame made the receiver's reference")]
         unsafe {
