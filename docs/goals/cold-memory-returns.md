@@ -560,8 +560,8 @@ name:
 **The working tree holds unbuilt, uncommitted test edits** from seven writing subagents (brief:
 `.agent-tmp/lsan-brief.md`): each test releases what it makes, and a test helper's class table is
 kept in a `thread_local!` that frees it when the thread ends, in place of `Box::leak`. The `json.rs`
-subagent finished (its new `kept` helper; `each.rs` and `pieces.rs` needed nothing). The others were
-still running at the hand-off, so their files may be partly edited. They are about 30 test modules
+subagent finished (its new `kept` helper; `each.rs` and `pieces.rs` needed nothing). All seven
+finished and say every report in their files is handled, except `RESOURCES` and the empty array. They are about 30 test modules
 under `crates/nvs-runtime/src`, `crates/nvs-stdlib/src` and `crates/nvs-stdlib/tests`; `git status`
 lists them. No file outside a test module should have changed.
 
