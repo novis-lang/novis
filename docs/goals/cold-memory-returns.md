@@ -510,6 +510,11 @@ process, are this stage's work.
   - [x] `tools/asan/lsan.supp` exists, with its format and no entries.
   - [x] A sanitized child keeps `LSAN_OPTIONS` (`capability.rs`'s `exec`).
   - [ ] Every report of the discovery run is fixed at its owner or has an entry.
+    - [x] A dropped fault frees its slot values (`nvs_runtime::Slots`).
+    - [x] A thread's empty-array singleton is freed when the thread ends.
+    - [ ] Every test releases what it makes, and a test helper's class table is made once per
+      thread (seven writing subagents, disjoint files).
+    - [ ] The discovery run again, and each report left fixed or given an entry.
   - [ ] `deep.ts`'s two `asan` steps and `ci.yml`'s two set `detect_leaks=1` and the
     suppressions, and the comment above the `asan` job says leaks are on.
 
@@ -539,40 +544,50 @@ process, are this stage's work.
 
 ### State
 
-Stage 7 has had two sessions, and d32 gives it up to three more (user's call 4).
-`RESOURCES` is bounded by `RESOURCES_MAX` (1024) and not freed (`43724aa4e2`, standing decision).
-Its unit test passes, run once by name. `e8d8aff644` adds `tools/asan/lsan.supp` with no entries,
-`lintSuppressions` in `bun nv lints`, and `LSAN_OPTIONS` passed on to a sanitized child. CI and
-`deep.ts` still run `detect_leaks=0`. `target/release/nvs` is stale.
+Stage 7 has had three sessions; d32 allows it two more. The nightly reds stay fixed by unpushed commits.
 
-The discovery run is `deep --only asan` with `detect_leaks=1` and `LSAN_OPTIONS=exitcode=0` set by
-hand in `deep.ts:468` and `:472`, then reverted. It takes 9 minutes. Its log is
-`.agent-tmp/deep/asan.log`, and `bun .agent-tmp/lsan-summary.ts <log>` groups each leak by binary
-and frames. 35 binaries leak: the runtime and library unit tests (905 groups, about 10 MB, mostly
-values a test never releases), and 32 integration files, the largest `nvs-stdlib/tests/html_later.rs`
-(92), `in_place.rs` (21), `allocation_policy.rs` (12), `deadline_poll.rs` (11). `nvs-codegen` has
-none. Possible real leaks: `json.rs:4960`, `json.rs:2812`, `issue.rs:64`, `xml.rs:2559`.
+This session fixed two library leaks the discovery run found, each with a unit test run once by
+name:
+- `77c2ef72fb`: a `Fault::ThrownWithSlots` dropped before `record_fault` leaked its slot values
+  (`ParseError`'s issues, `DbError`'s kind). They are now `nvs_runtime::Slots`
+  (`crates/nvs-runtime/src/abi.rs:200`), which releases on drop. `into_vec` and iterating by value
+  hand the references out. Test: `a_dropped_fault_frees_its_slot_values`.
+- `1e2793a995`: the per-thread empty array of `nvs_array_new` was never freed when its thread
+  ended (112 bytes per thread). `EmptySlot` releases it on drop, and `release_pooled_blocks` gives it
+  up first (`crates/nvs-runtime/src/array.rs:3259`). Test:
+  `releasing_pooled_blocks_frees_the_empty_array`.
 
-All five nightly reds of run 47011566395 are fixed by local commits not yet pushed: `c5293170b9`,
-`ac287f70b1`, `b366c0bc31`, `eec832b5d9` and `95a071d71e`. Every zero-growth test is still red. Could
-go red at the gate: a test that counts a quiet core's wakes, since a pooled deadline bounds the wait.
+**The working tree holds unbuilt, uncommitted test edits** from seven writing subagents (brief:
+`.agent-tmp/lsan-brief.md`): each test releases what it makes, and a test helper's class table is
+kept in a `thread_local!` that frees it when the thread ends, in place of `Box::leak`. The `json.rs`
+subagent finished (its new `kept` helper; `each.rs` and `pieces.rs` needed nothing). The others were
+still running at the hand-off, so their files may be partly edited. They are about 30 test modules
+under `crates/nvs-runtime/src`, `crates/nvs-stdlib/src` and `crates/nvs-stdlib/tests`; `git status`
+lists them. No file outside a test module should have changed.
+
+Tools: `bun .agent-tmp/lsan-by-file.ts .agent-tmp/deep/asan.log [--tests | --file <path>]` groups
+the old log by the test that owns each report. Its log predates both fixes.
 
 ### Next
 
-1. The library frames named in § *State* first: read each one's owner, and fix a real leak there
-   with a unit test that counts its bytes.
-2. The test-owned leaks, one test binary per writing subagent (disjoint files), the largest first:
-   each test releases what it makes, or ends with the value dropped. A test helper that leaks a
-   class table per call (`html_later.rs:30`, `allocation_policy.rs:368`) makes it once per thread.
-   The session builds once they end, then reruns the discovery run.
-3. What is left lives for the process on purpose: the leaked class tables
-   (`crates/nvs-runtime/src/callable.rs:1173`), the gauge chunks (`budget/gauge.rs:374`),
-   `RESOURCES`. Each gets a `tools/asan/lsan.supp` entry with its reason and `Bound:`.
-4. `detect_leaks=1` and `LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp`
-   in `ci.yml:1833` and `:1851`, and the same with the WSL mirror's absolute path in `deep.ts:468`
-   and `:472`. The path is absolute because cargo runs each test binary in its crate's folder. The
-   comment above the `asan` job (`ci.yml:1797`) says leaks are on, and why both checks are needed.
+1. `git status`, then `cargo clippy --all-targets -- -D warnings` and fix what the subagents' edits
+   broke. Read each file's diff for a double release (a slot value read through `slots.iter()` or
+   `*slots` must not be released). Commit per crate, `test(<crate>): tests release what they make`.
+   A file whose edits look half done is finished from `--file <path>`'s reports.
+2. Files not yet covered, if a subagent did not finish: compare `git diff --stat` with
+   `lsan-by-file.ts`'s list and take the rest the same way.
+3. The discovery run again: `deep --only asan` with `detect_leaks=1` and `LSAN_OPTIONS=exitcode=0`
+   set by hand in `deep.ts:468` and `:472`, then reverted (9 minutes). Fix each report left at its
+   owner.
+4. What lives for the process on purpose gets a `tools/asan/lsan.supp` entry with reason and
+   `Bound:`: `native_callable`'s per-thread tables (`crates/nvs-runtime/src/callable.rs:1173`, used by
+   `nvs-server`), the gauge chunks (`budget/gauge.rs:374`), `RESOURCES`.
+5. `detect_leaks=1` and `LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp` in
+   `ci.yml:1833` and `:1851`, the WSL mirror's absolute path in `deep.ts:468` and `:472`, and the
+   comment above the `asan` job (`ci.yml:1797`) says leaks are on and why both checks are needed.
 
-Expected red until stage 8: every zero-growth test named above as red.
+Expected red until stage 8: every zero-growth test. Could go red at the gate: a test that counts a
+quiet core's wakes (a pooled deadline bounds the wait), and a test that reads a live heap across a
+`release_pooled_blocks`, which now also frees the empty array (112 bytes, given back at the next `[]`).
 
 ### Backlog
