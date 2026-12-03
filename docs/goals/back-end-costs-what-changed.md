@@ -425,7 +425,9 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 8 are done, and stage 9's close is green (`8f5eff2b7b`, `82a2ea9579`). Nightly
+Stages 1 to 8 are done, and stage 9's close is green (`8f5eff2b7b`, `82a2ea9579`). The refused
+`DONE`'s close was red on rustfmt alone, in `crates/nvs-stdlib/src/site.rs` from the shot's fix;
+`71e10ec6c4` formats it, and `looper check --name close` is green. Nightly
 47011566395's failures are fixed: `supply chain` (`c5293170b9`), the shot (`95a071d71e`) and both
 `nvs-lsp` tests (`b366c0bc31`, `ac287f70b1`). `incremental.rs` and `walk.rs` pass on Windows and
 under `bun nv linux-test`. `bun nv verify --fast -p nvs-lsp` is green on Windows but `coverage`.
