@@ -467,6 +467,21 @@ fn capture_window_records_the_requests_it_matches_and_no_other() {
 
 /// A capture records nothing once its window passed, and a point records only while armed.
 // covers: directive:debug.remote, Core\Debug::recordIfArmed
+/// The endpoint's `heap 1` line reads the process's live heap. Two readings of a server with no
+/// work between them are the same to the byte.
+#[test]
+fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
+    let served = Served::start("window");
+    let first = served.line("heap 1")["live"]
+        .as_i64()
+        .expect("the reply has the live bytes");
+    let second = served.line("heap 1")["live"]
+        .as_i64()
+        .expect("the reply has the live bytes");
+    assert!(first > 0, "a served program holds memory: {first}");
+    assert_eq!(first, second, "nothing ran between the two readings");
+}
+
 #[test]
 fn capture_window_ends_at_its_window_and_a_point_records_only_while_armed() {
     let served = Served::start("window");

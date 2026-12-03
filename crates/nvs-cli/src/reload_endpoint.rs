@@ -46,6 +46,10 @@
 //!
 //! Only the serving account reaches the endpoint, so nothing a request sends arms a capture.
 //!
+//! **A `heap 1\n` line reads the live heap** (`rule:programs/memory-comes-back-to-its-baseline`).
+//! The reply is `{"live":N}`, the bytes the whole process has allocated and not freed, exact to
+//! the byte ([`heap`]). The zero-growth tests compare two readings of a server at rest.
+//!
 //! **Two reloads at once share one check.** A reply only comes from a check that began after the
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
 //! A reload that arrives while a reload's check runs stops it: the compiles of that check stop at
@@ -98,6 +102,9 @@ pub(crate) const CAPTURES: &[u8] = b"captures 1\n";
 
 /// The one request the endpoint answers.
 pub(crate) const REQUEST: &[u8] = b"reload 1\n";
+
+/// The line that reads the process's live heap.
+pub(crate) const HEAP: &[u8] = b"heap 1\n";
 
 /// How many connections are answered at once. A connection over it is closed at once.
 const CONNECTIONS: usize = 16;
@@ -246,6 +253,8 @@ fn answer(server: &Server, mut connection: Connection) {
         // caller wrote them, so it stops at its next unit.
         server.process.compiler().want();
         server.rounds.shared(|| server.checker.check())
+    } else if line == HEAP {
+        Arc::from(heap())
     } else {
         let Some(reply) = capture(&server.process, &line, Instant::now()) else {
             return;
@@ -354,6 +363,19 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
         }
     }
     None
+}
+
+/// The reply to a `heap 1` line: `{"live":N}`, with `N` the bytes the whole process has
+/// allocated and not freed ([`nvs_runtime::budget::process_live_bytes`]).
+///
+/// The reading is taken while this answer runs, so it includes this connection's own buffers and
+/// its deadline thread. Those are the same size at every reading, so two readings of a process at
+/// rest differ by exactly what the process gained or freed in between.
+fn heap() -> String {
+    format!(
+        "{{\"live\":{}}}\n",
+        nvs_runtime::budget::process_live_bytes()
+    )
 }
 
 /// The reply to a `capture 1`, `disarm 1` or `captures 1` line at `now`, or `None` for any other
