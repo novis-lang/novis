@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A thread a library starts keeps a block cache nobody releases.** In `cold-memory-returns`
+  stage 8, notify's watcher thread cached 25 more blocks per burst, and the resting memory crept
+  with it. A temporary hook that wrote each linked thread's name and cache count on `heap 1`
+  found it in one run, where block dumps by address had not. Such a thread calls
+  `budget::shut_pooled_blocks` from its callback. See `crates/nvs-cli/src/watcher.rs`.
 - **A thread's frees after it released its block cache are stranded when it ends, unless the
   cache is shut.** In `cold-memory-returns` stage 8, each reload endpoint connection left about
   seven blocks for the process: the closure's captures and std's thread handle were freed after

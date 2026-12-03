@@ -577,46 +577,50 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 6 (d35). Both zero-growth suites stay green (session 2). Every nightly red of
+Stage 8, session 7 (d36). Both zero-growth suites stay green (session 2). Every nightly red of
 run 47011566395 (on `9967a08c26`) has its fix in `HEAD`, not pushed: `c5293170b9` (yanked
 `pin-project-lite`), `95a071d71e` (the debug viewer's shot), `eec832b5d9` (macOS
 `incremental_reload`), `b366c0bc31` (`walk` stats no file), `ac287f70b1` (`nvs-lsp` incremental
-deleted file, run once on Linux with `bun nv linux-test` this session: green). The next full
-gate's push carries them.
+deleted file). The next full gate's push carries them.
 
 Landed this session:
 
-- `92f9460ca1`: a thread that ends shuts its block cache (`alloc::shut_cache`). Its last frees
-  were stranded before: about seven blocks per reload endpoint connection, 1100 per burst.
-- `7714220723`: the reload check thread collects at each `collect_everywhere` (`on_collect`).
+- `20d737af9b`: notify's watcher thread (`notify-rs windows loop`) shuts its cache and collects
+  after each event (`budget::shut_pooled_blocks`), in `nvs serve` and `nvs lsp`. Its cache grew
+  about 25 blocks per burst before, and the floor crept 80.9, 82.6, 85.7, 86.8, 87.3 MB.
+- `0e62a1fbba`: `collect_everywhere` waits (5 s at most) until every serving core read the new
+  count before it wakes the main and check threads, and the watch thread collects last, after
+  `rewatch`. Its 706 cached blocks at every rest are 0 now.
 
-Windows, `serve-mem --copies 16 --mode development --bursts 4 --rest`, private MB at rests 0-4
-(live 3.2 MB each): at `fd50eb5234` 83.1, 87.7, 89.1, 95.5, 97.5; after `92f9460ca1` 81.9,
-155.8, 307.0, 90.5, 90.8; after `7714220723` 83.4, 82.8, 149.4, 122.1, 88.6. The floor is flat
-at 83 to 90 MB, and some rests read 30 to 220 MB above it, gone at the next rest. A block dump
-showed one such rest held about 7000 blocks one thread cached, another 2500 empty pages.
+A temporary `heap 1` hook (not committed) wrote each linked thread's name (copied in
+`registry::link`), cache count and balance to a file: no thread caches a block at a spike.
+
+Windows `serve-mem --copies 16 --mode development --bursts 4 --rest`, private MB at rests 0-4,
+live 3.2 MB unless noted: watcher fix alone 87.9, 81.6, 153.5 (26.3 MB live), 131.6, 83.9;
+with `0e62a1fbba` 80.9, 123.9, 107.3, 99.9, 174.0 and 80.8, 123.9, 127.6, 111.1, 102.0. Rest 1
+read 123.9 MB in both runs. `heap_committed` agrees with the private bytes, so the pages are
+mimalloc's.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Find which thread holds the spikes at a rest. The dump that found them was a temporary
-   function in `budget`, called from `heap 1` only while the live heap is under 10 MB: it wrote
-   each area (`start committed used`) and each block (`addr size area`) that
-   `mi_heap_visit_blocks(NULL, true, ..)` visits to a file, and a script diffed two dumps by
-   address. The visit is not safe while other threads allocate: a dump during a burst killed the
-   server. Extend the dump to name the owning thread: on
-   v3 the visit's heap argument is not per thread, so record each area's owner another way, for
-   example by calling the dump from each thread that collects (`collect_until`, a core's rest,
-   the check thread's `Job::Collect`, the blocking pool) with `mi_heap_visit_blocks` on
-   `mi_heap_get_default()` and the thread's name. Threads not yet asked to collect at the long
-   idle are the candidates: the codegen pool's scoped threads (their pages are abandoned when
-   they end), `nvs-join`, the accept and deadline threads, and the store writer. Fix at the owner
-   by having it collect at `collect_everywhere` (`on_collect` now exists for a thread that waits
-   on a channel).
-2. Then run `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows and Linux
+1. Make one forced purge run after every collector ended. In mimalloc v3
+   (`libmimalloc-sys-0.1.49/c_src/mimalloc/v3/src/arena.c:2162`, `mi_arenas_try_purge`) only
+   one thread purges at a time: `mi_atomic_guard(&purge_guard)` skips a forced purge that finds
+   another running. The main thread (`collect_until`), the check thread (`Job::Collect`) and the
+   watch thread collect at the same moment, so pages freed after the purging thread's scan stay
+   committed. The purge delay is 1000 ms, and nothing forces a purge at a rest. Suggested: each
+   collector counts its collect as done (a counter and condition variable in
+   `crates/nvs-host/src/quiet.rs`), `collect_everywhere` waits for the main thread and every
+   `on_collect` watcher as it waits for the cores, and the watch thread's `return_freed_memory`
+   after `rewatch` (`crates/nvs-cli/src/script.rs`, the loop in `start`) is then the last one.
+2. Then the 26 MB live at rest 2 of the first run above: a thread held it for 700 ms with no
+   compile counted. Read it with the thread hook described in `### State`, with no live-heap
+   filter.
+3. Then run `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows and Linux
    until five rests in a row sit on the floor.
-3. Then the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
+4. Then the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
    each, with `--max-trend 1`. Put their baselines and trends in
    `rule:programs/memory-comes-back-to-its-baseline`. If a few MB of fragmentation level off
    after burst 3, decide whether `--max-trend` reads from burst 3 instead of burst 1, and record
@@ -629,8 +633,9 @@ snapshot or IR test that prints an erased or keyed read's retain (`185233c88d`),
 a quiet core's wakes, a test that reads a live heap across a `release_pooled_blocks` (112 bytes)
 or a `return_freed_memory` (which now empties the thread's cache), a test that reads
 `pooled_blocks` on a thread after `run_then_release_pooled_blocks` (now always 0), a test that
-reads a `heap 1` reply's exact text, and on Windows a test that counts a fresh reactor's sockets
-or its first poll's events (`reserve_update_queue`).
+reads a `heap 1` reply's exact text, on Windows a test that counts a fresh reactor's sockets
+or its first poll's events (`reserve_update_queue`), and a `nvs-host` test that calls
+`publish_quiet` with two arguments or times `collect_everywhere` (it now waits for the cores).
 
 ### Backlog
 
