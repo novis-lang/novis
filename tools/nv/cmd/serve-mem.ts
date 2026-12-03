@@ -81,8 +81,8 @@
 // the reload phase, with a burst as one round.
 //
 // `--rest` samples the burst phase after every burst, not every fifth. After the quiet sample it moves
-// the server's idle clock past the short idle (its reload endpoint's `idle 1 30` line), so every core
-// rests. Then it reads the live heap on the endpoint (its `heap 1` line) until two readings 700 ms apart
+// the server's idle clock past the long idle (its reload endpoint's `idle 1 600` line), so every core
+// rests and the compile check drops its analysis state and unloads every program nobody used. Then it reads the live heap on the endpoint (its `heap 1` line) until two readings 700 ms apart
 // are equal, and prints it and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
 // says what a process frees at rest. `--max-trend <MB>` exits 1 when the private bytes of the last rest
@@ -258,15 +258,19 @@ async function liveHeap(data: string): Promise<number> {
   return Number(/"live":(-?\d+)/.exec(await endpointLine(data, "heap 1"))?.[1] ?? NaN);
 }
 
+/** The server's long idle, in seconds (`LONG_IDLE` in `nvs_host::quiet`), which a rest skips. */
+const LONG_IDLE_SECONDS = 600;
+
 /**
- * Moves the server's idle clock past the short idle with its endpoint's `idle 1 30` line, so every core
- * rests. A core that ended a turn of work as the clock moved starts its quiet clock at the moved time,
- * so the line is sent once more when a core did not rest. Returns the last reply's `resting/cores`.
+ * Moves the server's idle clock past the long idle with its endpoint's `idle 1 600` line, so every core
+ * rests and the compile check frees what the long idle frees. A core that ended a turn of work as the
+ * clock moved starts its quiet clock at the moved time, so the line is sent once more when a core did
+ * not rest. Returns the last reply's `resting/cores`.
  */
-async function shortIdle(data: string): Promise<string> {
+async function longIdle(data: string): Promise<string> {
   let figures = "no reply";
   for (let tries = 0; tries < 2; tries++) {
-    const reply = await endpointLine(data, "idle 1 30");
+    const reply = await endpointLine(data, `idle 1 ${LONG_IDLE_SECONDS}`);
     const cores = /"cores":(\d+)/.exec(reply)?.[1];
     const resting = /"resting":(\d+)/.exec(reply)?.[1];
     if (cores === undefined || resting === undefined) return figures;
@@ -881,7 +885,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     quiet.set(round, rest);
     console.log(`       after ${QUIET_MS / 1000} s quiet: ${mb(rest)} MB, ${mb(rest - (quiet.get(0) ?? rest))} since start`);
     if (a.rest) {
-      const resting = await shortIdle(join(dir, ".data"));
+      const resting = await longIdle(join(dir, ".data"));
       const live = await restingHeap(join(dir, ".data"));
       const priv = privateBytes(pid);
       const first = rests.get(1) ?? { priv, live };

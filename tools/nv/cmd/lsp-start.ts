@@ -107,10 +107,10 @@
 //
 // `--bursts <b>` runs `--walk <w>` walks <b> times in a row, so the walks number <w> times <b>, and
 // `--warm`, `--every` and the bounds count every walk. With `--rest`, after each burst it waits for the
-// rest line, then sends `nvs/idle` with 30 seconds, which moves the server's idle clock past its short
-// idle (`SHORT_IDLE` in `nvs_lsp::server`). It prints the private bytes and the live heap once the server
-// logs that the short idle freed its warm state (`SHORT_IDLE` in `nvs_lsp::counting`), and each one's
-// change since the rest after the first burst. `rule:programs/memory-comes-back-to-its-baseline` says
+// rest line, then sends `nvs/idle` with 600 seconds, which moves the server's idle clock past its short
+// idle and its long idle (`LONG_IDLE` in `nvs_lsp::server`). It prints the private bytes and the live heap
+// once the server logs that the long idle dropped its analysis state (`LONG_IDLE` in
+// `nvs_lsp::counting`), and each one's change since the rest after the first burst. `rule:programs/memory-comes-back-to-its-baseline` says
 // what a process frees at each idle. `--max-trend <MB>` exits 1 when the private bytes of the last rest are more than
 // <MB> above the first rest's. That is the trend of the resting memory: a burst runs hundreds of
 // requests, so a kilobyte kept per request shows as megabytes after ten bursts.
@@ -391,8 +391,8 @@ function closedFiles(root: string, n: number): string[] {
 /** The `checked=` count of an `index work:` line. */
 const checkedOf = (line: string) => Number(/ checked=(\d+)/.exec(line)?.[1]);
 
-/** The server's short idle, in seconds (`SHORT_IDLE` in `nvs_lsp::server`), which a rest sample skips. */
-const SHORT_IDLE_SECONDS = 30;
+/** The server's long idle, in seconds (`LONG_IDLE` in `nvs_lsp::server`), which a rest sample skips. */
+const LONG_IDLE_SECONDS = 600;
 
 /** How many files a walk opens, in turn. */
 const WALK_FILES = 200;
@@ -550,8 +550,8 @@ async function measure(exe: string, args: Args): Promise<number> {
   const walkWork = new Map<string, { n: number; sums: Map<string, number> }>();
   // Resolves when the server next logs that it gave its freed memory back at rest.
   let atRest: (() => void) | null = null;
-  // Resolves when the server next logs that its short idle freed its warm state.
-  let atShortIdle: (() => void) | null = null;
+  // Resolves when the server next logs that its long idle dropped its analysis state.
+  let atLongIdle: (() => void) | null = null;
   // The live and committed heap bytes of the server's last rest line, until a sample takes them.
   let restHeap: { live: number; committed: number } | null = null;
   // The live heap bytes at each sample that followed a rest line, which `--max-growth` bounds.
@@ -729,10 +729,10 @@ async function measure(exe: string, args: Args): Promise<number> {
   const rested = (): Promise<void> => new Promise((done) => {
     atRest = done;
   });
-  /** Moves the server's idle clock past its short idle, and waits until that idle freed its warm state. */
-  const shortIdled = (): Promise<void> => new Promise((done) => {
-    atShortIdle = done;
-    send({ method: "nvs/idle", params: { seconds: SHORT_IDLE_SECONDS } });
+  /** Moves the server's idle clock past its long idle, and waits until that idle dropped its analysis state. */
+  const longIdled = (): Promise<void> => new Promise((done) => {
+    atLongIdle = done;
+    send({ method: "nvs/idle", params: { seconds: LONG_IDLE_SECONDS } });
   });
   /** One walk: open `path`, ask what an editor asks of a file it shows, type into a method, and close it. */
   const walkOnce = async (path: string) => {
@@ -783,7 +783,7 @@ async function measure(exe: string, args: Args): Promise<number> {
       const burstEnd = args.rest && end % args.walk === 0;
       if (end < walksInAll && (due(end) || burstEnd)) await rested();
       if (end < walksInAll && burstEnd) {
-        await shortIdled();
+        await longIdled();
         restSample(end / args.walk);
       }
     }
@@ -791,7 +791,7 @@ async function measure(exe: string, args: Args): Promise<number> {
     await ask("textDocument/documentSymbol", { textDocument: { uri: pathToFileURL(files[0]!).href } });
     if (due(walksInAll) || args.rest) await rested();
     if (args.rest) {
-      await shortIdled();
+      await longIdled();
       restSample(args.bursts);
     }
     sample(walksInAll);
@@ -849,11 +849,11 @@ async function measure(exe: string, args: Args): Promise<number> {
     }
     if (method === "window/logMessage") {
       const text = (message.params as Json).message as string;
-      if (text.startsWith("short idle: warm state freed")) {
+      if (text.startsWith("long idle: analysis state dropped")) {
         const live = Number(/; live (-?\d+)/.exec(text)?.[1] ?? NaN);
         restHeap = { live, committed: NaN };
-        const done = atShortIdle;
-        atShortIdle = null;
+        const done = atLongIdle;
+        atLongIdle = null;
         done?.();
         return;
       }
