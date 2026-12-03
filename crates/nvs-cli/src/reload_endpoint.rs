@@ -50,6 +50,13 @@
 //! The reply is `{"live":N}`, the bytes the whole process has allocated and not freed, exact to
 //! the byte ([`heap`]). The zero-growth tests compare two readings of a server at rest.
 //!
+//! **An `idle 1 <seconds>\n` line moves the idle clock** (`rule:programs/memory-comes-back-to-its-baseline`).
+//! It moves the process's idle clock forward by that many seconds and wakes every core, so a
+//! test or a probe reaches the short idle without waiting for it
+//! ([`nvs_host::worker::skip_idle`]). The reply comes once every serving core read the moved
+//! clock, or after [`PEER_DEADLINE`]: `{"cores":4,"answered":4,"resting":4}`, with `resting` the
+//! cores that ran no work for the short idle and handed their cached blocks back ([`idle`]).
+//!
 //! **Two reloads at once share one check.** A reply only comes from a check that began after the
 //! reload arrived, because an earlier one may have read the files before the caller wrote them.
 //! A reload that arrives while a reload's check runs stops it: the compiles of that check stop at
@@ -105,6 +112,9 @@ pub(crate) const REQUEST: &[u8] = b"reload 1\n";
 
 /// The line that reads the process's live heap.
 pub(crate) const HEAP: &[u8] = b"heap 1\n";
+
+/// The start of a line that moves the idle clock, before its seconds.
+pub(crate) const IDLE: &[u8] = b"idle 1 ";
 
 /// How many connections are answered at once. A connection over it is closed at once.
 const CONNECTIONS: usize = 16;
@@ -255,6 +265,11 @@ fn answer(server: &Server, mut connection: Connection) {
         server.rounds.shared(|| server.checker.check())
     } else if line == HEAP {
         Arc::from(heap())
+    } else if let Some(seconds) = line.strip_prefix(IDLE) {
+        let Some(reply) = idle(seconds) else {
+            return;
+        };
+        Arc::from(reply)
     } else {
         let Some(reply) = capture(&server.process, &line, Instant::now()) else {
             return;
@@ -376,6 +391,22 @@ fn heap() -> String {
         "{{\"live\":{}}}\n",
         nvs_runtime::budget::process_live_bytes()
     )
+}
+
+/// The reply to an `idle 1 <seconds>` line, given the bytes after `idle 1 `, or `None` where they
+/// are not a whole number of seconds and a newline: the idle clock moved forward by `seconds`, and
+/// what the serving cores read of it ([`nvs_host::worker::Rested`]).
+fn idle(seconds: &[u8]) -> Option<String> {
+    let seconds = std::str::from_utf8(seconds.strip_suffix(b"\n")?)
+        .ok()?
+        .parse::<u32>()
+        .ok()?;
+    let rested =
+        nvs_host::worker::skip_idle(Duration::from_secs(u64::from(seconds)), PEER_DEADLINE);
+    Some(format!(
+        "{{\"cores\":{},\"answered\":{},\"resting\":{}}}\n",
+        rested.cores, rested.answered, rested.resting
+    ))
 }
 
 /// The reply to a `capture 1`, `disarm 1` or `captures 1` line at `now`, or `None` for any other

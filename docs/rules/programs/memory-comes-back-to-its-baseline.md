@@ -52,8 +52,10 @@ sleeps.
 - every full analysis result no open document needs, and every result of a closed document;
 - the language server's worker threads, which the next job starts again;
 - the semantic tokens and code lenses kept for closed documents;
-- each server worker's cached allocator blocks: a worker whose queue stays empty for the short idle
-  calls `budget::release_pooled_blocks` before it waits again;
+- each server core's cached allocator blocks: a core that ran no turn of a request or job task for
+  the short idle calls `budget::release_pooled_blocks` before it waits again, once, and again only
+  after more work. The scheduler counts those turns with one add, and reads the idle clock only
+  when the core is about to wait;
 - and then `budget::return_freed_memory`, once.
 
 **The long idle drops the whole analysis state and every program nobody used.** The change graph's

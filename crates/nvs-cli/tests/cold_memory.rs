@@ -9,12 +9,18 @@
 //! running in this process on an in-memory connection; a reload endpoint line that moves a
 //! running server's idle clock; and a pool's idle time.
 //!
-//! Nothing here waits on time: every idle deadline is reached by moving the idle clock. The clock
-//! is the process's, so every case takes [`ONE_AT_A_TIME`] for its whole run.
+//! Nothing here waits on time: every idle deadline is reached by moving the idle clock. The
+//! language server's clock is this process's, so every case takes [`ONE_AT_A_TIME`] for its whole
+//! run. A server case starts the built `nvs serve`, whose clock is its own, and moves it with the
+//! reload endpoint's `idle 1 <seconds>` line.
 
-use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use nvs_test::temp::TempDir;
@@ -263,18 +269,225 @@ fn an_idle_language_server_has_no_worker_thread() {
     assert_eq!(figure(&line, "workers"), 0, "{line}");
 }
 
+/// The program every server case serves: `/` prints a word, and `/heavy` builds a long string
+/// from many small ones, which fills its core's cache of freed blocks.
+const SERVED: &str = "<?nvs
+if (Core\\Request::path() == \"/heavy\") {
+    string $text = '';
+    int $i = 0;
+    for (; $i < 20000; $i = $i + 1) {
+        $text = $text . 'x';
+    }
+    echo Core\\Str::length($text);
+} else {
+    echo 'ok';
+}
+";
+
+/// How long one wait for a server may take before the case fails.
+const BOUND: Duration = Duration::from_secs(60);
+
+/// A running `nvs serve app.nvs` over [`SERVED`], stopped and its directory removed on drop.
+struct Served {
+    child: Child,
+    dir: PathBuf,
+    data: nvs_repo::Scratch,
+    addr: SocketAddr,
+    stderr: Arc<Mutex<String>>,
+}
+
+impl Served {
+    fn start(case: &str) -> Self {
+        // Named so the reload endpoint fits a socket path on every runner.
+        let data = nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new");
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("cold-memory-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the case's directory is created");
+        std::fs::write(dir.join("app.nvs"), SERVED).expect("the program is written");
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(data.path())
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .current_dir(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the `nvs` binary this test was built beside starts");
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let err_pipe = child.stderr.take().expect("standard error is piped");
+        let collected = Arc::clone(&stderr);
+        std::thread::spawn(move || {
+            for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
+                let mut all = collected.lock().unwrap_or_else(PoisonError::into_inner);
+                all.push_str(&line);
+                all.push('\n');
+            }
+        });
+        let out_pipe = child.stdout.take().expect("standard output is piped");
+        let (sent, bound) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
+                if let Some(rest) = line.strip_prefix("listening on http://") {
+                    let _ = sent.send(rest.split_whitespace().next().unwrap_or("").to_owned());
+                }
+            }
+        });
+        let Ok(addr) = bound.recv_timeout(nvs_test::serve::BOOT) else {
+            let _ = child.kill();
+            let said = stderr.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            panic!("`nvs serve` did not listen: {said}");
+        };
+        Self {
+            child,
+            dir,
+            data,
+            addr: addr.parse().expect("the printed address"),
+            stderr,
+        }
+    }
+
+    fn said(&self) -> String {
+        self.stderr
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// This server's reload endpoint in `run/`, once it is open.
+    fn endpoint(&self) -> PathBuf {
+        let prefix = format!("serve-{}-", self.child.id());
+        let run = self.data.join("run");
+        let start = Instant::now();
+        loop {
+            let found = std::fs::read_dir(&run).ok().and_then(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .find(|path| {
+                        path.file_name()
+                            .is_some_and(|name| name.to_string_lossy().starts_with(&prefix))
+                            && path.extension().is_none_or(|ext| ext != "new")
+                    })
+            });
+            if let Some(found) = found {
+                return found;
+            }
+            assert!(
+                start.elapsed() < BOUND,
+                "the reload endpoint did not open: {}",
+                self.said()
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Sends `line` on the reload endpoint and returns its JSON reply.
+    fn line(&self, line: &str) -> Value {
+        let mut connection = nvs_host::endpoint::connect(&self.endpoint()).unwrap_or_else(|error| {
+            panic!("the endpoint is not reached: {error}\n{}", self.said())
+        });
+        connection
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("the line is sent");
+        let mut reply = String::new();
+        BufReader::new(connection)
+            .read_line(&mut reply)
+            .expect("the reply is read");
+        serde_json::from_str(&reply)
+            .unwrap_or_else(|error| panic!("{reply:?} is not JSON: {error}\n{}", self.said()))
+    }
+
+    /// Moves the server's idle clock forward by `seconds`, and returns how many serving cores
+    /// read the moved clock and how many of them rest.
+    fn skip(&self, seconds: u32) -> (u64, u64, u64) {
+        let reply = self.line(&format!("idle 1 {seconds}"));
+        let figure = |name: &str| {
+            reply[name]
+                .as_u64()
+                .unwrap_or_else(|| panic!("the reply {reply} names its {name}"))
+        };
+        (figure("cores"), figure("answered"), figure("resting"))
+    }
+
+    /// Moves the idle clock past the short idle until every serving core rests, and fails if
+    /// one does not. A core that ended a turn of work as the clock moved starts its quiet clock
+    /// at the moved time, so a second move is allowed.
+    fn rest_every_core(&self) -> u64 {
+        let mut last = (0, 0, 0);
+        for _ in 0..2 {
+            last = self.skip(30);
+            let (cores, answered, resting) = last;
+            assert!(cores > 0, "the server has a serving core: {}", self.said());
+            assert_eq!(answered, cores, "every core read the moved clock: {}", self.said());
+            if resting == cores {
+                return cores;
+            }
+        }
+        panic!(
+            "after the short idle {} of {} cores rest: {}",
+            last.2,
+            last.0,
+            self.said()
+        );
+    }
+
+    /// `GET path` on a new connection, and the body of the answer.
+    fn get(&self, path: &str) -> String {
+        let mut stream = TcpStream::connect(self.addr).expect("the server takes a connection");
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        stream
+            .write_all(
+                format!("GET {path} HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+                    .as_bytes(),
+            )
+            .expect("the request is sent");
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        answer
+            .split("\r\n\r\n")
+            .nth(1)
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 /// After the short idle, each server worker has called `release_pooled_blocks`.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 4"]
 fn an_idle_server_worker_returns_its_cached_blocks() {
-    owed("a server worker whose queue stays empty for the short idle returns its cached blocks");
+    let served = Served::start("idle-worker");
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    served.rest_every_core();
 }
 
 /// A heavy request fills its worker's cache. After the short idle the cache is empty again.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 4"]
 fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
-    owed("the cached blocks a heavy request left are returned at the short idle");
+    let served = Served::start("heavy-request");
+    assert_eq!(served.get("/heavy"), "20000", "{}", served.said());
+    // No core has gone 30 s without work yet, so without a move of the clock none rests.
+    let (cores, answered, resting) = served.skip(0);
+    assert_eq!(answered, cores, "{}", served.said());
+    assert!(
+        resting < cores,
+        "{resting} of {cores} cores rest right after a request: {}",
+        served.said()
+    );
+    served.rest_every_core();
+    // A core rests once, and again only after more work.
+    assert_eq!(served.get("/heavy"), "20000", "{}", served.said());
+    served.rest_every_core();
 }
 
 /// A burst of every operation kind, then the long idle: the live heap equals the baseline taken

@@ -760,7 +760,8 @@ impl Reactor {
                     && self.remote_waits() == 0)
             {
                 // The idle trim bounds it too, while a pooled stack waits for
-                // one (`crate::stack`'s *The idle trim*).
+                // one (`crate::stack`'s *The idle trim*), and so does the short
+                // idle until the core rested (`crate::quiet`).
                 // A filed deadline bounds the wait; with none, only readiness
                 // or a cross-thread wake can end it. Either way this is the
                 // blocking state rule 4 names, and the deadline only says how

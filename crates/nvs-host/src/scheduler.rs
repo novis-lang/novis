@@ -178,6 +178,7 @@ use corosensei::{Coroutine, CoroutineResult, Yielder};
 use nvs_runtime::{Ctx, TaskPanic, TaskRoot};
 use rustc_hash::FxHashMap;
 
+use crate::quiet::Quiet;
 use crate::reactor;
 use crate::stack::{Role, Stacks};
 use crate::tsan::Fiber;
@@ -712,6 +713,9 @@ struct Task {
     tree: usize,
     /// Which pool its stack came from, and so which pool it goes back to.
     role: Role,
+    /// Whether a turn of this task is work, which restarts the core's quiet
+    /// clock: a [`TaskRoot::Request`] root. `crate::quiet` owns why.
+    work: bool,
     /// This task's ThreadSanitizer fiber — a zero-sized nothing in every build
     /// but the sanitizer leg's, where it is the access history that follows
     /// this stack rather than the thread currently under it. [`crate::tsan`] is
@@ -819,6 +823,9 @@ pub struct Scheduler {
     /// task starts and when it ends, which is the only pair of moments a pool
     /// cares about.
     stacks: Stacks,
+    /// The core's quiet clock: the turns of work it ran, and since when it ran
+    /// none. `crate::quiet` owns the short idle it measures.
+    quiet: Quiet,
     /// Makes this type `!Send` and `!Sync`, which is the module doc's whole
     /// first section. A raw pointer is the standard spelling and costs no
     /// bytes.
@@ -911,6 +918,7 @@ impl Scheduler {
             finished: Vec::new(),
             ended: Vec::new(),
             stacks: Stacks::new(),
+            quiet: Quiet::default(),
             _pinned_to_one_thread: PhantomData,
         }
     }
@@ -1050,6 +1058,7 @@ impl Scheduler {
             told: false,
             tree,
             role,
+            work: root == TaskRoot::Request,
             fiber: Fiber::new(),
         };
         if next {
@@ -1174,6 +1183,9 @@ impl Scheduler {
                     Resume::Run
                 };
                 report.resumes += 1;
+                if task.work {
+                    self.quiet.work();
+                }
                 // The CPU time from here until the next switch is this task's
                 // request's. `crate::watchdog`'s *Charging a request* section
                 // owns what this costs.
@@ -1519,10 +1531,17 @@ impl Scheduler {
 
     /// Called by the reactor when the core is about to wait with nothing
     /// ready: trims the idle stacks once the core has been idle a whole
-    /// interval, and returns how long the wait may last before the next call
-    /// is due. [`crate::stack`]'s *The idle trim* owns the policy.
+    /// interval, rests the core once it ran no work for the short idle, and
+    /// returns how long the wait may last before the next call is due.
+    /// [`crate::stack`]'s *The idle trim* and `crate::quiet` own the two
+    /// policies.
     pub(crate) fn idle_wait(&mut self) -> Option<std::time::Duration> {
-        self.stacks.idle_wait(std::time::Instant::now())
+        let trim = self.stacks.idle_wait(std::time::Instant::now());
+        let quiet = self.quiet.wait();
+        match (trim, quiet) {
+            (Some(trim), Some(quiet)) => Some(trim.min(quiet)),
+            (trim, quiet) => trim.or(quiet),
+        }
     }
 }
 

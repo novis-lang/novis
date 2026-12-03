@@ -1495,6 +1495,15 @@ pub fn idle_clock() -> std::time::Instant {
     std::time::Instant::now() + std::time::Duration::from_millis(skipped)
 }
 
+/// How far [`skip_idle_time`] moved [`idle_clock`] so far, in milliseconds.
+///
+/// A process that waits on an idle deadline in several threads compares it, to know that a
+/// thread read the clock after a skip: read before [`idle_clock`], the clock is at least as far.
+#[must_use]
+pub fn idle_time_skipped() -> u64 {
+    IDLE_SKIPPED_MS.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// Moves [`idle_clock`] forward by `by` for the whole process: a test hook,
 /// so a test reaches an idle deadline without waiting for it.
 ///

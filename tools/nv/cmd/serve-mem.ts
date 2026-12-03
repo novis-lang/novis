@@ -80,10 +80,11 @@
 // how long its last reload took, as a note. Samples, `--warm`, `--max-growth` and `--max-rise` work as in
 // the reload phase, with a burst as one round.
 //
-// `--rest` samples the burst phase after every burst, not every fifth. After the quiet sample it reads
-// the live heap on the server's reload endpoint (its `heap 1` line) until two readings 700 ms apart are
-// equal, and prints it and the private bytes then, each with its change since the rest after the first
-// burst. The rest is the server's own: it rests once it was quiet. `rule:programs/memory-comes-back-to-its-baseline`
+// `--rest` samples the burst phase after every burst, not every fifth. After the quiet sample it moves
+// the server's idle clock past the short idle (its reload endpoint's `idle 1 30` line), so every core
+// rests. Then it reads the live heap on the endpoint (its `heap 1` line) until two readings 700 ms apart
+// are equal, and prints it and the private bytes then, each with its change since the rest after the
+// first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
 // says what a process frees at rest. `--max-trend <MB>` exits 1 when the private bytes of the last rest
 // are more than <MB> above the first rest's. A burst runs many reloads and requests, so a kilobyte kept
 // per operation shows as megabytes after ten bursts.
@@ -231,14 +232,13 @@ const HEAP_STEADY_MS = 700;
 const HEAP_BOUND_MS = 60_000;
 
 /**
- * The server's live heap in bytes, from the `heap 1` line of its reload endpoint in `<data>/run/`.
- * On Windows the endpoint's file holds the name of a named pipe, and elsewhere it is the socket.
- * `NaN` when no endpoint answers.
+ * The reply to `line` on the server's reload endpoint in `<data>/run/`, or "" when no endpoint
+ * answers. On Windows the endpoint's file holds the name of a named pipe, and elsewhere it is the socket.
  */
-async function liveHeap(data: string): Promise<number> {
+async function endpointLine(data: string, line: string): Promise<string> {
   const run = join(data, "run");
   const name = existsSync(run) ? readdirSync(run).find((f) => f.startsWith("serve-") && !f.endsWith(".new")) : undefined;
-  if (name === undefined) return NaN;
+  if (name === undefined) return "";
   const path = join(run, name);
   const target = process.platform === "win32" ? readFileSync(path, "utf8").trim() : path;
   return await new Promise((done) => {
@@ -246,11 +246,34 @@ async function liveHeap(data: string): Promise<number> {
     let reply = "";
     sock.setEncoding("utf8");
     sock.setTimeout(10_000, () => sock.destroy());
-    sock.on("connect", () => sock.write("heap 1\n"));
+    sock.on("connect", () => sock.write(`${line}\n`));
     sock.on("data", (text: string) => (reply += text));
-    sock.on("error", () => done(NaN));
-    sock.on("close", () => done(Number(/"live":(-?\d+)/.exec(reply)?.[1] ?? NaN)));
+    sock.on("error", () => done(""));
+    sock.on("close", () => done(reply));
   });
+}
+
+/** The server's live heap in bytes, from its endpoint's `heap 1` line. `NaN` when no endpoint answers. */
+async function liveHeap(data: string): Promise<number> {
+  return Number(/"live":(-?\d+)/.exec(await endpointLine(data, "heap 1"))?.[1] ?? NaN);
+}
+
+/**
+ * Moves the server's idle clock past the short idle with its endpoint's `idle 1 30` line, so every core
+ * rests. A core that ended a turn of work as the clock moved starts its quiet clock at the moved time,
+ * so the line is sent once more when a core did not rest. Returns the last reply's `resting/cores`.
+ */
+async function shortIdle(data: string): Promise<string> {
+  let figures = "no reply";
+  for (let tries = 0; tries < 2; tries++) {
+    const reply = await endpointLine(data, "idle 1 30");
+    const cores = /"cores":(\d+)/.exec(reply)?.[1];
+    const resting = /"resting":(\d+)/.exec(reply)?.[1];
+    if (cores === undefined || resting === undefined) return figures;
+    figures = `${resting}/${cores}`;
+    if (resting === cores) break;
+  }
+  return figures;
 }
 
 /** The server's live heap once two readings `HEAP_STEADY_MS` apart are equal, or the last reading after `HEAP_BOUND_MS`. */
@@ -858,12 +881,13 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     quiet.set(round, rest);
     console.log(`       after ${QUIET_MS / 1000} s quiet: ${mb(rest)} MB, ${mb(rest - (quiet.get(0) ?? rest))} since start`);
     if (a.rest) {
+      const resting = await shortIdle(join(dir, ".data"));
       const live = await restingHeap(join(dir, ".data"));
       const priv = privateBytes(pid);
       const first = rests.get(1) ?? { priv, live };
       rests.set(round, { priv, live });
       const since = round >= 1 ? `, ${mb(priv - first.priv)} and ${mb(live - first.live)} since burst 1` : "";
-      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live${since}`);
+      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live${since}; ${resting} cores rest`);
     }
   };
   await sample(0);

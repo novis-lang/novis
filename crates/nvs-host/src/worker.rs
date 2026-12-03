@@ -131,8 +131,9 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use nvs_runtime::{Ctx, Drain, OutputSink, TaskPanic, TaskRoot};
 
@@ -257,6 +258,11 @@ struct Inbox {
     /// stops receiving; a placement that sees it is refused rather than queued
     /// on a core that will never drain it.
     closed: AtomicBool,
+    /// What this core's last wait read of its quiet clock (`crate::quiet`):
+    /// the idle time skipped when it read the clock, shifted left by one, and
+    /// whether the core rested in the low bit. Written by the core each time
+    /// it is about to wait, and read by [`skip_idle`].
+    quiet: AtomicU64,
 }
 
 impl std::fmt::Debug for Inbox {
@@ -280,6 +286,7 @@ impl Inbox {
             bell: Arc::new(Mutex::new(None)),
             live: Arc::new(AtomicUsize::new(0)),
             closed: AtomicBool::new(false),
+            quiet: AtomicU64::new(0),
         })
     }
 
@@ -1015,6 +1022,112 @@ pub fn register_this_core(sched: &mut Scheduler, draining: &Drain) -> Registered
         receive(&mine, Some(&ending));
     });
     Registered { inbox }
+}
+
+/// How many [`skip_idle`] calls wait for the cores to answer. A core notifies
+/// [`QUIET_CHANGED`] only while one does, so a core about to wait takes no
+/// lock otherwise.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+/// What [`skip_idle`] waits on: notified by a core that published its quiet
+/// clock while a skip waits.
+static QUIET_CHANGED: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
+
+/// Publishes what this thread's core read of its quiet clock: `skipped` is
+/// [`nvs_runtime::budget::idle_time_skipped`] as it was before the read, and
+/// `rested` whether the core rested. A thread that registered no core
+/// publishes nothing.
+pub(crate) fn publish_quiet(skipped: u64, rested: bool) {
+    MINE.with_borrow(|mine| {
+        let Some(inbox) = mine else {
+            return;
+        };
+        inbox
+            .quiet
+            .store(skipped << 1 | u64::from(rested), Ordering::SeqCst);
+        if WAITING.load(Ordering::SeqCst) > 0 {
+            let (lock_, changed) = &QUIET_CHANGED;
+            let _held = lock(lock_);
+            changed.notify_all();
+        }
+    });
+}
+
+/// What [`skip_idle`] found once every serving core read the moved clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rested {
+    /// The serving cores registered as placement destinations.
+    pub cores: usize,
+    /// How many of them read the moved clock before the bound passed.
+    pub answered: usize,
+    /// How many of them have rested: they ran no work for the short idle and
+    /// handed their allocator's cached blocks back.
+    pub resting: usize,
+}
+
+/// Moves the process's idle clock forward by `by`, wakes every core, and waits
+/// until each serving core read the moved clock, for at most `within`.
+///
+/// `rule:programs/memory-comes-back-to-its-baseline`'s hook for a running
+/// server: the reload endpoint's `idle 1 <seconds>` line calls it, so a test
+/// or a probe reaches the short idle without waiting for it. The bell wakes a
+/// core's receptionist, which is no work (`crate::quiet`), so the core's next
+/// wait reads the moved clock and rests if its short idle passed.
+///
+/// Every core in the set is rung. Only the registered ones, which are the
+/// serving cores, are waited for and counted.
+#[must_use]
+pub fn skip_idle(by: Duration, within: Duration) -> Rested {
+    nvs_runtime::budget::skip_idle_time(by);
+    let target = nvs_runtime::budget::idle_time_skipped();
+    let (rung, serving): (Vec<_>, Vec<_>) = {
+        let set = lock(cores());
+        let rung = set
+            .cores
+            .iter()
+            .map(|core| Arc::clone(&core.inbox))
+            .collect();
+        let serving = set
+            .cores
+            .iter()
+            .filter(|core| core.worker.is_none())
+            .map(|core| Arc::clone(&core.inbox))
+            .collect();
+        (rung, serving)
+    };
+    let read = |inbox: &Inbox| inbox.quiet.load(Ordering::SeqCst);
+    WAITING.fetch_add(1, Ordering::SeqCst);
+    for inbox in &rung {
+        inbox.ring();
+    }
+    let deadline = Instant::now() + within;
+    let (lock_, changed) = &QUIET_CHANGED;
+    let mut held = lock(lock_);
+    loop {
+        if serving.iter().all(|inbox| read(inbox) >> 1 >= target) {
+            break;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            break;
+        }
+        held = changed
+            .wait_timeout(held, deadline - now)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+    }
+    drop(held);
+    WAITING.fetch_sub(1, Ordering::SeqCst);
+    let fresh: Vec<u64> = serving
+        .iter()
+        .map(|inbox| read(inbox))
+        .filter(|quiet| quiet >> 1 >= target)
+        .collect();
+    Rested {
+        cores: serving.len(),
+        answered: fresh.len(),
+        resting: fresh.iter().filter(|quiet| *quiet & 1 == 1).count(),
+    }
 }
 
 /// [`place`], against a named set of cores.
