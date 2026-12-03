@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Saved code is live at once",
-      "text": "In development mode, `nvs serve` sees a saved file at once. It compiles only what the change affects. A large project reloads as fast as a small one. When a new save arrives during a compile, the server stops that compile and starts again with the newest files.",
-      "goals": [
-        "back-end-costs-what-changed"
-      ]
-    },
-    {
       "title": "Checks and tests start from the last run",
       "text": "`nvs check`, `nvs test` and `nvs serve` reuse the work of the last run for every file that did not change. A second check of a large project takes about as long as the change.",
       "goals": [
