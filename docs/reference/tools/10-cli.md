@@ -182,8 +182,10 @@ compile: tokens=7 nodes=2 names=0 exprs=0
 `tokens` is the words and symbols in the source. `nodes` is the parts of the syntax tree. `names`
 is the classes, interfaces, enums, type aliases and `use` imports. `exprs` is the expressions that
 were given a type. The numbers are the same on every machine for the same program, so you can
-compare a small program with a large one to see how compile time grows. `nvs run --count` prints
-the same line before the program starts, with `ir`, the number of compiled instructions, added.
+compare a small program with a large one to see how compile time grows. `checked` is the number of
+files the compiler type-checked. `nvs run --count` prints the same line before the program starts.
+It adds `ir`, the number of compiled instructions, and `lowered`, the number of files compiled.
+`nvs test --count` prints the same line as `nvs check --count`.
 
 You can check one class file of a program, such as `nvs check app/User.nvs`. A class file that a
 program loads with `autoload` cannot declare `autoload` itself. So when the file uses a class that no
@@ -227,7 +229,7 @@ E0401
                         [--coverage-lcov <file>] [--coverage-clover <file>]
                         [--coverage-cobertura <file>]
                         [--profile callgrind|speedscope] [--profile-out <file>]
-                        [--mutate[=<target>,...]] [--bench]
+                        [--mutate[=<target>,...]] [--bench] [--count]
                         [--opt-level none|speed] [--probes]
                         [--cases <file>] [--record <dir>] [--shared-worker]
 
@@ -296,6 +298,8 @@ skipped: not written yet
   *Running only what a change reaches* below.
 - `--rerun-failed` runs only the tests that failed in the last run of this program. When the last
   run had no failed test, every selected test runs. You cannot use it together with `--since`.
+- `--count` prints one line on standard error with how much work the compiler did. It is the
+  line `nvs check --count` prints.
 - `--format human|json|junit` chooses how a program's run is reported.
   - `human` is the default. It prints one line per test as it runs, then
     `N failed, N passed, N skipped, N flaky in N ms`. A flaky test is a test that failed and then

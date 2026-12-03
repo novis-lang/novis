@@ -1019,6 +1019,11 @@ struct Checked {
     /// enum and `type` alias, and every `use` import. `--count`'s `names`,
     /// read here because the [`nvs_hir::Module`] it is read from is not kept.
     names: usize,
+    /// How many files' bodies this front end checked: every loaded file, or
+    /// under a kept session only the files whose recorded reads moved.
+    /// `--count`'s `checked`, which a warm start holds at `0` on an unchanged
+    /// tree (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+    checked: usize,
     /// The `[grants]` table the program was checked against, which every
     /// unit's key folds in (`nvs_config::cache::env_hash`).
     grants: nvs_config::grants::Grants,
@@ -1034,12 +1039,16 @@ struct Checked {
 }
 
 /// `line`, [`Checked::count_line`]'s, with what code generation did:
-/// `functions=` is the number of functions compiled, and `reused=` the number
+/// `functions=` is the number of functions compiled, `reused=` the number
 /// taken from the compile cache, each counted once per function
-/// (`cache::unit_for_counted`). The fields go on the `compile:` line itself,
-/// before a debug build's `phases:` line.
+/// (`cache::unit_for_counted`), and `emitted=` the functions whose Cranelift IR
+/// the compile built. The fields go on the `compile:` line itself, before a
+/// debug build's `phases:` line.
 fn with_codegen(mut line: String, work: cache::Work) -> String {
-    let fields = format!(" functions={} reused={}", work.compiled, work.reused);
+    let fields = format!(
+        " functions={} reused={} emitted={}",
+        work.compiled, work.reused, work.emitted
+    );
     let end = line.find('\n').unwrap_or(line.len());
     line.insert_str(end, &fields);
     line
@@ -1086,6 +1095,12 @@ impl Checked {
         // The file-system work this thread did since the process started: the
         // compile and the configuration it read run here, and nothing before them.
         line.push_str(&format!(" {}", nvs_diagnostics::work::so_far()));
+        // The files checked, and for a command that lowers, the files lowered: the
+        // whole program, since the lowering runs over every file.
+        line.push_str(&format!(" checked={}", self.checked));
+        if program.is_some() {
+            line.push_str(&format!(" lowered={}", self.files.len()));
+        }
         // A debug build adds the `phases:` line, each start phase's own share ([`phases`]).
         if let Some(phases) = phases::line() {
             line.push('\n');
@@ -1681,6 +1696,7 @@ fn front_end_in(
         layouts,
         autoload,
         names: module.symbols.len() + module.imports.len(),
+        checked,
         grants: namespace_grants,
         request: None,
         directory: false,
@@ -3668,6 +3684,10 @@ fn run_checked_pass(
     flags: runner::Flags,
     coverage: &coverage::Requested,
 ) -> ExitCode {
+    // `--count`'s line, as `nvs check --count` prints it: what the front end did.
+    if flags.count {
+        eprintln!("{}", checked.count_line(None));
+    }
     let set = std::sync::Arc::clone(&setup.set);
     // Each test's calls run in its own request tree, so its budget and its
     // instances are its own and end with it. The host is this thread's, so

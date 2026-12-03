@@ -290,7 +290,7 @@ fn check_count_prints_what_each_phase_produced() {
         names,
         [
             "tokens", "nodes", "names", "exprs", "resolved", "read", "listed", "settings",
-            "programs", "loaded", "visited"
+            "programs", "loaded", "visited", "checked"
         ],
         "{stderr}"
     );

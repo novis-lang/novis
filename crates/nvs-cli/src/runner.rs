@@ -200,6 +200,12 @@ pub(crate) struct Args {
     // `rule:testing/a-run-can-stop-early-rerun-failures-and-shuffle`, as are the two below.
     #[arg(long, conflicts_with = "list")]
     fail_fast: bool,
+    /// Print one line on stderr with how much work the compiler did.
+    ///
+    /// The line is the one `nvs check --count` prints. `checked=` is the
+    /// number of files the compiler type-checked.
+    #[arg(long)]
+    count: bool,
     /// Run only the tests that failed in the last run of this program.
     ///
     /// Every run writes the names of its failed tests to a file in the data
@@ -519,6 +525,7 @@ impl Args {
                 show_output: self.show_output,
                 shared_worker: self.shared_worker,
                 fail_fast: self.fail_fast,
+                count: self.count,
                 rerun_failed: self.rerun_failed,
                 shuffle: self
                     .shuffle
@@ -922,6 +929,7 @@ pub(crate) fn run(
         show_output,
         shared_worker: _,
         fail_fast,
+        count: _,
         rerun_failed: _,
         shuffle,
         record_failed,
@@ -2067,6 +2075,8 @@ pub(crate) struct Flags {
     pub(crate) shared_worker: bool,
     /// `--fail-fast`: no test starts once one has been reported failed.
     pub(crate) fail_fast: bool,
+    /// `--count`: a program's run prints the `compile:` line `nvs check --count` prints.
+    pub(crate) count: bool,
     /// `--rerun-failed`, which `crate::run_program_tests` turns into [`Selection::only`].
     pub(crate) rerun_failed: bool,
     /// `--shuffle`'s seed, drawn already when the flag named none.
@@ -7122,6 +7132,7 @@ mod tests {
                     show_output: false,
                     shared_worker: false,
                     fail_fast: false,
+                    count: false,
                     rerun_failed: false,
                     shuffle: None,
                     record_failed: None,
@@ -7339,6 +7350,7 @@ mod tests {
                 show_output: false,
                 shared_worker: false,
                 fail_fast: false,
+                count: false,
                 rerun_failed: false,
                 shuffle: None,
                 record_failed: None,
@@ -7372,6 +7384,7 @@ mod tests {
                 show_output: false,
                 shared_worker: false,
                 fail_fast: false,
+                count: false,
                 rerun_failed: false,
                 shuffle: None,
                 record_failed: None,

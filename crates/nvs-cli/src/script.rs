@@ -1062,32 +1062,44 @@ impl Compiler {
                 })
             }
             Some(_) => None,
-            None => (now.serving() != before.serving()).then(|| {
-                let (work, checked, lowered) = self.work_at(written, now.unit).unwrap_or_default();
-                let (interner, settled, rebuilds, editing) = self.front_counts();
-                Rechecked::Swapped {
-                    interner,
-                    settled,
-                    rebuilds,
-                    editing,
-                    entry: written.to_path_buf(),
-                    program: now.unit.program,
-                    checked,
-                    lowered,
-                    emitted: work.emitted,
-                    compiled: work.compiled,
-                    reused: work.reused,
-                    descriptors: work.descriptors,
-                    placed: work.placed,
-                    code: work.code,
-                    shared: work.shared,
-                    written: work.written,
-                    probed: work.probed,
-                    held: nvs_ir::ir::held_files(),
-                    units: shared(&self.units).len(),
-                    traces: shared(&self.traces).len(),
-                }
-            }),
+            None => (now.serving() != before.serving()).then(|| self.swapped(written, now)),
+        }
+    }
+
+    /// The record of the program `written` serves now, with the work of the
+    /// compile that built it, as a server's start writes it: `None` where the
+    /// path has no program or its program does not compile.
+    pub(crate) fn loaded(&self, written: &Path) -> Option<Rechecked> {
+        let now = self.pointer(written)?;
+        now.failed.is_none().then(|| self.swapped(written, now))
+    }
+
+    /// The swap of `written` to the unit `now` points at, with the work of the
+    /// compile that built it.
+    fn swapped(&self, written: &Path, now: PathEntry) -> Rechecked {
+        let (work, checked, lowered) = self.work_at(written, now.unit).unwrap_or_default();
+        let (interner, settled, rebuilds, editing) = self.front_counts();
+        Rechecked::Swapped {
+            interner,
+            settled,
+            rebuilds,
+            editing,
+            entry: written.to_path_buf(),
+            program: now.unit.program,
+            checked,
+            lowered,
+            emitted: work.emitted,
+            compiled: work.compiled,
+            reused: work.reused,
+            descriptors: work.descriptors,
+            placed: work.placed,
+            code: work.code,
+            shared: work.shared,
+            written: work.written,
+            probed: work.probed,
+            held: nvs_ir::ir::held_files(),
+            units: shared(&self.units).len(),
+            traces: shared(&self.traces).len(),
         }
     }
 

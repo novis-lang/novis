@@ -581,11 +581,15 @@ pub(crate) fn run(
     let mut failing = std::collections::BTreeSet::new();
     let mut compiled = 0_usize;
     let mut routes = Vec::with_capacity(mounts.len());
+    // Each compiled entry's `program loaded` record, written once the log is
+    // the server's.
+    let mut loaded = Vec::with_capacity(mounts.len());
     for mounted in &mounts {
         match compiled_under(&compiler, mounted) {
             Ok(table) => {
                 compiled += 1;
                 routes.push(Some(table));
+                loaded.extend(compiler.loaded(Path::new(&*mounted.entry.to_string_lossy())));
             }
             Err(Unserved::Uncompiled(message)) => {
                 routes.push(None);
@@ -757,10 +761,12 @@ pub(crate) fn run(
     );
     // A swapped or refused program is one log record and one reload outcome,
     // whether the timed check or `nvs reload` found it.
-    compiler.reporting(crate::reload::Reports::new(
-        Arc::clone(&current),
-        Arc::clone(&events),
-    ));
+    let reports = crate::reload::Reports::new(Arc::clone(&current), Arc::clone(&events));
+    for found in &loaded {
+        reports.loaded(found);
+    }
+    drop(loaded);
+    compiler.reporting(reports);
     crate::reload::install(Arc::clone(&host));
     // A saved configuration file reaches this process by itself —
     // `rule:config/the-config-is-an-immutable-snapshot`.

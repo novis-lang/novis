@@ -1,0 +1,426 @@
+//! A new process starts from what the last one proved
+//! (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`): `nvs check`, `nvs test` and a
+//! server's start read each file's record from the data folder's store, and check, lower and
+//! emit only the files whose recorded reads moved.
+//!
+//! Every claim is a count, never a clock (`rule:programs/less-work-is-taken`): the `checked=` and
+//! `lowered=` of `--count`'s `compile:` line, and the `checked`, `lowered` and `emitted` of a
+//! server's `program loaded` record. The trees are generated at 20 and 160 files, because a count
+//! is exact at any size, and two sizes show it does not grow with the tree.
+//!
+//! The two equivalence cases are the safety net: a warm process reports exactly what a cold one
+//! does after every kind of edit, and a record that is damaged or names another environment is a
+//! miss. A difference there is a read the record does not hold, never a reason to skip less.
+
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// How long a server has to write its `program loaded` record before the case fails.
+const BOUND: Duration = Duration::from_secs(60);
+
+/// The two tree sizes: the same counts at both show the work does not grow with the tree.
+const SIZES: [usize; 2] = [20, 160];
+
+/// Every case's `nvs.toml`: a development server whose log is JSON, which carries a record's
+/// counts, and whose timed check runs once an hour, so only the start compiles.
+const CONFIG: &str = "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+                      [opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"1h\"\nsettle = \"1m\"\n\n\
+                      [server]\ndrain_timeout = \"5s\"\n";
+
+/// Part `k` of a tree: a class whose one method adds `k` to its predecessor's, so every part
+/// reads the signature of the one before it. `value` is what the method adds.
+fn part(k: usize, value: usize) -> String {
+    match k {
+        0 => format!(
+            "<?nvs\nclass Part0 {{\n    public static function value(): int {{\n        return {value};\n    }}\n}}\n"
+        ),
+        _ => format!(
+            "<?nvs\nrequire './part{prev}.nvs';\n\nclass Part{k} {{\n    public static function value(): int {{\n        return Part{prev}::value() + {value};\n    }}\n}}\n",
+            prev = k - 1
+        ),
+    }
+}
+
+/// A tree of `parts` parts, the program `app.nvs` that prints the last one's value, and the test
+/// program `app_test.nvs` that checks it, in a fresh directory named for `case` and `parts`.
+fn tree(case: &str, parts: usize) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(format!("{case}-{parts}"));
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    for k in 0..parts {
+        write(&dir, &format!("part{k}.nvs"), &part(k, k));
+    }
+    let last = parts - 1;
+    write(
+        &dir,
+        "app.nvs",
+        &format!("<?nvs\nrequire './part{last}.nvs';\n\necho Part{last}::value(), \"\\n\";\n"),
+    );
+    let sum: usize = (0..parts).sum();
+    write(
+        &dir,
+        "app_test.nvs",
+        &format!(
+            "<?nvs\nrequire './part{last}.nvs';\n\nuse Core\\Test;\n\nfinal class PartTest {{\n    #[Test]\n    public function addsEveryPart(): void {{\n        Test::assertSame(Part{last}::value(), {sum});\n    }}\n}}\n"
+        ),
+    );
+    write(&dir, "nvs.toml", CONFIG);
+    dir
+}
+
+/// Writes `text` to `name` in `dir`, by one rename, so no reader sees half a file.
+fn write(dir: &Path, name: &str, text: &str) {
+    let temp = dir.join(format!(".{name}.tmp"));
+    fs::write(&temp, text).expect("the case's directory takes a file");
+    fs::rename(&temp, dir.join(name)).expect("the case's file is replaced");
+}
+
+/// Runs `nvs` with `args` in `dir`, with `data` as its data folder.
+fn nvs(dir: &Path, data: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(data)
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs")
+}
+
+/// The count `field` of the `compile:` line `--count` printed on `out`'s standard error.
+fn compiled(out: &Output, field: &str) -> usize {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let line = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("compile: "))
+        .unwrap_or_else(|| panic!("a `compile:` line on stderr: {stderr}"));
+    line.split(' ')
+        .find_map(|pair| pair.strip_prefix(&format!("{field}=")))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| panic!("the `compile:` line has no `{field}` count: {line}"))
+}
+
+/// The count `field` of a JSON log record, written as `"field":N`.
+fn recorded(record: &str, field: &str) -> usize {
+    let at = format!("\"{field}\":");
+    let rest = &record[record
+        .find(&at)
+        .unwrap_or_else(|| panic!("the record has no `{field}` count: {record}"))
+        + at.len()..];
+    rest.chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap_or_else(|_| panic!("`{field}` is a whole number: {record}"))
+}
+
+/// `nvs check --count app.nvs` in `dir`, which must pass.
+fn check(dir: &Path, data: &Path) -> Output {
+    let out = nvs(dir, data, &["check", "--count", "app.nvs"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
+/// A second `nvs check` of a tree nothing changed checks no file: every file's diagnostics come
+/// from its record. The first check of a fresh data folder checks every file.
+#[test]
+fn a_second_check_of_an_unchanged_tree_checks_no_file() {
+    for parts in SIZES {
+        let dir = tree("check", parts);
+        let data = nvs_repo::scratch_private("warm-check");
+        let cold = check(&dir, &data);
+        assert_eq!(compiled(&cold, "checked"), parts + 1, "every file, cold");
+        let warm = check(&dir, &data);
+        assert_eq!(
+            compiled(&warm, "checked"),
+            0,
+            "no file, warm, at {parts} parts"
+        );
+        assert_eq!(warm.stdout, cold.stdout, "the same report");
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// A second `nvs test` of a tree nothing changed checks no file, and its test still passes.
+#[test]
+fn a_second_test_run_of_an_unchanged_tree_checks_no_file() {
+    for parts in SIZES {
+        let dir = tree("test", parts);
+        let data = nvs_repo::scratch_private("warm-test");
+        let run = || {
+            let out = nvs(&dir, &data, &["test", "--count", "app_test.nvs"]);
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            out
+        };
+        assert_eq!(compiled(&run(), "checked"), parts + 1, "every file, cold");
+        assert_eq!(
+            compiled(&run(), "checked"),
+            0,
+            "no file, warm, at {parts} parts"
+        );
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// `nvs serve app.nvs` in `dir` over `data`, killed when dropped.
+struct Served {
+    child: Child,
+    lines: mpsc::Receiver<String>,
+}
+
+impl Served {
+    fn start(dir: &Path, data: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(data)
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the `nvs` binary this test was built beside starts");
+        let pipe = child.stderr.take().expect("standard error is piped");
+        let (sent, lines) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                if sent.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Self { child, lines }
+    }
+
+    /// The `program loaded` record of the server's start.
+    fn loaded(&self) -> String {
+        let started = Instant::now();
+        let mut said = String::new();
+        while let Some(left) = BOUND.checked_sub(started.elapsed()) {
+            match self.lines.recv_timeout(left) {
+                Ok(line) if line.contains("program loaded") => return line,
+                Ok(line) => {
+                    said.push_str(&line);
+                    said.push('\n');
+                }
+                Err(_) => break,
+            }
+        }
+        panic!("no `program loaded` record within {BOUND:?}: {said}")
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A server that starts over a tree and a data folder the last start compiled lowers and emits
+/// no file: every file's code comes from the store, and no file is checked.
+#[test]
+fn a_server_start_on_an_unchanged_tree_lowers_and_emits_no_file() {
+    for parts in SIZES {
+        let dir = tree("serve", parts);
+        let data = nvs_repo::scratch_private_for_socket("w", "run/serve-99999-1700000000000.new");
+        let cold = Served::start(&dir, data.path()).loaded();
+        assert_eq!(
+            recorded(&cold, "lowered"),
+            parts + 1,
+            "every file, cold: {cold}"
+        );
+        let warm = Served::start(&dir, data.path()).loaded();
+        for field in ["checked", "lowered", "emitted"] {
+            assert_eq!(
+                recorded(&warm, field),
+                0,
+                "{field} at {parts} parts: {warm}"
+            );
+        }
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// An edit inside one method's body between two runs checks that one file: its signature did
+/// not move, so no other file's recorded reads did.
+#[test]
+fn a_body_edit_between_two_runs_checks_one_file() {
+    for parts in SIZES {
+        let dir = tree("body", parts);
+        let data = nvs_repo::scratch_private("warm-body");
+        check(&dir, &data);
+        write(&dir, "part5.nvs", &part(5, 50));
+        let warm = check(&dir, &data);
+        assert_eq!(
+            compiled(&warm, "checked"),
+            1,
+            "the edited file, at {parts} parts"
+        );
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// One kind of edit: a name, and the files it writes, each a name and its text.
+type Edit = (&'static str, Vec<(String, String)>);
+
+/// Every kind of edit the equivalence case applies to a tree of `parts` parts, in order, each
+/// on the tree the one before it left.
+fn edits(parts: usize) -> Vec<Edit> {
+    let one = |name: &str, text: String| vec![(name.to_owned(), text)];
+    vec![
+        ("a body edit", one("part5.nvs", part(5, 50))),
+        (
+            "a signature edit",
+            one(
+                "part3.nvs",
+                part(3, 3).replace("value(): int", "value(int $n = 0): int"),
+            ),
+        ),
+        (
+            "an edit that breaks a reader",
+            one("part2.nvs", part(2, 2).replace("value(): int", "value(): string")),
+        ),
+        ("the fix of that edit", one("part2.nvs", part(2, 2))),
+        (
+            "a renamed class",
+            one("part0.nvs", part(0, 0).replace("class Part0", "class First")),
+        ),
+        ("the rename undone", one("part0.nvs", part(0, 0))),
+        (
+            "a new file required",
+            vec![
+                (
+                    "extra.nvs".to_owned(),
+                    "<?nvs\nclass Extra {\n    public static function value(): int {\n        return 7;\n    }\n}\n"
+                        .to_owned(),
+                ),
+                (
+                    "app.nvs".to_owned(),
+                    format!(
+                        "<?nvs\nrequire './part{last}.nvs';\nrequire './extra.nvs';\n\necho Part{last}::value() + Extra::value(), \"\\n\";\n",
+                        last = parts - 1
+                    ),
+                ),
+            ],
+        ),
+        (
+            "a required file removed",
+            one(
+                "app.nvs",
+                format!(
+                    "<?nvs\nrequire './part{last}.nvs';\n\necho Part{last}::value() + Extra::value(), \"\\n\";\n",
+                    last = parts - 1
+                ),
+            ),
+        ),
+    ]
+}
+
+/// What a process reports for the tree: `nvs check --json`'s status and document, and `nvs run`'s
+/// status and output.
+fn report(dir: &Path, data: &Path) -> [(Option<i32>, Vec<u8>); 2] {
+    let checked = nvs(dir, data, &["check", "--json", "app.nvs"]);
+    let ran = nvs(dir, data, &["run", "app.nvs"]);
+    [
+        (checked.status.code(), checked.stdout),
+        (ran.status.code(), ran.stdout),
+    ]
+}
+
+/// After each kind of edit, a process that starts from the last one's records reports what a
+/// process with an empty data folder reports: the same diagnostics and the same output.
+#[test]
+#[ignore = "fails until warm-start stage 3"]
+fn a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit() {
+    for parts in SIZES {
+        let dir = tree("oracle", parts);
+        let warm = nvs_repo::scratch_private("warm-oracle");
+        report(&dir, &warm);
+        for (kind, files) in edits(parts) {
+            for (name, text) in &files {
+                write(&dir, name, text);
+            }
+            let cold = nvs_repo::scratch_private("cold-oracle");
+            let fresh = report(&dir, &cold);
+            let kept = report(&dir, &warm);
+            for ((fresh, kept), what) in fresh.iter().zip(&kept).zip(["nvs check", "nvs run"]) {
+                assert_eq!(
+                    (fresh.0, String::from_utf8_lossy(&fresh.1)),
+                    (kept.0, String::from_utf8_lossy(&kept.1)),
+                    "{what} after {kind}, at {parts} parts"
+                );
+            }
+        }
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// The size of the store's header, which the record's payload follows: magic, format version,
+/// environment hash, payload length and checksum.
+const HEADER: usize = 4 + 2 + 32 + 8 + 32;
+
+/// Every file under `dir` whose payload is a source file's record.
+fn records(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.map_while(Result::ok) {
+        let path = entry.path();
+        if path.is_dir() {
+            records(&path, found);
+        } else if fs::read(&path)
+            .is_ok_and(|bytes| bytes.get(HEADER..HEADER + 4) == Some(&b"NVSR"[..]))
+        {
+            found.push(path);
+        }
+    }
+}
+
+/// A record whose checksum fails, and one whose header names another environment, are misses:
+/// the file is checked as a cold process checks it, and the report is the cold one's.
+#[test]
+#[ignore = "fails until warm-start stage 3"]
+fn a_damaged_or_foreign_record_is_a_miss() {
+    let parts = SIZES[0];
+    let dir = tree("damaged", parts);
+    let data = nvs_repo::scratch_private("warm-damaged");
+    let cold = check(&dir, &data);
+    let mut found = Vec::new();
+    records(&data.join("cache"), &mut found);
+    assert_eq!(found.len(), parts + 1, "one record per file: {found:?}");
+    for (n, path) in found.iter().enumerate() {
+        let mut bytes = fs::read(path).expect("the record is read");
+        // An even record's payload is damaged, so its checksum fails. An odd record's
+        // environment hash is changed, so it names another environment.
+        let at = if n % 2 == 0 { bytes.len() - 1 } else { 6 };
+        bytes[at] ^= 0xff;
+        fs::write(path, bytes).expect("the record is written back");
+    }
+    let warm = check(&dir, &data);
+    assert_eq!(
+        compiled(&warm, "checked"),
+        parts + 1,
+        "every record is a miss"
+    );
+    assert_eq!(warm.stdout, cold.stdout, "the same report");
+    drop(fs::remove_dir_all(&dir));
+}

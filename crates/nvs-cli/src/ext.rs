@@ -278,6 +278,7 @@ fn test(dir: &Path, config: &[PathBuf]) -> Result<ExitCode, String> {
             show_output: false,
             shared_worker: false,
             fail_fast: false,
+            count: false,
             rerun_failed: false,
             shuffle: None,
             record_failed: None,

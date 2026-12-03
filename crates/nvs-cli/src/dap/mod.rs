@@ -770,6 +770,7 @@ fn test(
             show_output: true,
             shared_worker: false,
             fail_fast: false,
+            count: false,
             rerun_failed: false,
             shuffle: None,
             record_failed: None,

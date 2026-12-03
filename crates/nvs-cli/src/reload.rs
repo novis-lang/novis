@@ -1145,6 +1145,19 @@ impl Reports {
         logged_as(&config, LogSource::Compile, &program_record(found));
     }
 
+    /// Writes `program loaded`: a server's start compiled the program `found`
+    /// names, with the same counts as `program reloaded`. A warm start's
+    /// `checked`, `lowered` and `emitted` are what it did not take from the
+    /// store (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+    pub(crate) fn loaded(&self, found: &crate::script::Rechecked) {
+        let config = nvs_config::Request::new(self.current.load());
+        let mut record = program_record(found);
+        if matches!(found, crate::script::Rechecked::Swapped { .. }) {
+            record.envelope.message = Some(Rendered::new("program loaded"));
+        }
+        logged_as(&config, LogSource::Compile, &record);
+    }
+
     /// Writes `program stored`: the store writes a compile owed were made after its swap, and
     /// `written` source-file entries were published for the program whose entry file is `entry`.
     pub(crate) fn stored(&self, entry: &std::path::Path, written: usize) {
