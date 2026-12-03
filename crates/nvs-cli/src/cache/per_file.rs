@@ -82,8 +82,8 @@ const ENTRY_MAGIC: [u8; 4] = *b"NVSE";
 const LIST_MAGIC: [u8; 4] = *b"NVSL";
 /// The magic a hint opens with.
 const HINT_MAGIC: [u8; 4] = *b"NVSH";
-/// The magic a source file's record opens with ([`record`]).
-const RECORD_MAGIC: [u8; 4] = *b"NVSR";
+/// The magic a source file's record opens with (`nvs_lsp::records`).
+const RECORD_MAGIC: [u8; 4] = nvs_lsp::records::MAGIC;
 
 pub(crate) mod record;
 

@@ -213,8 +213,18 @@ pub type ServerError = Box<dyn Error + Sync + Send>;
 /// Returns the first protocol or io failure. Both are terminal: a framing
 /// error means the stream's position is no longer known.
 pub fn run() -> Result<(), ServerError> {
+    run_with(None)
+}
+
+/// [`run`], keeping each file's record in `store` between analyses
+/// (`crate::records`). `nvs lsp` gives it the data folder's store.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn run_with(store: Option<std::sync::Arc<dyn crate::Store>>) -> Result<(), ServerError> {
     let (connection, io_threads) = Connection::stdio();
-    serve(&connection)?;
+    serve_with(&connection, store)?;
     drop(connection);
     io_threads.join()?;
     Ok(())
@@ -230,6 +240,20 @@ pub fn run() -> Result<(), ServerError> {
 ///
 /// As [`run`].
 pub fn serve(connection: &Connection) -> Result<(), ServerError> {
+    serve_with(connection, None)
+}
+
+/// [`serve`], keeping each file's record in `store` between analyses
+/// (`crate::records`). The long idle writes the records and frees the
+/// analysis state, and the next analysis reads them back.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn serve_with(
+    connection: &Connection,
+    store: Option<std::sync::Arc<dyn crate::Store>>,
+) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = serde_json::from_value(params)?;
     // Negotiated once, and what every position from here on is counted in is
@@ -245,6 +269,9 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     // `rule:ide/the-server-is-synchronous`: one place holds what the client has
     // open, and it is the place that reads the channel.
     let mut documents = Documents::new();
+    if let Some(store) = store {
+        documents.set_store(store);
+    }
     // What the client configured in `initialize`, changed later by each
     // `workspace/didChangeConfiguration` ([`crate::settings`], [`configure`]).
     // Each of these decides what this server builds, or when it builds it,

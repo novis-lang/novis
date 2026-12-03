@@ -36,7 +36,11 @@ impl Args {
         // `stdio` names the transport the client chose and there is no other
         // one to choose, so it selects nothing here.
         let _ = self.stdio;
-        match nvs_lsp::run() {
+        // The data folder's store keeps each file's record, which the server
+        // reads back after its long idle freed the analysis state.
+        let store = crate::cache::from_config(&nvs_config::Config::default())
+            .map(|cache| std::sync::Arc::new(cache) as std::sync::Arc<dyn nvs_lsp::Store>);
+        match nvs_lsp::run_with(store) {
             Ok(()) => ExitCode::SUCCESS,
             // stderr, and never stdout: the writer thread owns stdout and a
             // line printed there would be read as a protocol frame

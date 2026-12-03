@@ -63,7 +63,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lsp_types::Uri;
-use nvs_diagnostics::{BytePos, Diagnostics, SourceId, SourceMap, Span, canonical_key};
+use nvs_diagnostics::{BytePos, Diagnostics, SourceFile, SourceId, SourceMap, Span, canonical_key};
+use rustc_hash::FxHashMap;
 use nvs_hir::lenders::Survey;
 use nvs_hir::{AutoloadMap, Lender, Loaded, Module, resolve_program_linted};
 use nvs_syntax::{SyntaxIndex, Trivia};
@@ -189,7 +190,20 @@ pub struct Documents {
     /// It spends one path per entry analysed on the server's thread, and an
     /// entry is freed once it leaves the tree.
     entries: RefCell<std::collections::BTreeMap<PathBuf, bool>>,
+    /// Where each file's record is kept between analyses (`crate::records`),
+    /// or `None` for a server nobody gave a store.
+    store: Option<Arc<dyn crate::Store>>,
+    /// Each file an analysis on this thread checked since its record was last
+    /// written, with its canonical path, its text digest and the front-end key
+    /// it was checked under. The short and the long idle write their records
+    /// before they free the outputs ([`save_records`](Self::save_records)).
+    /// It spends one path and 64 bytes per file checked between two idles.
+    unsaved: RefCell<FxHashMap<SourceId, Unsaved>>,
 }
+
+/// A file whose record is not written yet: its canonical path, its text
+/// digest and the front-end key it was checked under.
+type Unsaved = (PathBuf, [u8; 32], [u8; 32]);
 
 /// One kept analysis, and the revision of the store it was kept at.
 #[derive(Debug)]
@@ -266,6 +280,7 @@ impl Documents {
     /// is looking at them. The next analysis that reads a freed file parses
     /// and checks it again, as a cold one does.
     pub fn idle(&self) -> usize {
+        self.save_records();
         let needed: HashSet<&Path> = self
             .graphs
             .values()
@@ -289,15 +304,43 @@ impl Documents {
     /// (`rule:programs/memory-comes-back-to-its-baseline`). What stays is a
     /// function of the tree and of the open buffers alone: the buffers, the
     /// files each one's program read, the lenders and the hashes last sent.
-    /// The next analysis parses and checks each file it reads, as a cold one
-    /// does, and the next tokens request answers in full.
+    /// The record of each file checked since the last idle is written to the
+    /// store first, so the next analysis reads the outputs of the files it
+    /// does not change back from the store, and checks only the files it
+    /// changed, as a warm one does. It parses each file it reads again, and
+    /// the next tokens request answers in full.
     pub fn long_idle(&self) {
+        self.save_records();
+        *self.unsaved.borrow_mut() = FxHashMap::default();
         *self.session.borrow_mut() = Session::default();
         *self.trees.borrow_mut() = crate::tree_cache::TreeCache::default();
         *self.kept.borrow_mut() = HashMap::new();
         *self.tokens.borrow_mut() = HashMap::new();
         *self.entries.borrow_mut() = std::collections::BTreeMap::new();
         KEYS.with_borrow_mut(|keys| *keys = HashMap::new());
+    }
+
+    /// Gives the server the store each file's record is kept in between
+    /// analyses (`crate::records`).
+    pub fn set_store(&mut self, store: Arc<dyn crate::Store>) {
+        self.store = Some(store);
+    }
+
+    /// Writes the record of each file checked since the last write whose
+    /// output the session still keeps and names no other file, and forgets
+    /// the rest. A file whose output names another file is checked again
+    /// after the long idle.
+    fn save_records(&self) {
+        let unsaved = std::mem::take(&mut *self.unsaved.borrow_mut());
+        let Some(store) = &self.store else { return };
+        let session = self.session.borrow();
+        for (id, (path, text, front)) in unsaved {
+            if let Some((key, payload)) =
+                crate::records::of_file(&session, id, &path, &text, &front)
+            {
+                store.store(&key, &payload);
+            }
+        }
     }
 
     /// Checks every entry the session analysed into the second type table a
@@ -1022,6 +1065,13 @@ pub(crate) trait Reads {
     fn stubs(&self) -> Option<&Stubs>;
     /// The `canonical_key` of every open buffer that names a file.
     fn open_keys(&self) -> Vec<PathBuf>;
+    /// Gives each of `files` that has no output in `session` the output its
+    /// record in the store keeps, checked under the front-end key `front`.
+    /// Only the server's own thread has a store.
+    fn seed(&self, _session: &mut Session, _files: &[&SourceFile], _front: &[u8; 32]) {}
+    /// Notes each file the last check of `session` checked again among
+    /// `files`, so its record is written at the next idle.
+    fn checked(&self, _session: &Session, _files: &[&SourceFile], _front: &[u8; 32]) {}
 }
 
 impl Reads for Documents {
@@ -1042,6 +1092,25 @@ impl Reads for Documents {
             .values()
             .filter_map(|document| document.key.clone())
             .collect()
+    }
+
+    fn seed(&self, session: &mut Session, files: &[&SourceFile], front: &[u8; 32]) {
+        if let Some(store) = &self.store {
+            crate::records::seed(session, store.as_ref(), files, front);
+        }
+    }
+
+    fn checked(&self, session: &Session, files: &[&SourceFile], front: &[u8; 32]) {
+        if self.store.is_none() {
+            return;
+        }
+        let rechecked = session.rechecked();
+        let mut unsaved = self.unsaved.borrow_mut();
+        for src in files.iter().filter(|src| rechecked.contains(&src.id())) {
+            if let Some((path, text)) = session.file_key(src) {
+                unsaved.insert(src.id(), (path, text, *front));
+            }
+        }
     }
 }
 
@@ -1648,12 +1717,22 @@ pub(crate) fn analyse_through(
         let walked = session.checks.walked();
         let sources: Vec<&nvs_diagnostics::SourceFile> =
             files.iter().map(|file| file.src).collect();
+        let front = shared_key(&extensions.digest, restricting.restrictions().digest());
+        // A file this analysis owns and has no output of reads its record
+        // from the store, which the long idle wrote. A file left out is not
+        // asked for, so each file is asked for once per output it lost.
+        let owned: Vec<&nvs_diagnostics::SourceFile> = sources
+            .iter()
+            .copied()
+            .filter(|src| !left_out.contains(&src.id()))
+            .collect();
+        reads.seed(session, &owned, front.as_bytes());
         // Each file's bodies are checked only where its key moved
         // (`crate::session`). The enum table is kept for the lowering below,
         // and the expression table for every cursor request.
         let enums = session.check(
             &sources,
-            &shared_key(&extensions.digest, restricting.restrictions().digest()),
+            &front,
             &module.graph,
             &left_out,
             |bodies, checks, interner| {
@@ -1681,6 +1760,7 @@ pub(crate) fn analyse_through(
             },
         );
         work.checked = session.checks.walked() - walked;
+        reads.checked(session, &owned, front.as_bytes());
         digests = session.take_digests();
         // A file's own bodies' errors are in its output, which the check
         // stored for every file it walked or folded.

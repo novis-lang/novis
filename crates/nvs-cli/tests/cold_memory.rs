@@ -72,6 +72,29 @@ fn editor_tree() -> TempDir {
     dir
 }
 
+/// The store a test's language server keeps each file's record in: one file per record in a
+/// scratch folder, as `nvs lsp` keeps them in the data folder. A record on disk is not in the
+/// live heap the tests read.
+#[derive(Debug)]
+struct Records(TempDir);
+
+impl Records {
+    fn path(&self, key: &[u8; 32]) -> PathBuf {
+        let name: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+        self.0.root().join(name)
+    }
+}
+
+impl nvs_lsp::Store for Records {
+    fn load(&self, key: &[u8; 32]) -> Option<Vec<u8>> {
+        std::fs::read(self.path(key)).ok()
+    }
+
+    fn store(&self, key: &[u8; 32], payload: &[u8]) {
+        std::fs::write(self.path(key), payload).expect("the scratch store is writable");
+    }
+}
+
 /// An editor's side of an in-memory connection to a language server on a thread of this
 /// process. It answers each request from the server with `null`.
 struct Editor {
@@ -85,8 +108,12 @@ impl Editor {
     /// index to settle.
     fn start(root: &Path) -> Self {
         let (server, connection) = Connection::memory();
+        let store: Arc<dyn nvs_lsp::Store> = Arc::new(Records(TempDir::new(nvs_repo::scratch(
+            "cold-memory-records",
+        ))));
         let server = std::thread::spawn(move || {
-            nvs_lsp::serve(&server).expect("the server served without a protocol error");
+            nvs_lsp::serve_with(&server, Some(store))
+                .expect("the server served without a protocol error");
         });
         let mut editor = Self {
             connection,
@@ -208,6 +235,32 @@ impl Editor {
                 == Some(i64::from(version)))
             .then_some(())
         });
+    }
+
+    /// [`change`](Self::change), and then returns the line the server logged with the change's
+    /// work. The line is logged once the server takes its next message, so a request follows.
+    fn counted_change(&mut self, path: &Path, version: i32, text: &str) -> String {
+        self.change(path, version, text);
+        let uri = nvs_lsp::uri_of(path).expect("a scratch path is UTF-8");
+        self.next += 1;
+        let id = RequestId::from(self.next);
+        self.send(Message::Request(Request::new(
+            id.clone(),
+            "textDocument/documentSymbol".to_owned(),
+            json!({ "textDocument": { "uri": uri.as_str() } }),
+        )));
+        let mut line = None;
+        self.wait_for(|message| {
+            if let Some(said) = notification(message, "window/logMessage")
+                .and_then(|params| params.get("message"))
+                .and_then(Value::as_str)
+                .filter(|said| said.starts_with("message work: textDocument/didChange"))
+            {
+                line = Some(said.to_owned());
+            }
+            matches!(message, Message::Response(r) if r.id == id).then_some(())
+        });
+        line.expect("the server logged the change's work before it answered the next request")
     }
 
     /// Moves the server's idle clock past the long idle, waits for the line the server logs once
@@ -561,7 +614,7 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
 /// A burst of every operation kind, then the long idle: the live heap equals the baseline taken
 /// at the first long idle, to the byte.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 5: an open and close keeps one path, and a disk change re-indexes"]
+#[ignore = "fails until cold-memory-returns stage 5: an open of each new file and the first disk change leave index bytes"]
 fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
@@ -608,9 +661,32 @@ function tool2(int $n): int
 
 /// The first change after the long idle checks the same files a change in a warm process does.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 5"]
 fn the_change_after_a_long_idle_does_the_work_a_warm_one_does() {
-    owed("the analysis state the long idle dropped is read back from the store");
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = editor_tree();
+    let mut editor = Editor::start(dir.root());
+    let index = dir.root().join("public/index.nvs");
+    let part = dir.root().join("src/Part.nvs");
+    let text = std::fs::read_to_string(&part).expect("the tree's file is there");
+    editor.open(&index);
+    editor.open(&part);
+    // A body edit of the library class, warm.
+    let warm = editor.counted_change(&part, 2, &text.replace("twice($n)", "twice($n + 1)"));
+    editor.long_idle();
+    let cold = editor.counted_change(&part, 3, &text.replace("twice($n)", "twice($n + 2)"));
+    assert_eq!(
+        checked(&cold),
+        checked(&warm),
+        "the change after the long idle: {cold}\nthe same change warm: {warm}"
+    );
+}
+
+/// Every `checked=` figure of a work line, in order: the index's and the thread's.
+fn checked(line: &str) -> Vec<usize> {
+    line.split(' ')
+        .filter_map(|part| part.strip_prefix("checked="))
+        .map(|number| number.trim_end_matches(';').parse().expect("a count"))
+        .collect()
 }
 
 /// A program no request used for the long idle leaves the unit table.
