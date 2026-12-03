@@ -30,7 +30,7 @@ stages:
     context: [docs/examples/tools/cli/nvs-check/about.md, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: warm
@@ -216,62 +216,34 @@ change.
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 6 are done, and every case in `crates/nvs-cli/tests/warm_start.rs` passes.
+Every stage is done. The build and clippy are green, and the six cases of
+`crates/nvs-cli/tests/warm_start.rs` pass, run once by name. `bun nv close --goal warm-start` was
+red on three generated files and five pages' search questions; `d118ab5b3f` renders and stamps
+them. `bun nv site --check shots questions` is green.
 
-- **Stage 6.** The about pages and help of `nvs check`, `nvs test` and `nvs serve`
-  (`docs/reference/tools/10-cli.md`, `25-server.md`) and the CLI and test-runner pages say a second
-  run checks only what a change can affect. Each had a newcomer review and is stamped.
-  `bun nv site --check stale changes review` and `bun nv proofs --gate --goal warm-start` are green.
-  `[mode] default` is `production`, so the serve texts name development mode.
-- **The code.** `nvs_types::record` is the shared codec, `crates/nvs-ir/src/stored.rs` writes the
-  stubs, and `crates/nvs-cli/src/cache/per_file/record.rs` stores records and lowered parts.
-- **The limit**, in the rule and the module doc: a start after an edit lowers the whole program
-  once. Only an unchanged tree skips the lowering.
+Nightly 47011566395 tested `9967a08c26`. Its supply-chain, proofs and both Linux test jobs fail on
+what `c5293170b9`, `95a071d71e`, `b366c0bc31` and `ac287f70b1` fixed on `main`. Its macOS job also
+failed three reload cases on a race that no commit fixes yet; the playbook bullet
+`a-reload-record-with-checked-0-on-macos-means-another-pass-checked-first` holds its lead.
 
-Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main` (`c5293170b9`,
-`95a071d71e`, `b366c0bc31`, `ac287f70b1`). Its macOS failure is the reload race in § *Backlog*.
-No nightly has run on a later commit yet, so that run's five jobs need nothing more.
+Every standing decision is in `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`, and the
+three limits of § *Backlog* are now in that rule as present facts. The goal's file can be deleted.
 
 ### Next
 
-Stage 7, one session: close the goal, as the pack names the gate.
-
-- The newcomer review item is already green (`bun nv site --check review`); tick it.
-- At a close: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo test --test
-  warm_start`, then `bun nv close --goal warm-start` with each red fixed. At a full gate: `looper verify`.
-- Before the goal file is deleted, move each § *Standing decisions* call that only this file holds
-  into `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` or the record module's doc, and
-  each § *Backlog* item to a goal ahead or a rule's open list.
-
-Nothing is expected red.
+The goal's `DONE` runs its checks. If the macOS race shows again in a nightly on a later commit,
+follow the playbook bullet. Nothing is expected red.
 
 ### Backlog
 
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:346`: on macOS-aarch64 alone, nightly 47011566395
-  failed three tests with `"checked":0` while `compiled` and `written` moved: the body edit, the
-  signature edit (whose size changes, so a stamp cannot hide it) and the 20-file size case. The push
-  run of the same commit passed them on macOS, so it is a race, not a platform rule. The whole case
-  took 0.11 s. The count comes from `session.walked()` in `crates/nvs-cli/src/main.rs:1546`, and a
-  file is walked only where `Graph::check` (`crates/nvs-lsp/src/graph.rs:340`) finds a moved read.
-  If the next nightly on a later commit shows it again, read which pass checked `a.nvs`: a second
-  compile (watcher or timed pass) that checked it before `nvs reload`'s compile would leave the
-  reload's record at `0`.
-- [ ] `nvs check <folder>` (`crates/nvs-cli/src/main.rs`, `run_check`'s `Some((entry, text))` arm)
-  keeps no session: its map carries the folder's generated entry as an overlay, and a session's
-  pinned map would replace it. It checks every file, as before this goal. `Program::front_end` shows
-  the way: start from the session's map, then overlay.
-- [ ] `nvs test --watch` (`watch_program_tests`) keeps its session between passes but no store, so
-  its first pass checks every file.
-- [ ] Production (`[opcache] incremental` off) computes no lowering keys, so a production start or
-  `nvs run` there lowers every file; its code still comes from the store. Its compile keeps no
-  code-generator records (`unit_for_kept` with `keep` false), so it has no stubs to write. Closing
-  it needs `compile_and_store` to return the records without keeping the code.
+Moved: the three callers that read no record to the rule, and the macOS reload race to the
+playbook.

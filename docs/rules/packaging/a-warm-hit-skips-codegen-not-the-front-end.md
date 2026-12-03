@@ -32,6 +32,15 @@ stubs. A stub holds no instructions, so its code must come from the store whole:
 emit needs a stub's instructions, and the whole program is lowered once. So a start on an unchanged
 tree lowers no file, and a start after an edit lowers every file, as before.
 
+**Three callers read no record yet, and each checks every file.** `nvs check <folder>` keeps no
+session, because its map carries the folder's generated entry as an overlay that a session's
+pinned map would replace; `Program::front_end` shows the way, the session's map with the overlay
+on top. `nvs test --watch` keeps its session between passes but opens no store, so only its first
+pass checks every file. A production compile (`[opcache] incremental` off) computes no lowering
+keys and keeps no code-generator records, so it writes no stubs and lowers every file, though its
+code still comes from the store; closing it needs `compile_and_store` to return the records
+without keeping the code.
+
 **A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written. A type
 is written as its structure and interned into the reading process's interner, and a position is a
 byte offset into a file named by its path. So a record does not depend on the order in which a
