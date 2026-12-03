@@ -137,6 +137,9 @@ kilobytes. What exists to build on:
    kilobytes per change, request or command add up, so none is allowed.
 3. (d31, 2026-12-03) Stage 5 gets one more session, on the index item the handoff named, past its
    two-session stop.
+4. (d32, 2026-12-03) Stage 7 gets up to three more sessions past its two-session stop. Each
+   LeakSanitizer report is fixed at its owner, and only what lives for the process on purpose is
+   suppressed. Then `detect_leaks` is turned on in CI.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
@@ -536,7 +539,7 @@ process, are this stage's work.
 
 ### State
 
-Stage 7 has had its two sessions (*What stops it*), so the loop is parked on a decision for more.
+Stage 7 has had two sessions, and d32 gives it up to three more (user's call 4).
 `RESOURCES` is bounded by `RESOURCES_MAX` (1024) and not freed (`43724aa4e2`, standing decision).
 Its unit test passes, run once by name. `e8d8aff644` adds `tools/asan/lsan.supp` with no entries,
 `lintSuppressions` in `bun nv lints`, and `LSAN_OPTIONS` passed on to a sanitized child. CI and
@@ -555,8 +558,6 @@ All five nightly reds of run 47011566395 are fixed by local commits not yet push
 go red at the gate: a test that counts a quiet core's wakes, since a pooled deadline bounds the wait.
 
 ### Next
-
-Only once the parked decision on stage 7's extra sessions is answered.
 
 1. The library frames named in § *State* first: read each one's owner, and fix a real leak there
    with a unit test that counts its bytes.
