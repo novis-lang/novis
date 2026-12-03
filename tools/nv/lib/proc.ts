@@ -33,6 +33,10 @@ export interface RunOptions {
   onLine?: (line: string, stream: "stdout" | "stderr") => void;
   /** Called with each piece of text the program prints, as it arrives, for output that is not lines. */
   onText?: (text: string, stream: "stdout" | "stderr") => void;
+  /** `false` keeps none of the program's standard output, and the result's `stdout` is empty. A caller
+   * that reads it through `onText` or `onLine` sets it, so a long run's output never has to fit in one
+   * string. */
+  keepStdout?: boolean;
   /** Called once the program starts, with a way to write to its standard input as the run goes on and
    * to close it, for a program that answers what it is sent, and the program's process id. A run with
    * `talk` has no `input`. */
@@ -134,8 +138,8 @@ export async function run(argv: string[], opts: RunOptions = {}): Promise<RunRes
     // The exit status first: a process the program left running holds the pipes open, and reaping it is
     // what lets them close.
     const reading = Promise.all([
-      drain(child.stdout, printed, opts.onLine && ((l) => opts.onLine!(l, "stdout")), opts.onText && ((t) => opts.onText!(t, "stdout"))),
-      drain(child.stderr, printed, opts.onLine && ((l) => opts.onLine!(l, "stderr")), opts.onText && ((t) => opts.onText!(t, "stderr"))),
+      drain(child.stdout, printed, opts.onLine && ((l) => opts.onLine!(l, "stdout")), opts.onText && ((t) => opts.onText!(t, "stdout")), opts.keepStdout ?? true),
+      drain(child.stderr, printed, opts.onLine && ((l) => opts.onLine!(l, "stderr")), opts.onText && ((t) => opts.onText!(t, "stderr")), true),
     ]);
     const code = await child.exited;
     watching?.stop();
@@ -175,14 +179,14 @@ class Printed {
 
 /** All of `stream` as text, counted into `printed` as it arrives, with `onLine` called on each line. A
  * line ends at LF, and a CR before it is dropped; a last line with no LF is passed as well. `onText` is
- * called with each piece as it is decoded. */
-async function drain(stream: ReadableStream<Uint8Array>, printed: Printed, onLine?: (line: string) => void, onText?: (text: string) => void): Promise<string> {
+ * called with each piece as it is decoded. With `keep` false it returns an empty string. */
+async function drain(stream: ReadableStream<Uint8Array>, printed: Printed, onLine?: (line: string) => void, onText?: (text: string) => void, keep = true): Promise<string> {
   const decoder = new TextDecoder();
   let all = "";
   let pending = "";
   for await (const chunk of stream) {
     const text = decoder.decode(chunk, { stream: true });
-    all += text;
+    if (keep) all += text;
     printed.add(text);
     if (text) onText?.(text);
     if (!onLine) continue;
@@ -195,7 +199,7 @@ async function drain(stream: ReadableStream<Uint8Array>, printed: Printed, onLin
     }
   }
   const tail = decoder.decode();
-  all += tail;
+  if (keep) all += tail;
   printed.add(tail);
   pending += tail;
   if (onLine && pending) onLine(pending.replace(/\r$/, ""));

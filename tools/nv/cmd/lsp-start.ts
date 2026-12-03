@@ -907,6 +907,8 @@ async function measure(exe: string, args: Args): Promise<number> {
   const result = await runProc([exe, "--data", DATA, "lsp"], {
     cwd: args.root,
     timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk * args.bursts + args.edits + args.closes),
+    // The protocol is read as it arrives, and a long walk's answers would not fit in one string.
+    keepStdout: false,
     onText: (text, stream) => {
       if (stream === "stdout") read(text);
     },
